@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import ServerKit
 import ServerTestSupport
 import Testing
 import ZenTermTestSupport

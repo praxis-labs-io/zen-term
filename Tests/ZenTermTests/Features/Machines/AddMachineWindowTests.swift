@@ -56,7 +56,7 @@ final class AddMachineWindowTests: WindowTestCase {
         try withWindow(machines: [air]) { c, content, cli in
             c.machinesChanged()
             content.layoutSubtreeIfNeeded()
-            let header = try XCTUnwrap(c.sidebarForTesting.view.sectionsForTesting.first { $0.machine == "air" })
+            let header = try XCTUnwrap(c.sidebarForTesting.view.sectionsForTesting.first { $0.machine == "id-air" })
             let logIn = header.actionForTesting
             let center = logIn.convert(NSPoint(x: logIn.bounds.midX, y: logIn.bounds.midY), to: nil)
             let hit = content.hitTest(content.convert(center, from: nil))

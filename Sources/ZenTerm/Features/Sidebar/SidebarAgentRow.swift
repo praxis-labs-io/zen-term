@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 
 struct SidebarAgentItem: Equatable {
     enum Role: Equatable {
@@ -25,6 +26,8 @@ struct SidebarAgentItem: Equatable {
     var canClose = false
     var place = Place(name: "", order: Int.max)
     var agentLabel: String?
+    // Set while its pane's machine is offline: the row keeps its last state in faint ink until the machine reconnects.
+    var offlineState: TerminalKit.Machine.State?
 }
 
 // The Agents list's own ordering, and the state a row speaks since its title never names it.
@@ -49,9 +52,17 @@ extension AttentionTone {
 }
 
 extension SidebarAgentItem {
+    static let unnamedProcess = "process"
+
     var showsState: Bool {
         if case .process = role { return false }
         return true
+    }
+
+    // The generic chip cannot say which agent it is, so its name stays in words unless the title already is it.
+    static func agentLabel(name: String?, title: String, process: ProcessIcon) -> String? {
+        guard let name, process == .unknownAgent, name != title else { return nil }
+        return name
     }
 }
 
@@ -93,7 +104,7 @@ final class SidebarAgentRow: SidebarJumpRow {
         announce(item)
         let speaks = [
             Self.spokenProgram(item), item.showsState ? item.state.accessibilityName : nil, item.detail,
-            item.startedBy.map { "started by \($0)" },
+            item.offlineState?.word, item.startedBy.map { "started by \($0)" },
         ]
         setAccessibilityValue(speaks.compactMap { $0 }.joined(separator: ", "))
         stateGlyph.show(item.state)
@@ -101,17 +112,18 @@ final class SidebarAgentRow: SidebarJumpRow {
 
     private func renderContent(_ item: SidebarAgentItem) {
         stateGlyph.isHidden = !item.showsState
-        let ink: ChromeTheme.InkLevel = isShown ? .normal : .subtle
+        let ink: ChromeTheme.InkLevel = item.offlineState != nil ? .faint : isShown ? .normal : .subtle
+        let process = ink == .faint ? item.process.faded : item.process
         switch item.role {
         case .agent:
             render(
                 Content(
-                    title: item.summary, subtitle: item.detail, leading: .process(item.process), ink: ink,
+                    title: item.summary, subtitle: item.detail, leading: .process(process), ink: ink,
                     leadingOnTitleLine: true, trimsSubtitleDescent: true))
         case .helper, .process:
             render(
                 Content(
-                    title: item.summary, leading: .process(item.process), ink: ink,
+                    title: item.summary, leading: .process(process), ink: ink,
                     nesting: .underTitle(levels: item.level)))
         }
         pinHeight()

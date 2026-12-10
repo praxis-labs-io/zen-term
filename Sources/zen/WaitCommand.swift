@@ -2,7 +2,7 @@ import ArgumentParser
 import ControlProtocol
 import Foundation
 
-struct WaitCommand: ParsableCommand {
+struct WaitCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "wait",
         abstract:
@@ -40,7 +40,7 @@ struct WaitCommand: ParsableCommand {
         case (.some, .some): throw ValidationError("Name a pane or pass --children, not both.")
         default: break
         }
-        if children == .all, output != nil { throw ValidationError("--output takes a pane or --children any.") }
+        if children != nil, output != nil { throw ValidationError("--output takes a pane, not --children.") }
         guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
         if output?.isEmpty == true { throw ValidationError("--output must not be empty.") }
         if output?.contains(where: \.isNewline) == true {
@@ -48,10 +48,15 @@ struct WaitCommand: ParsableCommand {
         }
     }
 
-    func run() throws {
-        let args = ControlArgs(pane: pane, output: output, timeout: timeout, children: children)
-        var client = try connection.client()
-        client.replyTimeout = ControlClient.replyTimeout(for: .paneWait, args)
-        try WaitAnswer.print(client.send(.paneWait, args, expecting: WaitResult.self))
+    func run() async throws {
+        let verbs = try ServerPaneVerbs.showing(connection)
+        let seconds = WaitAnswer.seconds(timeout)
+        let answer =
+            if let children {
+                try await verbs.wait(onChildren: children, seconds: seconds)
+            } else {
+                try await verbs.wait(on: pane, output: output, seconds: seconds)
+            }
+        try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
     }
 }

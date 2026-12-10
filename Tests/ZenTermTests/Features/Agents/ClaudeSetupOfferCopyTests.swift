@@ -9,15 +9,15 @@ import ZenTermTestSupport
 struct ClaudeSetupOfferCopyTests {
     @Test func theOffersCopyFitsTheToast() {
         let messages = [
-            WindowController.claudeSetupOfferMessage(in: "~/.claude"), WindowController.claudeUpdateOfferMessage,
+            AgentSetupToasts.claudeSetupOfferMessage(in: "~/.claude"), AgentSetupToasts.claudeUpdateOfferMessage,
         ]
         for line in messages.flatMap({ $0.split(separator: "\n") }) {
             let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
             #expect(width <= ToastView.messageMaxWidth, "wraps: \(line)")
         }
         let titles = [
-            WindowController.claudeSetupOffer(in: "~/.claude").title, WindowController.claudeUpdateOffer.title,
-            WindowController.claudeUpdatedToast.title, WindowController.claudeUpdateFailedTitle,
+            AgentSetupToasts.claudeSetupOffer(in: "~/.claude").title, AgentSetupToasts.claudeUpdateOffer.title,
+            AgentSetupToasts.claudeUpdatedToast.title, AgentSetupToasts.claudeUpdateFailedTitle,
         ]
         for title in titles {
             let width = (title as NSString).size(withAttributes: [.font: ToastView.titleFont]).width

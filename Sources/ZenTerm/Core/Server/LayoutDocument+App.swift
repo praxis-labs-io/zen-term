@@ -1,0 +1,42 @@
+import LayoutKit
+import ServerKit
+import TerminalKit
+
+extension LayoutDocument {
+    // A pane another Mac added keeps the token its terminal's label carries, the one that Mac gave it.
+    func takingTokens(from live: [LiveTerminal]) -> LayoutDocument {
+        let tokens = Dictionary(
+            live.compactMap { terminal in
+                terminal.labels[ServerLabel.pane].flatMap(Int.init).map { (terminal.address, $0) }
+            }
+        ) { first, _ in first }
+        return mappingTerminals(core: core) { terminal in
+            var terminal = terminal
+            if terminal.pane == nil, let address = terminal.terminal { terminal.pane = tokens[address] }
+            return terminal
+        }
+    }
+}
+
+extension LayoutDocument.Terminal {
+    init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: PaneRecord?) {
+        self.init(
+            cwd: cwd, terminal: terminal, pane: pane,
+            record: record.flatMap { LayoutDocument.Record($0, onServer: terminal != nil) })
+    }
+}
+
+extension LayoutDocument.Record {
+    // Kept until the pane's terminal carries these as labels, so a Mac that stops first loses nothing.
+    init?(_ record: PaneRecord, onServer: Bool = true) {
+        guard record.labelsPending || !onServer, record.name != nil || record.parent != nil else { return nil }
+        self.init(name: record.name, parent: record.parent, outlivesParent: record.outlivesParent)
+    }
+
+    func apply(to record: inout PaneRecord) {
+        record.name = name
+        record.parent = parent
+        record.outlivesParent = outlivesParent
+        record.labelsPending = true
+    }
+}

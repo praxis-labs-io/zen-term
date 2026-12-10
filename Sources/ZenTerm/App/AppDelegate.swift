@@ -1,5 +1,7 @@
 import AppKit
 import AppLog
+import LayoutKit
+import ServerKit
 import TabKit
 import TerminalKit
 
@@ -7,9 +9,7 @@ import TerminalKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [WindowController] = []
     private let worktreeRemovals = WorktreeRemovalTracker()
-    private let paneWaits = PaneWaits()
     private let machineLogins = MachineLogins()
-    private let paneDrafts = PaneDrafts()
     private let serverAgents = ServerAgents()
     private let windowlessAsks = WindowlessAsks(
         post: { AgentNotifier.shared.notify(.terminal($0.address), title: $0.title, body: $0.body) },
@@ -17,7 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
-    private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
     private lazy var retiredNotices = [
@@ -39,6 +38,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
     private var inFlightAdds: InFlightAdds?
+    lazy var machineImagePaste = MachineImagePaste(
+        hold: { [weak self] in self?.terminalServer?.holdInput(ofPaneAt: $0) },
+        setImage: { [weak self] png, machine in
+            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: machine) }
+            try await server.setPasteboardImage(png, on: machine, timeout: MachineImagePaste.copyTimeout)
+        })
+    lazy var clipboardPaste = ClipboardPaste(
+        imagePaste: machineImagePaste,
+        remoteAddress: { [weak self] in self?.terminalServer?.remoteAddress(ofPaneAt: $0) },
+        put: { [weak self] data, name, address in
+            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: address) }
+            return try await server.put(data, named: name, beside: address)
+        })
+
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -55,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let server = self?.terminalServer { SidebarFolds.shared.machinesChanged(server.machines) }
                 NotificationCenter.default.post(name: .machinesDidChange, object: nil)
                 guard let self, let server = self.terminalServer else { return }
+                MachineNames.remember(server.machines)
                 self.layoutCopies.reconcile(
                     names: Dictionary(server.machines.map { ($0.id, $0.name) }) { first, _ in first })
                 self.layoutSync?.machinesChanged(server.machines)
@@ -69,13 +83,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private var flavorInstances: FlavorInstances?
     private lazy var orphanPlacer = OrphanPlacer(
-        server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.windows ?? [] },
+        server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.adoptingWindows() ?? [] },
         isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
-        mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false })
+        mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false },
+        settling: { [weak self] in self?.layoutSync?.settling(of: $0) ?? .unknown })
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutSync: LayoutSync?
     // The quit write never holds the quit longer than this.
     private static let quitLayoutBudget: TimeInterval = 1
+    // A closed tool float's run or kill still in flight at quit gets this long to reach its server.
+    private static let quitEndsBudget: TimeInterval = 1.5
     // Past this the launch opens a fresh window, which a later layout replaces unless it was used.
     static let layoutLoadSeconds: TimeInterval = 2
     let layoutLoadBudget = LayoutLoadBudget()
@@ -115,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             announceDiagnostics: { [weak self] content, scope in
                 guard let self else { return false }
                 return WindowController.deliverConfigDiagnosticsNotice(
-                    content, landingScope: scope, to: self.keyController(),
+                    content, landingScope: scope, to: self.controlTarget(),
                     replacingAcross: self.windows)
             },
             retractDiagnostics: { [weak self] in
@@ -124,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             announceConflicts: { [weak self] conflicts in
                 guard let self else { return false }
                 return WindowController.deliverConflictNotices(
-                    conflicts, to: self.keyController(), replacingAcross: self.windows)
+                    conflicts, to: self.controlTarget(), replacingAcross: self.windows)
             },
             retractConflicts: { [weak self] in
                 for window in self?.windows ?? [] { window.dismissConflictToasts() }
@@ -170,9 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepAwake.onRelease = { [weak self] release in
             guard let self else { return }
             let panes = self.keepAwake.paneHolds.count
-            self.keyController()?.showToast(WindowController.keepAwakeEndedToast(release, panesHolding: panes))
+            self.announce(WindowController.keepAwakeEndedToast(release, panesHolding: panes))
         }
-        paneWaits.onPendingChanged = { [weak self] in self?.keepAwake.activityChanged() }
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -181,11 +197,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if UpdateController.isSupported {
-            updateController = UpdateController(keyController: { [weak self] in self?.keyController() })
+            updateController = UpdateController(announce: { [weak self] in self?.announce($0) })
         }
         #if DEBUG
             if updateController == nil {
-                updateSimulator = UpdateSimulator(announce: { [weak self] in self?.keyController()?.showToast($0) })
+                updateSimulator = UpdateSimulator(announce: { [weak self] in self?.announce($0) })
             }
             if let icon = Self.devIcon(for: Bundle.main.bundleURL) { NSApp.applicationIconImage = icon }
         #endif
@@ -214,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
-        let config = ConfigLoader.defaultRoot.appendingPathComponent("config")
+        let config = ConfigFolder.generalConfig(in: ConfigLoader.defaultRoot)
         for notice in retiredNotices { notice.readConfig(at: config) }
         ThemePublisher.publish()
 
@@ -252,7 +268,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func wireKeys() {
         keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
-        keys.onKeyToFocus = { [weak self] event in self?.keyTarget()?.keyReachedFocus(event) }
+        keys.onKeyToFocus = { [weak self] event in
+            let target = self?.keyTarget()
+            self?.machineImagePaste.keyReachedFocus(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
+                target?.showToast($0)
+            }
+            target?.keyReachedFocus(event)
+        }
         keys.passThroughGuard = { [weak self] chord, action in
             let firstResponder = NSApp.keyWindow?.firstResponder
             guard let target = self?.keyTarget() else {
@@ -284,7 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if case .checkForUpdates = chord {
             guard let updateController else {
-                target?.showToast(UpdateController.inertNotice)
+                announce(UpdateController.inertNotice)
                 return
             }
             updateController.checkForUpdates()
@@ -293,7 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if case .keepAwake = chord, keepAwake.hold != nil { return }
         if let start = Self.keepAwakeStart(for: chord) {
             if let refusal = keepAwake.start(start.until, keepsDisplayOn: start.display) {
-                target?.showToast(WindowController.keepAwakeRefusedToast(refusal))
+                announce(WindowController.keepAwakeRefusedToast(refusal))
             }
             return
         }
@@ -326,7 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func activeAgentCount() -> Int {
-        windows.reduce(into: paneWaits.waitedSurfaces) { $0.formUnion($1.workingAgents) }.count
+        windows.reduce(into: Set<SurfaceID>()) { $0.formUnion($1.workingAgents) }.count
     }
 
     /// App-global because libghostty applies its own font-size binds to the focused surface alone.
@@ -407,6 +429,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return windows.first { $0.window === key }
     }
 
+    // The key window first, so a terminal zen placed before its own request reached the app opens where zen's would.
+    private func adoptingWindows() -> [WindowController] {
+        let key = controlTarget()
+        return windows.filter { $0 === key } + windows.filter { $0 !== key }
+    }
+
     private func controlTarget() -> WindowController? {
         Self.controlTarget(of: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows, window: \.window)
     }
@@ -415,6 +443,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         of controllers: [Controller], key: Window?, in ordered: [Window], window: (Controller) -> Window
     ) -> Controller? {
         controllers.first { window($0) === key } ?? frontmost(of: controllers, in: ordered, window: window)
+    }
+
+    private func announce(_ toast: ToastContent) {
+        Self.announce(toast, among: windows, key: NSApp.keyWindow, in: NSApp.orderedWindows, window: \.window) {
+            $0.showToast($1)
+        }
+    }
+
+    // An app toast lands where a control command does, so a key window that is not a terminal does not drop it.
+    static func announce<Controller, Window: AnyObject>(
+        _ toast: ToastContent, among controllers: [Controller], key: Window?, in ordered: [Window],
+        window: (Controller) -> Window, show: (Controller, ToastContent) -> Void
+    ) {
+        guard let target = controlTarget(of: controllers, key: key, in: ordered, window: window) else { return }
+        show(target, toast)
     }
 
     static func frontmost<Controller, Window: AnyObject>(
@@ -428,9 +471,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
             bringForward: { Self.bringForward($0) },
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
-            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
-            paneDrafts: paneDrafts, launchedPaneExits: launchedPaneExits, keepAwake: keepAwake,
-            machineLogins: machineLogins)
+            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) },
+            keepAwake: keepAwake,
+            machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) },
+            placeTerminal: { [weak self] address, window, done in
+                guard let self else { return done() }
+                self.orphanPlacer.place(address, preferring: window, then: done)
+            })
     }
 
     private func reportBackendShadow() {
@@ -456,7 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             budget: Self.layoutLoadSeconds)
     }
 
-    private enum LayoutLoad {
+    enum LayoutLoad {
         case failed
         case loaded(LayoutRestore, restored: [String?: LayoutSync.Restored])
     }
@@ -478,7 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.launchWindowsOpened()
         }
         let views = layoutViews.saved
-        let copies = { [layoutCopies] in layoutCopies.all }
+        let copies = layoutCopies
         Task { [weak self] in
             var attempt = 0
             var restored: [String?: LayoutSync.Restored] = [:]
@@ -490,6 +537,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, !self.isQuitting else { return }
                 let inTime = self.layoutLoadBudget.answer()
                 if case .loaded(_, let read) = outcome { restored = read }
+                for case (let id?, let machine) in restored {
+                    machine.machineName.map { MachineNames.remember($0, for: id) }
+                }
                 if case .loaded(let restore, _) = outcome, !restore.windows.isEmpty {
                     for window in restore.windows {
                         self.newWindow(initialCWD: nil, atLaunch: inTime, restoring: window)
@@ -544,10 +594,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for notice in retiredNotices { notice.windowHoldingItClosed() }
     }
 
-    private static func layoutRestore(
+    static func layoutRestore(
         load: @escaping () async throws -> StoredDocument?, terminals: @escaping () async throws -> RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved,
-        copies: () -> [LayoutCopies.Copy]
+        copies: LayoutCopies
     ) async -> LayoutLoad {
         let data: StoredDocument?
         let listed: RelaunchTerminals
@@ -560,7 +610,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .failed
         }
         let (restore, restored) = await restore(
-            from: data, copies: copies(), listed: listed, removed: removed, views: views,
+            from: data, copies: copies.all, listed: listed, removed: removed, views: views,
             configRoot: ConfigLoader.defaultRoot)
         return .loaded(restore, restored: restored)
     }
@@ -570,10 +620,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         from data: StoredDocument?, copies: [LayoutCopies.Copy], listed: RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved, configRoot: URL
     ) async -> (LayoutRestore, [String?: LayoutSync.Restored]) {
-        let launch = LayoutSync.launch(local: data, copies: copies)
+        let launch = LayoutSync.launch(local: data, copies: copies, machines: listed.machines)
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
         let restore = await LayoutRestore.resolved(
-            document: launch.local, elsewhere: launch.elsewhere, live: listed.live, endedForGood: listed.endedForGood,
+            document: launch.local, elsewhere: launch.elsewhere, live: listed.live, liveElsewhere: listed.elsewhere,
+            endedForGood: listed.endedForGood,
             removed: gone, core: listed.core, views: views.windows(in: launch.local), configRoot: configRoot)
         return (restore, launch.restored)
     }
@@ -593,6 +644,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let sync = makeLayoutSync(terminalServer, restored: restored)
         layoutSync = sync
         sync.onNewerLayoutsChanged = { [weak self] in self?.machinesChanged() }
+        sync.onShown = { [weak self] in self?.orphanPlacer.placeAppeared() }
         if !sync.newerLayouts.isEmpty { machinesChanged() }
         if terminalServer.hasListedMachines { sync.machinesChanged(terminalServer.machines) }
         sync.layoutChanged()
@@ -635,16 +687,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.keyModeHost = keys
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
         wc.worktreeRemovals = worktreeRemovals
-        wc.paneWaits = paneWaits
-        wc.launchedPaneExits = launchedPaneExits
         wc.keepAwake = keepAwake
+        wc.clipboardPaste = clipboardPaste
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
-        wc.paneDrafts = paneDrafts
         wc.claudeSetupOffer = claudeSetupOffer
         wc.piSetupOffer = piSetupOffer
-        wc.onHelperNote = { [weak self] in self?.controlResponder?.tell($0) }
         wc.onClosedByRemovalAtPath = { [weak self, weak wc] path in
             self?.windows.reduce(ClosedByRemoval()) {
                 $0.adding($1.closedByRemoval(atPath: path), isThisWindow: $1 === wc)
@@ -655,6 +704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         wc.onOpenWorkspacesChanged = { [weak self, weak wc] in
             for window in self?.windows.filter({ $0 !== wc }) ?? [] { window.refreshOpenPicker() }
+            self?.menuBar?.refresh()
         }
         wc.revealWorkspaceElsewhere = { [weak self, weak wc] window, id in
             guard
@@ -818,17 +868,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         layoutSync = nil
         windowlessLayout = wc.layout(address: { server.address(of: $0) })
         menuBarAgentAges.lastWindowClosed(serverAgents.records)
+        wc.endToolFloats()
         server.detach(wc.allTerminalSurfaces)
     }
 
     // Nil when the server cannot answer, so the menu keeps what it last showed.
     private func menuBarContents() async -> MenuBarContents? {
         guard let server = terminalServer, ownsServerTerminals else { return .nothingRunning }
-        guard let live = try? await server.liveTerminals() else { return nil }
+        guard let live = try? await server.liveTerminals(onEveryMachine: true) else { return nil }
         let reports = menuBarAgentAges.reports(serverAgents.records, now: Date(), windowOpen: !windows.isEmpty)
         let layout =
             windows.isEmpty ? windowlessLayout : windows.flatMap { $0.layout(address: { server.address(of: $0) }) }
-        return MenuBarContents(layout: layout, live: live, reports: reports)
+        return MenuBarContents(layout: layout, live: live, reports: reports, machines: server.machines)
     }
 
     // An agent row lands as its notification does, once the reopened pane reattaches to the agent's terminal.
@@ -887,7 +938,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
         let written = finishLayout()
+        for wc in windows { wc.endToolFloats() }
         terminalServer?.detachAll()
+        if let server = terminalServer {
+            written.enter()
+            Task {
+                await server.settleEnds(within: Self.quitEndsBudget)
+                written.leave()
+            }
+        }
         for wc in windows { wc.tearDownForQuit() }
         drainSessionSweeps { written.notify(queue: .main, execute: completion) }
     }
@@ -908,16 +967,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             capture: { [weak self, weak server] machine in
                 guard let self else { return LayoutDocument(workspaces: []) }
                 let address = { (surface: TerminalSurface) in server?.address(of: surface) }
-                let workspaces = self.windows.flatMap { $0.layout(address: address) { $0.machine == machine } }
+                let workspaces = self.windows.flatMap { $0.layout(address: address) { $0.machineID == machine } }
                 guard machine == nil else { return LayoutDocument(workspaces: workspaces) }
                 self.layoutViews.remember(self.windows.map { $0.layoutView(address: address) })
                 return LayoutDocument(workspaces: workspaces, core: server?.coreID)
             },
-            keepCopy: { [weak self, weak server] machine, json, version in
-                guard let id = server?.machines.first(where: { $0.name == machine })?.id else { return }
-                self?.layoutCopies.keep(
-                    LayoutCopies.Copy(machineID: id, machine: machine, version: version, json: json))
-            })
+            apply: { [weak self] machine, document in await self?.applyLayout(document, on: machine) ?? {} },
+            keepCopy: { [weak self] in self?.layoutCopies.keep($0) })
+    }
+
+    // A new workspace opens beside its machine's others, else in the key window. The last window closing stops the sync.
+    private func applyLayout(_ document: LayoutDocument, on machine: String?) async -> () -> Void {
+        guard let server = terminalServer else { return {} }
+        let address = { (surface: TerminalSurface) in server.address(of: surface) }
+        let showing = { [weak self] in (self?.windows ?? []).flatMap { $0.layout(address: address) } }
+        let shownTabs = Dictionary(showing().map { ($0.key, Set($0.tabs.map(\.key))) }) { first, _ in first }
+        let shownAddresses = Set(showing().flatMap { $0.tabs.flatMap(\.terminals) }.compactMap(\.terminal))
+        let listsTokens = document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.contains {
+            $0.pane == nil && $0.terminal.map(shownAddresses.contains) == false
+        }
+        let everywhere = listsTokens ? (try? await server.liveTerminals(onEveryMachine: true)) ?? [] : []
+        let document = document.takingTokens(from: everywhere)
+        let added = document.workspaces.filter { shownTabs[$0.key] == nil }
+        let gaining = document.workspaces.filter { workspace in
+            shownTabs[workspace.key].map { shown in !workspace.tabs.allSatisfy { shown.contains($0.key) } } == true
+        }
+        var restore: LayoutRestore?
+        if !(added + gaining).isEmpty {
+            let live = machine == nil ? (try? await server.relaunchTerminals().live) ?? [] : []
+            restore = await LayoutRestore.resolved(
+                document: LayoutDocument(workspaces: machine == nil ? added + gaining : [], core: document.core),
+                elsewhere: machine.map { [LayoutRestore.MachineWorkspaces(machineID: $0, workspaces: added + gaining)] }
+                    ?? [],
+                live: live, liveElsewhere: everywhere, endedForGood: [], removed: [], core: server.coreID, views: [],
+                configRoot: ConfigLoader.defaultRoot)
+        }
+        return { [weak self] in
+            guard let self else { return }
+            let open = Set(showing().map(\.key))
+            let restored = restore?.windows.flatMap(\.workspaces) ?? []
+            let opening = restored.filter { !open.contains($0.layout.key) }
+            let gained = Dictionary(restored.map { ($0.layout.key, $0) }) { first, _ in first }
+            let holding = { (wc: WindowController) in !wc.layout(address: address) { $0.machineID == machine }.isEmpty }
+            let target = self.windows.first(where: holding) ?? self.keyController() ?? self.windows.first
+            for wc in self.windows {
+                wc.apply(
+                    document.workspaces, on: machine, opening: wc === target ? opening : [], gaining: gained,
+                    address: address, detach: { server.detach($0) })
+            }
+        }
     }
 
     // The teardown empties every window, so the last capture has to come before it.

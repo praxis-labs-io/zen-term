@@ -1,15 +1,16 @@
 /// Every window, its workspaces in sidebar order, their tabs in tab order, and each tab's panes, then drawers, then float panes.
+/// With no app, one window with no `id` or `key` holds every machine's workspaces, and no workspace or tab is `active`.
 public struct ListResult: ControlPayload, Equatable {
     public let windows: [Window]
 
     public init(windows: [Window]) { self.windows = windows }
 
     public struct Window: Codable, Equatable, Sendable {
-        public let id: String
-        public let key: Bool
+        public let id: String?
+        public let key: Bool?
         public let workspaces: [Workspace]
 
-        public init(id: String, key: Bool, workspaces: [Workspace]) {
+        public init(id: String?, key: Bool?, workspaces: [Workspace]) {
             self.id = id
             self.key = key
             self.workspaces = workspaces
@@ -24,12 +25,12 @@ public struct ListResult: ControlPayload, Equatable {
         public let machine: String?
         public let configured: Bool
         public let worktree: Worktree?
-        public let active: Bool
+        public let active: Bool?
         public let tabs: [Tab]
 
         public init(
             title: String, folder: String, machine: String? = nil, configured: Bool,
-            worktree: Worktree?, active: Bool, tabs: [Tab]
+            worktree: Worktree?, active: Bool?, tabs: [Tab]
         ) {
             self.title = title
             self.folder = folder
@@ -52,13 +53,14 @@ public struct ListResult: ControlPayload, Equatable {
         }
     }
 
+    /// `id` is the tab's `w1.t3` address, or with no app its key.
     public struct Tab: Codable, Equatable, Sendable {
         public let id: String
         public let title: String
-        public let active: Bool
+        public let active: Bool?
         public let panes: [Pane]
 
-        public init(id: String, title: String, active: Bool, panes: [Pane]) {
+        public init(id: String, title: String, active: Bool?, panes: [Pane]) {
             self.id = id
             self.title = title
             self.active = active
@@ -66,11 +68,14 @@ public struct ListResult: ControlPayload, Equatable {
         }
     }
 
-    /// One pane or drawer, as `list` and `pane.get` report it. `drawer` is set for a drawer, `float` for a float pane,
-    /// and `tabNamed` when its tab carries a name someone gave it. `process` is absent when the program cannot be
-    /// read. `name`, `parent` (the live pane that ran it) and `firstTask` are set by `pane.run`.
+    /// One pane or drawer, as `zen list` and `pane.get` report it. `token` is its `$ZEN_PANE` number, absent for a terminal
+    /// with no `zen.pane` label. `address` is its terminal's (`t7`, `air/t7`), absent for a pane with no terminal.
+    /// `drawer` is set for a drawer, `float` for a float pane, and `tabNamed` when its tab carries a name someone gave
+    /// it. `process` is absent when the program cannot be read. `name`, `parent` (the live pane that ran it, by token
+    /// and by `parentAddress`) and `firstTask` are set by `pane.run`.
     public struct Pane: ControlPayload, Equatable {
-        public let token: Int
+        public let token: Int?
+        public let address: String?
         public let drawer: Drawer?
         public let float: Bool?
         public let title: String
@@ -80,15 +85,17 @@ public struct ListResult: ControlPayload, Equatable {
         public let agent: Agent?
         public let name: String?
         public let parent: Int?
+        public let parentAddress: String?
         public let firstTask: FirstTask?
         public let tabNamed: Bool?
 
         public init(
-            token: Int, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?, busy: Bool,
-            process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
-            firstTask: FirstTask? = nil, tabNamed: Bool? = nil
+            token: Int?, address: String? = nil, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?,
+            busy: Bool, process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
+            parentAddress: String? = nil, firstTask: FirstTask? = nil, tabNamed: Bool? = nil
         ) {
             self.token = token
+            self.address = address
             self.drawer = drawer
             self.float = float
             self.title = title
@@ -98,12 +105,35 @@ public struct ListResult: ControlPayload, Equatable {
             self.agent = agent
             self.name = name
             self.parent = parent
+            self.parentAddress = parentAddress
             self.firstTask = firstTask
             self.tabNamed = tabNamed
         }
 
+        /// What zen takes as this pane's argument: its token, else its address.
+        public var argument: String { token.map(String.init) ?? address ?? "" }
+
+        /// The pane with the facts its terminal answers in place of its own.
+        public func overlaying(token: Int?, process: Process?, name: String?, parent: Int?, parentAddress: String?)
+            -> Pane
+        {
+            Pane(
+                token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
+                process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
+                firstTask: firstTask, tabNamed: tabNamed)
+        }
+
+        /// The pane with `firstTask` in place of its own.
+        public func carrying(firstTask: FirstTask?) -> Pane {
+            Pane(
+                token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
+                process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
+                firstTask: firstTask, tabNamed: tabNamed)
+        }
+
         private enum CodingKeys: String, CodingKey {
-            case token, drawer, float, title, cwd, busy, process, agent, name, parent
+            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent
+            case parentAddress = "parent_address"
             case firstTask = "first_task"
             case tabNamed = "tab_named"
         }
@@ -117,6 +147,12 @@ public struct ListResult: ControlPayload, Equatable {
         public init(pid: Int32, program: String) {
             self.pid = pid
             self.program = program
+        }
+
+        /// The foreground process `pid`, named for its argv[0], else its OS name `name`. Nil when both are empty.
+        public static func named(pid: Int32, name: String, argv: [String]) -> Process? {
+            let program = argv.first.flatMap(ProcessArguments.programName(from:)) ?? name
+            return program.isEmpty ? nil : Process(pid: pid, program: program)
         }
     }
 

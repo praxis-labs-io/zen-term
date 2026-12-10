@@ -1,5 +1,7 @@
 import AppKit
 import AppLog
+import ControlProtocol
+import LayoutKit
 import PaneKit
 import TerminalKit
 
@@ -19,8 +21,7 @@ final class PaneCanvasController: NSObject {
     private var startupCommandByLeaf: [PaneID: PaneProgram] = [:]
     private var mainLeaf: PaneID?
     private var recordByLeaf: [PaneID: PaneRecord] = [:]
-    private var exitHold = LaunchedExitHold<PaneID>()
-    private let workspaceEnv: [String: String]
+    var workspaceEnv: [String: String]
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
     private var nextID = 1
@@ -48,8 +49,6 @@ final class PaneCanvasController: NSObject {
     var onLastPaneClosed: (() -> Void)?
 
     var onPanesRemoved: (([PaneID]) -> Void)?
-
-    var onLaunchedPaneExited: ((LaunchedPaneExit) -> Void)?
 
     var onPaneTokensReleased: (([Int]) -> Void)?
 
@@ -152,7 +151,7 @@ final class PaneCanvasController: NSObject {
 
     init(
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
-        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
@@ -172,34 +171,20 @@ final class PaneCanvasController: NSObject {
         if let layout {
             nextID = 1
             cwdByLeaf = [:]
-            let root = restoredNode(layout, fallbackCWD: initialCWD)
+            var kept: [String: PaneID] = [:]
+            let root = restoredNode(layout, fallbackCWD: initialCWD, kept: &kept)
             let leaves = root.leafIDs
             tree = PaneTree(root: root, focusedLeaf: leaves[min(max(focusedPane, 0), leaves.count - 1)])
         } else if let initialCWD {
             cwdByLeaf[firstLeaf] = initialCWD
         }
         let leaves = tree.leafIDs
-        if let initialCommand, leaves.indices.contains(mainPane) {
+        if let mainPane, leaves.indices.contains(mainPane), initialCommand != nil || layout != nil {
             mainLeaf = leaves[mainPane]
             startupCommandByLeaf[leaves[mainPane]] = initialCommand
         }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
-    }
-
-    private func restoredNode(_ pane: LayoutDocument.Pane, fallbackCWD: URL?) -> PaneNode {
-        switch pane {
-        case .leaf(let terminal):
-            let id = mintPaneID()
-            cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
-            restoredTokenByLeaf[id] = terminal.pane
-            return .leaf(id)
-        case .split(let axis, let ratio, let a, let b):
-            let id = mintSplitID()
-            return .split(
-                id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
-                a: restoredNode(a, fallbackCWD: fallbackCWD), b: restoredNode(b, fallbackCWD: fallbackCWD))
-        }
     }
 
     private func mintPaneID() -> PaneID {
@@ -241,19 +226,9 @@ final class PaneCanvasController: NSObject {
             surfaceIDByLeaf[id] = surfaceID
             registered.append((surfaceID, id))
             let token = registerNavToken(for: id)
-            var launch: TerminalSurfaceConfig
             let launchedCommand = startupCommandByLeaf.removeValue(forKey: id)
-            if let program = launchedCommand {
-                launch = ShellLaunch.program(
-                    program.command, cwd: cwdByLeaf[id], env: navEnv(token: token),
-                    exitClosesPane: program.exitClosesPane, marksExit: program.marksExit, on: machine())
-                if program.exitClosesPane { exitHold.watch(id) }
-            } else {
-                launch = ShellLaunch.shell(cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
-            }
-            launch.backingScale = backingScale
-            launchByLeaf[id] = launch
-            startSurface(surface, surfaceID, launch)
+            let launch = launching(id, token: token, command: launchedCommand?.command)
+            startSurface(surface, surfaceID, launch, recordByLeaf[id]?.serverLabels ?? [:])
             if let program = launchedCommand { onProgramLaunched?(surfaceID, program.command) }
             Log.info("surface started (pane \(id))", category: .surface)
         }
@@ -265,7 +240,6 @@ final class PaneCanvasController: NSObject {
             hostByLeaf[id] = nil
             launchByLeaf[id] = nil
             recordByLeaf[id] = nil
-            exitHold.forget(id)
             if let surfaceID = surfaceIDByLeaf.removeValue(forKey: id) { released.append(surfaceID) }
             if let token = tokenByLeaf.removeValue(forKey: id) {
                 NavRegistry.shared.unregister(token: token)
@@ -277,6 +251,28 @@ final class PaneCanvasController: NSObject {
         if !diff.removed.isEmpty { onPanesRemoved?(diff.removed) }
         if !releasedTokens.isEmpty { onPaneTokensReleased?(releasedTokens) }
         rebuildViews()
+    }
+
+    private func launching(_ id: PaneID, token: Int, command: String?) -> TerminalSurfaceConfig {
+        var launch =
+            if let command {
+                ShellLaunch.program(command, cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
+            } else {
+                ShellLaunch.shell(cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
+            }
+        launch.backingScale = backingScale
+        launchByLeaf[id] = launch
+        return launch
+    }
+
+    func isMainPane(token: Int) -> Bool { mainLeaf.map { tokenByLeaf[$0] == token } == true }
+
+    // A main pane whose program ended starts as it would fresh, so it matches one a relaunch on this Mac keeps.
+    func rerunningMainPane(token: Int, command: String?) -> TerminalSurfaceConfig? {
+        guard isMainPane(token: token), let id = mainLeaf, let surfaceID = surfaceIDByLeaf[id] else { return nil }
+        let launch = launching(id, token: token, command: command)
+        if let command { onProgramLaunched?(surfaceID, command) }
+        return launch
     }
 
     private func rebuildViews() {
@@ -472,7 +468,13 @@ final class PaneCanvasController: NSObject {
 
     var focusedSurface: TerminalSurface? { registry.surface(for: tree.focusedLeaf) }
 
-    var mainPaneIndex: Int? { mainLeaf.flatMap { tree.leafIDs.firstIndex(of: $0) } }
+    var mainPaneIndex: Int? {
+        get { mainLeaf.flatMap { tree.leafIDs.firstIndex(of: $0) } }
+        set {
+            let leaves = tree.leafIDs
+            mainLeaf = newValue.flatMap { leaves.indices.contains($0) ? leaves[$0] : nil }
+        }
+    }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
         layout(of: tree.root, address: address)
@@ -493,6 +495,53 @@ final class PaneCanvasController: NSObject {
         }
     }
 
+    // Another writer's tree: a pane whose address stays keeps its surface, and one that left detaches before it goes.
+    func apply(
+        _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+    ) {
+        guard Self.shape(of: layout) != Self.shape(of: self.layout(address: address)) else { return }
+        let keepsKeyFocus = holdsKeyFocusInCanvas
+        var kept: [String: PaneID] = [:]
+        for id in tree.leafIDs.reversed() {
+            if let shown = registry.surface(for: id).flatMap(address) { kept[shown] = id }
+        }
+        let root = restoredNode(layout, fallbackCWD: nil, kept: &kept)
+        let stays = Set(root.leafIDs)
+        let departed = tree.leafIDs.filter { !stays.contains($0) }
+        detach(departed.compactMap(registry.surface(for:)))
+        var closed = tree
+        for id in departed { closed = closed.closing(id) ?? closed }
+        tree = PaneTree(
+            root: root, focusedLeaf: stays.contains(closed.focusedLeaf) ? closed.focusedLeaf : root.leafIDs[0])
+        clearZoomIfLeafGone()
+        reconcileAndRender()
+        if keepsKeyFocus { focusActivePane() }
+    }
+
+    private static func shape(of layout: LayoutDocument.Pane) -> LayoutDocument.Pane {
+        layout.mapTerminals { LayoutDocument.Terminal(cwd: nil, terminal: $0.terminal) }
+    }
+
+    // A leaf whose address `kept` holds takes that pane, and any other leaf is a new pane.
+    private func restoredNode(
+        _ pane: LayoutDocument.Pane, fallbackCWD: URL?, kept: inout [String: PaneID]
+    ) -> PaneNode {
+        switch pane {
+        case .leaf(let terminal):
+            if let id = terminal.terminal.flatMap({ kept.removeValue(forKey: $0) }) { return .leaf(id) }
+            let id = mintPaneID()
+            cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
+            restoredTokenByLeaf[id] = terminal.pane
+            return .leaf(id)
+        case .split(let axis, let ratio, let a, let b):
+            let id = mintSplitID()
+            return .split(
+                id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
+                a: restoredNode(a, fallbackCWD: fallbackCWD, kept: &kept),
+                b: restoredNode(b, fallbackCWD: fallbackCWD, kept: &kept))
+        }
+    }
+
     func focusLeaf(_ id: PaneID) { focus(id) }
 
     func split(_ axis: SplitAxis) {
@@ -503,16 +552,20 @@ final class PaneCanvasController: NSObject {
         }
     }
 
-    func split(token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?) -> Int? {
+    func split(token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?, restoring: Int? = nil) -> Int? {
         guard let leaf = leafID(token: token) else { return nil }
         let keepsKeyFocus = holdsKeyFocusInCanvas
-        guard let opened = split(leaf, axis: axis, command: command, cwd: cwd, focusing: false) else { return nil }
+        guard
+            let opened = split(
+                leaf, axis: axis, command: command, cwd: cwd, restoring: restoring, focusing: false)
+        else { return nil }
         if keepsKeyFocus { registry.surface(for: tree.focusedLeaf)?.focus() }
         return tokenByLeaf[opened]
     }
 
     private func split(
-        _ source: PaneID, axis: SplitAxis, command: PaneProgram?, cwd: URL? = nil, focusing: Bool
+        _ source: PaneID, axis: SplitAxis, command: PaneProgram?, cwd: URL? = nil, restoring: Int? = nil,
+        focusing: Bool
     ) -> PaneID? {
         guard let host = hostByLeaf[source], Self.hasRoomToSplit(host, axis) else { return nil }
 
@@ -522,6 +575,7 @@ final class PaneCanvasController: NSObject {
         let inherited = cwd ?? registry.surface(for: source)?.currentDirectory ?? cwdByLeaf[source]
         cwdByLeaf[newLeaf] = removedWorktree()?.relocating(inherited) ?? inherited
         if let command { startupCommandByLeaf[newLeaf] = command }
+        restoredTokenByLeaf[newLeaf] = restoring
         tree = tree.splitting(source, axis: axis, newLeaf: newLeaf, newSplit: newSplit)
         if !focusing { tree.focusedLeaf = focused }
         reconcileAndRender()
@@ -535,6 +589,11 @@ final class PaneCanvasController: NSObject {
                 })
         }
         return newLeaf
+    }
+
+    func hasRoomToSplit(token: Int, axis: SplitAxis) -> Bool {
+        guard let host = leafID(token: token).flatMap({ hostByLeaf[$0] }) else { return false }
+        return Self.hasRoomToSplit(host, axis)
     }
 
     private static func hasRoomToSplit(_ host: PanelHostView, _ axis: SplitAxis) -> Bool {
@@ -612,7 +671,6 @@ final class PaneCanvasController: NSObject {
 
     private func close(_ leaf: PaneID, refocusing: Bool) -> Bool {
         guard let next = tree.closing(leaf) else { return false }
-        handOverHeldExit(leaf)
         let closing = captureDyingPane(leaf)
         tree = next
         clearZoomIfLeafGone()
@@ -648,13 +706,7 @@ final class PaneCanvasController: NSObject {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    @objc func pasteToSurface(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        registry.surface(for: tree.focusedLeaf)?.paste(text)
-    }
-
     func shutdown() {
-        tokenByLeaf.keys.forEach(handOverHeldExit)
         registry.terminateAll()
         if !surfaceIDByLeaf.isEmpty { onSurfacesReleased?(Array(surfaceIDByLeaf.values)) }
         surfaceIDByLeaf.removeAll()
@@ -707,10 +759,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         onNotification?(id, n)
     }
     func surface(_ s: TerminalSurface, commandDidFinish result: TerminalCommandResult) {
-        let leaf = leafID(of: s)
-        if let leaf { exitHold.recordMark(leaf, exitCode: result.exitCode) }
         if let id = surfaceID(of: s) { onCommandFinished?(id, result) }
-        if let leaf, exitHold.hasExited(leaf) { closeExited(leaf) }
     }
     func surface(_ s: TerminalSurface, progressDidChange p: TerminalProgress?) {
         guard let id = surfaceID(of: s) else { return }
@@ -732,42 +781,19 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let id = leafID(of: s), let host = hostByLeaf[id] else { return }
         LinkPreviewPresenter.shared.update(url, near: host)
     }
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        guard let id = leafID(of: s) else { return [:] }
+        let saved = recordByLeaf[id].flatMap { LayoutDocument.Record($0) }
+        defer {
+            onSurfaceEvent?(s, .recordLoaded)
+            if recordByLeaf[id].flatMap({ LayoutDocument.Record($0) }) != saved { onLayoutChanged?() }
+        }
+        return recordByLeaf[id, default: PaneRecord()].load(labels)
+    }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let id = leafID(of: s) else { return }
         onSurfaceExited?(s)
-        guard exitHold.closesOnExit(id), let token = tokenByLeaf[id] else { return closePane(id) }
-        let lastLines = s.text(lastLines: LaunchedExitHold<PaneID>.tailLines)
-        let exitCode = code.map(Int.init)
-        exitHold.recordEnd(id, exitCode: exitCode, lastLines: lastLines)
-        RunOutput.save(s, token: token) { [weak self] in
-            self?.exited(id, exitCode: exitCode, lastLines: lastLines, outputFile: $0)
-        }
-    }
-
-    private func exited(_ id: PaneID, exitCode: Int?, lastLines: String?, outputFile: URL?) {
-        exitHold.recordExit(id, exitCode: exitCode, lastLines: lastLines, outputFile: outputFile)
-        if exitHold.hasMark(id) { return closeExited(id) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + LaunchedExitHold<PaneID>.markGrace) { [weak self] in
-            self?.closeExited(id)
-        }
-    }
-
-    private func closeExited(_ id: PaneID) {
-        guard let token = tokenByLeaf[id], let exit = exitHold.take(id) else { return }
-        handOver(exit, of: id, token: token)
         closePane(id)
-    }
-
-    private func handOverHeldExit(_ id: PaneID) {
-        guard let token = tokenByLeaf[id], let exit = exitHold.takeAtClose(id) else { return }
-        handOver(exit, of: id, token: token)
-    }
-
-    private func handOver(_ exit: (exitCode: Int?, lastLines: String?, outputFile: URL?), of id: PaneID, token: Int) {
-        onLaunchedPaneExited?(
-            LaunchedPaneExit(
-                token: token, record: recordByLeaf[id] ?? PaneRecord(), exitCode: exit.exitCode,
-                lastLines: exit.lastLines, outputFile: exit.outputFile))
     }
 
     func surfaceDidFailToStart(_ s: TerminalSurface) {
@@ -782,7 +808,6 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
             onLastPaneClosed?()
             return
         }
-        handOverHeldExit(id)
         let closing = captureDyingPane(id)
         tree = next
         clearZoomIfLeafGone()
@@ -795,7 +820,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         guard let surface = registry.surface(for: id), let surfaceID = surfaceIDByLeaf[id],
             let launch = launchByLeaf[id]
         else { return }
-        startSurface(surface, surfaceID, launch)
+        startSurface(surface, surfaceID, launch, recordByLeaf[id]?.serverLabels ?? [:])
     }
 
     private func leafID(of surface: TerminalSurface) -> PaneID? {

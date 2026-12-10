@@ -26,24 +26,99 @@ private final class UnservedSurface: NSObject, TerminalSurface, TerminalSurfaceD
 
 @MainActor
 final class TerminalServerRequestTests: XCTestCase {
-    func test_liveTerminalsLeaveOutFinishedOnes_andOnesOnAnotherMachine() throws {
+    func test_liveTerminalsLeaveOutFinishedOnes_andOnesHereLeaveOutAnotherMachines() throws {
         func record(_ address: String, _ state: String) -> String {
             #"{"address":"\#(address)","state":"\#(state)","argv":[],"cwd":"/w","labels":{},"cols":80,"rows":24}"#
         }
         let json = "[\(record("t1", "live")),\(record("t2", "finished")),\(record("rohan/t7", "live"))]"
         let listed = try JSONDecoder().decode([ServerTerminal].self, from: Data(json.utf8))
 
-        XCTAssertEqual(TerminalServer.liveHere(listed), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
+        let live = TerminalServer.live(listed)
+        XCTAssertEqual(live.map(\.address), ["t1", "rohan/t7"])
+        XCTAssertEqual(live.filter(\.isOnThisMachine), [LiveTerminal(address: "t1", cwd: "/w", labels: [:])])
     }
 
-    func test_anAddedMachinesTerminalIsNotAnAgentHere() {
+    func test_aParentLabel_isItsAddressBesideItsChild_andItsMachinesServerIdElsewhere_andReadsBackAsThisMacNamesIt() {
+        let ids = [nil: "mac", "air": "AIR", "pro": "PRO"] as [String?: String]
+        let names: (String) -> String?? = { id in
+            switch id {
+            case "mac": return .some(nil)
+            case "AIR": return .some("air")
+            case "PRO": return .some("pro")
+            default: return nil
+            }
+        }
+        let cases: [(parent: String, child: String?, label: String, childAt: String)] = [
+            ("t1", nil, "t1", "t3"),
+            ("air/t1", "air", "t1", "air/t3"),
+            ("t1", "air", "mac/t1", "air/t3"),
+            ("air/t1", nil, "AIR/t1", "t3"),
+            ("pro/t1", "air", "PRO/t1", "air/t3"),
+        ]
+        for (parent, child, label, childAt) in cases {
+            XCTAssertEqual(TerminalServer.parentLabel(of: parent, forChildOn: child, id: { ids[$0] }), label, parent)
+            XCTAssertEqual(TerminalAddress.labeled(label, besideTerminalAt: childAt, name: names), parent, label)
+        }
+        XCTAssertEqual(
+            TerminalAddress.labeled("AIR/t1", besideTerminalAt: "t3", name: { $0 == "AIR" ? .some("air2") : nil }),
+            "air2/t1", "a renamed machine lost its child's parent")
+        XCTAssertNil(TerminalAddress.labeled("GONE/t1", besideTerminalAt: "t3", name: names))
+        XCTAssertNil(TerminalServer.parentLabel(of: "t1", forChildOn: "air", id: { _ in nil }))
+    }
+
+    func test_aChildWaitsOnTheParentItsLatestLabelsName_only() {
+        final class Child {}
+        let child = Child()
+        var waits = ParentWaits<Child>()
+
+        waits.set(child, waitingOn: "t1", labels: ["zen.parent": "t1"])
+        waits.set(child, waitingOn: "t2", labels: ["zen.parent": "t2"])
+
+        XCTAssertTrue(waits.take("t1").isEmpty, "a child came back under a parent its labels no longer name")
+        waits.set(child, waitingOn: nil, labels: [:])
+        XCTAssertTrue(waits.take("t2").isEmpty, "a child whose labels name no parent still waited")
+        waits.set(child, waitingOn: "t3", labels: ["zen.parent": "t3"])
+        XCTAssertEqual(waits.take("t3").map(\.labels), [["zen.parent": "t3"]])
+        XCTAssertTrue(waits.take("t3").isEmpty)
+        waits.set(child, waitingOn: "air/t4", labels: ["zen.parent": "AIR/t4"])
+        waits.renameParents { $0 == "air/t4" ? "air2/t4" : nil }
+        XCTAssertEqual(waits.take("air2/t4").count, 1, "a renamed machine's parent never woke its child")
+    }
+
+    func test_aRunsParent_goesWhenHereOrOnItsMachine_asCallerHereOrAsThatMachinesOwnAddress() {
+        var request = TerminalRunRequest(argv: ["/bin/sh"])
+        XCTAssertTrue(
+            Set(request.params.keys).isDisjoint(with: ["caller", "parent", "outlive_parent"]))
+
+        request.setParent("t3")
+        request.outlivesParent = true
+
+        XCTAssertEqual(request.params["caller"] as? String, "t3")
+        XCTAssertNil(request.params["parent"])
+        XCTAssertEqual(request.params["outlive_parent"] as? Bool, true)
+        request.on = "air"
+        request.setParent("air/t3")
+        XCTAssertNil(request.params["caller"], "a parent on the run's own machine went as a relayed caller")
+        XCTAssertEqual(request.params["parent"] as? String, "t3")
+        request.on = "pro"
+        request.setParent("air/t3")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a parent on another machine")
+        request.setParent("t1")
+        XCTAssertEqual(request.params["caller"] as? String, "t1", "a parent here, a run on pro")
+        XCTAssertNil(request.params["parent"])
+        request.on = nil
+        request.setParent("air/t3")
+        XCTAssertTrue(Set(request.params.keys).isDisjoint(with: ["caller", "parent"]), "a run here, a parent on air")
+    }
+
+    func test_anAddedMachinesTerminalIsAnAgentToo_byItsAddressHere() {
         let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
         let blocked = ServerProgramStatus(report: .init(state: "blocked"), turn: 0)
 
         server.statusChanged("laptop/t3", blocked)
         server.statusChanged("t3", blocked)
 
-        XCTAssertEqual(Array(server.programStatuses.keys), ["t3"])
+        XCTAssertEqual(Set(server.programStatuses.keys), ["laptop/t3", "t3"])
     }
 
     func test_theServersFirstMachineListIsReported_evenAnEmptyOne_andAnUnchangedOneIsNot() {
@@ -73,7 +148,7 @@ final class TerminalServerRequestTests: XCTestCase {
 
     func test_aRunOnAnotherMachineSendsNoVariableFromTheAppsEnvironment() {
         let request = request(on: remote, thisMac: nil)
-        let integration = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l", "-i"], on: remote, thisMac: nil)
+        let integration = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l", "-i"], on: remote, thisMac: nil, appBin: nil)
 
         XCTAssertEqual(Set(request.environment.keys), Set(integration.environment.keys).union(["ZEN_PANE"]))
         for key in ["PATH", "HOME", "TMPDIR", "USER", "SHELL", "GHOSTTY_BIN_DIR"] {
@@ -87,6 +162,16 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(request.labels, ["zen.tab": "3"])
     }
 
+    func test_aRunOnAnotherMachineNamesThatMachinesBinaries_andLeavesItsPathToItsServer() {
+        var machine = remote
+        machine.bin = "/Applications/ZenTerm.app/Contents/MacOS"
+
+        let request = request(on: machine, thisMac: nil)
+
+        XCTAssertEqual(request.environment["GHOSTTY_BIN_DIR"], "/Applications/ZenTerm.app/Contents/MacOS")
+        XCTAssertNil(request.environment["PATH"])
+    }
+
     func test_aRunOnThisMacSendsTheAppsPathAndNothingElseOfTheApps() throws {
         let bin = try XCTUnwrap(ShellIntegrationLaunch.executableDirectory)
         let resources = try XCTUnwrap(TerminalKitResources.ghosttyResourcesPath, "ghostty resources are not staged")
@@ -94,7 +179,9 @@ final class TerminalServerRequestTests: XCTestCase {
             "PATH": "/app/bin:/usr/bin", "HOME": "/Users/nobody", "TMPDIR": "/var/tmp/app", "LANG": "C",
             "ZDOTDIR": "/Users/nobody/zsh",
         ]
-        let request = request(on: MachineFacts(home: "/Users/nobody", shell: nil, integration: resources), thisMac: app)
+        let request = request(
+            on: MachineFacts(home: "/Users/nobody", shell: nil, integration: resources, bin: "/elsewhere"), thisMac: app
+        )
 
         for key in ["HOME", "TMPDIR", "LANG"] {
             XCTAssertNil(request.environment[key], key)

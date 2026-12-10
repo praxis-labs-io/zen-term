@@ -1,3 +1,4 @@
+import ControlProtocol
 import Foundation
 import TerminalKit
 
@@ -38,7 +39,7 @@ final class WindowlessAsks {
     static func banner(_ address: String, _ status: TerminalProgramStatus) -> Banner {
         Banner(
             address: address,
-            title: status.title ?? status.app.map { AgentRules.key(for: $0) ?? $0 } ?? AgentRoster.unnamed,
+            title: status.title ?? status.app.map(AgentKey.listed) ?? AgentRoster.unnamed,
             body: AgentAsk.message(status))
     }
 

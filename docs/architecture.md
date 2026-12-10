@@ -80,9 +80,10 @@ TerminalKit          the only source target that imports GhosttyKit
   TabKit             pure leaf used by ZenTerm: imports nothing
   AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  ServerKit          Foundation leaf: the zen-server client, used by TerminalKit
+  ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
+  LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  zen                the control CLI: ControlProtocol + AgentSetup + swift-argument-parser, nothing else
+  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + swift-argument-parser
 ```
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
@@ -333,30 +334,22 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Pane verbs take a token: `PaneCanvasController.split(token:axis:command:)` and
   `close(token:)` leave focus on the pane that had it, and put back the keyboard focus the
   rebuild drops.
-- **A pane `pane.run` opened carries a `PaneRecord`** (name, parent token, first-task result)
+- **A pane `zen pane run` started carries a `PaneRecord`** (name, parent token)
   per leaf in `PaneCanvasController`, beside its surface and not in `AgentRoster`, so it
-  outlives the agent leaving the roster. It opens through the same `openTab` and `split` as
-  `tab.new` and `pane.split`, or as a float pane (`TabController.openFloatPane`) when an agent
-  runs in the caller (`ControlResponder.opensFloat`), with a `PaneProgram` whose `exitClosesPane` drops the shell that
-  `ShellLaunch.program` would `exec` after the command, so the child exit closes the pane.
-  Before it closes, the canvas hands the window a `LaunchedPaneExit`: the exit code from the
-  program's `D` mark, its last 40 lines, and the file `RunOutput` saved its last 2,000 grid rows
-  to. As the child exits, main reads only those rows in one `TerminalGrid.text` call, since a
-  line-by-line walk of that many rows costs more than a frame in a wide pane. The cut notice, a
-  line split by the cut, the `0600` write and the prune run off main
-  (`~/Library/Caches/ZenTerm/run-output`, the newest 64), and the close waits for the write. The mark follows the command inline. Under sh, bash,
-  zsh, dash and ksh a guarded `__zen_mark` prints it once, and a builtin `exit` still reports
-  through an exit hook: `zshexit_functions` in zsh, an `EXIT` trap chained onto the existing one
-  in bash, an sh that is bash, and ksh. dash shows its traps only to itself, not to a `$(trap)`,
-  so it marks inline only. The command runs bare, so each of its jobs leads its own foreground
-  group. The mark can trail the child exit, so a child exit with no code yet holds the close
-  until the mark or `LaunchedExitHold.markGrace` (async). With no mark, the code is the one
-  `surfaceDidExit` reports, which is nil for a signal death: a server terminal's record tells
-  the two apart, and libghostty reports every local exit as 0, so a local pane reports nil. A pane,
-  tab or window closed inside the hold hands over the exit with what it has then, so it may lack
-  the code or the file. The app
-  keeps the newest 64 in one `LaunchedPaneExits`, so an exit outlives the window that launched it. `FirstTaskDelivery`, one per window, holds a
-  run's task until the surface's first OSC 7501 report, its release, or 60 seconds.
+  outlives the agent leaving the roster. `zen` starts the terminal on its machine's server with
+  its labels and the caller as its parent, so the server's parent tree holds the child and the
+  server notes the parent when the child stops, blocks or exits. The app reads a pane's name and
+  parent only from the labels, never from the server's parent field, and loads the record from
+  them when it adopts the terminal. `pane.place` adopts it at once through `OrphanPlacer.place`,
+  in the instance zen asked even while another shares the session, keeping the rechecks a full
+  listing armed, as a float pane (`TabController.openFloatPane`), a tab, or a split beside the pane its
+  `zen.place` label names. `zen` builds the launch script with `PaneLaunchScript`: the command
+  runs bare, so each of its jobs leads its own foreground group, and the OSC 133 `D` mark follows
+  it inline. Under sh, bash, zsh, dash and ksh a guarded `__zen_mark` prints it once, and a
+  builtin `exit` still reports through an exit hook: `zshexit_functions` in zsh, an `EXIT` trap
+  chained onto the existing one in bash, an sh that is bash, and ksh. dash shows its traps only
+  to itself, not to a `$(trap)`, so it marks inline only. Without `--keep` the script ends with
+  the command, so its exit ends the terminal and the app closes the pane.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
   which hands it to every window (`appWindows`), since a child sits wherever its `pane` put it.
   Each closes that token's children on the next main-queue turn, since the release lands
@@ -367,7 +360,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   tabs in it together, so each window counts only the children it holds. A float pane is
   reached only through its agent's row, so after an agent exits every window closes each float
   pane with no live agent at or above its parent (`hasAgent(atOrAbove:)`), on the next
-  main-queue turn, without asking. `list` drops a `parent` that `NavRegistry` no longer holds.
+  main-queue turn, without asking. `pane.get` drops a `parent` that `NavRegistry` no longer holds.
 - **A workspace has no view.** The window mounts a tab's own canvas, so an inactive
   workspace costs nothing beyond an inactive tab.
 - **Tab ids are minted by the window**, not by the workspace, so they stay unique across a
@@ -500,8 +493,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   agent's chip and shows its own state; a process leads with its program's chip, read the way a
   tab's is, and shows none. The title poll re-renders the list when a process row's chip changes,
   since a pane that is not its tab's focused one changes no tab chip. A process row is a parented pane with no agent,
-  listed until its pane closes or its program finishes: every `pane.run` program reports an
-  OSC 133 `D` mark (`PaneProgram.marksExit`), so a kept one that ends between polls still
+  listed until its pane closes or its program finishes: every `zen pane run` program reports an
+  OSC 133 `D` mark, so a kept one that ends between polls still
   leaves, and a busy reading falling (`BusyFallWatch`, the roster's rule) is the backstop;
   a parented pane whose agent left is never one. A float pane is the exception to both: its row
   is the only way to open it, so it lists while it is open. A pane with no agent above it is not listed, so
@@ -608,8 +601,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   below it.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
-  name up to the first dot, the name zen-server gives its core. A chevron folds a section's rows away under its caption, on the spring; a folded
-  section's rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
+  name up to the first dot, the name zen-server gives its core. A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
+  caption alone when the active workspace is elsewhere. The hidden rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. Each section has its own add button. Another
   machine's shows while that machine is connected and its layout is one this app writes, and opens
@@ -617,12 +610,13 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Update in that slot instead (`MachineAction.offered`), which runs the palette's action. A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
-  The selection fill snaps instead of sliding when either end is in a folded section, and a folded
-  section holding the active workspace fills its caption. A machine that is unreachable, needs login
-  or needs update dims its rows to faint ink, and its caption names the state with no add button.
+  The selection fill snaps instead of sliding when either end is in a folded section. A machine that is unreachable, needs login
+  or needs update dims its rows to faint ink, and its caption names the state with no add button,
+  except beside Log In, which says it.
   Its section folds without changing the remembered fold, and an unfold by hand there lasts until
   the machine's state changes. The window's split, new tab, rename, move and close on its workspaces
-  are refused by `OfflineMachineGate` with a toast that names the machine. A close confirm or a rename
+  are refused by `OfflineMachineGate` with a toast whose title names the refused action
+  (`OfflineMachineGate.Action`) and whose message names the machine. A close confirm or a rename
   checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
@@ -818,50 +812,11 @@ relaunched app with its old `$ZEN_PANE` gets its own reattached pane or `not_fou
 request decodes on the connection's thread, applies on main through `ControlResponder`,
 and is written back from the connection's thread, so a client that stops reading never
 stalls main. A command that reads off-main (`workspace.open` reading the workspaces file)
-replies when the read lands, holding only its own connection. A command that can hold past `ControlWire.longestReplyWait` (`pane.wait`, `pane.send`, `pane.run`) takes its deadline from its own args through `ControlWire.answerWait`, which the server and `zen` both read, so neither end gives up before the other. `pane.wait` holds in `PaneWaits`,
-app-wide since a caller and the pane it waits on can sit in different windows: `WindowController`
-feeds it the 7501 status leaving `working`, the OSC 133 finish and the surface's release, and
-`pane.send` a message for the caller with its sender, which answers only a wait on that sender or on children it is
-one of. libghostty reports no output, so output and a job's exit
-without OSC 133 are checked on a timer while a wait holds: the text from a grid mark, kept per screen, at the screen
-the last check read down to the bottom row, or from the primary screen's cursor for a wait begun under a full-screen program (`OutputWatch`), and the foreground returning to the terminal's own shell (`foreground.atShell`). A task or message sent with `enter` drops a grid mark at the start of the cursor's row, one per pane and replaced by the
-next (`TaskMarks`), which `pane.read` with `since` reads from. The
-connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
+replies when the read lands, holding only its own connection. `ssh.askpass` can hold past `ControlWire.longestReplyWait`, so it takes its deadline through `ControlWire.answerWait`, which the server and `zen` both read, so neither end gives up before the other. The connection's thread checks for a hangup while it waits and drops the hold. A hangup is the write
 side's EOF (`kqueue`), since a read EOF and `POLLHUP` both fire on a client's `shutdown(SHUT_WR)`.
-A wait on the caller's children (`ChildrenWait`) holds a `PaneWait` per child with no deadline of its own, so a child's news routes
-as a single pane's does. A task submitted to a ready agent, a run's first task or a `pane.send`
-with `enter`, sits in its window's `TaskPickups` until the agent's next report past `idle` or
-`done`, a cleared status, or its exit, and the child counts as working meanwhile. A task queued
-in `PaneDrafts` is noted at delivery; until then `PaneDrafts.hasQueuedTask` counts the child as
-working, holds back its `stopped` note, and keeps `PaneWait` from answering its agent's stop. A pane `pane.run` opened leaves its exit in the app-wide
-`LaunchedPaneExits` as it closes, which a wait reads when the pane is gone. A `pane.send` to an
-agent queues in `PaneDrafts`, also app-wide, while the person has unsent text at its prompt.
-`WindowController.keyReachedFocus` feeds it each key the chrome did not claim from
-`KeyInterceptor` whose window's first responder is inside the surface's view, the path that also answers an agent by typing, and
-`WindowController.paste` feeds it a paste. `PaneDraftInput` classes each into a `DraftEdit` from the pane's agent and input method; a key or paste into a blocked agent answers its prompt and edits no draft. `PaneDrafts` counts the draft's length from typed text
-and Backspace, so deleting it ends the draft; text it cannot count, or a key that moves the cursor,
-leaves the length unknown, which only Return or a clearing key ends. In an agent with a draft stash, the person's own stash chord ends a draft, or starts one of unknown length at an empty prompt, since it brings the stash back. A key while the surface's view has marked text (an input
-method composing) leaves the length unknown and is never a submit, and a Return after a typed `\`,
-past keys that only move the cursor, is Claude Code's newline, not a submit. Each surface has one ordered queue that the draft's
-release and the blocked recheck both drain, so a newer message never passes a held one. When the
-message's agent has a draft stash (`AgentRules.draftStash`, Claude Code's Ctrl-S) and the draft sat
-`PaneDrafts.draftWait` with no key, the queue delivers over it: `ControlResponder.paste` presses the
-stash, pastes and submits, and the agent restores the draft on that submit, so the queue releases
-nothing more for `PaneDrafts.draftRestorePause`. The
-person's Return drains it through `PaneDrafts.after`, after the key reached the surface. A message
-the queue drops (its pane closed, or its agent blocked 10 minutes from when the queue could deliver, which a
-child's `pane.send` to its parent never is: it queues past a blocked parent instead of being refused)
-goes to its `drop`, which logs it and answers a waiting `pane.send` with the reason. A `pane.run` child's note to its parent (`HelperNote`)
-starts in `WindowController` on the 7501 change or the launched pane's exit, which reads the parent
-waits it answers before `PaneWaits` drops them. A wait on a pane that closes on exit (`PaneRecord.closesOnExit`)
-answers `exited` only from the surface's release, not the OSC 133 finish or the foreground check, so it is still held
-when the exit note is read and carries the saved output. The note reaches `ControlResponder.tell` through
-`onHelperNote`. A child's submitted `pane.send` to its parent, from when it delivers or queues, marks it in its window until its next turn or its parent's
-next `pane.send` or `pane.keys` into it, which skips its `stopped` note. It takes `pane.send`'s paste and envelope, after the parent's `PaneDrafts` queue waits out a
-blocked agent and a draft, as a queued `pane.send` does. Into an agent, `ControlResponder.paste` hands the
-enveloped text to `AgentPaste`, which splits it into pastes under Claude Code's fold budgets, and a run's first task
-takes the same path through `WindowController.deliverFirstTask`. `pane.send`, `pane.keys` and a held note
-all ask `ControlResponder.refusal` whether a blocked agent's prompt is the caller's to answer. A token resolves to its window, tab and surface by walking the windows
+`pane.place` answers once `OrphanPlacer` has placed the terminal, holding only its own connection.
+`zen`'s pane verbs, `pane run` included, its waits and the notes a parent gets about its helpers are its machine's server's, so the app holds no drafts, marks or notes for them.
+A token resolves to its window, tab and surface by walking the windows
 (`ControlResponder.locate`), not through a second registry. `action` hands its keymap action
 to `AppDelegate.route`, the path a reserved chord takes, so it meets the same app-global and
 modal gates a keystroke does; only the keystroke-level pass-through guards are skipped, since
@@ -1023,8 +978,9 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   aliases (`FormerRemoteHosts`), then the ssh config's Hosts (`MachineTargets`, read off-main),
   leaving out targets already added.
 - **A retired setting gets one toast, at the first launch whose config still holds it.**
-  `RetiredSettingNotice` reads the config off-main and shows its toast in the key window once the
-  launch windows are open, or in the next window to open when none is, then records it in `UserDefaults`. It covers `session-persistence = false`
+  `RetiredSettingNotice` reads the config off-main and shows its toast in the key terminal
+  window, else the frontmost one, once the launch windows are open, or in the next window to open
+  when none is, then records it in `UserDefaults`. It covers `session-persistence = false`
   and any `ssh-host` line. The `ssh-host` toast is sticky and, while a server runs, offers Add
   Machine (`WindowController.offerAddMachine`), which opens the Add Machine card. It installs
   nothing on its own. The config keeps those lines: an unknown key loads with no diagnostic, and
@@ -1149,7 +1105,7 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   (a split, drawer or float, a tab or window under `tab-inherit-cwd`, and a tab `zen` opens in
   its caller's folder) starts at the parent workspace's folder instead
   (`WorktreeOrigin.relocating`). A `cwd` passed to `zen tab new` or `zen pane run` is used as
-  given.
+  given, and `zen` starts a terminal whose inherited folder is gone where its worktree came from.
 
 ### Subprocess, MachineCommand and GitCommand
 
@@ -1163,6 +1119,35 @@ and the server refuses a 17th concurrent exec. `MachineCommand.fileExists` is a 
 and `test -e` elsewhere, and answers nil when the check could not run, which no caller reads as
 missing. A remote machine's home comes from a command run there with no folder, cached until the
 server changes.
+
+### An image pasted into a pane on another machine
+
+A program that takes images, such as Claude Code, reads its own machine's clipboard on Ctrl+V,
+and a bracketed paste carries text only. So `MachineImagePaste` acts on a Ctrl+V the chrome
+passes to the focused pane while this Mac's clipboard holds a PNG or TIFF image or a file URL. It
+checks the types only, on main, and reads the image off main, since a promised image renders in
+the app that copied it. A copied file that is an image goes as that file, since Finder puts a
+copied file's icon beside it as the clipboard's image. Any other file sends nothing, and its held
+input goes before it waits on another copy.
+`TerminalServer.holdInput(ofPaneAt:)` holds that pane's input when it runs on another machine
+over a connected link, and answers nil for a pane on this Mac or an offline or reconnecting one.
+The image then goes as PNG in one `machine.exec` with stdin, which runs an `osascript` JavaScript
+that sets that Mac's general pasteboard. The server takes 8 MB of stdin at most. Copies run one at
+a time, and each hold in `ServerTerminalLink` sends only the input up to the next hold, so each
+Ctrl+V reaches the machine after its own image. When the copy ends, or after 10 s, the held input
+goes in order. The exec's own timeout is 5 s, so a copy rarely lands after its Ctrl+V. On
+failure the input still goes, and a toast names the machine. A machine the server cannot run
+`osascript` on is told once, then left alone until the app restarts.
+
+Cmd+V reaches `ClipboardPaste` from the Edit menu, which pastes what `TerminalPaste` reads off
+the clipboard. Copied files paste as their shell-escaped full paths, joined by spaces, image or
+not. A path with a control character is never typed, since a line break acts as Return even
+escaped, so its paste types nothing and says so. A pane on another machine gets each file sent there first through `terminal.put`, at most
+8 MB, and the paths there are pasted once the sends end. A folder, a larger file or a failed send
+is named in one toast. With no file and no text, an image presses Ctrl+V into the pane, after
+`MachineImagePaste` holds the pane and copies the image as for Ctrl+V. Anything else pastes its
+text. `GhosttyApp.readClipboard` answers a program's text read with `TerminalPaste.text`, the same
+paths or text.
 
 `Subprocess.run` is the app's one run-and-capture `Process()` site, blocking by design. Both
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
@@ -1195,12 +1180,10 @@ deadlines against the wall clock, since a run-loop timer pauses while the Mac sl
 `PowerAssertions`, `BatterySource` and `MainClock`, so the state machine is tested against
 fakes. The battery is read on IOKit's change notification, never polled.
 
-"Until Agents Finish" counts the working agents in every window (`AttentionStore.working`)
-together with the panes a `zen wait` is pending on (`PaneWaits.waitedSurfaces`). A helper nobody
-waits on, such as a dev server, never counts, or the hold would never end. Each window reports a
-change through `onWorkingAgentsChanged`, `PaneWaits` through `onPendingChanged`, and `KeepAwake`
-recounts on either. A release you did not trigger raises a toast in the key window; turning it off
-yourself raises none.
+"Until Agents Finish" counts the working agents in every window (`AttentionStore.working`). A
+process with no agent, such as a dev server, never counts, or the hold would never end. Each
+window reports a change through `onWorkingAgentsChanged`, and `KeepAwake` recounts on it. A release you did not trigger raises a toast in the key terminal window, else
+the frontmost one; turning it off yourself raises none.
 
 ## Updates
 
@@ -1220,13 +1203,20 @@ only up to date and couldn't check stay.
 (available, downloading or ready), and the notes page (`UpdateNotesOverlay`) when the card's Full
 Notes opens it in that window. While the sidebar is collapsed and its card is out of sight, an update
 button beside the window's sidebar toggle shows the offer. Its tooltip is the card's title and its dot
-the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't check are toasts in the key window. The page
-dims the whole window through `ModalShell.dimsWindow`.
+the card's role (`UpdateCardView.State`), and it opens the notes page. Up to date and couldn't
+check are toasts in the key terminal window, else the frontmost one. The page dims the whole
+window through `ModalShell.dimsWindow`.
 
 ## zen-server
 
 `ServerKit` is the client for zen-server. It sits below the seam: the chrome sees
-terminals, never the protocol.
+terminals, never the protocol. The chrome imports it only for the launch types
+`PaneLaunchScript`, `ShellIntegrationLaunch` and `MachineFacts`, which need no app state,
+and for a server's names: `SocketFlavor`, `ServerIdentity`, `ServerLabel` and
+`TerminalAddress`. The `serverkit_names_in_chrome` lint rule rejects any other public
+ServerKit type in the chrome: `bin/lint` reads ServerKit's types from its source each run.
+The app still decides which programs mark their exit and the shell of a machine that
+reports none.
 
 - **One `hc connect` child is the connection.** `ServerConnection` says `hello` in plain
   mode with `framed: true` and the protocol generation, then speaks frames
@@ -1256,7 +1246,7 @@ terminals, never the protocol.
   started again by its reconnect, through launchd, so it outlives the process that stopped it.
   `ServerEndpoint.stop()` runs `hc server stop`, and `TerminalServer.close()` ends the
   connection for good: close every connection to a session before stopping it.
-- **Removing a worktree ends its builds' sessions.** `WorktreeStore.remove` first stops the
+- **Removing a worktree ends its builds' sessions on this Mac.** `WorktreeStore.remove` first stops the
   `build-<hash>` session of each `.build/*/{debug,release}/ZenTerm` and
   `.build/out/Products/{Debug,Release}/ZenTerm` in it, through the
   worktree's own `Server/zenterm-server`, and removes that session's state folder. A build still
@@ -1266,7 +1256,9 @@ terminals, never the protocol.
   whether it is the last. `ServerConnection.stopServer` sends `server.stop` over the open
   connection, since the worktree's `hc` is gone too, and the build then removes the state
   folder. Its quit confirm counts server panes as work, since the quit ends them. The
-  installed app and a build whose worktree exists leave their session running on quit.
+  installed app and a build whose worktree exists leave their session running on quit. A
+  build's session on a machine it added keeps running: nothing stops a session on another
+  machine.
 - **Every launch ends the sessions of builds whose worktree another tool removed.** A build
   with a session writes its binary's path to `zenterm-build` in that session's state folder.
   At launch, off main, any instance stops each `build-*` session whose recorded binary and
@@ -1279,7 +1271,7 @@ terminals, never the protocol.
   `ShellLaunch.program` does for a `zen pane run` job that closes on exit, so a signal that
   ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
   at the same address: with the resume command the program reported over OSC 7577, else the
-  run request's `restart_shell` in the terminal's last folder. That is `ShellLaunch.shellArgv`,
+  run request's `restart_shell` in the terminal's last folder. That is `ShellMachine.shellArgv`,
   the config's `shell` and `shell-args` when the pane opened, and a shell pane gets its own
   integrated launch because only its saved environment carries that shell's integration. No other program reruns. The server
   recovers at its own start, with the environment the run request carried, so a shell
@@ -1291,7 +1283,7 @@ terminals, never the protocol.
   the restarted program. Input written for the lost program is dropped, never replayed into
   its replacement. An attach the server refuses as `unavailable`, which is how a kept terminal
   answers until its new program runs, is waited out like a lost link.
-- **zen-server injects no shell integration.** `ShellIntegrationLaunch` (TerminalKit) builds
+- **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. `GHOSTTY_SHELL_FEATURES` is
   `path,sudo,title`, which is what `shell-integration-features = no-cursor,sudo` makes libghostty set.
@@ -1300,13 +1292,15 @@ terminals, never the protocol.
   GhosttyKit build copies those scripts into the bundled shell integration and sources them from
   ghostty's bash, zsh and fish integration. The function runs `TERM=xterm-256color command ssh` when
   `TERM` is `xterm-ghostty`, and `command ssh` for any other `TERM`. `ShellIntegrationLaunch` takes the
-  machine's `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
+  machine's `MachineFacts`: its home, the integration folder and `bin`, the folder of its app's binaries,
+  that its server reports in `hello`. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
   marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
   `MANPATH`, which this Mac's server inherited, and checks the folders exist. Another machine's
-  environment is unknown, so there it extends the defaults and trusts the folder its server
-  reports. `ShellIntegrationParityTests` holds it to what a real surface's shell
+  environment is unknown, so there it extends the defaults, trusts the folders its server
+  reports, and sets `GHOSTTY_BIN_DIR` to its `bin`. That server appends its `bin` to a terminal's
+  `PATH` itself. `ShellIntegrationParityTests` holds it to what a real surface's shell
   receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   every launch. Nothing registers a login item: the first `hc` call of a launch starts the
@@ -1328,18 +1322,27 @@ terminals, never the protocol.
   be read costs one restart per launch. Two app copies at different paths that share a session restart its core
   on each one's launch. A reconnect never restarts.
 - **A pane runs on its workspace's machine.** `TerminalSurfaceConfig.machine` names it, so a
-  split, tab, drawer or pane float in another machine's workspace runs there. Tool floats and
-  Scratch always run on this Mac. Another machine's pane has no direct fallback, so its surface
-  starts first, waits for its laid-out size, and the run carries that size: the first prompt
-  draws at the pane's grid, never the server's 200x120 default. A run that fails closes the
-  pane. A machine whose server reports no shell runs `$SHELL -l -i`, else `/bin/sh`, and a new
+  split, tab, drawer, pane float, tool float or Scratch in another machine's workspace runs
+  there. Another machine's pane has no direct fallback, so its surface starts first, waits for
+  its laid-out size, and the run carries that size: the first prompt draws at the pane's grid,
+  never the server's 200x120 default. A run that fails leaves the pane open with the error.
+  Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's
+  login shell for `command -v` through `MachineCommand`. csh and tcsh run `-f -c` and source
+  the login files in a login's order, then `which`, since they refuse `-l` with `-c` and tcsh has
+  no `command`. A missing tool opens no
+  pane, though a command that sets its own environment or that the shell must read is left to its run, and a machine the check cannot
+  reach skips the Git probe. There a float runs in the workspace's folder, since its `dir` is
+  this Mac's path. A tool float ends with the app: quit and a last-window close end it before
+  the detach, and quit waits up to 1.5 seconds for those ends and any run still starting. A machine whose server reports no shell runs `$SHELL -l -i`, or `-l` alone for csh and tcsh, else `/bin/sh`, and a new
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
-- **Local panes start through it, tool floats never do.**
-  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats and
-  Scratch to `TerminalServer.start` with `ServerLabel`s: `zen.workspace` and `zen.tab` hold the
-  workspace's and tab's document keys, and `zen.pane` the pane's `$ZEN_PANE` token. Scratch's
-  shell carries `zen.tool: scratch` and no token.
+- **Local panes start through it, local tool floats never do.**
+  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats,
+  Scratch and another machine's tool floats to `TerminalServer.start` with `ServerLabel`s:
+  `zen.workspace` and `zen.tab` hold the workspace's and tab's document keys, and `zen.pane` the
+  pane's `$ZEN_PANE` token. `TerminalServer.runRequest` adds `zen.started-by`, the core id of the
+  app's own server, because two Macs' apps mint the same tokens on one server. Scratch and a tool float carry `zen.tool` with the float's id
+  (`scratch` for Scratch) and no token.
   It runs the terminal first, then starts the surface on the external backend and attaches,
   so a server that cannot run it leaves the pane to start directly, and the surface reports
   `TerminalLinkState.direct`. The server reflows the
@@ -1354,6 +1357,9 @@ terminals, never the protocol.
   own over them: the machine's server supplies its base environment. On this Mac it also sends
   the app's `PATH` with the app's own binaries' folder appended, since this Mac's server
   inherited the app's environment, so `zen` is on `PATH` in a shell with no integration too.
+  A run on another machine sends none of the pane's `ZEN_CONTROL_SOCK`, `ZEN_SOCK` and
+  `ZEN_PANE`, which name this Mac's app. `PaneEnvironment.leavingThisMac` drops them after the
+  run's `zen.pane` label is read from them.
 - **A pane never ends on a lost link.** An attach that fails while the link is down retries,
   reconnecting each pass, for as long as the pane is open; a restored pane whose server is
   unreachable waits the same way and never falls back. `ServerTerminalLink` reports
@@ -1378,7 +1384,8 @@ terminals, never the protocol.
   is open. Closing the last window does the same for that window once the layout is being
   recorded: `AppDelegate` writes the layout with the window still in it, stops recording, and
   calls `TerminalServer.detach` on the window's surfaces before its teardown. A detached link
-  never ends its terminal, even from an attach still in flight. That close asks while a
+  never ends its terminal, even from an attach still in flight. A surface closed before the
+  detach still ends the terminal its run starts after it. That close asks while a
   surface the server does not serve is open, and once ever (`LastWindowNotice`) when a served
   program is busy, to say ZenTerm stays in the menu bar. Closing any other window ends its
   terminals. A server shell is not the app's child, so `ShellSessionLedger` never records it.
@@ -1397,15 +1404,21 @@ terminals, never the protocol.
   launch's restore path, after the last window's layout write lands, and record again once it
   finishes. Without a server, or in a second instance of the flavor, they open one fresh window.
 - **The status item's menu reads the server, never a window's agent store.** Every per-window
-  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals,
-  by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
+  agent store goes with the last window, so `MenuBarContents` joins the server's live terminals
+  on every machine, by their `zen.workspace`, `zen.tab` and `zen.pane` labels, with the open windows' workspaces,
   or the workspaces the last window held as it closed, which name them, and reads each agent's
-  state from `ServerAgents`. Only an agent that reports OSC 7501 has a state there. A turn that
+  state from `ServerAgents`. Its workspace rows and Quit's subtitle count only this Mac's
+  terminals, which are the ones Quit and End Programs ends. `terminal.list` leaves out an offline
+  machine's terminals, so its agents take their workspace from the layout's terminal addresses,
+  or the machine's name, and their detail names the machine's state. Only an agent that reports
+  OSC 7501 has a state there. A turn that
   ended after the last window closed went unseen, so an idle agent whose turn counter rose since
   then reads Done; one that ended with a window open showed there, so it does not. `MenuBarMenu`
-  reads again when it opens and on each status change, and rebuilds while closed; while open it updates each agent row in place and
+  reads again when it opens and on each status or machine change, and rebuilds while closed; while open it updates each agent row in place and
   disables one whose terminal ended, so no row moves under the pointer. An agent row lands on its
-  pane by terminal address, as its notification does. A workspace row reopens the layout when no
+  pane by terminal address, as its notification does. An agent on another machine whose
+  terminal no pane or saved layout holds shows disabled, since nothing places that machine's
+  terminals in a window. A workspace row reopens the layout when no
   window is open, then activates the workspace holding its `zen.pane` token. Open ZenTerm brings
   the key or first window forward when one is open.
 - **A pane tells its terminal how it looks.** `ServerTerminalLink` sends the theme's
@@ -1424,9 +1437,16 @@ terminals, never the protocol.
 - **An agent with no pane is read from the server.** The same subscription carries each
   terminal's OSC 7501 report and finished-turn count, which zen-server keeps with no viewer.
   `TerminalServer.programStatuses` holds them by address, and the app-level `ServerAgents` is
-  their one reader, so they outlast the last window's close. Only a program that reports 7501
-  is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting` reads
-  a report as the sidebar does, so `error` waits as `blocked` does.
+  their one reader, so they outlast the last window's close. The server relays every added
+  machine's reports as `machine/t7`, and keeps an offline machine's last one until it
+  reconnects, so the status item and banners cover agents on every machine. Only a program that
+  reports 7501 is there: Codex and the screen-reading fallbacks need a pane. `ServerAgents.waiting`
+  reads a report as the sidebar does, so `error` waits as `blocked` does.
+- **An Agents row on an offline machine keeps its last state in faint ink.** A pane on another
+  machine reads its agent from the 7501 reports the relay passes through, as a pane here does.
+  While its workspace's machine is offline, by `OfflineMachineGate.offlineState`, the row takes
+  the faint treatment that machine's workspace rows take, `NavRow`'s faint ink with a muted chip
+  faded, and speaks the machine's state word. A machine change renders the Agents list again.
 - **The same subscription carries documents and machines.** A `doc` event reaches
   `TerminalServer.onDocumentChanged` with the document's name, version and, for an added
   machine's document, that machine's name. A `missed` notification and every subscribe reach
@@ -1444,8 +1464,19 @@ terminals, never the protocol.
   pane whose surface the server binds to that address, once the reattach lands.
 - **Each machine's layout lives in its server's `zenterm` document.** `LayoutDocument` holds
   that machine's workspaces in order, each with its tabs by key, pane tree, drawers and pane floats,
-  and each pane's folder, terminal address, and the name, parent and outlive-parent
-  flag `zen` gave it. A pane's token is never stored: its terminal's `zen.pane` label holds it.
+  and each pane's folder and terminal address. A pane's token, and the name, parent and outlive-parent
+  flag `zen` gave it, are not stored for a pane with a server terminal: its terminal's `zen.pane`,
+  `zen.name`, `zen.parent` and `zen.outlive-parent` labels hold them, so every Mac reads the same, and a
+  reattach loads them into the pane's `PaneRecord`. A pane running directly has no terminal to label, so the
+  document keeps its record. `zen.parent` holds the parent's terminal as the child's machine names it when
+  they share a machine, and otherwise as `<server id>/<terminal>`, which survives a relaunch and a rename.
+  `TerminalServer` turns it into the parent pane's token, for a child that reattaches before its parent once
+  the parent's pane does. A relaunch hands each pane the labels its `relaunchTerminals` listing read, before
+  the attach, for every machine that listing reached. A record an older app wrote stays in the document
+  until the pane's terminal is seen carrying those labels. Once a pane attaches, which for another
+  machine's terminal may be when that machine connects, a terminal with none of the three takes them from
+  the record in one write, held until its parent pane has a terminal address, and one already labeled keeps
+  its own.
   It holds no view state: which window shows what,
   focus, the sidebar and drawer open state stay on this Mac. `LayoutRecorder` captures it on
   main, skips a layout equal to the last one written, and writes it off main one write at a
@@ -1456,8 +1487,8 @@ terminals, never the protocol.
   moved the document past it. `LayoutSyncSlot` keeps the version, the stored copy and this Mac's
   last capture as the base. On a conflict it rereads, `LayoutMerge` reapplies this Mac's change
   since the base onto the stored copy by workspace and tab key, and it writes again, up to five
-  times. The base stays this Mac's capture, so a later write keeps another writer's change the
-  app does not show. Any field change bumps
+  times. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
+  edits as its change. Any field change bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
   one. A document of a newer schema is never written, so the recorder skips every write that
@@ -1465,17 +1496,45 @@ terminals, never the protocol.
 - **This Mac reads and writes every added machine's document.** The local server relays it with
   `on: <machine>`. Its addresses are stored as that machine's server names them, `t7`, and the
   app qualifies them as `air/t7` on read and strips them on write. A pane this Mac runs in the
-  Air's workspace is written with no address. `WorkspaceController.machine` names the machine
-  whose document holds a workspace. `LayoutSync` keeps one `LayoutSyncSlot` and `LayoutRecorder`
-  per machine, each capturing only that machine's workspaces, so an edit writes only its
-  machine's document. A `doc` event above a slot's version, a `missed` and a machine turning
+  Air's workspace is written with no address. `WorkspaceController.machineID` is the id of the
+  machine whose document holds a workspace, which a rename keeps. `LayoutSync` keeps one
+  `LayoutSyncSlot` and `LayoutRecorder` per machine id, each capturing only that machine's
+  workspaces, so an edit writes only its machine's document. The server takes an id wherever it
+  takes a machine's name, and answers with addresses under the current name, so the app resolves
+  a name only to qualify an address, start a pane or show it. A rename moves `TerminalServer`'s
+  addresses to the new name, and launch lists the machines before it restores, so a copy kept
+  under an old name shows under the new one. A `doc` event above a slot's version, a `missed` and a machine turning
   connected reread that slot, and a machine coming back then writes what changed here while it
-  was away. An event at the slot's version is the echo of its own write. Each readable document
+  was away. An event at the slot's version is the echo of its own write. A reread that changes the
+  stored copy, or a write that merged onto another writer's change, shows that copy live through
+  `AppDelegate.applyLayout`, one document at a time. A new workspace builds as a restore builds
+  it, in the window holding its machine's others, else the key window. A workspace or tab the
+  document lost closes through the local close path, its surfaces and tab-scoped tool floats
+  detached first so no terminal ends. A workspace gaining a tab resolves as a restore resolves
+  it, so the tab takes its config. A pane the document adds, and at launch every pane of another
+  machine's workspace, takes the token its terminal's `zen.pane` label carries, the one the Mac that added it gave it, unless a live pane here holds
+  it. A kept tab takes the document's pane tree, and a float there whose terminal that tree holds
+  detaches and closes, so the tree's pane reattaches to it under the float's token: `PaneCanvasController.apply` keeps the pane and
+  surface of each address that stays, attaches each new address, and detaches each pane that left.
+  The tab then takes its main pane from the document's recipe, and keeps its own when the document
+  holds no recipe.
+  A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
+  hidden as a restore opens it, and a drawer only into an empty slot. It attaches as an adoption does, so a terminal
+  gone meanwhile ends it rather than starting a fresh shell. Whether one shows stays per Mac.
+  `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
+  base, so the change is never written back. A change of this Mac's not yet written stays
+  unwritten through the apply and writes merged onto it. A document readied for a slot that was
+  retired or reread meanwhile never reaches the app. Each readable document
   read from or written to a listed machine replaces its entry in `LayoutCopies`, this Mac's copy
   in defaults, keyed by machine id. A machine the server stops listing loses its copy and its
-  slot, a renamed one's copy takes the new name, and a machine that takes a removed one's name
-  gets a slot of its own. Another machine's workspace keeps its document's configured flag and
-  worktree, since this Mac's workspaces file and repos are not that machine's. A machine whose
+  slot, and a renamed one's copy takes the new name. Another machine's workspace keeps its document's configured flag and
+  worktree, since this Mac's workspaces file and repos are not that machine's. Its tabs keep
+  their document's recipe, and take their drawer commands and environment from that machine's workspaces file
+  the first time it connects after the restore (`MachineRecipes`). A pane already running keeps the
+  environment it started with. The workspace keeps the entry it read, so a tab another Mac adds later
+  takes its recipe and environment from it. A read that fails tries again
+  once the machine drops and connects again. A file that no longer lists the workspace drops its
+  tabs' recipes, as this Mac's does. A machine whose
   document, or copy, has a newer schema is in `newerLayouts` until it is removed, and
   `AppDelegate` renders every window's sidebar when that set changes.
 - **Launch restores the layout before it records one.** A second instance of the flavor, which holds no flavor socket path, opens one fresh window
@@ -1518,7 +1577,10 @@ terminals, never the protocol.
   A reattach whose attach the server refuses as finished or unknown follows the same rule: an
   exited or killed program shows what it left and ends the pane, and any other runs the pane's
   command in a new terminal on the same surface, drops input typed for the old one, and ends the
-  pane when that run is refused. A reattach that
+  pane when that run is refused. Another machine offline at launch lists none of its terminals,
+  so its recipe's main pane reattaches by address. When that attach is refused as exited or
+  killed, `MachineRecipes.rerun` waits for the machine's workspaces file and answers the main
+  command, or a shell when the file names none or cannot be read, and that runs in a new terminal. A reattach that
   fails leaves the program running, and a pane closed before its reattach lands ends it.
   `NavRegistry.mintToken(restoring:)` keeps a restored token and mints above it, and gives a
   fresh one when a live pane already holds it.
@@ -1526,15 +1588,48 @@ terminals, never the protocol.
   ones its listing finds. After that `TerminalServer.onTerminalsAppeared` runs when the
   server's events report a terminal started, restarted or relabeled, and when a connection
   starts, and `OrphanPlacer` lists the terminals again: the events say when to look and the
-  list says what runs. `OrphanPlacer` reaches each window through `OrphanAdopter`. The listing
-  leaves out terminals on another machine. While another instance of the flavor runs, whose
+  list says what runs. It lists again once another writer's layout shows (`LayoutSync.onShown`),
+  since that can open the workspace or tab a terminal waits for. `OrphanPlacer` reaches each
+  window through `OrphanAdopter`. The listing
+  covers every machine, and another machine's terminal is adopted only when it carries a
+  `zen.place` label, only into that machine's workspaces, and never into Recovered or the active
+  workspace. While another instance of the flavor runs, whose
   panes share the session, the listing places nothing, and the launch takes only the terminals
   and Scratch labeled with a tab it restored and ends no Scratch. A terminal is
   skipped while a pane shows it or waits to reattach to it, while a live pane holds its
   `zen.pane` token, and while it is withheld (`TerminalServer.isWithheld`): the app asked it
   to end and has no answer yet, since a closed pane's terminal stays listed until its program
-  exits, or it refused a pane's attach. Each one opens as a float pane in the tab its
-  `zen.tab` label names, else as a new tab in its `zen.workspace`. Failing both, one with a
+  exits, or it refused a pane's attach. Only an address tells whether another machine's terminal
+  shows, since its token is another Mac's. `zen.place` (`PanePlacement`) says where it goes:
+  `right:<address>` or `down:<address>` splits the tree pane showing that address in the tab its
+  `zen.tab` label names, read as `zen.parent` is read, then falls back to a float. Without a
+  `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float or split
+  whose tab is not here waits, unplaced, until a layout brings that tab, since a tab made here
+  under the key would replace the real one's panes when the document merges. `workspace` makes
+  an unconfigured workspace under its `zen.workspace` key, and those place first, so a tab `zen`
+  opened in it before an app attached joins it. Only the Mac the
+  terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
+  its own layout document is current and holds no change this Mac has not written
+  (`LayoutSync.settling`), that document lacks the tab, and `LayoutRecorder.longestWait` has
+  passed since the terminal was first seen, since another Mac's write of a new tab lands that
+  late. It then opens as a new tab in its `zen.workspace` when the document holds it and a window
+  here has it open, else in the document's first workspace open here, else in Recovered. A missing document holds no tabs. A version heard
+  of but not yet read holds the decision like an unwritten change. `LayoutSync` rereads a
+  document whose read or write failed, and the pass rechecks, each with backoff while either is
+  out. An unreadable document, or one a newer app wrote, decides nothing
+  and waits for a document change without polling. That tab's key is hashed from the gone one's
+  (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and every
+  other Mac joins the reopened tab under that key. A terminal on a machine where no app runs never
+  has its tab decided gone, so it stays unshown. `workspace` opens as a new tab in
+  the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
+  workspace under that key, at the terminal's folder and named by its `zen.title` label, with the
+  tab keyed by `zen.tab`. It never joins a configured workspace by its folder. Another machine's
+  terminal makes a workspace only with a `zen.workspace` key. The adopting window records it like any change, so the app stays the one writer of pane
+  trees. `float`, `tab` or no label opens as a float
+  pane in the tab its `zen.tab` label names, else as a new tab in its `zen.workspace` keyed by
+  that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
+  adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
+  tab, so the document holds the terminal once. Failing both, one with a
   `zen.pane` token opens as a new tab in the first window's active workspace. One with no
   token and no `zen.workspace` takes the configured workspace whose folder holds its working
   folder, the deepest one in any window, compared with symlinks resolved off the main
@@ -1545,21 +1640,32 @@ terminals, never the protocol.
 - **A live Scratch terminal reattaches as its tab's hidden Scratch.** The window holding the
   tab its `zen.tab` label names attaches it at the Scratch card's size, so it counts as a
   running float in that tab like any hidden Scratch, and the next toggle shows it. One with no
-  tab label, a second one for a tab, or one whose tab did not come back is ended. A Scratch
+  tab label, a second one for a tab, or one whose tab did not come back is ended, as is any
+  other tool float's terminal a crash left, since no pane holds it. A Scratch
   the tab opened while the load ran late gives way to it, as the fresh launch window does, and
   the restored one shows in its place if it was showing. One that has taken input stays, and
-  the restored one counts as a second one for the tab.
+  the restored one counts as a second one for the tab. Another machine's Scratch and tool
+  floats follow the same rules, but only the ones this app started (`zen.started-by`), since
+  another Mac's app runs its own on a shared machine. Each machine gets that pass once a launch,
+  never again on a reconnect: on the first listing after its own layout document settles
+  (`LayoutSync.settling`) and shows, since a cached copy may lack the tab a Scratch belongs to,
+  that holds at least one of its terminals, since the server leaves a machine that answers late
+  out of a listing. A listing without one rechecks with backoff, and the third passes it anyway,
+  since a machine that runs nothing lists nothing. A reread whose document the windows do not
+  show yet reads as catching up.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
-  worktree's `Server/zenterm-server`.
+  worktree's `Server/zenterm-server`. Add Machine passes the build's session too, so a build
+  reaches its own session on every machine it adds.
 - **A served pane keeps the server's scrollback.** `TerminalServer` starts each surface it
   serves with `scrollbackLimitBytes`, 10 MiB, the `history_mb` default ZenTerm Server is
   built with, so a pane scrolls back as far as its terminal keeps, before and after a
   reattach. A direct pane keeps ghostty's own limit.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
   echo, attach time, replay size and server memory. Throughput and echo are measured beside
-  a direct pane in the same run. `ServerTerminalBudgetTests` holds the budgets and runs in
+  a direct pane in the same run. Echo alternates keystrokes between the two panes over three
+  rounds and holds the median round to its budget. `ServerTerminalBudgetTests` holds the budgets and runs in
   every `swift test`, so `bin/check` and CI fail on a missed budget. The script runs only those
   tests and prints each measurement beside its budget.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
@@ -1584,21 +1690,31 @@ terminals, never the protocol.
   reach `commandFinished` and toast on exit.
 - **`ApplePressAndHoldEnabled` is registered false at launch**, or the accent popup leaks
   keys into the shell.
-- **`GitRepo.facts` reads root, branch and HEAD file from one `git rev-parse --absolute-git-dir
+- **`GitRepo.probe` reads root, branch and HEAD file from one `git rev-parse --absolute-git-dir
   --show-cdup --show-toplevel HEAD --abbrev-ref HEAD`.** `--show-cdup` keeps the root in the
   folder's own spelling, where `--show-toplevel` resolves `/var` to `/private/var`; the resolved
   root wins only when a symlink inside the repo moved the folder. An unborn branch fails that call
   after printing the paths, so only it asks again for the branch. It **refuses the machine's home as an enclosing repo**, or dotfiles at `~` claim every
-  folder under it.
+  folder under it. Its answer has three states: a repo with its facts, not a repo, or a failure
+  that carries the error, such as a timeout, a machine out of reach, or a checkout git will not
+  trust. Only git's "not a git repository" and a folder that is gone read as not a repo, so git runs
+  with `LC_ALL=C`. A failure is never a
+  folder outside a repo: `GitRepoStatus` keeps the last known state, `WorktreeStore` throws the
+  error, and a tool float opens so its run shows why.
 - **The `workspaces` file loads off-main** (`ConfigLoader.loadWorkspaces`). A card that
   renders it is built after the load; `pendingModal` tracks the press in between.
 - **Interactive git probes go through `GitRepoStatus`.** Its branch probe runs on every title
   poll, so it runs git only when the answer can have changed: on this Mac when the HEAD file's
-  modification time moves, and elsewhere, or for a folder outside a repo, once per
+  modification time moves, or for a folder outside a repo when the nearest `.git` at or above its
+  resolved path changes, a walk given one second and one at a time per folder, and elsewhere, or after a failed probe, once per
   `WindowController.remoteBranchProbeInterval`. A folder it has not seen probes at once. It keys its cache by machine and
-  folder, resolves the enclosing repo and branch (`GitRepo.facts`), and runs churn
+  folder, resolves the enclosing repo and branch (`GitRepo.probe`), and runs churn
   (`git --no-optional-locks status --porcelain=v2 --branch`, repo-wide) on `churnQueue`
-  (width four) with per-caller cancel tokens. No probe fetches. It also remembers each
+  (width four) with per-caller cancel tokens. A cancelled token's `Subprocess.LaunchGate` refuses
+  git on this Mac, and a spawn the cancel overtakes stops its child on the probe's thread, so cancel never waits
+  on a spawn. Every view that starts git status work keeps its token and cancels it when it goes: the sidebar in
+  `shutdown()`, the picker and Settings on dismiss or window teardown (close and quit alike), a float's repo probe in `cancelPendingOpen()`,
+  and the worktree card's options read when its load ends (`PendingModal`). No probe fetches. It also remembers each
   workspace's last worktree listing, read once at launch and again on every picker open, so
   the workspace picker opens with its worktrees and re-lays-out only when a listing changed.
 - **A float open is cancellable during its repo-root probe** (`cancelPendingOpen()`).

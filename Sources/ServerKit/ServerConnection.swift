@@ -14,6 +14,7 @@ public final class ServerConnection: @unchecked Sendable {
     /// Where the server this connection reaches lives.
     public let endpoint: ServerEndpoint
     private let generation: UInt32
+    private let restartsServer: Bool
     private let reconnectDelays: [TimeInterval]
     private let opens = DispatchQueue(label: "zenterm.server.connection.open")
     private let lock = NSLock()
@@ -42,18 +43,22 @@ public final class ServerConnection: @unchecked Sendable {
     private var hasRestartedCore = false
     private var hasConnected = false
     private var core: String?
+    private var coreName: String?
     private var machineFacts: ServerMachineFacts?
     private let machinePoll: MachinePoll
     private let callTimer: CallTimer
 
     typealias CallTimer = @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
 
-    public convenience init(endpoint: ServerEndpoint) {
-        self.init(endpoint: endpoint, generation: Self.generation)
+    /// With `restartsServer` false, `connect` never restarts the session's server: a one-shot client must not end the
+    /// panes of an app that runs another build.
+    public convenience init(endpoint: ServerEndpoint, restartsServer: Bool = true) {
+        self.init(endpoint: endpoint, generation: Self.generation, restartsServer: restartsServer)
     }
 
     init(
-        endpoint: ServerEndpoint, generation: UInt32, reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
+        endpoint: ServerEndpoint, generation: UInt32, restartsServer: Bool = true,
+        reconnectDelays: [TimeInterval] = [0.1, 0.25, 0.5, 1, 2, 5],
         executableOf: @escaping @Sendable (Int32) -> RunningExecutable = { RunningExecutable(of: $0) },
         machinePoll: MachinePoll = MachinePoll(),
         callTimer: @escaping CallTimer = { seconds, fire in
@@ -62,6 +67,7 @@ public final class ServerConnection: @unchecked Sendable {
     ) {
         self.endpoint = endpoint
         self.generation = generation
+        self.restartsServer = restartsServer
         self.reconnectDelays = reconnectDelays
         self.executableOf = executableOf
         self.machinePoll = machinePoll
@@ -78,6 +84,12 @@ public final class ServerConnection: @unchecked Sendable {
         lock.withLock { core }
     }
 
+    /// The name this machine's server calls itself, the hostname unless set, from its last hello. Nil before the first
+    /// connect.
+    public var machineName: String? {
+        lock.withLock { coreName }
+    }
+
     /// How many stream frames this connection has read: an event and an output frame compare in the server's order.
     public var streamPosition: UInt64 {
         lock.withLock { framesRead }
@@ -88,18 +100,18 @@ public final class ServerConnection: @unchecked Sendable {
         lock.withLock { machineFacts }
     }
 
-    /// Says hello, starting the session's server if none runs and restarting one that is not `endpoint.executable`'s
-    /// or speaks another generation; does nothing while connected. Throws `unsupportedGeneration` for a server it
-    /// still cannot speak to, and `launchFailed` when `hc connect` ends or gives no hello in `ServerLink.helloTimeout`.
+    /// Says hello, starting the session's server if none runs; does nothing while connected. Unless `restartsServer` is
+    /// false, restarts a server that is not `endpoint.executable`'s or speaks another generation. Throws
+    /// `unsupportedGeneration` for a server it cannot speak to, and `launchFailed` when `hc connect` gives no hello in time.
     public func connect() async throws {
         let (connected, stored) = lock.withLock { (link != nil, failure) }
         if let stored { throw stored }
         if connected { return }
-        await onOpens { self.restartIfSkewed() }
+        if restartsServer { await onOpens { self.restartIfSkewed() } }
         do {
             _ = try install(try await openLink())
         } catch let error as ServerError {
-            guard case .unsupportedGeneration = error else { throw error }
+            guard restartsServer, case .unsupportedGeneration = error else { throw error }
             let restarted = await onOpens { self.restartForGeneration(because: error.localizedDescription) }
             if lock.withLock({ link != nil }) { return }
             guard restarted else { throw error }
@@ -213,7 +225,12 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     public func run(_ request: TerminalRunRequest) async throws -> ServerTerminal {
-        try await call("terminal.run", request.params, as: ServerTerminal.self)
+        try await started(request).terminal
+    }
+
+    /// Runs the request's program and answers with its terminal, how its first task went, and how its wait ended.
+    public func started(_ request: TerminalRunRequest) async throws -> ServerRun {
+        try await call("terminal.run", request.params, as: ServerRun.self)
     }
 
     /// Live terminals carrying every one of `labels`, and with `includingFinished` the finished ones the server
@@ -230,10 +247,58 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.get", ["terminal": address], as: ServerTerminal.self)
     }
 
+    /// Sets `labels` on the terminal at `address`, keeping its other labels. An empty value removes that label.
+    public func label(_ address: String, _ labels: [String: String]) async throws {
+        _ = try await call("terminal.label", ["terminal": address, "labels": labels])
+    }
+
     /// The terminal's screen and up to `lines` of history above it as plain text, also after its program ended.
     public func read(_ address: String, lines: Int) async throws -> String {
         struct Read: Decodable { let text: String }
         return try await call("terminal.read", ["terminal": address, "lines": lines], as: Read.self).text
+    }
+
+    /// The terminal's text from the row its last task or send with Enter went in on. `truncated` when that row is no
+    /// longer readable, so the text starts at the oldest row kept or the screen showing.
+    public func readSinceTask(_ address: String) async throws -> (text: String, truncated: Bool) {
+        struct Read: Decodable { let text: String, truncated: Bool? }
+        let read = try await call("terminal.read", ["terminal": address, "since": "task"], as: Read.self)
+        return (read.text, read.truncated == true)
+    }
+
+    /// Pastes the request's text into the terminal at `address`. Answers `queued` when the server holds it for a
+    /// person, and with a wait, how the turn it started ended.
+    public func send(_ request: TerminalSendRequest, to address: String) async throws -> (
+        queued: Bool, wait: ServerWait?
+    ) {
+        struct Sent: Decodable { let queued: Bool?, wait: ServerWait? }
+        let sent = try await call("terminal.send", request.params(to: address), as: Sent.self)
+        return (sent.queued == true, sent.wait)
+    }
+
+    /// Presses `keys`, named as `enter`, `esc` or `ctrl+c`, in the terminal at `address`. Refuses a program blocked
+    /// on its person unless `force`, or unless `caller` is its parent and it asks a question.
+    public func press(_ keys: [String], in address: String, force: Bool, caller: String?) async throws {
+        var params: [String: Any] = ["terminal": address, "keys": keys, "force": force]
+        params["caller"] = caller
+        _ = try await call("terminal.keys", params)
+    }
+
+    /// Waits up to `seconds` until the terminal at `address` stops working, exits or prints `output`, or with
+    /// `children` (`any` or `all`), on the children of `address`, by default the caller's. A message to `caller` ends
+    /// it too.
+    /// `fromStart` matches `output` against what the program printed before the wait began too.
+    public func wait(
+        on address: String?, children: String? = nil, output: String? = nil, fromStart: Bool = false, seconds: Int,
+        caller: String?
+    ) async throws -> ServerWait {
+        var params: [String: Any] = ["timeout": Double(seconds)]
+        params["terminal"] = address
+        params["children"] = children
+        params["output"] = output
+        if fromStart { params["from_start"] = true }
+        params["caller"] = caller
+        return try await call("terminal.wait", params, as: ServerWait.self)
     }
 
     /// Ends the terminal's program (hangup, then terminate, then kill) and returns its final record.
@@ -241,15 +306,21 @@ public final class ServerConnection: @unchecked Sendable {
         try await call("terminal.kill", ["terminal": address], as: ServerTerminal.self)
     }
 
-    /// The text of the file at `path` on machine `machine` (nil: the server's own). A relative path starts in that
-    /// machine's home when it is another, else in the server's folder.
     /// The machines this server has added, with their state and facts.
     @concurrent
     public func machines() async throws -> [ServerMachine] {
-        let reply = try await call("machine.list", [:])
+        let reply = try await machineList()
         return ServerMachine.list(((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any])?["machines"])
     }
 
+    /// The `machine.list` reply as the server sent it: `machines`, each with its state and facts.
+    @concurrent
+    public func machineList() async throws -> Data {
+        try await call("machine.list", [:])
+    }
+
+    /// The text of the file at `path` on machine `machine` (nil: the server's own). A relative path starts in that
+    /// machine's home when it is another, else in the server's folder.
     @concurrent
     public func readFile(_ path: String, on machine: String?) async throws -> String {
         struct Read: Decodable { let text: String }
@@ -258,15 +329,26 @@ public final class ServerConnection: @unchecked Sendable {
         return try await call("file.read", params, as: Read.self).text
     }
 
-    /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
-    /// own), ending it after `timeout` seconds. A nonzero exit or a timeout is a result, not a throw.
+    /// Writes `data` to a file named `name` beside the terminal at `address`, on its machine, and returns its path
+    /// there. Types nothing. The server takes 8 MB at most.
     @concurrent
-    public func exec(_ argv: [String], in folder: String?, on machine: String?, timeout: TimeInterval) async throws
-        -> ServerExecResult
-    {
+    public func put(_ data: Data, named name: String, beside address: String) async throws -> String {
+        struct Put: Decodable { let path: String }
+        let params: [String: Any] = ["terminal": address, "name": name, "data": data.base64EncodedString()]
+        return try await call("terminal.put", params, as: Put.self).path
+    }
+
+    /// Runs `argv` without a terminal in `folder` (nil: that machine's home) on machine `machine` (nil: the server's
+    /// own), with `input` as its stdin (nil: closed), ending it after `timeout` seconds. A nonzero exit or a timeout is
+    /// a result, not a throw.
+    @concurrent
+    public func exec(
+        _ argv: [String], in folder: String?, on machine: String?, input: Data? = nil, timeout: TimeInterval
+    ) async throws -> ServerExecResult {
         var params: [String: Any] = ["argv": argv, "timeout": timeout]
         if let folder { params["cwd"] = folder }
         if let machine { params["on"] = machine }
+        if let input { params["input"] = input.base64EncodedString() }
         return try await call("machine.exec", params, as: ServerExecResult.self)
     }
 
@@ -550,6 +632,7 @@ public final class ServerConnection: @unchecked Sendable {
                             returning: Reached(
                                 line: "server session \(session) reached, version \(version), in \(elapsed) ms",
                                 core: (hello["core"] as? [String: Any])?["id"] as? String,
+                                name: (hello["core"] as? [String: Any])?["name"] as? String,
                                 facts: ServerMachineFacts(json: hello),
                                 pollsMachines: MachinePoll.isNeeded(hello: hello)))
                     } catch {
@@ -572,6 +655,7 @@ public final class ServerConnection: @unchecked Sendable {
     private struct Reached {
         let line: String
         let core: String?
+        let name: String?
         let facts: ServerMachineFacts
         let pollsMachines: Bool
     }
@@ -588,6 +672,7 @@ public final class ServerConnection: @unchecked Sendable {
             if let existing = self.link { return existing }
             self.link = link
             core = opened.reached.core
+            coreName = opened.reached.name
             machineFacts = opened.reached.facts
             hasConnected = true
             return nil

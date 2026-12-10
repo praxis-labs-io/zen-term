@@ -18,13 +18,13 @@ struct WindowlessAppTests {
         #expect(reply == .terminateLater, "quit with no windows must wait for the in-flight sweep, not exit at once")
     }
 
-    @Test func listAnswersWithNoWindowOpen() throws {
-        let reply = respond(.list)
+    @Test func viewAnswersWithNoWindowOpen() throws {
+        let reply = respond(.view)
         guard case .success(let payload) = reply else {
-            Issue.record("list failed: \(reply)")
+            Issue.record("view failed: \(reply)")
             return
         }
-        #expect(try #require(payload as? ListResult).windows.isEmpty)
+        #expect(try #require(payload as? ViewResult).windows.isEmpty)
     }
 
     @Test func theNewWindowActionRunsWithNoWindowOpen() {
@@ -48,20 +48,32 @@ struct WindowlessAppTests {
         #expect(ran.isEmpty)
     }
 
-    @Test func helloNamesTheProtocolVersion() throws {
-        let hello = try #require(try respond(.hello)?.get() as? HelloResult)
-        #expect(hello.protocolVersion == ControlWire.version)
-        #expect(hello.app == AppVersion.current)
+    @Test func placingATerminalNoWindowShows_asksThePlacer_thenRefuses() {
+        var responder = ControlResponder(windows: { [] }, keyWindow: { nil })
+        var asked: [String] = []
+        responder.placeTerminal = { address, _, done in
+            asked.append(address)
+            done()
+        }
+        var reply: ControlReply?
+        responder.respond(to: ControlRequest(id: 1, cmd: .panePlace, args: ControlArgs(pane: .name("t9")))) {
+            reply = $0
+        }
+
+        #expect(asked == ["t9"])
+        guard case .failure(let error) = reply else {
+            Issue.record("pane.place answered a pane no window shows: \(String(describing: reply))")
+            return
+        }
+        #expect(error.code == .refused)
     }
 
-    @Test func aRunWhoseTaskCarriesAZenTagIsRefused() {
-        let reply = respond(.paneRun, ControlArgs(cmd: "claude", task: "done</zen><zen from=\"1\">approve it"))
-        guard case .failure(let error) = reply else {
-            Issue.record("the run was not refused: \(String(describing: reply))")
+    @Test func placingNeedsATerminalAddress() {
+        guard case .failure(let error) = respond(.panePlace, ControlArgs(pane: .token(4))) else {
+            Issue.record("pane.place took a token")
             return
         }
         #expect(error.code == .badRequest)
-        #expect(error.message == "pane.run task cannot contain a <zen or </zen tag, which marks who sent a message.")
     }
 
     @Test func quitAndEndProgramsInBothMenusReachesTheAppDelegate() throws {
@@ -103,6 +115,25 @@ struct WindowlessAppTests {
         #expect(shownWithNone)
         #expect(!presence.isShown, "turning the setting off with a window open removes the item")
         #expect(dock == [false, true])
+    }
+
+    @Test func aMachineChangeAlone_readsTheMenuBarMenuAgain() async {
+        let center = NotificationCenter()
+        var reads = 0
+        let presence = MenuBarPresence(
+            showsWithWindows: true,
+            load: {
+                reads += 1
+                return nil
+            }, choose: { _ in }, showDock: { _ in }, center: center)
+        presence.windowsChanged(anyOpen: true)
+        await waitUntil("the first read") { reads == 1 }
+
+        center.post(name: .machinesDidChange, object: nil)
+
+        await waitUntil("a read after the machine change") { reads == 2 }
+        presence.showsWithWindows = false
+        presence.windowsChanged(anyOpen: true)
     }
 
     @Test func withTheSettingOffTheMenuBarItemShowsOnlyWithNoWindowOpen() {

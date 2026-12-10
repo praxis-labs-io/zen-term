@@ -12,6 +12,9 @@ final class MenuBarPresence: NSObject {
     private let choose: (MenuBarTarget) -> Void
     private let showDock: @MainActor (Bool) -> Void
     private(set) var isWindowless = false
+    // An agent row's detail names its machine's state, so a machine change alone reads the menu again.
+    private var machinesObserver: NSObjectProtocol?
+    private let center: NotificationCenter
     var showsWithWindows: Bool {
         didSet { placeItem() }
     }
@@ -19,12 +22,24 @@ final class MenuBarPresence: NSObject {
     init(
         showsWithWindows: Bool, load: @escaping () async -> MenuBarContents?,
         choose: @escaping (MenuBarTarget) -> Void,
-        showDock: @escaping @MainActor (Bool) -> Void = MenuBarPresence.showDock
+        showDock: @escaping @MainActor (Bool) -> Void = MenuBarPresence.showDock,
+        center: NotificationCenter = .default
     ) {
         self.showsWithWindows = showsWithWindows
         self.load = load
         self.choose = choose
         self.showDock = showDock
+        self.center = center
+        super.init()
+        machinesObserver = center.addObserver(
+            forName: .machinesDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    isolated deinit {
+        machinesObserver.map(center.removeObserver)
     }
 
     var isShown: Bool { item != nil }

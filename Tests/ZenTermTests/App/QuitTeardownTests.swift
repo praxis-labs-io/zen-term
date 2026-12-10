@@ -79,6 +79,32 @@ final class QuitTeardownTests: WindowTestCase {
         XCTAssertEqual(completions, 1, "quit must complete exactly once")
     }
 
+    func test_tearDownForQuit_stopsTheGitProbeOfTheSettingsItShows() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zenterm-quit-settings-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let workspace = root.appendingPathComponent("alpha", isDirectory: true)
+        try "[Alpha]\npath = \(workspace.path)\n"
+            .write(to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
+        ConfigLoader.defaultRootOverrideForTesting = root
+        GitRepoStatus.suspendProbesForTesting(true)
+        defer {
+            GitRepoStatus.suspendProbesForTesting(false)
+            ConfigLoader.defaultRootOverrideForTesting = nil
+            try? FileManager.default.removeItem(at: root)
+        }
+        let c = makeController()
+        c.openSettings(landing: .workspaces)
+        waitUntil(GitRepoStatus.walksGitEntryForTesting(workspace), "Settings to queue its workspace's probe")
+
+        c.tearDownForQuit()
+        GitRepoStatus.suspendProbesForTesting(false)
+        waitUntil(GitRepoStatus.branchProbesIdleForTesting, "the queued probes to finish")
+
+        let probed = git.ran.filter { $0.argv.contains(workspace.path) || $0.folder == workspace }
+        XCTAssertTrue(probed.isEmpty, "quit left Settings' probe to run \(probed.map(\.argv))")
+    }
+
     func test_tearDownForQuitIsIdempotentWithTheCloseButton() {
         let c = makeController()
         c.tearDownForQuit()

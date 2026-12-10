@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import TerminalKit
 
 // The chip a pane's program shows, in its brand's colors or the theme's; a palette group's, in its purpose tint.

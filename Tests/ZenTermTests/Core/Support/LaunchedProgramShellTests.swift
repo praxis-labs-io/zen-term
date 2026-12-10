@@ -1,4 +1,6 @@
 import AppKit
+import ControlProtocol
+import ServerKit
 import Testing
 import ZenTermTestSupport
 
@@ -42,6 +44,17 @@ final class LaunchedProgramShellTests: SurfaceHostSuite {
         GeneralConfig.setCurrentForTesting(config)
     }
 
+    private func runLaunch(
+        _ command: String, env: [String: String] = [:], closesOnExit: Bool
+    ) -> TerminalSurfaceConfig {
+        var launch = ShellLaunch.program(command, cwd: scratch, env: env)
+        let argv = PaneLaunchScript.argv(
+            running: command, in: ShellMachine.thisMac.shellArgv, closesOnExit: closesOnExit, marksExit: !closesOnExit)
+        launch.command = argv[0]
+        launch.args = Array(argv.dropFirst())
+        return launch
+    }
+
     private func launch(
         _ command: String, in shell: String, exitClosesPane: Bool = true, env: [String: String] = [:]
     ) throws -> (surface: GhosttySurface, recorder: Recorder) {
@@ -50,9 +63,7 @@ final class LaunchedProgramShellTests: SurfaceHostSuite {
         let surface = hold(GhosttySurface())
         surface.delegate = recorder
         surface.view.frame = Self.surfaceFrame
-        surface.start(
-            ShellLaunch.program(
-                command, cwd: scratch, env: env, exitClosesPane: exitClosesPane, marksExit: !exitClosesPane))
+        surface.start(runLaunch(command, env: env, closesOnExit: exitClosesPane))
         try requireStarted(surface)
         return (surface, recorder)
     }
@@ -111,7 +122,7 @@ final class LaunchedProgramShellTests: SurfaceHostSuite {
     // An interactive shell needs a terminal, and the surface drops a repeated mark, so this reads the shell's own output.
     private func exitMarks(running command: String, in shell: String) throws -> [String] {
         useShell(shell)
-        let launch = ShellLaunch.program(command, cwd: scratch, exitClosesPane: true)
+        let launch = runLaunch(command, closesOnExit: true)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
         process.arguments = ["-q", "/dev/null", try #require(launch.command)] + launch.args

@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import TabKit
 import TerminalKit
 
@@ -25,19 +26,24 @@ final class WorkspaceController {
     var name: String { pinnedName ?? givenName }
     let folder: URL
     let origin: WorktreeOrigin?
-    let machine: String?
-    var isOnThisMac: Bool { machine == nil }
+    // A rename keeps the id, so the workspace still finds its machine after one.
+    let machineID: String?
+    var isOnThisMac: Bool { machineID == nil }
 
     // A worktree removed on this Mac is not another machine's folder, even at the same path.
     func isClosedByRemoval(of path: URL, tabFolder: URL?) -> Bool {
-        machine == nil && (GitRepo.isInside(tabFolder, path) || GitRepo.isInside(origin?.path, path))
+        machineID == nil && (GitRepo.isInside(tabFolder, path) || GitRepo.isInside(origin?.path, path))
     }
 
     // This Mac's workspaces file names this Mac's folders, never another machine's at the same path.
     func isConfiguredHere(at path: URL) -> Bool {
-        isConfigured && machine == nil && folder.standardizedFileURL.path == path.standardizedFileURL.path
+        isConfigured && machineID == nil && folder.standardizedFileURL.path == path.standardizedFileURL.path
     }
     var isWorktreeRemoved = false
+    var recipeWait: MachineRecipes.Wait?
+    private var recipeReaders: [(pane: Int, reader: CheckedContinuation<Void, Never>)] = []
+    // Another machine's entry in its workspaces file, once read, so a tab another Mac adds later takes its recipe.
+    var machineConfig: Workspace?
 
     var removedWorktree: WorktreeOrigin? { isWorktreeRemoved ? origin : nil }
     // Shared by a folder's workspace and its worktrees, so the group keeps its place as members close.
@@ -49,7 +55,9 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, machine: String? = nil, seat: Int? = nil, key: UUID = UUID()
+        origin: WorktreeOrigin? = nil, machineID: String? = nil, machineConfig: Workspace? = nil, seat: Int? = nil,
+        key: UUID = UUID(),
+        recipeWait: MachineRecipes.Wait? = nil
     ) {
         self.id = id
         self.key = key
@@ -57,7 +65,9 @@ final class WorkspaceController {
         self.chosenName = name
         self.folder = folder
         self.origin = origin
-        self.machine = machine
+        self.machineID = machineID
+        self.machineConfig = machineConfig
+        self.recipeWait = recipeWait
         self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)
     }
@@ -93,6 +103,18 @@ final class WorkspaceController {
     @discardableResult
     func move(_ id: TabID, by delta: Int) -> Bool { tabs.move(id, by: delta) }
 
+    // Tabs in the order of `keys`, by tab key. A tab `keys` does not name keeps its place after them.
+    func arrange(_ keys: [UUID]) {
+        var placed: [TabID] = []
+        for key in keys {
+            guard let id = tabs.order.first(where: { controllerByTab[$0]?.key == key }), !placed.contains(id),
+                let at = tabs.order.firstIndex(of: id)
+            else { continue }
+            tabs.move(id, by: placed.count - at)
+            placed.append(id)
+        }
+    }
+
     /// Returns false when that was the last tab, leaving the workspace empty for the caller to close.
     @discardableResult
     func close(_ id: TabID) -> Bool {
@@ -115,7 +137,23 @@ final class WorkspaceController {
             tabs: tabs.order.compactMap { controllerByTab[$0]?.layout(address: address) })
     }
 
+    // A pane waits here inside its attach, so a read that fails, a closed pane or workspace, or a removed machine still
+    // answers it.
+    func recipeRead(pane token: Int) async {
+        switch recipeWait {
+        case .connect?, .reading?: await withCheckedContinuation { recipeReaders.append((token, $0)) }
+        case .reconnect?, .unlisted?, nil: return
+        }
+    }
+
+    func recipeReadEnded(panes: Set<Int>? = nil) {
+        let ending = recipeReaders.filter { panes?.contains($0.pane) ?? true }
+        recipeReaders.removeAll { panes?.contains($0.pane) ?? true }
+        for waiting in ending { waiting.reader.resume() }
+    }
+
     func shutdown() {
+        recipeReadEnded()
         for controller in controllerByTab.values { controller.shutdown() }
         controllerByTab.removeAll()
         titleByTab.removeAll()

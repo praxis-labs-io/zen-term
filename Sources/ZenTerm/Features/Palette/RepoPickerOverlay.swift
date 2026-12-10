@@ -13,6 +13,8 @@ final class RepoPickerOverlay: PaletteOverlay {
     private let onNewWorkspace: (String?) -> Void
     private let onOpenOnMachine: (String, Workspace?) -> Void
     private var machineEntries: [WorkspacePickerList.MachineEntries]
+    // By the name each row shows, so a rename while the picker is open still opens on the machine the row named.
+    private let machineIDs: [String: String]
 
     private let entries: [Workspace]
     private var open: [RunningWorkspace]
@@ -24,7 +26,6 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var refreshes: [GitRepoStatus.RefreshToken] = []
     private(set) var churnProbed: Set<URL>
     private var worktreeRefresh: GitRepoStatus.RefreshToken?
-    private var windowCloseObserver: NSObjectProtocol?
     private var worktreeOwners: [URL: URL] = [:]
     private let configuredPaths: Set<URL>
     private var rows: [WorkspacePickerList.Row]
@@ -40,7 +41,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         onReveal: @escaping (Int, WorkspaceID) -> Bool = { _, _ in false },
         onAddWorkspace: @escaping () -> Void,
         onNewWorkspace: @escaping (String?) -> Void = { _ in },
-        machines: [String] = [],
+        machines: [TerminalKit.Machine] = [],
         loadMachineWorkspaces: (String, @escaping ([Workspace]) -> Void) -> Void = { _, _ in },
         onOpenOnMachine: @escaping (String, Workspace?) -> Void = { _, _ in },
         onDismiss: @escaping () -> Void
@@ -65,7 +66,8 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.onAddWorkspace = onAddWorkspace
         self.onNewWorkspace = onNewWorkspace
         self.onOpenOnMachine = onOpenOnMachine
-        machineEntries = machines.map { WorkspacePickerList.MachineEntries(machine: $0, workspaces: []) }
+        machineEntries = machines.map { WorkspacePickerList.MachineEntries(machine: $0.name, workspaces: []) }
+        machineIDs = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
         super.init(
             placeholder: "Search workspaces",
             emptyText: "",
@@ -78,7 +80,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         refreshChurn(Array(churnProbed))
         relistWorktrees()
         rebuild(animated: false)
-        for machine in machines {
+        for machine in machines.map(\.name) {
             loadMachineWorkspaces(machine) { [weak self] workspaces in self?.setWorkspaces(workspaces, on: machine) }
         }
     }
@@ -115,21 +117,9 @@ final class RepoPickerOverlay: PaletteOverlay {
         super.animateOut(completion: completion)
     }
 
-    // A closing window keeps its modal in place, so the picker stops on the close itself.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        windowCloseObserver.map(NotificationCenter.default.removeObserver)
-        windowCloseObserver = window.map {
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: $0, queue: .main) {
-                [weak self] _ in MainActor.assumeIsolated { self?.stopRefreshing() }
-            }
-        }
-    }
+    override func windowWillTearDown() { stopRefreshing() }
 
-    isolated deinit {
-        windowCloseObserver.map(NotificationCenter.default.removeObserver)
-        stopRefreshing()
-    }
+    isolated deinit { stopRefreshing() }
 
     private func stopRefreshing() {
         for token in refreshes { token.cancel() }
@@ -460,14 +450,14 @@ final class RepoPickerOverlay: PaletteOverlay {
             elsewhere.removeAll { $0.window == row.window && $0.id == row.id }
             rebuild()
         case .workspace(let workspace): onChoose(workspace, nil)
-        case .newOnMachine(let machine): onOpenOnMachine(machine, nil)
+        case .newOnMachine(let machine): onOpenOnMachine(machineIDs[machine] ?? machine, nil)
         case .machineWorkspace(let workspace, let machine):
             switch running(workspace, on: machine) {
             case (.otherWindow, let row)?: if let id = row.id, onReveal(row.window, id) { return }
             case (_, let row)?: if let id = row.id { return onSwitch(id) }
             case nil: break
             }
-            onOpenOnMachine(machine, workspace)
+            onOpenOnMachine(machineIDs[machine] ?? machine, workspace)
         case .machineOpen(let running, let isHere):
             guard let id = running.id else { return }
             if isHere { return onSwitch(id) }

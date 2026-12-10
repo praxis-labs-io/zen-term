@@ -384,37 +384,41 @@ enum Motion {
     }
 
     static func fold(
-        _ height: NSLayoutConstraint, to target: CGFloat, turning chevron: NSView, folded: Bool, animated: Bool,
-        completion: @escaping () -> Void
+        _ height: NSLayoutConstraint, to target: CGFloat, lifting lift: NSLayoutConstraint, by liftTarget: CGFloat,
+        turning chevron: NSView, folded: Bool, animated: Bool, completion: @escaping () -> Void
     ) {
         chevron.wantsLayer = true
         guard let layer = chevron.layer else { return completion() }
         let turn = foldTurn(folded, in: layer.bounds)
-        let from = layer.presentation()?.transform ?? layer.transform
+        let from = layer.presentation()?.sublayerTransform ?? layer.sublayerTransform
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.transform = turn
+        layer.sublayerTransform = turn
         CATransaction.commit()
         guard animated, !isReduceMotionEnabled() else {
-            layer.removeAnimation(forKey: key("transform"))
+            layer.removeAnimation(forKey: key("sublayerTransform"))
             height.animations = [:]
             height.constant = target
+            lift.animations = [:]
+            lift.constant = liftTarget
             return completion()
         }
-        let spin = Spring.make(keyPath: "transform")
+        let spin = Spring.make(keyPath: "sublayerTransform")
         spin.fromValue = NSValue(caTransform3D: from)
         spin.toValue = NSValue(caTransform3D: turn)
-        layer.add(spin, forKey: key("transform"))
+        layer.add(spin, forKey: key("sublayerTransform"))
         let grow = Spring.make(keyPath: "constant")
         height.animations = ["constant": grow]
+        lift.animations = ["constant": Spring.make(keyPath: "constant")]
         NSAnimationContext.runAnimationGroup(
             { context in
                 context.duration = grow.duration
                 height.animator().constant = target
+                lift.animator().constant = liftTarget
             }, completionHandler: landing(completion))
     }
 
-    // A quarter turn about the chevron's center, so a view laid out after its fold sets it again.
+    // Applied as a `sublayerTransform`, since AppKit resets a backing layer's `transform` whenever it moves the frame.
     static func foldTurn(_ folded: Bool, in bounds: CGRect) -> CATransform3D {
         var turn = CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0)
         turn = CATransform3DRotate(turn, folded ? .pi / 2 : 0, 0, 0, 1)

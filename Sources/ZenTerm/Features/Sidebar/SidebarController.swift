@@ -45,7 +45,7 @@ final class SidebarController {
     private var heads: [SidebarSectionItem] = []
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
-    private var branchProbesInFlight: Set<URL> = []
+    private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
@@ -434,7 +434,7 @@ final class SidebarController {
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
-        let offline = Set(machines.filter(\.state.isOffline).map(\.name))
+        let offline = Set(machines.filter(\.state.isOffline).map(\.id))
         let next = order.sections.flatMap { section in
             section.entries.compactMap { entry in
                 var row = self.entry(entry, on: section.machine, byID, numbers, active)
@@ -528,23 +528,24 @@ final class SidebarController {
     }
 
     func focusActiveRow() {
-        let visible = entries.filter { view.isUnfolded($0.row) }
+        let visible = entries.filter { view.isShown($0.row) }
         guard let row = (visible.first(where: \.isActive) ?? visible.first)?.row else { return }
         view.focusRow(row)
     }
 
     func refreshBranches() {
         let folders = Set(entries.filter { $0.machine == nil }.compactMap(\.folder?.standardizedFileURL))
-            .subtracting(branchProbesInFlight)
-        branchProbesInFlight.formUnion(folders)
+            .subtracting(branchProbes.keys)
         for folder in folders {
-            GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in self?.landBranchProbe(folder) }
+            branchProbes[folder] = GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in
+                self?.landBranchProbe(folder)
+            }
         }
     }
 
     // The cache is shared with other windows, the picker and Settings, so change is judged against these rows.
     private func landBranchProbe(_ folder: URL) {
-        branchProbesInFlight.remove(folder)
+        branchProbes[folder] = nil
         let rows = entries.map { $0.rowItem() }
         if rows != renderedRows { renderRows() }
     }
@@ -554,20 +555,19 @@ final class SidebarController {
         of order: WorkspaceOrder, machines: [TerminalKit.Machine], newerLayout: Set<String>
     ) -> [SidebarSectionItem] {
         guard order.sections.count > 1 else { return [.thisMacAlone(rows: [])] }
-        let byName = Dictionary(machines.map { ($0.name, $0) }) { first, _ in first }
+        let byID = Dictionary(machines.map { ($0.id, $0) }) { first, _ in first }
         return order.sections.map { section in
-            let listed = section.machine.flatMap { byName[$0] }
+            let listed = section.machine.flatMap { byID[$0] }
             let foldKey = section.machine.map { _ in listed?.id } ?? SidebarFolds.thisMac
+            let name = section.machineName ?? SidebarSectionItem.thisMacName
             return SidebarSectionItem(
-                machine: section.machine, title: section.machine ?? SidebarSectionItem.thisMacName, foldKey: foldKey,
+                machine: section.machine, title: name, foldKey: foldKey,
                 isFolded: false, state: listed?.state,
-                addsWorkspace: section.machine.map { name in
-                    machines.contains {
-                        $0.name == name && MachineWorkspaces.opensWorkspaces($0, newerLayout: newerLayout)
-                    }
+                addsWorkspace: section.machine.map { _ in
+                    listed.map { MachineWorkspaces.opensWorkspaces($0, newerLayout: newerLayout) } == true
                 } ?? true,
                 notice: section.machine.flatMap {
-                    newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice($0) : nil
+                    newerLayout.contains($0) ? SidebarSectionItem.newerLayoutNotice(name) : nil
                 }, action: listed.flatMap(MachineAction.offered), rows: [])
         }
     }
@@ -625,7 +625,10 @@ final class SidebarController {
         view.setSettingsButtonHidden(hidden.contains(.settings))
     }
 
-    func shutdown() { edgeReveal.shutdown() }
+    func shutdown() {
+        edgeReveal.shutdown()
+        for token in branchProbes.values { token.cancel() }
+    }
 
     func reapplyChromeLayout() {
         sidebarTop?.constant = ChromeMetrics.windowGutter
@@ -647,7 +650,13 @@ final class SidebarController {
 
     static func resetLastChoiceForTesting() { lastChoiceIsDocked = true }
 
-    var branchProbesInFlightForTesting: Set<URL> { branchProbesInFlight }
+    var branchProbesInFlightForTesting: Set<URL> { Set(branchProbes.keys) }
 
-    func holdBranchProbeForTesting(_ folder: URL) { branchProbesInFlight.insert(folder.standardizedFileURL) }
+    #if DEBUG
+        var branchProbesSettledForTesting: Bool { branchProbes.values.allSatisfy(\.isSettledForTesting) }
+    #endif
+
+    func holdBranchProbeForTesting(_ folder: URL) {
+        branchProbes[folder.standardizedFileURL] = GitRepoStatus.RefreshToken()
+    }
 }

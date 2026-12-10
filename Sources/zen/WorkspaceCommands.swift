@@ -1,5 +1,7 @@
 import ArgumentParser
 import ControlProtocol
+import Foundation
+import ServerKit
 
 struct WorkspaceCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -20,14 +22,16 @@ struct WorkspaceCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(workspace: CommandPath.workspace(workspace), focus: focus)
-            let opened = try connection.client().send(.workspaceOpen, args, expecting: WorkspaceResult.self)
+            let opened = try connection.client(for: .workspaceOpen).send(
+                .workspaceOpen, args, expecting: WorkspaceResult.self)
             print(try JSONOutput.text(opened))
         }
     }
 
-    struct New: ParsableCommand {
+    struct New: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Open a workspace with no config entry and print it as JSON.")
+            abstract: "Open a workspace with no config entry and print it as JSON.",
+            discussion: "With ZenTerm closed, its shell runs, and the workspace opens when ZenTerm next opens.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -40,10 +44,18 @@ struct WorkspaceCommands: ParsableCommand {
         @Flag(help: "Switch to it.")
         var focus = false
 
-        func run() throws {
-            let args = ControlArgs(path: try path.map(CommandPath.folder), title: title, focus: focus)
-            let made = try connection.client().send(.workspaceNew, args, expecting: WorkspaceResult.self)
-            print(try JSONOutput.text(made))
+        func run() async throws {
+            let environment = ProcessInfo.processInfo.environment
+            let folder = FileManager.default.currentDirectoryPath
+            let at = try path.map(CommandPath.folder)
+            let opened = try await ServerPaneVerbs.showing(connection).newWorkspace(
+                at: at, title: title, focus: focus
+            ) { PaneCommands.Run.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
+            if opened.unshown { StandardError.noteUnshown() }
+            guard let workspace = opened.workspace else {
+                throw ZenFailure.app("The workspace's pane started, and zen could not find it to list.")
+            }
+            print(try JSONOutput.text(WorkspaceResult(window: opened.window, workspace: workspace)))
         }
     }
 
@@ -57,11 +69,11 @@ struct WorkspaceCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(workspace: workspace.map(CommandPath.workspace))
-            _ = try connection.client().send(.workspaceSwitch, args, expecting: NoPayload.self)
+            _ = try connection.client(for: .workspaceSwitch).send(.workspaceSwitch, args, expecting: NoPayload.self)
         }
     }
 
-    struct Rename: ParsableCommand {
+    struct Rename: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Rename a workspace for this session. An empty title clears it.")
 
@@ -73,13 +85,18 @@ struct WorkspaceCommands: ParsableCommand {
         @Option(help: "A folder or a title. This pane's workspace by default.")
         var workspace: String?
 
-        func run() throws {
-            let args = ControlArgs(workspace: workspace.map(CommandPath.workspace), title: title)
-            _ = try connection.client().send(.workspaceRename, args, expecting: NoPayload.self)
+        func run() async throws {
+            let address = workspace.map(CommandPath.workspace)
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                let args = ControlArgs(workspace: address, title: title)
+                _ = try client.send(.workspaceRename, args, expecting: NoPayload.self)
+            case .server(let server): try await ServerRename.workspace(address, to: title, through: server)
+            }
         }
     }
 
-    struct Close: ParsableCommand {
+    struct Close: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Close a workspace. Refuses when something in it is running, or it is the window's last.")
 
@@ -91,9 +108,19 @@ struct WorkspaceCommands: ParsableCommand {
         @Flag(help: "Close it anyway.")
         var force = false
 
-        func run() throws {
-            let args = ControlArgs(workspace: workspace.map(CommandPath.workspace), force: force)
-            _ = try connection.client().send(.workspaceClose, args, expecting: NoPayload.self)
+        func run() async throws {
+            let address = workspace.map(CommandPath.workspace)
+            switch try VerbRoute.pick(connection) {
+            case .app(let client):
+                let args = ControlArgs(workspace: address, force: force)
+                _ = try client.send(.workspaceClose, args, expecting: NoPayload.self)
+            case .server(let server):
+                try await server.call { connection in
+                    let layout = try await ServerLayout.read(connection, caller: server.caller)
+                    let place = try layout.workspace(address)
+                    try await ServerClose.workspace(place, in: layout).run(on: connection, in: layout, force: force)
+                }
+            }
         }
     }
 }

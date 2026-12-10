@@ -42,7 +42,7 @@ struct TerminalServerGoneReattachTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let surface = reattaching(
-            server, in: folder, labels: [TerminalServer.paneLabel: "41"], startingFreshWhenGone: true)
+            server, in: folder, labels: [ServerLabel.pane: "41"], startingFreshWhenGone: true)
         defer { surface.terminate() }
 
         await waitUntil("a fresh terminal", timeout: Self.serverTimeout) {
@@ -55,7 +55,7 @@ struct TerminalServerGoneReattachTests {
         #expect(
             URL(fileURLWithPath: fresh.cwd).resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path,
             "the fresh terminal did not start in the pane's folder")
-        #expect(fresh.labels[TerminalServer.paneLabel] == "41")
+        #expect(fresh.labels[ServerLabel.pane] == "41")
     }
 
     @Test func anAdoptionWhoseTerminalEndedBeforeItAttached_startsNoShell() async throws {

@@ -203,6 +203,11 @@ so read focus and text from the first responder whose delegate is the field, as 
 backing layers and resyncs `layer.shadowOpacity` from `NSView.shadow == nil`, so a pre-mount layer
 shadow disappears. Direct `layer.shadow*` writes are safe only after insertion.
 
+**A resting turn goes on `sublayerTransform`, not a backing layer's `transform`.** AppKit sets a
+layer-backed view's `layer.transform` back to identity whenever it moves the view's frame, and Auto Layout
+undoes `frameCenterRotation` the same way. `Motion.fold` turns the chevron's sublayers this way, and its
+fill stays put.
+
 **A drop shadow cannot be made outside-only by reshaping `shadowPath`.** Core Animation fills the
 path, so a ring path ramps the glow up outward. Clip to outside the card at draw time, set the shadow,
 fill the card path at full alpha. A context shadow takes its alpha from the fill, so a translucent fill
@@ -404,8 +409,7 @@ The lint rule passes a file once it holds one `@Suite`, so a second suite in a f
 built for release refuses one. A fixture that reads an internal name stays in its test target.
 
 **A test that needs a window and no `WindowController` takes one from `withBareWindow`.** It closes the
-window when its scope ends. `bin/lint` counts the tests in files that build a window and fails a branch
-with more than its merge base with `origin/main`, so free a window test before adding one.
+window when its scope ends.
 
 **A Swift Testing suite of live surfaces subclasses `SurfaceHostSuite`.** It mounts each surface in one
 window that is never ordered in, then terminates the surfaces and closes the window in its isolated

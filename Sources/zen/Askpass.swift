@@ -37,7 +37,7 @@ enum Askpass {
         }
         let args = ControlArgs(token: token, prompt: prompt, sshPID: Int(sshPID))
         let client = ControlClient(
-            path: path, caller: nil, replyTimeout: ControlClient.replyTimeout(for: .sshAskpass, args))
+            path: path, caller: nil, replyTimeout: ControlClient.replyTimeout(for: .sshAskpass))
         do {
             answer(try client.send(.sshAskpass, args, expecting: AskpassResult.self).answer.text)
             return 0

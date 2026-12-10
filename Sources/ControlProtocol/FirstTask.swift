@@ -1,4 +1,4 @@
-/// Whether `pane.run` sent its task, and why not when it did not.
+/// Whether `zen pane run` sent its task, and why not when it did not.
 public struct FirstTask: Codable, Equatable, Sendable {
     public let sent: Bool
     public let reason: Reason?

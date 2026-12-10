@@ -32,12 +32,12 @@ struct ForegroundNamingTests {
     @Test func theListingNamesWhatTheProgramRanAs_elseItsOSName() {
         let probe = ForegroundProgram(pid: 99_999, name: "sleep", argv: ["-zen-probe", "30"])
         #expect(
-            WindowController.processListing(of: surface(probe))
+            ListResult.process(of: surface(probe))
                 == ListResult.Process(pid: 99_999, program: "zen-probe"))
         #expect(
-            WindowController.processListing(of: surface(ForegroundProgram(pid: 7, name: "sudo")))
+            ListResult.process(of: surface(ForegroundProgram(pid: 7, name: "sudo")))
                 == ListResult.Process(pid: 7, program: "sudo"))
-        #expect(WindowController.processListing(of: surface(nil)) == nil)
+        #expect(ListResult.process(of: surface(nil)) == nil)
     }
 
     @Test func aToolFloatsLaunchShell_readsAsItsCommand_untilAPromptIsInFront() {
@@ -47,28 +47,7 @@ struct ForegroundNamingTests {
             toggle: Chord(command: true, control: true, key: "p"))
         let launching = surface(.job("zsh", "-l", "-i", "-c", "lazygit --path ."))
 
-        #expect(ToolFloatController.launchingProgram(float, launching).name == "Git")
-        #expect(ToolFloatController.launchingProgram(float, surface(.job("zsh"))) == .shell)
-    }
-
-    @Test func aJobGivingTheForegroundBackToTheShell_answersExited_withoutShellIntegration() throws {
-        let clock = ManualClock()
-        let pane = surface(.shell)
-        let listed = ListResult.Pane(token: 1, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
-        var answer: PaneWait.Answer?
-        let watched = PaneWait.Watched(
-            token: 1, surfaceID: SurfaceID(raw: 1), surface: pane, closesOnExit: false,
-            pane: { listed }, exit: { nil }, awaitsQueuedTask: { false })
-        let wait = try #require(PaneWait(watched, caller: nil, output: nil) { answer = $0 })
-        wait.start(timeout: nil, clock: clock)
-
-        pane.foreground = .job("sleep", "30")
-        clock.advance(by: PaneWait.checkInterval * 2)
-        #expect(answer == nil, "a job starting is not an exit")
-        pane.foreground = .shell
-        clock.advance(by: PaneWait.checkInterval * 2)
-
-        #expect(answer?.reason == .exited)
-        #expect(answer?.exitCode == nil)
+        #expect(float.launchingProgram(launching).name == "Git")
+        #expect(float.launchingProgram(surface(.job("zsh"))) == .shell)
     }
 }

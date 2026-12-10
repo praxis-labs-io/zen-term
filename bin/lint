@@ -59,6 +59,9 @@ export MISE_TRUSTED_CONFIG_PATHS="$ROOT/mise.toml:$ROOT/mise.lint.toml"
 # Names the tool so mise installs SwiftLint alone, not the Rust and Zig the server build needs.
 swiftlint() { mise exec swiftlint -- swiftlint "$@"; }
 
+mkdir -p .build/lint
+python3 bin/lib/serverkit_chrome_rule.py "$ROOT" .build/lint/serverkit_chrome_rule.yml
+
 if [[ $mode == fix ]]; then
     echo "▸ swift format (in place)"
     swift format --in-place --parallel --recursive "${targets[@]}"
@@ -114,9 +117,5 @@ if $whole_tree; then
     lint_docs_copy || status=1
     echo "▸ oversized types"
     bin/check-type-sizes || status=1
-    echo "▸ window tests"
-    bin/check-window-tests || status=1
-    echo "▸ live tests"
-    bin/check-live-tests || status=1
 fi
 exit "$status"

@@ -631,7 +631,7 @@ final class SidebarAgentsTests: WindowTestCase {
         c.trackAgentExitsForTesting()
 
         XCTAssertEqual(items(c).map(\.state), [.blocked], "a crash waits on you")
-        XCTAssertEqual(items(c).first?.message, WindowController.commandResultMessage(result))
+        XCTAssertEqual(items(c).first?.message, CommandResultMessage.text(for: result))
 
         focus(first, in: c)
         c.answerTypedAgent()
@@ -666,7 +666,7 @@ final class SidebarAgentsTests: WindowTestCase {
         drainMainQueue()
 
         XCTAssertEqual(items(c).map(\.state), [.blocked])
-        XCTAssertEqual(items(c).first?.message, WindowController.commandResultMessage(result))
+        XCTAssertEqual(items(c).first?.message, CommandResultMessage.text(for: result))
     }
 
     func test_anAgentStoppedWithCtrlC_doesNotReadAsFailed() throws {
@@ -858,7 +858,10 @@ final class SidebarAgentsTests: WindowTestCase {
         ]
         GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
-        c.floatsForTesting.resolveRepoRoot = { $1($0) }
+        c.floatsForTesting.probeRepo = {
+            $2(.root($0))
+            return .init()
+        }
         c.openWorkspaceForTesting(recipe("zen-review", right: nil))
         c.handle(.toggleToolFloat("claude"))
         let float = try XCTUnwrap(spawned.first { $0.lastConfig?.args == ["-l", "-i", "-c", "claude"] })

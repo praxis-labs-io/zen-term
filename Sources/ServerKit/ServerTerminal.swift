@@ -11,12 +11,20 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     public let argv: [String]
     public let cwd: String
     public let labels: [String: String]
+    /// The terminal that started it, as `t7` or `machine/t7`. Nil: it has no parent.
+    public let parent: String?
     public let columns: Int
     public let rows: Int
     public let title: String?
     public let reason: String?
     public let exitCode: Int32?
     public let signal: Int32?
+    /// The program's own OSC 7501 report, nil when it never sent one or once it ended.
+    public let status: ServerProgramStatus.Report?
+    /// How many times the report has left `working`.
+    public let turn: UInt64
+    /// What runs in front now, nil when the server has not read it or the program ended.
+    public let foreground: TerminalForeground?
 
     public var isLive: Bool { state == "live" }
 
@@ -28,9 +36,33 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         isLive ? nil : TerminalEnding(reason: self.reason ?? reason, exitCode: exitCode, signal: signal)
     }
 
+    /// Whether something other than its own shell runs in front, as a close that would stop it reads it.
+    public var isBusy: Bool { isLive && foreground.map { !$0.shell } == true }
+
     private enum CodingKeys: String, CodingKey {
-        case address, name, state, pid, argv, cwd, labels, rows, title, reason, signal
+        case address, name, state, pid, argv, cwd, labels, parent, rows, title, reason, signal, status, turn, foreground
         case columns = "cols"
         case exitCode = "exit_code"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        address = try c.decode(String.self, forKey: .address)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        state = try c.decode(String.self, forKey: .state)
+        pid = try c.decodeIfPresent(Int.self, forKey: .pid)
+        argv = try c.decode([String].self, forKey: .argv)
+        cwd = try c.decode(String.self, forKey: .cwd)
+        labels = try c.decode([String: String].self, forKey: .labels)
+        parent = try c.decodeIfPresent(String.self, forKey: .parent)
+        columns = try c.decode(Int.self, forKey: .columns)
+        rows = try c.decode(Int.self, forKey: .rows)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
+        exitCode = try c.decodeIfPresent(Int32.self, forKey: .exitCode)
+        signal = try c.decodeIfPresent(Int32.self, forKey: .signal)
+        status = try c.decodeIfPresent(ServerProgramStatus.Report.self, forKey: .status)
+        turn = try c.decodeIfPresent(UInt64.self, forKey: .turn) ?? 0
+        foreground = try c.decodeIfPresent(TerminalForeground.self, forKey: .foreground)
     }
 }

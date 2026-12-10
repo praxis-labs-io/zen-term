@@ -6,14 +6,25 @@ import ServerKit
 @MainActor
 public final class TerminalServer {
     let connection: ServerConnection
-    private var links: [ObjectIdentifier: ServerTerminalLink] = [:]
+    private(set) var links: [ObjectIdentifier: ServerTerminalLink] = [:]
     private var isDetaching = false
     private var foregrounds: [String: TerminalForeground] = [:]
     private var watchesTerminals = false
+    // By `terminalKey`, so a rename while a kill waits still clears its entry.
     private var withheld: Set<String> = []
+    // Runs not yet landed and ends not yet answered, which a quit waits out so a closed pane's terminal never survives it.
+    private var unsettled = 0
+    private var settleWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     var inputCutoff = InputCutoff()
     private var lastReconnect: Date?
     private var relaunching = 0
+    // By address, every machine's, so a relaunched pane knows its name and parent before its attach.
+    private var listedLabels: [String: [String: String]] = [:]
+    var labelReadsToDropForTesting = 0
+    // By the parent's address, the panes whose `zen.parent` names a terminal no pane here shows yet.
+    private var awaitingParent = ParentWaits<ServerTerminalLink>()
+    // By the parent pane's token, the panes whose record names a parent pane that has no terminal address yet.
+    private var awaitingParentPane = ParentWaits<ServerTerminalLink>()
     private var relaunched: [RelaunchOutcome: Int] = [:]
     private var directStarts = 0
     private var lastDirectStartReason: String?
@@ -23,14 +34,12 @@ public final class TerminalServer {
         "- Panes run directly since launch: \(directStarts)" + (lastDirectStartReason.map { " (last: \($0))" } ?? "")
     }
 
-    /// The label naming the pane a terminal belongs to, which log lines name it by.
-    public nonisolated static let paneLabel = "zen.pane"
-
     /// Runs when a surface's terminal address appears or goes away.
     public var onAddressesChanged: (() -> Void)?
 
-    /// Every terminal's program status by address, whether or not a surface shows it. Filled once the connection
-    /// starts watching, at the first terminal started, reattached or listed.
+    /// Every terminal's program status by address, on this machine and every added one, whether or not a surface shows
+    /// it. An offline machine's keep their last status. Filled once the connection starts watching, at the first
+    /// terminal started, reattached or listed.
     public private(set) var programStatuses: [String: TerminalStatusRecord] = [:]
 
     /// Runs when `programStatuses` changes.
@@ -48,7 +57,8 @@ public final class TerminalServer {
     /// load just before may have raced, and when the server reports it dropped events.
     public var onDocumentsMissed: (() -> Void)?
 
-    /// Every machine the server added, in the order added. Filled once the connection starts watching.
+    /// Every machine the server added, in the order added. Filled by `relaunchTerminals` or once the connection starts
+    /// watching.
     public private(set) var machines: [Machine] = []
 
     /// Whether the server has listed its machines yet, so an empty `machines` means it has none.
@@ -84,13 +94,15 @@ public final class TerminalServer {
             return Self.startDirect(surface, config)
         }
         let link = ServerTerminalLink(
-            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: relaunching,
-            inputCutoff: inputCutoff)
+            surface: ghostty, server: self, pane: pane, token: labels[ServerLabel.pane],
+            awaitsRelaunchOutcome: relaunching, inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         if let machine = config.machine {
             return start(link, on: machine, running: command, for: config, labels: labels)
         }
+        unsettled += 1
         Task {
+            defer { settled() }
             var sentRun: TerminalRunRequest?
             do {
                 try await connection.connect()
@@ -100,7 +112,7 @@ public final class TerminalServer {
                 let terminal = try await connection.run(request)
                 launched(
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
-                    isReattach: false, fresh: nil)
+                    isReattach: false, fresh: nil, rerun: nil)
             } catch {
                 directStarts += 1
                 lastDirectStartReason = error.localizedDescription
@@ -116,20 +128,23 @@ public final class TerminalServer {
     }
 
     /// Shows the terminal at `address` in `surface`. One whose program exited or was killed shows what it left and
-    /// ends the surface. One the server lost or has no record of is replaced by `config` in a new terminal labeled
-    /// `labels`, ending the surface when that run is refused, or with `startingFreshWhenGone` false just ends it.
+    /// ends the surface, unless `rerun` answers a config to run in its place. One the server lost or has no record of
+    /// is replaced by `config` in a new terminal labeled `labels`. With `startingFreshWhenGone` false, either just ends.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
-        startingFreshWhenGone: Bool = true
+        startingFreshWhenGone: Bool = true, rerun: (() async -> TerminalSurfaceConfig?)? = nil
     ) {
         guard let ghostty = surface as? GhosttySurface, !isDetaching else { return Self.startDirect(surface, config) }
         let pane = Self.pane(labels)
         relaunching += 1
         let link = ServerTerminalLink(
-            surface: ghostty, server: self, pane: pane, awaitsRelaunchOutcome: true, inputCutoff: inputCutoff)
+            surface: ghostty, server: self, pane: pane, token: labels[ServerLabel.pane], awaitsRelaunchOutcome: true,
+            inputCutoff: inputCutoff)
         link.address = address
         links[ObjectIdentifier(surface)] = link
         applyMachineState(to: link)
+        resolveChildren(of: address, token: labels[ServerLabel.pane])
+        if let listed = listedLabels.removeValue(forKey: address) { _ = deliver(listed, at: address, to: link) }
         Task {
             let attaches: Bool
             var recorded: ServerTerminal?
@@ -160,36 +175,81 @@ public final class TerminalServer {
             let fresh =
                 startingFreshWhenGone
                 ? config.command.map { runRequest(running: $0, for: config, labels: labels) } : nil
+            let rerunning = rerun.map { rerun in
+                { () async -> TerminalRunRequest? in
+                    guard let config = await rerun(), let command = config.command else { return nil }
+                    return self.runRequest(running: command, for: config, labels: labels)
+                }
+            }
             launched(
                 address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true,
-                fresh: fresh)
+                fresh: fresh, rerun: rerunning)
         }
     }
 
-    /// The live terminals this app's session runs on this machine, with their labels and folders.
-    public func liveTerminals() async throws -> [LiveTerminal] {
+    /// The live terminals this app's session runs on this machine, and with `onEveryMachine` on every added one too,
+    /// with their labels and folders.
+    public func liveTerminals(onEveryMachine: Bool = false) async throws -> [LiveTerminal] {
         try await connection.connect()
         watchTerminals()
-        return Self.liveHere(try await connection.terminals())
+        let live = Self.live(try await connection.terminals())
+        return onEveryMachine ? live : live.filter(\.isOnThisMachine)
     }
 
-    // The server lists an added machine's terminals too, addressed `machine/t7`.
-    private static func isHere(_ address: String) -> Bool { !address.contains("/") }
+    static func live(_ terminals: [ServerTerminal]) -> [LiveTerminal] {
+        terminals.filter(\.isLive).map { LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels) }
+    }
 
-    static func liveHere(_ terminals: [ServerTerminal]) -> [LiveTerminal] {
-        terminals.filter { $0.isLive && isHere($0.address) }.map {
-            LiveTerminal(address: $0.address, cwd: $0.cwd, labels: $0.labels)
+    /// The session's running terminals and the ones that ended for good, read in one listing, and its machines. Each
+    /// live terminal's labels, on any reachable machine, go to the pane that reattaches to it, before its attach.
+    public func relaunchTerminals() async throws -> RelaunchTerminals {
+        try await connection.connect()
+        let (listed, machines, renames) = try await Self.listedTogether(
+            terminals: { [connection] in try await connection.terminals(includingFinished: true) },
+            machines: { [connection] in
+                do {
+                    return try await connection.machines()
+                } catch {
+                    Log.warning(
+                        "machines not listed at relaunch, so their copies keep their saved names: \(error)",
+                        category: .surface)
+                    return nil
+                }
+            })
+        if let machines { machinesChanged(machines, at: connection.streamPosition) }
+        let renamed = Self.live(listed).map {
+            LiveTerminal(address: renames.renamed($0.address) ?? $0.address, cwd: $0.cwd, labels: $0.labels)
+        }
+        listedLabels = Dictionary(renamed.map { ($0.address, $0.labels) }) { first, _ in first }
+        return RelaunchTerminals(
+            live: renamed.filter(\.isOnThisMachine), elsewhere: renamed.filter { !$0.isOnThisMachine },
+            endedForGood: Set(listed.filter(\.endedForGood).map { renames.renamed($0.address) ?? $0.address }),
+            core: connection.coreID,
+            machines: machines.map { _ in self.machines })
+    }
+
+    // A rename between the two reads would name an ended terminal by a name its machine no longer answers to. Past the
+    // last relist, the renames still unsettled move the listing's addresses to the final names.
+    static func listedTogether<Listing>(
+        terminals: () async throws -> Listing, machines: () async -> [ServerMachine]?
+    ) async throws -> (Listing, [ServerMachine]?, MachineRenames) {
+        let names = { (listed: [ServerMachine]?) in listed.map { $0.map { [$0.id, $0.name] } } }
+        var before = await machines()
+        var attempt = 1
+        while true {
+            let listed = try await terminals()
+            let after = await machines()
+            guard attempt < relistLimit, names(after) != names(before) else {
+                let renames = MachineRenames(
+                    from: (before ?? []).map(Machine.init), to: (after ?? []).map(Machine.init))
+                return (listed, after, renames)
+            }
+            before = after
+            attempt += 1
         }
     }
 
-    /// The session's running terminals and the ones that ended for good, read in one listing.
-    public func relaunchTerminals() async throws -> RelaunchTerminals {
-        try await connection.connect()
-        let listed = try await connection.terminals(includingFinished: true)
-        return RelaunchTerminals(
-            live: Self.liveHere(listed),
-            endedForGood: Set(listed.filter(\.endedForGood).map(\.address)), core: connection.coreID)
-    }
+    private static let relistLimit = 3
 
     /// Which of `addresses` the server ran and has since dropped, so their programs ended. One it cannot check is left
     /// out.
@@ -229,7 +289,7 @@ public final class TerminalServer {
     /// Whether the terminal at `address` is to stay unshown: this app asked it to end and has no answer yet, or it
     /// refused a pane's attach.
     public func isWithheld(_ address: String) -> Bool {
-        withheld.contains(address)
+        withheld.contains(terminalKey(address))
     }
 
     /// Whether `surface` shows a server terminal or is waiting for one.
@@ -275,7 +335,10 @@ public final class TerminalServer {
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.
     public func detachAll() {
         isDetaching = true
-        for link in links.values { link.end()?.detach() }
+        for link in links.values {
+            link.isDetached = link.surface.map { !$0.isTerminated } ?? false
+            link.end()?.detach()
+        }
         links = [:]
     }
 
@@ -321,15 +384,23 @@ public final class TerminalServer {
     func runRequest(running command: String, for config: TerminalSurfaceConfig, labels: [String: String])
         -> TerminalRunRequest
     {
-        guard let machine = config.machine else {
-            return Self.request(
+        var request: TerminalRunRequest
+        if let machine = config.machine {
+            let facts = listed(machine)?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
+            request = Self.request(running: command, for: config, labels: labels, on: facts, thisMac: nil)
+            request.on = machine
+        } else {
+            request = Self.request(
                 running: command, for: config, labels: labels, on: .thisMac(reported: connection.facts),
                 thisMac: ProcessInfo.processInfo.environment)
         }
-        let facts =
-            machines.first { $0.name == machine }?.facts ?? MachineFacts(home: nil, shell: nil, integration: nil)
-        var request = Self.request(running: command, for: config, labels: labels, on: facts, thisMac: nil)
-        request.on = machine
+        let parentLink = labels[ServerLabel.parent].flatMap { token in links.values.first { $0.token == token } }
+        request.labels[ServerLabel.parent] = parentLink?.address.flatMap {
+            Self.parentLabel(of: $0, forChildOn: request.on, id: serverID(of:))
+        }
+        if let parentLink, parentLink.state == .connected, let parent = parentLink.address { request.setParent(parent) }
+        request.outlivesParent = labels[ServerLabel.outlivesParent] == "true"
+        request.labels[ServerLabel.startedBy] = connection.coreID
         return request
     }
 
@@ -347,6 +418,7 @@ public final class TerminalServer {
         external.command = nil
         external.args = []
         link.feed = surface.startExternal(external, host: link, scrollbackLimitBytes: Self.scrollbackLimitBytes)
+        unsettled += 1
         Task {
             await link.awaitLaidOutSize(within: Self.layoutWait)
             var request: TerminalRunRequest?
@@ -354,7 +426,7 @@ public final class TerminalServer {
             do {
                 try await connection.connect()
                 watchTerminals()
-                if !machines.contains(where: { $0.name == machine }) {
+                if listed(machine) == nil {
                     machinesChanged(try await connection.machines(), at: connection.streamPosition)
                 }
                 var sized = runRequest(running: command, for: config, labels: labels)
@@ -364,23 +436,38 @@ public final class TerminalServer {
                 request = sized
                 terminal = try await connection.run(sized)
             } catch {
-                Log.error("\(link.pane): no terminal started on \(machine): \(error)", category: .surface)
+                let name = listed(machine)?.name ?? machine
+                Log.error("\(link.pane): no terminal started on \(name): \(error)", category: .surface)
                 if let request { await endStrandedRun(of: request) }
-                settle(link, .failed, detail: "no terminal started on \(machine)")
-                return ended(link, TerminalEnding(reason: "unstarted"))
+                settle(link, .failed, detail: "no terminal started on \(name)")
+                await unstarted(link, on: name, error)
+                return settled()
             }
+            defer { settled() }
             guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                 forget(link)
-                if !link.isDetached { end(terminal.address) }
+                if !link.isDetached { endOwned(terminal.address) }
                 return
             }
             link.address = terminal.address
+            resolveChildren(of: terminal.address, token: link.token)
             onAddressesChanged?()
             report(foregrounds[terminal.address], to: surface)
             await attach(
-                terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil)
+                terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil,
+                rerun: nil)
         }
+    }
+
+    // A closed pane would hide why, so the pane stays open with the error, as a program that ended early leaves its text.
+    private func unstarted(_ link: ServerTerminalLink, on machine: String, _ error: Error) async {
+        guard links[link.key] === link, let surface = link.surface else { return }
+        await link.show(Data("No terminal started on \(machine): \(error.localizedDescription)\r\n".utf8))
+        guard links[link.key] === link else { return }
+        link.end()
+        forget(link)
+        if surface.linkState != .connected { report(.connected, to: surface) }
     }
 
     // Another machine's shell cannot run on this Mac, so its pane ends instead of starting here.
@@ -396,7 +483,8 @@ public final class TerminalServer {
         thisMac: [String: String]?
     ) -> TerminalRunRequest {
         let argv = [command] + config.args
-        let launch = ShellIntegrationLaunch(argv: argv, on: machine, thisMac: thisMac)
+        let launch = ShellIntegrationLaunch(
+            argv: argv, on: machine, thisMac: thisMac, appBin: ShellIntegrationLaunch.executableDirectory)
         let environment = launch.environment.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,
@@ -418,16 +506,18 @@ public final class TerminalServer {
     // A terminal this app just ran ends with its pane's failure; one it reattached to outlived the last app, and is kept.
     private func launched(
         _ address: String, size recorded: (columns: Int, rows: Int)?, in link: ServerTerminalLink,
-        config: TerminalSurfaceConfig, isReattach: Bool, fresh: TerminalRunRequest?
+        config: TerminalSurfaceConfig, isReattach: Bool, fresh: TerminalRunRequest?,
+        rerun: (() async -> TerminalRunRequest?)?
     ) {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
             forget(link)
-            if !link.isDetached { end(address) }
+            if !link.isDetached { endOwned(address) }
             return
         }
         link.address = address
         applyMachineState(to: link)
+        resolveChildren(of: address, token: link.token)
         onAddressesChanged?()
         var external = config
         external.command = nil
@@ -440,7 +530,9 @@ public final class TerminalServer {
             return
         }
         report(foregrounds[address], to: surface)
-        Task { await attach(address, to: link, recorded: recorded, isReattach: isReattach, fresh: fresh) }
+        Task {
+            await attach(address, to: link, recorded: recorded, isReattach: isReattach, fresh: fresh, rerun: rerun)
+        }
     }
 
     // ZenTerm Server's 10 MiB history default: a pane scrolls back as far as its terminal keeps, across a reattach.
@@ -464,9 +556,10 @@ public final class TerminalServer {
     // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
     private func attach(
         _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool,
-        fresh: TerminalRunRequest?
+        fresh: TerminalRunRequest?, rerun: (() async -> TerminalRunRequest?)?
     ) async {
         var address = address
+        var target = terminalKey(address)
         var recorded = recorded
         var isReattach = isReattach
         let began = Date()
@@ -482,7 +575,7 @@ public final class TerminalServer {
             }
             do {
                 let attachment = try await connection.attach(
-                    address, columns: size.columns, rows: size.rows, history: Self.attachHistory,
+                    target, columns: size.columns, rows: size.rows, history: Self.attachHistory,
                     display: link.display, onEvent: onEvent)
                 switch link.bind(attachment, attachedAt: size, attempt: attempt) {
                 case .bound:
@@ -491,7 +584,9 @@ public final class TerminalServer {
                         + (sizeWaitTimedOut ? ", size wait timed out" : "")
                         + ", in \(Int(Date().timeIntervalSince(began) * 1000)) ms"
                     Log.info(line, category: .surface)
-                    return settle(link, isReattach ? .reattached : .fresh, detail: address)
+                    settle(link, isReattach ? .reattached : .fresh, detail: address)
+                    if isReattach { await reloadLabels(of: address, in: link) }
+                    return
                 case .ended:
                     settle(link, .failed, detail: "its pane closed while \(address) attached")
                     return attachment.detach()
@@ -502,25 +597,33 @@ public final class TerminalServer {
             } catch ServerError.refused(let kind, _, _)
                 where isReattach && link.awaitsRelaunchOutcome && fresh != nil && Self.goneKinds.contains(kind)
             {
+                var request = fresh
                 if kind == "finished" {
                     do {
-                        if try await connection.terminal(address).endedForGood {
-                            settle(link, .closed, detail: "\(address) ended before it attached")
-                            return await finishedBeforeAttach(address, in: link)
+                        if try await connection.terminal(target).endedForGood {
+                            request = await rerun?()
+                            guard links[link.key] === link else {
+                                return settle(link, .failed, detail: "its pane closed while \(address) attached")
+                            }
+                            if request == nil {
+                                settle(link, .closed, detail: "\(address) ended before it attached")
+                                return await finishedBeforeAttach(target, in: link)
+                            }
                         }
-                    } catch let error as ServerError where Self.isLinkDown(error) {
+                    } catch let error as ServerError where Self.isWaitedOut(error) {
                         await waitOutLinkDown(link, attempt: &linkDownAttempt)
                         continue
                     } catch {}
                 }
-                guard let fresh, let terminal = await run(fresh, inPlaceOf: address, in: link) else { return }
+                guard let request, let terminal = await run(request, inPlaceOf: address, in: link) else { return }
                 address = terminal.address
+                target = terminalKey(address)
                 recorded = (terminal.columns, terminal.rows)
                 isReattach = false
                 delays = attachRetryDelays[...]
             } catch ServerError.refused(kind: "finished", _, _) {
                 settle(link, isReattach ? .closed : .failed, detail: "\(address) ended before it attached")
-                return await finishedBeforeAttach(address, in: link)
+                return await finishedBeforeAttach(target, in: link)
             } catch let error as ServerError where Self.isWaitedOut(error) {
                 guard links[link.key] === link else {
                     return settle(link, .failed, detail: "its pane closed while \(address) attached")
@@ -533,7 +636,7 @@ public final class TerminalServer {
                 guard let delay = delays.popFirst() else {
                     settle(link, .failed, detail: "\(address) did not attach")
                     Log.warning("\(link.pane): server terminal \(address) did not attach: \(error)", category: .surface)
-                    if isReattach { withheld.insert(address) } else { end(address) }
+                    if isReattach { withheld.insert(target) } else { end(target) }
                     return ended(link, TerminalEnding(reason: "unattached"))
                 }
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -542,6 +645,85 @@ public final class TerminalServer {
     }
 
     private static let goneKinds: Set<String> = ["finished", "not_found"]
+
+    // The app's `zen.parent` is a pane token. The server's is the parent's address as the child's machine names it
+    // when they share a machine, and otherwise its machine's server id, which a rename keeps, and its terminal.
+    static func parentLabel(of parent: String, forChildOn child: String?, id: (String?) -> String?) -> String? {
+        let machine = TerminalAddress.machine(of: parent)
+        let terminal = machine.map { String(parent.dropFirst($0.count + 1)) } ?? parent
+        if machine == child { return terminal }
+        return id(machine).map { "\($0)/\(terminal)" }
+    }
+
+    /// The address here of the terminal a `zen.parent` or `zen.place` label on the terminal at `child` names: bare
+    /// beside it, or its machine's server id and its terminal across machines. Nil for a server id no machine has here.
+    public func address(labeled label: String, besideTerminalAt child: String) -> String? {
+        TerminalAddress.labeled(label, besideTerminalAt: child, name: machineName(ofServer:))
+    }
+
+    private func serverID(of machine: String?) -> String? {
+        guard let machine else { return connection.coreID }
+        return listed(machine)?.id
+    }
+
+    private func machineName(ofServer id: String) -> String?? {
+        if id == connection.coreID { return .some(nil) }
+        return listed(id).map { .some($0.name) } ?? nil
+    }
+
+    // Returns the labels the pane asks its terminal to take, as the server holds them.
+    private func deliver(
+        _ labels: [String: String], at address: String, to link: ServerTerminalLink
+    ) -> [String: String] {
+        guard let surface = link.surface, let delegate = surface.delegate else { return [:] }
+        var shown = labels
+        let parent = labels[ServerLabel.parent].flatMap { self.address(labeled: $0, besideTerminalAt: address) }
+        shown[ServerLabel.parent] = parent.flatMap { parent in links.values.first { $0.address == parent }?.token }
+        awaitingParent.set(link, waitingOn: shown[ServerLabel.parent] == nil ? parent : nil, labels: labels)
+        var missing = delegate.surface(surface, reattachedWithLabels: shown)
+        let token = missing[ServerLabel.parent]
+        missing[ServerLabel.parent] = token.flatMap { token in links.values.first { $0.token == token }?.address }
+            .flatMap { Self.parentLabel(of: $0, forChildOn: TerminalAddress.machine(of: address), id: serverID(of:)) }
+        awaitingParentPane.set(link, waitingOn: missing[ServerLabel.parent] == nil ? token : nil, labels: labels)
+        if token != nil, missing[ServerLabel.parent] == nil { return [:] }
+        return missing
+    }
+
+    private func resolveChildren(of address: String, token: String?) {
+        for (child, labels) in awaitingParent.take(address) where links[child.key] === child {
+            if let at = child.address { _ = deliver(labels, at: at, to: child) }
+        }
+        let waiting = token.map { awaitingParentPane.take($0) } ?? []
+        for (child, _) in waiting where links[child.key] === child {
+            if let at = child.address { Task { await reloadLabels(of: at, in: child) } }
+        }
+    }
+
+    // After the attach, since another machine's terminal can be out of reach until long after the relaunch.
+    private func reloadLabels(of address: String, in link: ServerTerminalLink) async {
+        var attempt = 0
+        while links[link.key] === link, link.address == address {
+            do {
+                if labelReadsToDropForTesting > 0 {
+                    labelReadsToDropForTesting -= 1
+                    throw ServerError.disconnected
+                }
+                let labels = try await connection.terminal(address).labels
+                let missing = deliver(labels, at: address, to: link)
+                guard !missing.isEmpty else { return }
+                try await connection.label(address, missing)
+                _ = deliver(labels.merging(missing) { $1 }, at: address, to: link)
+                return
+            } catch let error as ServerError where Self.isWaitedOut(error) {
+                let delay = attachRetryDelays[min(attempt, attachRetryDelays.count - 1)]
+                attempt += 1
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                await reconnect(within: delay)
+            } catch {
+                return Log.warning("labels of \(address) not read or set: \(error)", category: .surface)
+            }
+        }
+    }
 
     // The pane's surface already started on the external backend, so it cannot fall back to running directly.
     private func run(_ request: TerminalRunRequest, inPlaceOf gone: String, in link: ServerTerminalLink) async
@@ -564,11 +746,12 @@ public final class TerminalServer {
                 }
                 guard links[link.key] === link, let surface = link.surface else {
                     settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
-                    if !link.isDetached { end(terminal.address) }
+                    if !link.isDetached { endOwned(terminal.address) }
                     return nil
                 }
                 link.dropUnsentInput()
                 link.address = terminal.address
+                resolveChildren(of: terminal.address, token: link.token)
                 onAddressesChanged?()
                 report(foregrounds[terminal.address], to: surface)
                 return terminal
@@ -589,8 +772,8 @@ public final class TerminalServer {
 
     // A run whose reply the link dropped still started its terminal, and running again would start a second one.
     private func strandedRun(of request: TerminalRunRequest) async throws -> ServerTerminal? {
-        guard let pane = request.labels[Self.paneLabel] else { return nil }
-        return try await connection.terminals(labels: [Self.paneLabel: pane]).first {
+        guard let pane = request.labels[ServerLabel.pane] else { return nil }
+        return try await connection.terminals(labels: [ServerLabel.pane: pane]).first {
             $0.isLive && !isShowing($0.address)
         }
     }
@@ -700,11 +883,29 @@ public final class TerminalServer {
         let machines = listed.map(Machine.init)
         guard self.machines != machines || !hasListedMachines else { return }
         hasListedMachines = true
+        let renames = MachineRenames(from: self.machines, to: machines)
         self.machines = machines
         machinesListedAt = position
+        follow(renames)
         for link in links.values { applyMachineState(to: link) }
         onMachinesChanged?()
+        if !renames.isEmpty { onAddressesChanged?() }
     }
+
+    // The server ends the old address and announces the new one before the rename, so the new one's foreground is
+    // cached but never reached the link, which still had the old address.
+    private func follow(_ renames: MachineRenames) {
+        guard !renames.isEmpty else { return }
+        foregrounds = renames.renamingKeys(foregrounds)
+        awaitingParent.renameParents { renames.renamed($0) }
+        for link in links.values {
+            guard let address = link.address.flatMap(renames.renamed) else { continue }
+            link.address = address
+            if let surface = link.surface { report(foregrounds[address], to: surface) }
+        }
+    }
+
+    func foregroundForTesting(_ address: String) -> TerminalForeground? { foregrounds[address] }
 
     private func applyMachineState(to link: ServerTerminalLink) {
         switch link.address.flatMap({ Self.paneMachineState(for: $0, in: machines) }) {
@@ -721,8 +922,7 @@ public final class TerminalServer {
 
     // Connecting changes nothing: a pane stays offline until its machine connects.
     static func paneMachineState(for address: String, in machines: [Machine]) -> PaneMachineState? {
-        guard let slash = address.firstIndex(of: "/") else { return nil }
-        let name = String(address[..<slash])
+        guard let name = TerminalAddress.machine(of: address) else { return nil }
         switch machines.first(where: { $0.name == name })?.state {
         case let state? where state.isOffline: return .wentOffline(name)
         case .connected: return .cameBack
@@ -731,14 +931,13 @@ public final class TerminalServer {
     }
 
     func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
-        guard Self.isHere(address) else { return }
         let record = status.map(TerminalStatusRecord.init)
         guard programStatuses[address] != record else { return }
         programStatuses[address] = record
         onProgramStatusesChanged?()
     }
 
-    private func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {
+    func foregroundChanged(_ address: String, _ foreground: TerminalForeground?) {
         foregrounds[address] = foreground
         for link in links.values where link.address == address {
             if let surface = link.surface { report(foreground, to: surface) }
@@ -762,7 +961,7 @@ public final class TerminalServer {
     }
 
     private static func pane(_ labels: [String: String]) -> String {
-        labels[paneLabel].map { "pane \($0)" } ?? "a terminal with no pane"
+        labels[ServerLabel.pane].map { "pane \($0)" } ?? "a terminal with no pane"
     }
 
     private func settle(_ link: ServerTerminalLink, _ outcome: RelaunchOutcome, detail: String) {
@@ -796,10 +995,53 @@ public final class TerminalServer {
     /// Ends the program of the terminal at `address`. Does nothing after `detachAll`.
     public func end(_ address: String) {
         guard !isDetaching else { return }
-        withheld.insert(address)
+        endOwned(address)
+    }
+
+    // A pane closed before a detach still owns the terminal its late run starts, so that one ends after the detach too.
+    private func endOwned(_ address: String) {
+        let key = terminalKey(address)
+        withheld.insert(key)
+        unsettled += 1
         Task {
-            if await kill(address) { withheld.remove(address) }
+            if await (killForTesting ?? kill)(key) { withheld.remove(key) }
+            settled()
         }
+    }
+
+    private func settled() {
+        unsettled -= 1
+        guard unsettled == 0 else { return }
+        let waiters = settleWaiters
+        settleWaiters = [:]
+        for waiter in waiters.values { waiter.resume() }
+    }
+
+    /// Returns once every run this app started has landed and every terminal it is ending has answered, or after
+    /// `timeout`, whichever is first.
+    public func settleEnds(within timeout: TimeInterval) async {
+        guard unsettled > 0 else { return }
+        let id = UUID()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            settleWaiters[id] = done
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                settleWaiters.removeValue(forKey: id)?.resume()
+            }
+        }
+    }
+
+    var killForTesting: ((String) async -> Bool)?
+
+    // A run names its machine by id, or by name from a caller that has only the name.
+    private func listed(_ machine: String) -> Machine? { machines.first { $0.id == machine || $0.name == machine } }
+
+    // Another machine's terminal by that machine's id, which a rename keeps and the server takes in place of its name.
+    func terminalKey(_ address: String) -> String {
+        guard let slash = address.firstIndex(of: "/"),
+            let machine = machines.first(where: { $0.name == address[..<slash] })
+        else { return address }
+        return machine.id + address[slash...]
     }
 
     /// Ends the program of every live terminal of this session on this machine for good, kept ones included, also

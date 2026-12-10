@@ -80,21 +80,30 @@ final class AgentNestingTests: WindowTestCase {
     }
 
     private func run(
-        _ cmd: String, from parent: Pane?, keep: Bool = false, outlivesParent: Bool = false,
-        split: PaneDirection? = nil, float: Bool? = nil, in c: WindowController
+        _ cmd: String, from parent: Pane?, outlivesParent: Bool = false, split: PaneDirection? = nil,
+        float: Bool? = nil, in c: WindowController
     ) throws -> Pane {
-        var reply: ControlReply?
-        responder(c).respond(
-            to: ControlRequest(
-                id: 1, cmd: .paneRun,
-                args: ControlArgs(
-                    cmd: cmd, split: split, float: float, keep: keep ? true : nil,
-                    outliveParent: outlivesParent ? true : nil),
-                caller: parent.map { ControlCaller(pane: $0.token) })
-        ) { reply = $0 }
-        let result = try XCTUnwrap(try XCTUnwrap(reply).get() as? PaneRunResult)
+        let program = PaneProgram(command: cmd)
+        let floats = float ?? (parent.map { c.runsAgent($0.id) } == true && !outlivesParent)
+        let token: Int
+        if let split, let parent, let tab = c.pane(token: parent.token)?.tab {
+            let result = c.splitPane(parent.token, in: tab, axis: split.axis, command: program, cwd: nil)
+            guard case .opened(let opened)? = result else {
+                return try XCTUnwrap(nil, "no split: \(String(describing: result))")
+            }
+            token = opened
+        } else if floats, let parent, let tab = c.pane(token: parent.token)?.tab {
+            token = try XCTUnwrap(c.openFloatPane(in: tab, running: program, cwd: nil))
+        } else {
+            let tab = try XCTUnwrap(c.openTab(in: c.activeWorkspaceID, cwd: nil, command: program))
+            token = try XCTUnwrap(c.firstPaneToken(of: tab))
+        }
+        c.updateRecord(pane: token) {
+            $0.parent = parent?.token
+            $0.outlivesParent = outlivesParent
+        }
         drainMainQueue()
-        return try pane(result.pane, in: c)
+        return try pane(token, in: c)
     }
 
     private func report(_ state: TerminalProgramStatus.State, from pane: Pane) {
@@ -278,9 +287,7 @@ final class AgentNestingTests: WindowTestCase {
         let helper = try run("claude", from: root, in: c)
         let ownTab = try XCTUnwrap(c.pane(token: helper.token)?.tab)
         XCTAssertEqual(c.pane(token: helper.token)?.pane.location, .float, "precondition: an agent's run is a float")
-        responder(c).respond(to: ControlRequest(id: 2, cmd: .tabNew, args: ControlArgs(focus: true), caller: nil)) {
-            _ in
-        }
+        c.newTabForTesting()
         XCTAssertNotEqual(c.activeTabIDForTesting, ownTab, "precondition: another tab shows")
 
         try click(try row(of: helper, in: c))
@@ -292,8 +299,8 @@ final class AgentNestingTests: WindowTestCase {
     func test_aKeptFloatKeepsItsRowAfterItsProgramEnds_whileItsAgentLives() throws {
         let c = makeWindow()
         let root = try rootAgent(c)
-        let process = try run("make", from: root, keep: true, in: c)
-        let helper = try run("claude", from: root, keep: true, in: c)
+        let process = try run("make", from: root, in: c)
+        let helper = try run("claude", from: root, in: c)
         process.surface.isBusy = true
         c.trackAgentExitsForTesting()
 
@@ -394,7 +401,7 @@ final class AgentNestingTests: WindowTestCase {
     func test_aKeptProcessRowInATabLeavesWhenItsProcessFallsIdle() throws {
         let c = makeWindow()
         let root = try rootAgent(c)
-        let process = try run("htop", from: root, keep: true, float: false, in: c)
+        let process = try run("htop", from: root, float: false, in: c)
         process.surface.isBusy = true
         c.trackAgentExitsForTesting()
         XCTAssertNotNil(rows(c).first { $0.itemForTesting?.id == process.id }, "precondition")
@@ -409,11 +416,8 @@ final class AgentNestingTests: WindowTestCase {
     func test_aKeptProcessInATabThatFinishesBetweenPolls_leavesOnItsFinishMark() throws {
         let c = makeWindow()
         let root = try rootAgent(c)
-        let process = try run("make", from: root, keep: true, float: false, in: c)
+        let process = try run("make", from: root, float: false, in: c)
         XCTAssertNotNil(rows(c).first { $0.itemForTesting?.id == process.id }, "precondition")
-        let script = process.surface.lastConfig?.args.last ?? ""
-        XCTAssertTrue(script.contains("133;D"), "a kept run reports no finish mark: \(script)")
-        XCTAssertTrue(script.contains("exec "), "precondition: a kept run keeps its shell")
 
         process.surface.delegate?.surface(
             process.surface, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 1))
@@ -427,7 +431,7 @@ final class AgentNestingTests: WindowTestCase {
     func test_aHiddenProcessThatFinished_staysGone_whenItsParentBecomesAnAgent() throws {
         let c = makeWindow()
         let shell = try rootPane(c)
-        let process = try run("make", from: shell, keep: true, in: c)
+        let process = try run("make", from: shell, in: c)
         XCTAssertEqual(items(c).map(\.id), [], "precondition: no agent owns it yet")
 
         process.surface.delegate?.surface(
@@ -443,7 +447,7 @@ final class AgentNestingTests: WindowTestCase {
     func test_aKeptHelperInATabWhoseAgentLeftIsNotListedAsAProcess() throws {
         let c = makeWindow()
         let root = try rootAgent(c)
-        let helper = try run("claude", from: root, keep: true, float: false, in: c)
+        let helper = try run("claude", from: root, float: false, in: c)
 
         helper.surface.delegate?.surface(
             helper.surface, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 1))

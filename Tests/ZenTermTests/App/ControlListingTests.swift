@@ -53,12 +53,12 @@ final class ControlListingTests: WindowTestCase {
         try XCTUnwrap(surface.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
     }
 
-    private func list(_ c: WindowController) throws -> ListResult {
+    private func view(_ c: WindowController, of pane: ControlAddress.Pane? = nil) throws -> ViewResult {
         var reply: ControlReply?
-        ControlResponder(windows: { [c] }, keyWindow: { c }).respond(to: ControlRequest(id: 1, cmd: .list)) {
-            reply = $0
-        }
-        return try XCTUnwrap(try XCTUnwrap(reply).get() as? ListResult)
+        ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
+            to: ControlRequest(id: 1, cmd: .view, args: ControlArgs(pane: pane))
+        ) { reply = $0 }
+        return try XCTUnwrap(try XCTUnwrap(reply).get() as? ViewResult)
     }
 
     private func openWorktree(in c: WindowController) {
@@ -86,7 +86,7 @@ final class ControlListingTests: WindowTestCase {
         let drawer = try XCTUnwrap(spawned.last)
         XCTAssertFalse(drawer === worktreePane, "opening the drawer spawns its own surface")
 
-        let window = try XCTUnwrap(try list(c).windows.first)
+        let window = try XCTUnwrap(try view(c).windows.first)
         XCTAssertEqual(window.id, "w\(c.windowID)")
         XCTAssertEqual(window.workspaces.map(\.title), [c.workspaceNamesForTesting[0], "alpha: one"])
 
@@ -114,6 +114,35 @@ final class ControlListingTests: WindowTestCase {
         XCTAssertEqual(activeTab.panes.map(\.token), [try token(of: worktreePane), try token(of: drawer)])
         XCTAssertEqual(activeTab.panes.map(\.drawer), [nil, .bottom])
         XCTAssertEqual(activeTab.panes.map(\.agent), [nil, nil])
+    }
+
+    func test_viewOfOnePane_holdsOnlyThePathToIt() throws {
+        let c = makeWindow()
+        openWorktree(in: c)
+        c.handle(.toggleBottomDrawer)
+        let drawer = try token(of: try XCTUnwrap(spawned.last))
+
+        let shown = try view(c, of: .token(drawer))
+
+        let workspace = try XCTUnwrap(shown.windows.first?.workspaces.first)
+        XCTAssertEqual(shown.windows.flatMap(\.workspaces).count, 1)
+        XCTAssertEqual(workspace.title, "alpha: one")
+        XCTAssertEqual(workspace.tabs.count, 1)
+        XCTAssertEqual(shown.pane?.token, drawer)
+        XCTAssertEqual(shown.pane?.drawer, .bottom)
+        XCTAssertEqual(workspace.tabs[0].panes.count, 1)
+    }
+
+    func test_viewOfAPaneNoWindowShows_isNotFound() {
+        let c = makeWindow()
+        var reply: ControlReply?
+        ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
+            to: ControlRequest(id: 1, cmd: .view, args: ControlArgs(pane: .name("t999")))
+        ) { reply = $0 }
+        guard case .failure(let error)? = reply else {
+            return XCTFail("expected not_found, got \(String(describing: reply))")
+        }
+        XCTAssertEqual(error.code, .notFound)
     }
 
     func test_locatesADrawerByItsToken() throws {

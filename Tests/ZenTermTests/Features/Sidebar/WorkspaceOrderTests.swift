@@ -1,9 +1,14 @@
 import TabKit
+import TerminalKit
 import XCTest
 
 @testable import ZenTerm
 
 final class WorkspaceOrderTests: XCTestCase {
+    private func listed(_ ids: String...) -> [TerminalKit.Machine] {
+        ids.map { TerminalKit.Machine(id: $0, name: $0, state: .connected) }
+    }
+
     private func workspace(_ raw: Int) -> WorkspaceController {
         WorkspaceController(
             id: WorkspaceID(raw: raw), isConfigured: false, name: "Workspace \(raw)",
@@ -15,7 +20,7 @@ final class WorkspaceOrderTests: XCTestCase {
     private func repo(_ raw: Int, on machine: String?, at folder: String) -> WorkspaceController {
         WorkspaceController(
             id: WorkspaceID(raw: raw), isConfigured: true, name: "repo", folder: URL(fileURLWithPath: folder),
-            firstTab: TabID(raw), machine: machine)
+            firstTab: TabID(raw), machineID: machine)
     }
 
     private func worktree(_ raw: Int, on machine: String?, of folder: String) -> WorkspaceController {
@@ -25,7 +30,7 @@ final class WorkspaceOrderTests: XCTestCase {
             id: WorkspaceID(raw: raw), isConfigured: false, name: nil, folder: path, firstTab: TabID(raw),
             origin: WorktreeOrigin(
                 parent: parent, worktree: Worktree(path: path, branch: "wt\(raw)", head: "", isLocked: false)),
-            machine: machine)
+            machineID: machine)
     }
 
     func test_sections_putThisMacFirst_thenEachMachineInTheOrderAdded() {
@@ -34,7 +39,7 @@ final class WorkspaceOrderTests: XCTestCase {
                 repo(1, on: "air", at: "/a"), repo(2, on: nil, at: "/b"), repo(3, on: "mini", at: "/c"),
                 repo(4, on: "air", at: "/d"),
             ],
-            machines: ["mini", "air", "studio"])
+            machines: listed("mini", "air", "studio"))
 
         XCTAssertEqual(order.sections.map(\.machine), [nil, "mini", "air", "studio"])
         XCTAssertEqual(
@@ -45,7 +50,8 @@ final class WorkspaceOrderTests: XCTestCase {
     }
 
     func test_aMachineTheServerHasNotListed_comesAfterTheListedOnes() {
-        let order = WorkspaceOrder([repo(1, on: "air", at: "/a"), repo(2, on: "mini", at: "/b")], machines: ["mini"])
+        let order = WorkspaceOrder(
+            [repo(1, on: "air", at: "/a"), repo(2, on: "mini", at: "/b")], machines: listed("mini"))
 
         XCTAssertEqual(order.sections.map(\.machine), [nil, "mini", "air"])
     }
@@ -53,7 +59,8 @@ final class WorkspaceOrderTests: XCTestCase {
     func test_oneMachine_isOneSection() {
         let order = WorkspaceOrder([repo(1, on: nil, at: "/a")])
 
-        XCTAssertEqual(order.sections, [WorkspaceOrder.Section(machine: nil, entries: [.workspace(id(1))])])
+        XCTAssertEqual(
+            order.sections, [WorkspaceOrder.Section(machine: nil, machineName: nil, entries: [.workspace(id(1))])])
     }
 
     func test_aWorktree_staysUnderItsFolder_insideItsMachine() {
@@ -62,7 +69,7 @@ final class WorkspaceOrderTests: XCTestCase {
                 repo(1, on: nil, at: "/src/app"), worktree(2, on: "air", of: "/src/app"),
                 repo(3, on: "air", at: "/src/app"), worktree(4, on: nil, of: "/src/app"),
             ],
-            machines: ["air"])
+            machines: listed("air"))
 
         XCTAssertEqual(order.sections[0].entries, [.workspace(id(1)), .worktree(id(4))])
         XCTAssertEqual(
@@ -93,7 +100,7 @@ final class WorkspaceOrderTests: XCTestCase {
 
     func test_aWorkspaceStillOpenOnAMachineWhoseLayoutTurnedNewer_keepsItsRowAndStop() {
         let order = WorkspaceOrder(
-            [repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b")], machines: ["air"], newerLayout: ["air"])
+            [repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b")], machines: listed("air"), newerLayout: ["air"])
 
         XCTAssertEqual(order.navigableWorkspaces, [id(1), id(2)])
     }
@@ -109,5 +116,16 @@ final class WorkspaceOrderTests: XCTestCase {
         XCTAssertEqual(WorkspaceOrder.seat(joining: "/repo", on: "air", among: [remote, other]), remote.seat)
         XCTAssertEqual(
             WorkspaceOrder([remote, other, local]).sections[0].entries, [.workspace(id(2)), .workspace(id(3))])
+    }
+
+    func test_aSectionTakesItsMachinesListedName_andAnUnlistedOneItsLastKnownName() {
+        let gone = "id-gone-\(UUID().uuidString)"
+        MachineNames.remember("pro", for: gone)
+        let order = WorkspaceOrder(
+            [repo(1, on: "id-air", at: "/a"), repo(2, on: gone, at: "/b")],
+            machines: [TerminalKit.Machine(id: "id-air", name: "laptop", state: .connected)])
+
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "id-air", gone])
+        XCTAssertEqual(order.sections.map(\.machineName), [nil, "laptop", "pro"])
     }
 }

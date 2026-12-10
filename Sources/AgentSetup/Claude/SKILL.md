@@ -1,12 +1,14 @@
 ---
 name: zen
-description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, and create or remove worktrees. Use when a session runs inside ZenTerm ($ZEN_CONTROL_SOCK is set), when handing work to helper agents the user can watch, or when asked to control ZenTerm panes, tabs, workspaces or worktrees.
+description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, run helpers on another machine, and create or remove worktrees. Use when a session runs inside ZenTerm ($HC_TERMINAL_ID is set), when handing work to helper agents the user can watch, or when asked to control ZenTerm panes, tabs, workspaces, machines or worktrees.
 ---
 
 # zen (ZenTerm)
 
-`zen` controls the running ZenTerm app. It ships inside the app and is on the
-`PATH` in every pane.
+`zen` controls ZenTerm. It ships inside the app and is on the `PATH` in every
+pane, on every Mac that runs ZenTerm. Each machine's ZenTerm Server runs its
+panes, so most verbs work with no ZenTerm window open. The verbs that change
+what the user sees need the app, as Verbs that need the app says.
 
 For exact arguments, read the help. It comes from the installed `zen`, so it
 matches the commands this version has:
@@ -16,20 +18,25 @@ zen --help
 zen help <command> <verb>    # e.g. zen help worktree create
 ```
 
-If `zen` fails with exit 3, ZenTerm isn't running or this shell outlived it.
+If `zen` fails with exit 3, the verb needs ZenTerm's window and no app runs on
+this machine, or this machine's ZenTerm Server can't be reached.
 
 ## Where you are
 
-- `$ZEN_PANE` is your pane's token. A command with no target acts on your pane,
-  its tab and its workspace.
+- `zen context` prints where you run: your pane, your machine, and as a helper,
+  your parent and how to report to it. Your session started with its text.
+- `$ZEN_PANE` is your pane's token in a pane this Mac's app opened. A pane
+  another Mac started has none: use your pane's address from `zen context`. A
+  command with no target acts on your pane, its tab and its workspace.
 - `zen pane get` prints your pane as JSON. `name` and `parent` are there when
   another pane started you with `zen pane run`: you are its helper.
 - `zen list --pretty` prints every window, workspace, tab, pane and drawer as a
   tree, with each pane's name, and marks your pane `you`. `zen list` prints the
   tree as JSON, without the `you` mark.
-- Addresses: a pane is its token (`31`) or its name (`tests`), a tab is
-  `w1.t3`, a workspace is its folder (starting with `/`, `~` or `.`) or
-  its title.
+- Addresses: a pane is its token (`31`), its terminal address (`t7`, or
+  `air/t7` for a pane on the machine `air`) or its name (`tests`). A tab is
+  `w1.t3`, a workspace is its folder (starting with `/`, `~` or `.`) or its
+  title. `zen list` prints each pane's `token` and `address`.
 - Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
   argument or with `--pane`: `zen pane read dev` and `zen pane read --pane dev`
   are the same.
@@ -165,6 +172,45 @@ zen pane close review           # once you have its result
   reaches you as input and leaves the wait running.
 - Read a pane's state from `zen pane get` or `zen list` (`busy`, and `agent`
   with `state` and `status`), never from its screen.
+
+## Other machines
+
+```sh
+zen machine ls                                        # the machines this machine's server has added
+zen pane run --machine air --name tests --wait -- swift test   # runs on air, as your helper
+zen pane read air/t7 --lines 40                       # a pane on air, by its address
+```
+
+- `--machine` takes a name from `zen machine ls`, and only a connected machine
+  takes a run. Add Machine in ZenTerm adds and removes machines.
+- A run on another machine opens in a new tab of its workspace that holds the
+  run's folder, else its first workspace. With no workspace there it runs
+  unshown, and zen says so. `--split`, `--float` and `--pane` don't combine
+  with `--machine`.
+- `zen pane split` beside a pane on another machine, and `zen tab new` in its
+  workspace, start on that machine too: a split in that pane's folder there, a
+  tab in `--cwd` or that machine's home.
+- `--cwd` names a folder on that machine and starts with `/` or `~/`. Without
+  it, the run starts in your folder when a workspace there holds it, else in
+  that machine's home.
+- A helper on another machine is still yours: `zen wait`, `zen pane read`,
+  `zen pane send` and its notes work as for a helper here. It reports to you
+  by your address as its machine reaches you, which its `zen context` names.
+
+## Verbs that need the app
+
+These change what the user sees, so they need ZenTerm running on this Mac,
+and exit 3 without it: `zen pane focus`, `zen tab select`,
+`zen workspace switch`, `zen workspace open`, `zen action`, `zen awake` and
+`zen worktree`.
+
+The rest run on this machine's server, with or without a window:
+`zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,
+`zen tab new`, `zen workspace new`, `zen wait`, `zen list`, `zen machine ls`
+and `zen context`. `zen pane close`, `tab close`, `workspace close` and the
+renames go through the app when it runs, else the server. With no app,
+`zen list` shows one window, and `zen tab new` outside a pane needs
+`--workspace`.
 
 ## Panes, tabs and workspaces
 

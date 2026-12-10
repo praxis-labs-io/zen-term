@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import LayoutKit
+import ServerKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -48,6 +50,43 @@ struct MenuBarMenuTests {
             ])
         #expect(menu.menu.items[0].isEnabled == false)
         #expect(quit(in: menu)?.subtitle == nil)
+    }
+
+    @Test func anAgentOnlyOnAnotherMachine_isListed_andQuitClaimsNothingRunsHere() {
+        let menu = MenuBarMenu(choose: { _ in }, refresh: {})
+        menu.show(
+            MenuBarContents(
+                layout: [workspace(craftwork, named: "Craftwork")],
+                live: [terminal("air/t4", in: craftwork, tab: "b", pane: 9)],
+                reports: [report("air/t4", .blocked(.question))]))
+
+        #expect(
+            menu.menu.items.map(\.title) == [
+                "Waiting", "claude", "", "Open ZenTerm", "Settings…", "", "Quit ZenTerm", "Quit and End Programs",
+            ])
+        #expect(quit(in: menu)?.subtitle == nil)
+        #expect(menu.menu.items[1].isEnabled == false, "no pane or saved layout holds air/t4, so the row only informs")
+    }
+
+    @Test func aRemoteAgentRow_whoseTerminalTheLayoutHolds_landsOnItsPane() throws {
+        _ = NSApplication.shared
+        var chosen: [MenuBarTarget] = []
+        let menu = MenuBarMenu(choose: { chosen.append($0) }, refresh: {})
+        var craftworkOnAir = workspace(craftwork, named: "Craftwork")
+        craftworkOnAir.tabs = [
+            LayoutDocument.Tab(
+                key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/home", terminal: "air/t4")),
+                drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+        ]
+        menu.show(
+            MenuBarContents(
+                layout: [craftworkOnAir], live: [terminal("air/t4", in: craftwork, tab: "b", pane: 9)],
+                reports: [report("air/t4", .blocked(.question))]))
+
+        let row = try #require(menu.menu.items.first { $0.title == "claude" })
+        #expect(row.isEnabled)
+        menu.menu.performActionForItem(at: menu.menu.index(of: row))
+        #expect(chosen == [.agent(address: "air/t4")])
     }
 
     @Test func beforeTheFirstReadTheMenuClaimsNothing() {

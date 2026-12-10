@@ -37,10 +37,13 @@ final class EditMenuRoutingTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private func makeWindow() -> WindowController {
+    private func makeWindow(pasteboard: NSPasteboard = .general) -> WindowController {
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory)
+        c.clipboardPaste = ClipboardPaste(
+            imagePaste: MachineImagePaste(pasteboard: pasteboard, hold: { _ in nil }, setImage: { _, _ in }),
+            remoteAddress: { _ in nil }, put: { _, _, _ in "" })
         c.mountAndStart()
         c.window.makeKeyAndOrderFront(nil)
         controller = c
@@ -91,6 +94,21 @@ final class EditMenuRoutingTests: WindowTestCase {
         XCTAssertEqual(
             NSPasteboard.general.string(forType: .string), "needle",
             "⌘C must copy the field's selection, not the terminal's")
+    }
+
+    func test_paste_overAPane_reachesTheSurfaceThroughTheClipboardPaste() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.zenterm.tests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        let c = makeWindow(pasteboard: pasteboard)
+        let paneSurface = try XCTUnwrap(spawned.first)
+
+        send(#selector(NSText.paste(_:)), in: c)
+
+        XCTAssertEqual(
+            paneSurface.inputs, [.press(TerminalKey(keyCode: 9, modifiers: .control, unshiftedCodepoint: 0x76))],
+            "⌘V with an image must reach the pane as Ctrl+V")
     }
 
     func test_paste_inTheFindField_landsInTheField_notTheTerminal() throws {
@@ -207,7 +225,10 @@ final class EditMenuRoutingTests: WindowTestCase {
         GeneralConfig.setCurrentForTesting(config)
 
         let c = makeWindow()
-        c.floatsForTesting.resolveRepoRoot = { $1(GitRepo.repoRoot(for: $0, on: .thisMac)) }
+        c.floatsForTesting.probeRepo = {
+            $2(.onThisMac($0))
+            return .init()
+        }
         let paneSurface = try XCTUnwrap(spawned.first)
 
         c.handle(.toggleToolFloat("btop"))

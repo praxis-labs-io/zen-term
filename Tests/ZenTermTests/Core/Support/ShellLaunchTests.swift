@@ -1,3 +1,4 @@
+import ServerKit
 import TerminalKit
 import XCTest
 
@@ -77,7 +78,16 @@ final class ShellLaunchTests: XCTestCase {
 
         XCTAssertEqual(ShellMachine.named(nil, among: listed), .thisMac)
         XCTAssertEqual(ShellMachine.named("air", among: listed), .machine("air", facts))
-        XCTAssertEqual(ShellMachine.named("box", among: listed).shellArgv, ShellMachine.unreportedShell)
+        XCTAssertEqual(ShellMachine.named("box", among: listed).shellArgv, PaneLaunchScript.unreportedLoginShell)
+    }
+
+    func test_aMachineWhoseServerReportsNoShell_startsCshAndTcshWithTheLoginFlagAlone() {
+        XCTAssertEqual(
+            PaneLaunchScript.unreportedLoginShell,
+            [
+                "/bin/sh", "-c",
+                #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" -l;; *) exec "${SHELL:-/bin/sh}" -l -i;; esac"#,
+            ])
     }
 
     func test_aMachineWhoseServerReportsNoShell_runsTheAccountsOwnLoginShell() {
@@ -85,8 +95,8 @@ final class ShellLaunchTests: XCTestCase {
 
         let shell = ShellLaunch.shell(cwd: URL(fileURLWithPath: "/home/old"), on: machine)
 
-        XCTAssertEqual([shell.command].compactMap { $0 } + shell.args, ShellMachine.unreportedShell)
-        XCTAssertEqual(shell.restartShell, ShellMachine.unreportedShell)
+        XCTAssertEqual([shell.command].compactMap { $0 } + shell.args, PaneLaunchScript.unreportedLoginShell)
+        XCTAssertEqual(shell.restartShell, PaneLaunchScript.unreportedLoginShell)
         XCTAssertEqual(shell.workingDirectory?.path, "/home/old")
         XCTAssertNil(ShellLaunch.shell(cwd: nil, on: machine).workingDirectory)
     }
@@ -115,11 +125,19 @@ final class ShellLaunchTests: XCTestCase {
         "__zen_mark() { [ -n \"${__zen_marked-}\" ] || { __zen_marked=1; printf '\\033]133;D;%d\\007' \"$1\"; }; "
         + "return \"$1\"; }; "
 
+    private func closingRun(_ command: String) -> [String] {
+        PaneLaunchScript.argv(running: command, in: ShellMachine.thisMac.shellArgv, closesOnExit: true, marksExit: true)
+    }
+
+    private func keptRun(_ command: String) -> [String] {
+        PaneLaunchScript.argv(
+            running: command, in: ShellMachine.thisMac.shellArgv, closesOnExit: false, marksExit: true)
+    }
+
     func test_aProgramThatClosesItsPaneUnderZsh_marksItsExitInlineAndOnTheShellsExit_andStartsNoShell() {
         withConfig(shell: "/bin/zsh")
-        let config = ShellLaunch.program("npm test", cwd: nil, exitClosesPane: true)
         XCTAssertEqual(
-            config.args,
+            Array(closingRun("npm test").dropFirst()),
             [
                 "-l", "-i", "-c",
                 "printf '\\033]2;%s\\007' 'npm test'; \(onceMark)"
@@ -131,7 +149,7 @@ final class ShellLaunchTests: XCTestCase {
     func test_aKeptProgramUnderBash_chainsItsExitMarkOntoTheExistingExitTrap_thenStartsTheShell() {
         withConfig(shell: "/bin/bash")
         XCTAssertEqual(
-            ShellLaunch.program("npm test", cwd: nil, marksExit: true).args.last,
+            keptRun("npm test").last,
             "printf '\\033]2;%s\\007' 'npm test'; \(onceMark)"
                 + "eval \"set -- $(trap -p EXIT)\"; __zen_prev=${3-}; set --; "
                 + "trap '__zen_mark $?; eval \"$__zen_prev\"' EXIT; "
@@ -149,7 +167,7 @@ final class ShellLaunchTests: XCTestCase {
         for (shell, hook) in hooks {
             withConfig(shell: shell)
             XCTAssertEqual(
-                ShellLaunch.program("make", cwd: nil, exitClosesPane: true).args.last,
+                closingRun("make").last,
                 "printf '\\033]2;%s\\007' 'make'; \(onceMark)\(hook)printf '\\033]133;C\\007'; make\n__zen_mark $?; ",
                 shell)
         }
@@ -158,7 +176,7 @@ final class ShellLaunchTests: XCTestCase {
     func test_aProgramThatClosesItsPaneUnderFish_marksItsExitInline() {
         withConfig(shell: "/usr/local/bin/fish")
         XCTAssertEqual(
-            ShellLaunch.program("npm test", cwd: nil, exitClosesPane: true).args.last,
+            closingRun("npm test").last,
             "printf '\\033]2;%s\\007' 'npm test'; printf '\\033]133;C\\007'; npm test; "
                 + "printf '\\033]133;D;%d\\007' $status; ")
     }
@@ -249,7 +267,7 @@ final class ShellLaunchTests: XCTestCase {
 
     func test_restartShell_isTheLoginShellWhenNoneIsConfigured() {
         withConfig(shell: nil)
-        let argv = [ShellLaunch.userShell, "-l", "-i"]
+        let argv = PaneLaunchScript.loginArgv(ShellLaunch.userShell)
         XCTAssertEqual(ShellLaunch.shell(cwd: nil).restartShell, argv)
         XCTAssertEqual(ShellLaunch.resolvingShell(ShellLaunch.shell(cwd: nil)).restartShell, argv)
         XCTAssertEqual(ShellLaunch.program("nvim .", cwd: nil).restartShell, argv)
@@ -271,17 +289,72 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertTrue(script.hasSuffix(#"exec /usr/local/bin/fish --private -C 'set x \'a b\''"#), script)
     }
 
-    func test_aProgramWhoseEndClosesItsPane_hasNoRestartShell() {
-        withConfig(shell: nil)
-        XCTAssertNil(ShellLaunch.program("make", cwd: nil, exitClosesPane: true).restartShell)
-    }
-
     func test_resolvingShell_runsTheRestartShellTheConfigWasBuiltWith() {
         withConfig(shell: nil)
         let built = ShellLaunch.shell(cwd: nil)
         withConfig(shell: "/usr/local/bin/fish")
         let resolved = ShellLaunch.resolvingShell(built)
         XCTAssertEqual([resolved.command ?? ""] + resolved.args, built.restartShell)
+    }
+
+    private let cshLogin = """
+        set loginsh
+        if ( -r /etc/csh.cshrc ) source /etc/csh.cshrc
+        if ( -r /etc/csh.login ) source /etc/csh.login
+        if ( $?tcsh && -r ~/.tcshrc ) then
+        source ~/.tcshrc
+        else if ( -r ~/.cshrc ) then
+        source ~/.cshrc
+        endif
+        if ( -r ~/.login ) source ~/.login
+
+        """
+
+    func test_loginArgv_startsCshAndTcshWithTheLoginFlagAlone_andOtherShellsLoginAndInteractive() {
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/bin/csh"), ["/bin/csh", "-l"])
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/opt/local/bin/tcsh"), ["/opt/local/bin/tcsh", "-l"])
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/bin/zsh"), ["/bin/zsh", "-l", "-i"])
+        XCTAssertEqual(
+            PaneLaunchScript.loginArgv("/bin/csh", running: "make"), ["/bin/csh", "-f", "-c", cshLogin + "make"])
+        XCTAssertEqual(
+            PaneLaunchScript.loginArgv("/bin/tcsh", running: "make"), ["/bin/tcsh", "-f", "-c", cshLogin + "make"])
+        XCTAssertEqual(PaneLaunchScript.loginArgv("/bin/zsh", running: "make"), ["/bin/zsh", "-l", "-i", "-c", "make"])
+    }
+
+    func test_aConfiguredTcshWithNoShellArgs_startsWithTheLoginFlagAlone_andShellArgsStillWin() {
+        withConfig(shell: "/bin/tcsh")
+        let shell = ShellLaunch.shell(cwd: nil)
+        XCTAssertEqual(shell.command, "/bin/tcsh")
+        XCTAssertEqual(shell.args, ["-l"])
+        XCTAssertEqual(shell.restartShell, ["/bin/tcsh", "-l"])
+
+        withConfig(shell: "/bin/tcsh", shellArgs: ["-f"])
+        XCTAssertEqual(ShellLaunch.shell(cwd: nil).restartShell, ["/bin/tcsh", "-f"])
+    }
+
+    func test_aMachineWhoseShellIsCsh_startsItWithTheLoginFlagAlone() {
+        let machine = ShellMachine.machine("box", MachineFacts(home: nil, shell: ["/bin/csh"], integration: nil))
+        let shell = ShellLaunch.shell(cwd: nil, on: machine)
+        XCTAssertEqual([shell.command ?? ""] + shell.args, ["/bin/csh", "-l"])
+        XCTAssertEqual(shell.restartShell, ["/bin/csh", "-l"])
+    }
+
+    func test_aProgramUnderCsh_runsWithoutTheLoginFlag_andExecsTheShellItRestartsWith() {
+        withConfig(shell: "/bin/csh")
+        let config = ShellLaunch.program("nvim .", cwd: nil)
+        XCTAssertEqual(config.command, "/bin/csh")
+        XCTAssertEqual(
+            config.args, ["-f", "-c", cshLogin + "printf '\\033]2;%s\\007' 'nvim .'; nvim .; exec /bin/csh -l"])
+        XCTAssertEqual(config.restartShell, ["/bin/csh", "-l"])
+    }
+
+    func test_anAgentUnderCsh_marksItsExitWithStatus() {
+        withConfig(shell: "/bin/tcsh")
+        XCTAssertEqual(
+            ShellLaunch.program("claude", cwd: nil).args.last,
+            cshLogin + "printf '\\033]2;%s\\007' 'claude'; printf '\\033]133;C\\007'; claude; "
+                + "printf '\\033]133;D;%d\\007' $status; exec /bin/tcsh -l",
+            "BSD csh reads no bare $?")
     }
 
     func test_userShell_prefersConfiguredShell() {

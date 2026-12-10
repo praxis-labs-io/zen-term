@@ -100,9 +100,9 @@ final class ControlAwakeTests: WindowTestCase {
     }
 
     private func twoPanes() throws -> (first: Int, second: Int, secondSurface: RecordingSurface) {
-        makeWindow()
+        let c = makeWindow()
         let first = try token(of: try XCTUnwrap(spawned.first))
-        _ = try send(.paneSplit, ControlArgs(pane: .token(first), dir: .right), from: nil)
+        _ = c.splitPane(first, in: try XCTUnwrap(c.pane(token: first)?.tab), axis: .vertical, command: nil, cwd: nil)
         let second = try XCTUnwrap(spawned.last)
         return (first, try token(of: second), second)
     }

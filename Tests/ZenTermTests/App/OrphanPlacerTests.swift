@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import ServerKit
 import ServerTestSupport
 import Testing
@@ -20,9 +21,11 @@ struct OrphanPlacerTests {
         let probe: ServerConnection
         var adopters: [RecordingOrphanAdopter] = []
         var mayPlace = true
+        var isOnlyInstance = true
         private(set) lazy var placer = OrphanPlacer(
-            server: { [server] in server }, adopters: { [unowned self] in adopters }, isOnlyInstance: { true },
-            mayPlaceAppeared: { [unowned self] in mayPlace })
+            server: { [server] in server }, adopters: { [unowned self] in adopters },
+            isOnlyInstance: { [unowned self] in isOnlyInstance },
+            mayPlaceAppeared: { [unowned self] in mayPlace }, settling: { _ in .unknown })
 
         init() throws {
             root = try #require(TestServerRoot.current)
@@ -66,6 +69,42 @@ struct OrphanPlacerTests {
         #expect(holder.placed.map(\.address) == [started.address])
         #expect(holder.placed.map(\.placement) == [.itsTab])
         #expect(other.placed.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func placingOneTerminal_adoptsOnlyThatOne_thenAnswers_evenBesideAnotherInstance(onlyInstance: Bool) async throws {
+        let session = try Session()
+        session.isOnlyInstance = onlyInstance
+        let holder = RecordingOrphanAdopter()
+        let tab = UUID()
+        holder.tabs = [tab]
+        session.adopters = [holder]
+        let labels = [ServerLabel.tab: tab.uuidString, ServerLabel.place: "float"]
+        let named = try await session.sleeper(labels: labels.merging([ServerLabel.pane: Self.token()]) { $1 })
+        _ = try await session.sleeper(labels: labels.merging([ServerLabel.pane: Self.token()]) { $1 })
+
+        var answered = false
+        session.placer.place(named.address) { answered = true }
+        await waitUntil("the placement to answer", timeout: Self.serverTimeout) { answered }
+
+        #expect(holder.placed.map(\.address) == [named.address])
+    }
+
+    @Test func placingOneTerminal_opensItsNewWorkspaceInTheWindowItPrefers() async throws {
+        let session = try Session()
+        let (first, preferred) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())
+        session.adopters = [first, preferred]
+        let made = try await session.sleeper(labels: [
+            ServerLabel.place: "workspace", ServerLabel.workspace: UUID().uuidString,
+            ServerLabel.tab: UUID().uuidString, ServerLabel.pane: Self.token(),
+        ])
+
+        var answered = false
+        session.placer.place(made.address, preferring: preferred) { answered = true }
+        await waitUntil("the placement to answer", timeout: Self.serverTimeout) { answered }
+
+        #expect(preferred.placed.map(\.placement) == [.newWorkspace])
+        #expect(first.placed.isEmpty)
     }
 
     @Test func unlabeledTerminals_shareTheWindowHoldingRecovered_evenWhenItIsNotTheFirst() async throws {

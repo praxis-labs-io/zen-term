@@ -44,7 +44,10 @@ final class CloseCommandTests: WindowTestCase {
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: root)
         c.mountAndStart()
-        c.floatsForTesting.resolveRepoRoot = { $1($0) }
+        c.floatsForTesting.probeRepo = {
+            $2(.root($0))
+            return .init()
+        }
         controller = c
         return c
     }

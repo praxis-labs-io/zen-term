@@ -37,20 +37,60 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
         #expect(surface.activeScreenText?.contains("zen-prompt") == true, "the pane's own resize cleared the prompt")
     }
 
-    @Test func aTerminalAddressArrivingLater_signalsThatAddressesChanged() async throws {
+    @Test func aPaneTheAppStarts_isLabeledWithItsServersCore_soItsNumberIsThisMacsOnly() async throws {
+        let server = terminalServer()
+        let surface = mountedSurface(delegate: nil)
+        server.start(
+            surface, TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exec sleep 100"]),
+            labels: ["owner": tag, ServerLabel.pane: "5"])
+        await waitUntil("the pane's terminal", timeout: Self.serverTimeout) { server.address(of: surface) != nil }
+
+        let terminal = try await connection.terminal(try #require(server.address(of: surface)))
+        #expect(server.coreID != nil)
+        #expect(terminal.labels[ServerLabel.startedBy] == server.coreID)
+    }
+
+    @Test func aChildNamingItsParentPane_isThatTerminalsChild_andNotesItLikeAnySibling() async throws {
         let server = terminalServer()
         var changes = 0
         server.onAddressesChanged = { changes += 1 }
-        let surface = mountedSurface(delegate: nil)
-
+        let parentSurface = mountedSurface(delegate: nil)
+        let agent = #"stty -echo; printf '\033]7501;state=idle\033\\'; exec cat"#
         server.start(
-            surface, TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exec sleep 100"]),
-            labels: ["owner": tag])
-
-        await waitUntil("the surface to learn its terminal's address", timeout: Self.serverTimeout) {
-            server.address(of: surface) != nil
+            parentSurface,
+            TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", agent], workingDirectory: root.scratch),
+            labels: ["owner": tag, ServerLabel.pane: "901"])
+        await waitUntil("the parent to learn its terminal's address", timeout: Self.serverTimeout) {
+            server.address(of: parentSurface) != nil
         }
         #expect(changes > 0, "the address arrived without a signal")
+        let parent = try #require(server.address(of: parentSurface))
+        await waitUntil("the parent's status report", timeout: Self.serverTimeout) {
+            server.programStatuses[parent] != nil
+        }
+
+        server.start(
+            mountedSurface(delegate: nil),
+            TerminalSurfaceConfig(
+                command: "/bin/sh", args: ["-c", "exit 4"], workingDirectory: root.scratch, restartsWhenLost: false),
+            labels: ["owner": tag, ServerLabel.parent: "901"])
+        var child: ServerTerminal?
+        await waitUntil("the child to end", timeout: Self.serverTimeout) {
+            child = try await self.connection.terminals(
+                labels: [ServerLabel.parent: parent], includingFinished: true
+            ).first { !$0.isLive }
+            return child != nil
+        }
+        var sibling = TerminalRunRequest(argv: ["/bin/sh", "-c", "exit 3"], cwd: root.scratch.path)
+        sibling.setParent(parent)
+        _ = try await connection.run(sibling)
+        let notes = { (parentSurface.grid.map(self.screen) ?? []).filter { $0.contains("exited with code") } }
+        await waitUntil("both children's notes", timeout: Self.serverTimeout) {
+            notes().contains { $0.contains("code 3") } && notes().contains { $0.contains("code 4") }
+        }
+
+        #expect(child?.parent == parent)
+        #expect(notes().count == 2, Comment(rawValue: notes().joined(separator: "\n")))
     }
 }
 

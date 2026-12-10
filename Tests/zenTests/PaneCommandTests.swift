@@ -1,5 +1,7 @@
 import ArgumentParser
 import ControlProtocol
+import Foundation
+import ServerKit
 import XCTest
 
 @testable import zen
@@ -42,10 +44,11 @@ final class PaneCommandTests: XCTestCase {
         let keys = try XCTUnwrap(try Zen.parseAsRoot(["pane", "keys", "34", "down", "enter"]) as? PaneCommands.Keys)
         XCTAssertEqual(keys.pane, 34)
         XCTAssertEqual(keys.keys, [.down, .enter])
-        XCTAssertEqual(keys.args, ControlArgs(force: false, pane: 34, keys: ["down", "enter"]))
+        XCTAssertFalse(keys.force)
         let forced = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "keys", "34", "enter", "--force"]) as? PaneCommands.Keys)
-        XCTAssertEqual(forced.args, ControlArgs(force: true, pane: 34, keys: ["enter"]))
+        XCTAssertTrue(forced.force)
+        XCTAssertEqual(forced.keys, [.enter])
 
         let interrupt = try XCTUnwrap(try Zen.parseAsRoot(["pane", "interrupt", "34"]) as? PaneCommands.Interrupt)
         XCTAssertEqual(interrupt.pane, 34)
@@ -109,21 +112,22 @@ final class PaneCommandTests: XCTestCase {
     func test_keysTakeThePaneFirstOrWithPaneOption() throws {
         let option = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "keys", "--pane", "review", "down", "enter"]) as? PaneCommands.Keys)
-        XCTAssertEqual(option.args, ControlArgs(force: false, pane: .name("review"), keys: ["down", "enter"]))
+        XCTAssertEqual(option.pane, .name("review"))
+        XCTAssertEqual(option.keys, [.down, .enter])
 
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "31", "enter", "--pane", "31"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "--pane", "31"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys"]), 2)
     }
 
-    func test_runsFloatAndTabFlagsSendFloat_andNeitherLeavesItToTheApp() throws {
+    func test_runsFloatAndTabFlagsSetFloat_andNeitherLeavesItToThePlan() throws {
         let float = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "--float", "htop"]) as? PaneCommands.Run)
         let tab = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "--tab", "htop"]) as? PaneCommands.Run)
         let neither = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "htop"]) as? PaneCommands.Run)
 
-        XCTAssertEqual(try float.args(in: "/").float, true)
-        XCTAssertEqual(try tab.args(in: "/").float, false)
-        XCTAssertNil(try neither.args(in: "/").float)
+        XCTAssertEqual(try float.options(in: "/").float, true)
+        XCTAssertEqual(try tab.options(in: "/").float, false)
+        XCTAssertNil(try neither.options(in: "/").float)
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "run", "--float", "--tab", "htop"]))
     }
 
@@ -163,13 +167,13 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(server.commandLine, "npm run dev")
     }
 
-    func test_replaceSendsReplace_andNeedsAName() throws {
+    func test_replaceAsksToReplace_andNeedsAName() throws {
         let replacing = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "run", "--name", "dev", "--replace", "npm run dev"]) as? PaneCommands.Run)
-        XCTAssertEqual(try replacing.args(in: "/").replace, true)
+        XCTAssertTrue(try replacing.options(in: "/").replace)
         let plain = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "run", "--name", "dev", "npm run dev"]) as? PaneCommands.Run)
-        XCTAssertNil(try plain.args(in: "/").replace)
+        XCTAssertFalse(try plain.options(in: "/").replace)
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "run", "--replace", "npm run dev"]))
     }
 
@@ -180,13 +184,14 @@ final class PaneCommandTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: here) }
 
         let run = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "--cwd", "app", "claude"]) as? PaneCommands.Run)
-        XCTAssertEqual(try run.args(in: here.path).cwd, here.appendingPathComponent("app").standardizedFileURL.path)
+        XCTAssertEqual(try run.options(in: here.path).cwd, here.appendingPathComponent("app").standardizedFileURL.path)
         XCTAssertNil(
-            try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "claude"]) as? PaneCommands.Run).args(in: here.path).cwd)
+            try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "claude"]) as? PaneCommands.Run).options(in: here.path)
+                .cwd)
 
         let missing = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "run", "--cwd", "gone", "claude"]) as? PaneCommands.Run)
-        XCTAssertThrowsError(try missing.args(in: here.path))
+        XCTAssertThrowsError(try missing.options(in: here.path))
     }
 
     func test_runSendsOneArgumentAsALineAndQuotesSeveral() throws {
@@ -235,5 +240,26 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "down", "ctrl-1"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "interrupt"]), 2)
+    }
+
+    func test_aRunStartsInThisMachinesConfiguredShell_withTheServersBinOverZensOwnFolder() throws {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(
+            at: config.appendingPathComponent("zen-term"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: config) }
+        try "shell = /opt/bin/fish\nshell-args = -l\n".write(
+            to: config.appendingPathComponent("zen-term/config"), atomically: true, encoding: .utf8)
+        let environment = ["XDG_CONFIG_HOME": config.path, "HOME": "/home/me", "SHELL": "/bin/zsh"]
+        let zen = URL(fileURLWithPath: "/elsewhere/zen")
+        let facts = ServerMachineFacts(home: "/home/me", shell: ["/bin/bash"], integration: nil, bin: "/App/bin")
+
+        let served = PaneCommands.Run.launch(facts, environment: environment, folder: "/work", zen: zen)
+        let unserved = PaneCommands.Run.launch(nil, environment: [:], folder: "/work", zen: zen)
+
+        XCTAssertEqual(served.shell, ["/opt/bin/fish", "-l"])
+        XCTAssertEqual(served.appBin, "/App/bin", "zen outside the app put its own folder on PATH")
+        XCTAssertEqual(served.facts.bin, "/App/bin")
+        XCTAssertEqual(served.folder, "/work")
+        XCTAssertEqual(unserved.appBin, "/elsewhere", "with no server fact, zen's own folder holds the app's binaries")
     }
 }

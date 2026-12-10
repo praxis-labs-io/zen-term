@@ -1,5 +1,7 @@
 # swift-format owns layout and local syntax. SwiftLint owns naming, bans and every repo-specific rule.
 # only_rules keeps SwiftLint's default layout rules from fighting swift-format. Every rule is an error.
+# bin/lint writes this from bin/lib/serverkit_chrome_rule.py each run, so the rule denies ServerKit names added after it.
+child_config: .build/lint/serverkit_chrome_rule.yml
 only_rules:
   - todo
   - force_cast
@@ -44,7 +46,7 @@ custom_rules:
     severity: error
   leaf_imports:
     name: "UI import in a leaf target"
-    included: "Sources/(PaneKit|TabKit|AppLog|ControlProtocol|ServerKit|AgentSetup|zen)/.*\\.swift"
+    included: "Sources/(PaneKit|TabKit|LayoutKit|AppLog|ControlProtocol|ServerKit|AgentSetup|zen)/.*\\.swift"
     regex: "\\bimport\\s+(AppKit|Cocoa|SwiftUI|Carbon|ZenTerm)\\b"
     match_kinds: [keyword, identifier]
     message: "This target stays below the UI so the zen CLI and the other leaves build without AppKit or the app."

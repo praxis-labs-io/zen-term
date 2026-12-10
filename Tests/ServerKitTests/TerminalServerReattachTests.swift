@@ -49,7 +49,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
     }
 
     // A probe surface measures the cell, so every pane lays out at `columns`.
-    private func pane() async throws -> GhosttySurface {
+    private func pane(delegate: TerminalSurfaceDelegate? = nil) async throws -> GhosttySurface {
         if paneWidth == nil {
             let probe = mountedSurface(delegate: nil)
             probe.start(TerminalSurfaceConfig(command: "/bin/cat"))
@@ -59,7 +59,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
             paneWidth = 2 * metrics.gridInset + CGFloat(Self.columns) * metrics.cellWidth + 1
             paneRows = metrics.rows
         }
-        let surface = mountedSurface(delegate: nil)
+        let surface = mountedSurface(delegate: delegate)
         surface.view.frame.size.width = try #require(paneWidth)
         return surface
     }
@@ -87,16 +87,20 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
     }
 
     // What a quit and relaunch do to a pane: the old app lets go of its terminal, and a new one shows it again.
-    private func relaunched(_ surface: GhosttySurface, at address: String, _ config: TerminalSurfaceConfig)
-        async throws -> GhosttySurface
-    {
+    private func relaunched(
+        _ surface: GhosttySurface, at address: String, _ config: TerminalSurfaceConfig,
+        delegate: TerminalSurfaceDelegate? = nil, droppingLabelReads: Int = 0, beforeAttach: () -> Void = {}
+    ) async throws -> GhosttySurface {
         server?.detachAll()
         server?.close()
         surface.view.removeFromSuperview()
         surface.terminate()
         let server = terminalServer()
-        let shown = try await pane()
+        server.labelReadsToDropForTesting = droppingLabelReads
+        let shown = try await pane(delegate: delegate)
+        _ = try await server.relaunchTerminals()
         server.reattach(shown, to: address, config, labels: ["owner": tag])
+        beforeAttach()
         await assertColumns(shown)
         return shown
     }
@@ -144,15 +148,25 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
     }
 
-    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackAndModes() async throws {
+    @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesLabelsAndParent() async throws {
         let config = sh("seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v")
         let (surface, address) = try await started(config)
         await waitUntil("the program's ready line", timeout: Self.serverTimeout) {
             surface.text(lastLines: 400)?.contains("zen-ready") == true
         }
         let before = try await connection.terminal(address)
+        let parent = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
+        try await connection.label(address, [ServerLabel.parent: parent.address])
+        let labels = LabelSpy(missing: ["kind": "helper"])
+        let standIn = try TestServerRoot()
+        defer { standIn.end() }
+        let line = try StandInLine(standIn)
+        #expect(try await root.hc(["machine", "add", "--via", line.via.path, "--name", "standin"]) == 0)
 
-        let shown = try await relaunched(surface, at: address, config)
+        var listed: [[String: String]] = []
+        let shown = try await relaunched(surface, at: address, config, delegate: labels, droppingLabelReads: 1) {
+            listed = labels.loaded
+        }
 
         await waitUntil("the reattached screen", timeout: Self.serverTimeout) {
             shown.text(lastLines: 400)?.contains("zen-ready") == true
@@ -161,6 +175,50 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let after = try await connection.terminal(address)
         #expect(after.pid == before.pid)
         #expect(lines(shown, last: 400).contains("1"), "the scrollback did not come back")
+        #expect(listed == [["owner": tag]], "the pane waited for its attach, or named a parent no pane shows")
+        await waitUntil("the labels the pane asked for", timeout: Self.serverTimeout) {
+            labels.loaded.last == ["owner": tag, "kind": "helper"]
+        }
+        let held = try await connection.terminal(address).labels
+        #expect(held["kind"] == "helper")
+        #expect(held[ServerLabel.parent] == parent.address, "the parent's address became a pane token")
+        let parentPane = try await pane()
+        server?.reattach(
+            parentPane, to: parent.address, sh("exec cat"), labels: ["owner": tag, ServerLabel.pane: "77"])
+        #expect(
+            labels.loaded.last == ["owner": tag, "kind": "helper", ServerLabel.parent: "77"],
+            "the child never learned its parent pane's new token")
+        let core = try #require(connection.coreID)
+        var remoteConfig = sh("exec cat")
+        remoteConfig.machine = "standin"
+        let written = try #require(server).runRequest(
+            running: "cat", for: remoteConfig, labels: [ServerLabel.parent: "77"])
+        #expect(written.labels[ServerLabel.parent] == "\(core)/\(parent.address)")
+        #expect(written.caller == parent.address, "the other machine's server never recorded the parent here")
+        var remote = TerminalRunRequest(argv: ["/bin/cat"], labels: written.labels.merging(["owner": tag]) { $1 })
+        remote.on = "standin"
+        let remoteChild = try await connection.run(remote)
+        let remoteLabels = LabelSpy(missing: [:])
+        server?.reattach(
+            try await pane(delegate: remoteLabels), to: remoteChild.address, remoteConfig, labels: ["owner": tag])
+        await waitUntil("the other machine's child to learn its parent pane", timeout: Self.serverTimeout) {
+            remoteLabels.loaded.last?[ServerLabel.parent] == "77"
+        }
+        let legacy = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
+        let legacyLabels = LabelSpy(missing: ["zen.name": "legacy", ServerLabel.parent: "88"])
+        server?.reattach(
+            try await pane(delegate: legacyLabels), to: legacy.address, sh("exec cat"), labels: ["owner": tag])
+        await waitUntil("the legacy pane's labels read", timeout: Self.serverTimeout) { !legacyLabels.loaded.isEmpty }
+        #expect(
+            try await connection.terminal(legacy.address).labels["zen.name"] == nil,
+            "a record was written before its parent pane had an address")
+        let later = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
+        server?.reattach(
+            try await pane(), to: later.address, sh("exec cat"), labels: ["owner": tag, ServerLabel.pane: "88"])
+        await waitUntil("the record written once its parent pane has an address", timeout: Self.serverTimeout) {
+            let held = try? await connection.terminal(legacy.address).labels
+            return held?["zen.name"] == "legacy" && held?[ServerLabel.parent] == later.address
+        }
         shown.paste("pasted")
         await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {
             shown.text(lastLines: 5)?.contains("[200~pasted") == true
@@ -264,5 +322,17 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
 
         #expect(copies(of: "zen-screen", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
         #expect(copies(of: "zen-restart-1", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
+    }
+}
+
+private final class LabelSpy: TerminalSurfaceDelegate {
+    let missing: [String: String]
+    var loaded: [[String: String]] = []
+
+    init(missing: [String: String]) { self.missing = missing }
+
+    func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
+        loaded.append(labels)
+        return missing.filter { labels[$0.key] != $0.value }
     }
 }

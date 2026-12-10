@@ -8,6 +8,13 @@ enum WaitAnswer {
         if code != 0 { throw ZenFailure.answered(code) }
     }
 
+    static func seconds(_ asked: Int) -> Int { min(asked, ControlWire.longestPaneWait) }
+
+    // A longer timeout holds the longest wait instead of refusing it, and the answer says so.
+    static func capping(_ result: WaitResult, asked: Int) -> WaitResult {
+        asked > ControlWire.longestPaneWait ? result.capped(at: ControlWire.longestPaneWait) : result
+    }
+
     static func exitCode(for result: WaitResult) -> Int32 {
         switch result.reason {
         case .timeout: return ZenFailure.timeoutCode

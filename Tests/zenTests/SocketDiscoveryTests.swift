@@ -42,7 +42,7 @@ final class SocketDiscoveryTests: XCTestCase {
         return path
     }
 
-    private func resolve(explicit: String? = nil, environment: [String: String] = [:]) -> Result<String, ZenFailure> {
+    private func resolve(explicit: String? = nil, environment: [String: String] = [:]) -> Result<String?, ZenFailure> {
         Result { () throws(ZenFailure) in
             try SocketDiscovery.resolve(explicit: explicit, environment: environment, directory: directory)
         }
@@ -67,11 +67,10 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertTrue(failure.message.contains("--socket"), failure.message)
     }
 
-    func test_noLiveSocket_exitsThree() {
+    func test_noLiveSocket_findsNoInstance() {
         _ = deadSocketFile("control.102.sock")
 
-        guard case .failure(let failure) = resolve() else { return XCTFail("a dead socket is not an instance") }
-        XCTAssertEqual(failure, .noInstance("ZenTerm isn't running."))
+        XCTAssertEqual(resolve(), .success(nil), "a dead socket is not an instance")
     }
 
     func test_aLiveInheritedSocketWinsOverTheSearchAndKeepsTheCallerPane() throws {
@@ -79,7 +78,7 @@ final class SocketDiscoveryTests: XCTestCase {
         _ = try listen("control.202.sock")
         let environment = ["ZEN_CONTROL_SOCK": inherited, "ZEN_PANE": "31"]
 
-        let path = try resolve(environment: environment).get()
+        let path = try XCTUnwrap(resolve(environment: environment).get())
 
         XCTAssertEqual(path, inherited)
         XCTAssertEqual(
@@ -92,7 +91,7 @@ final class SocketDiscoveryTests: XCTestCase {
         let live = try listen("control.202.sock")
         let environment = ["ZEN_CONTROL_SOCK": stale, "ZEN_PANE": "31"]
 
-        let path = try resolve(environment: environment).get()
+        let path = try XCTUnwrap(resolve(environment: environment).get())
 
         XCTAssertEqual(path, live)
         XCTAssertNil(
@@ -111,10 +110,8 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertTrue(failure.message.contains(first) && failure.message.contains(second), failure.message)
     }
 
-    func test_aDeadInheritedSocketWithNoInstance_exitsThree() {
-        XCTAssertEqual(
-            resolve(environment: ["ZEN_CONTROL_SOCK": "/x/control.9.sock"]),
-            .failure(.noInstance("ZenTerm isn't running.")))
+    func test_aDeadInheritedSocketWithNoInstance_findsNone() {
+        XCTAssertEqual(resolve(environment: ["ZEN_CONTROL_SOCK": "/x/control.9.sock"]), .success(nil))
     }
 
     func test_theFlagIsTakenAsGiven_evenWhenDeadAndAnInstanceIsLive() throws {
@@ -130,5 +127,91 @@ final class SocketDiscoveryTests: XCTestCase {
         XCTAssertEqual(
             ConnectionOptions.caller(for: "/a/control.1.sock", environment: environment, cwd: "/w"),
             ControlCaller(pane: 31, cwd: "/w"))
+    }
+
+    func test_aRunningAppAnswersAVerb_elseThisMachinesServerDoes() throws {
+        let environment = ["HC_SESSION": "z1191"]
+        guard
+            case .server(let server) = try VerbRoute.pick(
+                try ConnectionOptions.parse([]), environment: environment, sockets: directory)
+        else { return XCTFail("with no app the server answers") }
+        XCTAssertEqual(server.endpoint.session, "z1191")
+
+        let live = try listen("control.101.sock")
+        guard
+            case .app(let client) = try VerbRoute.pick(
+                try ConnectionOptions.parse([]), environment: environment, sockets: directory)
+        else { return XCTFail("a running app answers as it does today") }
+        XCTAssertEqual(client.path, live)
+    }
+
+    func test_aPaneWithSeveralAppsAndNoSocket_runsItsVerbsOnItsOwnServer_asItsTerminal() throws {
+        _ = try listen("control.101.sock")
+        _ = try listen("control.202.sock")
+        let pane = ["HC_SESSION": "z1123", "HC_TERMINAL_ID": "t7"]
+
+        let verbs = try ServerPaneVerbs.showing(ConnectionOptions.parse([]), environment: pane, sockets: directory)
+
+        XCTAssertNil(verbs.app)
+        XCTAssertEqual(verbs.server.endpoint.session, "z1123")
+        XCTAssertEqual(verbs.server.caller, "t7")
+        XCTAssertThrowsError(
+            try ServerPaneVerbs.showing(ConnectionOptions.parse([]), environment: [:], sockets: directory),
+            "outside a pane, zen has no server of its own to pick")
+    }
+
+    func test_anAppThatShowsNotThePane_leavesItsServerTheCaller_andOneOnAnotherSessionLeavesThePanesOwn() throws {
+        let app = try listen("control.101.sock")
+        let fd = listeners[listeners.count - 1]
+        let view = ViewResult(windows: [], server: ViewResult.Server(executable: "/Apps/server", session: "z1123"))
+        var stop: [Int32] = [0, 0]
+        XCTAssertEqual(pipe(&stop), 0)
+        let stopped = DispatchSemaphore(value: 0)
+        defer {
+            _ = write(stop[1], "x", 1)
+            stopped.wait()
+            close(stop[0])
+            close(stop[1])
+        }
+        DispatchQueue.global().async { [stop] in
+            defer { stopped.signal() }
+            while true {
+                var ready = [
+                    pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
+                    pollfd(fd: stop[0], events: Int16(POLLIN), revents: 0),
+                ]
+                guard poll(&ready, 2, -1) > 0, ready[1].revents == 0 else { return }
+                let conn = accept(fd, nil, nil)
+                guard conn >= 0 else { return }
+                var line = Data()
+                var byte: UInt8 = 0
+                while read(conn, &byte, 1) == 1, byte != 0x0A { line.append(byte) }
+                if let request = try? ControlRequest.decode(line).get(),
+                    let reply = try? view.responseLine(id: request.id)
+                {
+                    _ = UnixSocket.writeAll(reply, to: conn)
+                }
+                close(conn)
+            }
+        }
+
+        let verbs = try ServerPaneVerbs.showing(
+            ConnectionOptions.parse([]), environment: ["HC_SESSION": "z1123", "HC_TERMINAL_ID": "t7"],
+            sockets: directory)
+
+        XCTAssertEqual(verbs.app?.path, app)
+        XCTAssertNil(verbs.app?.caller, "the app shows no pane for t7")
+        XCTAssertEqual(verbs.server.caller, "t7")
+        let elsewhere = ["HC_SESSION": "z9", "HC_TERMINAL_ID": "t7"]
+        let other = try ServerPaneVerbs.showing(ConnectionOptions.parse([]), environment: elsewhere, sockets: directory)
+        XCTAssertNil(other.app, "an app on another session does not serve the pane's verbs")
+        XCTAssertEqual(other.server.endpoint.session, "z9")
+        XCTAssertEqual(other.server.caller, "t7")
+        guard case .server = try VerbRoute.pick(ConnectionOptions.parse([]), environment: elsewhere, sockets: directory)
+        else { return XCTFail("zen list and the close and rename verbs route the same way") }
+        let chosen = try ServerPaneVerbs.showing(
+            ConnectionOptions.parse(["--socket", app]), environment: elsewhere, sockets: directory)
+        XCTAssertEqual(chosen.app?.path, app, "--socket picks the app")
+        XCTAssertNil(chosen.server.caller, "t7 means another terminal on the app's session")
     }
 }

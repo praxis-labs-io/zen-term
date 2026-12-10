@@ -5,7 +5,7 @@ import Foundation
 enum SocketDiscovery {
     static func resolve(
         explicit: String?, environment: [String: String], directory: URL = ControlEndpoint.directory
-    ) throws(ZenFailure) -> String {
+    ) throws(ZenFailure) -> String? {
         if let explicit { return explicit }
         if let inherited = environment[ControlEndpoint.environmentKey], !inherited.isEmpty, isLive(inherited) {
             return inherited
@@ -15,7 +15,7 @@ enum SocketDiscovery {
             .map { directory.appendingPathComponent($0).path }
             .filter(isLive)
         switch live.count {
-        case 0: throw .noInstance("ZenTerm isn't running.")
+        case 0: return nil
         case 1: return live[0]
         default:
             let listed = live.map { "  \($0)" }.joined(separator: "\n")

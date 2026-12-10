@@ -197,17 +197,17 @@ The merge works on keys:
 - **One side removed what the other changed.** The removal wins, and the change goes with it.
 - **A workspace whose tabs the two sides removed between them** goes, since a workspace with no tabs is unreadable.
 
-`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version, the stored copy and the base, and `LayoutMerge` is the pure merge. A reread that finds a newer schema never writes. Until the app applies another writer's change live, the slot's base is this Mac's last capture, not the merge it wrote, so the next write merges again and keeps the change this Mac does not show. Step 4 lands with the live apply ticket. zen's rename writes use the same reread and retry, one field at a time.
+`TerminalServer.saveDocument` takes the version and throws `DocumentConflict` to its caller, because only the chrome knows the schema it would merge. `LayoutSyncSlot` holds the version, the stored copy and the base, and `LayoutMerge` is the pure merge. A reread that finds a newer schema never writes. The slot's base is this Mac's last capture, or what the app shows after it applies another writer's change, never the merge. zen's rename writes use the same reread and retry, one field at a time.
 
 ### Applying another writer's change live
 
 A reread that differs from what the app shows is merged with the current capture, and the result is applied:
 
-- **A new workspace** builds the way restore builds one, and its panes attach by address. It opens in the window holding that machine's other workspaces, else the key window, else a new window.
-- **A removed workspace or tab** closes here by detaching its surfaces, never ending their terminals. The Mac that removed it already ended or kept them.
-- **A new or changed tab** rebuilds its pane tree. Each pane whose address is still in the tree keeps its surface. A new address attaches. A pane that left detaches.
-- **Order, names and pinned names** update in place.
-- After applying, the recorder treats the applied document as written, so the change is never written back.
+- **A new workspace** builds the way restore builds one, and its panes attach by address. It opens in the window holding that machine's other workspaces, else the key window. With no window open the sync has stopped, so nothing applies until a reopen restores.
+- **A removed workspace or tab** closes here by detaching its surfaces and its tab-scoped tool floats, never ending their terminals. The Mac that removed it already ended or kept them. The document decides which panes leave, so a parent it removes never closes a child it keeps.
+- **A new or changed tab** rebuilds its pane tree. Each pane whose address is still in the tree keeps its surface. A new address attaches. A pane that left detaches. A new tab builds the way restore builds one, so a recipe tab in a configured workspace on this Mac takes its config. A pane's name and parent come from its terminal's labels on attach. A kept tab takes its main pane from the document's recipe, and keeps its own when the document holds no recipe.
+- **Tab order and the pinned names of tabs and workspaces** update in place. A changed workspace name or pin refreshes the workspace pickers and the menu bar. Workspace order does not move a row, since the sidebar orders a machine's workspaces by seat. A tab's drawers and pane floats from another writer apply live as a relaunch restores them: one on an address the tab does not show opens hidden, and a drawer only into an empty slot. It attaches as an adoption does, so a terminal gone meanwhile ends it instead of starting a fresh shell. Only whether each shows stays per Mac.
+- After applying, the recorder treats the applied document as written, so the change is never written back. A change of this Mac's not yet written when another writer's arrives is written after the apply, merged onto it. A document readied for a slot that was retired or reread meanwhile is never applied, and the later reread shows its own. A machine renamed meanwhile readies again under its new name.
 
 ### View state when its target goes
 
@@ -222,28 +222,28 @@ The live path closes things through the same code a local close uses, so the vie
 ### The sidebar
 
 - **Group by machine.** This Mac's workspaces come first, then each other machine in the order it was added. The group's order is its document's order, so it matches on every Mac. A folder and its worktrees stay together inside the group, as `WorkspaceOrder` groups them today.
-- **One Workspaces section per machine, once a second machine exists.** Each is today's Workspaces section: its caption names the machine, with the + that makes a workspace there and a fold chevron, the one new part. Its state shows when not connected. Folding is per Mac and remembered per machine id. With one machine the sidebar is today's. This Mac's caption is its host name up to the first dot, the name its server gives its core. Only this Mac's section has the + until ticket 10 gives another machine's + somewhere to go. A folded section's rows leave the arrow walk and keep their numbers.
-- **The Agents section stays as it is.** The canvas's options for agents by machine are not in this stage.
+- **One Workspaces section per machine, once a second machine exists.** Each is today's Workspaces section: its caption names the machine, with the + that makes a workspace there and a fold chevron, the one new part. Its state shows when not connected. Folding is per Mac and remembered per machine id. With one machine the sidebar is today's. This Mac's caption is its host name up to the first dot, the name its server gives its core. Only this Mac's section has the + until ticket 10 gives another machine's + somewhere to go. A folded section keeps the active workspace's row and folds to its caption alone when the active workspace is elsewhere. Its hidden rows leave the arrow walk and keep their numbers.
+- **The Agents section stays as it is,** except that an agent whose machine is offline keeps its last state, with the faint treatment of that machine's workspace rows. The canvas's options for agents by machine are not in this stage.
 - **Numbering runs across groups,** in sidebar order, as it does today.
 - The Remote Hosts section and `WorkspaceOrder.hosts` go with the sidebar grouping, before the SSH host removal.
 
 ### An offline machine
 
 - **Its section folds** when the machine goes not connected, needs login or needs update, never on connecting. It returns to its remembered fold when the machine reconnects. The auto-fold never changes the remembered fold, and an unfold by hand holds until the state next changes.
-- **Rows** use the faint ink `NavRow` already has for a closed workspace. The header says Not Connected, or Needs Login, or Needs Update.
+- **Rows** use the faint ink `NavRow` already has for a closed workspace. The header says Not Connected or Needs Update. A machine that needs login shows its Log In button and no state word.
 - **Panes** keep their last screen. Their header shows a new `TerminalLinkState` case for an unreachable machine, beside `.reconnecting` and `.waiting`. It says "air is not connected. What you type is not sent. This pane comes back when air reconnects." Typing is dropped, not held. An hours-long hold would land as a surprise, the reason `inputCutoff` exists.
 - **You can** switch to its workspaces and tabs, scroll, search, select and copy.
-- **You can't** type, split, open a tab, rename, move or close. Each needs that machine's server or document. The command shows a toast that names the machine. In this stage the window's controls refuse; the `zen` control verbs do not yet. A `zen pane split` or `zen tab new` there opens a pane whose run on the machine fails, and the pane closes again.
+- **You can't** type, split, open a tab, rename, move or close. Each needs that machine's server or document. The command shows a toast whose title names the refused action, "Can't Split", and whose message names the machine. `zen pane split` and `zen tab new` there are refused with the same message.
 - **Coming back.** The machine's state turns connected. The app rereads its document, merges it onto the copy it showed, and applies changes made there while it was away. Each pane reattaches in place.
 - **The line.** The app says `quiet_loss` in `hello`, so a relayed attach stream gets no loss text and stays open, and the server resumes it with a repaint when the line comes back. The machine's state, not the stream, marks each pane unreachable. A pane comes back once the machine is connected and its repaint arrives: the server lists the machine connected before it reattaches each viewer, and sends a viewer no other signal. A stream that closes while the machine is down gets `unavailable` from `terminal.get`, and `ServerConnection` waits on it instead of ending the pane.
-- **Coming back, in this stage,** is the pane's screen: the server repaints each resumed pane, so output made there while it was away shows. A layout change made there shows once live apply lands (ticket 14).
+- **Coming back** shows the pane's screen: the server repaints each resumed pane, so output made there while it was away shows. A layout change made there shows through the live apply, from the reread the machine's return starts.
 
 ### A workspace on another machine
 
 - **Choosing the machine:** the + on a machine header, or a "New Workspace on air" row in the workspace picker for each connected machine. This follows herdr's `space.new {machine}`.
 - **Choosing the folder:** it starts in that machine's home folder, as in herdr. The picker has no remote folder browser in this stage.
 - **A machine whose server reports no facts,** such as a Mac on a release older than machine facts, still opens one. Its home is the folder `pwd` prints there with no folder, else `/`. Its shell is `$SHELL -l -i`, else `/bin/sh`.
-- **Every pane in a machine's workspace runs on that machine:** splits, tabs, drawers and pane floats. Tool floats and Scratch run on this Mac.
+- **Every pane in a machine's workspace runs on that machine:** splits, tabs, drawers, pane floats, tool floats and Scratch. A tool float whose command that machine lacks opens no pane and says so. A run that fails there leaves its pane open with the error.
 - **Configured workspaces for a machine** come from that machine's own `~/.config/zen-term/workspaces`, read with `file.read {on}`. They list under the machine in the picker.
 - **Worktrees and branches on a machine** come from the machine facts section's `MachineCommand` tickets. The layout tickets need nothing more: a worktree is a workspace in its machine's document, with the `worktree` field it has today.
 
@@ -327,8 +327,8 @@ Every fact the chrome reads about a pane or a workspace comes from the machine t
 - **A server pane's folder is the `foreground` cwd, not OSC 7.** libghostty drops an OSC 7 whose host is not this Mac, so a remote shell's folder never arrives that way. herdr-app reads the same field. The server polls it every 500 ms, so a `cd` shows up to half a second later than today. A direct pane keeps OSC 7.
 - **`MachineCommand` runs one program in a folder on a machine.** For this Mac it runs `Subprocess`. For another machine it sends `machine.exec` with `on`. Every caller takes a machine and goes through it, so git, worktree and carry code has one path. It is two transports because a local exec through the server costs 80 ms where git itself costs 6 ms, and the server refuses a 17th concurrent exec. The sidebar's branch probe and the ⌘P picker's churn fan-out would hit both. herdr-app makes the same split in `folder_info`. Git facts come from one `git rev-parse --absolute-git-dir --show-cdup --show-toplevel HEAD --abbrev-ref HEAD`, herdr-app's `--show-toplevel` read plus three fields, and no longer from `.git/HEAD` files: `--show-cdup` keeps the folder's own spelling, and the full `HEAD` names a detached checkout. `GitRepoStatus` keys its cache by machine and folder. Its branch probe reruns git on this Mac only when the HEAD file's modification time moves, and on another machine at most every 10 s per folder, so the 1.5 s title poll costs a `stat`.
 - **Carry is one script.** `WorktreeCarry` runs a `sh` script through `MachineCommand`, on this Mac too: one run reads every path's kind and `realpath`, Swift decides, and each carried entry is one `cp -pR` run, which keeps a link as a link, so no `ln -s` is needed. The carried-files check before a removal runs on the machine the same way. `WorktreeStore.root` is `~/.zenterm/worktrees` under the machine's home.
-- **The server reports machine facts.** `hello`, `server.status` and each `machine.list` entry gain `home`, `shell` (the `own_shell` argv), `os`, `arch` and `integration`, the folder of ghostty's shell integration on that machine, or null. The local server reports this Mac's. `ShellLaunch` and `ShellIntegrationLaunch` take these facts instead of `$SHELL`, the home folder and the bundle path. This Mac keeps `$SHELL`, its home folder and the `shell` key, which its server inherited from the app, and the integration extends this Mac's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and `MANPATH` as libghostty does. A machine with no integration folder runs its shell plain: no prompt marks, so no busy tracking and no exit marks for `zen pane run` there.
-- **A run sends only the chrome's variables.** `TerminalServer.request` sends the app's whole environment today, so a remote shell would get this Mac's `PATH`, `HOME` and `TMPDIR`. It sends the identity variables, the `ZEN_*` variables, the integration's variables and the pane's own, and the machine's server supplies its base environment, as `terminal.run` already does. This Mac departs in one variable: its run also sends the app's `PATH` with the app's binaries' folder appended, because this Mac's server inherited the app's environment and a shell with no integration (`/bin/bash`, `sh`, `csh`) would otherwise lose `zen`. A test asserts this Mac sends `PATH` and none of the app's other variables, such as `HOME` or `TMPDIR`.
+- **The server reports machine facts.** `hello`, `server.status` and each `machine.list` entry gain `home`, `shell` (the `own_shell` argv), `os`, `arch`, `integration`, the folder of ghostty's shell integration on that machine, or null, and `bin`, the folder of the app's binaries the server runs from, or null. That server appends `bin` to a terminal's `PATH`, and a run on another machine sets `GHOSTTY_BIN_DIR` to it. The local server reports this Mac's. `ShellLaunch` and `ShellIntegrationLaunch` take these facts instead of `$SHELL`, the home folder and the bundle path. This Mac keeps `$SHELL`, its home folder and the `shell` key, which its server inherited from the app, and the integration extends this Mac's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and `MANPATH` as libghostty does. A machine with no integration folder runs its shell plain: no prompt marks, so no busy tracking and no exit marks for `zen pane run` there.
+- **A run sends only the chrome's variables.** `TerminalServer.request` sends the app's whole environment today, so a remote shell would get this Mac's `PATH`, `HOME` and `TMPDIR`. It sends the identity variables, the `ZEN_*` variables on this Mac only, the integration's variables and the pane's own, and the machine's server supplies its base environment, as `terminal.run` already does. This Mac departs in one variable: its run also sends the app's `PATH` with the app's binaries' folder appended, because this Mac's server inherited the app's environment and a shell with no integration (`/bin/bash`, `sh`, `csh`) would otherwise lose `zen`. A test asserts this Mac sends `PATH` and none of the app's other variables, such as `HOME` or `TMPDIR`.
 - **This Mac's integration folder falls back to the app's own.** A dev build's server and a test's server sit outside ZenTerm.app and report `integration: null`, so this Mac uses the folder in the app's bundle when its server reports none.
 - **The `shell` config key is this Mac's.** Other machines run their own login shell. A path like `/opt/homebrew/bin/fish` does not exist on Linux.
 - **`PathDisplay` takes the machine's home**, so a remote home folder reads as its own name.
@@ -455,52 +455,57 @@ _Owner: zen investigator._
 
 ### How zen finds its server
 
-- **Inside a pane, zen uses `$HC_TERMINAL_SOCKET` and sends `$HC_TERMINAL_ID` as the caller.** The server sets both in every terminal it runs, on every machine, and `HC_SESSION` when the core has one. This follows hc (`client::terminal_id`). `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` stop being how zen finds anything except the app.
-- **Outside a pane, zen runs the machine's `zenterm-server connect`,** as `ServerConnection` does: the bundled one on a Mac with the flavor's session, `~/.local/bin/zenterm-server` elsewhere. zen reuses `ServerKit` for this, never a second socket-path resolver.
-- **zen speaks plain JSON-RPC to the server,** one call per line, as `hc` does. No hello is needed for a call.
+- **zen reaches its server through `ServerConnection`, which runs the machine's `zenterm-server connect`.** Inside a pane the session is `$HC_SESSION`, which hc resolves to the same socket as `$HC_TERMINAL_SOCKET`, and zen sends `$HC_TERMINAL_ID` as the caller. The server sets `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` in every terminal it runs, on every machine, and `HC_SESSION` when the core has one. Outside a pane the session is the flavor's of the ZenTerm build zen ships in. The executable is the one bundled with that build on a Mac, `~/.local/bin/zenterm-server` elsewhere. `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` stop being how zen finds anything except the app.
+- **zen's connection never restarts the server.** The app restarts a core that runs another build or generation. zen makes its `ServerConnection` with `restartsServer: false`, so a call never ends an app's panes, and a server it cannot speak to fails the call.
 
 ### Where each verb goes
 
 | Verb | Goes to | Server call |
 | --- | --- | --- |
-| `hello` | server | `server.status`, plus zen's own version |
-| `list` | server | `terminal.list` joined with each machine's `zenterm` document. `key` and `active` are per-Mac view state and are present only when the app answers too |
-| `pane run` | server | `terminal.run` with `caller`, `name`, `cwd`, `on`, `outlive_parent`, `wait`, `task`, and placement labels (below) |
-| `pane send` | server | `terminal.send` (draft hold, `force`, `wait`) |
+| `hello` | server | The connection's own hello, plus zen's own version |
+| `list` | app view, else server | With the app answering, its `view` verb: windows, workspaces and tabs by key with their titles and `active`, and each pane's token, address, placement, title, cwd, busy and agent. zen adds each pane's process, name and parent from `terminal.list` by address. The app answers the structure because the layout document trails it by up to 5 s (`LayoutRecorder.longestWait`), and the titles, cwd and agent state exist only in the app. With none, `terminal.list` joined with each machine's `zenterm` document, in one window with no `id` or `key`, no `active`, and each tab's key as its `id`. A terminal carrying `zen.place` that no document holds yet joins the tab its `zen.tab` names, else a tab in the workspace its `zen.workspace` names, else a workspace titled by its machine |
+| `pane run` | server | `terminal.run` with `caller`, `name`, `cwd`, `outlive_parent`, `task`, and placement labels (below), then `pane.place` when the app answers, and `terminal.wait` from the start for `--wait` |
+| `pane send` | server | `terminal.send` with `queue`, `set_aside`, `force`, `wait` and `caller` |
 | `pane keys` | server | `terminal.keys`. zen maps `ctrl-a` to the server's `ctrl+a` |
 | `pane interrupt` | server | `terminal.interrupt` |
-| `pane read` | server | `terminal.read`. Works on a finished terminal, which replaces `outputFile` |
-| `pane get` | server | `terminal.get` |
+| `pane read` | server | `terminal.read`. Works on a finished terminal. `pane run --wait` saves its `outputFile` from it |
+| `pane get` | server | `terminal.list`, the pane mapped as `list` maps it |
 | `wait` | server | `terminal.wait` with `children any/all`, `output`, `timeout` |
-| `pane close`, `tab close`, `workspace close` | server | `terminal.kill` of the pane's terminal, or of every terminal labeled with the tab or workspace. Every app already closes a pane whose terminal ended |
+| `pane close`, `tab close`, `workspace close` | app, else server | With the app answering, the control socket as today, so a window's last tab still refuses and `w1.t3` still resolves. With none, `terminal.kill` of the pane's terminal, or of every terminal its tab or workspace holds in the document or labels, with their helpers, refused over running work unless `force`. Every app already closes a pane whose terminal ended |
 | `pane split`, `tab new`, `workspace new` | server | `terminal.run` with placement labels. The app adopts it |
-| `tab rename`, `workspace rename` | server | A versioned write of the name in the workspace's layout document |
+| `tab rename`, `workspace rename` | app, else server | With the app answering, the control socket as today. With none, a versioned write of the name in the workspace's layout document |
 | `pane focus`, `tab select`, `workspace switch`, `workspace open`, `action`, `awake on/off/status`, `worktree list/create/remove` | app | Control socket, as today |
 | `ssh.askpass` | deleted | SSH host workspaces are deleted |
 
+- **`VerbRoute` is the one place zen picks a side** for a verb both can answer: the app while its control socket answers, so zen behaves as it does with a window open, else this machine's server. Close and rename record no parent, so the reason against a per-verb fallback below does not apply to them.
 - **An app verb with no app says so and exits 3:** "ZenTerm is not running on this Mac. `zen pane focus` needs its window." On a Linux machine the message says the verb needs ZenTerm on a Mac. The worktree verbs stay app verbs this stage because they read this Mac's workspaces file and open a workspace. A worktree verb on another machine's workspace is `refused`.
 - **The `zen work` verbs of the Agent work epic stay app verbs.** Moving them is not part of this stage.
 
 ### Making a pane with no app
 
 - **zen creates the terminal, and an app places it.** This follows herdr-app: a terminal started with `hc` opts into the window with `herdr.space` and `herdr.tab`, and the app adopts it (`reconcile`, `window.rs:2632`). ZenTerm already adopts the same way with `zen.workspace` and `zen.tab` (`AppDelegate.placeOrphans`). zen never edits a pane tree.
-- **Placement travels as one more label, `zen.place`:** `float`, `tab`, `right:<address>` or `down:<address>`. `zen.tab` names the tab for a float or split, `zen.workspace` the workspace for a tab. zen reads both from the caller's own labels when `--pane` is absent, so a helper opens beside its parent. The float-or-tab default stays the one `pane.run` uses today.
-- **Adoption writes the layout document.** Whichever app adopts the terminal writes the pane into that machine's document with a versioned `doc.set`. A second Mac that loses the race rereads, finds the address already placed, and skips it. This depends on the layout section's document subscription and conflict handling.
+- **Placement travels as one more label, `zen.place`:** `float`, `tab`, `workspace`, `right:<address>` or `down:<address>`. `zen.tab` names the tab for a float or split, `zen.workspace` the workspace for a tab. `workspace` opens a new unconfigured workspace at the terminal's folder under its `zen.workspace` key, named by `zen.title`, or joins that workspace once one Mac has made it. It never joins a configured workspace by folder, as `workspace.new` never does. zen reads both from the caller's own labels when `--pane` is absent, so a helper opens beside its parent. The float-or-tab default is the one the app's deleted `pane.run` used.
+- **Adoption writes the layout document.** Whichever app adopts the terminal writes the pane into that machine's document through `LayoutSync`'s versioned `doc.set`. Every attached Mac adopts the same terminal into the same tab, since `zen.tab` names it, and a Mac that loses the race merges by tab key and keeps one Mac's whole tab, so the document holds the terminal once. For `tab`, zen sets `zen.tab` to a key it mints, and the adopting app uses it as the new tab's key, or joins that tab when it is open. A `float` or split whose `zen.tab` tab has not reached this Mac waits for a layout to bring it. Only the Mac the terminal runs on decides the tab is gone: its own document is current, holds every change that Mac made, and still lacks the tab `LayoutRecorder.longestWait` after the terminal was first seen. It opens the terminal as a new tab under a key hashed from the gone one, in its `zen.workspace` when the document holds it, else the document's first workspace, else Recovered. Every other Mac joins that tab once the document brings it. A terminal on a machine where no app runs stays unplaced when its tab is gone. Another machine's terminal with no `zen.tab` opens no tab, since each Mac would key it its own way.
+- **An answering app places the terminal at once.** zen sends `pane.place` with the terminal's address, the app adopts it through `OrphanPlacer` as it adopts any unshown terminal, and answers its token. A refusal ends the terminal. zen builds the launch itself: this machine's `shell` key, read through `ConfiguredShell` in `ServerKit`, the shell integration, the server's `bin` fact on `PATH`, and the caller's `ZEN_SOCK`.
 - **With no app attached, the terminal runs and zen drives it fully.** `run`, `wait`, `send`, `read` and the parent notes all work. The pane appears when an app next attaches. This departs from "layout commands write the document" for verbs that create a terminal: zen writes only labels, so the app stays the one writer of pane trees. Renames are the only document writes zen makes, because no terminal carries them.
-- **Every app adopts every machine's terminals.** Today the listing skips `machine/t7` addresses (`TerminalServer.isHere`). Workspace and tab keys are UUIDs, so labels need no machine prefix, where herdr-app qualifies its ids (`mirror::qualify`).
+- **Every app adopts every machine's terminals that carry `zen.place`,** into that machine's workspaces only. A terminal another Mac's pane runs carries no `zen.place`, so it reaches this Mac through the document, not adoption. Workspace and tab keys are UUIDs, so labels need no machine prefix, where herdr-app qualifies its ids (`mirror::qualify`).
+- **A pane keeps its id on every Mac.** A pane another Mac adds, by adoption or through the document, takes the token its terminal's `zen.pane` label carries, unless a live pane here holds it. Sidebar order, and whether each drawer and pane float shows, stay per Mac.
 
 ### Parents, names, waits and messages
 
 - **The server owns the parent tree.** `terminal.run` with `caller` records the parent, and it holds across machines: a child on `air` records the Mac's terminal as its parent. The server's notes, `wait --children` and parent-lifetime rules replace the app's. The app stops recording `name`, `parent` and `outlive-parent` in `LayoutDocument` and reads them from the terminal record.
-- **A name is unique among a server's live terminals,** not among one parent's children, as in hc. `--replace` kills the live terminal of that name that the caller started, then runs. A name another parent holds is `refused`.
-- **A pane is addressed by its terminal address:** `t7`, `air/t7`, or a name. A number is still accepted. zen resolves it through the `zen.pane` label on the local server, so a script that passes `$ZEN_PANE` keeps working.
+- **A name is unique among the caller's live terminals,** as the app's names were. `--replace` closes the caller's terminal of that name, then runs.
+- **A pane is addressed by its terminal address:** `t7`, `air/t7`, or a name. A number is still accepted. zen resolves it through the `zen.pane` label on the local server, among the terminals whose `zen.started-by` label is that server's core id, so a script that passes `$ZEN_PANE` keeps working and never reaches a pane another Mac's app numbered.
 - **The envelope and notes keep zen's words.** zen-server brands the tag and the commands it names, as it brands the executable: `<zen from="t7 lead" reply="zen pane send --pane t7 --enter">`, and notes that say `zen pane read --pane t7`. ZenTerm installs no `hc` on the PATH, so a note that names `hc` names a command the agent cannot run.
-- **`--task` moves into the server.** hc sends a first task only for a template (`templates.rs`). `terminal.run` gains `task` for any program, with the same answer `pane.run` gives today: `sent`, or `blocked`, `not_ready`, `no_status`.
-- **Draft holding is the server's.** It sees every key a viewer sends, so its hold covers every Mac. The Claude Code Ctrl-S set-aside, which sends into a person's idle draft after 60 seconds, has no server counterpart. It moves to zen-server, or is dropped.
+- **`--task` moves into the server.** hc sends a first task only for a template (`templates.rs`). `terminal.run` gains `task` for any program, with the answer `zen pane run` prints: `sent`, or `blocked`, `not_ready`, `no_status`. A bare wait on one terminal follows its pending launch task, so it does not answer on the program's startup report.
+- **Draft holding is the server's.** It sees every key a viewer sends, so its hold covers every Mac. The Claude Code Ctrl-S set-aside, which sends into a person's idle draft after 60 seconds, has no server counterpart. It moved to zen-server: zen sends `set_aside: "ctrl+s"` for a Claude Code task, and the server presses it over a draft still there.
 
 ### Machine targets
 
 - **`--machine <name>` sends `on`, and an address `air/t7` passes through.** This follows hc's `--on` and address form. The name is one the caller's server has added. A machine's server knows only the machines added on it, so an agent on `air` reaches the Mac only when `air` has added the Mac.
+- **A run on another machine opens in a workspace there.** `zen pane run --machine air` labels a new tab in the workspace of `air`'s document whose folder holds the run's folder, the deepest first, else its first workspace. With no workspace there it carries no placement labels and runs unshown, and the answer says `unshown`. It carries no `zen.pane`, since a token minted here may be a live pane's there, so each app that places it numbers it. `--split`, `--float` and `--pane` do not combine with it.
+- **Its folder is a folder there.** `--cwd` starts with `/` or `~/`. Without it, the run starts in the caller's folder when a workspace there holds it, else in that machine's home.
+- **The caller is its parent across machines.** `terminal.run` takes `caller` with `on`, the server grants the child's machine the calls back to that parent, and the child's notes come back to it. A pane the app opens on another machine with a parent here sends its parent the same way, so it ends with that parent unless it outlives it.
 - **`zen machine ls`** prints `machine.list`. Adding and removing machines stays in the app's Add Machine.
 
 ### zen on every machine
@@ -509,7 +514,7 @@ _Owner: zen investigator._
 
 ### Agent hooks and the skill
 
-- **`zen context` prints the agent's session context:** where it runs, its machine, and when it is a helper, its parent and how to report. Claude's `zenterm-context.sh` and Pi's `zenterm.js` become one call to it. They stop parsing JSON with `plutil`, which does not exist on Linux.
+- **`zen context` prints the agent's session context:** where it runs, its machine, and when it is a helper, its parent and how to report. Claude's `zenterm-context.sh` and Pi's `zenterm.js` become one call to it, `zen context --agent claude` or `--agent pi`, which words the few lines that differ. They stop parsing JSON with `plutil`, which does not exist on Linux. A helper whose parent runs on a Mac that added this machine names that parent as this machine's server does, `<that server's id>/t1`: the server lists no terminal of the machine that dialed it, so zen fetches the caller's parent with `terminal.get`, which the parent's grant allows.
 - **The hooks gate on `$HC_TERMINAL_ID`,** not `$ZEN_CONTROL_SOCK`, so they run in a pane on any machine and with no window open.
 - **The zen skill is rewritten for addresses, `--machine`, and the verbs that need the app.** `zen setup claude` and `zen setup pi` run on each machine. The Linux install runs them when the Mac has them set up.
 
@@ -519,12 +524,14 @@ Cut over in one release. Two parent trees cannot run side by side: a child the a
 
 | Keeps its output | Changes |
 | --- | --- |
-| `zen pane read` text, `--since-task` included once the server reads since a task | `pane`, `token` and `parent` fields become address strings |
+| `zen pane read` text, `--since-task` included once the server reads since a task | `token` and `parent` stay integers, read from `zen.pane`; `address` and `parent_address` add the terminal addresses |
 | Exit codes 0 to 6 for every verb and wait | `outputFile` is gone: read the finished terminal |
-| `zen hello` and `zen --version` | `list` loses `key` and `active` without an app, and gains `machine` |
+| `zen hello` and `zen --version` | `list` without an app has one window with no `id` or `key`, no `active`, and tab keys as tab ids |
 | `pane send` printing `{"queued":true}` | The envelope's `from` and `reply` carry addresses |
 | Numbers as pane arguments | Names are unique per server, not per parent |
 | App verbs, on the Mac that runs the app | App verbs fail with exit 3 and a message where no app runs |
+
+Pane JSON keeps `token` and `parent` as integers so a script or hook that reads them keeps working, and the hooks accept `parent_address` when `parent` is absent, as for a parent on another machine.
 
 A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from before. Its `zen` still reaches the app, and a number still resolves through the `zen.pane` label.
 
@@ -549,6 +556,7 @@ A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from
    - A terminal labeled `zen.place=right:<address>` opens as a split of that pane, and `float` and `tab` open as today.
    - A terminal on `air/` with a `zen.tab` label opens in that tab on every attached Mac, and the document holds it once.
    - An adopted pane shows its name and parent from the terminal record. `LayoutDocument` holds no name, parent or outlive-parent.
+   - A pane another Mac adds keeps the token its terminal's `zen.pane` label carries.
 7. **zen-term: `--machine` and `zen machine ls`.** zen-term, S. Depends on 5.
    - `zen pane run --machine air` opens a helper on `air` whose parent is the caller, and `zen wait` on it answers its exit code.
 8. **zen-term: `zen context`, and the hooks and skill on the server path.** zen-term, M. Depends on 5 and 7.
@@ -576,7 +584,7 @@ A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from
   - hc's tag and notes name `hc` (`notes.rs:96`, `155-161`). ZenTerm Server builds set `HC_ALIAS=` (`zen-server/scripts/zenterm-server:14`), so no `hc` is installed.
   - hc sends a first task only through templates (`templates.rs:173`). No Ctrl-S set-aside exists in `input.rs`.
   - `zenterm-context.sh` gates on `$ZEN_CONTROL_SOCK` and reads JSON with `plutil` (`Sources/AgentSetup/Claude/zenterm-context.sh:4,10`).
-- **Inferred:** the server's draft hold sees keys from every viewer, since every keystroke of a served pane goes through the server. Whether its hold rules match `pane.send`'s in every case is unknown. Settle it in ticket 5 by running the `pane.send` cases against the server.
+- **Verified:** the server's draft hold sees keys from every viewer. `ServerPaneSendTests` types a draft through a second viewer, and through another Mac's server relaying its viewer, and a queued send answers `queued` and goes in after it. A relayed key reaches the far server as a viewer's `DATA` frame, which its draft gate counts. Whether its hold rules match `pane.send`'s in every case is unknown. Settle it in ticket 5 by running the `pane.send` cases against the server.
 - **Unknown:** whether the Swift static Linux SDK builds `zen` and its `ServerKit` dependency. Settle it with a build in ticket 9 before the Linux install tickets.
 
 </details>

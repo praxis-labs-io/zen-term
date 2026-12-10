@@ -104,113 +104,19 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         ControlAddress.tab(window: c.windowID, tab: tab.raw)
     }
 
+    private func newTab(in c: WindowController, running command: String? = nil) throws -> (tab: String, pane: Int) {
+        let tab = try XCTUnwrap(
+            c.openTab(in: XCTUnwrap(c.activeWorkspaceID), cwd: nil, command: command.map(PaneProgram.init(command:))))
+        return (address(c, tab), try XCTUnwrap(c.firstPaneToken(of: tab)))
+    }
+
     private func alpha(tabs: [Workspace.Tab] = []) -> Workspace {
         Workspace(title: "alpha", path: folder, tabs: tabs, env: [:])
     }
 
-    func test_tabNewFromAPaneAddsARunningTabToItsWorkspaceAndLeavesTheViewAlone() throws {
-        let c = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let showing = try XCTUnwrap(c.activeTabIDForTesting)
-
-        let opened = try result(
-            send(.tabNew, ControlArgs(cmd: "npm run dev"), from: caller), as: TabResult.self)
-
-        let newTab = try XCTUnwrap(c.tabOrderForTesting.last)
-        XCTAssertEqual(opened.tab, address(c, newTab))
-        XCTAssertEqual(opened.pane, try token(of: XCTUnwrap(spawned.last)))
-        XCTAssertEqual(c.activeTabIDForTesting, showing)
-        XCTAssertTrue(spawned.last?.lastConfig?.args.last?.contains("npm run dev") == true)
-        let tabBar = try XCTUnwrap(descendants(of: c.containerForTesting).compactMap { $0 as? TabBarView }.first)
-        XCTAssertEqual(tabBar.chipsForTesting.count, 2)
-        XCTAssertTrue(raised.isEmpty)
-    }
-
-    func test_tabNewGoesToTheCallersWorkspaceWhenItIsInTheBackground() throws {
-        let c = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let callerWorkspace = c.activeWorkspaceIDForTesting
-        c.openWorkspaceForTesting(alpha())
-        let showing = c.activeWorkspaceIDForTesting
-        XCTAssertNotEqual(showing, callerWorkspace)
-
-        _ = try result(send(.tabNew, from: caller), as: TabResult.self)
-
-        XCTAssertEqual(c.tabIDsForTesting(workspace: callerWorkspace).count, 2)
-        XCTAssertEqual(c.tabIDsForTesting(workspace: showing).count, 1)
-        XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
-    }
-
-    func test_tabNewStartsInTheCallersFolderUnlessGivenOne() throws {
-        let c = makeWindow()
-        let first = try XCTUnwrap(spawned.first)
-        first.currentDirectory = URL(fileURLWithPath: "/tmp/caller")
-
-        _ = try result(send(.tabNew, from: try token(of: first)), as: TabResult.self)
-        XCTAssertEqual(spawned.last?.lastConfig?.workingDirectory?.path, "/tmp/caller")
-
-        _ = try result(send(.tabNew, ControlArgs(cwd: "/tmp/given"), from: try token(of: first)), as: TabResult.self)
-        XCTAssertEqual(spawned.last?.lastConfig?.workingDirectory?.path, "/tmp/given")
-
-        XCTAssertEqual(try error(send(.tabNew, ControlArgs(cwd: "relative"))).code, .badRequest)
-        XCTAssertEqual(c.tabOrderForTesting.count, 3)
-    }
-
-    func test_tabNewStartsInTheCallersOwnFolder_notTheOneItsPaneLastReported() throws {
-        _ = makeWindow()
-        let first = try XCTUnwrap(spawned.first)
-        first.currentDirectory = URL(fileURLWithPath: "/tmp/reported")
-
-        _ = try result(send(.tabNew, from: try token(of: first), in: "/tmp/worktree"), as: TabResult.self)
-        XCTAssertEqual(spawned.last?.lastConfig?.workingDirectory?.path, "/tmp/worktree")
-
-        _ = try result(
-            send(.tabNew, ControlArgs(cwd: "/tmp/given"), from: try token(of: first), in: "/tmp/worktree"),
-            as: TabResult.self)
-        XCTAssertEqual(spawned.last?.lastConfig?.workingDirectory?.path, "/tmp/given")
-    }
-
-    func test_tabNewFromARemovedWorktree_startsInItsParentsFolder_unlessGivenOne() throws {
-        let c = makeWindow()
-        let tree = FileManager.default.temporaryDirectory.appendingPathComponent("zt-control-alpha-one")
-        c.openWorkspaceForTesting(
-            Workspace(title: "alpha: one", path: tree, tabs: [], env: [:]),
-            origin: WorktreeOrigin(
-                parent: alpha(), worktree: Worktree(path: tree, branch: "one", head: "0000000", isLocked: false)))
-        let caller = try token(of: XCTUnwrap(spawned.last))
-        WorktreeStore.isRemovedOverrideForTesting = { _ in true }
-        c.checkForRemovedWorktreesForTesting()
-        XCTAssertTrue(c.runningWorkspaces().contains { $0.removedWorktreeName != nil }, "the worktree to read removed")
-
-        _ = try result(
-            send(.tabNew, from: caller, in: tree.appendingPathComponent("Sources").path), as: TabResult.self)
-        XCTAssertEqual(spawned.last?.lastConfig?.workingDirectory?.path, folder.path)
-
-        _ = try result(send(.tabNew, ControlArgs(cwd: tree.path), from: caller, in: tree.path), as: TabResult.self)
-        XCTAssertEqual(spawned.last?.lastConfig?.workingDirectory?.path, tree.path)
-    }
-
-    func test_tabNewWhileSettingsIsUpLeavesSettingsUp() throws {
-        let c = makeWindow()
-        c.handle(.openSettings)
-
-        _ = try result(send(.tabNew), as: TabResult.self)
-
-        XCTAssertTrue(c.isModalOverlayOpen)
-    }
-
-    func test_tabNewWithFocusShowsTheTab() throws {
-        let c = makeWindow()
-
-        let opened = try result(send(.tabNew, ControlArgs(focus: true)), as: TabResult.self)
-
-        XCTAssertEqual(c.activeTabIDForTesting.map { address(c, $0) }, opened.tab)
-        XCTAssertNotNil(spawned.last?.view.window)
-    }
-
     func test_tabCloseRefusesARunningTabAndNamesItUntilForced() throws {
         let c = makeWindow()
-        let opened = try result(send(.tabNew, ControlArgs(cmd: "npm run dev")), as: TabResult.self)
+        let opened = try newTab(in: c, running: "npm run dev")
         let server = try XCTUnwrap(spawned.last)
         server.isBusy = true
         server.title = "npm run dev"
@@ -243,12 +149,12 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         let c = makeWindow()
         XCTAssertEqual(try error(send(.tabClose, ControlArgs(tab: "tab-one"))).code, .badRequest)
         XCTAssertEqual(try error(send(.tabClose, ControlArgs(tab: "w\(c.windowID).t99"))).code, .notFound)
-        XCTAssertEqual(try error(send(.tabNew, from: Int.max)).code, .notFound, "a caller pane that is gone")
+        XCTAssertEqual(try error(send(.tabClose, from: Int.max)).code, .notFound, "a caller pane that is gone")
     }
 
     func test_tabSelectAndRenameActOnTheNamedTab() throws {
         let c = makeWindow()
-        let opened = try result(send(.tabNew), as: TabResult.self)
+        let opened = try newTab(in: c)
 
         _ = try result(send(.tabRename, ControlArgs(tab: opened.tab, title: "server")), as: NoPayload.self)
         _ = try result(send(.tabSelect, ControlArgs(tab: opened.tab)), as: NoPayload.self)
@@ -260,15 +166,15 @@ final class ControlWorkspaceTabTests: WindowTestCase {
     }
 
     func test_aPaneReportsItsTabNamedOnlyOnceSomeoneNamesIt() throws {
-        _ = makeWindow()
-        let opened = try result(send(.tabNew), as: TabResult.self)
-        let pane = ControlArgs(pane: .token(opened.pane))
-        XCTAssertNil(try result(send(.paneGet, pane), as: ListResult.Pane.self).tabNamed)
+        let opened = try newTab(in: makeWindow())
+        let tabs = { [self] in
+            try result(send(.view), as: ViewResult.self).windows.flatMap(\.workspaces).flatMap(\.tabs)
+        }
+        XCTAssertNil(try tabs().first { $0.id == opened.tab }?.panes.first?.tabNamed)
 
         _ = try result(send(.tabRename, ControlArgs(tab: opened.tab, title: "server")), as: NoPayload.self)
 
-        XCTAssertEqual(try result(send(.paneGet, pane), as: ListResult.Pane.self).tabNamed, true)
-        let listed = try result(send(.list), as: ListResult.self).windows.flatMap(\.workspaces).flatMap(\.tabs)
+        let listed = try tabs()
         XCTAssertEqual(listed.first { $0.id == opened.tab }?.panes.first?.tabNamed, true)
         XCTAssertEqual(listed.filter { $0.id != opened.tab }.flatMap(\.panes).compactMap(\.tabNamed), [])
     }
@@ -325,33 +231,8 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         XCTAssertEqual(try error(send(.workspaceSwitch, ControlArgs(workspace: startFolderName))).code, .ambiguous)
     }
 
-    func test_workspaceNewAppendsAnUnconfiguredWorkspaceAtThePath() throws {
-        let c = makeWindow()
-        let showing = c.activeWorkspaceIDForTesting
-
-        let made = try result(send(.workspaceNew, ControlArgs(path: folder.path)), as: WorkspaceResult.self)
-
-        XCTAssertEqual(made.workspace.title, PathDisplay.folderName(folder))
-        XCTAssertEqual(made.workspace.folder, folder.path)
-        XCTAssertEqual(made.workspace.configured, false)
-        XCTAssertEqual(c.activeWorkspaceIDForTesting, showing)
-        XCTAssertEqual(try error(send(.workspaceNew, ControlArgs(path: "relative"))).code, .badRequest)
-    }
-
-    func test_workspaceNewWithATitle_namesIt_andAnEmptyOneFallsBackToItsFolder() throws {
-        _ = makeWindow()
-
-        let named = try result(send(.workspaceNew, ControlArgs(title: "scratch")), as: WorkspaceResult.self)
-        let plain = try result(send(.workspaceNew, ControlArgs(title: "")), as: WorkspaceResult.self)
-        let blank = try result(send(.workspaceNew, ControlArgs(title: "   ")), as: WorkspaceResult.self)
-
-        XCTAssertEqual(named.workspace.title, "scratch")
-        XCTAssertEqual(plain.workspace.title, PathDisplay.homeName)
-        XCTAssertEqual(blank.workspace.title, PathDisplay.homeName)
-    }
-
     private func listedTitles() throws -> [String] {
-        try result(send(.list), as: ListResult.self).windows.flatMap(\.workspaces).map(\.title)
+        try result(send(.view), as: ViewResult.self).windows.flatMap(\.workspaces).map(\.title)
     }
 
     func test_workspaceRename_byFolderByTitleAndAsTheCaller() throws {
@@ -412,7 +293,7 @@ final class ControlWorkspaceTabTests: WindowTestCase {
 
     func test_selectingATabInTheKeyWindowRaisesItWhileTheAppIsInTheBackground() throws {
         let c = makeWindow()
-        let opened = try result(send(.tabNew), as: TabResult.self)
+        let opened = try newTab(in: c)
         appIsActive = false
 
         _ = try result(send(.tabSelect, ControlArgs(tab: opened.tab)), as: NoPayload.self)
@@ -440,9 +321,9 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         let first = makeWindow()
         let second = makeWindow()
 
-        _ = try result(send(.tabNew), as: TabResult.self)
+        _ = try result(send(.tabRename, ControlArgs(title: "server")), as: NoPayload.self)
 
-        XCTAssertEqual(first.tabOrderForTesting.count, 2)
-        XCTAssertEqual(second.tabOrderForTesting.count, 1)
+        XCTAssertEqual(first.tabTitlesForTesting, ["server"])
+        XCTAssertNotEqual(second.tabTitlesForTesting, ["server"])
     }
 }

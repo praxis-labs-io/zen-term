@@ -1,0 +1,82 @@
+import ControlProtocol
+import ServerKit
+
+// A server wait in the shape `zen wait` prints and takes its exit code from, with each pane as `pane get` lists it.
+enum ServerWaitAnswer {
+    static func pane(
+        _ wait: ServerWait, in panes: ServerPanes, exitText: (String) async throws -> String
+    ) async throws(ZenFailure) -> WaitResult {
+        guard let terminal = panes.terminal(at: wait.terminal) else {
+            throw ServerLayout.failure(.notFound, "There is no pane \(wait.terminal).")
+        }
+        let reason = paneReason(wait.reason)
+        let exited = reason == .exited
+        return WaitResult(
+            reason: reason, exitCode: exited ? wait.exitCode.map(Int.init) : nil,
+            text: exited ? try await read(wait.terminal, exitText) : nil, pane: panes.listing(terminal))
+    }
+
+    static func children(
+        _ wait: ServerWait, _ mode: WaitChildren, in panes: ServerPanes, exitText: (String) async throws -> String
+    ) async throws(ZenFailure) -> WaitResult {
+        var children: [WaitResult.Child] = []
+        for child in wait.children {
+            guard let terminal = panes.terminal(at: child.terminal) else { continue }
+            let reason = childReason(child.reason)
+            let exited = reason == .exited
+            children.append(
+                WaitResult.Child(
+                    reason: reason, exitCode: exited ? child.exitCode.map(Int.init) : nil,
+                    text: exited ? try await read(child.terminal, exitText) : nil, pane: panes.listing(terminal)))
+        }
+        return WaitResult(reason: childrenReason(wait.reason, mode, children), children: children)
+    }
+
+    // The last lines of a terminal's text, as the app reported a program's exit.
+    static func lastLines(_ text: String, count: Int) -> String {
+        var lines = text.components(separatedBy: "\n")
+        while let last = lines.last, last.allSatisfy(\.isWhitespace) { lines.removeLast() }
+        return lines.suffix(count).joined(separator: "\n")
+    }
+
+    private static func read(_ address: String, _ exitText: (String) async throws -> String) async throws(ZenFailure)
+        -> String
+    {
+        do {
+            return try await exitText(address)
+        } catch {
+            throw MachineServer.failure(error)
+        }
+    }
+
+    private static func paneReason(_ word: String) -> WaitReason {
+        switch word {
+        case "exit": .exited
+        case "output": .output
+        case "timeout": .timeout
+        case "message": .message
+        default: .stopped
+        }
+    }
+
+    private static func childReason(_ word: String) -> WaitReason? {
+        switch word {
+        case "exit": .exited
+        case "status": .stopped
+        default: nil
+        }
+    }
+
+    // `any` answers with the news of the child that had it, `all` once every child stopped.
+    private static func childrenReason(_ word: String, _ mode: WaitChildren, _ children: [WaitResult.Child])
+        -> WaitReason
+    {
+        switch word {
+        case "message": return .message
+        case "timeout": return .timeout
+        default:
+            if children.isEmpty { return .noChildren }
+            return mode == .any ? children.compactMap(\.reason).first ?? .stopped : .stopped
+        }
+    }
+}

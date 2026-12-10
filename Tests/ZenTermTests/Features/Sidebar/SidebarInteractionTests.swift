@@ -1,5 +1,6 @@
 import AppKit
 import PaneKit
+import ServerKit
 import TerminalKit
 import XCTest
 import ZenTermTestSupport
@@ -254,7 +255,7 @@ final class SidebarInteractionTests: WindowTestCase {
         }
     }
 
-    func test_foldingTheFocusedRowsSection_handsFocusBack_andEntryNeverLandsInAFoldedSection() throws {
+    func test_foldingAwayTheFocusedRow_handsFocusBack_andEntryLandsOnlyOnTheActiveRow() throws {
         let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
         let originalFolds = SidebarFolds.shared
         SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
@@ -263,20 +264,22 @@ final class SidebarInteractionTests: WindowTestCase {
             UserDefaults().removePersistentDomain(forName: suite)
         }
         let controller = makeController()
+        let first = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
+        let api = controller.addWorkspaceForTesting(name: "api", folder: root)
         controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
         controller.machinesChanged()
-        controller.sidebarForTesting.focusActiveRow()
-        XCTAssertTrue(controller.sidebarForTesting.view.hasFocus)
+        controller.activateWorkspaceForTesting(first)
+        let view = controller.sidebarForTesting.view
+        XCTAssertTrue(view.focusStop(.row(.workspace(api))))
 
         SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
         XCTAssertFalse(controller.window.firstResponder is NavRow, "focus stayed on a folded row")
 
-        controller.sidebarForTesting.focusActiveRow()
-        XCTAssertFalse(controller.window.firstResponder is NavRow, "entry landed in a folded section")
+        XCTAssertFalse(view.focusStop(.row(.workspace(api))))
+        XCTAssertFalse(controller.window.firstResponder is NavRow, "a saved focus target landed on a folded row")
 
-        let active = try XCTUnwrap(controller.activeWorkspaceIDForTesting)
-        XCTAssertFalse(controller.sidebarForTesting.view.focusStop(.row(.workspace(active))))
-        XCTAssertFalse(controller.window.firstResponder is NavRow, "a saved focus target landed in a folded section")
+        controller.sidebarForTesting.focusActiveRow()
+        XCTAssertEqual(view.focusedRow, .workspace(first), "the fold keeps the active row")
     }
 
     func test_aShortcutIntoAFoldedSection_movesTheCurrentFillWithoutASlide() throws {
@@ -1234,8 +1237,40 @@ final class SidebarInteractionTests: WindowTestCase {
         controller.window.contentView?.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(here.isFolded)
-        XCTAssertEqual(here.clipHeightForTesting, 0)
+        let shown = here.rows.filter { !$0.isHidden }
+        XCTAssertEqual(shown.count, 1, "the active workspace stays")
+        XCTAssertEqual(here.clipHeightForTesting, try XCTUnwrap(shown.first).frame.height)
         XCTAssertTrue(SidebarFolds.shared.isFolded(SidebarFolds.thisMac))
+    }
+
+    func test_aFoldedChevron_restsTurned_afterLayoutMovesItMidSpin() throws {
+        let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.shared
+        SidebarFolds.shared = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.shared = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        let here = try XCTUnwrap(controller.sidebarForTesting.view.sectionsForTesting.first)
+        let chevron = here.chevronForTesting
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        let restingFrame = chevron.frame
+        Motion.isReduceMotionEnabled = { false }
+
+        try click(chevron)
+        chevron.setFrameOrigin(NSPoint(x: restingFrame.minX, y: restingFrame.minY + 1))
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(here.isFolded)
+        let layer = try XCTUnwrap(chevron.layer)
+        let rest = CATransform3DConcat(layer.sublayerTransform, layer.transform)
+        XCTAssertEqual(atan2(rest.m12, rest.m11), .pi / 2, accuracy: 0.001, "the glyph rests a quarter turn")
+        let center = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
+        XCTAssertEqual(center.x * rest.m11 + center.y * rest.m21 + rest.m41, center.x, accuracy: 0.001)
+        XCTAssertEqual(center.x * rest.m12 + center.y * rest.m22 + rest.m42, center.y, accuracy: 0.001)
     }
 
     func test_aMachinesAddButton_opensAWorkspaceOnIt_inItsHomeFolder() throws {

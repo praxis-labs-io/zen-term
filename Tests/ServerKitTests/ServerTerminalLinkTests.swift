@@ -14,7 +14,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         _ = NSApplication.shared
         return ServerTerminalLink(
             surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false, inputCutoff: InputCutoff())
+            token: nil, awaitsRelaunchOutcome: false, inputCutoff: InputCutoff())
     }
 
     private func attachment(_ columns: Int, _ rows: Int) -> ServerAttachment {
@@ -54,7 +54,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         window.contentView?.addSubview(surface.view)
         let link = ServerTerminalLink(
             surface: surface, server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false, inputCutoff: InputCutoff())
+            token: nil, awaitsRelaunchOutcome: false, inputCutoff: InputCutoff())
         link.feed = surface.startExternal(TerminalSurfaceConfig(command: "/bin/sh"), host: link)
         defer {
             surface.view.removeFromSuperview()
@@ -81,7 +81,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         _ = NSApplication.shared
         return ServerTerminalLink(
             surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: "pane 1",
-            awaitsRelaunchOutcome: false,
+            token: nil, awaitsRelaunchOutcome: false,
             inputCutoff: InputCutoff(delay: cutoff) { [clock] in _ = clock.schedule(after: $0, $1) })
     }
 

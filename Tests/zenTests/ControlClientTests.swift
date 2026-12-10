@@ -48,19 +48,19 @@ final class ControlClientTests: XCTestCase {
         answerOnce { try HelloResult(app: "9.9.9").responseLine(id: $0.id) }
 
         let hello = try ControlClient(path: path, caller: ControlCaller(pane: 31))
-            .send(.hello, expecting: HelloResult.self)
+            .send(.awakeStatus, expecting: HelloResult.self)
 
         XCTAssertEqual(hello, HelloResult(app: "9.9.9"))
         let drained = expectation(description: "main")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
-        XCTAssertEqual(received, [ControlRequest(id: 1, cmd: .hello, caller: ControlCaller(pane: 31))])
+        XCTAssertEqual(received, [ControlRequest(id: 1, cmd: .awakeStatus, caller: ControlCaller(pane: 31))])
     }
 
     func test_anErrorReplyIsAnAppError() {
         answerOnce { try ControlError(.notFound, "No pane 4.").responseLine(id: $0.id) }
 
-        XCTAssertThrowsError(try ControlClient(path: path, caller: nil).send(.list, expecting: ListResult.self)) {
+        XCTAssertThrowsError(try ControlClient(path: path, caller: nil).send(.view, expecting: ViewResult.self)) {
             XCTAssertEqual($0 as? ZenFailure, .app("No pane 4. (not_found)"))
         }
     }
@@ -70,7 +70,7 @@ final class ControlClientTests: XCTestCase {
             Data("{\"v\":\(ControlWire.version + 1),\"id\":\(request.id),\"ok\":true,\"result\":{}}\n".utf8)
         }
 
-        XCTAssertThrowsError(try ControlClient(path: path, caller: nil).send(.list, expecting: ListResult.self)) {
+        XCTAssertThrowsError(try ControlClient(path: path, caller: nil).send(.view, expecting: ViewResult.self)) {
             let failure = $0 as? ZenFailure
             XCTAssertEqual(failure?.exitCode, 1)
             XCTAssertEqual(
@@ -83,7 +83,7 @@ final class ControlClientTests: XCTestCase {
     func test_aHangUpWithoutAnswerIsAConnectionFailure() {
         answerOnce { _ in Data() }
 
-        XCTAssertThrowsError(try ControlClient(path: path, caller: nil).send(.list, expecting: ListResult.self)) {
+        XCTAssertThrowsError(try ControlClient(path: path, caller: nil).send(.view, expecting: ViewResult.self)) {
             XCTAssertEqual(($0 as? ZenFailure)?.exitCode, 3)
         }
     }
@@ -101,19 +101,11 @@ final class ControlClientTests: XCTestCase {
         }
 
         let client = ControlClient(path: path, caller: nil, replyTimeout: 1)
-        XCTAssertThrowsError(try client.send(.list, expecting: ListResult.self)) {
+        XCTAssertThrowsError(try client.send(.view, expecting: ViewResult.self)) {
             XCTAssertEqual($0 as? ZenFailure, .app("ZenTerm didn't answer within 1 seconds."))
         }
         clientGaveUp.signal()
         wait(for: [released], timeout: 2)
     }
 
-    func test_aWaitOnAProgramThatFailedPrintsItsAnswerAndExits4() {
-        let pane = ListResult.Pane(
-            token: 34, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: nil, parent: nil,
-            firstTask: nil)
-        answerOnce { try WaitResult(reason: .exited, exitCode: 1, pane: pane).responseLine(id: $0.id) }
-
-        XCTAssertEqual(Zen.exitCode(running: ["wait", "34", "--socket", path]), ZenFailure.programFailedCode)
-    }
 }

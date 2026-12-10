@@ -1,5 +1,7 @@
 import AppKit
+import LayoutKit
 import PaneKit
+import ServerKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -29,6 +31,84 @@ final class PaneCanvasControllerTests {
 
     private func focusedSurface() throws -> RecordingSurface {
         try #require(controller.surface(for: controller.focusedLeafID) as? RecordingSurface)
+    }
+
+    private var addresses: [ObjectIdentifier: String] = [:]
+
+    private func address(_ surface: TerminalSurface) -> String? { addresses[ObjectIdentifier(surface)] }
+
+    private static func leaf(_ address: String) -> LayoutDocument.Pane {
+        .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: address))
+    }
+
+    @Test func aSplitMadeElsewhereKeepsTheSurfaceOfThePaneThatStayed() throws {
+        let first = try focusedSurface()
+        addresses[ObjectIdentifier(first)] = "t1"
+        var detached: [TerminalSurface] = []
+
+        controller.apply(
+            .split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")), address: address,
+            detach: { detached += $0 })
+
+        let leaves = controller.orderedLeafIDs
+        #expect(leaves.count == 2)
+        #expect(controller.surface(for: leaves[0]) === first)
+        #expect(!first.terminated)
+        #expect(controller.surface(for: leaves[1]).map { $0 !== first } == true)
+        #expect(detached.isEmpty)
+        let added = try #require(controller.surface(for: leaves[1]))
+        _ = added.delegate?.surface(added, reattachedWithLabels: [ServerLabel.name: "review", ServerLabel.parent: "7"])
+        #expect(
+            controller.paneHandles.first { $0.surface === added }?.record == PaneRecord(name: "review", parent: 7),
+            "a pane another writer added takes its name and parent from its terminal's labels")
+    }
+
+    @Test func aPaneClosedElsewhereDetachesBeforeItsSurfaceEnds_andThePaneThatStayedKeepsItsSurface() throws {
+        let first = try focusedSurface()
+        addresses[ObjectIdentifier(first)] = "t1"
+        controller.apply(
+            .split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")), address: address,
+            detach: { _ in })
+        let second = try #require(controller.surface(for: controller.orderedLeafIDs[1]) as? RecordingSurface)
+        addresses[ObjectIdentifier(second)] = "t2"
+        var endedBeforeDetach: Bool?
+
+        controller.apply(
+            Self.leaf("t2"), address: address,
+            detach: { surfaces in
+                #expect(surfaces.map(ObjectIdentifier.init) == [ObjectIdentifier(first)])
+                endedBeforeDetach = first.terminated
+            })
+
+        #expect(endedBeforeDetach == false)
+        #expect(controller.orderedLeafIDs.count == 1)
+        #expect(controller.surface(for: controller.focusedLeafID) === second)
+        #expect(!second.terminated)
+    }
+
+    @Test func aSplitTakesItsTerminalsLabelsOnReattach() throws {
+        let labeled = PaneCanvasController(makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        mount(labeled)
+        defer { labeled.shutdown() }
+        let program = PaneProgram(command: "claude")
+
+        let first = try #require(labeled.paneHandles.first?.token)
+        let token = try #require(labeled.split(token: first, axis: .vertical, command: program, cwd: nil))
+        labeled.canvasView.layoutSubtreeIfNeeded()
+
+        let pane = try #require(labeled.paneHandles.first { $0.token == token })
+        var loads = 0
+        labeled.onSurfaceEvent = { _, event in if case .recordLoaded = event { loads += 1 } }
+        let missing = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        #expect(missing == [:])
+        #expect(loads == 1, "the Agents list never heard the loaded record")
+        labeled.updateRecord(token: token) { $0.labelsPending = true }
+        var layoutChanges = 0
+        labeled.onLayoutChanged = { layoutChanges += 1 }
+        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        #expect(layoutChanges == 1, "the layout recorder never heard a migrated record leave, or heard it twice")
+        #expect(labeled.paneHandles.first { $0.token == token }?.record == PaneRecord(name: "lead"))
     }
 
     @Test func commandCompletionRelaysFromPaneToTabOwner() throws {

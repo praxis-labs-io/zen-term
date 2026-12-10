@@ -26,7 +26,10 @@ struct ToolFloatSlotTests {
                 spawned.append(surface)
                 return surface
             },
-            resolveRepoRoot: { $1(nil) })
+            probeRepo: {
+                $2(.notARepo)
+                return .init()
+            })
 
         func surfaces(running command: String) -> [RecordingSurface] {
             spawned.filter { $0.lastConfig?.args == ["-l", "-i", "-c", command] }

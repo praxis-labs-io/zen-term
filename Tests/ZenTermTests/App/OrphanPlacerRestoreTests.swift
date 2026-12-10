@@ -1,4 +1,6 @@
 import Foundation
+import LayoutKit
+import ServerKit
 import Testing
 import ZenTermTestSupport
 
@@ -16,7 +18,8 @@ struct OrphanPlacerRestoreTests {
         window.holdsRecoveredWorkspace = true
         var isOnlyInstance = false
         let placer = OrphanPlacer(
-            server: { server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance }, mayPlaceAppeared: { true })
+            server: { server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance }, mayPlaceAppeared: { true },
+            settling: { _ in .unknown })
         let workspace = UUID().uuidString
         func scratch(_ address: String, tab: UUID?) -> LiveTerminal {
             var labels = [ServerLabel.workspace: workspace, ServerLabel.tool: ServerLabel.scratchTool]
@@ -30,9 +33,11 @@ struct OrphanPlacerRestoreTests {
         let ownScratch = scratch("own-scratch", tab: ownTab)
         let theirScratch = scratch("their-scratch", tab: UUID())
         let theirStrayScratch = scratch("their-stray-scratch", tab: nil)
+        let toolFloat = LiveTerminal(
+            address: "tool-float", cwd: "/", labels: ServerLabel.forTool("lazygit", tab: ownTab, workspace: nil))
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
-            live: [ownFloat, theirs, ownScratch, theirScratch, theirStrayScratch], views: [], configs: [])
+            live: [ownFloat, theirs, ownScratch, theirScratch, theirStrayScratch, toolFloat], views: [], configs: [])
 
         placer.place(restore)
 
@@ -47,6 +52,8 @@ struct OrphanPlacerRestoreTests {
         #expect(window.placed.contains { $0.address == theirs.address }, "the only instance left a terminal unplaced")
         #expect(server.isWithheld(theirScratch.address), "the only instance kept a Scratch no tab takes")
         #expect(server.isWithheld(theirStrayScratch.address), "the only instance kept a stray Scratch")
+        #expect(!window.placed.contains { $0.address == toolFloat.address }, "a tool float came back as a pane")
+        #expect(server.isWithheld(toolFloat.address), "the only instance kept a tool float's terminal")
     }
 
     @Test func aLateRestore_leavesAScratchTheWindowHoldsAlready_neitherAdoptedNorEnded() {
@@ -56,7 +63,8 @@ struct OrphanPlacerRestoreTests {
         window.tabs = [tab]
         window.reattaching = ["held-scratch"]
         let placer = OrphanPlacer(
-            server: { server }, adopters: { [window] }, isOnlyInstance: { true }, mayPlaceAppeared: { true })
+            server: { server }, adopters: { [window] }, isOnlyInstance: { true }, mayPlaceAppeared: { true },
+            settling: { _ in .unknown })
         let held = LiveTerminal(
             address: "held-scratch", cwd: "/",
             labels: [ServerLabel.tab: tab.uuidString, ServerLabel.tool: ServerLabel.scratchTool])

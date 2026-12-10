@@ -178,3 +178,24 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     }
 
 }
+
+extension SurfaceFloatOverlay {
+    convenience init(card: ToolFloat, content: NSView, header: PaneHeader, onDismiss: @escaping () -> Void) {
+        self.init(
+            content: content, widthFraction: card.widthFraction, heightFraction: card.heightFraction,
+            contentInset: ChromeMetrics.Spacing.s10, cornerRadius: ChromeMetrics.Radius.surface, header: header,
+            onDismiss: onDismiss)
+    }
+
+    // Lays a card out rather than computing it: the card's edges round to the backing scale, which moves a row.
+    static func contentSize(of card: ToolFloat, presentedBy present: (SurfaceFloatOverlay) -> Void) -> NSSize {
+        let placeholder = NSView()
+        let header = PaneHeader(
+            content: PaneHeader.Content(process: .shell, name: "", path: nil), controls: [], onControl: { _ in })
+        let overlay = SurfaceFloatOverlay(card: card, content: placeholder, header: header) {}
+        present(overlay)
+        overlay.superview?.layoutSubtreeIfNeeded()
+        defer { overlay.removeFromSuperview() }
+        return placeholder.frame.size
+    }
+}

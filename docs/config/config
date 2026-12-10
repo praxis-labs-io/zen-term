@@ -159,7 +159,8 @@
 # reduce-motion = system              # system | on | off
 
 # Shell for new panes. Unset → $SHELL, then /bin/zsh. When set, it launches
-# login+interactive by default; override the flags with shell-args.
+# login+interactive by default, and csh or tcsh as a login shell alone, since
+# they refuse -l with another flag; override the flags with shell-args.
 # In-app Settings edit: applies to new tabs.
 # shell = /bin/zsh
 # shell-args = -l -i                  # whitespace-separated argv
@@ -294,18 +295,25 @@
 #   order    (optional)  position in the toolbar, palette, and Settings (low to high)
 #                        (default: the order the `float =` lines appear in here).
 #                        Settings writes these for you when you reorder with ⌥↑/⌥↓
-#   command  (required)  runs as `$SHELL -l -i -c <command>` at the focused cwd
+#   command  (required)  runs as `$SHELL -l -i -c <command>` at the focused cwd. csh
+#                        and tcsh refuse -l there, so they run `$SHELL -f -c`, which
+#                        reads the login files in a login's order before the command.
+#                        In a workspace on another machine it runs on that machine, and opens
+#                        only when that machine has the command. A command that starts
+#                        with NAME=value opens without that check
 #   dir      (optional)  pinned working directory, ~ expanded   (default: focused pane's cwd)
 #                        for tools that aren't about the directory you're in (a music
-#                        player) or that mean a specific one (a notes scratchpad)
+#                        player) or that mean a specific one (a notes scratchpad).
+#                        It is a folder on this Mac, so a workspace on another machine
+#                        ignores it and uses the focused pane's cwd
 #   key      (required)  toggle chord, e.g. cmd+shift+g (see "Chord syntax" below)
 #   git      (optional)  true = only open inside a git repo         (default false)
 #   persist  (optional)  process lifetime                           (default none)
 #                        none   = terminate on dismiss, fresh every open
 #                        dir    = keep alive per directory (repo root if in a repo, else
 #                                 the cwd); reopening elsewhere discards it and respawns.
-#                                 With a pinned `dir:` the anchor is constant, so the
-#                                 instance never re-anchors
+#                                 With a pinned `dir:` on this Mac the anchor is constant,
+#                                 so the instance never re-anchors
 #                        window = keep alive for the window, anchored where it first
 #                                 opened and never re-anchored, for tools that aren't
 #                                 about the directory you're in at all

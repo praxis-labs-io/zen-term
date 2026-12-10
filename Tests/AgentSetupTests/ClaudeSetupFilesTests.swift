@@ -100,88 +100,60 @@ final class ClaudeSetupFilesTests: XCTestCase {
         }
     }
 
-    func test_shippedHookSaysNothingOutsideZenTerm() throws {
-        let (status, output) = try runShippedHook(environment: ["PATH": "/usr/bin:/bin"])
+    func test_shippedHookSaysNothingOutsideAPane() throws {
+        let (status, output) = try runShippedHook(environment: try zenContextEnvironment(answering: "context"))
 
         XCTAssertEqual(status, 0)
         XCTAssertTrue(output.isEmpty)
     }
 
-    func test_shippedHookNamesAHelpersParent() throws {
-        let pane = #"{"agent":{"name":"claude"},"name":"review","parent":31,"token":34}"#
-        let (status, output) = try runShippedHook(environment: try zenPaneEnvironment(pane: 34, answering: pane))
+    func test_shippedHookPrintsZensContext_inAPaneWithNoAppSocket() throws {
+        var environment = try zenContextEnvironment(answering: "This session runs in ZenTerm pane t7.")
+        environment["HC_TERMINAL_ID"] = "t7"
 
-        XCTAssertEqual(status, 0)
-        let lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        XCTAssertTrue(lines[0].hasPrefix("This session runs in ZenTerm pane 34 (`$ZEN_PANE`), the user's terminal."))
-        XCTAssertEqual(
-            lines[1],
-            #"You are helper `review`, started by pane 31. When done or stuck, report with "#
-                + #"`zen pane send --pane 31 --enter "<result>"`, then stop. Put a question about your task to "#
-                + #"pane 31 the same way, not AskUserQuestion, then end your turn: the answer arrives as your "#
-                + #"next message. A send that prints `{"queued":true}` arrives on its own once the user sends or "#
-                + #"clears their text, or, in Claude Code, stops typing for 60 seconds; don't send it again."#)
-        XCTAssertFalse(output.contains("zen tab rename"))
-    }
-
-    func test_shippedHookNeverAsksASessionToRenameItsTab() throws {
-        let pane = #"{"agent":{"name":"claude"},"token":31}"#
         for start in ["startup", "clear", "resume", "compact"] {
-            let (status, output) = try runShippedHook(
-                environment: try zenPaneEnvironment(pane: 31, answering: pane), start: start)
+            let (status, output) = try runShippedHook(environment: environment, start: start)
 
             XCTAssertEqual(status, 0)
-            XCTAssertTrue(output.hasPrefix("This session runs in ZenTerm pane 31"), start)
-            XCTAssertFalse(output.contains("zen tab rename"), "a tab follows its agent's own title: \(start)")
-            XCTAssertTrue(output.hasSuffix("\n\n\(firstAction)\n"), start)
+            XCTAssertEqual(output, "This session runs in ZenTerm pane t7.\n", start)
         }
     }
 
-    func test_shippedHookHasNoHelperLineWithoutAParent() throws {
-        let pane = #"{"agent":{"name":"claude"},"name":"lead","token":31,"worktree":{"parent":"/src/app"}}"#
-        let (status, output) = try runShippedHook(environment: try zenPaneEnvironment(pane: 31, answering: pane))
+    func test_shippedHookSaysNothingWhenZenHasNoContext() throws {
+        var environment = try zenContextEnvironment(answering: nil)
+        environment["HC_TERMINAL_ID"] = "t7"
+
+        let (status, output) = try runShippedHook(environment: environment)
 
         XCTAssertEqual(status, 0)
-        XCTAssertTrue(output.hasPrefix("This session runs in ZenTerm pane 31"))
-        XCTAssertFalse(output.contains("You are helper"))
-        XCTAssertEqual(
-            output,
-            "This session runs in ZenTerm pane 31 (`$ZEN_PANE`), the user's terminal. "
-                + "The `zen` CLI controls it.\n\n\(firstAction)\n")
+        XCTAssertTrue(output.isEmpty)
     }
 
-    func test_shippedHookStillSpeaksWhenThePaneCannotBeRead() throws {
-        let (status, output) = try runShippedHook(environment: try zenPaneEnvironment(pane: 31, answering: nil))
+    func test_shippedHookReadsNoJSON() throws {
+        let hook = String(decoding: try XCTUnwrap(shipped).hook, as: UTF8.self)
 
-        XCTAssertEqual(status, 0)
-        XCTAssertTrue(output.hasPrefix("This session runs in ZenTerm pane 31"))
-        XCTAssertFalse(output.contains("You are helper"))
-        XCTAssertFalse(output.contains("zen tab rename"))
+        XCTAssertFalse(hook.contains("plutil"))
+        XCTAssertFalse(hook.contains("ZEN_CONTROL_SOCK"))
     }
 
-    private let firstAction =
-        "Your first action after the user's first prompt: load the /zen skill, then run `zen list --pretty` "
-        + "to see what is already running before you start anything."
-
-    // A stub `zen` that answers `hello`, and `pane get` with `pane`, or fails it when nil.
-    private func zenPaneEnvironment(pane token: Int, answering pane: String?) throws -> [String: String] {
+    // A stub `zen` that answers `context --agent claude` with `context`, or fails it when nil.
+    private func zenContextEnvironment(answering context: String?) throws -> [String: String] {
         let bin = root.appendingPathComponent("stub-bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        let reply = root.appendingPathComponent("pane.json")
-        try Data((pane ?? "").utf8).write(to: reply)
-        let getAnswer = pane == nil ? "exit 1" : "cat '\(reply.path)'"
+        let reply = root.appendingPathComponent("context.txt")
+        try Data((context ?? "").utf8).write(to: reply)
+        let answer = context == nil ? "exit 1" : "cat '\(reply.path)'"
         let script = """
             #!/bin/bash
             case "$*" in
-              *hello*) echo '{}' ;;
-              *"pane get \(token)"*) \(getAnswer) ;;
+              "context --agent claude") \(answer) ;;
               *) exit 1 ;;
             esac
             """
         let zen = bin.appendingPathComponent("zen")
         try Data(script.utf8).write(to: zen)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: zen.path)
-        return ["PATH": "\(bin.path):/usr/bin:/bin", "ZEN_CONTROL_SOCK": "/tmp/zen-test.sock", "ZEN_PANE": "\(token)"]
+        return ["PATH": "\(bin.path):/usr/bin:/bin"]
     }
 
     // `start` is the SessionStart `source` Claude Code sends on stdin.

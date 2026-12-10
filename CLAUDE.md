@@ -47,8 +47,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 (`open Package.swift` only for a debugger or Instruments session).
 
 - `bin/build-ghosttykit` once per machine, and again whenever the ghostty pin, a
-  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`,
-  `Sources/TerminalKit/shell-integration/zenterm`, or the script changes. `bin/run`, `bin/check` and
+  `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`, or the script changes. `bin/run`, `bin/check` and
   `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
 - `bin/build-zenterm-server` once per machine, and again whenever the zen-server pin,
   the ghostty pin, `mise.toml`, a `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`,
@@ -60,7 +59,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
   check, samples a test still running past the time limit, samples and stops a test
-  that prints nothing for 3 minutes, and names the test a crashed test process was running,
+  that prints nothing for 3 minutes, records the machine's busiest processes beside
+  each of those samples, and names the test a crashed test process was running,
   copying its crash report into the test-log artifact. CI splits
   the test classes across three runners: `bin/ci-test-shard` balances them on the class
   times in `bin/test-timings.tsv`, and the last shard skips every class the others run. CI turns off XCTest's in-process
@@ -72,23 +72,14 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   older than its rule, and nothing adds an entry: fix a new violation, or disable it at its
   line with a one-line why. An entry the tree no longer violates fails too
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
-  entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. `bin/check`
-  also runs `bin/test-lint`, the test of `bin/lint`, its suite rule and its live-test count,
-  `bin/test-check-warnings`,
-  `bin/test-check-test-times`, `bin/test-ci-test` and `bin/test-shell-term`. After the tests, `bin/check-test-times` fails any test that ran
+  entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. After the
+  tests, `bin/check-test-times` fails any test that ran
   past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
   the limit, and nothing adds one: make the test faster. Both run tests with `--no-parallel`, so a
   test's duration is its own. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
-  type that has dropped to the file's threshold: delete its line. It also counts the
-  tests in files that build a window (`bin/check-window-tests`) and fails a branch with
-  more than its merge base: free a window test before adding one. It also counts the tests
-  that start a zen-server, a live ghostty surface or another process
-  (`bin/check-live-tests`) and fails a branch that raises any count. It reads the code, so
-  it misses a process the app starts on its own, such as git under `WorktreeStore` or
-  `GitRepoStatus`: `bin/live-tests --run` records those. `bin/live-tests` prints each
-  file's counts. `bin/check` and CI run
+  type that has dropped to the file's threshold: delete its line. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use
@@ -122,7 +113,8 @@ screen goes in the runbook.
 .shift, .option, .control]`).
 - **Prove a new test can fail.** Reinstate the bug and watch it go red. A test
   written against working code can assert the wrong thing and pass for the wrong
-  reason.
+  reason. `bin/red-proof <filter> [paths]` reverts the fix to the merge base, builds,
+  fails unless the filter fails, and restores.
 - **Every Swift Testing suite is declared `@Suite(.leakChecked)`.** The trait fails a
   test that leaves a surface or a child process behind, and `bin/lint` fails a suite
   without it.
@@ -147,7 +139,7 @@ view-level test covers that.
 - `Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
   libghostty backend. It is the **only** target that depends on `GhosttyKit`.
 - `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
-  `TabKit`, `AppLog`, Sparkle) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
+  `TabKit`, `LayoutKit`, `AppLog`, Sparkle, and `ServerKit` for its launch types and a server's names) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
   target from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam`
   keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
@@ -163,7 +155,7 @@ view-level test covers that.
   and a stalled main thread is a beachball. Work off-main, hop back to main
   for the UI update.
 - **Comments follow the global comment rules.** Contract docs go only on `public` API
-  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit` and `AppLog`, never in `ZenTerm`
+  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit` and `AppLog`, never in `ZenTerm`
   (an app target) and never in tests.
 
 - **Read `docs/swift-conventions.md` before touching window sizing, event routing,
@@ -285,3 +277,28 @@ Two things that flow does not decide for you:
 
 For a genuinely trivial tweak (a one-line constant), skip the ceremony entirely and
 commit straight to main.
+
+### How a PR gets to main
+
+Main requires the three `Build & Test` shards and `Lint` (the "CI must pass" ruleset),
+and does not require a branch to be up to date. These override ship-feature and the
+global rules for this repo:
+
+- **CI is the gate. Agents never run `bin/check`.** Before a push, run `bin/lint` and
+  the suites the change covers, then push and let CI run the rest. `bin/check` is for
+  Drew and `bin/release`.
+- **Review before the first push.** Run `codex review --base origin/main` beside the
+  headless `/code-review`, triage both in one table, fix, then run codex once more on
+  the fix. Push once. No review pass starts after the PR opens.
+- **Wait with `bin/wait-ci`** from the branch's worktree, right after the push. It
+  waits until the PR's head is your `HEAD`, then on its required checks, and exits 2 at
+  once on a conflict, which starts no CI. `bin/wait-ci <pr> <sha>` names both.
+- **Merge main into a PR only when GitHub reports a conflict.**
+- **No reruns.** A test that fails on code the PR does not touch goes to the parent
+  with its name and failing line. The parent files a ticket, and the PR skips the test
+  with `.disabled("ZEN-n: <failing line>")`. The hook refuses `gh run rerun` unless the
+  command names a ticket.
+- **The parent merges by turning on auto-merge,** after it reads the helper's final
+  report: `gh pr merge <pr> --auto --squash --match-head-commit <sha it read>`. A helper
+  never turns it on. The hook refuses a push to a branch whose PR has auto-merge on:
+  turn it off, push, and have the parent read the PR again.

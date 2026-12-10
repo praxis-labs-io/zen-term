@@ -33,7 +33,8 @@ struct AwakeCommands: ParsableCommand {
 
         func run() throws {
             let args = ControlArgs(duration: duration?.seconds)
-            print(try JSONOutput.text(connection.client().send(.awakeOn, args, expecting: AwakeResult.self)))
+            print(
+                try JSONOutput.text(connection.client(for: .awakeOn).send(.awakeOn, args, expecting: AwakeResult.self)))
         }
     }
 
@@ -43,7 +44,7 @@ struct AwakeCommands: ParsableCommand {
         @OptionGroup var connection: ConnectionOptions
 
         func run() throws {
-            print(try JSONOutput.text(connection.client().send(.awakeOff, expecting: AwakeResult.self)))
+            print(try JSONOutput.text(connection.client(for: .awakeOff).send(.awakeOff, expecting: AwakeResult.self)))
         }
     }
 
@@ -53,7 +54,9 @@ struct AwakeCommands: ParsableCommand {
         @OptionGroup var connection: ConnectionOptions
 
         func run() throws {
-            print(try JSONOutput.text(connection.client().send(.awakeStatus, expecting: AwakeResult.self)))
+            print(
+                try JSONOutput.text(
+                    connection.client(for: .awakeStatus).send(.awakeStatus, expecting: AwakeResult.self)))
         }
     }
 }

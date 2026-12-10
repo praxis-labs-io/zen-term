@@ -1,4 +1,5 @@
 import AppKit
+import LayoutKit
 import PaneKit
 import TerminalKit
 
@@ -129,13 +130,6 @@ final class TabController: NSObject {
     var onLastPaneClosed: (() -> Void)? {
         get { paneCanvas.onLastPaneClosed }
         set { paneCanvas.onLastPaneClosed = newValue }
-    }
-
-    var onLaunchedPaneExited: ((LaunchedPaneExit) -> Void)? {
-        didSet {
-            paneCanvas.onLaunchedPaneExited = onLaunchedPaneExited
-            paneFloats.onLaunchedPaneExited = onLaunchedPaneExited
-        }
     }
 
     var onHeaderControl: ((KeyInterceptor.ReservedChord) -> Void)? {
@@ -322,9 +316,15 @@ final class TabController: NSObject {
 
     var bottomDrawerCommand: String?
 
-    private let workspaceEnv: [String: String]
+    // A pane already running keeps the environment its shell started with. Only a later start takes a change.
+    var workspaceEnv: [String: String] {
+        didSet {
+            paneCanvas.workspaceEnv = workspaceEnv
+            paneFloats.workspaceEnv = workspaceEnv
+        }
+    }
 
-    private let machine: () -> ShellMachine
+    let machine: () -> ShellMachine
 
     private let makeSurface: () -> TerminalSurface
 
@@ -337,7 +337,7 @@ final class TabController: NSObject {
 
     init(
         key: UUID = UUID(), initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
-        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int = 0,
+        restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
@@ -402,6 +402,10 @@ final class TabController: NSObject {
         paneFloats.onProgress = { [weak self] id, p in self?.onProgress?(id, p) }
         paneFloats.onProgramStatus = { [weak self] id, status in self?.onProgramStatus?(id, status) }
         paneFloats.onTitle = { [weak self] id, title in self?.onTitle?(id, title) }
+        paneFloats.onRecordLoaded = { [weak self] surface, changedLayout in
+            self?.onSurfaceEvent?(surface, .recordLoaded)
+            if changedLayout { self?.onLayoutChanged?() }
+        }
         paneFloats.onFolderChanged = { [weak self] in self?.onLayoutChanged?() }
         paneFloats.onProgramLaunched = { [weak self] id, command in self?.onProgramLaunched?(id, command) }
         paneFloats.onSurfacesRegistered = { [weak self] ids in self?.onSurfacesRegistered?(ids) }
@@ -418,6 +422,56 @@ final class TabController: NSObject {
     }
 
     func start() { paneCanvas.start() }
+
+    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
+    func apply(
+        _ tab: LayoutDocument.Tab, floatArea: NSSize, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
+        adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
+    ) {
+        pinnedTitle = tab.name
+        let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
+        let moving = paneFloats.handles.filter { address($0.surface).map(inTree.contains) == true }
+        let movedTokens = Dictionary(moving.compactMap { float in address(float.surface).map { ($0, float.token) } }) {
+            first, _ in first
+        }
+        if !moving.isEmpty { detach(moving.map(\.surface)) }
+        for float in moving { paneFloats.close(token: float.token) }
+        let attached = Set(paneCanvas.allSurfaces.compactMap(address))
+        let panes = tab.panes.mapTerminals { terminal in
+            guard terminal.terminal.map(attached.contains) != true else { return terminal }
+            var moved = terminal
+            if moved.pane == nil { moved.pane = terminal.terminal.flatMap { movedTokens[$0] } }
+            return reattaching(moved)
+        }
+        paneCanvas.apply(panes, address: address, detach: detach)
+        if let recipe = tab.recipe { paneCanvas.mainPaneIndex = recipe.mainPane }
+        var shown = Set(allSurfaces.compactMap(address))
+        func unshown(_ terminal: LayoutDocument.Terminal?) -> LayoutDocument.Terminal? {
+            guard let terminal, let at = terminal.terminal, shown.insert(at).inserted else { return nil }
+            return terminal
+        }
+        if bottomDrawerSurface == nil, let bottom = unshown(tab.drawers.bottom) {
+            restoreDrawers(LayoutDocument.Drawers(bottom: adopting(bottom)), view: nil)
+        }
+        if rightDrawerSurface == nil, let right = unshown(tab.drawers.right) {
+            restoreDrawers(LayoutDocument.Drawers(right: adopting(right)), view: nil)
+        }
+        for float in tab.floats {
+            guard let pane = unshown(float.pane) else { continue }
+            restoreFloats([LayoutDocument.Float(pane: adopting(pane))], in: floatArea)
+        }
+    }
+
+    func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
+        for float in floats {
+            let token = openFloatPane(
+                running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: area,
+                restoring: float.pane.pane)
+            guard let record = float.pane.record else { continue }
+            updateRecord(pane: token) { record.apply(to: &$0) }
+        }
+    }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
         func terminal(_ surface: TerminalSurface?) -> LayoutDocument.Terminal? {
@@ -440,10 +494,23 @@ final class TabController: NSObject {
         }
         paneCanvas.split(axis)
     }
-    func split(pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?) -> PaneSplitResult {
+
+    func splitRefusal(pane token: Int, axis: SplitAxis) -> PaneSplitResult? {
         if isZoomed { return .focusMode }
-        return paneCanvas.split(token: token, axis: axis, command: command, cwd: cwd).map { .opened(token: $0) }
-            ?? .tooSmall
+        return paneCanvas.hasRoomToSplit(token: token, axis: axis) ? nil : .tooSmall
+    }
+
+    func split(
+        pane token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?, restoring restored: Int? = nil
+    ) -> PaneSplitResult {
+        if let refusal = splitRefusal(pane: token, axis: axis) { return refusal }
+        return paneCanvas.split(token: token, axis: axis, command: command, cwd: cwd, restoring: restored).map {
+            .opened(token: $0)
+        } ?? .tooSmall
+    }
+
+    func treePane(showing address: String, of addressOf: (TerminalSurface) -> String?) -> PaneHandle? {
+        paneCanvas.paneHandles.first { addressOf($0.surface) == address }
     }
 
     func close(pane token: Int) {
@@ -477,6 +544,18 @@ final class TabController: NSObject {
         }
     }
     func focusActivePane() { paneCanvas.focusActivePane() }
+
+    func takeRecipe(_ tab: Workspace.Tab?, at index: Int?) {
+        recipeTab = tab == nil ? nil : index
+        rightDrawerCommand = tab?.right
+        bottomDrawerCommand = tab?.bottom
+    }
+
+    func isMainPane(token: Int) -> Bool { paneCanvas.isMainPane(token: token) }
+
+    func rerunningMainPane(token: Int, command: String?) -> TerminalSurfaceConfig? {
+        paneCanvas.rerunningMainPane(token: token, command: command)
+    }
 
     func applyRecipe(_ tab: Workspace.Tab, focus: Workspace.Region) {
         if tab.right != nil, !isRightOpen { toggleRightDrawer() }
@@ -534,15 +613,6 @@ final class TabController: NSObject {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    @objc func pasteToSurface(_ sender: Any?) {
-        guard let surface = focusedDrawerSurface else {
-            paneCanvas.pasteToSurface(sender)
-            return
-        }
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        surface.paste(text)
-    }
-
     func drawerStartsTerminal(_ edge: DrawerEdge) -> Bool {
         switch edge {
         case .bottom: bottomDrawerPanel == nil
@@ -577,7 +647,7 @@ final class TabController: NSObject {
         bottomDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
         let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd))
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
         announceLaunch(surfaceID, command)
         bottomDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .bottom, surface: surface, id: surfaceID)
@@ -665,7 +735,7 @@ final class TabController: NSObject {
         rightDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
         let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd))
+        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
         announceLaunch(surfaceID, command)
         rightDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .right, surface: surface, id: surfaceID)

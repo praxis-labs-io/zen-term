@@ -1,4 +1,5 @@
 import AppKit
+import ServerKit
 import Testing
 import ZenTermTestSupport
 
@@ -82,7 +83,8 @@ final class ShellIntegrationParityTests: SurfaceHostSuite {
         let started = try await startInSurface(shell, arguments)
         let path = folder.appendingPathComponent(shell).path
         let built = ShellIntegrationLaunch(
-            argv: [path] + arguments, on: .thisMac(reported: nil), thisMac: inherited)
+            argv: [path] + arguments, on: .thisMac(reported: nil), thisMac: inherited,
+            appBin: ShellIntegrationLaunch.executableDirectory)
         let label = "\(shell) \(arguments)"
 
         #expect(built.shell == expected, "\(label)", sourceLocation: sourceLocation)

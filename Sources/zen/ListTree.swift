@@ -4,37 +4,42 @@ import ControlProtocol
 enum ListTree {
     private static let gap = "  "
 
-    static func text(_ list: ListResult, caller: Int? = nil) -> String {
+    // `caller` is the argument of the pane zen runs in, marked `you`.
+    static func text(_ list: ListResult, caller: String? = nil) -> String {
         list.windows.flatMap { lines(window: $0, caller: caller) }.joined(separator: "\n")
     }
 
-    private static func lines(window: ListResult.Window, caller: Int?) -> [String] {
-        [line(0, [window.id, window.key ? "key" : nil])]
-            + window.workspaces.flatMap { lines(workspace: $0, caller: caller) }
+    // With no app the one window has no id, so its workspaces start the tree.
+    private static func lines(window: ListResult.Window, caller: String?) -> [String] {
+        let workspaces = window.workspaces.flatMap { lines(workspace: $0, caller: caller) }
+        guard let id = window.id else { return workspaces.map { String($0.dropFirst(gap.count)) } }
+        return [line(0, [id, window.key == true ? "key" : nil])] + workspaces
     }
 
-    private static func lines(workspace: ListResult.Workspace, caller: Int?) -> [String] {
+    private static func lines(workspace: ListResult.Workspace, caller: String?) -> [String] {
         let origin = workspace.worktree.map { "worktree \($0.name) of \($0.parent)" }
         let head = line(
             1,
             [
                 workspace.title, workspace.folder, workspace.machine.map { "on \($0)" },
-                workspace.active ? "active" : nil,
+                workspace.active == true ? "active" : nil,
                 workspace.configured ? "configured" : nil, origin,
             ])
         return [head] + workspace.tabs.flatMap { lines(tab: $0, caller: caller) }
     }
 
-    private static func lines(tab: ListResult.Tab, caller: Int?) -> [String] {
-        [line(2, [tab.id, tab.title, tab.active ? "active" : nil])] + tab.panes.map { line(pane: $0, caller: caller) }
+    private static func lines(tab: ListResult.Tab, caller: String?) -> [String] {
+        [line(2, [tab.id, tab.title, tab.active == true ? "active" : nil])]
+            + tab.panes.map { line(pane: $0, caller: caller) }
     }
 
-    private static func line(pane: ListResult.Pane, caller: Int?) -> String {
+    private static func line(pane: ListResult.Pane, caller: String?) -> String {
         let agent = pane.agent.map { "\($0.name ?? "agent") \($0.state.rawValue)" }
         return line(
             3,
             [
-                String(pane.token), pane.token == caller ? "you" : nil, pane.drawer.map { "\($0.rawValue) drawer" },
+                pane.argument, pane.argument == caller ? "you" : nil,
+                pane.drawer.map { "\($0.rawValue) drawer" },
                 pane.float == true ? "float" : nil, pane.name.map { "named \($0)" }, pane.title,
                 pane.cwd, pane.busy ? "busy" : nil, agent,
             ])

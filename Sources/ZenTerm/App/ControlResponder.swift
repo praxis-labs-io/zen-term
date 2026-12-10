@@ -1,6 +1,7 @@
 import ControlProtocol
 import Foundation
 import TabKit
+import TerminalKit
 
 @MainActor
 struct ControlResponder {
@@ -11,11 +12,10 @@ struct ControlResponder {
     var loadWorkspaces: (@escaping ([Workspace]) -> Void) -> Void = { ConfigLoader.loadWorkspaces(completion: $0) }
     var worktreeRemovals = WorktreeRemovalTracker()
     var runAction: (KeyInterceptor.ReservedChord) -> Void = { _ in }
-    var paneWaits = PaneWaits()
-    var paneDrafts = PaneDrafts()
-    var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
     var machineLogins = MachineLogins()
+    var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
+    var placeTerminal: (String, WindowController?, @escaping () -> Void) -> Void = { $2() }
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
@@ -25,27 +25,18 @@ struct ControlResponder {
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         switch request.cmd {
-        case .hello: reply(.success(HelloResult(app: AppVersion.current)))
-        case .list: reply(.success(ListResult(windows: windows().map { $0.listing() })))
+        case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
         case .workspaceOpen: openWorkspace(request, reply: reply)
-        case .workspaceNew: reply(newWorkspace(request))
         case .workspaceSwitch: reply(switchWorkspace(request))
         case .workspaceRename: reply(renameWorkspace(request))
         case .workspaceClose: reply(closeWorkspace(request))
-        case .tabNew: reply(newTab(request))
         case .tabSelect: reply(selectTab(request))
         case .tabRename: reply(renameTab(request))
         case .tabClose: reply(closeTab(request))
-        case .paneSplit: reply(splitPane(request))
+        case .paneCanSplit: reply(checkSplit(request))
         case .paneFocus: reply(focusPane(request))
         case .paneClose: reply(closePane(request))
-        case .paneSend: sendToPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
-        case .paneKeys: reply(pressKeys(request))
-        case .paneInterrupt: interruptPane(request, reply: reply)
-        case .paneRead: reply(readPane(request))
-        case .paneRun: runInPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
-        case .paneGet: reply(getPane(request))
-        case .paneWait: waitOnPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
+        case .panePlace: placePane(request, reply: reply)
         case .worktreeList: listWorktrees(request, reply: reply)
         case .worktreeCreate: createWorktree(request, reply: reply)
         case .worktreeRemove: removeWorktree(request, reply: reply)
@@ -60,6 +51,15 @@ struct ControlResponder {
     func locate(pane token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {
             if let (tab, pane) = window.pane(token: token) { return (window, tab, pane) }
+        }
+        return nil
+    }
+
+    func locate(paneShowing address: String) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
+        for window in windows() {
+            if let (tab, pane) = window.pane(where: { terminalAddress($0.surface) == address }) {
+                return (window, tab, pane)
+            }
         }
         return nil
     }
@@ -125,22 +125,6 @@ struct ControlResponder {
 
     static func standardized(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
 
-    private func newWorkspace(_ request: ControlRequest) -> ControlReply {
-        let folder: URL
-        switch request.args.path {
-        case nil: folder = ShellLaunch.defaultCWD
-        case let path? where path.hasPrefix("/"): folder = URL(fileURLWithPath: path, isDirectory: true)
-        case let path?: return .failure(ControlError(.badRequest, "\(path) is not an absolute path."))
-        }
-        return caller(request).map { context in
-            let id = context.window.openUnconfiguredWorkspace(
-                at: folder,
-                named: request.args.title.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .flatMap { $0.isEmpty ? nil : $0 })
-            return present(WorkspacePlace(window: context.window, id: id), focus: request.args.focus)
-        }
-    }
-
     private func switchWorkspace(_ request: ControlRequest) -> ControlReply {
         workspace(request.args.workspace, for: request).map { place in
             place.window.activateWorkspace(place.id)
@@ -167,42 +151,11 @@ struct ControlResponder {
                 let name = place.window.listing(of: place.id)?.title
             else { return .failure(ControlError(.notFound, "That workspace is gone.")) }
             if stakes.needsForce, request.args.force != true {
-                return .failure(Self.refusal(closing: "workspace \(name)", stakes))
+                return .failure(stakes.refusal(closing: "workspace \(name)"))
             }
             place.window.removeWorkspace(place.id)
             return .success(NoPayload())
         }
-    }
-
-    private func newTab(_ request: ControlRequest) -> ControlReply {
-        if let cwd = request.args.cwd, !cwd.hasPrefix("/") {
-            return .failure(ControlError(.badRequest, "\(cwd) is not an absolute path."))
-        }
-        return workspace(request.args.workspace, for: request).flatMap { place in
-            let cwd =
-                request.args.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
-                ?? callerCWD(in: place, for: request)
-            let command = request.args.cmd.flatMap { $0.isEmpty ? nil : PaneProgram(command: $0) }
-            return openTab(
-                in: place, cwd: cwd, explicitCWD: request.args.cwd != nil, running: command,
-                focus: request.args.focus == true
-            ).map { $0 as any ControlPayload }
-        }
-    }
-
-    func openTab(in place: WorkspacePlace, cwd: URL?, explicitCWD: Bool, running command: PaneProgram?, focus: Bool)
-        -> Result<TabResult, ControlError>
-    {
-        let inherited = explicitCWD ? cwd : place.window.outsideRemovedWorktree(cwd, in: place.id)
-        let cwd = inherited ?? ShellLaunch.newSessionCWD(focused: place.window.sessionCWD(of: place.id))
-        guard let tab = place.window.openTab(in: place.id, cwd: cwd, command: command),
-            let pane = place.window.firstPaneToken(of: tab)
-        else { return .failure(ControlError(.failed, "The tab could not be opened.")) }
-        if focus {
-            place.window.selectTab(tab)
-            raise(place.window)
-        }
-        return .success(TabResult(tab: ControlAddress.tab(window: place.window.windowID, tab: tab.raw), pane: pane))
     }
 
     private func selectTab(_ request: ControlRequest) -> ControlReply {
@@ -230,7 +183,7 @@ struct ControlResponder {
             }
             if stakes.needsForce, request.args.force != true {
                 let address = ControlAddress.tab(window: place.window.windowID, tab: place.id.raw)
-                return .failure(Self.refusal(closing: "tab \(address)", stakes))
+                return .failure(stakes.refusal(closing: "tab \(address)"))
             }
             place.window.removeTab(place.id)
             return .success(NoPayload())
@@ -257,33 +210,11 @@ struct ControlResponder {
             raise(place.window)
         }
         guard let listing = place.window.listing(of: place.id) else { return NoPayload() }
-        return WorkspaceResult(window: ControlAddress.window(place.window.windowID), workspace: listing)
+        return WorkspaceResult(window: ControlAddress.window(place.window.windowID), workspace: .init(listing))
     }
 
     func raise(_ window: WindowController) {
         guard !isInFront(window) else { return }
         bringForward(window)
-    }
-
-    static func refusal(closing name: String, _ stakes: CloseStakes) -> ControlError {
-        var consequences: [String] = []
-        if stakes.closesWindow { consequences.append("close the window") }
-        switch stakes.closesOtherWindows {
-        case 0: break
-        case 1: consequences.append("close another window")
-        default: consequences.append("close \(stakes.closesOtherWindows) other windows")
-        }
-        if stakes.isRunning { consequences.append(stopping(stakes.panes, stakes.floats)) }
-        return ControlError(
-            .refused, "Closing \(name) would \(CloseWarning.list(consequences)).",
-            details: ControlError.Details(
-                panes: stakes.panes, floats: stakes.floats,
-                closesWindow: stakes.closesWindow || stakes.closesOtherWindows > 0)
-        )
-    }
-
-    static func stopping(_ panes: [ListResult.Pane], _ floats: [String]) -> String {
-        let running = panes.map { $0.name ?? ($0.title.isEmpty ? "pane \($0.token)" : $0.title) } + floats
-        return running.isEmpty ? "stop what it is running" : "stop \(CloseWarning.list(running))"
     }
 }

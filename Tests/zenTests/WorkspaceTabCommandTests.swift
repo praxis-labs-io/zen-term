@@ -14,14 +14,14 @@ final class WorkspaceTabCommandTests: XCTestCase {
         XCTAssertEqual(CommandPath.workspace("ssh:devbox", in: "/src"), "ssh:devbox")
     }
 
-    func test_aFolderArgumentMustExist() throws {
+    func test_aFolderArgumentMustExist() async throws {
         let tmp = FileManager.default.temporaryDirectory.standardizedFileURL.path
         XCTAssertEqual(try CommandPath.folder(".", in: tmp), tmp)
         XCTAssertThrowsError(try CommandPath.folder("missing-\(UUID().uuidString)", in: tmp))
-        XCTAssertEqual(
-            Zen.exitCode(running: [
-                "tab", "new", "--socket", Zen.unreachableSocket, "--cwd", "/nowhere-\(UUID().uuidString)",
-            ]), 2)
+        let code = await Zen.exitCode(running: [
+            "tab", "new", "--socket", Zen.unreachableSocket, "--cwd", "nowhere-\(UUID().uuidString)",
+        ])
+        XCTAssertEqual(code, 2)
     }
 
     func test_theSubcommandsParseTheirArguments() throws {

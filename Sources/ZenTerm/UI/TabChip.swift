@@ -4,6 +4,18 @@ class TabChip: ControlView, ThemeReapplying {
     enum Indicator: Equatable {
         case dot(StateDot.State)
         case spinner
+
+        init?(_ tones: Set<AttentionTone>) {
+            if tones.contains(.blocked) {
+                self = .dot(.blocked)
+            } else if tones.contains(.done) {
+                self = .dot(.done)
+            } else if tones.contains(.working) {
+                self = .spinner
+            } else {
+                return nil
+            }
+        }
     }
 
     static let height: CGFloat = ChromeMetrics.Height.sm

@@ -52,6 +52,30 @@ struct AppKeyRoutingTests {
         withExtendedLifetime(delegate) {}
     }
 
+    @Test func aControlVReachesTheMachineImagePaste_andStillReachesTheFocus() throws {
+        let delegate = AppDelegate()
+        let target = RecordingKeyTarget()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.zenterm.tests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        var held = 0
+        delegate.machineImagePaste = MachineImagePaste(
+            pasteboard: pasteboard,
+            hold: { _ in
+                held += 1
+                return nil
+            },
+            setImage: { _, _ in })
+        let keys = try wiredKeys(of: delegate, to: target)
+        let event = try TypedKey.controlV.event()
+
+        #expect(keys.route(event) === event)
+
+        #expect(held == 1)
+        #expect(target.reachedFocus == [event])
+        withExtendedLifetime(delegate) {}
+    }
+
     @Test func aChordTheKeyWindowPassesThroughReachesItsFocusInstead() throws {
         let delegate = AppDelegate()
         let target = RecordingKeyTarget()

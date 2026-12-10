@@ -1,4 +1,5 @@
 import Foundation
+import LayoutKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -110,13 +111,13 @@ struct LayoutSyncSlotTests {
         server.otherWriter = { try server.store(LayoutDocument(workspaces: [self.c])) }
 
         await #expect(throws: DocumentConflict.self) { try await slot.save(LayoutDocument(workspaces: [a])) }
-        #expect(server.writes.count == LayoutSyncSlot.mergeAttempts + 1)
-        #expect(server.reads == LayoutSyncSlot.mergeAttempts + 1)
+        #expect(server.writes.count == LayoutDocument.writeRetries + 1)
+        #expect(server.reads == LayoutDocument.writeRetries + 1)
         #expect(slot.version == nil)
 
         server.otherWriter = nil
         try await slot.save(LayoutDocument(workspaces: [a]))
-        #expect(server.reads == LayoutSyncSlot.mergeAttempts + 2)
+        #expect(server.reads == LayoutDocument.writeRetries + 2)
         #expect(server.document == LayoutDocument(workspaces: [a, c]))
     }
 
@@ -205,7 +206,7 @@ struct LayoutSyncSlotTests {
 
         try await slot.refresh()
         release.finish()
-        try await older.value
+        _ = try await older.value
 
         #expect(slot.version == 2)
         #expect(slot.stored?.workspaces.map(\.key) == [a.key, b.key])
@@ -267,5 +268,32 @@ struct LayoutSyncSlotTests {
         try await made.save(LayoutDocument(workspaces: [a, b]))
 
         #expect(reads == readsBefore)
+    }
+
+    @Test func aSlotRetiredWhileItsWriteEncodesNeverWrites() async throws {
+        let server = Server()
+        try server.store(LayoutDocument(workspaces: [a]))
+        let (released, release) = AsyncStream<Void>.makeStream()
+        var encoding = false
+        let slot = LayoutSyncSlot(
+            seed: LayoutSyncSlot.Seed(document: LayoutDocument(workspaces: [a]), version: server.version),
+            read: { StoredDocument(json: server.json, version: server.version) },
+            write: { _, version in
+                server.writes.append(version)
+                return version + 1
+            },
+            encode: { document in
+                encoding = true
+                for await _ in released { break }
+                return try document.encoded()
+            })
+
+        let saving = Task { try await slot.save(LayoutDocument(workspaces: [a, b])) }
+        while !encoding { await Task.yield() }
+        slot.retire()
+        release.yield()
+
+        await #expect(throws: CancellationError.self) { try await saving.value }
+        #expect(server.writes.isEmpty)
     }
 }

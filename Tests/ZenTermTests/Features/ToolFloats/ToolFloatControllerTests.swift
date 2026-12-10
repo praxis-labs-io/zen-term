@@ -34,7 +34,7 @@ final class ToolFloatControllerTests: WindowTestCase {
 
     private func makeFloats(
         cwd: URL, onProbe: (() -> Void)? = nil,
-        resolveRepoRoot: ((URL?, @escaping (URL?) -> Void) -> Void)? = nil
+        probeRepo: ((URL?, ShellMachine, @escaping (GitRepo.Probe) -> Void) -> GitRepoStatus.RefreshToken)? = nil
     ) -> (
         floats: ToolFloatController, spawned: () -> [RecordingSurface], setCWD: (URL) -> Void
     ) {
@@ -64,9 +64,10 @@ final class ToolFloatControllerTests: WindowTestCase {
                 spawned.append(surface)
                 return surface
             },
-            resolveRepoRoot: resolveRepoRoot ?? { cwd, deliver in
+            probeRepo: probeRepo ?? { cwd, _, deliver in
                 onProbe?()
-                deliver(GitRepo.repoRoot(for: cwd, on: .thisMac))
+                deliver(.onThisMac(cwd))
+                return .init()
             })
         host.layoutSubtreeIfNeeded()
         windows.append(window)
@@ -369,15 +370,19 @@ final class ToolFloatControllerTests: WindowTestCase {
         floats: ToolFloatController, spawned: () -> [RecordingSurface], setCWD: (URL) -> Void,
         deliver: () -> Void
     ) {
-        var held: [(cwd: URL?, deliver: (URL?) -> Void)] = []
+        var held: [(cwd: URL?, deliver: (GitRepo.Probe) -> Void)] = []
         let (floats, spawned, setCWD) = makeFloats(
-            cwd: cwd, resolveRepoRoot: { cwd, deliver in held.append((cwd, deliver)) })
+            cwd: cwd,
+            probeRepo: { cwd, _, deliver in
+                held.append((cwd, deliver))
+                return .init()
+            })
         return (
             floats, spawned, setCWD,
             {
                 let pending = held
                 held = []
-                for probe in pending { probe.deliver(GitRepo.repoRoot(for: probe.cwd, on: .thisMac)) }
+                for probe in pending { probe.deliver(.onThisMac(probe.cwd)) }
             }
         )
     }
@@ -654,15 +659,18 @@ final class ToolFloatControllerTests: WindowTestCase {
     func test_toggle_resolvesRepoRootOffMain() throws {
         let repo = try makeDir("repo", git: true)
         let (floats, spawned, _) = makeFloats(cwd: repo)
-        var pending: [(URL?) -> Void] = []
-        floats.resolveRepoRoot = { _, completion in pending.append(completion) }
+        var pending: [(GitRepo.Probe) -> Void] = []
+        floats.probeRepo = { _, _, completion in
+            pending.append(completion)
+            return .init()
+        }
         let float = spec("lazygit", persist: .directory)
 
         floats.toggle(float)
         XCTAssertFalse(floats.isOpen, "toggle must not open synchronously — the resolve is off-main")
         XCTAssertEqual(pending.count, 1)
 
-        pending[0](repo)
+        pending[0](.root(repo))
         XCTAssertTrue(floats.isOpen, "the float opens once the root resolves")
         XCTAssertEqual(
             floatSurfaces(spawned(), command: "lazygit").count, 1, "exactly one float, not two")

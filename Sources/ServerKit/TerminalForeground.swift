@@ -37,3 +37,20 @@ public struct TerminalForeground: Equatable, Sendable {
             passwordInput: (fields["password_input"] as? Bool) ?? false)
     }
 }
+
+extension TerminalForeground: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case pid, name, argv, cwd, shell
+        case passwordInput = "password_input"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            pid: try c.decode(Int32.self, forKey: .pid), name: try c.decodeIfPresent(String.self, forKey: .name) ?? "",
+            argv: try c.decodeIfPresent([String].self, forKey: .argv) ?? [],
+            cwd: try c.decodeIfPresent(String.self, forKey: .cwd) ?? "",
+            shell: try c.decodeIfPresent(Bool.self, forKey: .shell) ?? false,
+            passwordInput: try c.decodeIfPresent(Bool.self, forKey: .passwordInput) ?? false)
+    }
+}

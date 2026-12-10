@@ -10,8 +10,8 @@ struct ControlClient {
     var replyTimeout: time_t = 10
 
     // A held command's app answers at its own deadline and gives up past its margin; the client outwaits both.
-    static func replyTimeout(for cmd: ControlCommand, _ args: ControlArgs) -> time_t {
-        time_t(ControlWire.answerWait(for: cmd, args) + ControlWire.answerMargin)
+    static func replyTimeout(for cmd: ControlCommand) -> time_t {
+        time_t(ControlWire.answerWait(for: cmd) + ControlWire.answerMargin)
     }
 
     func send<Payload: ControlPayload>(
@@ -52,7 +52,7 @@ struct ControlClient {
         guard error.code == .refused, let details = error.details else { return head }
         let panes = details.panes.map { pane in
             "  "
-                + [String(pane.token), pane.title.isEmpty ? nil : pane.title, pane.cwd].compactMap { $0 }
+                + [pane.argument, pane.title.isEmpty ? nil : pane.title, pane.cwd].compactMap { $0 }
                 .joined(separator: "  ")
         }
         let floats = details.floats.map { "  \($0) float" }

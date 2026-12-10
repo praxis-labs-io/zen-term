@@ -1,5 +1,8 @@
 import AppLog
+import CryptoKit
 import Foundation
+import LayoutKit
+import ServerKit
 import TerminalKit
 
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
@@ -13,13 +16,13 @@ nonisolated struct LayoutRestore {
 
     // Another machine's workspaces, addressed as this Mac's server names them.
     struct MachineWorkspaces: Equatable, Sendable {
-        let machine: String
+        let machineID: String
         let workspaces: [LayoutDocument.Workspace]
     }
 
     struct RestoredWorkspace {
         let layout: LayoutDocument.Workspace
-        let machine: String?
+        let machineID: String?
         let config: Workspace?
         let origin: WorktreeOrigin?
         let view: LayoutViewMemory.Workspace?
@@ -29,7 +32,15 @@ nonisolated struct LayoutRestore {
         var folder: URL { URL(fileURLWithPath: layout.folder) }
 
         // This Mac's workspaces file does not hold another machine's, so its document keeps the flag.
-        var isConfigured: Bool { machine == nil ? config != nil : layout.configured }
+        var isConfigured: Bool { machineID == nil ? config != nil : layout.configured }
+
+        var recipeWait: MachineRecipes.Wait? { machineID != nil && layout.configured ? .connect : nil }
+
+        // Another machine's tab keeps its document's recipe until that machine's workspaces file can be read.
+        func recipeTab(of tab: LayoutDocument.Tab) -> Int? {
+            guard recipeWait == nil else { return tab.recipe?.tab }
+            return tab.recipe.flatMap { config?.tabs.indices.contains($0.tab) == true ? $0.tab : nil }
+        }
 
         var activeTab: Int { view?.activeTab.flatMap { key in layout.tabs.firstIndex { $0.key == key } } ?? 0 }
 
@@ -40,14 +51,45 @@ nonisolated struct LayoutRestore {
 
     // A running terminal no pane shows. `workspace` is its label's, or for one with no label the workspace its folder is in.
     struct Orphan: Equatable {
-        let terminal: LayoutDocument.Terminal
+        var terminal: LayoutDocument.Terminal
         let workspace: UUID?
         let tab: UUID?
+        var placement: PanePlacement?
+        // Nil for this Mac's own terminal.
+        var machineID: String?
+        var title: String?
+
+        func reopeningItsGoneTab(into workspace: UUID?) -> Orphan {
+            Orphan(
+                terminal: terminal, workspace: workspace, tab: tab.map(Self.reopenedKey) ?? UUID(), placement: .tab,
+                machineID: machineID, title: title)
+        }
+
+        // Hashed from the gone key, so every Mac opens the same tab and no key derives back to the gone one.
+        private static func reopenedKey(of gone: UUID) -> UUID {
+            var bytes = Array(SHA256.hash(data: Data("zen.reopened-tab:\(gone.uuidString)".utf8)).prefix(16))
+            bytes[6] = bytes[6] & 0x0F | 0x80
+            bytes[8] = bytes[8] & 0x3F | 0x80
+            return UUID(uuid: bytes.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) })
+        }
+
+        // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
+        @MainActor
+        func splitTarget(among tabs: [TabController], addressOf: (TerminalSurface) -> String?)
+            -> (tab: TabController, pane: PaneHandle)?
+        {
+            guard case .beside(let target, _)? = placement, let key = tab,
+                let holder = tabs.first(where: { $0.key == key }),
+                let pane = holder.treePane(showing: target, of: addressOf)
+            else { return nil }
+            return (holder, pane)
+        }
     }
 
     let windows: [Window]
     let orphans: [Orphan]
     let scratchByTab: [UUID: String]
+    // A tool float is no pane and only a tab's one Scratch is kept, so every other tool float's terminal is stray too.
     let strayScratch: [String]
     // Running drawer and float pane terminals of a tab that closed with its last pane.
     let closedWithTab: [String]
@@ -56,14 +98,16 @@ nonisolated struct LayoutRestore {
     static let queue = DispatchQueue(label: "com.zenterm.layout-restore", qos: .userInitiated)
 
     static func resolved(
-        document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal], endedForGood: Set<String>,
-        removed: Set<String>, core: String?, views: [LayoutViewMemory.Window], configRoot: URL
+        document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal],
+        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String>, removed: Set<String>, core: String?,
+        views: [LayoutViewMemory.Window], configRoot: URL
     ) async -> LayoutRestore {
         await withCheckedContinuation { answered in
             queue.async {
                 answered.resume(
                     returning: LayoutRestore(
-                        document: document, elsewhere: elsewhere, live: live, endedForGood: endedForGood,
+                        document: document, elsewhere: elsewhere, live: live, liveElsewhere: liveElsewhere,
+                        endedForGood: endedForGood,
                         removed: removed, core: core,
                         views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot)))
             }
@@ -72,20 +116,20 @@ nonisolated struct LayoutRestore {
 
     init(
         document: LayoutDocument, elsewhere: [MachineWorkspaces] = [], live: [LiveTerminal],
-        endedForGood: Set<String> = [], removed: Set<String> = [],
+        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String> = [], removed: Set<String> = [],
         core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0, on: .thisMac) }
     ) {
         var document = document
         var endedForGood = endedForGood.union(removed)
-        if Self.isFromAnotherStore(document, core) {
+        if document.isFromAnotherStore(than: core) {
             Log.info(
                 "layout document names another server store's terminals, every pane starts fresh", category: .workspace)
-            document = Self.forgettingTerminals(document)
+            document = document.forgettingTerminals(unlessWrittenBy: core)
             endedForGood = []
         }
         let machineByKey = Dictionary(
-            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine.machine) } }
+            elsewhere.flatMap { machine in machine.workspaces.map { ($0.key, machine.machineID) } }
         ) { first, _ in first }
         document = LayoutDocument(
             workspaces: document.workspaces + elsewhere.flatMap(\.workspaces), core: document.core)
@@ -97,7 +141,8 @@ nonisolated struct LayoutRestore {
         }
         closedWithTab = open.flatMap(\.closedWithTab).filter { liveByAddress[$0] != nil }
         let survivorsByKey = Dictionary(uniqueKeysWithValues: open.map { ($0.workspace.key, $0) })
-        let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: liveByAddress) }
+        let tokenSources = liveByAddress.merging(liveElsewhere.map { ($0.address, $0) }) { first, _ in first }
+        let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: tokenSources) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
             let (config, origin) =
@@ -105,7 +150,7 @@ nonisolated struct LayoutRestore {
                 ? Self.config(of: layout, configs: configs, repoRoot: repoRoot) : (nil, Self.origin(of: layout))
             let survivors = survivorsByKey[layout.key]
             return RestoredWorkspace(
-                layout: layout, machine: machineByKey[layout.key], config: config, origin: origin,
+                layout: layout, machineID: machineByKey[layout.key], config: config, origin: origin,
                 view: view.flatMap { survivors?.view(of: $0) },
                 focusedPanes: view.flatMap { survivors?.focusedPanes(in: $0) } ?? [:])
         }
@@ -131,66 +176,55 @@ nonisolated struct LayoutRestore {
         self.windows = windows
         let named = Set(document.workspaces.flatMap { $0.tabs.flatMap(\.terminals).compactMap(\.terminal) })
         let unnamed = live.filter { !named.contains($0.address) }
-        var scratchByTab: [UUID: String] = [:]
-        var strayScratch: [String] = []
-        for terminal in unnamed where terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool {
-            guard let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
-            else {
-                strayScratch.append(terminal.address)
-                continue
-            }
-            scratchByTab[tab] = terminal.address
-        }
-        self.scratchByTab = scratchByTab
-        self.strayScratch = strayScratch
+        let tools = Self.tools(among: unnamed)
+        scratchByTab = tools.scratchByTab
+        strayScratch = tools.stray
         let folders = local.filter { $0.configured && machineByKey[$0.key] == nil }.map {
             ($0.key, URL(fileURLWithPath: $0.folder))
         }
         orphans = Self.orphans(among: unnamed, configuredFolders: Dictionary(folders) { first, _ in first })
     }
 
+    // Each tab keeps its first Scratch. Every other tool float's terminal, and a Scratch with no tab or a second one, is stray.
+    static func tools(among terminals: [LiveTerminal]) -> (scratchByTab: [UUID: String], stray: [String]) {
+        var scratchByTab: [UUID: String] = [:]
+        var stray: [String] = []
+        for terminal in terminals where terminal.labels[ServerLabel.tool] != nil {
+            guard terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool,
+                let tab = terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), scratchByTab[tab] == nil
+            else {
+                stray.append(terminal.address)
+                continue
+            }
+            scratchByTab[tab] = terminal.address
+        }
+        return (scratchByTab, stray)
+    }
+
     static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {
-        guard !isFromAnotherStore(document, listed.core) else { return [] }
+        guard !document.isFromAnotherStore(than: listed.core) else { return [] }
         let recorded = document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }
         return Set(recorded.compactMap(\.terminal)).subtracting(listed.live.map(\.address)).subtracting(
             listed.endedForGood)
     }
 
-    // A store made anew, such as one copied to another Mac, numbers its terminals from the start again.
-    private static func isFromAnotherStore(_ document: LayoutDocument, _ core: String?) -> Bool {
-        guard let recorded = document.core, let core else { return false }
-        return recorded != core
-    }
-
-    private static func forgettingTerminals(_ document: LayoutDocument) -> LayoutDocument {
-        let workspaces = document.workspaces.map { workspace in
-            var workspace = workspace
-            workspace.tabs = workspace.tabs.map { tab in
-                tab.mapTerminals { terminal in
-                    var terminal = terminal
-                    terminal.terminal = nil
-                    return terminal
-                }
-            }
-            return workspace
-        }
-        return LayoutDocument(workspaces: workspaces, core: document.core)
-    }
-
-    // Scratch belongs to its tab, so it is never an orphan. Resolves symlinks, so it runs off main.
+    // Neither Scratch nor a tool float is a pane, so neither is an orphan. Resolves symlinks, so it runs off main.
     static func orphans(among terminals: [LiveTerminal], configuredFolders: [UUID: URL]) -> [Orphan] {
         let folders = configuredFolders.mapValues { $0.resolvingSymlinksInPath().pathComponents }
         func workspace(holding cwd: String) -> UUID? {
             let path = URL(fileURLWithPath: cwd).resolvingSymlinksInPath().pathComponents
             return folders.filter { path.starts(with: $0.value) }.max { $0.value.count < $1.value.count }?.key
         }
-        return terminals.filter { $0.labels[ServerLabel.tool] != ServerLabel.scratchTool }.map { terminal in
+        return terminals.filter { $0.labels[ServerLabel.tool] == nil }.map { terminal in
             let token = token(of: terminal)
             let labeled = terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:))
+            let placement = terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:))
+            let infers = token == nil && placement != .workspace
             return Orphan(
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
-                workspace: labeled ?? (token == nil ? workspace(holding: terminal.cwd) : nil),
-                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
+                workspace: labeled ?? (infers ? workspace(holding: terminal.cwd) : nil),
+                tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), placement: placement,
+                title: terminal.labels[ServerLabel.title])
         }
     }
 
@@ -321,17 +355,17 @@ nonisolated struct LayoutRestore {
         }
     }
 
-    private static func config(
+    static func config(
         of layout: LayoutDocument.Workspace, configs: [Workspace], repoRoot: (URL) -> URL?
     ) -> (Workspace?, WorktreeOrigin?) {
         let folder = URL(fileURLWithPath: layout.folder).standardizedFileURL
         guard let worktree = layout.worktree else {
             guard layout.configured else { return (nil, nil) }
-            return (configs.first { $0.path.standardizedFileURL == folder }, nil)
+            return (configs.first { $0.path.standardizedFileURL.path == folder.path }, nil)
         }
         let parentFolder = URL(fileURLWithPath: worktree.parentFolder).standardizedFileURL
         let parent =
-            configs.first { $0.path.standardizedFileURL == parentFolder }
+            configs.first { $0.path.standardizedFileURL.path == parentFolder.path }
             ?? Workspace(title: worktree.parentTitle, path: parentFolder, tabs: [], env: [:])
         let checkout = Worktree(
             path: repoRoot(folder) ?? folder, branch: worktree.name, head: "", isLocked: false)

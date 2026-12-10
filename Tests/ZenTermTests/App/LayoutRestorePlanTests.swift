@@ -1,4 +1,6 @@
 import Foundation
+import LayoutKit
+import ServerKit
 import TerminalKit
 import XCTest
 import ZenTermTestSupport
@@ -92,11 +94,11 @@ final class LayoutRestorePlanTests: XCTestCase {
         let app = try folder("app")
         var running = terminal(app)
         running.terminal = "t1"
-        running.record = Doc.Record(PaneRecord(name: "tests", parent: 3))
+        running.record = Doc.Record(PaneRecord(name: "tests", parent: 3, labelsPending: true))
         var gone = terminal(app)
         gone.terminal = "t2"
         gone.pane = 5
-        gone.record = Doc.Record(PaneRecord(name: "dev", parent: 3))
+        gone.record = Doc.Record(PaneRecord(name: "dev", parent: 3, labelsPending: true))
         let saved = workspace(app, tabs: [tab(.split(axis: .vertical, ratio: 0.5, a: .leaf(running), b: .leaf(gone)))])
         let live = [LiveTerminal(address: "t1", cwd: app.path, labels: [ServerLabel.pane: "77"])]
 
@@ -110,7 +112,9 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual(restore.orphans, [])
     }
 
-    func test_aRunningTerminalNoPaneNames_isAnOrphan_withOrWithoutAPaneLabel_andAScratchWithNoTabIsStray() throws {
+    func test_aRunningTerminalNoPaneNames_isAnOrphan_withOrWithoutAPaneLabel_andAScratchWithNoTabOrAToolFloatIsStray()
+        throws
+    {
         let app = try folder("app")
         let saved = workspace(app, tabs: [tab(leaf(app))])
         let tabKey = UUID()
@@ -124,6 +128,9 @@ final class LayoutRestorePlanTests: XCTestCase {
             LiveTerminal(address: "t10", cwd: "/", labels: [ServerLabel.pane: "13"]),
             LiveTerminal(address: "t11", cwd: "/", labels: [ServerLabel.tool: ServerLabel.scratchTool]),
             LiveTerminal(address: "t12", cwd: "/", labels: ["zen.window": "1"]),
+            LiveTerminal(
+                address: "t13", cwd: app.path,
+                labels: ServerLabel.forTool("lazygit", tab: tabKey, workspace: saved.key)),
         ]
 
         let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
@@ -139,7 +146,7 @@ final class LayoutRestorePlanTests: XCTestCase {
                     terminal: Doc.Terminal(cwd: "/", terminal: "t12", pane: nil), workspace: nil, tab: nil),
             ])
         XCTAssertEqual(restore.scratchByTab, [:])
-        XCTAssertEqual(restore.strayScratch, ["t11"])
+        XCTAssertEqual(restore.strayScratch, ["t11", "t13"])
     }
 
     func test_anUnlabeledTerminalTakesTheDeepestConfiguredWorkspaceHoldingItsFolder_throughASymlink() throws {

@@ -49,6 +49,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private let addButton: IconButton
     private let sectionStack = NSStackView()
     private var sections: [SidebarMachineSection] = []
+    private var addButtons: [String: IconButton] = [:]
     private let settingsButton: IconButton
     private var hidesSettingsButton = false
     private var rows: [SidebarRowID: NavRow] = [:]
@@ -290,7 +291,7 @@ final class SidebarView: NSView, ThemeReapplying {
         activeRow = items.first(where: \.isActive)?.id
         let foldedRows = Set(sectionItems.filter(\.isFolded).flatMap { $0.rows.map(\.id) })
         let crossesAFold = [previouslyActive, activeRow].contains {
-            $0.map { foldedRows.contains($0) || !isUnfolded($0) } ?? false
+            $0.map { foldedRows.contains($0) || !isShown($0) } ?? false
         }
         arrangeSections(sectionItems)
         let apply = { [self] in
@@ -309,8 +310,8 @@ final class SidebarView: NSView, ThemeReapplying {
         }
         if crossesAFold { fillSlide.placeInPlace(apply) } else { apply() }
         if activeRow != previouslyActive { revealActiveRow() }
-        let foldedFocus = sections.contains {
-            $0.isFolded && $0.rows.contains { KeyboardFocus.isFocused($0, in: window) }
+        let foldedFocus = sections.contains { section in
+            section.rows.contains { !section.shows($0) && KeyboardFocus.isFocused($0, in: window) }
         }
         if foldedFocus {
             window?.makeFirstResponder(nil)
@@ -322,19 +323,25 @@ final class SidebarView: NSView, ThemeReapplying {
 
     private func arrangeSections(_ items: [SidebarSectionItem]) {
         let machines = items.map(\.machine)
-        for section in sections where !machines.contains(section.machine) { section.removeFromSuperview() }
+        for section in sections where !machines.contains(section.machine) {
+            section.removeFromSuperview()
+            section.machine.map { addButtons[$0] = nil }
+        }
         sections = items.map { item in
             sections.first { $0.machine == item.machine } ?? makeSection(for: item.machine)
         }
+        for item in items { item.machine.map { addButtons[$0]?.setLabel("New workspace on \(item.title)") } }
         for (index, section) in sections.enumerated() { place(section, at: index, in: sectionStack) }
     }
 
+    // `arrangeSections` labels the +, so a rename relabels it and the section keeps its rows and their focus.
     private func makeSection(for machine: String?) -> SidebarMachineSection {
-        let add = machine.map { name in
-            IconButton(
-                symbol: "plus", size: SidebarFooter.buttonSize, accessibilityLabel: "New workspace on \(name)"
-            ) { [weak self] in self?.onAddOnMachine(name) }
+        let add = machine.map { id in
+            IconButton(symbol: "plus", size: SidebarFooter.buttonSize, accessibilityLabel: "") { [weak self] in
+                self?.onAddOnMachine(id)
+            }
         }
+        if let machine, let add { addButtons[machine] = add }
         let section = SidebarMachineSection(machine: machine, addButton: add ?? addButton)
         section.onFold = { [weak self] in self?.onFold($0, $1) }
         section.onAction = { [weak self] in self?.onMachineAction($0) }
@@ -352,7 +359,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // The keyboard scrolls to the row it focuses, and that wins while the sidebar holds focus.
     private func revealActiveRow() {
-        guard !hasFocus, let id = activeRow, isUnfolded(id), let row = rows[id] else { return }
+        guard !hasFocus, let id = activeRow, isShown(id), let row = rows[id] else { return }
         layoutSubtreeIfNeeded()
         scroll.reveal(row)
     }
@@ -462,9 +469,9 @@ final class SidebarView: NSView, ThemeReapplying {
         agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
-    func isUnfolded(_ id: SidebarRowID) -> Bool {
+    func isShown(_ id: SidebarRowID) -> Bool {
         guard let row = rows[id] else { return false }
-        return !sections.contains { $0.isFolded && $0.rows.contains(row) }
+        return sections.contains { $0.rows.contains(row) && $0.shows(row) }
     }
 
     var focusedRow: SidebarRowID? { rows.first { KeyboardFocus.isFocused($0.value, in: window) }?.key }
@@ -488,7 +495,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     @discardableResult
     func focusRow(_ id: SidebarRowID) -> Bool {
-        guard isUnfolded(id), !labels.contains(id), let row = rows[id] else { return false }
+        guard isShown(id), !labels.contains(id), let row = rows[id] else { return false }
         row.takeKeyboardFocus()
         scroll.reveal(row)
         return true
@@ -518,7 +525,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    private var orderedRows: [NavRow] { sections.filter { !$0.isFolded }.flatMap(\.rows) }
+    private var orderedRows: [NavRow] { sections.flatMap { section in section.rows.filter(section.shows) } }
 
     func reapplyTheme() {
         rowMenu.close()

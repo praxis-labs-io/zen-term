@@ -1,4 +1,5 @@
 import AppKit
+import LayoutKit
 import ServerKit
 import ServerTestSupport
 import Testing
@@ -48,12 +49,10 @@ final class ServerTerminalWindowTests {
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         ClaudeCodeSetup.configRootOverrideForTesting = agentFolders.appendingPathComponent("claude")
         PiCodeSetup.configRootOverrideForTesting = agentFolders.appendingPathComponent("pi")
-        RunOutput.folderOverrideForTesting = agentFolders.appendingPathComponent("run-output")
     }
 
     isolated deinit {
         for c in delegates.flatMap(\.windowsForTesting) {
-            for wait in c.paneWaits.pending { wait.cancel() }
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         }
         UserDefaults().removePersistentDomain(forName: viewsSuite)
@@ -72,7 +71,6 @@ final class ServerTerminalWindowTests {
         WorktreeStore.isRemovedOverrideForTesting = nil
         ClaudeCodeSetup.configRootOverrideForTesting = nil
         PiCodeSetup.configRootOverrideForTesting = nil
-        RunOutput.folderOverrideForTesting = nil
         try? FileManager.default.removeItem(at: agentFolders)
     }
 
