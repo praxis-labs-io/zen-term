@@ -2,6 +2,7 @@
 # Writes the SwiftLint child config holding serverkit_names_in_chrome: every public top-level ServerKit name off the allowlist is denied.
 import glob
 import json
+import os
 import re
 import sys
 
@@ -16,8 +17,8 @@ CHROME_ALLOWED = {
 }
 
 DECLARATION = re.compile(
-    r"^(?:@\w+(?:\([^)]*\))?\s+)*public\s+(?:final\s+|indirect\s+)?"
-    r"(?:struct|class|enum|protocol|actor|typealias|func|let|var)\s+(\w+)",
+    r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*?(?:public|open)\s+(?:\w+\s+)*?"
+    r"(?:struct|class|enum|protocol|actor|typealias|func|let|var|macro)\s+(\w+)",
     re.MULTILINE,
 )
 
@@ -42,8 +43,10 @@ def main(root, out):
         "listed in bin/lib/serverkit_chrome_rule.py: it reaches the server through TerminalKit.",
         "severity": "error",
     }
-    with open(out, "w") as config:
+    staged = f"{out}.{os.getpid()}"
+    with open(staged, "w") as config:
         json.dump({"custom_rules": {"serverkit_names_in_chrome": rule}}, config, indent=2)
+    os.replace(staged, out)
 
 
 if __name__ == "__main__":
