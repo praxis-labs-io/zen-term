@@ -33,7 +33,7 @@ final class WaitCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["wait", "34", "--children", "any"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["wait", "--children", "some"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["wait", "--children", "all", "--output", "ready"]), 2)
-        XCTAssertNoThrow(try Zen.parseAsRoot(["wait", "--children", "any", "--output", "ready"]))
+        XCTAssertEqual(Zen.exitCode(parsing: ["wait", "--children", "any", "--output", "ready"]), 2)
     }
 
     func test_theReplyDeadlineOutlastsTheTimeoutAndTheAppsOwnMargin() {

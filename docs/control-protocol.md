@@ -620,7 +620,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `{"queued":true}`. `--wait` holds as `zen wait` does on the turn the send started.
 - `zen pane keys` sends `terminal.keys`, each key named as the server names it, `shift+tab` and
   `ctrl+c` for `shift-tab` and `ctrl-c`. `zen pane interrupt` sends `terminal.interrupt`: Esc to
-  a program that reports its status, Ctrl-C to any other.
+  a program that reports its status, Ctrl-C to any other. An agent the app lists that reports no
+  status gets Esc through `terminal.keys`.
 - Into an agent blocked on the user, a send or keys without `--force` is `refused`:
   "Pane 34's agent is waiting on the user for permission, and that decision is the user's.
   Nothing was sent." A parent's send or keys into its own child blocked on a `question` are
@@ -631,7 +632,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `output`, `timeout` and `message` as themselves. `--children any|all` waits on the caller's
   children, each listed with its `pane`; `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. It needs a caller, so outside a pane
-  it is a `bad_request`.
+  it is a `bad_request`. `--output` takes a pane, not `--children`. A pane that runs no agent
+  answers when its program exits, not when a command at its shell prompt finishes.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,
   wrapped in the child's envelope. The app sends no notes.
 

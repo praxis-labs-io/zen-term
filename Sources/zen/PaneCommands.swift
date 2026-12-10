@@ -55,7 +55,7 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Close the pane this pane started with --name, and start this one in its place.")
         var replace = false
 
-        @Flag(help: "Then wait on the pane as zen wait does, and print why as JSON.")
+        @Flag(help: "Then wait until the pane's program stops, exits or prints --output, and print why as JSON.")
         var wait = false
 
         @Option(
@@ -230,9 +230,6 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Send it to an agent that is waiting on the user.")
         var force = false
 
-        @Flag(help: "Close the pane this pane started with --name, and start this one in its place.")
-        var replace = false
-
         @Flag(help: "Then wait on the pane as zen wait does, and print why as JSON.")
         var wait = false
 
@@ -247,7 +244,7 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            let sent = try await ServerPaneVerbs(server: MachineServer.resolve()).send(
+            let sent = try await ServerPaneVerbs.showing(connection).send(
                 text, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
             if let answer = sent.wait {
                 try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
@@ -291,13 +288,13 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            try await ServerPaneVerbs(server: MachineServer.resolve()).press(keys, in: pane, force: force)
+            try await ServerPaneVerbs.showing(connection).press(keys, in: pane, force: force)
         }
     }
 
     struct Interrupt: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Stop an agent's turn with Escape, or send SIGINT to what a pane runs.")
+            abstract: "Stop an agent's turn with Escape, or press Ctrl-C in what a pane runs.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -308,7 +305,7 @@ struct PaneCommands: ParsableCommand {
         func validate() throws { _ = try target.required() }
 
         func run() async throws {
-            try await ServerPaneVerbs(server: MachineServer.resolve()).interrupt(pane)
+            try await ServerPaneVerbs.showing(connection).interrupt(pane)
         }
     }
 
@@ -341,7 +338,7 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            let read = try await ServerPaneVerbs(server: MachineServer.resolve()).read(
+            let read = try await ServerPaneVerbs.showing(connection).read(
                 pane, lines: lines, sinceTask: sinceTask)
             print(read.text)
             guard read.truncated == true else { return }

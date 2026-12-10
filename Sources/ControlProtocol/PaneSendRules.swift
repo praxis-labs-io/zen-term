@@ -13,7 +13,7 @@ public enum PaneSendRules {
     /// The key, named as zen-server names keys, that sets the person's unsent draft aside so this message goes in,
     /// nil when the message is no task or the agent has no such key. `agent` is its program or its own name.
     public static func setAsideKey(text: String, enter: Bool, agent: String?) -> String? {
-        guard startsTask(text: text, enter: enter), agent?.lowercased().contains("claude") == true else { return nil }
+        guard startsTask(text: text, enter: enter), AgentKey.of(agent) == "claude" else { return nil }
         return claudeStash
     }
 

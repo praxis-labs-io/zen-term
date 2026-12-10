@@ -8,7 +8,8 @@ struct ServerPaneVerbs {
     var app: ControlClient?
     var shown: ViewResult?
 
-    // With an app answering, the server is the one its view names, so the view's panes carry that server's addresses.
+    // With an app answering, the server is the one its view names, so `--socket` picks the instance and the view's
+    // panes carry that server's addresses. The shell's terminal is the caller only on its own instance's server.
     static func showing(_ connection: ConnectionOptions) throws(ZenFailure) -> ServerPaneVerbs {
         guard case .app(let client) = try VerbRoute.pick(connection) else {
             return ServerPaneVerbs(server: MachineServer.resolve())
@@ -16,7 +17,8 @@ struct ServerPaneVerbs {
         let here = MachineServer.resolve()
         let shown = try? client.send(.view, expecting: ViewResult.self)
         let server = shown?.server.map {
-            MachineServer(endpoint: MachineServer.serving($0).endpoint, caller: here.caller)
+            MachineServer(
+                endpoint: MachineServer.serving($0).endpoint, caller: client.caller == nil ? nil : here.caller)
         }
         return ServerPaneVerbs(server: server ?? here, app: client, shown: shown)
     }
@@ -75,9 +77,16 @@ struct ServerPaneVerbs {
         }
     }
 
+    // An agent the app knows that reports no status gets Escape, which the server sends only to one that reports.
     func interrupt(_ address: ControlAddress.Pane?) async throws(ZenFailure) {
         try await server.call { connection in
-            try await connection.interrupt(try await pane(address, on: connection).address)
+            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
+            let terminal = try panes.pane(address)
+            if terminal.status == nil, panes.listing(terminal).agent != nil {
+                try await connection.press(["esc"], in: terminal.address, force: false, caller: server.caller)
+            } else {
+                try await connection.interrupt(terminal.address)
+            }
         }
     }
 

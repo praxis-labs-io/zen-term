@@ -106,7 +106,7 @@ enum ServerListing {
             tabNamed: placement.tabNamed ? true : nil)
     }
 
-    private static func parent(of terminal: ServerTerminal, in layout: ServerLayout) -> ServerTerminal? {
+    static func parent(of terminal: ServerTerminal, in layout: ServerLayout) -> ServerTerminal? {
         guard terminal.labels[ServerLabel.parent] != nil else { return nil }
         return layout.terminals.first { layout.isChild(terminal, of: $0) }
     }

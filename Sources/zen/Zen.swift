@@ -25,7 +25,7 @@ struct Zen: ParsableCommand {
         @OptionGroup var connection: ConnectionOptions
 
         func run() async throws {
-            try await MachineServer.resolve().call { _ in }
+            try await ServerPaneVerbs.showing(connection).server.call { _ in }
             print(try JSONOutput.text(HelloResult(app: BundleVersion.current)))
         }
     }

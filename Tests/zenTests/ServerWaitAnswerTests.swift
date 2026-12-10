@@ -130,6 +130,28 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(panes([parent, child]).listing(child).title, "server title", "no view, no overlay")
     }
 
+    func test_anotherMachinesEndedPaneOfANameIsItsNewest_byTheOrderItsServerStartedThem() throws {
+        let newer = try ServerTerminal.fixture([
+            "address": "air/t9", "state": "finished", "labels": ["zen.pane": "3", "zen.name": "tests"],
+        ])
+        let older = try ServerTerminal.fixture([
+            "address": "air/t3", "state": "finished", "labels": ["zen.pane": "8", "zen.name": "tests"],
+        ])
+
+        XCTAssertEqual(try panes([newer, older]).pane(.name("tests")).address, "air/t9")
+        XCTAssertEqual(try panes([older, newer]).pane(.name("tests")).address, "air/t9")
+    }
+
+    func test_aPanesParentIsTheTerminalItsLabelNames_whenTheServerRecordedNone() throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "901"]])
+        let child = try ServerTerminal.fixture(["address": "t2", "labels": ["zen.pane": "902", "zen.parent": "t1"]])
+
+        let listed = panes([parent, child]).listing(child)
+
+        XCTAssertEqual(listed.parent, 901)
+        XCTAssertEqual(listed.parentAddress, "t1")
+    }
+
     func test_lastLinesDropsTrailingBlankLinesBeforeCounting() {
         XCTAssertEqual(ServerWaitAnswer.lastLines("a\nb\nc\n\n  \n", count: 2), "b\nc")
     }

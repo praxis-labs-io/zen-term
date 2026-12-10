@@ -33,8 +33,7 @@ struct ServerPanes {
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {
-        let served = PaneListing.pane(
-            of: terminal, parent: terminal.parent.flatMap { parent in terminals.first { $0.address == parent } })
+        let served = PaneListing.pane(of: terminal, parent: ServerListing.parent(of: terminal, in: live))
         guard let app = shown?.pane(address: terminal.address) else { return served }
         return ServerListing.pane(app, serving: served)
     }
@@ -54,6 +53,11 @@ struct ServerPanes {
             let own = live.callerTerminal.map { caller in named.filter { live.isChild($0, of: caller) } } ?? []
             matching = own.isEmpty ? named : own
         }
-        return matching.max { (PaneListing.token(of: $0) ?? -1) < (PaneListing.token(of: $1) ?? -1) }
+        return matching.max { serial($0) < serial($1) }
+    }
+
+    // A server numbers its terminals in the order they start, `t7` after `t6`, on this machine or another.
+    private func serial(_ terminal: ServerTerminal) -> Int {
+        terminal.address.split(separator: "/").last.flatMap { Int($0.dropFirst()) } ?? -1
     }
 }
