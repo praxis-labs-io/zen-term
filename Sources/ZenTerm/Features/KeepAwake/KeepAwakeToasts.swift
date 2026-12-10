@@ -2,7 +2,7 @@ import Foundation
 
 // Keep Awake's toast copy, built here so the Component Gallery shows what the app shows.
 enum KeepAwakeToasts {
-    // Below the battery stop this Mac's server ends the panes' holds too.
+    // At the battery stop Keep Awake ends this Mac's pane holds too.
     static func ended(_ release: KeepAwake.Release, panesHolding: Int = 0) -> ToastContent {
         let after: String
         switch panesHolding {

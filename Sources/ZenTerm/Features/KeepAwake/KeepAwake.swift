@@ -116,11 +116,14 @@ final class KeepAwake {
         announce()
     }
 
-    // Another machine's holds end only from its own End button.
+    // Asks this Mac's server even with no hold seen yet, since its events can trail a new hold. Another machine's
+    // holds end only from its own End button.
     func turnOff() {
-        guard isOn else { return }
-        if paneHolds.here > 0 { endPaneHolds(nil) }
-        endOwnHold()
+        endPaneHolds(nil)
+        let hadPaneHolds = paneHolds.here > 0
+        paneHolds.here = 0
+        if hold != nil { return endOwnHold() }
+        if hadPaneHolds { announce() }
     }
 
     func endOwnHold() {
@@ -131,8 +134,13 @@ final class KeepAwake {
         announce()
     }
 
-    func endHolds(on machine: String) { endPaneHolds(machine) }
+    func endHolds(on machine: String) {
+        endPaneHolds(machine)
+        paneHolds.machines.removeAll { $0.name == machine }
+        announce()
+    }
 
+    // An ending clears its holds here before the server confirms; a failed one is put back from the server's set.
     func paneHoldsChanged(_ addresses: Set<String>) {
         let holds = PaneHolds(addresses)
         guard holds != paneHolds else { return }
@@ -168,8 +176,7 @@ final class KeepAwake {
             keepsDisplayOn = display
             if isOn { applyPower() }
         }
-        if hold != nil, let percent = percentBelowStop() { return release(.battery(percent: percent)) }
-        announce()
+        if !endBelowBatteryStop() { announce() }
     }
 
     private func followAgents(active: Int) -> Bool {
@@ -197,8 +204,23 @@ final class KeepAwake {
     }
 
     private func batteryChanged() {
-        if hold != nil, let percent = percentBelowStop() { return release(.battery(percent: percent)) }
+        if !endBelowBatteryStop() { announce() }
+    }
+
+    // This Mac's server ends its panes' holds at the stop on its own check too; asking now ends them with the toast.
+    private func endBelowBatteryStop() -> Bool {
+        guard hold != nil || paneHolds.here > 0, let percent = percentBelowStop() else { return false }
+        if paneHolds.here > 0 {
+            endPaneHolds(nil)
+            paneHolds.here = 0
+        }
+        guard hold == nil else {
+            release(.battery(percent: percent))
+            return true
+        }
         announce()
+        onRelease?(.battery(percent: percent))
+        return true
     }
 
     private func begin(_ until: Until) {

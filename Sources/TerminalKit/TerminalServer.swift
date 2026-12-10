@@ -907,11 +907,6 @@ public final class TerminalServer {
     private func follow(_ renames: MachineRenames) {
         guard !renames.isEmpty else { return }
         foregrounds = renames.renamingKeys(foregrounds)
-        let held = Set(awakeHolds.map { renames.renamed($0) ?? $0 })
-        if held != awakeHolds {
-            awakeHolds = held
-            onAwakeHoldsChanged?()
-        }
         awaitingParent.renameParents { renames.renamed($0) }
         for link in links.values {
             guard let address = link.address.flatMap(renames.renamed) else { continue }

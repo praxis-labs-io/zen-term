@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     } catch {
                         Log.warning(
                             "keep awake: ending holds on \(machine ?? "this Mac") failed: \(error)", category: .app)
+                        self?.keepAwake.paneHoldsChanged(terminalServer.awakeHolds)
                         self?.announce(KeepAwakeToasts.endFailed(machine: machine))
                     }
                 }

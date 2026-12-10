@@ -326,19 +326,29 @@ final class KeepAwakeTests: XCTestCase {
         XCTAssertNil(keepAwake.hold)
         XCTAssertNil(power.held)
         XCTAssertEqual(ended, [nil])
+        XCTAssertFalse(keepAwake.isOn, "the switch waited on the server's event")
+        XCTAssertEqual(keepAwake.paneHolds.machines, [.init(name: "air", count: 1)])
         XCTAssertEqual(releases, [])
     }
 
-    func test_turnOff_withNoPaneHoldsHere_asksNoServerToEndAny() {
+    func test_anEndTheServerDidNotMake_isPutBackFromItsHolds() {
+        keepAwake.paneHoldsChanged(["t1"])
+        keepAwake.turnOff()
+        XCTAssertFalse(keepAwake.isOn)
+
+        keepAwake.paneHoldsChanged(["t1"])
+
+        XCTAssertTrue(keepAwake.isOn)
+    }
+
+    func test_turnOff_asksThisMacsServer_beforeAnyHoldReachesTheApp_andNeverAnotherMachines() {
         var ended: [String?] = []
         keepAwake.endPaneHolds = { ended.append($0) }
-        keepAwake.start(.turnedOff)
         keepAwake.paneHoldsChanged(["air/t2"])
 
         keepAwake.turnOff()
 
-        XCTAssertNil(keepAwake.hold)
-        XCTAssertEqual(ended, [])
+        XCTAssertEqual(ended, [nil])
     }
 
     func test_endHoldsOnAMachine_endsOnlyThatMachines() {
@@ -350,19 +360,34 @@ final class KeepAwakeTests: XCTestCase {
         keepAwake.endHolds(on: "air")
 
         XCTAssertEqual(ended, ["air"])
+        XCTAssertEqual(keepAwake.paneHolds.machines, [])
+        XCTAssertEqual(keepAwake.paneHolds.here, 1)
         XCTAssertNotNil(keepAwake.hold)
     }
 
-    func test_theBatteryStop_endsThePersonsHold_andLeavesPaneHoldsToTheServer() {
+    func test_theBatteryStop_endsThePersonsHoldAndThisMacsPaneHolds_withOneToast() {
         var ended: [String?] = []
         keepAwake.endPaneHolds = { ended.append($0) }
         keepAwake.start(.turnedOff)
+        keepAwake.paneHoldsChanged(["t1", "air/t2"])
+
+        battery.report(BatteryReading(isOnBattery: true, percent: 9))
+        battery.report(BatteryReading(isOnBattery: true, percent: 8))
+
+        XCTAssertFalse(keepAwake.isOn)
+        XCTAssertEqual(ended, [nil])
+        XCTAssertEqual(releases, [.battery(percent: 9)])
+    }
+
+    func test_theBatteryStop_withOnlyPaneHoldsHere_endsThemWithItsToast() {
+        var ended: [String?] = []
+        keepAwake.endPaneHolds = { ended.append($0) }
         keepAwake.paneHoldsChanged(["t1"])
 
         battery.report(BatteryReading(isOnBattery: true, percent: 9))
 
-        XCTAssertNil(keepAwake.hold)
-        XCTAssertEqual(ended, [])
+        XCTAssertFalse(keepAwake.isOn)
+        XCTAssertEqual(ended, [nil])
         XCTAssertEqual(releases, [.battery(percent: 9)])
     }
 

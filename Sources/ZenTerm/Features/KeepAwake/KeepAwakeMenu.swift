@@ -74,6 +74,7 @@ final class KeepAwakeMenu {
                 let button = AppButton(
                     title: KeepAwakeSummary.endHoldsTitle(count: machine.count), variant: .muted
                 ) { [weak self] in self?.endHolds(on: name) }
+                button.isKeyboardFocusable = true
                 return (name, button)
             })
         let machineSections = shownMachines.compactMap { machine in
