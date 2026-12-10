@@ -1602,7 +1602,25 @@ programs mark their exit and the shell of a machine that reports none.
   `zen.tab` label names, read as `zen.parent` is read, then falls back to a float. Without a
   `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float or split
   whose tab is not here waits, unplaced, until a layout brings that tab, since a tab made here
-  under the key would replace the real one's panes when the document merges. `float`, `tab` or no label opens as a float
+  under the key would replace the real one's panes when the document merges. Only the Mac the
+  terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
+  its own layout document is current and holds no change this Mac has not written
+  (`LayoutSync.settling`), that document lacks the tab, and `LayoutRecorder.longestWait` has
+  passed since the terminal was first seen, since another Mac's write of a new tab lands that
+  late. It then opens as a new tab in its `zen.workspace` when the document holds it and a window
+  here has it open, else in the document's first workspace open here, else in Recovered. A missing document holds no tabs. A version heard
+  of but not yet read holds the decision like an unwritten change. `LayoutSync` rereads a
+  document whose read or write failed, and the pass rechecks, each with backoff while either is
+  out. An unreadable document, or one a newer app wrote, decides nothing
+  and waits for a document change without polling. That tab's key is hashed from the gone one's
+  (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and every
+  other Mac joins the reopened tab under that key. A terminal on a machine where no app runs never
+  has its tab decided gone, so it stays unshown. `workspace` opens as a new tab in
+  the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
+  workspace under that key, at the terminal's folder and named by its `zen.title` label, with the
+  tab keyed by `zen.tab`. It never joins a configured workspace by its folder. Another machine's
+  terminal makes a workspace only with a `zen.workspace` key. The adopting window records it like any change, so the app stays the one writer of pane
+  trees. `float`, `tab` or no label opens as a float
   pane in the tab its `zen.tab` label names, else as a new tab in its `zen.workspace` keyed by
   that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
   adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole

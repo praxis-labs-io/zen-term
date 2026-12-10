@@ -9,6 +9,7 @@ final class RecordingOrphanAdopter: OrphanAdopter {
         let workspace: UUID?
         var beside: String?
         var machineID: String?
+        var tab: UUID?
     }
 
     var tabs: Set<UUID> = []
@@ -33,11 +34,12 @@ final class RecordingOrphanAdopter: OrphanAdopter {
         case .itsTab: guard let tab = orphan.tab, tabs.contains(tab) else { return false }
         case .itsWorkspace: guard let key = orphan.workspace, workspaces.contains(key) else { return false }
         case .activeWorkspace, .recoveredWorkspace: break
+        case .newWorkspace: guard placement.madeWorkspace(for: orphan) != nil else { return false }
         }
         placed.append(
             Placed(
                 address: orphan.terminal.terminal, placement: placement, workspace: orphan.workspace, beside: beside,
-                machineID: orphan.machineID))
+                machineID: orphan.machineID, tab: orphan.tab))
         return true
     }
 

@@ -1,6 +1,7 @@
 import ControlProtocol
 import Foundation
 import TabKit
+import TerminalKit
 
 @MainActor
 struct ControlResponder {
@@ -16,6 +17,7 @@ struct ControlResponder {
     var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
     var machineLogins = MachineLogins()
+    var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
@@ -37,6 +39,7 @@ struct ControlResponder {
         case .tabRename: reply(renameTab(request))
         case .tabClose: reply(closeTab(request))
         case .paneSplit: reply(splitPane(request))
+        case .paneCanSplit: reply(checkSplit(request))
         case .paneFocus: reply(focusPane(request))
         case .paneClose: reply(closePane(request))
         case .paneSend: sendToPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
@@ -60,6 +63,15 @@ struct ControlResponder {
     func locate(pane token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {
             if let (tab, pane) = window.pane(token: token) { return (window, tab, pane) }
+        }
+        return nil
+    }
+
+    func locate(paneShowing address: String) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
+        for window in windows() {
+            if let (tab, pane) = window.pane(where: { terminalAddress($0.surface) == address }) {
+                return (window, tab, pane)
+            }
         }
         return nil
     }

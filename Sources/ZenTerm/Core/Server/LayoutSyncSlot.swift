@@ -14,11 +14,14 @@ final class LayoutSyncSlot {
         let version: UInt64?
         // The part of the document this Mac showed, so a workspace it hid never reads as this Mac's removal.
         let shown: LayoutDocument
+        // Read from the server this session, never a copy kept from an earlier one.
+        let isRead: Bool
 
-        init(document: LayoutDocument, version: UInt64?, shown: LayoutDocument? = nil) {
+        init(document: LayoutDocument, version: UInt64?, shown: LayoutDocument? = nil, isRead: Bool = false) {
             self.document = document
             self.version = version
             self.shown = shown ?? document
+            self.isRead = isRead
         }
     }
 
@@ -28,6 +31,11 @@ final class LayoutSyncSlot {
     private let onStored: (Data, UInt64) -> Void
     private(set) var version: UInt64?
     private(set) var stored: LayoutDocument?
+    // The stored copy came from a read or a write this session, so what it lacks is gone from the server.
+    private(set) var isCurrent = false
+    // A version heard of but not yet read or written, `.max` when a change may have been missed.
+    private var awaited: UInt64?
+    var isCaughtUp: Bool { awaited == nil }
     // This Mac's capture, never the merge, so a change the app does not show yet never reads as this Mac's removal.
     private var base: LayoutDocument?
     private var isSaving = false
@@ -50,6 +58,7 @@ final class LayoutSyncSlot {
         self.onStored = onStored
         version = seed?.version
         stored = seed?.version == nil ? nil : seed?.document
+        isCurrent = stored != nil && seed?.isRead == true
         base = seed?.shown
     }
 
@@ -65,6 +74,8 @@ final class LayoutSyncSlot {
                 let written = try await write(json, version ?? 0)
                 version = written
                 stored = document
+                isCurrent = true
+                if awaited.map({ $0 != .max && $0 <= written }) == true { awaited = nil }
                 base = capture
                 saves += 1
                 if !isRetired { onStored(json, written) }
@@ -83,6 +94,7 @@ final class LayoutSyncSlot {
     @discardableResult
     func refresh(above heard: UInt64? = nil) async throws -> Bool {
         guard !isRetired else { return false }
+        awaited = max(awaited ?? 0, heard ?? .max)
         guard !isSaving else {
             rereadAfterSave = max(rereadAfterSave ?? 0, heard ?? .max)
             return false
@@ -129,10 +141,14 @@ final class LayoutSyncSlot {
         let before = stored
         switch decoded {
         case .document(let layout)?: stored = layout
-        case .newer(let schema)?: throw Refusal.newerSchema(schema)
+        case .newer(let schema)?:
+            isCurrent = false
+            throw Refusal.newerSchema(schema)
         case .unreadable?, nil: stored = nil
         }
         version = document.version
+        isCurrent = if case .unreadable? = decoded { false } else { true }
+        if awaited.map({ $0 == .max || $0 <= document.version }) == true { awaited = nil }
         if base == nil { base = stored ?? LayoutDocument(workspaces: []) }
         if let json = document.json, stored != nil, !isRetired { onStored(json, document.version) }
         return stored != before

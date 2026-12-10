@@ -88,8 +88,9 @@ struct ServerLayout {
             if let addressed, addressed.address != found.address {
                 throw Self.failure(
                     .ambiguous,
-                    "\(name) is the name of pane \(PaneListing.pane(of: found).argument) and the address of pane "
-                        + "\(PaneListing.pane(of: addressed).argument).")
+                    PaneAmbiguity.message(
+                        name, named: PaneListing.pane(of: found).argument,
+                        addressed: PaneListing.pane(of: addressed).argument))
             }
             return found
         case nil:

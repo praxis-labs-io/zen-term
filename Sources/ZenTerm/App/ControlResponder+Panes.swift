@@ -5,12 +5,6 @@ import PaneKit
 import TabKit
 import TerminalKit
 
-struct PanePlace {
-    let window: WindowController
-    let tab: TabID
-    let pane: PaneHandle
-}
-
 extension ControlResponder {
     func pane(_ address: ControlAddress.Pane?, for request: ControlRequest) -> Result<PanePlace, ControlError> {
         switch address {
@@ -20,9 +14,10 @@ extension ControlResponder {
             }
             return .success(PanePlace(window: found.window, tab: found.tab, pane: found.pane))
         case .name(let name):
+            let addressed = locate(paneShowing: name)
             if let parent = request.caller?.pane {
                 if let own = locate(paneNamed: name, startedBy: parent) {
-                    return .success(PanePlace(window: own.window, tab: own.tab, pane: own.pane))
+                    return PanePlace.named(name, own, unlessAddressing: addressed)
                 }
                 if let exit = launchedPaneExits.latestExit(named: name, startedBy: parent) {
                     return .failure(ControlError(.notFound, "Pane \(exit.token), named \(name), exited."))
@@ -32,10 +27,10 @@ extension ControlResponder {
             guard found.count < 2 else {
                 return .failure(ControlError(.ambiguous, "\(found.count) panes are named \(name)."))
             }
-            guard let only = found.first else {
+            guard let only = found.first ?? addressed else {
                 return .failure(ControlError(.notFound, "There is no pane named \(name)."))
             }
-            return .success(PanePlace(window: only.window, tab: only.tab, pane: only.pane))
+            return PanePlace.named(name, only, unlessAddressing: addressed)
         case nil: break
         }
         return caller(request).flatMap { context in
@@ -60,31 +55,29 @@ extension ControlResponder {
         }
     }
 
+    func checkSplit(_ request: ControlRequest) -> ControlReply {
+        guard let direction = request.args.dir else {
+            return .failure(ControlError(.badRequest, "pane.can_split needs a dir, right or down."))
+        }
+        return pane(request.args.pane, for: request).flatMap { place in
+            SplitRefusal.refusal(splitting: place, direction).map { .failure($0) } ?? .success(NoPayload())
+        }
+    }
+
     func split(
         _ place: PanePlace, _ direction: PaneDirection, running command: PaneProgram?, cwd: URL?, focus: Bool
     ) -> Result<Int, ControlError> {
+        if let refusal = SplitRefusal.refusal(splitting: place, direction) { return .failure(refusal) }
         let token = place.pane.token
-        switch place.pane.location {
-        case .drawer:
-            return .failure(ControlError(.badRequest, "Pane \(token) is a drawer, and a drawer does not split."))
-        case .float:
-            return .failure(ControlError(.badRequest, "Pane \(token) is a float, and a float does not split."))
-        case .tree: break
+        let result = place.window.splitPane(token, in: place.tab, axis: direction.axis, command: command, cwd: cwd)
+        guard case .opened(let opened)? = result else {
+            return .failure(SplitRefusal.refusal(of: result, splitting: token))
         }
-        switch place.window.splitPane(token, in: place.tab, axis: direction.axis, command: command, cwd: cwd) {
-        case nil:
-            return .failure(ControlError(.notFound, "There is no pane \(token)."))
-        case .focusMode:
-            return .failure(ControlError(.refused, "Pane \(token)'s tab is in Focus Mode. Exit Focus Mode to split."))
-        case .tooSmall:
-            return .failure(ControlError(.failed, "Pane \(token) is too small to split."))
-        case .opened(let opened):
-            if focus, let new = place.window.pane(token: opened) {
-                place.window.focus(new.pane.surfaceID, in: new.tab)
-                raise(place.window)
-            }
-            return .success(opened)
+        if focus, let new = place.window.pane(token: opened) {
+            place.window.focus(new.pane.surfaceID, in: new.tab)
+            raise(place.window)
         }
+        return .success(opened)
     }
 
     func focusPane(_ request: ControlRequest) -> ControlReply {

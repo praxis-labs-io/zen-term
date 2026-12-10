@@ -16,6 +16,7 @@ struct LayoutSyncTests {
         var copies: [String: (json: Data, version: UInt64)] = [:]
         var down: Set<String> = []
         var readGate: AsyncStream<Void>?
+        var failingReads = 0
         var afterWrite: (() -> Void)?
 
         func stored(_ machine: String?) -> LayoutDocument? {
@@ -31,6 +32,10 @@ struct LayoutSyncTests {
                 read: { machine in
                     self.reads.append(machine)
                     if let gate = self.readGate { for await _ in gate { break } }
+                    if self.failingReads > 0 {
+                        self.failingReads -= 1
+                        throw CancellationError()
+                    }
                     let stored = self.documents[machine]
                     return StoredDocument(json: stored?.json, version: stored?.version ?? 0)
                 },
@@ -96,6 +101,10 @@ struct LayoutSyncTests {
         }
     }
 
+    private static func tabs(_ layout: LayoutDocument?) -> Set<UUID>? {
+        layout.map { Set($0.workspaces.flatMap(\.tabs).map(\.key)) }
+    }
+
     private static func tab(_ terminal: String) -> LayoutDocument.Tab {
         LayoutDocument.Tab(
             key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/air", terminal: terminal)),
@@ -148,6 +157,66 @@ struct LayoutSyncTests {
         await settle(sync)
 
         #expect(shows == before + 1, "a document that opened a tab ran no adoption pass")
+    }
+
+    @Test func aMachinesTabsAreUnknownUntilItsDocumentLoads_andTheFirstLoadRunsTheShownHook() async throws {
+        let air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let local = Self.workspace("/mac")
+        let sync = sync(LayoutSync.Launch()) { machine in LayoutDocument(workspaces: machine == nil ? [local] : []) }
+        var shows = 0
+        sync.onShown = { shows += 1 }
+        #expect(Self.tabs(sync.currentLayout(of: nil)) == nil, "a document not yet read read as one without the tab")
+        #expect(Self.tabs(sync.currentLayout(of: "id-air")) == nil)
+
+        sync.layoutChanged()
+        await settle(sync)
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+
+        #expect(Self.tabs(sync.currentLayout(of: nil)) == Set(local.tabs.map(\.key)))
+        #expect(Self.tabs(sync.currentLayout(of: "id-air")) == Set(air.tabs.map(\.key)))
+        #expect(shows == 2, "a terminal waiting on a tab got no pass once its document loaded")
+    }
+
+    @Test func aKeptCopyIsNotLoadedUntilARead_whichRunsTheShownHookEvenWhenItChangesNothing() async throws {
+        let air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let mac = Self.workspace("/mac")
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [try copy(of: "air")],
+            machines: nil)
+        let sync = sync(launch) { _ in LayoutDocument(workspaces: []) }
+        var shows = 0
+        sync.onShown = { shows += 1 }
+
+        #expect(
+            Self.tabs(sync.currentLayout(of: nil)) == Set(mac.tabs.map(\.key)), "the launch's own read did not count")
+        #expect(
+            Self.tabs(sync.currentLayout(of: "id-air")) == nil, "a copy kept from an earlier session read as current")
+
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+
+        #expect(Self.tabs(sync.currentLayout(of: "id-air")) == Set(air.tabs.map(\.key)))
+        #expect(shows == 1, "a read that left the copy unchanged ran no pass for a terminal waiting on its tab")
+    }
+
+    @Test func aMachineWithNoDocument_holdsNoTabsOnceRead_butAnUnreadableOneStaysUnknown() async throws {
+        server.documents["id-pro"] = (Data("not json".utf8), 1)
+        let sync = sync(LayoutSync.Launch()) { _ in LayoutDocument(workspaces: []) }
+
+        await sync.machinesChanged([
+            TerminalKit.Machine(id: "id-air", name: "air", state: .connected),
+            TerminalKit.Machine(id: "id-pro", name: "pro", state: .connected),
+        ])?.value
+
+        #expect(
+            Self.tabs(sync.currentLayout(of: "id-air")) == [],
+            "a machine with no document kept a terminal waiting forever")
+        #expect(
+            Self.tabs(sync.currentLayout(of: "id-pro")) == nil, "a document this Mac cannot read said every tab is gone"
+        )
     }
 
     @Test func anotherWritersChangeArrivingWhileNothingIsUnwrittenShows_evenWithASettleTimerPending() async throws {
@@ -624,6 +693,82 @@ struct LayoutSyncTests {
         #expect(sync.newerLayouts == ["id-air"])
         #expect(heard == 1)
         #expect(!server.writes.contains("id-air"))
+    }
+
+    @Test func aRereadThatFindsANewerApp_leavesTheMachinesTabsUnknown() async throws {
+        try server.store(LayoutDocument(workspaces: [Self.workspace("/air")]), on: "id-air")
+        let sync = sync(LayoutSync.Launch()) { _ in LayoutDocument(workspaces: []) }
+        await sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        try #require(sync.currentLayout(of: "id-air") != nil)
+        server.documents["id-air"] = (Self.newer(), 2)
+
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: "air", version: 2))?.value
+
+        #expect(sync.currentLayout(of: "id-air") == nil, "a document a newer app replaced still said which tabs exist")
+    }
+
+    @Test func aVersionHeardOfButNotYetRead_withholdsTheOlderCopyUntilTheReadLands() async throws {
+        var mac = Self.workspace("/mac")
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let sync = sync(launch) { _ in LayoutDocument(workspaces: [mac]) }
+        try #require(sync.currentLayout(of: nil) != nil)
+        mac.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        server.readGate = gate
+
+        let reread = sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: nil, version: 2))
+        for _ in 0..<1000 where !server.reads.contains(nil) { await Task.yield() }
+        #expect(sync.currentLayout(of: nil) == nil, "a copy older than a heard version read as the document")
+        #expect(sync.settling(of: nil) == .catchingUp)
+
+        release.yield()
+        release.finish()
+        await reread?.value
+        #expect(Self.tabs(sync.currentLayout(of: nil)) == Set(mac.tabs.map(\.key)))
+    }
+
+    @Test func aHeardVersionWhoseReadFails_isReadAgainAfterABackoff_withNoOtherEvent() async throws {
+        var mac = Self.workspace("/mac")
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let sync = sync(launch) { _ in LayoutDocument(workspaces: [mac]) }
+        mac.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        server.failingReads = 1
+
+        await sync.documentChanged(DocumentChange(name: LayoutDocument.name, machine: nil, version: 2))?.value
+        #expect(sync.settling(of: nil) == .catchingUp)
+        clock.advance(by: LayoutRecorder.settleDelay)
+        for _ in 0..<1000 where server.reads.count < 2 || sync.currentLayout(of: nil) == nil { await Task.yield() }
+
+        #expect(server.reads.count == 2, "a failed read was never tried again")
+        #expect(Self.tabs(sync.currentLayout(of: nil)) == Set(mac.tabs.map(\.key)))
+    }
+
+    @Test func aLayoutIsSettledOnlyOnceEveryChangeThisMacMadeIsWritten() async throws {
+        let mac = Self.workspace("/mac")
+        try server.store(LayoutDocument(workspaces: [mac]), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        var shown = [mac]
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == nil ? shown : []) }
+        sync.layoutChanged()
+        await settle(sync)
+        try #require(sync.settling(of: nil) == .settled(LayoutDocument(workspaces: shown)))
+
+        shown[0].tabs.append(Self.tab("t2"))
+        sync.layoutChanged()
+        #expect(sync.settling(of: nil) == .catchingUp, "a tab waiting to be written read as missing from the document")
+
+        await settle(sync)
+        #expect(sync.settling(of: nil) == .settled(LayoutDocument(workspaces: shown)))
     }
 
     @Test func aSaveThatFindsANewerAppAfterItsMachineWasRemoved_marksNothing() async throws {
