@@ -2958,7 +2958,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 continue
             }
             c.apply(
-                tab, floatArea: floatArea.frame.size, address: address, detach: detach, reattaching: reattaching)
+                tab, floatArea: floatArea.frame.size, address: address, detach: detach, reattaching: reattaching,
+                adopting: adopting)
         }
         workspace.arrange(tabs.map(\.key))
     }

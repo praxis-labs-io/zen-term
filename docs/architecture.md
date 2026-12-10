@@ -1528,7 +1528,8 @@ reports none.
   detaches and closes, so the tree's pane reattaches to it under the float's token: `PaneCanvasController.apply` keeps the pane and
   surface of each address that stays, attaches each new address, and detaches each pane that left.
   A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
-  hidden as a restore opens it, and a drawer only into an empty slot. Whether one shows stays per Mac.
+  hidden as a restore opens it, and a drawer only into an empty slot. It attaches as an adoption does, so a terminal
+  gone meanwhile ends it rather than starting a fresh shell. Whether one shows stays per Mac.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
   base, so the change is never written back. A change of this Mac's not yet written stays
   unwritten through the apply and writes merged onto it. A document readied for a slot that was

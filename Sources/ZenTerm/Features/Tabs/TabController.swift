@@ -424,11 +424,11 @@ final class TabController: NSObject {
 
     func start() { paneCanvas.start() }
 
-    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree. Another
-    // writer's float or drawer opens hidden, as at restore, since whether one shows stays per Mac.
+    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
     func apply(
         _ tab: LayoutDocument.Tab, floatArea: NSSize, address: (TerminalSurface) -> String?,
-        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
+        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
+        adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
     ) {
         pinnedTitle = tab.name
         let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
@@ -449,13 +449,12 @@ final class TabController: NSObject {
         var shown = Set(allSurfaces.compactMap(address))
         func unshown(_ terminal: LayoutDocument.Terminal?) -> LayoutDocument.Terminal? {
             guard let terminal, let at = terminal.terminal, shown.insert(at).inserted else { return nil }
-            return reattaching(terminal)
+            return adopting(terminal)
         }
-        restoreDrawers(
-            LayoutDocument.Drawers(
-                bottom: bottomDrawerSurface == nil ? unshown(tab.drawers.bottom) : nil,
-                right: rightDrawerSurface == nil ? unshown(tab.drawers.right) : nil),
-            view: nil)
+        let drawers = LayoutDocument.Drawers(
+            bottom: bottomDrawerSurface == nil ? unshown(tab.drawers.bottom) : nil,
+            right: rightDrawerSurface == nil ? unshown(tab.drawers.right) : nil)
+        if drawers.bottom != nil || drawers.right != nil { restoreDrawers(drawers, view: nil) }
         restoreFloats(tab.floats.compactMap { unshown($0.pane).map(LayoutDocument.Float.init) }, in: floatArea)
     }
 

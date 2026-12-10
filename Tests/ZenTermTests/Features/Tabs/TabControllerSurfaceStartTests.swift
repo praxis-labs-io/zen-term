@@ -122,7 +122,7 @@ final class TabControllerSurfaceStartTests {
                 reattached.append(terminal.terminal)
                 tokens.append(terminal.pane)
                 return terminal
-            })
+            }, adopting: { $0 })
 
         #expect(detached.count == 1 && detached.first === float.surface, "the float's terminal stayed attached to it")
         #expect(!controller.paneHandles.contains { $0.location == .float }, "the float stayed open beside the split")
@@ -150,17 +150,23 @@ final class TabControllerSurfaceStartTests {
                         record: LayoutDocument.Record(name: "zen-1207", parent: 3083, outlivesParent: false)))
             ])
         var reattached: [String?] = []
+        var adopted: [String?] = []
         let reattaching = { (terminal: LayoutDocument.Terminal) in
             reattached.append(terminal.terminal)
+            return terminal
+        }
+        let adopting = { (terminal: LayoutDocument.Terminal) in
+            adopted.append(terminal.terminal)
             return terminal
         }
         let before = starts.count
 
         controller.apply(
             tab, floatArea: NSSize(width: 800, height: 500), address: addressOf, detach: { _ in },
-            reattaching: reattaching)
+            reattaching: reattaching, adopting: adopting)
 
-        #expect(reattached == ["air/t7", "air/t452"], "a terminal the tab shows opened twice, or one never opened")
+        #expect(adopted == ["air/t7", "air/t452"], "a terminal the tab shows opened twice, or one never opened")
+        #expect(reattached.isEmpty, "a float or drawer gone from the server would start a fresh shell")
         #expect(starts.count == before + 2)
         let float = try #require(controller.paneHandles.first { $0.location == .float })
         #expect(float.token == helper, "the float took a new id")
@@ -175,7 +181,7 @@ final class TabControllerSurfaceStartTests {
         }
         controller.apply(
             tab, floatArea: NSSize(width: 800, height: 500), address: attached, detach: { _ in },
-            reattaching: reattaching)
+            reattaching: reattaching, adopting: adopting)
         #expect(starts.count == before + 2, "a second apply of the same tab opened another float or drawer")
     }
 
