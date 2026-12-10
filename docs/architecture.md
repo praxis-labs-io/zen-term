@@ -1299,13 +1299,15 @@ reports none.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
-  `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
+  `MachineFacts`: its home, the integration folder and `bin`, the folder of its app's binaries,
+  that its server reports in `hello`. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
   marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
   `MANPATH`, which this Mac's server inherited, and checks the folders exist. Another machine's
-  environment is unknown, so there it extends the defaults and trusts the folder its server
-  reports. `ShellIntegrationParityTests` holds it to what a real surface's shell
+  environment is unknown, so there it extends the defaults, trusts the folders its server
+  reports, and sets `GHOSTTY_BIN_DIR` to its `bin`. That server appends its `bin` to a terminal's
+  `PATH` itself. `ShellIntegrationParityTests` holds it to what a real surface's shell
   receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   every launch. Nothing registers a login item: the first `hc` call of a launch starts the
@@ -1362,6 +1364,9 @@ reports none.
   own over them: the machine's server supplies its base environment. On this Mac it also sends
   the app's `PATH` with the app's own binaries' folder appended, since this Mac's server
   inherited the app's environment, so `zen` is on `PATH` in a shell with no integration too.
+  A run on another machine sends none of the pane's `ZEN_CONTROL_SOCK`, `ZEN_SOCK` and
+  `ZEN_PANE`, which name this Mac's app. `PaneEnvironment.leavingThisMac` drops them after the
+  run's `zen.pane` label is read from them.
 - **A pane never ends on a lost link.** An attach that fails while the link is down retries,
   reconnecting each pass, for as long as the pane is open; a restored pane whose server is
   unreachable waits the same way and never falls back. `ServerTerminalLink` reports

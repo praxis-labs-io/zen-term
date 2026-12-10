@@ -35,14 +35,14 @@ logs an askpass prompt or answer.
 
 ## Discovery
 
-Every pane, drawer and float pane shell gets:
+Every pane, drawer and float pane shell on this Mac gets:
 
 | Var                | Value                                                |
 | ------------------ | ---------------------------------------------------- |
 | `ZEN_CONTROL_SOCK` | Absolute path to this instance's control socket.    |
 | `ZEN_PANE`         | This pane's token (also the nav protocol's token).   |
 
-Tool floats get neither: a float pane is one of its tab's panes, which a tool float is not. The socket path names the build, so a shell that outlives its instance
+Tool floats get neither: a float pane is one of its tab's panes, which a tool float is not. A pane on another machine gets neither, and no `ZEN_SOCK`, because each names this Mac's app. The socket path names the build, so a shell that outlives its instance
 reaches a relaunch of the same build on the same `$ZEN_CONTROL_SOCK`. A pane that
 reattaches to its program after the relaunch keeps its token, so that program's `$ZEN_PANE` still names it. Any other shell from
 before holds a token no pane has.

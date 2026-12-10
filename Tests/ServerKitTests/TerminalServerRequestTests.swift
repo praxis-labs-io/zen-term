@@ -161,6 +161,16 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertEqual(request.labels, ["zen.tab": "3"])
     }
 
+    func test_aRunOnAnotherMachineNamesThatMachinesBinaries_andLeavesItsPathToItsServer() {
+        var machine = remote
+        machine.bin = "/Applications/ZenTerm.app/Contents/MacOS"
+
+        let request = request(on: machine, thisMac: nil)
+
+        XCTAssertEqual(request.environment["GHOSTTY_BIN_DIR"], "/Applications/ZenTerm.app/Contents/MacOS")
+        XCTAssertNil(request.environment["PATH"])
+    }
+
     func test_aRunOnThisMacSendsTheAppsPathAndNothingElseOfTheApps() throws {
         let bin = try XCTUnwrap(ShellIntegrationLaunch.executableDirectory)
         let resources = try XCTUnwrap(TerminalKitResources.ghosttyResourcesPath, "ghostty resources are not staged")
@@ -168,7 +178,9 @@ final class TerminalServerRequestTests: XCTestCase {
             "PATH": "/app/bin:/usr/bin", "HOME": "/Users/nobody", "TMPDIR": "/var/tmp/app", "LANG": "C",
             "ZDOTDIR": "/Users/nobody/zsh",
         ]
-        let request = request(on: MachineFacts(home: "/Users/nobody", shell: nil, integration: resources), thisMac: app)
+        let request = request(
+            on: MachineFacts(home: "/Users/nobody", shell: nil, integration: resources, bin: "/elsewhere"), thisMac: app
+        )
 
         for key in ["HOME", "TMPDIR", "LANG"] {
             XCTAssertNil(request.environment[key], key)
