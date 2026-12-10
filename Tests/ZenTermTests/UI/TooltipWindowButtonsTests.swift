@@ -34,13 +34,12 @@ final class TooltipWindowButtonsTests: WindowTestCase {
             initialCWD: FileManager.default.temporaryDirectory)
         c.mountAndStart()
         controller = c
-        let home = c.activeWorkspaceIDForTesting
         for index in 1...12 {
             _ = c.addWorkspaceForTesting(name: "repo \(index)", folder: FileManager.default.temporaryDirectory)
         }
-        c.activateWorkspaceForTesting(home)
         let content = try XCTUnwrap(c.window.contentView)
         content.layoutSubtreeIfNeeded()
+        XCTAssertEqual(c.sidebarForTesting.view.rowsForTesting.count, 13, "the sidebar lists every workspace")
         let row = try XCTUnwrap(c.sidebarForTesting.view.rowsForTesting.first)
         let scroll = try XCTUnwrap(row.enclosingScrollView)
         let clip = scroll.contentView

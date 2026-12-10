@@ -44,24 +44,27 @@ class HoverCardView: ShadowCardView {
         let above: NSRect
         let below: NSRect
         let clipsAbove: Bool
+        let clipsBelow: Bool
         if content.isFlipped {
             above = NSRect(x: x, y: anchor.minY - gap - size.height, width: width, height: size.height)
             below = NSRect(x: x, y: anchor.maxY + gap, width: width, height: size.height)
             clipsAbove = above.minY < margin
+            clipsBelow = below.maxY > content.bounds.height - margin
         } else {
             above = NSRect(x: x, y: anchor.maxY + gap, width: width, height: size.height)
             below = NSRect(x: x, y: anchor.minY - gap - size.height, width: width, height: size.height)
             clipsAbove = above.maxY > content.bounds.height - margin
+            clipsBelow = below.minY < margin
         }
         let coversWindowButton = windowButtonFrames(in: content).contains { $0.intersects(above) }
-        return clipsAbove || coversWindowButton ? below : above
+        return clipsAbove || (coversWindowButton && !clipsBelow) ? below : above
     }
 
-    // The window buttons draw above the content view, so a card under them is hidden.
+    // The window buttons draw above the content view, so a card under them is hidden. In full screen they move to another window.
     private static func windowButtonFrames(in content: NSView) -> [NSRect] {
         guard let window = content.window else { return [] }
         return HostWindow.windowButtonTypes.compactMap { window.standardWindowButton($0) }
-            .filter { !$0.isHiddenOrHasHiddenAncestor && $0.alphaValue > 0 }
+            .filter { $0.window === window && !$0.isHiddenOrHasHiddenAncestor && $0.alphaValue > 0 }
             .map { content.convert($0.bounds, from: $0) }
     }
 
