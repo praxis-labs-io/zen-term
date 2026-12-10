@@ -14,11 +14,6 @@ final class PaneVeilView: NSView {
 
     var color: NSColor = .clear { didSet { layer?.backgroundColor = color.cgColor } }
 
-    var cornerRadius: CGFloat {
-        get { layer?.cornerRadius ?? 0 }
-        set { layer?.cornerRadius = newValue }
-    }
-
     // Frontmost over the terminal, so taking a hit would swallow every click, drag and scroll in the pane.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 

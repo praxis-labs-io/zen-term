@@ -174,6 +174,10 @@ needs fixing, not a new step.
 | `ControlWidth.number`, `.text`, `.list` | A Settings or form control's width: a number field, a text field, a dropdown or list |
 | `Modal.compact`, `.standard`, `.wide` | A modal's width. `Modal.settingsHeight` is the Settings card's height |
 
+A pane and the floating sidebar take `Radius.surface` on every corner but one in a window corner,
+which stays concentric with the window. `CardCorners` decides each corner from the card's place in
+the window, and `CardOutlineView` draws the fill and edge that one layer radius cannot.
+
 `panelGap`, `windowGutter` and `footerGap` are window layout, set from config,
 not design tokens.
 
