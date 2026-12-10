@@ -340,7 +340,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   server notes the parent when the child stops, blocks or exits. The app reads a pane's name and
   parent only from the labels, never from the server's parent field, and loads the record from
   them when it adopts the terminal. `pane.place` adopts it at once through `OrphanPlacer.place`,
-  as a float pane (`TabController.openFloatPane`), a tab, or a split beside the pane its
+  in the instance zen asked even while another shares the session, keeping the rechecks a full
+  listing armed, as a float pane (`TabController.openFloatPane`), a tab, or a split beside the pane its
   `zen.place` label names. `zen` builds the launch script with `PaneLaunchScript`: the command
   runs bare, so each of its jobs leads its own foreground group, and the OSC 133 `D` mark follows
   it inline. Under sh, bash, zsh, dash and ksh a guarded `__zen_mark` prints it once, and a

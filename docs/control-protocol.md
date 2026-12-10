@@ -574,14 +574,18 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
 - The command runs in a login shell, as the app starts a pane: the shell the `shell` and
   `shell-args` keys of this machine's config name, else `$SHELL`, with ghostty's shell integration,
   the app's binaries on `PATH` (the folder the server reports as its machine's `bin`, else `zen`'s
-  own), and `ZEN_SOCK` copied from `zen`'s environment. The pane closes when its program exits,
+  own), `ZEN_SOCK` copied from `zen`'s environment, and with the app answering its control socket as
+  `ZEN_CONTROL_SOCK`. A float or split also takes the environment its tab's workspace config
+  gives, under those variables. The pane closes when its program exits,
   with any exit code. `--keep` drops it to that shell instead, and the server restarts that shell
   when the terminal is lost, unless the command ends in its shell's own `exit` or, under zsh, an
   interrupt ends it.
 - The terminal carries the labels the app places it by: `zen.place` (`float`, `tab`, or
   `right:<address>` and `down:<address>` for a split), `zen.tab`, `zen.workspace`, `zen.pane` (the
   next token after every token the server's terminals and the app's `view` hold), and `zen.name`,
-  `zen.parent` and `zen.outlive-parent` when it has them. The caller's terminal is its parent.
+  `zen.parent` and `zen.outlive-parent` when it has them. The caller's terminal is its parent. A
+  lock file per server in the temporary folder records the last token a run took, so two runs at
+  once never take the same one.
 - Without `--split` it opens a hidden float pane in the tab of `--pane` (the caller's by default),
   or a new tab in that pane's workspace. `--float` opens a float and `--tab` a tab. With neither, it
   is a float when an agent runs in the caller's pane, without `--outlive-parent`, with `--pane` in
@@ -591,9 +595,11 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   `--tab` with `--split`, `--float` with `--outlive-parent`, and `--cwd` with `--split` are a
   `bad_request`. A pane on another machine is a `bad_request`: the run starts on this one.
 - It starts in `--cwd`, else in `zen`'s folder when `--pane` is the caller's, else in the folder
-  that pane last reported.
+  that pane last reported. An inherited folder that no longer exists, such as one inside a removed
+  worktree, starts at the folder that workspace's worktree came from, else the workspace's own.
 - `--name` is refused when a live terminal the caller started has it. `--replace` closes that pane
-  first, as `zen pane close` would, and is refused the same way, leaving it open. `--replace` with
+  once the new one is placed, as `zen pane close` would. A refusal leaves it open and ends the new
+  terminal. `--replace` with
   `--split` on the pane it closes is a `bad_request`.
 - `--task` goes to the server, which sends it once the program's first OSC 7501 report says it is
   ready, `idle` or `done`, in the caller's envelope, and answers `first_task: {"sent":true}`.
@@ -603,7 +609,7 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   `<zen` or `</zen` tag, in any case, is a `bad_request`.
 - With the app answering, a split first asks `pane.can_split`, `--replace` closes through
   `pane.close`, and the started terminal goes to `pane.place` with `--focus`. A `pane.place`
-  refusal ends the terminal and exits 1. With no app, the terminal runs until an app attaches and
+  refusal ends the terminal and exits 1, unless the program already ended, which is no refusal. With no app, the terminal runs until an app attaches and
   places it, and `--focus` prints "zen: ZenTerm is not running on this Mac, so nothing was
   focused." on standard error and exits 0.
 - `--wait` sends `terminal.wait` on the new terminal from its start, with `--timeout` and
