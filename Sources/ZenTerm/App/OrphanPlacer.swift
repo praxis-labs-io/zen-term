@@ -23,7 +23,7 @@ final class OrphanPlacer {
     private var cancelRecheck: MainClock.Cancel?
     private var recheckBackoff = LayoutRecorder.settleDelay
     private var wantsRecheck = false
-    // Machines whose Scratch and tool floats had their one pass, at the restore or once they connected after it.
+    // Machines whose Scratch and tool floats had their one pass this launch.
     private var toolsPassed: Set<String> = []
 
     var isPlacing: Bool { isListing || listsAgain }
@@ -50,7 +50,6 @@ final class OrphanPlacer {
         let isOnlyInstance = isOnlyInstance()
         placeOrphans(restore.orphans, intoItsTabOnly: !isOnlyInstance)
         adoptScratch(restore.scratchByTab, endingStray: restore.strayScratch, endsUnclaimed: isOnlyInstance)
-        toolsPassed.formUnion(restore.coveredMachines)
         let server = server()
         for address in restore.closedWithTab where server?.isShowing(address) == false {
             Log.info("ending terminal \(address), whose tab closed with its last pane", category: .workspace)
@@ -103,7 +102,7 @@ final class OrphanPlacer {
         wantsRecheck = false
         placeEach(found, intoItsTabOnly: intoItsTabOnly)
         if let listing, let server = server() {
-            passToolsOfLateMachines(listing.live, of: listing.connected, on: server)
+            passMachineTools(listing.live, of: listing.connected, on: server)
         }
         if !wantsRecheck { stopRechecking() }
     }
@@ -252,9 +251,9 @@ final class OrphanPlacer {
         return adopters().contains { $0.awaitsReattach(to: address) }
     }
 
-    // A machine that connects after the restore gets the restore's pass once its own layout shows, since that brings
-    // the tabs its Scratch belongs to. Only a machine connected before the listing began has its terminals in it.
-    private func passToolsOfLateMachines(_ live: [LiveTerminal], of connected: Set<String>, on server: TerminalServer) {
+    // Waits for the machine's own layout to show, since a cached copy may lack the tab its Scratch belongs to. Only a
+    // machine connected before the listing began has its terminals in it, and another Mac's app runs its own there.
+    private func passMachineTools(_ live: [LiveTerminal], of connected: Set<String>, on server: TerminalServer) {
         for machine in server.machines
         where machine.state == .connected && connected.contains(machine.id) && !toolsPassed.contains(machine.id) {
             switch settling(machine.id) {
@@ -267,7 +266,7 @@ final class OrphanPlacer {
             toolsPassed.insert(machine.id)
             let own = live.filter {
                 TerminalAddress.machine(of: $0.address) == machine.name
-                    && LayoutRestore.isStarted($0, by: server.coreID)
+                    && $0.labels[ServerLabel.startedBy] == server.coreID
             }
             let tools = LayoutRestore.tools(among: own)
             adoptScratch(tools.scratchByTab, endingStray: tools.stray, endsUnclaimed: true)

@@ -36,37 +36,42 @@ struct OrphanPlacerMachineTests {
         return LiveTerminal(address: address, cwd: "/", labels: labels)
     }
 
-    @Test func aRelaunch_adoptsAndEndsAConnectedMachinesLeftoverToolsAsThisMacs_butLeavesAnotherAppsAlone() {
+    @Test func aRelaunch_placesAConnectedMachinesTerminals_butPassesItsToolsOnlyOnceItsOwnLayoutShows() async {
         server.machinesChanged([air], at: 0)
         let tab = UUID()
         let window = RecordingOrphanAdopter()
         window.tabs = [tab]
-        let placer = placer(in: window)
-        let scratch = Self.tool("air/t1", tab: tab, startedBy: "own-core")
-        let secondScratch = Self.tool("air/t2", tab: tab, startedBy: "own-core")
-        let untabbedScratch = Self.tool("air/t3", tab: nil, startedBy: "own-core")
-        let toolFloat = Self.tool("air/t4", "lazygit", tab: tab, startedBy: "own-core")
+        let scratch = Self.tool("air/t1", tab: tab, startedBy: nil)
+        let secondScratch = Self.tool("air/t2", tab: tab, startedBy: nil)
+        let untabbedScratch = Self.tool("air/t3", tab: nil, startedBy: nil)
+        let toolFloat = Self.tool("air/t4", "lazygit", tab: tab, startedBy: nil)
         let theirScratch = Self.tool("air/t5", tab: UUID(), startedBy: "their-core")
         let theirToolFloat = Self.tool("air/t6", "lazygit", tab: tab, startedBy: "their-core")
         let float = LiveTerminal(
             address: "air/t7", cwd: "/",
             labels: ServerLabel.forPane(tab: tab, workspace: nil).merging([ServerLabel.place: "float"]) { $1 })
+        let tools = [scratch, secondScratch, untabbedScratch, toolFloat, theirScratch, theirToolFloat]
+        var airSettling = LayoutSync.Settling.unknown
+        let placer = placer(in: window, settling: { $0 == "air-core" ? airSettling : .unknown }, list: { _ in tools })
 
         placer.place(
             LayoutRestore(
-                document: LayoutDocument(workspaces: []), live: [],
-                liveElsewhere: [
-                    scratch, secondScratch, untabbedScratch, toolFloat, theirScratch, theirToolFloat, float,
-                ],
-                coveredMachines: [air.id], core: "own-core", views: [], configs: []))
+                document: LayoutDocument(workspaces: []), live: [], liveElsewhere: tools + [float], views: [],
+                configs: []))
 
         #expect(window.placed.map(\.address) == [float.address], "the restore missed another machine's terminal")
-        #expect(window.adoptedScratch == [scratch.address], "the restore left a machine's Scratch out of its tab")
-        #expect(server.isWithheld(secondScratch.address), "the restore kept a second Scratch for a tab")
-        #expect(server.isWithheld(untabbedScratch.address), "the restore kept a Scratch with no tab")
-        #expect(server.isWithheld(toolFloat.address), "the restore kept a machine's leftover tool float")
-        #expect(!server.isWithheld(theirScratch.address), "the restore ended another app's Scratch")
-        #expect(!server.isWithheld(theirToolFloat.address), "the restore ended another app's tool float")
+        #expect(window.adoptedScratch.isEmpty, "the restore placed a Scratch by a cached copy of its machine's tabs")
+        #expect(!tools.contains { server.isWithheld($0.address) }, "the restore ended by a cached copy of the tabs")
+
+        airSettling = .settled(LayoutDocument(workspaces: []))
+        await placeAppeared(placer)
+
+        #expect(window.adoptedScratch == [scratch.address], "a machine's Scratch never went to its tab")
+        #expect(server.isWithheld(secondScratch.address), "a second Scratch for a tab kept running")
+        #expect(server.isWithheld(untabbedScratch.address), "a Scratch with no tab kept running")
+        #expect(server.isWithheld(toolFloat.address), "a machine's leftover tool float kept running")
+        #expect(!server.isWithheld(theirScratch.address), "the pass ended another app's Scratch")
+        #expect(!server.isWithheld(theirToolFloat.address), "the pass ended another app's tool float")
     }
 
     @Test func aMachineThatConnectsAfterTheRestore_getsItsPassOnceItsLayoutShows_andOnlyOnce() async {
@@ -97,20 +102,5 @@ struct OrphanPlacerMachineTests {
         await placeAppeared(placer)
         #expect(window.adoptedScratch == [scratch.address], "the late pass ran a second time")
         #expect(!server.isWithheld(later.address), "the late pass ran a second time")
-    }
-
-    @Test func aMachineTheRestoreCovered_getsNoSecondPass() async {
-        server.machinesChanged([air], at: 0)
-        let toolFloat = Self.tool("air/t2", "lazygit", tab: UUID(), startedBy: nil)
-        let placer = placer(
-            in: RecordingOrphanAdopter(), settling: { _ in .settled(LayoutDocument(workspaces: [])) },
-            list: { _ in [toolFloat] })
-        placer.place(
-            LayoutRestore(
-                document: LayoutDocument(workspaces: []), live: [], coveredMachines: [air.id], views: [], configs: []))
-
-        await placeAppeared(placer)
-
-        #expect(!server.isWithheld(toolFloat.address), "a machine the restore covered had its tools passed again")
     }
 }

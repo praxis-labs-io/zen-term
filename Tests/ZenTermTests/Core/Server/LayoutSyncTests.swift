@@ -771,6 +771,38 @@ struct LayoutSyncTests {
         #expect(sync.settling(of: nil) == .settled(LayoutDocument(workspaces: shown)))
     }
 
+    @Test func aRereadIsSettledOnlyOnceTheWindowsShowWhatItRead() async throws {
+        var air = Self.workspace("/air", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        air.tabs.append(Self.tab("t2"))
+        try server.store(LayoutDocument(workspaces: [air]), on: "id-air")
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        var isApplying = false
+        let sync = sync(
+            launch, capture: { LayoutDocument(workspaces: $0 == "id-air" ? [air] : []) },
+            apply: { _, _ in
+                isApplying = true
+                for await _ in gate { break }
+                return {}
+            })
+
+        let reread = sync.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])
+        for _ in 0..<1000 where !isApplying { await Task.yield() }
+        try #require(isApplying)
+        #expect(sync.settling(of: "id-air") == .catchingUp, "a document the windows did not show yet read as settled")
+
+        release.yield()
+        release.finish()
+        await reread?.value
+        await settle(sync)
+        #expect(Self.tabs(sync.currentLayout(of: "id-air")) == Set(air.tabs.map(\.key)))
+        guard case .settled = sync.settling(of: "id-air") else {
+            Issue.record("a shown reread never settled")
+            return
+        }
+    }
+
     @Test func aSaveThatFindsANewerAppAfterItsMachineWasRemoved_marksNothing() async throws {
         try server.store(LayoutDocument(workspaces: [Self.workspace("/air", terminal: "t7")]), on: "id-air")
         let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)

@@ -93,23 +93,21 @@ nonisolated struct LayoutRestore {
     let strayScratch: [String]
     // Running drawer and float pane terminals of a tab that closed with its last pane.
     let closedWithTab: [String]
-    // The ids of the machines whose terminals the listing held, so their Scratch and tool floats had this pass.
-    let coveredMachines: Set<String>
 
     // Repo roots run git, which blocks, so this queue holds it instead of main or a cooperative pool thread.
     static let queue = DispatchQueue(label: "com.zenterm.layout-restore", qos: .userInitiated)
 
     static func resolved(
         document: LayoutDocument, elsewhere: [MachineWorkspaces], live: [LiveTerminal],
-        liveElsewhere: [LiveTerminal] = [], coveredMachines: Set<String> = [], endedForGood: Set<String>,
-        removed: Set<String>, core: String?, views: [LayoutViewMemory.Window], configRoot: URL
+        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String>, removed: Set<String>, core: String?,
+        views: [LayoutViewMemory.Window], configRoot: URL
     ) async -> LayoutRestore {
         await withCheckedContinuation { answered in
             queue.async {
                 answered.resume(
                     returning: LayoutRestore(
                         document: document, elsewhere: elsewhere, live: live, liveElsewhere: liveElsewhere,
-                        coveredMachines: coveredMachines, endedForGood: endedForGood,
+                        endedForGood: endedForGood,
                         removed: removed, core: core,
                         views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot)))
             }
@@ -118,8 +116,8 @@ nonisolated struct LayoutRestore {
 
     init(
         document: LayoutDocument, elsewhere: [MachineWorkspaces] = [], live: [LiveTerminal],
-        liveElsewhere: [LiveTerminal] = [], coveredMachines: Set<String> = [], endedForGood: Set<String> = [],
-        removed: Set<String> = [], core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
+        liveElsewhere: [LiveTerminal] = [], endedForGood: Set<String> = [], removed: Set<String> = [],
+        core: String? = nil, views: [LayoutViewMemory.Window], configs: [Workspace],
         repoRoot: (URL) -> URL? = { GitRepo.repoRoot(for: $0, on: .thisMac) }
     ) {
         var document = document
@@ -178,10 +176,9 @@ nonisolated struct LayoutRestore {
         self.windows = windows
         let named = Set(document.workspaces.flatMap { $0.tabs.flatMap(\.terminals).compactMap(\.terminal) })
         let unnamed = (live + liveElsewhere.filter { !$0.isOnThisMachine }).filter { !named.contains($0.address) }
-        let tools = Self.tools(among: unnamed.filter { $0.isOnThisMachine || Self.isStarted($0, by: core) })
+        let tools = Self.tools(among: unnamed.filter(\.isOnThisMachine))
         scratchByTab = tools.scratchByTab
         strayScratch = tools.stray
-        self.coveredMachines = coveredMachines
         let folders = local.filter { $0.configured && machineByKey[$0.key] == nil }.map {
             ($0.key, URL(fileURLWithPath: $0.folder))
         }
@@ -202,11 +199,6 @@ nonisolated struct LayoutRestore {
             scratchByTab[tab] = terminal.address
         }
         return (scratchByTab, stray)
-    }
-
-    // Another Mac's app runs its own Scratch and tool floats on a shared machine, so only this app's are its to take.
-    static func isStarted(_ terminal: LiveTerminal, by core: String?) -> Bool {
-        terminal.labels[ServerLabel.startedBy] == core
     }
 
     static func addressesMissing(from listed: RelaunchTerminals, in document: LayoutDocument) -> Set<String> {

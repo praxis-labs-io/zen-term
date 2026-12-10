@@ -1637,10 +1637,10 @@ reports none.
   the restored one shows in its place if it was showing. One that has taken input stays, and
   the restored one counts as a second one for the tab. Another machine's Scratch and tool
   floats follow the same rules, but only the ones this app started (`zen.started-by`), since
-  another Mac's app runs its own on a shared machine. The launch covers every machine
-  connected when it listed. A machine that connects later gets the pass once, on the first
-  listing after its own layout document settles (`LayoutSync.settling`), since that layout
-  brings the tabs its Scratch belongs to.
+  another Mac's app runs its own on a shared machine. Each machine gets that pass once a launch,
+  at launch or whenever it connects, on the first listing after its own layout document
+  settles (`LayoutSync.settling`) and shows, since a cached copy may lack the tab a Scratch
+  belongs to. A reread whose document the windows do not show yet reads as catching up.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

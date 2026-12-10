@@ -610,7 +610,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
         let restore = await LayoutRestore.resolved(
             document: launch.local, elsewhere: launch.elsewhere, live: listed.live, liveElsewhere: listed.elsewhere,
-            coveredMachines: Set((listed.machines ?? []).filter { $0.state == .connected }.map(\.id)),
             endedForGood: listed.endedForGood,
             removed: gone, core: listed.core, views: views.windows(in: launch.local), configRoot: configRoot)
         return (restore, launch.restored)
