@@ -36,6 +36,7 @@ final class ClipboardPaste {
     func paste(
         into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never>? {
+        let keypress = Keypress(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
         switch TerminalPaste(pasteboard) {
         case .files(let files):
             guard let typed = TerminalPaste.typed(paths: files.map(\.path)) else {
@@ -52,7 +53,7 @@ final class ClipboardPaste {
                 surface.press(Self.controlV)
                 return nil
             }
-            return sendImage(beside: address, into: surface, onFailure: onFailure)
+            return sendImage(keypress, beside: address, into: surface, onFailure: onFailure)
         case .text(let text):
             surface.paste(text)
             return nil
@@ -67,12 +68,14 @@ final class ClipboardPaste {
         _ event: NSEvent, at responder: NSResponder?, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never>? {
         guard Self.isControlV(event), let (address, surface) = remotePane(responder) else { return nil }
-        if pasteboard.availableType(from: [.fileURL]) != nil {
-            return sendFiles(beside: address, into: surface, onFailure: onFailure)
-        }
-        guard pasteboard.availableType(from: [.png, .tiff]) != nil, pasteboard.availableType(from: [.string]) == nil
-        else { return nil }
-        return sendImage(beside: address, into: surface, onFailure: onFailure)
+        let keypress = Keypress(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
+        let holdsFiles = pasteboard.availableType(from: [.fileURL]) != nil
+        let holdsImageAlone =
+            pasteboard.availableType(from: [.png, .tiff]) != nil && pasteboard.availableType(from: [.string]) == nil
+        guard pasteboard.changeCount == keypress.changeCount else { return nil }
+        if holdsFiles { return sendFiles(keypress, beside: address, into: surface, onFailure: onFailure) }
+        guard holdsImageAlone else { return nil }
+        return sendImage(keypress, beside: address, into: surface, onFailure: onFailure)
     }
 
     // The clipboard as of one keypress, read off main by name, since a promised type renders in the app that copied it.
@@ -136,15 +139,16 @@ final class ClipboardPaste {
         }
     }
 
-    // Ctrl+V decides on the types alone, so the file URLs are read off main.
+    // Ctrl+V decides on the types alone, so the file URLs are read off main, at once, before the queue.
     private func sendFiles(
-        beside address: String, into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
+        _ keypress: Keypress, beside address: String, into surface: TerminalSurface,
+        onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never> {
-        let keypress = Keypress(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
+        let read = Task { await Self.files(of: keypress) }
         let put = put
         return enqueue(beside: address, into: surface, onFailure: onFailure) {
             let machine = TerminalAddress.machine(of: address) ?? address
-            guard let files = await Self.files(of: keypress), !files.isEmpty else {
+            guard let files = await read.value, !files.isEmpty else {
                 onFailure(Self.toast([("The copied files", .notSent)], machine: machine))
                 return []
             }
@@ -164,13 +168,14 @@ final class ClipboardPaste {
     }
 
     private func sendImage(
-        beside address: String, into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
+        _ keypress: Keypress, beside address: String, into surface: TerminalSurface,
+        onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never> {
-        let source = Keypress(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
+        let read = Task { await ClipboardImage.file(of: keypress) }
         let put = put
         return enqueue(beside: address, into: surface, onFailure: onFailure) {
             let machine = TerminalAddress.machine(of: address) ?? address
-            switch await ClipboardImage.send(source, beside: address, put) {
+            switch await ClipboardImage.send(await read.value, beside: address, put) {
             case .success(let there): return [there]
             case .failure(let why):
                 onFailure(Self.imageToast(why, machine: machine))

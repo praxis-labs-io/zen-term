@@ -13,11 +13,17 @@ nonisolated enum ClipboardImage {
     // Formats a program may not read, so they go as PNG.
     static let converted: [NSPasteboard.PasteboardType] = [NSPasteboard.PasteboardType("com.microsoft.bmp"), .tiff]
 
+    // Read off main, since a promised image renders in the app that copied it.
+    @concurrent
+    static func file(of keypress: ClipboardPaste.Keypress) async -> (data: Data, ext: String)? {
+        keypress.read(read)
+    }
+
     @concurrent
     static func send(
-        _ source: ClipboardPaste.Keypress, beside address: String, _ put: ClipboardPaste.Put
+        _ file: (data: Data, ext: String)?, beside address: String, _ put: ClipboardPaste.Put
     ) async -> Result<String, ClipboardPaste.Refusal> {
-        guard let file = source.read(read) else { return .failure(.notSent) }
+        guard let file else { return .failure(.notSent) }
         guard file.data.count <= ClipboardPaste.maxFileBytes else { return .failure(.tooLarge) }
         do {
             return .success(
