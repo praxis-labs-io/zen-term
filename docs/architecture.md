@@ -1516,6 +1516,8 @@ reports none.
   it. A kept tab takes the document's pane tree, and a float there whose terminal that tree holds
   detaches and closes, so the tree's pane reattaches to it under the float's token: `PaneCanvasController.apply` keeps the pane and
   surface of each address that stays, attaches each new address, and detaches each pane that left.
+  The tab then takes its main pane from the document's recipe, and keeps its own when the document
+  holds no recipe.
   A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
   hidden as a restore opens it, and a drawer only into an empty slot. It attaches as an adoption does, so a terminal
   gone meanwhile ends it rather than starting a fresh shell. Whether one shows stays per Mac.
