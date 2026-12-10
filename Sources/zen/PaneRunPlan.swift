@@ -145,7 +145,7 @@ struct PaneRunPlan {
 
     // `--cwd` names a folder there, absolute or under `~`. Without it, the caller's folder when a workspace there
     // holds it, since the same path then names the same project, else that machine's home.
-    private static func folder(
+    static func folder(
         _ cwd: String?, on machine: String, home: String?, caller: ServerTerminal?,
         among workspaces: [LayoutDocument.Workspace]
     ) throws(ZenFailure) -> String? {

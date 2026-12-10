@@ -81,6 +81,10 @@ struct PaneOpenPlan {
     ) throws(ZenFailure) -> PaneOpenPlan {
         let machine = try connected(workspace.machine, in: panes.live)
         let launch = machine.map(PaneRunPlan.Launch.on) ?? launch
+        var cwd = cwd
+        if let machine, cwd != nil {
+            cwd = try PaneRunPlan.folder(cwd, on: machine.name, home: launch.facts.home, caller: nil, among: [])
+        }
         var request = launched(
             command, cwd: cwd ?? (workspace.holdsCaller ? launch.folder : launch.facts.home), launch: launch)
         request.labels[ServerLabel.place] = "tab"

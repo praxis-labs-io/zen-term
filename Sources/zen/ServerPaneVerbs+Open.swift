@@ -6,13 +6,13 @@ extension ServerPaneVerbs {
     // Where an opened pane landed, as `zen list` shows it once it is placed, and whether `--focus` found no app.
     struct Opened {
         let token: Int?
-        let address: String
+        // The terminal's address, kept for one on another machine, whose token only an app here knows.
+        let address: String?
         let tab: String
         let window: String?
         let workspace: ListResult.Workspace?
         let unshown: Bool
 
-        // A pane on another machine that no app here has placed has no token yet, so it prints its address.
         struct Printed: Encodable {
             let tab: String?
             let pane: Int?
@@ -20,7 +20,7 @@ extension ServerPaneVerbs {
         }
 
         func printed(withTab: Bool) -> Printed {
-            Printed(tab: withTab ? tab : nil, pane: token, address: token == nil ? address : nil)
+            Printed(tab: withTab ? tab : nil, pane: token, address: address)
         }
     }
 
@@ -41,13 +41,22 @@ extension ServerPaneVerbs {
         }
     }
 
-    // `workspace` is an address as `zen tab new --workspace` takes it, nil for the caller's workspace.
+    // `workspace` is an address as `zen tab new --workspace` takes it, nil for the caller's workspace. `cwd` is a
+    // folder on the workspace's machine.
     func newTab(
         running command: String?, in workspace: String?, cwd: String?, focus: Bool,
         launch: @escaping (ServerMachineFacts?) -> PaneRunPlan.Launch
     ) async throws(ZenFailure) -> Opened {
         try await server.call { connection in
             let into = try await tabWorkspace(workspace, on: connection)
+            var cwd = cwd
+            if into.machine == nil, let asked = cwd {
+                do {
+                    cwd = try CommandPath.folder(asked)
+                } catch {
+                    throw ZenFailure(exitCode: ZenFailure.usageCode, message: "\(error)")
+                }
+            }
             let plan = try await planned(on: connection, launch: launch) { panes, launched, token in
                 try PaneOpenPlan.tab(
                     running: command, in: into, cwd: cwd, panes: panes, launch: launched, token: token)
@@ -104,6 +113,7 @@ extension ServerPaneVerbs {
     private func listed(
         _ address: String, _ plan: PaneOpenPlan, token: Int?, focus: Bool, on connection: ServerConnection
     ) async throws -> Opened {
+        let printed = plan.request.on != nil || token == nil ? address : nil
         let view = freshlyShown()
         let layout = try await ServerLayout.read(connection, caller: server.caller, documents: view == nil)
         for window in ServerListing.list(layout, view: view).windows {
@@ -112,12 +122,12 @@ extension ServerPaneVerbs {
                     continue
                 }
                 return Opened(
-                    token: token, address: address, tab: tab.id, window: window.id, workspace: workspace,
+                    token: token, address: printed, tab: tab.id, window: window.id, workspace: workspace,
                     unshown: focus && app == nil)
             }
         }
         return Opened(
-            token: token, address: address, tab: plan.tab, window: nil, workspace: nil, unshown: focus && app == nil)
+            token: token, address: printed, tab: plan.tab, window: nil, workspace: nil, unshown: focus && app == nil)
     }
 
     // The app's view names the workspace while it answers, opening a configured one that is closed. With no app, the layout documents name it, else the labels of a

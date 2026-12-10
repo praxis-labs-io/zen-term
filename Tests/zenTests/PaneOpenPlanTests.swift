@@ -261,10 +261,12 @@ final class PaneOpenPlanTests: XCTestCase {
 
         let home = try PaneOpenPlan.tab(running: nil, in: there, cwd: nil, panes: all, launch: launch)
         let asked = try PaneOpenPlan.tab(running: nil, in: there, cwd: "/srv/app", panes: all, launch: launch)
+        let underHome = try PaneOpenPlan.tab(running: nil, in: there, cwd: "~/app", panes: all, launch: launch)
 
         XCTAssertEqual(home.request.on, "air")
         XCTAssertEqual(home.request.cwd, "/home/drew")
         XCTAssertEqual(asked.request.cwd, "/srv/app")
+        XCTAssertEqual(underHome.request.cwd, "/home/drew/app", "~ named this Mac's home on air")
         XCTAssertEqual(home.request.labels["zen.workspace"], workspace)
         XCTAssertNil(home.token)
         XCTAssertEqual(home.request.environment["STAGE"], "dev")

@@ -31,7 +31,7 @@ struct TabCommands: ParsableCommand {
         func run() async throws {
             let environment = ProcessInfo.processInfo.environment
             let folder = FileManager.default.currentDirectoryPath
-            let asked = try cwd.map(CommandPath.folder)
+            let asked = try cwd.map { $0.hasPrefix("/") || $0.hasPrefix("~") ? $0 : try CommandPath.folder($0) }
             let opened = try await ServerPaneVerbs.showing(connection).newTab(
                 running: cmd, in: workspace.map(CommandPath.workspace), cwd: asked, focus: focus
             ) { PaneCommands.Run.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
