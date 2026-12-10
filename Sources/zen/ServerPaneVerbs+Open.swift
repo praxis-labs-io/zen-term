@@ -5,11 +5,23 @@ import ServerKit
 extension ServerPaneVerbs {
     // Where an opened pane landed, as `zen list` shows it once it is placed, and whether `--focus` found no app.
     struct Opened {
-        let token: Int
+        let token: Int?
+        let address: String
         let tab: String
         let window: String?
         let workspace: ListResult.Workspace?
         let unshown: Bool
+
+        // A pane on another machine that no app here has placed has no token yet, so it prints its address.
+        struct Printed: Encodable {
+            let tab: String?
+            let pane: Int?
+            let address: String?
+        }
+
+        func printed(withTab: Bool) -> Printed {
+            Printed(tab: withTab ? tab : nil, pane: token, address: token == nil ? address : nil)
+        }
     }
 
     func split(
@@ -90,7 +102,7 @@ extension ServerPaneVerbs {
 
     // An app already shows the pane, so a failed listing leaves it running. With none, nothing shows it yet.
     private func listed(
-        _ address: String, _ plan: PaneOpenPlan, token: Int, focus: Bool, on connection: ServerConnection
+        _ address: String, _ plan: PaneOpenPlan, token: Int?, focus: Bool, on connection: ServerConnection
     ) async throws -> Opened {
         let view = freshlyShown()
         let layout = try await ServerLayout.read(connection, caller: server.caller, documents: view == nil)
@@ -100,10 +112,12 @@ extension ServerPaneVerbs {
                     continue
                 }
                 return Opened(
-                    token: token, tab: tab.id, window: window.id, workspace: workspace, unshown: focus && app == nil)
+                    token: token, address: address, tab: tab.id, window: window.id, workspace: workspace,
+                    unshown: focus && app == nil)
             }
         }
-        return Opened(token: token, tab: plan.tab, window: nil, workspace: nil, unshown: focus && app == nil)
+        return Opened(
+            token: token, address: address, tab: plan.tab, window: nil, workspace: nil, unshown: focus && app == nil)
     }
 
     // The app's view names the workspace while it answers, opening a configured one that is closed. With no app, the layout documents name it, else the labels of a

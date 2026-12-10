@@ -17,7 +17,8 @@ struct PaneOpenPlan {
 
     let request: TerminalRunRequest
 
-    var token: Int { request.labels[ServerLabel.pane].flatMap(Int.init) ?? 0 }
+    // Nil on another machine, where a token here may be a live pane's there, until an app here places it.
+    var token: Int? { request.labels[ServerLabel.pane].flatMap(Int.init) }
     var tab: String { request.labels[ServerLabel.tab] ?? "" }
     var workspace: String { request.labels[ServerLabel.workspace] ?? "" }
     // The pane a split opens beside, as the app's `pane.can_split` checks it.
@@ -39,9 +40,7 @@ struct PaneOpenPlan {
             if let machine, isOffline(machine, in: panes.live) { throw .app(OfflineRefusal.message(machine)) }
             throw error
         }
-        try onThisMachine(TerminalAddress.machine(of: target.address), in: panes.live) {
-            "Pane \(target.address) runs on \($0), and zen pane split opens its pane on this machine."
-        }
+        let machine = try connected(TerminalAddress.machine(of: target.address), in: panes.live)
         if let kind = unsplittable(target, in: panes) {
             throw ServerLayout.failure(
                 .badRequest, "Pane \(panes.listing(target).argument) is a \(kind), and a \(kind) does not split.")
@@ -50,10 +49,12 @@ struct PaneOpenPlan {
             throw ServerLayout.failure(
                 .notFound, "Pane \(panes.listing(target).argument) is in no tab, so nothing can open beside it.")
         }
+        let launch = machine.map(PaneRunPlan.Launch.on) ?? launch
         let besideCaller = target.address == panes.live.caller
         var request = launched(
             command, cwd: besideCaller ? launch.folder : PaneRunPlan.folder(of: target), launch: launch)
-        request.labels[ServerLabel.place] = "\(direction.rawValue):\(target.address)"
+        let there = machine.map { String(target.address.dropFirst($0.name.count + 1)) } ?? target.address
+        request.labels[ServerLabel.place] = "\(direction.rawValue):\(there)"
         request.labels[ServerLabel.tab] = tab
         request.labels[ServerLabel.workspace] = target.labels[ServerLabel.workspace]
         let environment = PaneRunPlan.shownTab(tab, in: panes.shown)?.environment
@@ -78,9 +79,8 @@ struct PaneOpenPlan {
         running command: String?, in workspace: Workspace, cwd: String?, panes: ServerPanes,
         launch: PaneRunPlan.Launch, token: (Int) -> Int = { $0 }
     ) throws(ZenFailure) -> PaneOpenPlan {
-        try onThisMachine(workspace.machine, in: panes.live) {
-            "That workspace is on \($0), and zen tab new opens its tab on this machine."
-        }
+        let machine = try connected(workspace.machine, in: panes.live)
+        let launch = machine.map(PaneRunPlan.Launch.on) ?? launch
         var request = launched(
             command, cwd: cwd ?? (workspace.holdsCaller ? launch.folder : launch.facts.home), launch: launch)
         request.labels[ServerLabel.place] = "tab"
@@ -117,13 +117,15 @@ struct PaneOpenPlan {
         }
     }
 
-    // An offline machine's workspaces can't change, as the app's controls refuse them.
-    private static func onThisMachine(
-        _ machine: String?, in layout: ServerLayout, otherwise refusal: (String) -> String
-    ) throws(ZenFailure) {
-        guard let machine else { return }
-        if isOffline(machine, in: layout) { throw .app(OfflineRefusal.message(machine)) }
-        throw ServerLayout.failure(.badRequest, refusal(machine))
+    // The machine a pane opens on, nil for this one. An offline machine's workspaces can't change, as the app's
+    // controls refuse them.
+    private static func connected(_ name: String?, in layout: ServerLayout) throws(ZenFailure) -> ServerMachine? {
+        guard let name else { return nil }
+        if isOffline(name, in: layout) { throw .app(OfflineRefusal.message(name)) }
+        guard let machine = layout.machines.first(where: { $0.name == name && $0.state == "connected" }) else {
+            throw ServerLayout.failure(.refused, "\(name) is not connected, so nothing can start there.")
+        }
+        return machine
     }
 
     private static func isOffline(_ machine: String, in layout: ServerLayout) -> Bool {
@@ -137,10 +139,13 @@ struct PaneOpenPlan {
                 PaneLaunchScript.argv(running: $0, in: launch.shell, closesOnExit: false, marksExit: false)
             } ?? launch.shell
         let integration = ShellIntegrationLaunch(
-            argv: argv, on: launch.facts, thisMac: launch.environment, appBin: launch.appBin)
-        return TerminalRunRequest(
+            argv: argv, on: launch.facts, thisMac: launch.machine == nil ? launch.environment : nil,
+            appBin: launch.appBin)
+        var request = TerminalRunRequest(
             argv: integration.argv, cwd: cwd, environment: integration.environment, keep: true,
             restartShell: argv == launch.shell ? integration.argv : launch.shell)
+        request.on = launch.machine
+        return request
     }
 
     private static func finished(
@@ -148,8 +153,12 @@ struct PaneOpenPlan {
         _ launch: PaneRunPlan.Launch, _ token: (Int) -> Int
     ) -> TerminalRunRequest {
         var request = request
-        request.labels[ServerLabel.pane] = String(token(PaneRunPlan.freeToken(in: panes)))
         request.environment.merge(environment ?? [:]) { $1 }
+        guard request.on == nil else {
+            request.environment = request.environment.filter { !$0.key.hasPrefix("ZEN_") }
+            return request
+        }
+        request.labels[ServerLabel.pane] = String(token(PaneRunPlan.freeToken(in: panes)))
         request.environment[PaneRunPlan.navSocketKey] = launch.environment[PaneRunPlan.navSocketKey]
         request.environment[ControlEndpoint.environmentKey] = launch.controlSocket
         request.environment[PaneRunPlan.paneTokenKey] = request.labels[ServerLabel.pane]

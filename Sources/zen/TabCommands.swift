@@ -36,7 +36,7 @@ struct TabCommands: ParsableCommand {
                 running: cmd, in: workspace.map(CommandPath.workspace), cwd: asked, focus: focus
             ) { PaneCommands.Run.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
             if opened.unshown { StandardError.noteUnshown() }
-            print(try JSONOutput.text(TabResult(tab: opened.tab, pane: opened.token)))
+            print(try JSONOutput.text(opened.printed(withTab: true)))
         }
     }
 

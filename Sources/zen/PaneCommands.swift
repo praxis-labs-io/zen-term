@@ -192,7 +192,7 @@ struct PaneCommands: ParsableCommand {
                 dir, running: cmd, beside: pane, focus: focus
             ) { Run.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
             if opened.unshown { StandardError.noteUnshown() }
-            print(try JSONOutput.text(PaneResult(pane: opened.token)))
+            print(try JSONOutput.text(opened.printed(withTab: false)))
         }
     }
 

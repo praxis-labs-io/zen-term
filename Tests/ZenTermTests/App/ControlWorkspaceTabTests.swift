@@ -104,10 +104,10 @@ final class ControlWorkspaceTabTests: WindowTestCase {
         ControlAddress.tab(window: c.windowID, tab: tab.raw)
     }
 
-    private func newTab(in c: WindowController, running command: String? = nil) throws -> TabResult {
+    private func newTab(in c: WindowController, running command: String? = nil) throws -> (tab: String, pane: Int) {
         let tab = try XCTUnwrap(
             c.openTab(in: XCTUnwrap(c.activeWorkspaceID), cwd: nil, command: command.map(PaneProgram.init(command:))))
-        return TabResult(tab: address(c, tab), pane: try XCTUnwrap(c.firstPaneToken(of: tab)))
+        return (address(c, tab), try XCTUnwrap(c.firstPaneToken(of: tab)))
     }
 
     private func alpha(tabs: [Workspace.Tab] = []) -> Workspace {

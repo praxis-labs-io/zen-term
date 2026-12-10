@@ -227,6 +227,50 @@ final class PaneOpenPlanTests: XCTestCase {
         XCTAssertEqual(refusal?.message, "air is not connected, so its workspaces can't change.")
     }
 
+    func test_aSplitOfAnotherMachinesPane_runsThere_besideItsAddressThere_withNoTokenOrZenVariables() throws {
+        let air = [
+            ServerMachine(
+                id: "air-core", name: "air", state: "connected",
+                facts: ServerMachineFacts(home: "/home/drew", shell: ["/usr/bin/fish"], integration: nil))
+        ]
+        let airPane = try ServerTerminal.fixture([
+            "address": "air/t7", "cwd": "/home/drew/app",
+            "labels": ["zen.pane": "3", "zen.tab": leadTab, "zen.workspace": workspace],
+        ])
+        let all = panes([try terminal("t1", token: 1), airPane], machines: air, shown: try shown(environment: nil))
+
+        let plan = try PaneOpenPlan.split(.down, running: nil, beside: .name("air/t7"), in: all, launch: launch)
+
+        XCTAssertEqual(plan.request.on, "air")
+        XCTAssertEqual(plan.request.labels["zen.place"], "down:t7")
+        XCTAssertEqual(plan.request.labels["zen.tab"], leadTab)
+        XCTAssertNil(plan.token, "a token here may name a live pane on air")
+        XCTAssertEqual(plan.request.cwd, "/home/drew/app")
+        XCTAssertEqual(plan.request.environment.keys.filter { $0.hasPrefix("ZEN_") }, [])
+        XCTAssertEqual(plan.request.restartShell?.first, "/usr/bin/fish")
+    }
+
+    func test_aTabInAnotherMachinesWorkspace_runsThere_inItsHomeOrTheAskedFolder() throws {
+        let air = [
+            ServerMachine(
+                id: "air-core", name: "air", state: "connected",
+                facts: ServerMachineFacts(home: "/home/drew", shell: ["/usr/bin/fish"], integration: nil))
+        ]
+        let all = panes([try terminal("t1", token: 1)], machines: air)
+        let there = into(machine: "air", holdsCaller: false)
+
+        let home = try PaneOpenPlan.tab(running: nil, in: there, cwd: nil, panes: all, launch: launch)
+        let asked = try PaneOpenPlan.tab(running: nil, in: there, cwd: "/srv/app", panes: all, launch: launch)
+
+        XCTAssertEqual(home.request.on, "air")
+        XCTAssertEqual(home.request.cwd, "/home/drew")
+        XCTAssertEqual(asked.request.cwd, "/srv/app")
+        XCTAssertEqual(home.request.labels["zen.workspace"], workspace)
+        XCTAssertNil(home.token)
+        XCTAssertEqual(home.request.environment["STAGE"], "dev")
+        XCTAssertNil(home.request.environment["ZEN_PANE"])
+    }
+
     func test_aWorkspaceIsKeyedAnew_atItsFolderOrHome_titledWhenGivenOne() throws {
         let all = panes([try terminal("t1", token: 1)])
 
