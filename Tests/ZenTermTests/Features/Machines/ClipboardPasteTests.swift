@@ -16,6 +16,7 @@ final class ClipboardPasteTests {
     private var toasts: [ToastContent] = []
     private var remote: String? = "air/t7"
     private let surface = RecordingSurface()
+    private let otherSurface = RecordingSurface()
     private let files = FileManager.default.temporaryDirectory.appending(path: "ClipboardPasteTests-\(UUID())")
 
     deinit {
@@ -36,7 +37,8 @@ final class ClipboardPasteTests {
             },
             setImage: { png, _ in copies.withLock { $0.append(png) } })
         return ClipboardPaste(
-            imagePaste: imagePaste, remoteAddress: { [unowned self] _ in remote },
+            imagePaste: imagePaste,
+            remoteAddress: { [unowned self] responder in responder === otherSurface.view ? "air/t8" : remote },
             put: put ?? { data, name, address in
                 puts.withLock { $0.append((data, name, address)) }
                 return "/there/\(name)"
@@ -143,6 +145,30 @@ final class ClipboardPasteTests {
 
         #expect(started.withLock { $0 } == [0, 1])
         #expect(surface.inputs == [.paste("/there/large.mov"), .paste("/there/small.txt")])
+    }
+
+    @Test func aSendStuckOnOnePaneDoesNotHoldBackAnother() async throws {
+        let large = try file(named: "large.mov", contents: Data("slow".utf8))
+        let small = try file(named: "small.txt", contents: Data("fast".utf8))
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        defer { open.finish() }
+        let put: ClipboardPaste.Put = { _, name, _ in
+            if name == "large.mov" { for await _ in gate {} }
+            return "/there/\(name)"
+        }
+        let clipboardPaste = clipboardPaste(put: put)
+
+        copyFiles([large])
+        let stuck = paste(clipboardPaste)
+        copyFiles([small])
+        let other = clipboardPaste.paste(into: otherSurface) { _ in }
+        await waitUntil("the other pane's paste") { [otherSurface] in !otherSurface.inputs.isEmpty }
+
+        #expect(otherSurface.inputs == [.paste("/there/small.txt")])
+        #expect(surface.inputs.isEmpty)
+        open.finish()
+        await stuck?.value
+        await other?.value
     }
 
     @Test func aFileThatCannotGoPastesTheRest_andSaysWhy() async throws {

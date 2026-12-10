@@ -19,8 +19,8 @@ final class ClipboardPaste {
     private let imagePaste: MachineImagePaste
     private let remoteAddress: RemoteAddress
     private let put: Put
-    // One send at a time, so each Cmd+V's paths land in the order of the presses.
-    private var lastSend: Task<Void, Never>?
+    // One send at a time per pane, so each Cmd+V's paths land in the order of the presses.
+    private var lastSends: [String: Task<Void, Never>] = [:]
 
     init(imagePaste: MachineImagePaste, remoteAddress: @escaping RemoteAddress, put: @escaping Put) {
         self.imagePaste = imagePaste
@@ -74,7 +74,7 @@ final class ClipboardPaste {
         onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never> {
         let put = put
-        let earlier = lastSend
+        let earlier = lastSends[address]
         let send = Task { @MainActor [weak surface] in
             await earlier?.value
             let sent = await Self.send(files, beside: address, put)
@@ -87,7 +87,11 @@ final class ClipboardPaste {
                 onFailure(Self.toast(sent.refused, machine: TerminalAddress.machine(of: address) ?? address))
             }
         }
-        lastSend = send
+        lastSends[address] = send
+        Task { @MainActor [weak self] in
+            await send.value
+            if self?.lastSends[address] == send { self?.lastSends[address] = nil }
+        }
         return send
     }
 
