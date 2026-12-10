@@ -68,7 +68,7 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(run.request.labels[ServerLabel.parent], "mac-core/t1")
         XCTAssertEqual(run.request.labels[ServerLabel.startedBy], "mac-core")
         XCTAssertEqual(run.request.labels[ServerLabel.name], "review")
-        XCTAssertEqual(run.request.labels[ServerLabel.pane], "5")
+        XCTAssertNil(run.request.labels[ServerLabel.pane], "a token here held a pane there from its adoption")
     }
 
     func test_aRunOnAMachine_answersAPaneToken_onlyOnceAnAppHerePlacesIt() throws {

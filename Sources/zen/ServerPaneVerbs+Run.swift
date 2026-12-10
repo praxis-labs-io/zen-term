@@ -135,9 +135,10 @@ extension ServerPaneVerbs {
         }
     }
 
-    // The app closes its own panes, so its refusal over running work is the one `pane close` gives.
+    // The app closes its own panes, so its refusal over running work is the one `pane close` gives. A pane on another
+    // machine may run unshown here, so the server closes it.
     private func close(_ pane: ServerTerminal, on connection: ServerConnection) async throws {
-        if let app {
+        if let app, TerminalAddress.machine(of: pane.address) == nil {
             _ = try app.send(.paneClose, ControlArgs(pane: .name(pane.address)), expecting: NoPayload.self)
             return
         }

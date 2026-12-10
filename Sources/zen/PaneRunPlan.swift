@@ -76,8 +76,7 @@ struct PaneRunPlan {
                 .badRequest, "A task cannot contain a <zen or </zen tag, which marks who sent a message.")
         }
         if let machine = launch.machine {
-            return try made(
-                options, on: machine, beside: address, in: panes, launch: launch, workspaces: workspaces, token: token)
+            return try made(options, on: machine, beside: address, in: panes, launch: launch, workspaces: workspaces)
         }
         let caller = panes.live.callerTerminal
         let target = try target(address, split: options.split != nil, in: panes)
@@ -108,10 +107,10 @@ struct PaneRunPlan {
     }
 
     // A pane on another machine opens in a new tab of the workspace there that holds its folder, else that machine's
-    // first workspace. With none, it runs unshown.
+    // first workspace. With none, it runs unshown. It carries no token, since a token here may be a live pane's there.
     private static func made(
         _ options: Options, on machine: String, beside address: ControlAddress.Pane?, in panes: ServerPanes,
-        launch: Launch, workspaces: [LayoutDocument.Workspace], token: (Int) -> Int
+        launch: Launch, workspaces: [LayoutDocument.Workspace]
     ) throws(ZenFailure) -> PaneRunPlan {
         if options.split != nil || options.float == true || address != nil {
             let flag = options.split != nil ? "--split" : (options.float == true ? "--float" : "--pane")
@@ -138,7 +137,6 @@ struct PaneRunPlan {
             request.labels[ServerLabel.startedBy] = core
         }
         if options.outliveParent { request.labels[ServerLabel.outlivesParent] = "true" }
-        request.labels[ServerLabel.pane] = String(token(freeToken(in: panes)))
         if let caller { request.setParent(caller.address) }
         request.outlivesParent = options.outliveParent
         request.task = options.task
