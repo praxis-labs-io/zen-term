@@ -53,7 +53,7 @@ struct AppKeyRoutingTests {
         withExtendedLifetime(delegate) {}
     }
 
-    @Test func aControlVWithAnImageIntoAPaneOnAnotherMachineIsTaken_andStillReachesTheFocus() async throws {
+    @Test func aControlVWithAnImageIntoAPaneOnAnotherMachineIsTaken() async throws {
         let delegate = AppDelegate()
         let target = RecordingKeyTarget()
         let surface = RecordingSurface()
@@ -68,7 +68,7 @@ struct AppKeyRoutingTests {
 
         #expect(keys.route(event) == nil, "the program would read that machine's own clipboard")
 
-        #expect(target.reachedFocus == [event])
+        #expect(target.reachedFocus.isEmpty, "a taken key answers no agent")
         await waitUntil("the image's path to paste") { !surface.inputs.isEmpty }
         pasteboard.clearContents()
         pasteboard.setString("echo hi", forType: .string)

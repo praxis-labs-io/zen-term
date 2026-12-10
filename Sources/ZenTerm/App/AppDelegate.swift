@@ -266,8 +266,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let pasted = self?.clipboardPaste.controlV(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
                 target?.showToast($0)
             }
+            guard pasted == nil else { return true }
             target?.keyReachedFocus(event)
-            return pasted != nil
+            return false
         }
         keys.passThroughGuard = { [weak self] chord, action in
             let firstResponder = NSApp.keyWindow?.firstResponder

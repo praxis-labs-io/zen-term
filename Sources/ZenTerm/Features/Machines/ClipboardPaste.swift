@@ -67,17 +67,25 @@ final class ClipboardPaste {
         _ event: NSEvent, at responder: NSResponder?, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never>? {
         guard Self.isControlV(event), let (address, surface) = remotePane(responder) else { return nil }
-        switch TerminalPaste(pasteboard) {
-        case .files(let files):
-            guard TerminalPaste.typed(paths: files.map(\.path)) != nil else {
-                onFailure(Self.controlCharacterToast)
-                return Task {}
-            }
-            return send(files, beside: address, into: surface, onFailure: onFailure)
-        case .image:
-            return sendImage(beside: address, into: surface, onFailure: onFailure)
-        case .text, nil:
-            return nil
+        if pasteboard.availableType(from: [.fileURL]) != nil {
+            return sendFiles(beside: address, into: surface, onFailure: onFailure)
+        }
+        guard pasteboard.availableType(from: [.png, .tiff]) != nil, pasteboard.availableType(from: [.string]) == nil
+        else { return nil }
+        return sendImage(beside: address, into: surface, onFailure: onFailure)
+    }
+
+    // The clipboard as of one keypress, read off main by name, since a promised type renders in the app that copied it.
+    nonisolated struct Keypress: Sendable {
+        let pasteboard: NSPasteboard.Name
+        let changeCount: Int
+
+        func read<Value>(_ body: (NSPasteboard) -> Value?) -> Value? {
+            let pasteboard = NSPasteboard(name: pasteboard)
+            guard pasteboard.changeCount == changeCount, let value = body(pasteboard),
+                pasteboard.changeCount == changeCount
+            else { return nil }
+            return value
         }
     }
 
@@ -128,10 +136,37 @@ final class ClipboardPaste {
         }
     }
 
+    // Ctrl+V decides on the types alone, so the file URLs are read off main.
+    private func sendFiles(
+        beside address: String, into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
+    ) -> Task<Void, Never> {
+        let keypress = Keypress(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
+        let put = put
+        return enqueue(beside: address, into: surface, onFailure: onFailure) {
+            let machine = TerminalAddress.machine(of: address) ?? address
+            guard let files = await Self.files(of: keypress), !files.isEmpty else {
+                onFailure(Self.toast([("The copied files", .notSent)], machine: machine))
+                return []
+            }
+            guard TerminalPaste.typed(paths: files.map(\.path)) != nil else {
+                onFailure(Self.controlCharacterToast)
+                return []
+            }
+            let sent = await Self.send(files, beside: address, put)
+            if !sent.refused.isEmpty { onFailure(Self.toast(sent.refused, machine: machine)) }
+            return sent.there
+        }
+    }
+
+    @concurrent
+    private static func files(of keypress: Keypress) async -> [URL]? {
+        keypress.read { TerminalPaste.files(on: $0) }
+    }
+
     private func sendImage(
         beside address: String, into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never> {
-        let source = ClipboardImage.Source(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
+        let source = Keypress(pasteboard: pasteboard.name, changeCount: pasteboard.changeCount)
         let put = put
         return enqueue(beside: address, into: surface, onFailure: onFailure) {
             let machine = TerminalAddress.machine(of: address) ?? address

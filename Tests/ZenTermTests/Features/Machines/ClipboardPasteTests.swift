@@ -114,6 +114,18 @@ final class ClipboardPasteTests {
         #expect(sent.name.hasSuffix(".png"))
     }
 
+    @Test func anImageWhoseFirstTypeHasNoDataGoesAsTheNextOne() async throws {
+        pasteboard.clearContents()
+        pasteboard.declareTypes([.png, .tiff], owner: nil)
+        pasteboard.setData(try #require(Self.image?.tiffRepresentation), forType: .tiff)
+
+        try await controlV(clipboardPaste())?.value
+
+        let sent = try #require(puts.withLock { $0.first })
+        #expect(sent.data.starts(with: Self.png))
+        #expect(toasts.isEmpty)
+    }
+
     @Test func anImageOverTheLimitTypesNothing_andSaysSo() async throws {
         copyImage(Data(count: ClipboardPaste.maxFileBytes + 1))
 
@@ -213,10 +225,22 @@ final class ClipboardPasteTests {
         #expect(toasts == [ClipboardPaste.toast([("assets", .folder)], machine: "air")])
     }
 
-    @Test func aCopiedFileWhoseNameHasALineBreakTakesControlV_typesNothing_andSaysSo() throws {
+    @Test func filesChangedAfterTheControlVTypeNothing_andSaySo() async throws {
+        copyFiles([try file(named: "notes.txt", contents: Data("hi".utf8))])
+        let pasted = try controlV(clipboardPaste())
+        copyFiles([try file(named: "other.txt", contents: Data("no".utf8))])
+
+        await pasted?.value
+
+        #expect(puts.withLock { $0.isEmpty })
+        #expect(surface.inputs.isEmpty)
+        #expect(toasts == [ClipboardPaste.toast([("The copied files", .notSent)], machine: "air")])
+    }
+
+    @Test func aCopiedFileWhoseNameHasALineBreakTakesControlV_typesNothing_andSaysSo() async throws {
         copyFiles([URL(fileURLWithPath: "/tmp/a\nrm -rf ~.txt")])
 
-        #expect(try controlV(clipboardPaste()) != nil)
+        await (try #require(try controlV(clipboardPaste()))).value
 
         #expect(surface.inputs.isEmpty)
         #expect(puts.withLock { $0.isEmpty })

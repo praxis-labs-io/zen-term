@@ -1138,7 +1138,8 @@ Anything else pastes its text. `GhosttyApp.readClipboard` answers a program's te
 Ctrl+V reaches `ClipboardPaste` through `KeyInterceptor`'s `onKeyToFocus`, which can take a key
 so the pane never sees it. On a pane on another machine it takes Ctrl+V when the clipboard holds
 files, which go as for Cmd+V, or an image alone. Text, or nothing, leaves Ctrl+V to the program,
-as does any key into a pane on this Mac. `ClipboardImage` reads the image off main, since a
+as does any key into a pane on this Mac. It decides on the offered types alone, on main, and
+reads the file URLs off main. `ClipboardImage` reads the image off main, since a
 promised image renders in the app that copied it, in the order PNG, JPEG, WebP, GIF, then
 BMP or TIFF. The first four go with their own bytes. BMP and TIFF go as PNG, and TIFF comes last
 since macOS offers one beside every image it decodes, HEIC among them. Sends to one pane run one
