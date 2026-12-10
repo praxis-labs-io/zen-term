@@ -13,6 +13,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private let draining = DispatchQueue(label: "zenterm.server.link.draining")
     private var attachment: ServerAttachment?
     private var unsent = Data()
+    private var holds = 0
+    private var held = Data()
     private var lastSize: (columns: Int, rows: Int)?
     private var lastFocus: Bool?
     private var lastDisplay = ViewerDisplay()
@@ -272,15 +274,44 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     func surfaceWrote(_ bytes: Data) {
         let target: ServerAttachment? = lock.withLock {
-            switch linkState {
-            case .waiting, .unreachable: return nil
-            case .connected, .direct, .reconnecting: break
+            guard holds == 0 else {
+                held.append(bytes)
+                return nil
             }
-            guard !isEnded else { return nil }
-            if attachment == nil { unsent.append(bytes) }
-            return attachment
+            return target(for: bytes)
         }
         target?.write(bytes)
+    }
+
+    func holdInput() {
+        lock.withLock { holds += 1 }
+    }
+
+    // Writes under the lock, so input the surface makes after the release cannot pass the held input.
+    func releaseInput() {
+        lock.withLock {
+            guard holds > 0 else { return }
+            holds -= 1
+            guard holds == 0, !held.isEmpty else { return }
+            let bytes = held
+            held = Data()
+            target(for: bytes)?.write(bytes)
+        }
+    }
+
+    private func target(for bytes: Data) -> ServerAttachment? {
+        switch linkState {
+        case .waiting, .unreachable: return nil
+        case .connected, .direct, .reconnecting: break
+        }
+        guard !isEnded else { return nil }
+        if attachment == nil { unsent.append(bytes) }
+        return attachment
+    }
+
+    // Nil unless connected: input to an offline or reconnecting pane is already dropped or held.
+    @MainActor var connectedMachine: String? {
+        state == .connected ? address.flatMap { TerminalAddress.machine(of: $0) } : nil
     }
 
     var unsentForTesting: Data { lock.withLock { unsent } }

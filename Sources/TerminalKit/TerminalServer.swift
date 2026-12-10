@@ -6,7 +6,7 @@ import ServerKit
 @MainActor
 public final class TerminalServer {
     let connection: ServerConnection
-    private var links: [ObjectIdentifier: ServerTerminalLink] = [:]
+    private(set) var links: [ObjectIdentifier: ServerTerminalLink] = [:]
     private var isDetaching = false
     private var foregrounds: [String: TerminalForeground] = [:]
     private var watchesTerminals = false
