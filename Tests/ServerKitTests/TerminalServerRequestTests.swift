@@ -88,16 +88,14 @@ final class TerminalServerRequestTests: XCTestCase {
     func test_aRunsParent_goesOnlyWhenOnItsMachine_asCallerHereOrAsThatMachinesOwnAddress() {
         var request = TerminalRunRequest(argv: ["/bin/sh"])
         XCTAssertTrue(
-            Set(request.params.keys).isDisjoint(with: ["caller", "parent", "outlive_parent", "no_notify"]))
+            Set(request.params.keys).isDisjoint(with: ["caller", "parent", "outlive_parent"]))
 
         request.setParent("t3")
         request.outlivesParent = true
-        request.notifiesParent = false
 
         XCTAssertEqual(request.params["caller"] as? String, "t3")
         XCTAssertNil(request.params["parent"])
         XCTAssertEqual(request.params["outlive_parent"] as? Bool, true)
-        XCTAssertEqual(request.params["no_notify"] as? Bool, true)
         request.on = "air"
         request.setParent("air/t3")
         XCTAssertNil(request.params["caller"], "a parent on the run's own machine went as a relayed caller")

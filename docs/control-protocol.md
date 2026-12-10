@@ -110,17 +110,16 @@ A worktree removal's refusal adds `files`, its uncommitted and untracked files, 
 `lostCommits`, the commits on it that no branch or other worktree holds.
 
 Requests are decoded off the main thread, applied on it, and written back off it. The app
-answers within 5 minutes, except `pane.wait` and `pane.send` with `wait`, which answer within their
-`timeout` plus 5 seconds, and `pane.run` with `wait`,
+answers within 5 minutes, except `pane.run` with `wait`,
 within its `timeout` plus 65 seconds, and `ssh.askpass`, within 10 minutes 5 seconds.
-A client that closes its connection before the answer ends a `pane.wait`. Shutting down only its
+A client that closes its connection before the answer ends a `pane.run` wait. Shutting down only its
 write side is not closing it: the answer still comes.
 
 ## Addressing
 
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
-| Pane   | its `$ZEN_PANE` token, e.g. `31`, or its name, e.g. `"review"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`, except to `pane.wait`. |
+| Pane   | its `$ZEN_PANE` token, e.g. `31`, or its name, e.g. `"review"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. |
 | Tab    | `w<window>.t<tab>`, e.g. `w1.t14` | Tab ids are minted per window, so the window is part of it. |
 | Workspace | its folder as an absolute path, or its title | Matched across every window. A folder names a workspace on this Mac, never one on an added machine. A folder that exists also matches the folder the disk resolves it to, so a symlink to it does, and so does another spelling of its case on a volume that ignores case. An exact spelling wins over those, and an open workspace's folder is tried before the workspaces file's. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
 | Window | `w<window>`                       |                                               |
@@ -140,16 +139,6 @@ lands on its neighbour and closes a tool float or confirm over it, and leaves a 
 open.
 
 ## Commands
-
-### `hello`
-
-No arguments.
-
-```json
-{"app":"0.0.0+src","protocol":1}
-```
-
-`app` is the app's version; a build from source reports `0.0.0+src`.
 
 ### `list`
 
@@ -302,61 +291,6 @@ the pane's `parent`, the pane's own program and the children that close with it 
 refused over; anything else the close would end still is. The last pane of a tab closes the
 tab, refused as `tab.close` would be. A drawer is not closed.
 
-### `pane.send`
-
-`args`: `pane`, `text` (required), `enter`, `force`, `wait`, `timeout`.
-
-Pastes `text`, so several lines arrive as one block. Text containing `<zen` or `</zen`, in any
-case, is a `bad_request`, since it could pass for the envelope below. `enter` then sends Return outside the
-paste, which runs the block once at a shell prompt. It delivers text, not keys: control
-characters become spaces, and `pane.keys` presses keys. `failed` when the pane has not started.
-Nothing is sent.
-
-Into a pane that runs an agent:
-
-- `refused` while its `status` is `blocked`, since what it waits on is the user's decision.
-  `force` sends anyway. A `pane.run` parent's send to its child blocked on a `question` is not
-  refused, since a question about the task is the parent's to answer; a `permission` or `auth`
-  block refuses the parent too. A `pane.run` child's send to its parent is never refused: while
-  the parent is `blocked` it is queued as below and answers `{"queued":true}`, and it waits until
-  the parent is not, with no 10-minute drop. A `working` agent takes the text into its running turn.
-- While the person has unsent text at its prompt, the send is queued and answers
-  `{"queued":true}` at once. Only keys and pastes that reach the pane's terminal count, not ones a
-  card, field or button of the window takes. Text is unsent from the first typed character, Up or Down arrow, Tab or paste
-  into the pane until Return sends it, Ctrl-C or Ctrl-U clears it, or Backspace deletes the last of
-  what was typed. In Claude Code, the person's Ctrl-S sets their text aside, which ends it, and at an
-  empty prompt brings set-aside text back, which starts one. Once the pane holds text the app could not count (recalled,
-  completed or pasted text, a word or line deleted, or the cursor moved), Backspace never ends it. A Return that
-  confirms an input method's text, or that follows a typed `\` with only cursor moves between, does not send it. Queued sends
-  arrive in order, each on its own, right after the person's Return, or 2 seconds after the key
-  that cleared it. A send within 2 seconds of any other key into the pane is queued the same way.
-  Into Claude Code, a send with `enter` and text other than a slash command also arrives once 60
-  seconds pass with no key into the pane: Ctrl-S sets the person's text aside, the send is pasted and
-  submitted, and Claude Code puts the text back. The next send follows no sooner than 2 seconds
-  after. Into any other agent, or as a slash command or without `enter`, the send waits until the
-  person sends or clears their text.
-  Keys or a paste into the agent while it is `blocked` answer its prompt and leave the text as it was. A queued
-  send whose agent is `blocked` when its turn comes waits until it is not, and, unless it is a
-  child's send to its parent, is dropped once the agent stays blocked 10 minutes from when the person
-  sent or cleared their text. A queued send that
-  is dropped, there or because its pane closed or refused it, answers a `wait` with a `failed` error
-  that gives the reason. While a send with `enter` other than a slash command is queued, a stop
-  of the agent's turn answers no wait on the pane and sends no `stopped` note, and `children`
-  counts it as working, so each waits for the queued message's turn.
-- From another pane, the text arrives wrapped, so the agent can tell it from its user:
-  `<zen from="31 lead" reply="zen pane send --pane 31 --enter">text</zen>`. `from` is the caller's
-  token, and its name after it when it has one, with `&`, `"`, `<` and `>` escaped as `&amp;`,
-  `&quot;`, `&lt;` and `&gt;`. A send into a shell, into the caller's own
-  pane, or of a single line starting with `/` (a slash command) is never wrapped. A child's
-  note to its parent (`pane.run`) arrives the same way, its name escaped the same way.
-- Into an agent, the text arrives as several pastes in a row, each at most 800 UTF-16 units and
-  2 line breaks, so Claude Code keeps it inline as the message instead of folding it into
-  pasted content. Claude Code folds a paste with fewer line breaks in a pane under 12 rows, so
-  text with line breaks can still fold there.
-
-`wait` then holds as `pane.wait` on the pane, with `timeout`, and answers as it does. A queued
-send's wait begins when it is queued, and its `timeout` counts from then.
-
 ### `pane.run`
 
 `args`: `cmd` (required), `name`, `task`, `split` (`right` or `down`), `float`, `pane`, `cwd`
@@ -406,9 +340,9 @@ runs as without it.
 
 Without `task` it answers at once and `first_task` is absent. With one, it answers once the
 program sends its first OSC 7501 status report, or after 60 seconds. A first report of `idle`
-or `done` means it is ready: the task is pasted and Return sent, as `pane.send` with `enter`
-does, in the caller's envelope, and `first_task` is `{"sent":true}`. A `task` with a `<zen` or
-`</zen` tag, in any case, is a `bad_request`, as it is for `pane.send`. Otherwise the task is not sent and `reason` says why:
+or `done` means it is ready: the task is pasted and Return sent, in the caller's envelope as
+`zen pane send` wraps text, and `first_task` is `{"sent":true}`. A `task` with a `<zen` or
+`</zen` tag, in any case, is a `bad_request`. Otherwise the task is not sent and `reason` says why:
 
 | `reason`    | When                                                                 |
 | ----------- | -------------------------------------------------------------------- |
@@ -418,117 +352,20 @@ does, in the caller's envelope, and `first_task` is `{"sent":true}`. A `task` wi
 
 The pane keeps the answer as its `first_task` in `list`. The task is sent at most once: read the
 pane before sending it yourself, never resend blind. After `no_status`, wait for the program's
-prompt with `zen wait --output`, then send the task with `pane.send`.
+prompt with `zen wait --output`, then send the task with `zen pane send`.
 
-`wait` takes `timeout` and, once it would answer, holds as `pane.wait` on the new pane instead
-and answers as it does. The answer's `pane` carries `first_task`. `output` holds for that text as
-`pane.wait` does, matched from the screen as the pane opens (with `task`, as the task is sent), so
-a server's ready line cannot print before the wait begins. It is a `bad_request` without `wait`.
-
-A parent that runs an agent hears from the children it ran, so a child that finishes after the
-parent's turn ended still wakes it. Each change sends one line, in the child's envelope
-(`<zen from="34 review" reply="zen pane send --pane 34 --enter">`), pasted with Return as `pane.send`
-with `enter` sends it:
-
-| Change    | When                                                       | Note                                                                    |
-| --------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `stopped` | The child's `status` left `working`, but not to `blocked`. | `review stopped (done): read it with zen pane read --pane 34`           |
-| `blocked` | The child's `status` became `blocked`.                     | `review is blocked on a permission prompt; that decision is the user's` |
-| `resumed` | The child's `status` went from `blocked` to `working`.     | `review is working again; wait on it with zen wait 34`                  |
-| `exited`  | Its program exited, closing its pane.                      | `review exited with code 1, output in /Users/me/Library/Caches/ZenTerm/run-output/1764300000000-34.txt` |
-
-- A child without a name is `pane 34`. `blocked` names `a permission prompt` or `a login` when
-  the program says which. A child blocked on a question sends
-  `review is asking a question: read it with zen pane read --pane 34 and answer it, or ask the user when it is a product or scope call`.
-- There is no note when the parent runs no agent, when a `pane.wait` the parent holds on the
-  child answers the same change, when one it holds on its `children` watches the child, since
-  that wait reports the change, or for the report that settles `first_task`, which `pane.run`
-  answers with. No wait answers `resumed`, so any wait the parent holds on the child stands in
-  for it, and there is none when the parent sent or pressed anything into the child while it was
-  `blocked`, since the parent answered it. A pane run with `keep` stays open when its program exits, and sends no `exited`.
-- There is no `stopped` note when the child submitted a `pane.send` to its parent (text with `enter`) since its turn began,
-  when its `status` last became `working` from anything but `blocked`, since that message carries
-  the news, unless the parent has sent or pressed anything into it since. A `stopped`, `blocked` or `resumed`
-  note still held when the child's pane closes, as when the parent closes it, is dropped, and so
-  is a `blocked` note still held once the child's `status` has left `blocked`.
-- A note holds for the parent's draft as `pane.send` does. While the parent is `blocked` it holds
-  until it is not, since a paste would answer the parent's prompt, and after 10 minutes it is
-  dropped.
-
-### `pane.keys`
-
-`args`: `pane`, `keys` (required), a list of key names, `force`.
-
-Presses each key in order as a keystroke, not a paste, so a menu or a prompt reads it as
-the key: `enter`, `escape`, `tab`, `shift-tab`, `backspace`, `space`, `up`, `down`, `left`,
-`right`, `home`, `end`, `pageup`, `pagedown`, and `ctrl-a` through `ctrl-z`. A name that is
-not a key is `bad_request` naming it, and nothing is pressed. `failed` when the pane has not
-started. Into an agent whose `status` is `blocked`, it is `refused` without `force` under
-`pane.send`'s rule: a `pane.run` parent's keys into its child blocked on a `question` are not
-refused, and a `permission` or `auth` block refuses everyone. Nothing is pressed.
-
-### `pane.interrupt`
-
-`args`: `pane`.
-
-Stops what the pane is doing without ending it. A pane running an agent gets Escape, which
-ends Claude's or Codex's turn and leaves the agent running. Otherwise the pane's server
-terminal is asked to interrupt its program (`terminal.interrupt`), which types Esc to a
-program that reports its status and Ctrl-C to any other, on whichever machine it runs. A
-pane the server does not run signals its foreground process group with SIGINT. `failed` when the
-pane has not started or nothing could be sent.
-
-### `pane.read`
-
-`args`: `pane`, `lines`, `since` (`task`).
-
-Returns the rows on screen, or with `lines` the last that many lines of the screen and its
-scrollback, a prompt included. Trailing blank lines are dropped. `failed` when the pane has
-not started or its screen cannot be read.
-
-```json
-{"text":"$ seq 3\n1\n2\n3"}
-```
-
-- With `since: "task"` it returns what the pane printed since its last task or message: a
-  `pane.run` `task` or a `pane.send` with `enter`, read from the start of the cursor's row as it
-  arrived, so the text starts with the prompt and its echo. A full-screen program showing as it arrived
-  reads from that row, not its whole screen. Each such send replaces the last. The answer carries
-  `truncated`, true when the scrollback dropped that spot, so the text starts at the oldest
-  row, or when a full-screen program started since shows, so the text is that screen.
-- It reads the cells as they stand, not a log: a program that redraws reads as it shows now.
-- `lines` and `since` together are a `bad_request`. `failed` when the pane has had no task or
-  message.
-
-```json
-{"text":"$ make test\n1 test failed","truncated":false}
-```
-
-### `pane.get`
-
-`args`: `pane`.
-
-Returns one pane or drawer in the shape `list` uses, without the tree around it.
-
-```json
-{"token":31,"title":"claude","cwd":"/Users/me/src/app","busy":true,
- "process":{"pid":81234,"program":"claude"},
- "agent":{"name":"claude","state":"working","status":"working","msg":"Reading x.swift"}}
-```
-
-### `pane.wait`
-
-`args`: `pane` or `children` (`any` or `all`), `output`, `timeout` (seconds, at least 1, 90 by default, under the 2-minute default of agents' shell tools). A longer `timeout` than 600 waits 600, and the answer carries `timeoutCapped: 600`, on `pane.send` and `pane.run` with `wait` too.
-
-Holds until something happens to the pane, then answers once with why:
+`wait` takes `timeout` (seconds, at least 1; a longer one than 600 waits 600, and the answer
+carries `timeoutCapped: 600`) and, once it would answer, holds on the new pane and answers once
+with why. The answer's `pane` carries `first_task`. `output` holds for that text, matched from the
+screen as the pane opens (with `task`, as the task is sent), so a server's ready line cannot print
+before the wait begins. It is a `bad_request` without `wait`, and a newline in it is a `bad_request`.
 
 | `reason`  | When |
 | --------- | ---- |
 | `stopped` | The agent's `status` left `working`. Without `output` only. |
 | `exited`  | Its program exited, or the pane closed. |
-| `output`  | `output` appeared in text printed after the wait began. |
-| `message` | The pane waited on sent the caller's own pane a `pane.send` or a note. Anything else sent there still arrives, and leaves the wait standing. |
-| `timeout` | Nothing happened within `timeout`. A check-in, not a failure: wait again. |
+| `output`  | `output` appeared, matched within one line, a soft-wrapped line read as one, without escapes. |
+| `timeout` | Nothing happened within `timeout`. A check-in, not a failure. |
 
 ```json
 {"reason":"exited","exitCode":1,"text":"$ make test\n1 test failed",
@@ -536,56 +373,20 @@ Holds until something happens to the pane, then answers once with why:
  "pane":{"token":34,"title":"make test","busy":false,...}}
 ```
 
-- `pane` is the pane as `pane.get` reports it, or for a pane that closed, as it was last read.
-- The program is the pane's foreground job, an agent included. A pane at a shell prompt waits
-  for the next command to finish. An agent that sends no `status` waits as a plain program does.
+- `pane` is the pane in the shape `list` uses, or for a pane that closed, as it was last read.
 - `exitCode` is the shell's report through its integration, and is absent when the shell
-  integration is off. A `pane.run` command that ends in its shell's own `exit` reports none
-  under a shell other than sh, bash, zsh and ksh, or under bash, sh and ksh once it set an `EXIT`
-  trap of its own. `text` is the last 40 lines. Both are absent for a pane that closed, unless
-  `pane.run` opened it.
-- `output` is matched within one line, a soft-wrapped line read as one, without escapes, so a
-  newline in it is a `bad_request`.
-- A pane `pane.run` opened closes when its program exits, and a wait on it answers `exited` as
-  it closes, with the `exitCode` and `text` read then, also when the wait begins after.
-  `outputFile` is the path of its last 2,000 screen lines, a wrapped line counting once per row,
-  saved in `~/Library/Caches/ZenTerm/run-output` before it closes and readable only by the user.
-  When earlier output was cut, the file's first line says so. A pane run with `keep` saves none,
-  and a pane closed as it exits, alone or with its tab or window, may answer without the file or the code.
-  A name then reaches the most recent such pane with that name, `caller.pane`'s own first. The
-  app keeps the 64 most recent such exits, and their 64 most recent output files; an older exit
-  is `not_found`.
+  integration is off. A command that ends in its shell's own `exit` reports none under a shell
+  other than sh, bash, zsh and ksh, or under bash, sh and ksh once it set an `EXIT` trap of its
+  own. `text` is the last 40 lines.
+- The pane closes when its program exits, unless `keep`, and the wait answers `exited` as it
+  closes. `outputFile` is the path of its last 2,000 screen lines, a wrapped line counting once
+  per row, saved in `~/Library/Caches/ZenTerm/run-output` before it closes and readable only by
+  the user. When earlier output was cut, the file's first line says so. A pane run with `keep`
+  saves none, and a pane closed as it exits, alone or with its tab or window, may answer without
+  the file or the code. The app keeps the 64 most recent such exits, and their 64 most recent
+  output files.
 
-`children` waits on the panes `caller.pane` started with `pane.run`, as they are when the wait
-begins, and takes no `pane`. Each child is watched as a wait on its pane would be.
-
-| `children` | Answers |
-| ---------- | ------- |
-| `any`      | On the first child's news, with that child's `reason`: `stopped`, `exited`, or `output`. |
-| `all`      | `stopped` once none is working, at once when none is. |
-
-A child is working while its agent's `status` is `working`, or, with no `status`, while the app
-reads its agent as working. A child that runs no agent is working while its program runs. A child
-handed a task while its `status` was `idle` or `done`, as its first task or as `pane.send` text
-with `enter` other than a slash command, counts as working until its `status` moves past `idle`
-or `done`, clears, or its agent exits, so `all` does not answer before it starts on the task. A
-child with such a send queued for its person's draft counts as working until the send arrives.
-With `all`, each child's `reason` is its latest news while the wait held, so a child that
-stopped and then exited answers `exited` with its `exitCode` and `text`. `message` answers when a child sends the
-caller something, and `timeout` as it does for a pane, and `output` is a
-`bad_request` with `all`.
-
-```json
-{"reason":"exited","children":[
-  {"reason":"exited","exitCode":0,"text":"$ make test\nall passed","pane":{"token":34,...}},
-  {"pane":{"token":35,"agent":{"name":"claude","state":"working","status":"working"},...}}]}
-```
-
-`children` lists every child the wait watched, each with its `pane` as `pane.get` reports it, or
-as it was last read once it closed. A child's `reason`, `exitCode`, `text` and `outputFile` are its own news
-during the wait, absent when it had none. The answer has no `pane`. A caller with no children
-gets `{"reason":"no_children","children":[]}` at once. A request without `caller.pane` is a
-`bad_request`.
+The children a pane runs note their parent through the server, as `zen`'s pane verbs below say.
 
 ### `worktree.list`
 
@@ -710,12 +511,12 @@ closes its connection withdraws the question.
 
 ## `zen`
 
-`zen hello` and `zen list` print the result as JSON. `zen list --pretty` prints an
-indented tree instead. Exit codes: 0 ok, 1 the app answered with an error or didn't
+`zen list` prints the result as JSON. `zen list --pretty` prints an
+indented tree instead. Exit codes: 0 ok, 1 the app or the server answered with an error or didn't
 answer within 10 seconds (5 minutes for `worktree create`, `worktree remove` and `pane run`, 10 minutes 10 seconds as askpass, and
-the `--timeout` plus 10 seconds for `zen wait` and `zen pane send --wait`, or 70 more for
-`zen pane run --wait`), 2 usage,
-3 no instance or the connection failed. A wait (`zen wait`, `zen pane send --wait`, `zen pane run --wait`) prints
+the `--timeout` plus 70 seconds for `zen pane run --wait`), 2 usage,
+3 no instance or the connection failed. A command that needs the app exits 3 with
+"ZenTerm is not running on this Mac. `zen pane focus` needs its window.", naming itself. A wait (`zen wait`, `zen pane send --wait`, `zen pane run --wait`) prints
 its answer, then exits 0 for `stopped`, `output`, `no_children` or `exited` with `exitCode` 0, 4 for `exited` with
 any other `exitCode` or none, 5 for `timeout` and 6 for `message`. A wait on `children` exits 4 when any child's
 `reason` is such an `exited`, unless the wait answered `timeout` or `message`.
@@ -766,6 +567,46 @@ folders as absolute paths, read against its own folder, and refuses a `--cwd` or
 `workspace new` folder that does not exist. A workspace argument is a folder when it
 starts with `/`, `~` or `.`, and a title otherwise. A refusal prints what it would stop,
 one line each. A worktree refusal lists the files it would lose first.
+
+### Pane verbs on the server
+
+`zen hello`, `zen pane get`, `read`, `send`, `keys` and `interrupt`, and `zen wait`, go to this
+machine's ZenTerm Server whether or not the app runs, found as below. `zen hello` prints
+`{"app":"<version>","protocol":1}` once the server answers.
+
+- A pane resolves as a close's does below: its token by the `zen.pane` label, a name, or a
+  terminal address, `air/t7` included, which passes through. A pane whose terminal ended
+  answers to its token or name until a live one takes it, the newest when several did, the
+  caller's own first.
+- `zen pane get` prints the pane in the shape `list` uses. `token` and `parent` are integers
+  read from the `zen.pane` label of the terminal and its parent, and `address` and
+  `parent_address` are their terminal addresses. A terminal with no `zen.pane` label has no
+  `token`.
+- `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
+  the last that many lines of the screen and the history above it. `--since-task` sends
+  `since: "task"`.
+- `zen pane send` sends `terminal.send` with `queue: true`, and `caller` from
+  `$HC_TERMINAL_ID`. Into Claude Code, text with `--enter` other than a slash command also sends
+  `set_aside: "ctrl+s"`. Text containing `<zen` or `</zen`, in any case, is a `bad_request`, since
+  it could pass for the envelope the server wraps a send from another pane in:
+  `<zen from="t3 lead" reply="zen pane send --pane t3 --enter">text</zen>`. A queued send prints
+  `{"queued":true}`. `--wait` holds as `zen wait` does on the turn the send started.
+- `zen pane keys` sends `terminal.keys`, each key named as the server names it, `shift+tab` and
+  `ctrl+c` for `shift-tab` and `ctrl-c`. `zen pane interrupt` sends `terminal.interrupt`: Esc to
+  a program that reports its status, Ctrl-C to any other.
+- Into an agent blocked on the user, a send or keys without `--force` is `refused`:
+  "Pane 34's agent is waiting on the user for permission, and that decision is the user's.
+  Nothing was sent." A parent's send or keys into its own child blocked on a `question` are
+  not refused.
+- `zen wait` sends `terminal.wait` with its `timeout`, at least 1 and 600 at most; a longer one
+  waits 600 and the answer carries `timeoutCapped: 600`. The server's `status` and `not_started`
+  print as `stopped`, `exit` as `exited` with `exitCode` and the last 40 lines as `text`, and
+  `output`, `timeout` and `message` as themselves. `--children any|all` waits on the caller's
+  children, each listed with its `pane`; `any` answers with the news of the child that had it,
+  `all` with `stopped`, and no children with `no_children`. It needs a caller, so outside a pane
+  it is a `bad_request`.
+- The server notes a parent agent when a child it ran stops, blocks, works again or exits,
+  wrapped in the child's envelope. The app sends no notes.
 
 ### With no app running
 

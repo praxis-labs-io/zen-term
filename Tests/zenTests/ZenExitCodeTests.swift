@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 
 @testable import zen
@@ -14,6 +15,19 @@ final class ZenExitCodeTests: XCTestCase {
     func test_aSocketWithNothingListeningIsNoInstance() async {
         let code = await Zen.exitCode(running: ["list", "--socket", Zen.unreachableSocket])
         XCTAssertEqual(code, 3)
+    }
+
+    func test_anAppVerbWithNoZenTermRunningNamesItself() throws {
+        let empty = FileManager.default.temporaryDirectory.appendingPathComponent("zen-none-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: empty) }
+
+        XCTAssertThrowsError(try ConnectionOptions().client(for: .paneFocus, environment: [:], directory: empty)) {
+            XCTAssertEqual(
+                $0 as? ZenFailure, .noInstance("ZenTerm is not running on this Mac. `zen pane focus` needs its window.")
+            )
+            XCTAssertEqual(($0 as? ZenFailure)?.exitCode, 3)
+        }
     }
 
     func test_versionIsNotAFailure() {

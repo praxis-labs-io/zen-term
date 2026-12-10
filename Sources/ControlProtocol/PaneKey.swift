@@ -31,6 +31,9 @@ public enum PaneKey: Equatable, Sendable {
         return Self.named.first { $0.1 == self }?.0 ?? ""
     }
 
+    /// The key as zen-server names it, like `shift+tab` or `ctrl+c`.
+    public var serverName: String { name.replacingOccurrences(of: "-", with: "+") }
+
     /// Every name, with the control keys written once as `ctrl-<letter>`.
     public static let names: [String] = named.map(\.0) + [controlPrefix + "<letter>"]
 }

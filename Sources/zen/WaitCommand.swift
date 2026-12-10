@@ -2,7 +2,7 @@ import ArgumentParser
 import ControlProtocol
 import Foundation
 
-struct WaitCommand: ParsableCommand {
+struct WaitCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "wait",
         abstract:
@@ -48,10 +48,15 @@ struct WaitCommand: ParsableCommand {
         }
     }
 
-    func run() throws {
-        let args = ControlArgs(pane: pane, output: output, timeout: timeout, children: children)
-        var client = try connection.client()
-        client.replyTimeout = ControlClient.replyTimeout(for: .paneWait, args)
-        try WaitAnswer.print(client.send(.paneWait, args, expecting: WaitResult.self))
+    func run() async throws {
+        let verbs = ServerPaneVerbs(server: MachineServer.resolve())
+        let seconds = WaitAnswer.seconds(timeout)
+        let answer =
+            if let children {
+                try await verbs.wait(onChildren: children, seconds: seconds)
+            } else {
+                try await verbs.wait(on: pane, output: output, seconds: seconds)
+            }
+        try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
     }
 }

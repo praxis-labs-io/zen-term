@@ -462,14 +462,14 @@ _Owner: zen investigator._
 
 | Verb | Goes to | Server call |
 | --- | --- | --- |
-| `hello` | server | `server.status`, plus zen's own version |
+| `hello` | server | The connection's own hello, plus zen's own version |
 | `list` | server | `terminal.list` joined with each machine's `zenterm` document. `key` and `active` are per-Mac view state and are present only when the app answers too |
 | `pane run` | server | `terminal.run` with `caller`, `name`, `cwd`, `on`, `outlive_parent`, `wait`, `task`, and placement labels (below) |
-| `pane send` | server | `terminal.send` (draft hold, `force`, `wait`) |
+| `pane send` | server | `terminal.send` with `queue`, `set_aside`, `force`, `wait` and `caller` |
 | `pane keys` | server | `terminal.keys`. zen maps `ctrl-a` to the server's `ctrl+a` |
 | `pane interrupt` | server | `terminal.interrupt` |
 | `pane read` | server | `terminal.read`. Works on a finished terminal, which replaces `outputFile` |
-| `pane get` | server | `terminal.get` |
+| `pane get` | server | `terminal.list`, the pane mapped as `list` maps it |
 | `wait` | server | `terminal.wait` with `children any/all`, `output`, `timeout` |
 | `pane close`, `tab close`, `workspace close` | app, else server | With the app answering, the control socket as today, so a window's last tab still refuses and `w1.t3` still resolves. With none, `terminal.kill` of the pane's terminal, or of every terminal its tab or workspace holds in the document or labels, with their helpers, refused over running work unless `force`. Every app already closes a pane whose terminal ended |
 | `pane split`, `tab new`, `workspace new` | server | `terminal.run` with placement labels. The app adopts it |
@@ -497,7 +497,7 @@ _Owner: zen investigator._
 - **A pane is addressed by its terminal address:** `t7`, `air/t7`, or a name. A number is still accepted. zen resolves it through the `zen.pane` label on the local server, so a script that passes `$ZEN_PANE` keeps working.
 - **The envelope and notes keep zen's words.** zen-server brands the tag and the commands it names, as it brands the executable: `<zen from="t7 lead" reply="zen pane send --pane t7 --enter">`, and notes that say `zen pane read --pane t7`. ZenTerm installs no `hc` on the PATH, so a note that names `hc` names a command the agent cannot run.
 - **`--task` moves into the server.** hc sends a first task only for a template (`templates.rs`). `terminal.run` gains `task` for any program, with the same answer `pane.run` gives today: `sent`, or `blocked`, `not_ready`, `no_status`.
-- **Draft holding is the server's.** It sees every key a viewer sends, so its hold covers every Mac. The Claude Code Ctrl-S set-aside, which sends into a person's idle draft after 60 seconds, has no server counterpart. It moves to zen-server, or is dropped.
+- **Draft holding is the server's.** It sees every key a viewer sends, so its hold covers every Mac. The Claude Code Ctrl-S set-aside, which sends into a person's idle draft after 60 seconds, has no server counterpart. It moved to zen-server: zen sends `set_aside: "ctrl+s"` for a Claude Code task, and the server presses it over a draft still there.
 
 ### Machine targets
 
@@ -520,12 +520,14 @@ Cut over in one release. Two parent trees cannot run side by side: a child the a
 
 | Keeps its output | Changes |
 | --- | --- |
-| `zen pane read` text, `--since-task` included once the server reads since a task | `pane`, `token` and `parent` fields become address strings |
+| `zen pane read` text, `--since-task` included once the server reads since a task | `token` and `parent` stay integers, read from `zen.pane`; `address` and `parent_address` add the terminal addresses |
 | Exit codes 0 to 6 for every verb and wait | `outputFile` is gone: read the finished terminal |
 | `zen hello` and `zen --version` | `list` loses `key` and `active` without an app, and gains `machine` |
 | `pane send` printing `{"queued":true}` | The envelope's `from` and `reply` carry addresses |
 | Numbers as pane arguments | Names are unique per server, not per parent |
 | App verbs, on the Mac that runs the app | App verbs fail with exit 3 and a message where no app runs |
+
+Pane JSON keeps `token` and `parent` as integers so a script or hook that reads them keeps working, and the hooks accept `parent_address` when `parent` is absent, as for a parent on another machine.
 
 A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from before. Its `zen` still reaches the app, and a number still resolves through the `zen.pane` label.
 

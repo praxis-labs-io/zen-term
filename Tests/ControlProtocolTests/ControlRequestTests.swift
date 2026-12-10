@@ -25,8 +25,8 @@ final class ControlRequestTests: XCTestCase {
 
     func test_decodesWithATrailingNewlineAndUnknownFields() {
         XCTAssertEqual(
-            try decode("{\"v\":1,\"id\":2,\"cmd\":\"hello\",\"args\":{\"x\":1}}\n").get(),
-            ControlRequest(id: 2, cmd: .hello))
+            try decode("{\"v\":1,\"id\":2,\"cmd\":\"awake.status\",\"args\":{\"x\":1}}\n").get(),
+            ControlRequest(id: 2, cmd: .awakeStatus))
     }
 
     func test_garbageIsABadRequestWithNoID() {
@@ -73,7 +73,7 @@ final class ControlRequestTests: XCTestCase {
     }
 
     func test_encodedRequestRoundTrips() throws {
-        let request = ControlRequest(id: 3, cmd: .hello, caller: ControlCaller(pane: 9))
+        let request = ControlRequest(id: 3, cmd: .awakeStatus, caller: ControlCaller(pane: 9))
         let line = try ControlWire.line(request)
         XCTAssertEqual(line.last, 0x0A)
         XCTAssertEqual(try ControlRequest.decode(line).get(), request)
@@ -108,11 +108,10 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(
             ControlCommand.allCases.map(\.rawValue),
             [
-                "hello", "list", "workspace.open", "workspace.new", "workspace.switch", "workspace.rename",
+                "list", "workspace.open", "workspace.new", "workspace.switch", "workspace.rename",
                 "workspace.close", "tab.new",
                 "tab.select", "tab.rename", "tab.close",
-                "pane.split", "pane.focus", "pane.close", "pane.send", "pane.keys", "pane.interrupt", "pane.read",
-                "pane.run", "pane.get", "pane.wait",
+                "pane.split", "pane.focus", "pane.close", "pane.run",
                 "worktree.list", "worktree.create", "worktree.remove", "action", "awake.on", "awake.off",
                 "awake.status", "ssh.askpass",
             ])
@@ -138,7 +137,7 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(try pane(#""31b""#), .name("31b"))
         XCTAssertEqual(rejection(#"{"v":1,"id":1,"cmd":"pane.focus","args":{"pane":true}}"#)?.error.code, .badRequest)
 
-        let named = ControlRequest(id: 2, cmd: .paneSend, args: ControlArgs(pane: .name("review"), text: "x"))
+        let named = ControlRequest(id: 2, cmd: .paneClose, args: ControlArgs(pane: .name("review")))
         XCTAssertTrue(String(decoding: try ControlWire.line(named), as: UTF8.self).contains(#""pane":"review""#))
         XCTAssertEqual(try ControlRequest.decode(ControlWire.line(named)).get(), named)
     }

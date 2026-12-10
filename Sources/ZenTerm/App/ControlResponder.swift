@@ -12,7 +12,6 @@ struct ControlResponder {
     var worktreeRemovals = WorktreeRemovalTracker()
     var runAction: (KeyInterceptor.ReservedChord) -> Void = { _ in }
     var paneWaits = PaneWaits()
-    var paneDrafts = PaneDrafts()
     var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
     var machineLogins = MachineLogins()
@@ -25,7 +24,6 @@ struct ControlResponder {
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         switch request.cmd {
-        case .hello: reply(.success(HelloResult(app: AppVersion.current)))
         case .list: reply(.success(ListResult(windows: windows().map { $0.listing() })))
         case .workspaceOpen: openWorkspace(request, reply: reply)
         case .workspaceNew: reply(newWorkspace(request))
@@ -39,13 +37,7 @@ struct ControlResponder {
         case .paneSplit: reply(splitPane(request))
         case .paneFocus: reply(focusPane(request))
         case .paneClose: reply(closePane(request))
-        case .paneSend: sendToPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
-        case .paneKeys: reply(pressKeys(request))
-        case .paneInterrupt: interruptPane(request, reply: reply)
-        case .paneRead: reply(readPane(request))
         case .paneRun: runInPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
-        case .paneGet: reply(getPane(request))
-        case .paneWait: waitOnPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
         case .worktreeList: listWorktrees(request, reply: reply)
         case .worktreeCreate: createWorktree(request, reply: reply)
         case .worktreeRemove: removeWorktree(request, reply: reply)

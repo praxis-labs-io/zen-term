@@ -32,7 +32,6 @@ final class ControlPaneWaitTests: WindowTestCase {
 
     override func tearDownWithError() throws {
         for wait in waits.pending { wait.cancel() }
-        for childrenWait in waits.childrenWaits { childrenWait.cancel() }
         for c in controllers {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
             AttentionCenter.shared.forget(windowID: c.windowID)
@@ -68,18 +67,18 @@ final class ControlPaneWaitTests: WindowTestCase {
         var reply: ControlReply?
     }
 
+    // `pane.run --wait` holds this wait on the pane it opened.
     private func wait(
-        on pane: Int?, output: String? = nil, timeout: Int? = nil, from caller: Int? = nil,
-        hangup: ControlHangup = ControlHangup()
-    ) -> Answer {
+        on pane: Int, output: String? = nil, timeout: Int? = nil, hangup: ControlHangup = ControlHangup()
+    ) throws -> Answer {
         let answer = Answer()
-        responder.respond(
-            to: ControlRequest(
-                id: 1, cmd: .paneWait,
-                args: ControlArgs(pane: pane.map(ControlAddress.Pane.token), output: output, timeout: timeout),
-                caller: caller.map(ControlCaller.init(pane:))),
-            hangup: hangup
-        ) { answer.reply = $0 }
+        let request = ControlRequest(
+            id: 1, cmd: .paneRun, args: ControlArgs(pane: .token(pane), output: output, timeout: timeout))
+        let place = try responder.pane(.token(pane), for: request).get()
+        let seconds = try ControlResponder.waitTimeout(request).get()
+        responder.hold(
+            waitOn: place, output: output, timeout: seconds, hangup: hangup,
+            reply: ControlResponder.reportingCappedTimeout(of: request) { answer.reply = $0 })
         return answer
     }
 
@@ -109,16 +108,16 @@ final class ControlPaneWaitTests: WindowTestCase {
         let agent = try XCTUnwrap(spawned.first)
         report(.working, from: agent)
         let longest = ControlWire.longestPaneWait
-        let asked = ControlRequest(id: 1, cmd: .paneWait, args: ControlArgs(pane: 1, timeout: longest + 300))
+        let asked = ControlRequest(id: 1, cmd: .paneRun, args: ControlArgs(pane: 1, timeout: longest + 300))
         XCTAssertEqual(try ControlResponder.waitTimeout(asked).get(), longest)
-        let answer = wait(on: try token(of: agent), timeout: longest + 300)
+        let answer = try wait(on: try token(of: agent), timeout: longest + 300)
 
         report(.done, from: agent)
 
         let got = try result(answer)
         XCTAssertEqual(got.reason, .stopped)
         XCTAssertEqual(got.timeoutCapped, longest)
-        let short = wait(on: try token(of: agent), timeout: 1)
+        let short = try wait(on: try token(of: agent), timeout: 1)
         clock.advance(by: 1)
         XCTAssertNil(try result(short).timeoutCapped)
     }
@@ -127,7 +126,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         makeWindow()
         let agent = try XCTUnwrap(spawned.first)
         report(.working, from: agent)
-        let answer = wait(on: try token(of: agent))
+        let answer = try wait(on: try token(of: agent))
         clock.advance(by: PaneWait.checkInterval)
         XCTAssertNil(answer.reply, "a working agent holds the wait")
 
@@ -144,7 +143,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         makeWindow()
         let agent = try XCTUnwrap(spawned.first)
         report(.idle, from: agent)
-        let answer = wait(on: try token(of: agent))
+        let answer = try wait(on: try token(of: agent))
 
         report(.done, from: agent)
         clock.advance(by: PaneWait.checkInterval)
@@ -158,7 +157,7 @@ final class ControlPaneWaitTests: WindowTestCase {
     func test_aWaitThatHearsNothingAnswersTimeout() throws {
         makeWindow()
         let pane = try XCTUnwrap(spawned.first)
-        let answer = wait(on: try token(of: pane), timeout: 1)
+        let answer = try wait(on: try token(of: pane), timeout: 1)
 
         clock.advance(by: 0.9)
         XCTAssertNil(answer.reply, "the wait holds until its timeout")
@@ -170,7 +169,7 @@ final class ControlPaneWaitTests: WindowTestCase {
     func test_aFinishedCommandAnswersExited_withItsExitCodeAndLastLines() throws {
         makeWindow()
         let pane = try XCTUnwrap(spawned.first)
-        let answer = wait(on: try token(of: pane))
+        let answer = try wait(on: try token(of: pane))
         pane.rows = []
         pane.scrollback = ["$ make test", "1 test failed"]
 
@@ -187,7 +186,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         let first = try XCTUnwrap(spawned.first)
         send(.paneSplit, ControlArgs(pane: .token(try token(of: first)), dir: .right))
         let second = try XCTUnwrap(spawned.last)
-        let answer = wait(on: try token(of: second))
+        let answer = try wait(on: try token(of: second))
 
         send(.paneClose, ControlArgs(force: true, pane: .token(try token(of: second))))
 
@@ -197,36 +196,11 @@ final class ControlPaneWaitTests: WindowTestCase {
         XCTAssertNil(got.exitCode)
     }
 
-    func test_textThePaneWaitedOnSendsTheCallerAnswersMessage_andTextFromAnyoneElseDoesNot() throws {
-        makeWindow()
-        let caller = try XCTUnwrap(spawned.first)
-        send(.paneSplit, ControlArgs(pane: .token(try token(of: caller)), dir: .right))
-        let helper = try XCTUnwrap(spawned.last)
-        send(.paneSplit, ControlArgs(pane: .token(try token(of: caller)), dir: .down))
-        let other = try XCTUnwrap(spawned.last)
-        let answer = wait(on: try token(of: helper), from: try token(of: caller))
-
-        send(.paneSend, ControlArgs(pane: .token(try token(of: helper)), text: "to the helper"))
-        send(.paneSend, ControlArgs(pane: .token(try token(of: caller)), text: "from a shell"))
-        let toCaller = ControlArgs(pane: .token(try token(of: caller)), text: "lint: clean")
-        send(.paneSend, toCaller, from: try token(of: other))
-        clock.advance(by: PaneWait.checkInterval)
-        XCTAssertNil(answer.reply, "only the pane waited on speaks for it")
-        XCTAssertTrue(caller.inputs.contains(.paste("from a shell")), "the text still reaches the caller")
-
-        let fromHelper = ControlArgs(pane: .token(try token(of: caller)), text: "done: 2 bugs")
-        send(.paneSend, fromHelper, from: try token(of: helper))
-
-        let got = try result(answer)
-        XCTAssertEqual(got.reason, .message)
-        XCTAssertEqual(got.pane?.token, try token(of: helper))
-    }
-
     func test_outputPrintedAfterTheWaitBeganAnswersOutput_andTextAlreadyThereDoesNot() throws {
         makeWindow()
         let pane = try XCTUnwrap(spawned.first)
         pane.rows = ["server ready (old)", "$ npm run dev"]
-        let answer = wait(on: try token(of: pane), output: "ready")
+        let answer = try wait(on: try token(of: pane), output: "ready")
         pane.rows = ["server ready (old)", "$ npm run dev", "compiling"]
         clock.advance(by: PaneWait.checkInterval * 2)
         XCTAssertNil(answer.reply)
@@ -241,7 +215,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         makeWindow()
         let agent = try XCTUnwrap(spawned.first)
         report(.working, from: agent)
-        let answer = wait(on: try token(of: agent), output: "ready")
+        let answer = try wait(on: try token(of: agent), output: "ready")
 
         report(.done, from: agent)
         clock.advance(by: PaneWait.checkInterval)
@@ -253,7 +227,7 @@ final class ControlPaneWaitTests: WindowTestCase {
         makeWindow()
         let pane = try XCTUnwrap(spawned.first)
         let hangup = ControlHangup()
-        let answer = wait(on: try token(of: pane), hangup: hangup)
+        let answer = try wait(on: try token(of: pane), hangup: hangup)
         XCTAssertEqual(waits.pending.count, 1)
 
         hangup.hangUp()
@@ -262,22 +236,5 @@ final class ControlPaneWaitTests: WindowTestCase {
 
         XCTAssertTrue(waits.pending.isEmpty)
         XCTAssertNil(answer.reply)
-    }
-
-    func test_aWaitNeedsAPaneThatExists_aTimeoutOfASecondOrMore_andTextToWaitFor() throws {
-        makeWindow()
-        let pane = try token(of: try XCTUnwrap(spawned.first))
-        let cases: [(Answer, ControlErrorCode)] = [
-            (wait(on: nil), .badRequest), (wait(on: pane, timeout: 0), .badRequest),
-            (wait(on: pane, output: ""), .badRequest), (wait(on: pane, output: "built\nready"), .badRequest),
-            (wait(on: 9999), .notFound),
-        ]
-        for (answer, code) in cases {
-            guard case .failure(let error) = answer.reply else {
-                return XCTFail("expected \(code), got \(answer.reply as Any)")
-            }
-            XCTAssertEqual(error.code, code, error.message)
-        }
-        XCTAssertTrue(waits.pending.isEmpty)
     }
 }

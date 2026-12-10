@@ -1,0 +1,119 @@
+import ControlProtocol
+import Foundation
+import ServerKit
+
+// zen's pane verbs, run on this machine's server with or without an app.
+struct ServerPaneVerbs {
+    let server: MachineServer
+
+    func get(_ address: ControlAddress.Pane?) async throws(ZenFailure) -> ListResult.Pane {
+        try await server.call { connection in
+            let panes = try await ServerPanes.read(connection, caller: server.caller)
+            return panes.listing(try panes.pane(address))
+        }
+    }
+
+    func read(_ address: ControlAddress.Pane?, lines: Int?, sinceTask: Bool) async throws(ZenFailure) -> PaneText {
+        try await server.call { connection in
+            let terminal = try await pane(address, on: connection)
+            if sinceTask {
+                let read = try await connection.readSinceTask(terminal.address)
+                return PaneText(text: read.text, truncated: read.truncated ? true : nil)
+            }
+            let text = try await connection.read(terminal.address, lines: lines ?? 0)
+            return PaneText(text: ServerWaitAnswer.lastLines(text, count: lines ?? Int.max))
+        }
+    }
+
+    // A send queued for a person answers `queued`; a send that waits answers how the turn it started ended.
+    func send(
+        _ text: String, to address: ControlAddress.Pane?, enter: Bool, force: Bool, waitSeconds: Int?
+    ) async throws(ZenFailure) -> (queued: Bool, wait: WaitResult?) {
+        if ZenEnvelope.carriesTag(text) {
+            throw ServerLayout.failure(
+                .badRequest, "pane.send text cannot contain a <zen or </zen tag, which marks who sent a message.")
+        }
+        return try await server.call { connection in
+            let terminal = try await pane(address, on: connection)
+            var request = TerminalSendRequest(text: text, enter: enter)
+            request.force = force
+            request.queue = true
+            request.setAside = PaneSendRules.setAsideKey(text: text, enter: enter, agent: Self.agent(of: terminal))
+            request.caller = server.caller
+            request.waitSeconds = waitSeconds
+            let sent = try await refusingBlocked(terminal, nothing: "sent") {
+                try await connection.send(request, to: terminal.address)
+            }
+            guard let wait = sent.wait else { return (sent.queued, nil) }
+            let panes = try await ServerPanes.read(connection, caller: server.caller)
+            return (sent.queued, try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection)))
+        }
+    }
+
+    func press(_ keys: [PaneKey], in address: ControlAddress.Pane?, force: Bool) async throws(ZenFailure) {
+        try await server.call { connection in
+            let terminal = try await pane(address, on: connection)
+            try await refusingBlocked(terminal, nothing: "pressed") {
+                try await connection.press(
+                    keys.map(\.serverName), in: terminal.address, force: force, caller: server.caller)
+            }
+        }
+    }
+
+    func interrupt(_ address: ControlAddress.Pane?) async throws(ZenFailure) {
+        try await server.call { connection in
+            try await connection.interrupt(try await pane(address, on: connection).address)
+        }
+    }
+
+    func wait(on address: ControlAddress.Pane?, output: String?, seconds: Int) async throws(ZenFailure) -> WaitResult {
+        try await server.call { connection in
+            let terminal = try await pane(address, on: connection)
+            let wait = try await connection.wait(
+                on: terminal.address, output: output, seconds: seconds, caller: server.caller)
+            let panes = try await ServerPanes.read(connection, caller: server.caller)
+            return try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection))
+        }
+    }
+
+    func wait(onChildren mode: WaitChildren, seconds: Int) async throws(ZenFailure) -> WaitResult {
+        guard let caller = server.caller else {
+            throw ServerLayout.failure(.badRequest, "pane.wait waits on children from a pane.")
+        }
+        return try await server.call { connection in
+            let wait = try await connection.wait(on: nil, children: mode.rawValue, seconds: seconds, caller: caller)
+            let panes = try await ServerPanes.read(connection, caller: caller)
+            return try await ServerWaitAnswer.children(wait, mode, in: panes, exitText: exitText(connection))
+        }
+    }
+
+    private func pane(_ address: ControlAddress.Pane?, on connection: ServerConnection) async throws -> ServerTerminal {
+        try await ServerPanes.read(connection, caller: server.caller).pane(address)
+    }
+
+    private func exitText(_ connection: ServerConnection) -> (String) async throws -> String {
+        { address in
+            ServerWaitAnswer.lastLines(
+                try await connection.read(address, lines: ControlWire.exitLines), count: ControlWire.exitLines)
+        }
+    }
+
+    // Input would answer the prompt, which is the user's, except a helper's question about the task its parent set.
+    private func refusingBlocked<Answer>(
+        _ terminal: ServerTerminal, nothing done: String, _ work: () async throws -> Answer
+    ) async throws -> Answer {
+        do {
+            return try await work()
+        } catch ServerError.refused(kind: "blocked", _, _) {
+            let waitsOn = terminal.status?.kind.map { " for \($0)" } ?? ""
+            throw ServerLayout.failure(
+                .refused,
+                "Pane \(PaneListing.pane(of: terminal).argument)'s agent is waiting on the user\(waitsOn), and that "
+                    + "decision is the user's. Nothing was \(done).")
+        }
+    }
+
+    private static func agent(of terminal: ServerTerminal) -> String? {
+        [terminal.status?.app, terminal.foreground?.name].compactMap { $0 }.first { !$0.isEmpty }
+    }
+}

@@ -23,17 +23,17 @@ final class ControlServerTests: XCTestCase {
             [unowned self] request, hangup, reply in
             appliedOnMain.append(Thread.isMainThread)
             switch request.cmd {
-            case .paneWait where request.args.timeout == nil:
+            case .paneRun where request.args.timeout == nil:
                 let hungUp = hungUp
                 hangup.onHangup { hungUp?.fulfill() }
-            case .paneWait, .tabNew:
+            case .paneRun, .tabNew:
                 held[request.cmd] = reply
             case .list:
                 DispatchQueue.main.async {
                     reply(.success(HelloResult(app: "later-\(request.id)")))
                     reply(.success(HelloResult(app: "twice-\(request.id)")))
                 }
-            case .paneRead:
+            case .paneFocus:
                 reply(.success(HelloResult(app: Self.hugeReply)))
             default:
                 reply(.success(HelloResult(app: "test-\(request.id)")))
@@ -89,7 +89,7 @@ final class ControlServerTests: XCTestCase {
     }
 
     private func answerTheHeldWait() throws {
-        try XCTUnwrap(held[.paneWait])(.success(HelloResult(app: "held-1")))
+        try XCTUnwrap(held[.paneRun])(.success(HelloResult(app: "held-1")))
     }
 
     private func decode<P>(_ line: String, as: P.Type) throws -> ControlResponse<P> {
@@ -97,7 +97,7 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_answersARequestWithItsID() throws {
-        let replies = try exchange([#"{"v":1,"id":7,"cmd":"hello"}"#], expecting: 1)
+        let replies = try exchange([#"{"v":1,"id":7,"cmd":"awake.status"}"#], expecting: 1)
         let response = try decode(XCTUnwrap(replies.first), as: HelloResult.self)
         XCTAssertEqual(response.id, 7)
         XCTAssertTrue(response.ok)
@@ -107,7 +107,10 @@ final class ControlServerTests: XCTestCase {
 
     func test_aReplyThatArrivesLaterIsWrittenOnceAndInOrder() throws {
         let replies = try exchange(
-            [#"{"v":1,"id":1,"cmd":"list"}"#, #"{"v":1,"id":2,"cmd":"hello"}"#, #"{"v":1,"id":3,"cmd":"hello"}"#],
+            [
+                #"{"v":1,"id":1,"cmd":"list"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#,
+                #"{"v":1,"id":3,"cmd":"awake.status"}"#,
+            ],
             expecting: 3)
         let answered = try replies.map { try decode($0, as: HelloResult.self).result?.app }
         XCTAssertEqual(answered, ["later-1", "test-2", "test-3"])
@@ -115,7 +118,7 @@ final class ControlServerTests: XCTestCase {
 
     func test_aRequestNobodyAnswersFailsAndTheConnectionStaysUsable() throws {
         let replies = try exchange(
-            [#"{"v":1,"id":1,"cmd":"tab.new"}"#, #"{"v":1,"id":2,"cmd":"hello"}"#], expecting: 2)
+            [#"{"v":1,"id":1,"cmd":"tab.new"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#], expecting: 2)
         guard replies.count == 2 else { return XCTFail("expected two replies, got \(replies)") }
         let unanswered = try decode(replies[0], as: NoPayload.self)
         XCTAssertEqual(unanswered.id, 1)
@@ -128,7 +131,7 @@ final class ControlServerTests: XCTestCase {
     func test_aClientThatStopsReadingIsDroppedMidReply() throws {
         let fd = try UnixSocket.connect(to: path)
         defer { close(fd) }
-        _ = UnixSocket.writeAll(Data((#"{"v":1,"id":1,"cmd":"pane.read"}"# + "\n").utf8), to: fd)
+        _ = UnixSocket.writeAll(Data((#"{"v":1,"id":1,"cmd":"pane.focus"}"# + "\n").utf8), to: fd)
 
         waitUntil(Self.peerHasClosed(fd), "the server to give up on the stalled write", timeout: 5)
 
@@ -159,8 +162,9 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_aWaitIsAnsweredPastTheFixedDeadline_sinceItsOwnTimeoutSetsIt() throws {
-        let answered = try start([#"{"v":1,"id":1,"cmd":"pane.wait","args":{"pane":3,"timeout":1}}"#], expecting: 1)
-        waitUntil(held[.paneWait] != nil, "the held wait to reach the responder")
+        let answered = try start(
+            [#"{"v":1,"id":1,"cmd":"pane.run","args":{"pane":3,"timeout":1,"wait":true}}"#], expecting: 1)
+        waitUntil(held[.paneRun] != nil, "the held wait to reach the responder")
 
         try passTheFixedDeadline()
         try answerTheHeldWait()
@@ -173,7 +177,8 @@ final class ControlServerTests: XCTestCase {
         let hungUp = expectation(description: "the hold hears the hangup")
         self.hungUp = hungUp
         let fd = try UnixSocket.connect(to: path)
-        _ = UnixSocket.writeAll(Data((#"{"v":1,"id":1,"cmd":"pane.wait","args":{"pane":3}}"# + "\n").utf8), to: fd)
+        _ = UnixSocket.writeAll(
+            Data((#"{"v":1,"id":1,"cmd":"pane.run","args":{"pane":3,"wait":true}}"# + "\n").utf8), to: fd)
         waitUntil(!appliedOnMain.isEmpty, "the held wait to reach the responder")
         close(fd)
         wait(for: [hungUp], timeout: 3)
@@ -187,7 +192,8 @@ final class ControlServerTests: XCTestCase {
         DispatchQueue.global().async {
             defer { done.fulfill() }
             _ = UnixSocket.writeAll(
-                Data((#"{"v":1,"id":1,"cmd":"pane.wait","args":{"pane":3,"timeout":1}}"# + "\n").utf8), to: fd)
+                Data((#"{"v":1,"id":1,"cmd":"pane.run","args":{"pane":3,"timeout":1,"wait":true}}"# + "\n").utf8),
+                to: fd)
             shutdown(fd, SHUT_WR)
             var timeout = timeval(tv_sec: 4, tv_usec: 0)
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
@@ -198,7 +204,7 @@ final class ControlServerTests: XCTestCase {
                 reply.append(contentsOf: chunk[0..<n])
             }
         }
-        waitUntil(held[.paneWait] != nil, "the held wait to reach the responder")
+        waitUntil(held[.paneRun] != nil, "the held wait to reach the responder")
         try passTheFixedDeadline()
         try answerTheHeldWait()
         wait(for: [done], timeout: 6)
@@ -207,7 +213,7 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_malformedLineIsABadRequestAndTheConnectionStaysUsable() throws {
-        let replies = try exchange(["garbage not json", #"{"v":1,"id":2,"cmd":"hello"}"#], expecting: 2)
+        let replies = try exchange(["garbage not json", #"{"v":1,"id":2,"cmd":"awake.status"}"#], expecting: 2)
         guard replies.count == 2 else { return XCTFail("expected two replies, got \(replies)") }
         let rejected = try decode(replies[0], as: NoPayload.self)
         XCTAssertFalse(rejected.ok)
@@ -227,14 +233,14 @@ final class ControlServerTests: XCTestCase {
     }
 
     func test_newerVersionIsUnsupported() throws {
-        let replies = try exchange([#"{"v":9,"id":4,"cmd":"hello"}"#], expecting: 1)
+        let replies = try exchange([#"{"v":9,"id":4,"cmd":"awake.status"}"#], expecting: 1)
         let response = try decode(XCTUnwrap(replies.first), as: NoPayload.self)
         XCTAssertEqual(response.error?.code, .unsupportedVersion)
         XCTAssertEqual(response.v, 1)
     }
 
     private func paddedHello(length: Int) -> String {
-        let head = #"{"v":1,"id":5,"cmd":"hello","pad":""#
+        let head = #"{"v":1,"id":5,"cmd":"awake.status","pad":""#
         let tail = #""}"#
         return head + String(repeating: "x", count: length - head.count - tail.count) + tail
     }

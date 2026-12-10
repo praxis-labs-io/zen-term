@@ -48,13 +48,13 @@ final class ControlClientTests: XCTestCase {
         answerOnce { try HelloResult(app: "9.9.9").responseLine(id: $0.id) }
 
         let hello = try ControlClient(path: path, caller: ControlCaller(pane: 31))
-            .send(.hello, expecting: HelloResult.self)
+            .send(.awakeStatus, expecting: HelloResult.self)
 
         XCTAssertEqual(hello, HelloResult(app: "9.9.9"))
         let drained = expectation(description: "main")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
-        XCTAssertEqual(received, [ControlRequest(id: 1, cmd: .hello, caller: ControlCaller(pane: 31))])
+        XCTAssertEqual(received, [ControlRequest(id: 1, cmd: .awakeStatus, caller: ControlCaller(pane: 31))])
     }
 
     func test_anErrorReplyIsAnAppError() {
@@ -108,13 +108,4 @@ final class ControlClientTests: XCTestCase {
         wait(for: [released], timeout: 2)
     }
 
-    func test_aWaitOnAProgramThatFailedPrintsItsAnswerAndExits4() async {
-        let pane = ListResult.Pane(
-            token: 34, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: nil, parent: nil,
-            firstTask: nil)
-        answerOnce { try WaitResult(reason: .exited, exitCode: 1, pane: pane).responseLine(id: $0.id) }
-
-        let code = await Zen.exitCode(running: ["wait", "34", "--socket", path])
-        XCTAssertEqual(code, ZenFailure.programFailedCode)
-    }
 }

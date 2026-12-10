@@ -6,7 +6,6 @@ import TerminalKit
 final class PaneWait {
     // libghostty reports no output, and without OSC 133 the foreground group is the only sign a job exited.
     static let checkInterval: TimeInterval = 0.25
-    static let exitLines = 40
 
     struct Watched {
         let token: Int
@@ -15,7 +14,6 @@ final class PaneWait {
         let closesOnExit: Bool
         let pane: () -> ListResult.Pane?
         let exit: () -> LaunchedPaneExit?
-        let awaitsQueuedTask: () -> Bool
     }
 
     struct Answer {
@@ -27,7 +25,6 @@ final class PaneWait {
     }
 
     let watched: Watched
-    let caller: SurfaceID?
     private let keepsWatching: Bool
     private var reply: ((Answer) -> Void)?
     private var lastPane: ListResult.Pane
@@ -38,12 +35,11 @@ final class PaneWait {
     var onAnswered: (() -> Void)?
 
     init?(
-        _ watched: Watched, caller: SurfaceID?, output needle: String?, keepsWatching: Bool = false,
+        _ watched: Watched, output needle: String?, keepsWatching: Bool = false,
         reply: @escaping (Answer) -> Void
     ) {
         guard let pane = watched.pane() else { return nil }
         self.watched = watched
-        self.caller = caller
         self.keepsWatching = keepsWatching
         self.reply = reply
         lastPane = pane
@@ -64,9 +60,9 @@ final class PaneWait {
         stopTimers.append(clock.schedule(after: timeout) { [weak self] in self?.answer(.timeout) })
     }
 
-    // A pane with `output` waits for that text, and one with a task queued for it waits for that task's turn.
+    // A pane with `output` waits for that text.
     func agentStopped() {
-        guard answers(.stopped) else { return }
+        guard output == nil else { return }
         answer(.stopped)
     }
 
@@ -80,16 +76,6 @@ final class PaneWait {
     func closed() {
         let exit = watched.exit()
         answer(.exited, exitCode: exit?.exitCode, text: exit?.lastLines, outputFile: exit?.outputFile)
-    }
-
-    func answers(_ reason: WaitReason) -> Bool {
-        reason != .stopped || (output == nil && !watched.awaitsQueuedTask())
-    }
-
-    // Only the pane waited on speaks for it; anything else reaches the caller as input and leaves the wait standing.
-    func messageArrived(from sender: Int?) {
-        guard sender == watched.token else { return }
-        answer(.message)
     }
 
     func cancel() { finish() }
@@ -134,6 +120,6 @@ final class PaneWait {
 
     private static func lastLines(of surface: TerminalSurface?) -> String? {
         guard let surface, surface.isStarted else { return nil }
-        return surface.text(lastLines: exitLines)
+        return surface.text(lastLines: ControlWire.exitLines)
     }
 }

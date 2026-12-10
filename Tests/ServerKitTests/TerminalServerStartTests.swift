@@ -37,7 +37,7 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
         #expect(surface.activeScreenText?.contains("zen-prompt") == true, "the pane's own resize cleared the prompt")
     }
 
-    @Test func aChildNamingItsParentPane_isThatTerminalsChild_andOnlyANotifyingSiblingNotesIt() async throws {
+    @Test func aChildNamingItsParentPane_isThatTerminalsChild_andNotesItLikeAnySibling() async throws {
         let server = terminalServer()
         var changes = 0
         server.onAddressesChanged = { changes += 1 }
@@ -71,13 +71,13 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
         var sibling = TerminalRunRequest(argv: ["/bin/sh", "-c", "exit 3"], cwd: root.scratch.path)
         sibling.setParent(parent)
         _ = try await connection.run(sibling)
-        let notes = { (parentSurface.grid.map(self.screen) ?? []).filter { $0.contains("exited (") } }
-        await waitUntil("the sibling's note", timeout: Self.serverTimeout) {
-            notes().contains { $0.contains("exit 3") }
+        let notes = { (parentSurface.grid.map(self.screen) ?? []).filter { $0.contains("exited with code") } }
+        await waitUntil("both children's notes", timeout: Self.serverTimeout) {
+            notes().contains { $0.contains("code 3") } && notes().contains { $0.contains("code 4") }
         }
 
         #expect(child?.parent == parent)
-        #expect(notes().count == 1, Comment(rawValue: notes().joined(separator: "\n")))
+        #expect(notes().count == 2, Comment(rawValue: notes().joined(separator: "\n")))
     }
 }
 
