@@ -52,7 +52,9 @@ struct ServerPanes {
         return ServerListing.pane(app, serving: served)
     }
 
-    func terminal(at address: String) -> ServerTerminal? { terminals.first { $0.address == address } }
+    func terminal(at address: String) -> ServerTerminal? {
+        terminals.first { $0.address == address } ?? awayParent.flatMap { $0.address == address ? $0 : nil }
+    }
 
     private func newestEnded(_ address: ControlAddress.Pane) -> ServerTerminal? {
         let ended = terminals.filter { !$0.isLive }

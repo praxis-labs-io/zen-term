@@ -21,14 +21,21 @@ struct ConnectionOptions: ParsableArguments {
     func runningClient(
         environment: [String: String] = ProcessInfo.processInfo.environment, directory: URL = ControlEndpoint.directory
     ) throws(ZenFailure) -> ControlClient? {
+        try runningApp(environment: environment, directory: directory)?.client
+    }
+
+    // The app's view, when finding the caller needed it, so a route can read its session without asking again.
+    func runningApp(
+        environment: [String: String] = ProcessInfo.processInfo.environment, directory: URL = ControlEndpoint.directory
+    ) throws(ZenFailure) -> (client: ControlClient, view: ViewResult?)? {
         guard let path = try SocketDiscovery.resolve(explicit: socket, environment: environment, directory: directory)
         else { return nil }
         let client = ControlClient(path: path, caller: Self.caller(for: path, environment: environment))
         guard client.caller == nil, let terminal = environment[MachineServer.callerKey], !terminal.isEmpty,
             let view = try? client.send(.view, expecting: ViewResult.self)
-        else { return client }
+        else { return (client, nil) }
         let session = MachineServer.resolve(environment: environment).endpoint.session
-        return ControlClient(path: path, caller: Self.caller(of: terminal, on: session, shownIn: view))
+        return (ControlClient(path: path, caller: Self.caller(of: terminal, on: session, shownIn: view)), view)
     }
 
     /// A pane token is only meaningful to the instance that minted it, which is the one in `$ZEN_CONTROL_SOCK`.

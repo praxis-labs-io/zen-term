@@ -34,6 +34,7 @@ final class PaneOnAnotherMacTests: XCTestCase {
         XCTAssertNil(panes.listing(helper).parent)
         XCTAssertEqual(ServerListing.served(helper, in: live).parentAddress, "mac-core/t1", "zen list agrees")
         XCTAssertEqual(try panes.pane(.name("mac-core/t1")).address, "mac-core/t1")
+        XCTAssertEqual(panes.terminal(at: "mac-core/t1")?.address, "mac-core/t1", "a wait on it finds its answer")
         XCTAssertEqual(try panes.pane(.name("lead")).address, "t5", "the parent's name is not a pane here")
         let byAddedMachine = try ServerTerminal.fixture([
             "address": "t3", "parent": "mac2/t1", "labels": ["zen.parent": "mac2-core/t1"],

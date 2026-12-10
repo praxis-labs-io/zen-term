@@ -59,9 +59,10 @@ socket. It exits 3 when there is none, and exits 3 listing them when there are s
 on the inherited socket. On any other socket, in a pane whose `$HC_TERMINAL_ID` the app's
 `view` shows on the pane's own server session, `caller.pane` is that pane's token. That is
 how a pane another Mac started, which carries no `ZEN_` variables, is the caller of its own
-Mac's app. Otherwise zen sends no caller. Without `--socket`, a pane's server verbs go to the
-pane's own server, as its terminal, when several apps answer or the one found runs another
-session.
+Mac's app. Otherwise zen sends no caller. Without `--socket`, every verb the server can answer
+goes to the pane's own server, as its terminal, when several apps answer or the one found runs
+another session. With `--socket`, the pane's terminal is the caller only when that app runs the
+pane's own session.
 
 ## Requests
 
