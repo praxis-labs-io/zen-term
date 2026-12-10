@@ -1641,7 +1641,9 @@ reports none.
   never again on a reconnect: on the first listing after its own layout document settles
   (`LayoutSync.settling`) and shows, since a cached copy may lack the tab a Scratch belongs to,
   that holds at least one of its terminals, since the server leaves a machine that answers late
-  out of a listing. A reread whose document the windows do not show yet reads as catching up.
+  out of a listing. A listing without one rechecks with backoff, and the third passes it anyway,
+  since a machine that runs nothing lists nothing. A reread whose document the windows do not
+  show yet reads as catching up.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its

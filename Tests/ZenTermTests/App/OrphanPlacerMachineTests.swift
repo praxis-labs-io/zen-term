@@ -36,7 +36,7 @@ struct OrphanPlacerMachineTests {
         return LiveTerminal(address: address, cwd: "/", labels: labels)
     }
 
-    @Test func aRelaunch_placesAConnectedMachinesTerminals_butPassesItsToolsOnlyOnceItsOwnLayoutShows() async {
+    @Test func aRelaunch_leavesAConnectedMachinesTerminalsToItsOwnLayout_thenPlacesAndPassesThem() async {
         server.machinesChanged([air], at: 0)
         let tab = UUID()
         let window = RecordingOrphanAdopter()
@@ -53,20 +53,22 @@ struct OrphanPlacerMachineTests {
             labels: ServerLabel.forPane(tab: tab, workspace: nil).merging([ServerLabel.place: "float"]) { $1 })
         let tools = [scratch, secondScratch, untabbedScratch, toolFloat, theirScratch, theirToolFloat, unlabeled]
         var airSettling = LayoutSync.Settling.unknown
-        let placer = placer(in: window, settling: { $0 == "air-core" ? airSettling : .unknown }, list: { _ in tools })
+        let placer = placer(
+            in: window, settling: { $0 == "air-core" ? airSettling : .unknown }, list: { _ in tools + [float] })
 
         placer.place(
             LayoutRestore(
                 document: LayoutDocument(workspaces: []), live: [], liveElsewhere: tools + [float], views: [],
                 configs: []))
 
-        #expect(window.placed.map(\.address) == [float.address], "the restore missed another machine's terminal")
+        #expect(window.placed.isEmpty, "the restore placed a terminal by a cached copy of its machine's tabs")
         #expect(window.adoptedScratch.isEmpty, "the restore placed a Scratch by a cached copy of its machine's tabs")
         #expect(!tools.contains { server.isWithheld($0.address) }, "the restore ended by a cached copy of the tabs")
 
         airSettling = .settled(LayoutDocument(workspaces: []))
         await placeAppeared(placer)
 
+        #expect(window.placed.map(\.address) == [float.address], "the listing missed another machine's terminal")
         #expect(window.adoptedScratch == [scratch.address], "a machine's Scratch never went to its tab")
         #expect(server.isWithheld(secondScratch.address), "a second Scratch for a tab kept running")
         #expect(server.isWithheld(untabbedScratch.address), "a Scratch with no tab kept running")
@@ -98,6 +100,7 @@ struct OrphanPlacerMachineTests {
         airSettling = .settled(LayoutDocument(workspaces: []))
         live = []
         await placeAppeared(placer)
+        #expect(clock.hasPendingWork, "a listing the machine missed was never retried")
         live = running
         await placeAppeared(placer)
         #expect(window.adoptedScratch == [scratch.address], "a listing the machine missed used up its pass")
@@ -108,5 +111,21 @@ struct OrphanPlacerMachineTests {
         await placeAppeared(placer)
         #expect(window.adoptedScratch == [scratch.address], "the late pass ran a second time")
         #expect(!server.isWithheld(later.address), "the late pass ran a second time")
+    }
+
+    @Test func aMachineThatListsNothing_stopsWaitingForItsPass_afterAFewListings() async {
+        server.machinesChanged([air], at: 0)
+        var live: [LiveTerminal] = []
+        let placer = placer(
+            in: RecordingOrphanAdopter(), settling: { _ in .settled(LayoutDocument(workspaces: [])) },
+            list: { _ in live })
+
+        for _ in 0..<3 { await placeAppeared(placer) }
+        let started = Self.tool("air/t1", "lazygit", tab: UUID(), startedBy: "own-core")
+        live = [started]
+        await placeAppeared(placer)
+
+        #expect(!server.isWithheld(started.address), "a machine that ran nothing kept its pass open")
+        #expect(!clock.hasPendingWork, "a machine that ran nothing kept the placer listing")
     }
 }

@@ -26,6 +26,9 @@ final class OrphanPlacer {
     private var wantsRecheck = false
     // Machines whose Scratch and tool floats had their one pass this launch.
     private var toolsPassed: Set<String> = []
+    // A machine that runs nothing lists no terminal either, so its pass stops waiting after this many such listings.
+    private var emptyListings: [String: Int] = [:]
+    private static let emptyListingsBeforePass = 3
 
     var isPlacing: Bool { isListing || listsAgain }
 
@@ -266,7 +269,13 @@ final class OrphanPlacer {
             case .unknown: continue
             }
             let listed = live.filter { TerminalAddress.machine(of: $0.address) == machine.name }
-            guard !listed.isEmpty else { continue }
+            if listed.isEmpty {
+                emptyListings[machine.id, default: 0] += 1
+                if emptyListings[machine.id, default: 0] < Self.emptyListingsBeforePass {
+                    recheckWithBackoff()
+                    continue
+                }
+            }
             toolsPassed.insert(machine.id)
             let core = core(server)
             let own = listed.filter { terminal in core.map { terminal.labels[ServerLabel.startedBy] == $0 } ?? false }

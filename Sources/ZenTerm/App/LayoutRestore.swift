@@ -175,8 +175,8 @@ nonisolated struct LayoutRestore {
         }
         self.windows = windows
         let named = Set(document.workspaces.flatMap { $0.tabs.flatMap(\.terminals).compactMap(\.terminal) })
-        let unnamed = (live + liveElsewhere.filter { !$0.isOnThisMachine }).filter { !named.contains($0.address) }
-        let tools = Self.tools(among: unnamed.filter(\.isOnThisMachine))
+        let unnamed = live.filter { !named.contains($0.address) }
+        let tools = Self.tools(among: unnamed)
         scratchByTab = tools.scratchByTab
         strayScratch = tools.stray
         let folders = local.filter { $0.configured && machineByKey[$0.key] == nil }.map {
