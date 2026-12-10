@@ -186,7 +186,7 @@ bin/run
 
 `bin/build-ghosttykit` takes a few minutes and reruns only when the ghostty pin,
 a patch, `bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`, the scripts in
-`Sources/TerminalKit/shell-integration/zenterm`, or the script changes. `bin/build-zenterm-server` gets Rust and Zig from `mise.toml`
+`shell-integration`, or the script changes. `bin/build-zenterm-server` gets Rust and Zig from `mise.toml`
 and reruns only when the zen-server pin, the ghostty pin, `mise.toml` or the script
 changes. You need Xcode 26 or later: the package manifest declares
 `swift-tools-version: 6.2`, and the Metal compiler is not in the Command Line

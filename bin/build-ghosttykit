@@ -86,7 +86,7 @@ cp -R "$GHOSTTY/zig-out/share/terminfo" "$RES/terminfo"
 echo "▸ staging zen-term ssh wrapper"
 python3 "$ROOT/bin/lib/zenterm-shell-integration.py" \
     "$RES/ghostty" \
-    "$ROOT/Sources/TerminalKit/shell-integration/zenterm"
+    "$ROOT/shell-integration"
 
 # 7. Stamp the build with its inputs so bin/run, bin/check and bin/release refuse a stale one.
 "$ROOT/bin/build-stamp" write ghosttykit

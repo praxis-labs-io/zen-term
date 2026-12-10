@@ -99,7 +99,7 @@ and `Sources/TerminalKit/Resources/ghostty-resources` symlinked from the main
 checkout. The ignore patterns are slashless because git does not treat a symlink as a
 directory. `bin/build-ghosttykit` stamps the xcframework with its inputs (the ghostty pin,
 the patches, `bin/lib/ghostty-patches.sh`, `bin/lib/zenterm-shell-integration.py`, the scripts in
-`Sources/TerminalKit/shell-integration/zenterm`, and the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
+`shell-integration`, and the script), the same inputs as CI's cache key, and `bin/run`, `bin/check`
 and `bin/release` refuse one whose stamp differs, so a worktree that adds a patch rebuilds
 rather than link the main checkout's older build.
 
@@ -1288,7 +1288,7 @@ reports none.
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. `GHOSTTY_SHELL_FEATURES` is
   `path,sudo,title`, which is what `shell-integration-features = no-cursor,sudo` makes libghostty set.
   `sudo` keeps `TERMINFO`. The ssh features stay off, because their wrapper runs a `ghostty` binary
-  the app does not ship. Typed `ssh` comes from `Sources/TerminalKit/shell-integration/zenterm`: the
+  the app does not ship. Typed `ssh` comes from the repo's `shell-integration` folder: the
   GhosttyKit build copies those scripts into the bundled shell integration and sources them from
   ghostty's bash, zsh and fish integration. The function runs `TERM=xterm-256color command ssh` when
   `TERM` is `xterm-ghostty`, and `command ssh` for any other `TERM`. `ShellIntegrationLaunch` takes the

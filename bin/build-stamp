@@ -28,7 +28,7 @@ fingerprint() {
             shopt -s nullglob
             local inputs=(
                 "bin/build-ghosttykit" bin/lib/ghostty-patches.sh bin/lib/zenterm-shell-integration.py
-                patches/ghostty-*.patch Sources/TerminalKit/shell-integration/zenterm/*
+                patches/ghostty-*.patch shell-integration/*
             )
             shopt -u nullglob
             printf 'ghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
