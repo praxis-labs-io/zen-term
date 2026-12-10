@@ -13,7 +13,6 @@ final class FloatPaneTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var spawned: [RecordingSurface] = []
     private let originalPresence = WindowController.isPresent
-    private let exits = LaunchedPaneExits()
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -46,7 +45,6 @@ final class FloatPaneTests: WindowTestCase {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory)
         c.appWindows = { [weak self] in self?.controllers ?? [] }
-        c.launchedPaneExits = exits
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controllers.append(c)
@@ -55,8 +53,7 @@ final class FloatPaneTests: WindowTestCase {
 
     private var responder: ControlResponder {
         ControlResponder(
-            windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first },
-            launchedPaneExits: exits)
+            windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first })
     }
 
     private func answer(_ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), from pane: Int? = nil) throws
@@ -119,8 +116,24 @@ final class FloatPaneTests: WindowTestCase {
         drainMainQueue()
     }
 
-    private func run(_ args: ControlArgs, from caller: Int?) throws -> Int {
-        try XCTUnwrap(try answer(.paneRun, args, from: caller).get() as? PaneRunResult).pane
+    private func split(_ token: Int, running command: String, in c: WindowController) throws -> Int {
+        let reply = try answer(.paneSplit, ControlArgs(cmd: command, pane: .token(token), dir: .right))
+        let split = try XCTUnwrap(try reply.get() as? PaneResult).pane
+        c.updateRecord(pane: split) { $0.parent = token }
+        return split
+    }
+
+    private func helper(of parent: Int, named name: String? = nil, in c: WindowController) throws -> Int {
+        let helper = try openFloat(in: c, beside: parent, running: PaneProgram(command: "claude"), parent: parent)
+        c.updateRecord(pane: helper) { $0.name = name }
+        return helper
+    }
+
+    private func openTab(in c: WindowController, parent: Int) throws -> Int {
+        let tab = try XCTUnwrap(c.openTab(in: c.activeWorkspaceID, cwd: nil, command: PaneProgram(command: "htop")))
+        let token = try XCTUnwrap(c.firstPaneToken(of: tab))
+        c.updateRecord(pane: token) { $0.parent = parent }
+        return token
     }
 
     private func tabCount(_ c: WindowController) -> Int { c.listing().workspaces.flatMap(\.tabs).count }
@@ -220,27 +233,6 @@ final class FloatPaneTests: WindowTestCase {
         XCTAssertEqual(refusal.details?.panes.map(\.token), [float])
     }
 
-    func test_aLaunchedFloatPaneClosesOnExit_andKeepsItsExit() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        let float = try openFloat(
-            in: c, beside: lead, running: PaneProgram(command: "npm test", exitClosesPane: true, marksExit: true),
-            parent: lead)
-        let program = try surface(float)
-        program.scrollback = ["FAIL x.test.ts"]
-
-        program.delegate?.surface(program, commandDidFinish: TerminalCommandResult(exitCode: 3, duration: 1))
-        program.delegate?.surfaceDidExit(program, code: 0)
-
-        waitUntil(!isOpen(float, in: c), "the float to close")
-        let got = try XCTUnwrap(exits.exit(of: float))
-        XCTAssertEqual(got.exitCode, 3)
-        XCTAssertTrue(got.lastLines?.hasPrefix("FAIL x.test.ts") == true, "\(String(describing: got.lastLines))")
-        XCTAssertEqual(got.record.parent, lead)
-        let saved = try got.outputFile.map { try String(contentsOf: $0, encoding: .utf8) }
-        XCTAssertTrue(saved?.hasPrefix("FAIL x.test.ts\n") == true, "\(String(describing: saved))")
-    }
-
     func test_closingAShownFloatPaneTakesItsCardDown() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
@@ -309,146 +301,12 @@ final class FloatPaneTests: WindowTestCase {
         XCTAssertEqual(refusal.code, .badRequest)
     }
 
-    func test_runFromAnAgentsPaneOpensAHiddenFloatInItsTab() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-        let showing = c.activeTabIDForTesting
-
-        let helper = try run(ControlArgs(cmd: "claude", name: "review"), from: lead)
-
-        XCTAssertTrue(isFloat(helper, in: c))
-        XCTAssertEqual(tabCount(c), 1)
-        XCTAssertEqual(c.pane(token: helper)?.tab, c.pane(token: lead)?.tab)
-        XCTAssertEqual(c.activeTabIDForTesting, showing)
-        XCTAssertNil(c.floatsForTesting.shownSurface, "the float took the screen")
-        XCTAssertEqual(everyPane(c).first { $0.token == helper }?.parent, lead)
-        XCTAssertEqual(everyPane(c).first { $0.token == helper }?.name, "review")
-    }
-
-    func test_runFromAPlainShellOrNoPaneOpensABackgroundTab() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-
-        let fromShell = try run(ControlArgs(cmd: "htop"), from: lead)
-        let fromNowhere = try run(ControlArgs(cmd: "htop"), from: nil)
-
-        XCTAssertFalse(isFloat(fromShell, in: c))
-        XCTAssertFalse(isFloat(fromNowhere, in: c))
-        XCTAssertEqual(tabCount(c), 3)
-    }
-
-    func test_anAgentsRunOpensATabWhenItOutlivesItsParent_orAsksForATab() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-
-        let outliving = try run(ControlArgs(cmd: "claude", outliveParent: true), from: lead)
-        let tab = try run(ControlArgs(cmd: "claude", float: false), from: lead)
-
-        XCTAssertFalse(isFloat(outliving, in: c))
-        XCTAssertFalse(isFloat(tab, in: c))
-        XCTAssertEqual(tabCount(c), 3)
-    }
-
-    func test_floatFromAPaneAnAgentStartedOpensAFloat_butItsDefaultIsATab() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-        let shell = try run(ControlArgs(cmd: "zsh", float: false), from: lead)
-
-        let asked = try run(ControlArgs(cmd: "htop", float: true), from: shell)
-        let defaulted = try run(ControlArgs(cmd: "htop"), from: shell)
-
-        XCTAssertTrue(isFloat(asked, in: c))
-        XCTAssertFalse(isFloat(defaulted, in: c))
-    }
-
-    func test_anAgentsRunIntoAnotherWindowOpensATab_andItsSameWindowRunStillFloats() throws {
-        let home = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-        let other = makeWindow()
-        let target = try XCTUnwrap(everyPane(other).first?.token)
-        let sibling = try run(ControlArgs(cmd: "zsh", float: false), from: lead)
-
-        let across = try run(ControlArgs(cmd: "htop", pane: .token(target)), from: lead)
-        let beside = try run(ControlArgs(cmd: "htop", pane: .token(sibling)), from: lead)
-
-        XCTAssertFalse(isFloat(across, in: other))
-        XCTAssertEqual(tabCount(other), 2)
-        XCTAssertTrue(isFloat(beside, in: home))
-    }
-
-    func test_aFloatIntoAnotherWindowIsRefused() throws {
-        _ = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-        let other = makeWindow()
-        let target = try XCTUnwrap(everyPane(other).first?.token)
-
-        let refused = try XCTUnwrap(
-            error(try answer(.paneRun, ControlArgs(cmd: "htop", pane: .token(target), float: true), from: lead)))
-
-        XCTAssertEqual(refused.code, .refused)
-        XCTAssertEqual(everyPane(other).count, 1)
-    }
-
-    func test_floatWithNoAgentAboveIsRefused() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-
-        let fromShell = try XCTUnwrap(error(try answer(.paneRun, ControlArgs(cmd: "htop", float: true), from: lead)))
-        let fromNowhere = try XCTUnwrap(error(try answer(.paneRun, ControlArgs(cmd: "htop", float: true))))
-
-        XCTAssertEqual(fromShell.code, .refused)
-        XCTAssertEqual(fromNowhere.code, .refused)
-        XCTAssertEqual(everyPane(c).count, 1)
-    }
-
-    func test_aFloatOrTabWithASplit_andAFloatThatOutlivesItsParent_areRefused() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-
-        for args in [
-            ControlArgs(cmd: "htop", split: .right, float: true),
-            ControlArgs(cmd: "htop", split: .right, float: false),
-            ControlArgs(cmd: "htop", float: true, outliveParent: true),
-        ] {
-            XCTAssertEqual(error(try answer(.paneRun, args, from: lead))?.code, .badRequest, "\(args)")
-        }
-        XCTAssertEqual(everyPane(c).count, 1)
-    }
-
-    func test_aSplitFromAnAgentStillSplits() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-
-        let split = try run(ControlArgs(cmd: "htop", split: .right), from: lead)
-
-        XCTAssertFalse(isFloat(split, in: c))
-        XCTAssertEqual(c.listing().workspaces.flatMap(\.tabs).first?.panes.map(\.token), [lead, split])
-    }
-
-    func test_focusShowsTheFloatAtOnce() throws {
-        let c = makeWindow()
-        let lead = try token(of: XCTUnwrap(spawned.first))
-        try becomeAgent(lead)
-
-        let helper = try run(ControlArgs(cmd: "claude", focus: true), from: lead)
-
-        XCTAssertTrue(c.floatsForTesting.shownSurface === (try surface(helper)))
-    }
-
     func test_aFloatClosesWhenTheAgentAboveItExits_thoughItsPaneStaysOpen() throws {
         let c = makeWindow()
         let lead = try token(of: XCTUnwrap(spawned.first))
-        let helper = try run(ControlArgs(cmd: "claude", split: .right, keep: true), from: lead)
-        let process = try run(ControlArgs(cmd: "htop"), from: helper)
-        let tab = try run(ControlArgs(cmd: "htop", float: false), from: helper)
-        XCTAssertTrue(isFloat(process, in: c), "precondition: an agent's run is a float")
+        let helper = try split(lead, running: "claude", in: c)
+        let process = try openFloat(in: c, beside: helper, running: PaneProgram(command: "htop"), parent: helper)
+        let tab = try openTab(in: c, parent: helper)
         let quitting = try surface(helper)
 
         quitting.delegate?.surface(quitting, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 1))
@@ -463,7 +321,7 @@ final class FloatPaneTests: WindowTestCase {
         _ = try answer(.tabNew)
         let agentPane = try XCTUnwrap(everyPane(c).last?.token)
         try becomeAgent(agentPane)
-        let helper = try run(ControlArgs(cmd: "claude", name: "review"), from: agentPane)
+        let helper = try helper(of: agentPane, named: "review", in: c)
         try surface(helper).isBusy = true
         c.selectTab(try XCTUnwrap(c.pane(token: agentPane)?.tab))
 
@@ -480,7 +338,8 @@ final class FloatPaneTests: WindowTestCase {
         _ = try answer(.tabNew)
         let agentPane = try XCTUnwrap(everyPane(c).last?.token)
         try becomeAgent(agentPane)
-        let helper = try run(ControlArgs(cmd: "claude", focus: true, name: "review"), from: agentPane)
+        let helper = try helper(of: agentPane, named: "review", in: c)
+        try show(helper, in: c)
         try surface(helper).isBusy = true
 
         c.handle(.closeTab)
@@ -540,7 +399,7 @@ final class FloatPaneTests: WindowTestCase {
         c.window.setContentSize(NSSize(width: 1300, height: 850))
         c.window.contentView?.layoutSubtreeIfNeeded()
 
-        let helper = try run(ControlArgs(cmd: "claude"), from: agentPane)
+        let helper = try helper(of: agentPane, in: c)
         let hidden = try surface(helper).view.frame.size
         try show(helper, in: c)
         c.window.contentView?.layoutSubtreeIfNeeded()
@@ -613,7 +472,7 @@ final class FloatPaneTests: WindowTestCase {
     private func helperFloat(in c: WindowController) throws -> (lead: Int, helper: Int) {
         let lead = try token(of: XCTUnwrap(spawned.first))
         try becomeAgent(lead)
-        return (lead, try run(ControlArgs(cmd: "claude", name: "review"), from: lead))
+        return (lead, try helper(of: lead, named: "review", in: c))
     }
 
     func test_clickingAFloatPanesRow_togglesIt() throws {
@@ -760,7 +619,7 @@ final class FloatPaneTests: WindowTestCase {
         c.handle(.splitVertical)
         let parent = try XCTUnwrap(everyPane(c).last?.token)
         try becomeAgent(parent)
-        let child = try run(ControlArgs(cmd: "claude", name: "review"), from: parent)
+        let child = try helper(of: parent, named: "review", in: c)
         try surface(child).isBusy = true
 
         try rightClick(try agentRow(of: parent, in: c), in: c)

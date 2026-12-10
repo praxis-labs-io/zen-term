@@ -147,7 +147,7 @@ final class TerminalServerRequestTests: XCTestCase {
 
     func test_aRunOnAnotherMachineSendsNoVariableFromTheAppsEnvironment() {
         let request = request(on: remote, thisMac: nil)
-        let integration = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l", "-i"], on: remote, thisMac: nil)
+        let integration = ShellIntegrationLaunch(argv: ["/bin/zsh", "-l", "-i"], on: remote, thisMac: nil, appBin: nil)
 
         XCTAssertEqual(Set(request.environment.keys), Set(integration.environment.keys).union(["ZEN_PANE"]))
         for key in ["PATH", "HOME", "TMPDIR", "USER", "SHELL", "GHOSTTY_BIN_DIR"] {

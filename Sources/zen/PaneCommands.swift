@@ -1,6 +1,7 @@
 import ArgumentParser
 import ControlProtocol
 import Foundation
+import ServerKit
 
 struct PaneCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -10,7 +11,7 @@ struct PaneCommands: ParsableCommand {
             Run.self, Split.self, Focus.self, Close.self, Send.self, Keys.self, Interrupt.self, Read.self, Get.self,
         ])
 
-    struct Run: ParsableCommand {
+    struct Run: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Run a program in a new pane, out of sight, and print the pane as JSON.",
             discussion: "Run from an agent's pane, it opens in a hidden float, which its row in the Agents list "
@@ -106,22 +107,45 @@ struct PaneCommands: ParsableCommand {
             }
         }
 
-        func args(in folder: String) throws -> ControlArgs {
-            ControlArgs(
-                cwd: try cwd.map { try CommandPath.folder($0, in: folder) }, cmd: commandLine, focus: focus, pane: pane,
-                name: name, output: output, timeout: wait ? timeout : nil,
-                task: task, split: split, float: float ? true : (tab ? false : nil), keep: keep,
-                outliveParent: outliveParent, replace: replace ? true : nil, wait: wait)
+        func options(in folder: String) throws -> PaneRunPlan.Options {
+            PaneRunPlan.Options(
+                command: commandLine, name: name, task: task, split: split, float: float ? true : (tab ? false : nil),
+                cwd: try cwd.map { try CommandPath.folder($0, in: folder) }, keep: keep, outliveParent: outliveParent,
+                replace: replace)
         }
 
-        func run() throws {
-            let args = try args(in: FileManager.default.currentDirectoryPath)
-            var client = try connection.client(for: .paneRun)
-            client.replyTimeout = ControlClient.replyTimeout(for: .paneRun, args)
-            if wait {
-                try WaitAnswer.print(client.send(.paneRun, args, expecting: WaitResult.self))
+        // The pane starts as the app starts one on this machine: its config's shell, and the app's binaries on PATH.
+        static func launch(
+            _ facts: ServerMachineFacts?, environment: [String: String], folder: String, zen: URL
+        ) -> PaneRunPlan.Launch {
+            let home = environment["HOME"] ?? NSHomeDirectory()
+            let config = ConfigFolder.generalConfig(
+                in: ConfigFolder.url(environment: environment, home: URL(fileURLWithPath: home, isDirectory: true)))
+            let account = environment["SHELL"] ?? facts?.shell?.first ?? "/bin/zsh"
+            return PaneRunPlan.Launch(
+                shell: ConfiguredShell.read(config).argv(accountShell: account),
+                facts: MachineFacts(home: facts?.home ?? home, shell: facts?.shell, integration: facts?.integration),
+                environment: environment,
+                appBin: MachineServer.build(of: zen).executable.deletingLastPathComponent().path,
+                folder: folder)
+        }
+
+        func run() async throws {
+            let environment = ProcessInfo.processInfo.environment
+            let folder = FileManager.default.currentDirectoryPath
+            let ran = try await ServerPaneVerbs.showing(connection).run(
+                try options(in: folder), beside: pane, focus: focus,
+                waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil,
+                output: output
+            ) { Self.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
+            if ran.unshown {
+                var standardError = StandardError()
+                print("zen: ZenTerm is not running on this Mac, so nothing was focused.", to: &standardError)
+            }
+            if let answer = ran.wait {
+                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
             } else {
-                print(try JSONOutput.text(client.send(.paneRun, args, expecting: PaneRunResult.self)))
+                print(try JSONOutput.text(ran.pane))
             }
         }
     }

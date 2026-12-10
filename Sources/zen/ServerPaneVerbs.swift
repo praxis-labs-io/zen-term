@@ -117,7 +117,7 @@ struct ServerPaneVerbs {
     }
 
     // A wait's panes as the app shows them once it answers, not as they were when it began.
-    private func freshlyShown() -> ViewResult? {
+    func freshlyShown() -> ViewResult? {
         try? app?.send(.view, expecting: ViewResult.self)
     }
 
@@ -125,7 +125,7 @@ struct ServerPaneVerbs {
         try await ServerPanes.read(connection, caller: server.caller).pane(address)
     }
 
-    private func exitText(_ connection: ServerConnection) -> (String) async throws -> String {
+    func exitText(_ connection: ServerConnection) -> (String) async throws -> String {
         { address in
             ServerWaitAnswer.lastLines(
                 try await connection.read(address, lines: ControlWire.exitLines), count: ControlWire.exitLines)

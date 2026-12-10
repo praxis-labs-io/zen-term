@@ -145,9 +145,11 @@ final class ControlResponseTests: XCTestCase {
 
     func test_aRunResultAndARunPaneCarryTheFirstTaskInSnakeCase() throws {
         XCTAssertEqual(
-            text(try ControlWire.line(PaneRunResult(pane: 34, firstTask: .held(.noStatus)))),
-            "{\"first_task\":{\"reason\":\"no_status\",\"sent\":false},\"pane\":34}\n")
-        XCTAssertEqual(text(try ControlWire.line(PaneRunResult(pane: 34, firstTask: nil))), "{\"pane\":34}\n")
+            text(try ControlWire.line(PaneRunResult(pane: 34, address: "t7", firstTask: .held(.noStatus)))),
+            "{\"address\":\"t7\",\"first_task\":{\"reason\":\"no_status\",\"sent\":false},\"pane\":34}\n")
+        XCTAssertEqual(
+            text(try ControlWire.line(PaneRunResult(pane: 34, address: "t7", firstTask: nil))),
+            "{\"address\":\"t7\",\"pane\":34}\n")
         XCTAssertEqual(
             text(try ControlWire.line(FirstTask.held(.notReady))), "{\"reason\":\"not_ready\",\"sent\":false}\n")
 

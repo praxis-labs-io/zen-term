@@ -81,6 +81,18 @@ final class OrphanPlacer {
         }
     }
 
+    // `pane.place`: places the terminal at `address` as its appearance would, without waiting for the server's event.
+    func place(_ address: String, then done: @escaping () -> Void) {
+        guard let server = server(), mayPlace() else { return done() }
+        let folders = Dictionary(adopters().flatMap(\.configuredFolders)) { first, _ in first }
+        Task { [weak self] in
+            let live = (try? await self?.list(server)) ?? []
+            let orphans = await Self.orphans(among: live.filter { $0.address == address }, configuredFolders: folders)
+            if self?.mayPlace() == true { self?.placeOrphans(orphans) }
+            done()
+        }
+    }
+
     private func mayPlace() -> Bool { isOnlyInstance() && mayPlaceAppeared() }
 
     @concurrent

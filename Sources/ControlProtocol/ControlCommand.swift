@@ -14,7 +14,7 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case paneCanSplit = "pane.can_split"
     case paneFocus = "pane.focus"
     case paneClose = "pane.close"
-    case paneRun = "pane.run"
+    case panePlace = "pane.place"
     case worktreeList = "worktree.list"
     case worktreeCreate = "worktree.create"
     case worktreeRemove = "worktree.remove"

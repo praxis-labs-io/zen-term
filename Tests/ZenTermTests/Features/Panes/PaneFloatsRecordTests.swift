@@ -9,18 +9,13 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct PaneFloatsRecordTests {
-    @Test func aRunFloatStartsWithItsRecordsLabels_andTakesItsTerminalsLabelsOnReattach() throws {
-        var started: [[String: String]] = []
+    @Test func aFloatTakesItsTerminalsLabelsOnReattach() throws {
         let labeled = PaneFloats(
-            env: [:], backingScale: nil, makeSurface: { RecordingSurface() },
-            startSurface: { _, _, _, labels in started.append(labels) })
+            env: [:], backingScale: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
         defer { labeled.shutdown() }
-        var program = PaneProgram(command: "claude")
-        program.record = PaneRecord(name: "review", parent: 7)
 
-        _ = labeled.open(running: program, cwd: nil, size: nil)
+        _ = labeled.open(running: PaneProgram(command: "claude"), cwd: nil, size: nil)
 
-        #expect(started == [[ServerLabel.name: "review", ServerLabel.parent: "7"]])
         let surface = try #require(labeled.surfaces.first)
         var loads = 0
         labeled.onRecordLoaded = { _, _ in loads += 1 }

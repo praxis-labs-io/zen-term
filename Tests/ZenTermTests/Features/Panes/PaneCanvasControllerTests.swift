@@ -86,22 +86,16 @@ final class PaneCanvasControllerTests {
         #expect(!second.terminated)
     }
 
-    @Test func aRunSplitStartsWithItsRecordsLabels_andTakesItsTerminalsLabelsOnReattach() throws {
-        var started: [[String: String]] = []
-        let labeled = PaneCanvasController(
-            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, labels in started.append(labels) })
+    @Test func aSplitTakesItsTerminalsLabelsOnReattach() throws {
+        let labeled = PaneCanvasController(makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
         mount(labeled)
         defer { labeled.shutdown() }
-        var program = PaneProgram(command: "claude")
-        program.record = PaneRecord(name: "review", parent: 7, outlivesParent: true)
+        let program = PaneProgram(command: "claude")
 
         let first = try #require(labeled.paneHandles.first?.token)
         let token = try #require(labeled.split(token: first, axis: .vertical, command: program, cwd: nil))
         labeled.canvasView.layoutSubtreeIfNeeded()
 
-        #expect(
-            started.last
-                == [ServerLabel.name: "review", ServerLabel.parent: "7", ServerLabel.outlivesParent: "true"])
         let pane = try #require(labeled.paneHandles.first { $0.token == token })
         var loads = 0
         labeled.onSurfaceEvent = { _, event in if case .recordLoaded = event { loads += 1 } }

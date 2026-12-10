@@ -23,29 +23,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var base: String?
     public var existing: Bool?
     public var open: Bool?
-    /// A keymap action's config name, like `toggle_sidebar`, or the name `pane.run` gives its pane.
+    /// A keymap action's config name, like `toggle_sidebar`.
     public var name: String?
-    /// The first message `pane.run` sends its program once the program is ready.
-    public var task: String?
-    /// Where `pane.run` splits its pane. Absent opens a float or a tab, as `float` says.
-    public var split: PaneDirection?
-    /// Whether `pane.run` opens a hidden float pane (true) or a tab (false). Absent: a float when the caller runs an
-    /// agent and its pane does not outlive it, else a tab.
-    public var float: Bool?
-    /// Whether `pane.run` keeps its pane open after its program exits.
-    public var keep: Bool?
-    /// Whether `pane.run`'s pane stays open when the pane that ran it closes. Sent as `outlive_parent`.
-    public var outliveParent: Bool?
-    /// Whether `pane.run` first closes the caller's pane that has its `name`.
-    public var replace: Bool?
-    /// Text `pane.wait` answers on once it appears in the pane's output.
-    public var output: String?
-    /// Seconds `pane.wait`, or a `pane.send` that waits, holds before it answers `timeout`.
-    public var timeout: Int?
-    /// `pane.send` answers as `pane.wait` on its target once the text is in.
-    public var wait: Bool?
-    /// Which of the caller's children `pane.wait` waits on, in place of a pane.
-    public var children: WaitChildren?
     /// The token a host login's ssh was started with, which `ssh.askpass` must carry.
     public var token: String?
     /// The question ssh asks, verbatim.
@@ -61,11 +40,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         dir: PaneDirection? = nil, text: String? = nil, enter: Bool? = nil, keys: [String]? = nil, lines: Int? = nil,
         since: PaneReadSince? = nil,
         branch: String? = nil, base: String? = nil, existing: Bool? = nil, open: Bool? = nil, name: String? = nil,
-        output: String? = nil, timeout: Int? = nil, task: String? = nil, split: PaneDirection? = nil,
-        float: Bool? = nil, keep: Bool? = nil, outliveParent: Bool? = nil, replace: Bool? = nil,
-        wait: Bool? = nil,
-        children: WaitChildren? = nil, token: String? = nil, prompt: String? = nil, sshPID: Int? = nil,
-        duration: Int? = nil
+        token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, duration: Int? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -87,16 +62,6 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.existing = existing
         self.open = open
         self.name = name
-        self.output = output
-        self.timeout = timeout
-        self.wait = wait
-        self.task = task
-        self.split = split
-        self.float = float
-        self.keep = keep
-        self.outliveParent = outliveParent
-        self.replace = replace
-        self.children = children
         self.token = token
         self.prompt = prompt
         self.sshPID = sshPID
@@ -105,9 +70,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case workspace, path, tab, cwd, cmd, title, focus, force, pane, dir, text, enter, keys, lines, since, branch
-        case base, existing, open, name, output, timeout, task, split, float, keep, replace, wait, children
-        case token, prompt, duration
-        case outliveParent = "outlive_parent"
+        case base, existing, open, name, token, prompt, duration
         case sshPID = "ssh_pid"
     }
 }

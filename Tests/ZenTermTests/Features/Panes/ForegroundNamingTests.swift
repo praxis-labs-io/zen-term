@@ -50,25 +50,4 @@ struct ForegroundNamingTests {
         #expect(float.launchingProgram(launching).name == "Git")
         #expect(float.launchingProgram(surface(.job("zsh"))) == .shell)
     }
-
-    @Test func aJobGivingTheForegroundBackToTheShell_answersExited_withoutShellIntegration() throws {
-        let clock = ManualClock()
-        let pane = surface(.shell)
-        let listed = ListResult.Pane(token: 1, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
-        var answer: PaneWait.Answer?
-        let watched = PaneWait.Watched(
-            token: 1, surfaceID: SurfaceID(raw: 1), surface: pane, closesOnExit: false,
-            pane: { listed }, exit: { nil })
-        let wait = try #require(PaneWait(watched, output: nil) { answer = $0 })
-        wait.start(timeout: nil, clock: clock)
-
-        pane.foreground = .job("sleep", "30")
-        clock.advance(by: PaneWait.checkInterval * 2)
-        #expect(answer == nil, "a job starting is not an exit")
-        pane.foreground = .shell
-        clock.advance(by: PaneWait.checkInterval * 2)
-
-        #expect(answer?.reason == .exited)
-        #expect(answer?.exitCode == nil)
-    }
 }

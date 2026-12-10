@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ServerKit
 
 enum ConfigWriter {
     static func apply(
@@ -11,7 +12,7 @@ enum ConfigWriter {
         configRoot: URL = ConfigLoader.defaultRoot
     ) throws {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
-        let url = configRoot.appendingPathComponent("config")
+        let url = ConfigFolder.generalConfig(in: configRoot)
         let existing = try ConfigFileIO.readExistingOrEmpty(url)
 
         var lines = splitLines(existing)

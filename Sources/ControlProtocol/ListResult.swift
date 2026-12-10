@@ -123,6 +123,14 @@ public struct ListResult: ControlPayload, Equatable {
                 firstTask: firstTask, tabNamed: tabNamed)
         }
 
+        /// The pane with `firstTask` in place of its own.
+        public func carrying(firstTask: FirstTask?) -> Pane {
+            Pane(
+                token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
+                process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
+                firstTask: firstTask, tabNamed: tabNamed)
+        }
+
         private enum CodingKeys: String, CodingKey {
             case token, address, drawer, float, title, cwd, busy, process, agent, name, parent
             case parentAddress = "parent_address"

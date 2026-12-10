@@ -125,11 +125,19 @@ final class ShellLaunchTests: XCTestCase {
         "__zen_mark() { [ -n \"${__zen_marked-}\" ] || { __zen_marked=1; printf '\\033]133;D;%d\\007' \"$1\"; }; "
         + "return \"$1\"; }; "
 
+    private func closingRun(_ command: String) -> [String] {
+        PaneLaunchScript.argv(running: command, in: ShellMachine.thisMac.shellArgv, closesOnExit: true, marksExit: true)
+    }
+
+    private func keptRun(_ command: String) -> [String] {
+        PaneLaunchScript.argv(
+            running: command, in: ShellMachine.thisMac.shellArgv, closesOnExit: false, marksExit: true)
+    }
+
     func test_aProgramThatClosesItsPaneUnderZsh_marksItsExitInlineAndOnTheShellsExit_andStartsNoShell() {
         withConfig(shell: "/bin/zsh")
-        let config = ShellLaunch.program("npm test", cwd: nil, exitClosesPane: true)
         XCTAssertEqual(
-            config.args,
+            Array(closingRun("npm test").dropFirst()),
             [
                 "-l", "-i", "-c",
                 "printf '\\033]2;%s\\007' 'npm test'; \(onceMark)"
@@ -141,7 +149,7 @@ final class ShellLaunchTests: XCTestCase {
     func test_aKeptProgramUnderBash_chainsItsExitMarkOntoTheExistingExitTrap_thenStartsTheShell() {
         withConfig(shell: "/bin/bash")
         XCTAssertEqual(
-            ShellLaunch.program("npm test", cwd: nil, marksExit: true).args.last,
+            keptRun("npm test").last,
             "printf '\\033]2;%s\\007' 'npm test'; \(onceMark)"
                 + "eval \"set -- $(trap -p EXIT)\"; __zen_prev=${3-}; set --; "
                 + "trap '__zen_mark $?; eval \"$__zen_prev\"' EXIT; "
@@ -159,7 +167,7 @@ final class ShellLaunchTests: XCTestCase {
         for (shell, hook) in hooks {
             withConfig(shell: shell)
             XCTAssertEqual(
-                ShellLaunch.program("make", cwd: nil, exitClosesPane: true).args.last,
+                closingRun("make").last,
                 "printf '\\033]2;%s\\007' 'make'; \(onceMark)\(hook)printf '\\033]133;C\\007'; make\n__zen_mark $?; ",
                 shell)
         }
@@ -168,7 +176,7 @@ final class ShellLaunchTests: XCTestCase {
     func test_aProgramThatClosesItsPaneUnderFish_marksItsExitInline() {
         withConfig(shell: "/usr/local/bin/fish")
         XCTAssertEqual(
-            ShellLaunch.program("npm test", cwd: nil, exitClosesPane: true).args.last,
+            closingRun("npm test").last,
             "printf '\\033]2;%s\\007' 'npm test'; printf '\\033]133;C\\007'; npm test; "
                 + "printf '\\033]133;D;%d\\007' $status; ")
     }
@@ -279,11 +287,6 @@ final class ShellLaunchTests: XCTestCase {
         withConfig(shell: "/usr/local/bin/fish", shellArgs: ["--private", "-C", "set x 'a b'"])
         let script = ShellLaunch.program("nvim .", cwd: nil).args.last ?? ""
         XCTAssertTrue(script.hasSuffix(#"exec /usr/local/bin/fish --private -C 'set x \'a b\''"#), script)
-    }
-
-    func test_aProgramWhoseEndClosesItsPane_hasNoRestartShell() {
-        withConfig(shell: nil)
-        XCTAssertNil(ShellLaunch.program("make", cwd: nil, exitClosesPane: true).restartShell)
     }
 
     func test_resolvingShell_runsTheRestartShellTheConfigWasBuiltWith() {

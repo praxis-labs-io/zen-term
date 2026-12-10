@@ -118,14 +118,14 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys"]), 2)
     }
 
-    func test_runsFloatAndTabFlagsSendFloat_andNeitherLeavesItToTheApp() throws {
+    func test_runsFloatAndTabFlagsSetFloat_andNeitherLeavesItToThePlan() throws {
         let float = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "--float", "htop"]) as? PaneCommands.Run)
         let tab = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "--tab", "htop"]) as? PaneCommands.Run)
         let neither = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "htop"]) as? PaneCommands.Run)
 
-        XCTAssertEqual(try float.args(in: "/").float, true)
-        XCTAssertEqual(try tab.args(in: "/").float, false)
-        XCTAssertNil(try neither.args(in: "/").float)
+        XCTAssertEqual(try float.options(in: "/").float, true)
+        XCTAssertEqual(try tab.options(in: "/").float, false)
+        XCTAssertNil(try neither.options(in: "/").float)
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "run", "--float", "--tab", "htop"]))
     }
 
@@ -165,13 +165,13 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(server.commandLine, "npm run dev")
     }
 
-    func test_replaceSendsReplace_andNeedsAName() throws {
+    func test_replaceAsksToReplace_andNeedsAName() throws {
         let replacing = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "run", "--name", "dev", "--replace", "npm run dev"]) as? PaneCommands.Run)
-        XCTAssertEqual(try replacing.args(in: "/").replace, true)
+        XCTAssertTrue(try replacing.options(in: "/").replace)
         let plain = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "run", "--name", "dev", "npm run dev"]) as? PaneCommands.Run)
-        XCTAssertNil(try plain.args(in: "/").replace)
+        XCTAssertFalse(try plain.options(in: "/").replace)
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "run", "--replace", "npm run dev"]))
     }
 
@@ -182,13 +182,14 @@ final class PaneCommandTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: here) }
 
         let run = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "--cwd", "app", "claude"]) as? PaneCommands.Run)
-        XCTAssertEqual(try run.args(in: here.path).cwd, here.appendingPathComponent("app").standardizedFileURL.path)
+        XCTAssertEqual(try run.options(in: here.path).cwd, here.appendingPathComponent("app").standardizedFileURL.path)
         XCTAssertNil(
-            try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "claude"]) as? PaneCommands.Run).args(in: here.path).cwd)
+            try XCTUnwrap(try Zen.parseAsRoot(["pane", "run", "claude"]) as? PaneCommands.Run).options(in: here.path)
+                .cwd)
 
         let missing = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "run", "--cwd", "gone", "claude"]) as? PaneCommands.Run)
-        XCTAssertThrowsError(try missing.args(in: here.path))
+        XCTAssertThrowsError(try missing.options(in: here.path))
     }
 
     func test_runSendsOneArgumentAsALineAndQuotesSeveral() throws {

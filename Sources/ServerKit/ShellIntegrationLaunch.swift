@@ -12,12 +12,12 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     public let shell: Shell?
 
     /// `thisMac` is this Mac's environment, which its server inherited from the app: the integration extends its values
-    /// and puts this app's binaries on its `PATH`. Nil on any other machine, whose environment is unknown here, so the
-    /// integration extends the defaults and trusts the folder its server reports.
-    public init(argv: [String], on machine: MachineFacts, thisMac: [String: String]?) {
+    /// and puts `appBin`, the folder of this Mac's ZenTerm binaries, on its `PATH`. Nil on any other machine, whose
+    /// environment is unknown here, so the integration extends the defaults and trusts the folder its server reports.
+    public init(argv: [String], on machine: MachineFacts, thisMac: [String: String]?, appBin: String?) {
         let inherited = thisMac ?? [:]
         var env: [String: String] = [:]
-        if let path = thisMac?["PATH"], let bin = Self.executableDirectory {
+        if let path = thisMac?["PATH"], let bin = appBin {
             env["GHOSTTY_BIN_DIR"] = bin
             env["PATH"] = Self.appending(bin, to: path)
         }
@@ -97,7 +97,8 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     }
 
     // The running executable's real folder, as libghostty reads it to set GHOSTTY_BIN_DIR.
-    static var executableDirectory: String? {
+    /// The folder of the running program's executable, with links resolved.
+    public static var executableDirectory: String? {
         var size: UInt32 = 0
         _ = _NSGetExecutablePath(nil, &size)
         var raw = [CChar](repeating: 0, count: Int(size))

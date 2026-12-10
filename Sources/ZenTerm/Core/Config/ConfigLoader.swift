@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import ServerKit
 import Synchronization
 import TerminalKit
 
@@ -13,15 +14,8 @@ enum ConfigLoader {
         #if DEBUG
             if let defaultRootOverrideForTesting { return defaultRootOverrideForTesting }
         #endif
-        let base: URL
-        let environment = ProcessInfo.processInfo.environment
-        if let xdg = environment["XDG_CONFIG_HOME"], !xdg.isEmpty {
-            base = URL(fileURLWithPath: xdg, isDirectory: true)
-        } else {
-            base = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".config", isDirectory: true)
-        }
-        return base.appendingPathComponent("zen-term", isDirectory: true)
+        return ConfigFolder.url(
+            environment: ProcessInfo.processInfo.environment, home: FileManager.default.homeDirectoryForCurrentUser)
     }
 
     static func loadAppTheme(configRoot: URL = defaultRoot, general: GeneralConfig = .current) -> AppTheme {
@@ -72,7 +66,7 @@ enum ConfigLoader {
 
     // Never `nonisolated`: keymap assembly calls TIS, which kills the process off-main with no crash report.
     static func loadGeneralConfig(configRoot: URL = defaultRoot) -> GeneralConfig {
-        let configURL = configRoot.appendingPathComponent("config")
+        let configURL = ConfigFolder.generalConfig(in: configRoot)
         guard FileManager.default.fileExists(atPath: configURL.path) else {
             return .builtIn
         }

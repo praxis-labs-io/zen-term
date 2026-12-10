@@ -9,7 +9,6 @@ import TerminalKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [WindowController] = []
     private let worktreeRemovals = WorktreeRemovalTracker()
-    private let paneWaits = PaneWaits()
     private let machineLogins = MachineLogins()
     private let serverAgents = ServerAgents()
     private let windowlessAsks = WindowlessAsks(
@@ -18,7 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
-    private let launchedPaneExits = LaunchedPaneExits()
     private let claudeSetupOffer = ClaudeSetupOffer()
     private let piSetupOffer = PiSetupOffer()
     private lazy var retiredNotices = [
@@ -177,7 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let panes = self.keepAwake.paneHolds.count
             self.announce(WindowController.keepAwakeEndedToast(release, panesHolding: panes))
         }
-        paneWaits.onPendingChanged = { [weak self] in self?.keepAwake.activityChanged() }
         // swiftlint:disable:next discarded_notification_center_observer - lives as long as the app
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -219,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             choose: { [weak self] target in self?.choose(target) })
         openLaunchWindows()
         configApplier.surfaceConfigNotices()
-        let config = ConfigLoader.defaultRoot.appendingPathComponent("config")
+        let config = ConfigFolder.generalConfig(in: ConfigLoader.defaultRoot)
         for notice in retiredNotices { notice.readConfig(at: config) }
         ThemePublisher.publish()
 
@@ -331,7 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func activeAgentCount() -> Int {
-        windows.reduce(into: paneWaits.waitedSurfaces) { $0.formUnion($1.workingAgents) }.count
+        windows.reduce(into: Set<SurfaceID>()) { $0.formUnion($1.workingAgents) }.count
     }
 
     /// App-global because libghostty applies its own font-size binds to the focused surface alone.
@@ -448,9 +445,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             windows: { [weak self] in self?.windows ?? [] }, keyWindow: { [weak self] in self?.controlTarget() },
             bringForward: { Self.bringForward($0) },
             isInFront: { NSApp.isActive && $0.window.isKeyWindow }, worktreeRemovals: worktreeRemovals,
-            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) }, paneWaits: paneWaits,
-            launchedPaneExits: launchedPaneExits, keepAwake: keepAwake,
-            machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) })
+            runAction: { [weak self] in self?.route($0, in: self?.controlTarget()) },
+            keepAwake: keepAwake,
+            machineLogins: machineLogins, terminalAddress: { [weak self] in self?.terminalServer?.address(of: $0) },
+            placeTerminal: { [weak self] address, done in
+                guard let self else { return done() }
+                self.orphanPlacer.place(address, then: done)
+            })
     }
 
     private func reportBackendShadow() {
@@ -660,8 +661,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.keyModeHost = keys
         wc.onAppGlobalCommand = { [weak self] chord in self?.route(chord, in: self?.keyController()) }
         wc.worktreeRemovals = worktreeRemovals
-        wc.paneWaits = paneWaits
-        wc.launchedPaneExits = launchedPaneExits
         wc.keepAwake = keepAwake
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow

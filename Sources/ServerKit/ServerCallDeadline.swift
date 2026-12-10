@@ -10,6 +10,8 @@ enum ServerCallDeadline {
     static let execTeardown: TimeInterval = 5
     // zen-server holds a send for a person's draft until 60 seconds after their last key.
     static let draftHold: TimeInterval = 60
+    // zen-server waits up to 60 seconds for a program's first idle or done report before it gives up on its task.
+    static let firstTaskReady: TimeInterval = 60
 
     static func seconds(for method: String, _ params: [String: Any]) -> TimeInterval {
         let waited = params["timeout"] as? TimeInterval ?? 0
@@ -18,6 +20,10 @@ enum ServerCallDeadline {
         }
         if method == "terminal.send" {
             return draftHold + (params["wait"] as? Bool == true ? waited : 0) + route(params)
+        }
+        if method == "terminal.run" {
+            let task = params["task"] != nil ? firstTaskReady : 0
+            return task + (params["wait"] as? Bool == true ? waited : 0) + route(params)
         }
         if method == "machine.exec" {
             let timeout = params["timeout"] as? TimeInterval ?? 0

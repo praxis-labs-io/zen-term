@@ -1,0 +1,243 @@
+import ControlProtocol
+import Foundation
+import ServerKit
+
+// What `zen pane run` asks this machine's server to start: the program in a login shell as the app starts a pane, and
+// the labels an app places it by, beside the pane it names or the caller's.
+struct PaneRunPlan {
+    enum Placement: Equatable {
+        case float
+        case tab
+        case split(PaneDirection)
+    }
+
+    struct Options {
+        var command: String
+        var name: String?
+        var task: String?
+        var split: PaneDirection?
+        // True opens a float, false a tab, nil a float only from an agent's pane.
+        var float: Bool?
+        var cwd: String?
+        var keep = false
+        var outliveParent = false
+        var replace = false
+    }
+
+    // What the pane starts with on this machine: its shell, its integration and zen's own environment and folder.
+    struct Launch {
+        var shell: [String]
+        var facts: MachineFacts
+        var environment: [String: String]
+        var appBin: String?
+        var folder: String
+    }
+
+    let request: TerminalRunRequest
+    let placement: Placement
+    // The caller's pane of the same name, which `--replace` ends before the run.
+    let replacing: ServerTerminal?
+
+    static let navSocketKey = "ZEN_SOCK"
+    static let paneTokenKey = "ZEN_PANE"
+
+    static func make(
+        _ options: Options, target address: ControlAddress.Pane?, in panes: ServerPanes, launch: Launch
+    ) throws(ZenFailure) -> PaneRunPlan {
+        if let task = options.task, ZenEnvelope.carriesTag(task) {
+            throw ServerLayout.failure(
+                .badRequest, "A task cannot contain a <zen or </zen tag, which marks who sent a message.")
+        }
+        let caller = panes.live.callerTerminal
+        let target = try target(address, split: options.split != nil, in: panes)
+        let replacing = try replaced(options, by: caller, in: panes)
+        if let replacing, options.split != nil, replacing.address == target?.address {
+            throw ServerLayout.failure(
+                .badRequest,
+                "--replace closes pane \(argument(of: replacing, in: panes)), so the run cannot split it. "
+                    + "Leave out --pane or --split.")
+        }
+        let placement = try placement(options, caller: caller, target: target, in: panes)
+        var request = launched(options, beside: target, caller: caller, launch: launch)
+        request.labels = try labels(placement, options, beside: target, caller: caller, in: panes)
+        request.labels[ServerLabel.pane] = String(freeToken(in: panes))
+        request.environment[paneTokenKey] = request.labels[ServerLabel.pane]
+        if let caller { request.setParent(caller.address) }
+        request.outlivesParent = options.outliveParent
+        request.task = options.task
+        return PaneRunPlan(request: request, placement: placement, replacing: replacing)
+    }
+
+    private static func target(_ address: ControlAddress.Pane?, split: Bool, in panes: ServerPanes)
+        throws(ZenFailure) -> ServerTerminal?
+    {
+        guard address != nil || panes.live.caller != nil else {
+            guard !split else {
+                throw ServerLayout.failure(
+                    .badRequest, "Name the pane to split with --pane: outside a pane, zen has no pane of its own.")
+            }
+            return nil
+        }
+        let target = try panes.live.pane(address)
+        if let machine = TerminalAddress.machine(of: target.address) {
+            throw ServerLayout.failure(
+                .badRequest,
+                "Pane \(target.address) runs on \(machine), and zen pane run starts its pane on this machine.")
+        }
+        return target
+    }
+
+    private static func replaced(_ options: Options, by caller: ServerTerminal?, in panes: ServerPanes)
+        throws(ZenFailure) -> ServerTerminal?
+    {
+        guard let name = options.name else { return nil }
+        let named = panes.live.terminals.first { terminal in
+            terminal.labels[ServerLabel.name] == name
+                && (caller.map { panes.live.isChild(terminal, of: $0) } ?? (terminal.labels[ServerLabel.parent] == nil))
+        }
+        guard let named else { return nil }
+        guard options.replace else {
+            throw ServerLayout.failure(
+                .refused,
+                "Pane \(argument(of: named, in: panes)) is already named \(name). "
+                    + "Add --replace to close it and start this one in its place.")
+        }
+        return named
+    }
+
+    // A float opens from an agent's row in the Agents list, which lists only its own window's panes, and closes when
+    // that agent exits.
+    static func placement(
+        _ options: Options, caller: ServerTerminal?, target: ServerTerminal?, in panes: ServerPanes
+    ) throws(ZenFailure) -> Placement {
+        if let direction = options.split {
+            if let float = options.float {
+                throw ServerLayout.failure(
+                    .badRequest, "zen pane run takes --split or \(float ? "--float" : "--tab"), not both.")
+            }
+            if options.cwd != nil {
+                throw ServerLayout.failure(.badRequest, "zen pane run takes --cwd or --split, not both.")
+            }
+            return .split(direction)
+        }
+        if options.float == true, options.outliveParent {
+            throw ServerLayout.failure(
+                .badRequest, "A float closes with its tab, so a pane that outlives its parent opens a tab.")
+        }
+        let acrossWindows = isAcrossWindows(caller, target, shown: panes.shown)
+        switch options.float {
+        case false?:
+            return .tab
+        case true?:
+            guard let caller, hasAgent(atOrAbove: caller, in: panes) else {
+                throw ServerLayout.failure(
+                    .refused,
+                    "A float opens only from an agent's pane, or a pane an agent started, so the Agents list "
+                        + "can show it.")
+            }
+            if acrossWindows, let target {
+                throw ServerLayout.failure(
+                    .refused,
+                    "Pane \(argument(of: target, in: panes)) is in another window, and a float opens only in its "
+                        + "agent's window. Leave out --float to open a tab there.")
+            }
+            return .float
+        case nil:
+            let fromAgent = caller.map { panes.listing($0).agent != nil } ?? false
+            return fromAgent && !options.outliveParent && !acrossWindows ? .float : .tab
+        }
+    }
+
+    private static func hasAgent(atOrAbove terminal: ServerTerminal, in panes: ServerPanes) -> Bool {
+        var seen: Set<String> = []
+        var current: ServerTerminal? = terminal
+        while let pane = current, seen.insert(pane.address).inserted {
+            if panes.listing(pane).agent != nil { return true }
+            current = ServerListing.parent(of: pane, in: panes.live)
+        }
+        return false
+    }
+
+    private static func isAcrossWindows(_ caller: ServerTerminal?, _ target: ServerTerminal?, shown: ViewResult?)
+        -> Bool
+    {
+        guard let caller, let target, let shown,
+            let callerWindow = window(of: caller.address, in: shown),
+            let targetWindow = window(of: target.address, in: shown)
+        else { return false }
+        return callerWindow != targetWindow
+    }
+
+    private static func window(of address: String, in shown: ViewResult) -> String? {
+        shown.windows.first { window in
+            window.workspaces.contains { $0.tabs.contains { $0.panes.contains { $0.address == address } } }
+        }?.id
+    }
+
+    private static func launched(
+        _ options: Options, beside target: ServerTerminal?, caller: ServerTerminal?, launch: Launch
+    ) -> TerminalRunRequest {
+        let script = PaneLaunchScript.argv(
+            running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true)
+        let integration = ShellIntegrationLaunch(
+            argv: script, on: launch.facts, thisMac: launch.environment, appBin: launch.appBin)
+        var environment = integration.environment
+        environment[navSocketKey] = launch.environment[navSocketKey]
+        let besideCaller = target == nil || target?.address == caller?.address
+        let cwd = options.cwd ?? (besideCaller ? launch.folder : target.map(folder(of:)))
+        return TerminalRunRequest(
+            argv: integration.argv, cwd: cwd, environment: environment, keep: options.keep,
+            restartShell: options.keep ? launch.shell : nil)
+    }
+
+    private static func folder(of terminal: ServerTerminal) -> String {
+        terminal.foreground.flatMap { $0.cwd.isEmpty ? nil : $0.cwd } ?? terminal.cwd
+    }
+
+    private static func labels(
+        _ placement: Placement, _ options: Options, beside target: ServerTerminal?, caller: ServerTerminal?,
+        in panes: ServerPanes
+    ) throws(ZenFailure) -> [String: String] {
+        var labels: [String: String] = [:]
+        labels[ServerLabel.workspace] = target?.labels[ServerLabel.workspace] ?? activeWorkspace(in: panes.shown)
+        switch placement {
+        case .tab:
+            labels[ServerLabel.place] = "tab"
+            labels[ServerLabel.tab] = UUID().uuidString
+        case .float, .split:
+            guard let target, let tab = target.labels[ServerLabel.tab] else {
+                let named = target.map { "Pane \(argument(of: $0, in: panes))" } ?? "That pane"
+                throw ServerLayout.failure(.notFound, "\(named) is in no tab, so nothing can open beside it.")
+            }
+            labels[ServerLabel.tab] = tab
+            if case .split(let direction) = placement {
+                labels[ServerLabel.place] = "\(direction.rawValue):\(target.address)"
+            } else {
+                labels[ServerLabel.place] = "float"
+            }
+        }
+        labels[ServerLabel.name] = options.name
+        labels[ServerLabel.parent] = caller?.address
+        if options.outliveParent { labels[ServerLabel.outlivesParent] = "true" }
+        return labels
+    }
+
+    private static func activeWorkspace(in shown: ViewResult?) -> String? {
+        guard let shown else { return nil }
+        let window = shown.windows.first(where: \.key) ?? shown.windows.first
+        return window?.workspaces.first(where: \.active)?.key.uuidString
+    }
+
+    // The adopting app takes the token its terminal's label carries, so the pane's `$ZEN_PANE` names it from the start.
+    private static func freeToken(in panes: ServerPanes) -> Int {
+        let labeled = panes.terminals.compactMap { PaneListing.token(of: $0, startedOn: panes.live.core) }
+        let shown =
+            panes.shown?.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap { $0.panes } } }
+            .compactMap(\.token) ?? []
+        return (labeled + shown).max().map { $0 + 1 } ?? 1
+    }
+
+    private static func argument(of terminal: ServerTerminal, in panes: ServerPanes) -> String {
+        panes.listing(terminal).argument
+    }
+}

@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import ServerKit
 
 // Best-effort: unknown keys are ignored, bad entries logged and skipped, and nothing throws.
 nonisolated enum WorkspacesParser {

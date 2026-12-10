@@ -19,7 +19,7 @@ final class ControlRequestTests: XCTestCase {
 
     func test_theCallerCarriesItsFolder() {
         XCTAssertEqual(
-            try decode(#"{"v":1,"id":7,"cmd":"pane.run","caller":{"pane":31,"cwd":"/w/app"}}"#).get().caller,
+            try decode(#"{"v":1,"id":7,"cmd":"pane.focus","caller":{"pane":31,"cwd":"/w/app"}}"#).get().caller,
             ControlCaller(pane: 31, cwd: "/w/app"))
     }
 
@@ -111,7 +111,7 @@ final class ControlRequestTests: XCTestCase {
                 "view", "workspace.open", "workspace.new", "workspace.switch", "workspace.rename",
                 "workspace.close", "tab.new",
                 "tab.select", "tab.rename", "tab.close",
-                "pane.split", "pane.can_split", "pane.focus", "pane.close", "pane.run",
+                "pane.split", "pane.can_split", "pane.focus", "pane.close", "pane.place",
                 "worktree.list", "worktree.create", "worktree.remove", "action", "awake.on", "awake.off",
                 "awake.status", "ssh.askpass",
             ])
@@ -148,30 +148,5 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertFalse(ControlAddress.Pane.isValidName("42"))
         XCTAssertFalse(ControlAddress.Pane.isValidName(""))
         XCTAssertFalse(ControlAddress.Pane.isValidName("  "))
-    }
-
-    func test_paneRunArgsDecodeFromTheWire() throws {
-        let line =
-            #"{"v":1,"id":3,"cmd":"pane.run","args":{"cmd":"claude","name":"review","task":"Review x.swift","#
-            + #""split":"down","pane":"lead","focus":true,"keep":true,"outlive_parent":true,"replace":true},"#
-            + #""caller":{"pane":31}}"#
-        XCTAssertEqual(
-            try decode(line).get(),
-            ControlRequest(
-                id: 3, cmd: .paneRun,
-                args: ControlArgs(
-                    cmd: "claude", focus: true, pane: .name("lead"), name: "review", task: "Review x.swift",
-                    split: .down, keep: true, outliveParent: true, replace: true),
-                caller: ControlCaller(pane: 31)))
-    }
-
-    func test_paneRunsFloatDecodesBothWays_andAbsentLeavesItUnset() throws {
-        let floating = #"{"v":1,"id":3,"cmd":"pane.run","args":{"cmd":"htop","float":true}}"#
-        let tab = #"{"v":1,"id":3,"cmd":"pane.run","args":{"cmd":"htop","float":false}}"#
-        let neither = #"{"v":1,"id":3,"cmd":"pane.run","args":{"cmd":"htop"}}"#
-
-        XCTAssertEqual(try decode(floating).get().args.float, true)
-        XCTAssertEqual(try decode(tab).get().args.float, false)
-        XCTAssertNil(try decode(neither).get().args.float)
     }
 }

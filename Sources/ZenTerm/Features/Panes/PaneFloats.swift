@@ -15,7 +15,6 @@ final class PaneFloats: NSObject {
     }
 
     private var entries: [Entry] = []
-    private var exitHold = LaunchedExitHold<Int>()
     private let workspaceEnv: [String: String]
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
@@ -29,7 +28,6 @@ final class PaneFloats: NSObject {
     var onSurfacesReleased: (([SurfaceID]) -> Void)?
     var onSurfaceExited: ((TerminalSurface) -> Void)?
     var onPaneTokensReleased: (([Int]) -> Void)?
-    var onLaunchedPaneExited: ((LaunchedPaneExit) -> Void)?
     var onProgramLaunched: ((SurfaceID, String) -> Void)?
     var onNotification: ((SurfaceID, TerminalNotification) -> Void)?
     var onCommandFinished: ((SurfaceID, TerminalCommandResult) -> Void)?
@@ -81,15 +79,12 @@ final class PaneFloats: NSObject {
         let env = PaneEnvironment.variables(base: workspaceEnv, token: token)
         var launch =
             if let program {
-                ShellLaunch.program(
-                    program.command, cwd: cwd, env: env, exitClosesPane: program.exitClosesPane,
-                    marksExit: program.marksExit, on: machine())
+                ShellLaunch.program(program.command, cwd: cwd, env: env, on: machine())
             } else {
                 ShellLaunch.shell(cwd: cwd, env: env, on: machine())
             }
         launch.backingScale = backingScale
-        if program?.exitClosesPane == true { exitHold.watch(token) }
-        let record = program?.record ?? PaneRecord()
+        let record = PaneRecord()
         entries.append(
             Entry(token: token, surfaceID: surfaceID, surface: surface, launch: launch, cwd: cwd, record: record))
         if let size { surface.view.setFrameSize(size) }
@@ -107,7 +102,6 @@ final class PaneFloats: NSObject {
 
     func close(token: Int) {
         guard let index = entries.firstIndex(where: { $0.token == token }) else { return }
-        if let exit = exitHold.takeAtClose(token) { handOver(exit, of: entries[index]) }
         let entry = entries.remove(at: index)
         entry.surface.terminate()
         NavRegistry.shared.unregister(token: token)
@@ -121,19 +115,6 @@ final class PaneFloats: NSObject {
     }
 
     private func entry(of s: TerminalSurface) -> Entry? { entries.first { $0.surface === s } }
-
-    private func closeExited(_ token: Int) {
-        guard let entry = entries.first(where: { $0.token == token }), let exit = exitHold.take(token) else { return }
-        handOver(exit, of: entry)
-        close(token: token)
-    }
-
-    private func handOver(_ exit: (exitCode: Int?, lastLines: String?, outputFile: URL?), of entry: Entry) {
-        onLaunchedPaneExited?(
-            LaunchedPaneExit(
-                token: entry.token, record: entry.record, exitCode: exit.exitCode, lastLines: exit.lastLines,
-                outputFile: exit.outputFile))
-    }
 
     private func retryStart(_ token: Int) {
         guard let entry = entries.first(where: { $0.token == token }) else { return }
@@ -167,28 +148,12 @@ extension PaneFloats: TerminalSurfaceDelegate {
     }
     func surface(_ s: TerminalSurface, commandDidFinish result: TerminalCommandResult) {
         guard let entry = entry(of: s) else { return }
-        exitHold.recordMark(entry.token, exitCode: result.exitCode)
         onCommandFinished?(entry.surfaceID, result)
-        if exitHold.hasExited(entry.token) { closeExited(entry.token) }
     }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let token = entry(of: s)?.token else { return }
         onSurfaceExited?(s)
-        guard exitHold.closesOnExit(token) else { return close(token: token) }
-        let lastLines = s.text(lastLines: LaunchedExitHold<Int>.tailLines)
-        let exitCode = code.map(Int.init)
-        exitHold.recordEnd(token, exitCode: exitCode, lastLines: lastLines)
-        RunOutput.save(s, token: token) { [weak self] in
-            self?.exited(token, exitCode: exitCode, lastLines: lastLines, outputFile: $0)
-        }
-    }
-
-    private func exited(_ token: Int, exitCode: Int?, lastLines: String?, outputFile: URL?) {
-        exitHold.recordExit(token, exitCode: exitCode, lastLines: lastLines, outputFile: outputFile)
-        if exitHold.hasMark(token) { return closeExited(token) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + LaunchedExitHold<Int>.markGrace) { [weak self] in
-            self?.closeExited(token)
-        }
+        close(token: token)
     }
     func surfaceDidFailToStart(_ s: TerminalSurface) {
         guard let token = entry(of: s)?.token else { return }

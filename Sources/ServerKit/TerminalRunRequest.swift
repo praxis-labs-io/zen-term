@@ -28,6 +28,12 @@ public struct TerminalRunRequest: Sendable, Equatable {
     public private(set) var parent: String?
     /// Whether it keeps running after its parent's program ends. False: it ends with its parent.
     public var outlivesParent = false
+    /// A first task the server types once the program reports it is ready, from the caller.
+    public var task: String?
+    /// How long the run then waits until the program stops, exits or prints `waitOutput`. Nil answers at once.
+    public var waitSeconds: Int?
+    /// Text that ends the wait once the program prints it, counted from the program's start.
+    public var waitOutput: String?
 
     public init(
         argv: [String], cwd: String? = nil, environment: [String: String] = [:], labels: [String: String] = [:],
@@ -66,6 +72,12 @@ public struct TerminalRunRequest: Sendable, Equatable {
         params["parent"] = parent
         if caller != nil || parent != nil {
             params["outlive_parent"] = outlivesParent
+        }
+        params["task"] = task
+        if let waitSeconds {
+            params["wait"] = true
+            params["timeout"] = Double(waitSeconds)
+            params["output"] = waitOutput
         }
         if let columns, let rows { params["size"] = ["cols": columns, "rows": rows] }
         return params
