@@ -446,7 +446,7 @@ final class TabController: NSObject {
             return reattaching(moved)
         }
         paneCanvas.apply(panes, address: address, detach: detach)
-        paneCanvas.mainPaneIndex = tab.recipe?.mainPane
+        if let recipe = tab.recipe { paneCanvas.mainPaneIndex = recipe.mainPane }
         var shown = Set(allSurfaces.compactMap(address))
         func unshown(_ terminal: LayoutDocument.Terminal?) -> LayoutDocument.Terminal? {
             guard let terminal, let at = terminal.terminal, shown.insert(at).inserted else { return nil }

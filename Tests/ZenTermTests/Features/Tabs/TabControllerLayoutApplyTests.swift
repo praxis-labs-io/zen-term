@@ -51,10 +51,14 @@ final class TabControllerLayoutApplyTests {
     }
 
     private func apply(_ panes: LayoutDocument.Pane, mainPane: Int?, to controller: TabController) {
+        apply(panes, recipe: LayoutDocument.Recipe(tab: 0, mainPane: mainPane), to: controller)
+    }
+
+    private func apply(_ panes: LayoutDocument.Pane, recipe: LayoutDocument.Recipe?, to controller: TabController) {
         controller.apply(
             LayoutDocument.Tab(
                 key: controller.key, name: nil, panes: panes, drawers: LayoutDocument.Drawers(), floats: [],
-                recipe: LayoutDocument.Recipe(tab: 0, mainPane: mainPane)),
+                recipe: recipe),
             floatArea: NSSize(width: 900, height: 600), address: address, detach: { _ in },
             reattaching: { $0 }, adopting: { $0 })
     }
@@ -71,6 +75,10 @@ final class TabControllerLayoutApplyTests {
 
         apply(.split(axis: .horizontal, ratio: 0.5, a: Self.leaf("t1"), b: Self.pair("t2", "t3")), mainPane: 2, to: tab)
         #expect(mainPaneMarker(tab) == 2)
+
+        apply(Self.pair("t1", "t2"), mainPane: 1, to: tab)
+        apply(Self.pair("t1", "t2"), recipe: nil, to: tab)
+        #expect(mainPaneMarker(tab) == 1, "a writer that holds no recipe for the tab leaves the marker alone")
 
         apply(Self.pair("t1", "t2"), mainPane: nil, to: tab)
         #expect(mainPaneMarker(tab) == nil, "a document that names no main pane clears the marker")
