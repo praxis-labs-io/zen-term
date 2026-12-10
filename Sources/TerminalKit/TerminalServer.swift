@@ -476,7 +476,8 @@ public final class TerminalServer {
         thisMac: [String: String]?
     ) -> TerminalRunRequest {
         let argv = [command] + config.args
-        let launch = ShellIntegrationLaunch(argv: argv, on: machine, thisMac: thisMac)
+        let launch = ShellIntegrationLaunch(
+            argv: argv, on: machine, thisMac: thisMac, appBin: ShellIntegrationLaunch.executableDirectory)
         let environment = launch.environment.merging(config.environment) { $1 }
         return TerminalRunRequest(
             argv: launch.argv, cwd: config.workingDirectory?.path, environment: environment, labels: labels,

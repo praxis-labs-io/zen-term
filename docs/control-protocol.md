@@ -102,7 +102,7 @@ A `refused` error says what `force` would end:
 ```
 
 `panes` are the running panes and drawers, in the shape `zen list` prints, the running children
-that `pane.run` started from them included. `floats` are the
+that `zen pane run` started from them included. `floats` are the
 titles of running tool floats. `closesWindow` is true when the close would take a window with
 it: its own, or another window whose last tab is a child that closes with it, whose running
 floats are then counted too. The message says which.
@@ -110,16 +110,13 @@ A worktree removal's refusal adds `files`, its uncommitted and untracked files, 
 `lostCommits`, the commits on it that no branch or other worktree holds.
 
 Requests are decoded off the main thread, applied on it, and written back off it. The app
-answers within 5 minutes, except `pane.run` with `wait`,
-within its `timeout` plus 65 seconds, and `ssh.askpass`, within 10 minutes 5 seconds.
-A client that closes its connection before the answer ends a `pane.run` wait. Shutting down only its
-write side is not closing it: the answer still comes.
+answers within 5 minutes, except `ssh.askpass`, within 10 minutes 5 seconds.
 
 ## Addressing
 
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
-| Pane   | its `$ZEN_PANE` token, e.g. `31`, its name, e.g. `"review"`, or its terminal address, e.g. `"air/t7"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `pane.run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. A string no open pane has as its name reaches the pane showing the zen-server terminal at that address, e.g. `"t7"` or `"air/t7"`. A string that names one pane and is the terminal address of another is `ambiguous`. |
+| Pane   | its `$ZEN_PANE` token, e.g. `31`, its name, e.g. `"review"`, or its terminal address, e.g. `"air/t7"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `zen pane run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. A string no open pane has as its name reaches the pane showing the zen-server terminal at that address, e.g. `"t7"` or `"air/t7"`. A string that names one pane and is the terminal address of another is `ambiguous`. |
 | Tab    | `w<window>.t<tab>`, e.g. `w1.t14` | Tab ids are minted per window, so the window is part of it. |
 | Workspace | its folder as an absolute path, or its title | Matched across every window. A folder names a workspace on this Mac, never one on an added machine. A folder that exists also matches the folder the disk resolves it to, so a symlink to it does, and so does another spelling of its case on a volume that ignores case. An exact spelling wins over those, and an open workspace's folder is tried before the workspaces file's. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
 | Window | `w<window>`                       |                                               |
@@ -190,7 +187,7 @@ or a server `zen` can't read, keeps the app's:
 - `drawer`: `bottom` or `right`, absent for a pane.
 - `float`: `true` for a float pane, a pane its tab owns that shows in the window's float card
   instead of the split tree. Absent otherwise. A float pane closes with its tab and its
-  parent like any pane, and with the agent above it (`pane.run`), never splits, and
+  parent like any pane, and with the agent above it (`zen pane run`), never splits, and
   `pane.close` on it leaves its tab open.
 - `title`: the title the program last set. A pane started with a command is titled with
   that command until its program sets one. Empty when nothing set one.
@@ -205,10 +202,10 @@ or a server `zen` can't read, keeps the app's:
   `done`, `blocked` or `error`. Absent for an agent that sends none. `kind` joins
   `blocked` when the agent says what it waits on: `permission`, `question` or `auth`.
   `msg` and `title` are the report's text, each absent when it sent none.
-- `name`, `parent`, `first_task`: present for a pane `pane.run` opened, when it was given a
-  name, run from a pane, or given a task. `parent` is the token of the pane that ran it and
-  `parent_address` its terminal address, each absent once that pane has closed. `first_task` is the run's answer about its task, once it
-  has one.
+- `name`, `parent`: present for a pane `zen pane run` started, when it was given a name or run
+  from a pane. `parent` is the token of the pane that ran it and `parent_address` its terminal
+  address, each absent once that pane has closed. `first_task` is present only in the answer of
+  `zen pane run --wait`, as the run's answer about its task.
 - `tab_named`: `true` when the pane's tab has a name someone gave it, with Rename Tab,
   `tab.rename` or `tab = <name>` in the workspaces file. Absent while the tab's title follows its panes.
 
@@ -315,102 +312,28 @@ the pane's `parent`, the pane's own program and the children that close with it 
 refused over; anything else the close would end still is. The last pane of a tab closes the
 tab, refused as `tab.close` would be. A drawer is not closed.
 
-### `pane.run`
+### `pane.place`
 
-`args`: `cmd` (required), `name`, `task`, `split` (`right` or `down`), `float`, `pane`, `cwd`
-(absolute), `focus`, `keep`, `outlive_parent`, `replace`, `wait`, `timeout`, `output`.
+`args`: `pane` (required), `focus`.
 
-Runs `cmd` in a shell in a new pane and records `caller.pane` as its parent. Without `split`
-it opens a hidden float pane in the tab of `pane` (the caller's by default), or a tab behind
-the active one in that pane's workspace. `float` picks: `true` a float, `false` a tab. Absent,
-it is a float when an agent runs in `caller.pane`, without `outlive_parent`, with `pane` in the
-caller's window; a tab otherwise. A float stays hidden
-until its row in the Agents list, `pane.focus` or `focus` shows it. `float: true` is refused
-unless an agent runs in `caller.pane` or a pane above it (its parent, and on up), and when
-`pane` is in another window than `caller.pane`.
-`float` with `split`, or `float: true` with `outlive_parent`, is a `bad_request`. It
-starts in `cwd`, else in `caller.cwd` when `pane` is the caller's, else in the folder that pane
-last reported. An inherited folder inside a removed worktree starts at the parent workspace's
-folder instead; `cwd` is used as given. A pane launched as `cd <folder> && <program>` never
-reports `<folder>`, which is why `caller.cwd` comes first. `cwd` that is not absolute, or sent with `split`, is a
-`bad_request`. With `split` it splits `pane` the way `pane.split` does, and is
-refused or fails the same way. `focus` shows the new pane.
+Shows the terminal at `pane`, a terminal address that `zen pane run` started on this Mac's server,
+in the window its labels name, as the app places any terminal of its server that no window shows,
+and answers with its token. A token or a name is a `bad_request`, and a terminal no window can show
+is `refused`. `focus` shows the pane and raises its window.
+
+```json
+{"pane":34}
+```
 
 A pane closes the children it started when it closes, and they close theirs, wherever they are
 in any window, however it closes: `pane.close`, `tab.close`, `workspace.close`, its program
 exiting, or the window closing. A close that would end a running child is refused without
 `force`, and its `details` list that child; the app's close confirmation names it too. A
 parent's own `pane.close` on its child is not refused over the child's work (`pane.close`).
-`outlive_parent` keeps the pane open when its parent closes; it then has no `parent`. A float
-pane also closes once no agent runs in its parent or any pane above it, so the agent above it
-exiting closes it even when that agent's pane stays open; that close is not refused over its
-work. An agent that quits while its pane stays open closes nothing else. A pane that must
-outlive the agent that starts it takes `outlive_parent`, which opens a tab.
-
-The pane closes when its program exits, with any exit code. `keep` drops it to a shell instead,
-the way `tab.new` and `pane.split` run a `cmd`, unless the command ends in its shell's own `exit`
-or, under zsh, an interrupt ends it.
-
-`name` is refused when an open pane `caller.pane` started has it, and is a `bad_request` when it
-is blank or all digits. The name then addresses the pane anywhere a token does, until it closes.
-`replace` closes that pane first, as its parent's `pane.close` would, and is refused the same way,
-leaving it open. The new pane opens where the other args put it, then takes the name. `replace`
-without `name`, or with `split` on the pane it closes, is a `bad_request`; with no such pane it
-runs as without it.
-
-```json
-{"pane":34,"first_task":{"sent":false,"reason":"blocked"}}
-```
-
-Without `task` it answers at once and `first_task` is absent. With one, it answers once the
-program sends its first OSC 7501 status report, or after 60 seconds. A first report of `idle`
-or `done` means it is ready: the task is pasted and Return sent, in the caller's envelope as
-`zen pane send` wraps text, and `first_task` is `{"sent":true}`. A `task` with a `<zen` or
-`</zen` tag, in any case, is a `bad_request`. Otherwise the task is not sent and `reason` says why:
-
-| `reason`    | When                                                                 |
-| ----------- | -------------------------------------------------------------------- |
-| `blocked`   | The first report was `blocked`: it waits on the person, such as a permission ask. |
-| `not_ready` | The first report was `working` or `error`, or the pane closed before any report. |
-| `no_status` | No report in 60 seconds. A program that sends none, or an agent under tmux. |
-
-The pane keeps the answer as its `first_task` in `view`. The task is sent at most once: read the
-pane before sending it yourself, never resend blind. After `no_status`, wait for the program's
-prompt with `zen wait --output`, then send the task with `zen pane send`.
-
-`wait` takes `timeout` (seconds, at least 1; a longer one than 600 waits 600, and the answer
-carries `timeoutCapped: 600`) and, once it would answer, holds on the new pane and answers once
-with why. The answer's `pane` carries `first_task`. `output` holds for that text, matched from the
-screen as the pane opens (with `task`, as the task is sent), so a server's ready line cannot print
-before the wait begins. It is a `bad_request` without `wait`, and a newline in it is a `bad_request`.
-
-| `reason`  | When |
-| --------- | ---- |
-| `stopped` | The agent's `status` left `working`. Without `output` only. |
-| `exited`  | Its program exited, or the pane closed. |
-| `output`  | `output` appeared, matched within one line, a soft-wrapped line read as one, without escapes. |
-| `timeout` | Nothing happened within `timeout`. A check-in, not a failure. |
-
-```json
-{"reason":"exited","exitCode":1,"text":"$ make test\n1 test failed",
- "outputFile":"/Users/me/Library/Caches/ZenTerm/run-output/1764300000000-34.txt",
- "pane":{"token":34,"title":"make test","busy":false,...}}
-```
-
-- `pane` is the pane in the shape `view` uses, or for a pane that closed, as it was last read.
-- `exitCode` is the shell's report through its integration, and is absent when the shell
-  integration is off. A command that ends in its shell's own `exit` reports none under a shell
-  other than sh, bash, zsh and ksh, or under bash, sh and ksh once it set an `EXIT` trap of its
-  own. `text` is the last 40 lines.
-- The pane closes when its program exits, unless `keep`, and the wait answers `exited` as it
-  closes. `outputFile` is the path of its last 2,000 screen lines, a wrapped line counting once
-  per row, saved in `~/Library/Caches/ZenTerm/run-output` before it closes and readable only by
-  the user. When earlier output was cut, the file's first line says so. A pane run with `keep`
-  saves none, and a pane closed as it exits, alone or with its tab or window, may answer without
-  the file or the code. The app keeps the 64 most recent such exits, and their 64 most recent
-  output files.
-
-The children a pane runs note their parent through the server, as `zen`'s pane verbs below say.
+A pane whose terminal is labeled `zen.outlive-parent` stays open when its parent closes; it then
+has no `parent`. A float pane also closes once no agent runs in its parent or any pane above it,
+so the agent above it exiting closes it even when that agent's pane stays open; that close is not
+refused over its work. An agent that quits while its pane stays open closes nothing else.
 
 ### `worktree.list`
 
@@ -493,7 +416,7 @@ lists every action.
 Holds the Mac awake for the caller's pane, so it needs `caller.pane`; without one it is a
 `bad_request`. The hold keeps the Mac from idle sleep, never the display. It ends on
 `awake.off`, after `duration` when one is given, when the pane closes, when the person
-turns Keep Awake off in the app, or at the battery stop. A `pane.run` pane with `keep` stays
+turns Keep Awake off in the app, or at the battery stop. A `zen pane run` pane with `--keep` stays
 open after its program exits, so its hold lasts until `awake.off`. Starting below the battery
 stop on battery is `refused`, with the message the app's own refusal shows:
 `Battery is at 8%, below the 10% stop.` A second `awake.on` from the same pane replaces its hold, with
@@ -537,8 +460,8 @@ closes its connection withdraws the question.
 
 `zen list` prints the result as JSON. `zen list --pretty` prints an
 indented tree instead. Exit codes: 0 ok, 1 the app or the server answered with an error or didn't
-answer within 10 seconds (5 minutes for `worktree create`, `worktree remove` and `pane run`, 10 minutes 10 seconds as askpass, and
-the `--timeout` plus 70 seconds for `zen pane run --wait`), 2 usage,
+answer within 10 seconds (5 minutes for `worktree create` and `worktree remove`, 10 minutes 10 seconds as askpass, and
+for a wait on this machine's server its `--timeout` plus 15 seconds), 2 usage,
 3 no instance or the connection failed. A command that needs the app exits 3 with
 "ZenTerm is not running on this Mac. `zen pane focus` needs its window.", naming itself. A wait (`zen wait`, `zen pane send --wait`, `zen pane run --wait`) prints
 its answer, then exits 0 for `stopped`, `output`, `no_children` or `exited` with `exitCode` 0, 4 for `exited` with
@@ -577,7 +500,7 @@ and nothing when it arrived. `zen pane run --wait` also takes `--output`.
 `zen pane split` splits to the right unless `--dir down` says otherwise.
 `zen pane keys [<pane>] <key>... [--force]` takes the keys as the arguments after the pane, or as
 every argument with `--pane`, and a name that is not a key is a usage error.
-`zen pane run [--name [--replace]] [--task] [--split right|down] [--float|--tab] [--pane] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` sends `--float` as `float: true` and `--tab` as `float: false`, and both together is a usage error. It takes
+`zen pane run [--name [--replace]] [--task] [--split right|down] [--float|--tab] [--pane] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
 everything after its options, and after a `--`, as the command. One argument is a shell line as
 written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A leading `--help` or
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
@@ -642,6 +565,59 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   answers when its program exits, not when a command at its shell prompt finishes.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,
   wrapped in the child's envelope. The app sends no notes.
+
+### `zen pane run`
+
+`zen pane run` starts its terminal on this machine's ZenTerm Server with `terminal.run`, whether or
+not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` when it has a task.
+
+- The command runs in a login shell, as the app starts a pane: the shell the `shell` and
+  `shell-args` keys of this machine's config name, else `$SHELL`, with ghostty's shell integration,
+  the app's binaries on `PATH` (the folder the server reports as its machine's `bin`, else `zen`'s
+  own), `ZEN_SOCK` copied from `zen`'s environment, and with the app answering its control socket as
+  `ZEN_CONTROL_SOCK`. A float or split also takes the environment its tab's workspace config
+  gives, under those variables. The pane closes when its program exits,
+  with any exit code. `--keep` drops it to that shell instead, and the server restarts that shell
+  when the terminal is lost, unless the command ends in its shell's own `exit` or, under zsh, an
+  interrupt ends it.
+- The terminal carries the labels the app places it by: `zen.place` (`float`, `tab`, or
+  `right:<address>` and `down:<address>` for a split), `zen.tab`, `zen.workspace`, `zen.pane` (the
+  next token after every token the server's terminals and the app's `view` hold), and `zen.name`,
+  `zen.parent` and `zen.outlive-parent` when it has them. The caller's terminal is its parent. A
+  lock file per server in the temporary folder records the last token a run took, so two runs at
+  once never take the same one.
+- Without `--split` it opens a hidden float pane in the tab of `--pane` (the caller's by default),
+  or a new tab in that pane's workspace. `--float` opens a float and `--tab` a tab. With neither, it
+  is a float when an agent runs in the caller's pane, without `--outlive-parent`, with `--pane` in
+  the caller's window; a tab otherwise. A float stays hidden until its row in the Agents list,
+  `pane focus` or `--focus` shows it. `--float` is refused unless an agent runs in the caller's
+  pane or a pane above it, and when `--pane` is in another window than the caller's. `--float` or
+  `--tab` with `--split`, `--float` with `--outlive-parent`, and `--cwd` with `--split` are a
+  `bad_request`. A pane on another machine is a `bad_request`: the run starts on this one.
+- It starts in `--cwd`, else in `zen`'s folder when `--pane` is the caller's, else in the folder
+  that pane last reported. An inherited folder that no longer exists, such as one inside a removed
+  worktree, starts at the folder that workspace's worktree came from, else the workspace's own.
+- `--name` is refused when a live terminal the caller started has it. `--replace` closes that pane
+  once the new one is placed, as `zen pane close` would. A refusal leaves it open and ends the new
+  terminal. `--replace` with
+  `--split` on the pane it closes is a `bad_request`.
+- `--task` goes to the server, which sends it once the program's first OSC 7501 report says it is
+  ready, `idle` or `done`, in the caller's envelope, and answers `first_task: {"sent":true}`.
+  Otherwise the task is not sent and `reason` says why: `blocked` when the first report was
+  `blocked`, `not_ready` when it was `working` or `error` or the program ended first, and
+  `no_status` when no report came in 60 seconds. The task is sent at most once. A task with a
+  `<zen` or `</zen` tag, in any case, is a `bad_request`.
+- With the app answering, a split first asks `pane.can_split`, `--replace` closes through
+  `pane.close`, and the started terminal goes to `pane.place` with `--focus`. A `pane.place`
+  refusal ends the terminal and exits 1, unless the program already ended, which is no refusal. With no app, the terminal runs until an app attaches and
+  places it, and `--focus` prints "zen: ZenTerm is not running on this Mac, so nothing was
+  focused." on standard error and exits 0.
+- `--wait` sends `terminal.wait` on the new terminal from its start, with `--timeout` and
+  `--output`, and prints the answer as `zen wait` does. While the launch task is pending, the wait
+  follows it and does not answer on the program's startup report. The answer's `pane` carries
+  `first_task`. On `exited` without `--keep`, `outputFile` is the path of the terminal's last
+  2,000 lines, saved in `~/Library/Caches/ZenTerm/run-output` and readable only by the user. When
+  earlier output was cut, the file's first line says so. The 64 most recent files are kept.
 
 ### With no app running
 

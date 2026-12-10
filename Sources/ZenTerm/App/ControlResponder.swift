@@ -12,11 +12,10 @@ struct ControlResponder {
     var loadWorkspaces: (@escaping ([Workspace]) -> Void) -> Void = { ConfigLoader.loadWorkspaces(completion: $0) }
     var worktreeRemovals = WorktreeRemovalTracker()
     var runAction: (KeyInterceptor.ReservedChord) -> Void = { _ in }
-    var paneWaits = PaneWaits()
-    var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
+    var placeTerminal: (String, @escaping () -> Void) -> Void = { $1() }
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
@@ -40,7 +39,7 @@ struct ControlResponder {
         case .paneCanSplit: reply(checkSplit(request))
         case .paneFocus: reply(focusPane(request))
         case .paneClose: reply(closePane(request))
-        case .paneRun: runInPane(request, hangup: hangup, reply: Self.reportingCappedTimeout(of: request, reply))
+        case .panePlace: placePane(request, reply: reply)
         case .worktreeList: listWorktrees(request, reply: reply)
         case .worktreeCreate: createWorktree(request, reply: reply)
         case .worktreeRemove: removeWorktree(request, reply: reply)

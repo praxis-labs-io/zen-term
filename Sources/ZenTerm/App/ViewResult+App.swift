@@ -27,7 +27,10 @@ extension ViewResult.Window {
             let tabs = workspace.tabs.compactMap { tab -> ViewResult.Tab? in
                 let panes = tab.panes.filter(shows)
                 return panes.isEmpty
-                    ? nil : ViewResult.Tab(key: tab.key, id: tab.id, title: tab.title, active: tab.active, panes: panes)
+                    ? nil
+                    : ViewResult.Tab(
+                        key: tab.key, id: tab.id, title: tab.title, active: tab.active, panes: panes,
+                        environment: tab.environment)
             }
             return tabs.isEmpty
                 ? nil

@@ -28,6 +28,8 @@ public struct TerminalRunRequest: Sendable, Equatable {
     public private(set) var parent: String?
     /// Whether it keeps running after its parent's program ends. False: it ends with its parent.
     public var outlivesParent = false
+    /// A first task the server types once the program reports it is ready, from the caller.
+    public var task: String?
 
     public init(
         argv: [String], cwd: String? = nil, environment: [String: String] = [:], labels: [String: String] = [:],
@@ -67,6 +69,7 @@ public struct TerminalRunRequest: Sendable, Equatable {
         if caller != nil || parent != nil {
             params["outlive_parent"] = outlivesParent
         }
+        params["task"] = task
         if let columns, let rows { params["size"] = ["cols": columns, "rows": rows] }
         return params
     }

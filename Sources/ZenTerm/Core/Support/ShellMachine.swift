@@ -56,11 +56,8 @@ enum ShellMachine: Equatable {
     var shellArgv: [String] {
         switch self {
         case .thisMac:
-            guard let custom = GeneralConfig.current.shell else {
-                return PaneLaunchScript.loginArgv(ShellLaunch.userShell)
-            }
-            let args = GeneralConfig.current.shellArgs
-            return args.isEmpty ? PaneLaunchScript.loginArgv(custom) : [custom] + args
+            return ConfiguredShell(program: GeneralConfig.current.shell, arguments: GeneralConfig.current.shellArgs)
+                .argv(accountShell: ShellLaunch.userShell)
         case .machine(_, let facts):
             return facts.shell?.first.map { PaneLaunchScript.loginArgv($0) } ?? Self.unreportedShell
         }

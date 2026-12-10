@@ -1,6 +1,7 @@
 import AppLog
 import CoreGraphics
 import Foundation
+import ServerKit
 
 enum ToolFloatParser {
     /// Defaults are shared with `ConfigWriter`, which omits a field equal to its default.

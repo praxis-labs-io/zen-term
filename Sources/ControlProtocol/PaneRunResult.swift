@@ -1,15 +1,18 @@
-/// The pane `pane.run` opened, and how its first task went. `firstTask` is absent when there was no task.
+/// The pane `zen pane run` opened, by token and by its terminal's address, and how its first task went. `firstTask` is
+/// absent when there was no task.
 public struct PaneRunResult: ControlPayload, Equatable {
     public let pane: Int
+    public let address: String
     public let firstTask: FirstTask?
 
-    public init(pane: Int, firstTask: FirstTask?) {
+    public init(pane: Int, address: String, firstTask: FirstTask?) {
         self.pane = pane
+        self.address = address
         self.firstTask = firstTask
     }
 
     private enum CodingKeys: String, CodingKey {
-        case pane
+        case pane, address
         case firstTask = "first_task"
     }
 }

@@ -33,8 +33,6 @@ class WindowTestCase: XCTestCase {
             .appendingPathComponent("zenterm-claude-\(UUID().uuidString)")
         PiCodeSetup.configRootOverrideForTesting = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-pi-\(UUID().uuidString)")
-        RunOutput.folderOverrideForTesting = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-run-output-\(UUID().uuidString)")
     }
 
     // For a test whose assertions are about what real git answers; call it before the window is built.
@@ -60,8 +58,6 @@ class WindowTestCase: XCTestCase {
         WorktreeStore.isRemovedOverrideForTesting = nil
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
-        if let folder = RunOutput.folderOverrideForTesting { try? FileManager.default.removeItem(at: folder) }
-        RunOutput.folderOverrideForTesting = nil
         PointerRest.resetForTesting()
         ClaudeCodeSetup.configRootOverrideForTesting.map { try? FileManager.default.removeItem(at: $0) }
         ClaudeCodeSetup.configRootOverrideForTesting = nil

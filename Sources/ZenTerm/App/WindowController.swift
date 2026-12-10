@@ -23,7 +23,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let attention = AttentionStore()
     private let agents = AgentRoster()
     private let agentStates = AgentStateTracker(clock: WindowController.clock)
-    private let firstTasks: FirstTaskDelivery
     private let terminalServer: TerminalServer?
     private static let commandCompletionThreshold: TimeInterval = 10
     private var nextTabID = 1
@@ -289,8 +288,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var worktreeRemovals = WorktreeRemovalTracker()
 
-    var paneWaits = PaneWaits()
-    var launchedPaneExits = LaunchedPaneExits()
     var keepAwake: KeepAwake?
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
@@ -468,10 +465,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     init(
-        contentRect: NSRect, initialCWD: URL?, firstTaskWindow: TimeInterval = FirstTaskDelivery.readinessWindow,
-        terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil
+        contentRect: NSRect, initialCWD: URL?, terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil
     ) {
-        firstTasks = FirstTaskDelivery(readinessWindow: firstTaskWindow)
         self.terminalServer = terminalServer
         window = HostWindow(contentRect: contentRect)
         windowID = WindowController.nextWindowID
@@ -2245,7 +2240,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
-                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) })
+                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) },
+                environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv)
         }
         return ViewResult.Workspace(
             key: workspace.key, title: workspace.name, folder: workspace.folder.path,
@@ -2279,7 +2275,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             process: ListResult.process(of: pane.surface), agent: agent, name: pane.record.name,
             parent: parent,
             parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
-            firstTask: pane.record.firstTask, tabNamed: tabNamed ? true : nil)
+            tabNamed: tabNamed ? true : nil)
     }
 
     func pane(token: Int) -> (tab: TabID, pane: PaneHandle)? { pane { $0.token == token } }
@@ -2303,12 +2299,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
     }
 
-    private func recordExit(_ exit: LaunchedPaneExit, in tab: TabID) {
-        var exit = exit
-        exit.pane = controller(tab)?.paneHandles.first { $0.token == exit.token }.map { listing(of: $0, in: tab) }
-        launchedPaneExits.record(exit)
-    }
-
     func panes(named name: String) -> [(tab: TabID, pane: PaneHandle)] {
         workspaces.flatMap { workspace in
             workspace.tabIDs.flatMap { id in
@@ -2321,24 +2311,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let (tab, _) = pane(token: token) else { return }
         controller(tab)?.updateRecord(pane: token, change)
         renderAgents()
-    }
-
-    func deliverFirstTask(
-        toPane token: Int, pastes: @escaping () -> [String], settle: @escaping (FirstTask) -> Void
-    ) {
-        guard let (_, handle) = pane(token: token) else { return settle(.held(.notReady)) }
-        let surface = handle.surface
-        let surfaceID = handle.surfaceID
-        firstTasks.await(
-            surfaceID,
-            send: { [weak surface] in
-                for paste in pastes() { surface?.paste(paste) }
-                surface?.submit()
-            },
-            settle: { [weak self] outcome in
-                self?.updateRecord(pane: token) { $0.firstTask = outcome }
-                settle(outcome)
-            })
     }
 
     func holdsWorkspace(_ id: WorkspaceID) -> Bool { workspaces.contains { $0.id == id } }
@@ -3412,9 +3384,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.renderAttention()
         }
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id) }
-        c.onLaunchedPaneExited = { [weak self] exit in
-            self?.recordExit(exit, in: id)
-        }
         c.onPaneTokensReleased = { [weak self] tokens in
             guard let self, !self.appliesElsewhere else { return }
             for peer in self.familyWindows { peer.closeChildren(of: tokens) }
@@ -3462,10 +3431,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onSurfacesReleased = { [weak self] ids in
             self?.onLayoutChanged?()
             for pane in ids { self?.floats.hidePane(pane) }
-            self?.paneWaits.panesClosed(ids)
             self?.keepAwake?.panesClosed(ids)
             for pane in ids {
-                self?.firstTasks.release(pane)
                 self?.attention.release(pane)
                 self?.agents.drop(pane)
                 self?.agentStates.drop(pane)
@@ -3662,7 +3629,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func commandFinished(surface: SurfaceID?, id: TabID, result: TerminalCommandResult) {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.workspace(of: id) != nil else { return }
-            if let surface { self.paneWaits.commandFinished(surface, exitCode: result.exitCode) }
             if let surface, self.isProcessPane(surface) { self.processFinished(surface) }
             let crashedAgent = surface.map { self.agentExited($0, in: id, result: result) } ?? false
             guard !crashedAgent, !self.isSeen(surface, in: id),
@@ -3737,7 +3703,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func programStatusChanged(surface: SurfaceID, status: TerminalProgramStatus?) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if let status { self.firstTasks.report(status, from: surface) }
             guard self.agents.agents[surface]?.hasExited != true else { return }
             if let status {
                 let name = status.app.map(AgentKey.listed)
@@ -3751,8 +3716,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let step = AgentStatusStep(previous: previous, status: status)
             if !moved, step.asksAgain { self.raiseAsk(surface) }
             self.renderAgents()
-            let stopped = previous?.state == .working && status?.state != .working
-            if stopped { self.paneWaits.agentStopped(surface) }
         }
     }
 

@@ -33,8 +33,8 @@ final class AppSharedStoresTests: WindowTestCase {
         }
 
         for window in windows {
-            XCTAssertTrue(window.launchedPaneExits === responder.launchedPaneExits, "exits kept apart")
-            XCTAssertTrue(window.paneWaits === responder.paneWaits, "waits kept apart")
+            XCTAssertTrue(window.worktreeRemovals === responder.worktreeRemovals, "removals kept apart")
+            XCTAssertTrue(window.keepAwake === responder.keepAwake, "keep awake kept apart")
         }
     }
 }

@@ -36,12 +36,10 @@ final class WaitCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["wait", "--children", "any", "--output", "ready"]), 2)
     }
 
-    func test_theReplyDeadlineOutlastsTheTimeoutAndTheAppsOwnMargin() {
-        XCTAssertEqual(ControlWire.answerWait(for: .paneClose, ControlArgs(pane: 34)), ControlWire.longestReplyWait)
-        XCTAssertEqual(ControlWire.answerWait(for: .paneRun, ControlArgs(cmd: "claude")), ControlWire.longestReplyWait)
-        XCTAssertEqual(ControlWire.answerWait(for: .paneRun, ControlArgs(cmd: "claude", timeout: 400, wait: true)), 465)
-        XCTAssertEqual(ControlWire.answerWait(for: .sshAskpass, ControlArgs()), ControlWire.longestLoginAnswer + 5)
-        XCTAssertEqual(ControlClient.replyTimeout(for: .sshAskpass, ControlArgs()), ControlWire.longestLoginAnswer + 10)
+    func test_aLoginAnswerOutlastsTheLongestLoginAndEveryOtherVerbTheReplyWait() {
+        XCTAssertEqual(ControlWire.answerWait(for: .paneClose), ControlWire.longestReplyWait)
+        XCTAssertEqual(ControlWire.answerWait(for: .sshAskpass), ControlWire.longestLoginAnswer + 5)
+        XCTAssertEqual(ControlClient.replyTimeout(for: .sshAskpass), ControlWire.longestLoginAnswer + 10)
     }
 
     func test_aMissingPaneOrATimeoutUnderASecondIsAUsageError() {

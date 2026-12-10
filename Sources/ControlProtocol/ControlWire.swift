@@ -23,9 +23,6 @@ public enum ControlWire {
     /// Seconds past a held command's own timeout before the app gives up on its answer.
     public static let answerMargin = 5
 
-    /// The most seconds `pane.run` waits for its program's first status report before it gives up on the task.
-    public static let longestFirstTaskWait = 60
-
     /// The most seconds `ssh.askpass` holds for a person to answer ssh.
     public static let longestLoginAnswer = 600
 
@@ -34,19 +31,13 @@ public enum ControlWire {
 
     /// Whether `cmd` can hold its answer past `longestReplyWait`, and so sets its own deadline with `answerWait`.
     public static func setsOwnDeadline(_ cmd: ControlCommand) -> Bool {
-        cmd == .paneRun || cmd == .sshAskpass
+        cmd == .sshAskpass
     }
 
-    /// The seconds the app takes at most to answer `cmd`: a waiting `pane.run` its wait's timeout plus the longest
-    /// first-task wait, `ssh.askpass` `longestLoginAnswer`, each plus `answerMargin`. Any other command, a `pane.run`
-    /// that does not wait included, `longestReplyWait`.
-    public static func answerWait(for cmd: ControlCommand, _ args: ControlArgs) -> Int {
-        let wait = min(max(args.timeout ?? defaultPaneWait, 1), longestPaneWait)
-        switch cmd {
-        case .paneRun where args.wait == true: return longestFirstTaskWait + wait + answerMargin
-        case .sshAskpass: return longestLoginAnswer + answerMargin
-        default: return longestReplyWait
-        }
+    /// The seconds the app takes at most to answer `cmd`: `ssh.askpass` `longestLoginAnswer` plus `answerMargin`, any
+    /// other command `longestReplyWait`.
+    public static func answerWait(for cmd: ControlCommand) -> Int {
+        cmd == .sshAskpass ? longestLoginAnswer + answerMargin : longestReplyWait
     }
 
     /// One encoded line with its trailing newline.

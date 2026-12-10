@@ -1,6 +1,7 @@
 import AppLog
 import CoreGraphics
 import Foundation
+import ServerKit
 import TerminalKit
 
 enum GeneralConfigParser {
@@ -12,12 +13,7 @@ enum GeneralConfigParser {
         var diagnostics: [ConfigDiagnostic] = []
 
         for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = ConfigText.stripComment(String(rawLine)).trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty, let equals = line.firstIndex(of: "=") else {
-                continue
-            }
-            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
-            let value = String(line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces))
+            guard let (key, value) = ConfigText.entry(String(rawLine)) else { continue }
 
             switch key {
             case "theme":
@@ -115,10 +111,11 @@ enum GeneralConfigParser {
                 if let b = parseBool(value, key, &diagnostics) { config.menuBarWithWindows = b }
             case "debug":
                 if let b = parseBool(value, key, &diagnostics) { config.debug = b }
-            case "shell":
-                if !value.isEmpty { config.shell = value }
-            case "shell-args":
-                config.shellArgs = value.split(whereSeparator: \.isWhitespace).map(String.init)
+            case ConfiguredShell.shellKey, ConfiguredShell.argumentsKey:
+                var shell = ConfiguredShell(program: config.shell, arguments: config.shellArgs)
+                _ = shell.take(key, value)
+                config.shell = shell.program
+                config.shellArgs = shell.arguments
             case "tab-inherit-cwd":
                 if let b = parseBool(value, key, &diagnostics) { config.tabInheritCWD = b }
             case "ai":

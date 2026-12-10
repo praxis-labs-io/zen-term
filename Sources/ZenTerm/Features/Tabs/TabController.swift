@@ -132,13 +132,6 @@ final class TabController: NSObject {
         set { paneCanvas.onLastPaneClosed = newValue }
     }
 
-    var onLaunchedPaneExited: ((LaunchedPaneExit) -> Void)? {
-        didSet {
-            paneCanvas.onLaunchedPaneExited = onLaunchedPaneExited
-            paneFloats.onLaunchedPaneExited = onLaunchedPaneExited
-        }
-    }
-
     var onHeaderControl: ((KeyInterceptor.ReservedChord) -> Void)? {
         didSet { paneCanvas.onHeaderControl = onHeaderControl }
     }

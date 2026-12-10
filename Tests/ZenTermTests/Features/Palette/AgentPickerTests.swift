@@ -99,15 +99,14 @@ final class AgentPickerTests: WindowTestCase {
 
     private func run(_ cmd: String, named name: String? = nil, from parent: Pane, in c: WindowController) throws -> Pane
     {
-        var reply: ControlReply?
-        ControlResponder(windows: { [c] in [c] }, keyWindow: { [c] in c }).respond(
-            to: ControlRequest(
-                id: 1, cmd: .paneRun, args: ControlArgs(cmd: cmd, name: name), caller: ControlCaller(pane: parent.token)
-            )
-        ) { reply = $0 }
-        let result = try XCTUnwrap(try XCTUnwrap(reply).get() as? PaneRunResult)
+        let tab = try XCTUnwrap(c.pane(token: parent.token)?.tab)
+        let token = try XCTUnwrap(c.openFloatPane(in: tab, running: PaneProgram(command: cmd), cwd: nil))
+        c.updateRecord(pane: token) {
+            $0.parent = parent.token
+            $0.name = name
+        }
         drainMainQueue()
-        return try pane(result.pane, in: c)
+        return try pane(token, in: c)
     }
 
     private func report(_ state: TerminalProgramStatus.State, title: String, from pane: Pane) {

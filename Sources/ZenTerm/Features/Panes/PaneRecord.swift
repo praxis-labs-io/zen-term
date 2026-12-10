@@ -4,9 +4,7 @@ import ServerKit
 nonisolated struct PaneRecord: Equatable {
     var name: String?
     var parent: Int?
-    var firstTask: FirstTask?
     var outlivesParent = false
-    var closesOnExit = false
     // Read from a layout an older app wrote, and not yet seen on the pane's terminal as labels.
     var labelsPending = false
 

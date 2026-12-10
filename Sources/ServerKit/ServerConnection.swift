@@ -218,7 +218,12 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     public func run(_ request: TerminalRunRequest) async throws -> ServerTerminal {
-        try await call("terminal.run", request.params, as: ServerTerminal.self)
+        try await started(request).terminal
+    }
+
+    /// Runs the request's program and answers with its terminal, how its first task went, and how its wait ended.
+    public func started(_ request: TerminalRunRequest) async throws -> ServerRun {
+        try await call("terminal.run", request.params, as: ServerRun.self)
     }
 
     /// Live terminals carrying every one of `labels`, and with `includingFinished` the finished ones the server
@@ -275,13 +280,16 @@ public final class ServerConnection: @unchecked Sendable {
     /// Waits up to `seconds` until the terminal at `address` stops working, exits or prints `output`, or with
     /// `children` (`any` or `all`), on the children of `address`, by default the caller's. A message to `caller` ends
     /// it too.
+    /// `fromStart` matches `output` against what the program printed before the wait began too.
     public func wait(
-        on address: String?, children: String? = nil, output: String? = nil, seconds: Int, caller: String?
+        on address: String?, children: String? = nil, output: String? = nil, fromStart: Bool = false, seconds: Int,
+        caller: String?
     ) async throws -> ServerWait {
         var params: [String: Any] = ["timeout": Double(seconds)]
         params["terminal"] = address
         params["children"] = children
         params["output"] = output
+        if fromStart { params["from_start"] = true }
         params["caller"] = caller
         return try await call("terminal.wait", params, as: ServerWait.self)
     }

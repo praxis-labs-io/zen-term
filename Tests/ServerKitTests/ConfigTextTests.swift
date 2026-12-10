@@ -1,6 +1,5 @@
+import ServerKit
 import XCTest
-
-@testable import ZenTerm
 
 final class ConfigTextTests: XCTestCase {
     func test_stripComment_wholeLine() {

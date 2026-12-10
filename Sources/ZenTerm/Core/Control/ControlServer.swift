@@ -89,7 +89,7 @@ final class ControlServer {
 
     private nonisolated func deadline(for request: ControlRequest) -> TimeInterval {
         ControlWire.setsOwnDeadline(request.cmd)
-            ? TimeInterval(ControlWire.answerWait(for: request.cmd, request.args)) : answerTimeout
+            ? TimeInterval(ControlWire.answerWait(for: request.cmd)) : answerTimeout
     }
 
     // Nil when the client hung up first, which leaves nobody to answer.

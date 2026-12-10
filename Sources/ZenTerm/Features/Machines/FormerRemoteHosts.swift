@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 
 // The `ssh-host` lines an older ZenTerm kept as remote hosts, which machines replace. Read only to suggest them.
 nonisolated enum FormerRemoteHosts {
@@ -19,7 +20,7 @@ nonisolated enum FormerRemoteHosts {
     }
 
     static func aliases(configRoot: URL) -> [String] {
-        aliases(inConfig: (try? ConfigFileIO.readExistingOrEmpty(configRoot.appendingPathComponent("config"))) ?? "")
+        aliases(inConfig: (try? ConfigFileIO.readExistingOrEmpty(ConfigFolder.generalConfig(in: configRoot))) ?? "")
     }
 
     // A line read `alias` or `alias: name`; the name was only ever shown in ZenTerm.

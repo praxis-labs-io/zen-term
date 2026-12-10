@@ -8,17 +8,17 @@ final class ShellIntegrationLaunchTests: XCTestCase {
     private let remote = MachineFacts(
         home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: "/home/deploy/ghostty")
 
-    func test_aShellOnThisMacFindsTheAppsBinariesOnItsPath() throws {
-        let bin = try XCTUnwrap(ShellIntegrationLaunch.executableDirectory)
+    func test_aShellOnThisMacFindsTheAppsBinariesOnItsPath() {
+        let bin = "/Applications/ZenTerm.app/Contents/MacOS"
         let launch = ShellIntegrationLaunch(
-            argv: ["/bin/zsh", "-l"], on: .thisMac(reported: nil), thisMac: ["PATH": "/usr/bin:/bin"])
+            argv: ["/bin/zsh", "-l"], on: .thisMac(reported: nil), thisMac: ["PATH": "/usr/bin:/bin"], appBin: bin)
 
         XCTAssertEqual(launch.environment["GHOSTTY_BIN_DIR"], bin)
         XCTAssertEqual(launch.environment["PATH"], "/usr/bin:/bin:" + bin)
     }
 
     func test_aShellOnAnotherMachineGetsNoPathAndNoAppBinaries() {
-        let launch = ShellIntegrationLaunch(argv: ["/usr/bin/zsh", "-l"], on: remote, thisMac: nil)
+        let launch = ShellIntegrationLaunch(argv: ["/usr/bin/zsh", "-l"], on: remote, thisMac: nil, appBin: nil)
 
         XCTAssertNil(launch.environment["PATH"])
         XCTAssertNil(launch.environment["GHOSTTY_BIN_DIR"])
@@ -27,7 +27,7 @@ final class ShellIntegrationLaunchTests: XCTestCase {
     }
 
     func test_applesBashRunsUnchanged() {
-        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: remote, thisMac: nil)
+        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: remote, thisMac: nil, appBin: nil)
         XCTAssertNil(launch.shell)
         XCTAssertEqual(launch.argv, ["/bin/bash", "-l"])
         XCTAssertNil(launch.environment["ENV"])
@@ -35,7 +35,7 @@ final class ShellIntegrationLaunchTests: XCTestCase {
     }
 
     func test_bashKeepsItsHistoryInTheMachinesHome() {
-        let launch = ShellIntegrationLaunch(argv: ["/usr/bin/bash", "-l"], on: remote, thisMac: nil)
+        let launch = ShellIntegrationLaunch(argv: ["/usr/bin/bash", "-l"], on: remote, thisMac: nil, appBin: nil)
 
         XCTAssertEqual(launch.shell, .bash)
         XCTAssertEqual(launch.environment["HISTFILE"], "/home/deploy/.bash_history")
@@ -48,20 +48,24 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         let inherited = [
             "ZDOTDIR": "/z", "ENV": "/e", "XDG_DATA_DIRS": "/d", "MANPATH": "/m", "HISTFILE": "/h",
         ]
-        let zsh = ShellIntegrationLaunch(argv: ["zsh"], on: mac, thisMac: inherited)
+        let zsh = ShellIntegrationLaunch(
+            argv: ["zsh"], on: mac, thisMac: inherited, appBin: ShellIntegrationLaunch.executableDirectory)
         XCTAssertEqual(zsh.environment["GHOSTTY_ZSH_ZDOTDIR"], "/z")
         XCTAssertEqual(zsh.environment["MANPATH"], "/m:\(r)/../man")
-        let bash = ShellIntegrationLaunch(argv: ["bash"], on: mac, thisMac: inherited)
+        let bash = ShellIntegrationLaunch(
+            argv: ["bash"], on: mac, thisMac: inherited, appBin: ShellIntegrationLaunch.executableDirectory)
         XCTAssertEqual(bash.environment["GHOSTTY_BASH_ENV"], "/e")
         XCTAssertNil(bash.environment["HISTFILE"])
-        let fish = ShellIntegrationLaunch(argv: ["fish"], on: mac, thisMac: inherited)
+        let fish = ShellIntegrationLaunch(
+            argv: ["fish"], on: mac, thisMac: inherited, appBin: ShellIntegrationLaunch.executableDirectory)
         XCTAssertEqual(fish.environment["XDG_DATA_DIRS"], "\(r)/shell-integration:/d:\(r)/..")
     }
 
     func test_aMissingIntegrationOnThisMacRunsTheShellUnchanged() {
         let missing = MachineFacts(home: "/Users/nobody", shell: nil, integration: "/missing/ghostty")
         for argv in [["zsh"], ["bash"], ["fish"], ["nu"]] {
-            let launch = ShellIntegrationLaunch(argv: argv, on: missing, thisMac: ["ZDOTDIR": "/z"])
+            let launch = ShellIntegrationLaunch(
+                argv: argv, on: missing, thisMac: ["ZDOTDIR": "/z"], appBin: ShellIntegrationLaunch.executableDirectory)
             XCTAssertNil(launch.shell, "\(argv)")
             XCTAssertEqual(launch.argv, argv)
             XCTAssertNil(launch.environment["ZDOTDIR"])
@@ -72,7 +76,7 @@ final class ShellIntegrationLaunchTests: XCTestCase {
     }
 
     func test_anotherMachinesDataAndManualFoldersAreExtendedFromTheirDefaults() {
-        let fish = ShellIntegrationLaunch(argv: ["fish"], on: remote, thisMac: nil)
+        let fish = ShellIntegrationLaunch(argv: ["fish"], on: remote, thisMac: nil, appBin: nil)
 
         XCTAssertEqual(
             fish.environment["XDG_DATA_DIRS"],
@@ -84,7 +88,7 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         var plain = remote
         plain.integration = nil
         for argv in [["zsh"], ["bash"], ["fish"], ["nu"]] {
-            let launch = ShellIntegrationLaunch(argv: argv, on: plain, thisMac: nil)
+            let launch = ShellIntegrationLaunch(argv: argv, on: plain, thisMac: nil, appBin: nil)
             XCTAssertNil(launch.shell, "\(argv)")
             XCTAssertEqual(launch.argv, argv)
             XCTAssertEqual(launch.environment, [:], "\(argv)")

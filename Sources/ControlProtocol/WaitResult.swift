@@ -1,5 +1,5 @@
 /// Why `pane.wait` answered, with `pane` as `pane.get` reports it or the caller's `children`. On `exited`, when known:
-/// `exitCode`, the last lines as `text`, and `outputFile`, the path of a `pane.run` pane's saved output.
+/// `exitCode`, the last lines as `text`, and `outputFile`, the path of a `zen pane run` pane's saved output.
 /// `timeoutCapped` is the seconds waited when the asked timeout was longer.
 public struct WaitResult: ControlPayload, Equatable {
     public let reason: WaitReason

@@ -23,10 +23,10 @@ final class ControlServerTests: XCTestCase {
             [unowned self] request, hangup, reply in
             appliedOnMain.append(Thread.isMainThread)
             switch request.cmd {
-            case .paneRun where request.args.timeout == nil:
+            case .sshAskpass where request.args.prompt == nil:
                 let hungUp = hungUp
                 hangup.onHangup { hungUp?.fulfill() }
-            case .paneRun, .tabNew:
+            case .sshAskpass, .tabNew:
                 held[request.cmd] = reply
             case .view:
                 DispatchQueue.main.async {
@@ -89,7 +89,7 @@ final class ControlServerTests: XCTestCase {
     }
 
     private func answerTheHeldWait() throws {
-        try XCTUnwrap(held[.paneRun])(.success(HelloResult(app: "held-1")))
+        try XCTUnwrap(held[.sshAskpass])(.success(HelloResult(app: "held-1")))
     }
 
     private func decode<P>(_ line: String, as: P.Type) throws -> ControlResponse<P> {
@@ -161,10 +161,10 @@ final class ControlServerTests: XCTestCase {
         return event.flags & UInt16(EV_EOF) != 0
     }
 
-    func test_aWaitIsAnsweredPastTheFixedDeadline_sinceItsOwnTimeoutSetsIt() throws {
+    func test_aLoginAnswerIsAnsweredPastTheFixedDeadline_sinceItSetsItsOwn() throws {
         let answered = try start(
-            [#"{"v":1,"id":1,"cmd":"pane.run","args":{"pane":3,"timeout":1,"wait":true}}"#], expecting: 1)
-        waitUntil(held[.paneRun] != nil, "the held wait to reach the responder")
+            [#"{"v":1,"id":1,"cmd":"ssh.askpass","args":{"prompt":"Password:"}}"#], expecting: 1)
+        waitUntil(held[.sshAskpass] != nil, "the held wait to reach the responder")
 
         try passTheFixedDeadline()
         try answerTheHeldWait()
@@ -178,7 +178,7 @@ final class ControlServerTests: XCTestCase {
         self.hungUp = hungUp
         let fd = try UnixSocket.connect(to: path)
         _ = UnixSocket.writeAll(
-            Data((#"{"v":1,"id":1,"cmd":"pane.run","args":{"pane":3,"wait":true}}"# + "\n").utf8), to: fd)
+            Data((#"{"v":1,"id":1,"cmd":"ssh.askpass"}"# + "\n").utf8), to: fd)
         waitUntil(!appliedOnMain.isEmpty, "the held wait to reach the responder")
         close(fd)
         wait(for: [hungUp], timeout: 3)
@@ -192,7 +192,7 @@ final class ControlServerTests: XCTestCase {
         DispatchQueue.global().async {
             defer { done.fulfill() }
             _ = UnixSocket.writeAll(
-                Data((#"{"v":1,"id":1,"cmd":"pane.run","args":{"pane":3,"timeout":1,"wait":true}}"# + "\n").utf8),
+                Data((#"{"v":1,"id":1,"cmd":"ssh.askpass","args":{"prompt":"Password:"}}"# + "\n").utf8),
                 to: fd)
             shutdown(fd, SHUT_WR)
             var timeout = timeval(tv_sec: 4, tv_usec: 0)
@@ -204,7 +204,7 @@ final class ControlServerTests: XCTestCase {
                 reply.append(contentsOf: chunk[0..<n])
             }
         }
-        waitUntil(held[.paneRun] != nil, "the held wait to reach the responder")
+        waitUntil(held[.sshAskpass] != nil, "the held wait to reach the responder")
         try passTheFixedDeadline()
         try answerTheHeldWait()
         wait(for: [done], timeout: 6)

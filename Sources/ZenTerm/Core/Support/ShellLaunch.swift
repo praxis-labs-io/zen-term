@@ -36,12 +36,11 @@ enum ShellLaunch {
     }
 
     static func program(
-        _ command: String, cwd: URL?, env: [String: String] = [:], exitClosesPane: Bool = false,
-        marksExit: Bool = false, on machine: ShellMachine = .thisMac
+        _ command: String, cwd: URL?, env: [String: String] = [:], on machine: ShellMachine = .thisMac
     ) -> TerminalSurfaceConfig {
         let shellArgv = machine.shellArgv
         let argv = PaneLaunchScript.argv(
-            running: command, in: shellArgv, closesOnExit: exitClosesPane, marksExit: marksExit || isAgent(command))
+            running: command, in: shellArgv, closesOnExit: false, marksExit: isAgent(command))
         return TerminalSurfaceConfig(
             command: argv[0],
             args: Array(argv.dropFirst()),
@@ -50,8 +49,8 @@ enum ShellLaunch {
             fontSize: SessionFontSize.points,
             theme: Theme.current.terminal,
             behavior: GeneralConfig.current.terminalBehavior,
-            restartsWhenLost: !exitClosesPane,
-            restartShell: exitClosesPane ? nil : shellArgv,
+            restartsWhenLost: true,
+            restartShell: shellArgv,
             machine: machine.name
         )
     }
