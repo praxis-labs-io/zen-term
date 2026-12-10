@@ -551,6 +551,10 @@ final class TabController: NSObject {
         bottomDrawerCommand = tab?.bottom
     }
 
+    func rerunningMainPane(token: Int, command: String) -> TerminalSurfaceConfig? {
+        paneCanvas.rerunningMainPane(token: token, command: command)
+    }
+
     func applyRecipe(_ tab: Workspace.Tab, focus: Workspace.Region) {
         if tab.right != nil, !isRightOpen { toggleRightDrawer() }
         if tab.bottom != nil, !isBottomOpen { toggleBottomDrawer() }

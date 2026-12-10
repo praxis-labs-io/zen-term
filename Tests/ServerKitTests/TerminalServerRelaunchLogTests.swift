@@ -63,9 +63,14 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         let surfaces = recorders.map { mountedSurface(delegate: $0) }
 
         let addresses = [live.address, exited.address, lost.address, "t9zz"]
+        var askedToRerun: [String] = []
         for (index, address) in addresses.enumerated() {
             server.reattach(
-                surfaces[index], to: address, config, labels: [ServerLabel.pane: "\(41 + index)", "owner": tag])
+                surfaces[index], to: address, config, labels: [ServerLabel.pane: "\(41 + index)", "owner": tag]
+            ) {
+                askedToRerun.append(address)
+                return nil
+            }
         }
 
         let summary = "relaunch: 1 reattached, 2 started fresh, 0 ran directly, 1 closed, 0 failed"
@@ -85,6 +90,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         let left = try #require(surfaces[1].grid)
         #expect(screen(left).contains("LEFT-42"), Comment(rawValue: screen(left).joined(separator: "\n")))
         #expect(recorders.map(\.exited) == [false, true, false, false])
+        #expect(askedToRerun == [exited.address], "a pane whose program did not end asked for a rerun")
         #expect(server.address(of: surfaces[2]) != nil)
         #expect(server.address(of: surfaces[2]) != lost.address)
         #expect(server.address(of: surfaces[3]) != nil)
@@ -114,6 +120,46 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         #expect(
             pane.lines.contains { $0.contains("relaunch: pane 9 closed: \(exited.address) ended before it attached") },
             Comment(rawValue: pane.lines.joined(separator: "\n")))
+    }
+
+    @Test func aRestoredPaneWhoseProgramExitedOnAnOfflineMachine_runsItsRerunOnceTheMachineConnects() async throws {
+        let standIn = try TestServerRoot()
+        defer { standIn.end() }
+        let line = try StandInLine(standIn)
+        #expect(try await root.hc(["machine", "add", "--via", line.via.path, "--name", "standin"]) == 0)
+        var ending = TerminalRunRequest(argv: ["/usr/bin/true"], cwd: standIn.scratch.path, labels: ["owner": tag])
+        ending.on = "standin"
+        let exited = try await connection.run(ending)
+        #expect(try await ended(exited.address).reason == "exited")
+        let server = terminalServer()
+        _ = try await server.liveTerminals()
+        try line.drop()
+        await waitUntil("the stand-in to go offline", timeout: Self.serverTimeout) {
+            server.machines.first { $0.name == "standin" }?.state.isOffline == true
+        }
+        var shell = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: standIn.scratch)
+        shell.machine = "standin"
+        var recipe = shell
+        recipe.command = "/bin/sh"
+        recipe.args = ["-c", "echo RERUN-$((40 + 2)); exec sleep 300"]
+        var reruns = 0
+        let surface = mountedSurface(delegate: nil)
+
+        server.reattach(surface, to: exited.address, shell, labels: [ServerLabel.pane: "9", "owner": tag]) {
+            reruns += 1
+            return recipe
+        }
+        try line.restore()
+        _ = try await connection.connectMachine(named: "standin")
+
+        await waitUntil("the recipe command to rerun", timeout: Self.serverTimeout) {
+            surface.text(lastLines: 20)?.contains("RERUN-42") == true
+        }
+        let rerun = try #require(server.address(of: surface))
+        #expect(rerun.hasPrefix("standin/") && rerun != exited.address)
+        #expect(try await connection.terminal(rerun).isLive)
+        #expect(reruns == 1)
+        #expect(logged().contains { $0.contains("relaunch: pane 9 started fresh: \(rerun)") })
     }
 
     @Test func aRestoredPaneWhoseTerminalIsUnknown_startsFreshOnceAnUnreachableServerAnswers() async throws {

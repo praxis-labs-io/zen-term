@@ -41,6 +41,7 @@ enum MachineRecipes {
 
     // A file that no longer lists the workspace drops its recipes, as one on this Mac does.
     static func take(into workspace: WorkspaceController, from configs: [Workspace]?) {
+        defer { workspace.recipeReadEnded() }
         guard let configs else {
             workspace.recipeWait = .reconnect
             return
@@ -55,6 +56,23 @@ enum MachineRecipes {
             let index = configured(saved, in: config)
             tab.takeRecipe(index.flatMap { config?.tabs[$0] }, at: index)
             if tab.recipeTab != saved { tab.onLayoutChanged?() }
+        }
+    }
+
+    // A main pane whose program ended while its machine was offline reruns its recipe command, as one on this Mac does
+    // at launch, once that machine's workspaces file names the command.
+    static func rerun(
+        tab key: UUID, of workspace: WorkspaceController
+    ) -> (@MainActor (Int) async -> TerminalSurfaceConfig?)? {
+        guard workspace.machineID != nil else { return nil }
+        return { [weak workspace] token in
+            await workspace?.recipeRead()
+            guard let workspace, let config = workspace.machineConfig,
+                let tab = workspace.controllers.first(where: { $0.key == key }),
+                let command = configured(tab.recipeTab, in: config).flatMap({ config.tabs[$0].main }),
+                command != "shell", let launch = tab.rerunningMainPane(token: token, command: command)
+            else { return nil }
+            return PaneEnvironment.leavingThisMac(launch)
         }
     }
 

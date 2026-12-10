@@ -226,16 +226,8 @@ final class PaneCanvasController: NSObject {
             surfaceIDByLeaf[id] = surfaceID
             registered.append((surfaceID, id))
             let token = registerNavToken(for: id)
-            var launch: TerminalSurfaceConfig
             let launchedCommand = startupCommandByLeaf.removeValue(forKey: id)
-            if let program = launchedCommand {
-                launch = ShellLaunch.program(
-                    program.command, cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
-            } else {
-                launch = ShellLaunch.shell(cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
-            }
-            launch.backingScale = backingScale
-            launchByLeaf[id] = launch
+            let launch = launching(id, token: token, command: launchedCommand?.command)
             startSurface(surface, surfaceID, launch, recordByLeaf[id]?.serverLabels ?? [:])
             if let program = launchedCommand { onProgramLaunched?(surfaceID, program.command) }
             Log.info("surface started (pane \(id))", category: .surface)
@@ -259,6 +251,26 @@ final class PaneCanvasController: NSObject {
         if !diff.removed.isEmpty { onPanesRemoved?(diff.removed) }
         if !releasedTokens.isEmpty { onPaneTokensReleased?(releasedTokens) }
         rebuildViews()
+    }
+
+    private func launching(_ id: PaneID, token: Int, command: String?) -> TerminalSurfaceConfig {
+        var launch =
+            if let command {
+                ShellLaunch.program(command, cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
+            } else {
+                ShellLaunch.shell(cwd: cwdByLeaf[id], env: navEnv(token: token), on: machine())
+            }
+        launch.backingScale = backingScale
+        launchByLeaf[id] = launch
+        return launch
+    }
+
+    // The main pane runs `command` in place of a program that ended, as it would starting fresh. Nil for any other pane.
+    func rerunningMainPane(token: Int, command: String) -> TerminalSurfaceConfig? {
+        guard let id = mainLeaf, tokenByLeaf[id] == token, let surfaceID = surfaceIDByLeaf[id] else { return nil }
+        let launch = launching(id, token: token, command: command)
+        onProgramLaunched?(surfaceID, command)
+        return launch
     }
 
     private func rebuildViews() {

@@ -161,6 +161,46 @@ final class MachineRecipesTests {
         #expect(dropped.config == nil && dropped.tab == nil, "an unconfigured workspace kept the file's entry")
     }
 
+    private func started(_ tab: TabController) -> [Int] {
+        tab.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        tab.start()
+        return launches.compactMap { $0[NavSocketServer.paneTokenKey].flatMap(Int.init) }
+    }
+
+    @Test func aMainPaneWhoseProgramEnded_rerunsTheFilesMainCommandOnceItIsRead_andNoOtherPaneDoes() async throws {
+        air.file += "main = make serve\n"
+        let workspace = try restored([tab(recipe: 0)])
+        let tokens = started(tabs[0])
+        let rerun = try #require(MachineRecipes.rerun(tab: tabs[0].key, of: workspace))
+        let main = Task { await rerun(tokens[1]) }
+        let other = Task { await rerun(tokens[0]) }
+
+        take(into: workspace, .connected)
+
+        let launch = try #require(await main.value, "the main pane did not rerun its recipe command")
+        #expect(
+            launch.args.contains { $0.contains("make serve") }, Comment(rawValue: launch.args.joined(separator: " ")))
+        #expect(launch.restartsWhenLost)
+        #expect(launch.environment[NavSocketServer.paneTokenKey] == "\(tokens[1])")
+        #expect(await other.value == nil, "a pane that does not run the recipe's command reran it")
+    }
+
+    @Test func aRerunWaitingOnAReadThatFails_answersNothing_andAWorkspaceOnThisMacNeverAsks() async throws {
+        let workspace = try restored([tab(recipe: 0)])
+        let tokens = started(tabs[0])
+        let rerun = try #require(MachineRecipes.rerun(tab: tabs[0].key, of: workspace))
+        let main = Task { await rerun(tokens[1]) }
+        air.failsNextRead = true
+
+        take(into: workspace, .connected)
+
+        #expect(await main.value == nil)
+        let local = WorkspaceController(
+            id: WorkspaceID(raw: 2), isConfigured: true, name: nil, folder: URL(fileURLWithPath: "/a"),
+            firstTab: TabID(9))
+        #expect(MachineRecipes.rerun(tab: UUID(), of: local) == nil)
+    }
+
     @Test func aFailedRead_triesAgainOnlyOnceTheMachineDropsAndConnectsAgain() async throws {
         let workspace = try restored([tab(recipe: 0)])
         air.failsNextRead = true

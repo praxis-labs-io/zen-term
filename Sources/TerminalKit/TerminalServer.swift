@@ -112,7 +112,7 @@ public final class TerminalServer {
                 let terminal = try await connection.run(request)
                 launched(
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
-                    isReattach: false, fresh: nil)
+                    isReattach: false, fresh: nil, rerun: nil)
             } catch {
                 directStarts += 1
                 lastDirectStartReason = error.localizedDescription
@@ -127,12 +127,12 @@ public final class TerminalServer {
         }
     }
 
-    /// Shows the terminal at `address` in `surface`. One whose program exited or was killed shows what it left and
-    /// ends the surface. One the server lost or has no record of is replaced by `config` in a new terminal labeled
-    /// `labels`, ending the surface when that run is refused, or with `startingFreshWhenGone` false just ends it.
+    /// Shows the terminal at `address` in `surface`. One whose program exited or was killed runs the config `rerun`
+    /// answers in its place, or shows what it left and ends the surface. One the server lost or has no record of is
+    /// replaced by `config` in a new terminal labeled `labels`, or with `startingFreshWhenGone` false just ends it.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
-        startingFreshWhenGone: Bool = true
+        startingFreshWhenGone: Bool = true, rerun: (() async -> TerminalSurfaceConfig?)? = nil
     ) {
         guard let ghostty = surface as? GhosttySurface, !isDetaching else { return Self.startDirect(surface, config) }
         let pane = Self.pane(labels)
@@ -175,9 +175,15 @@ public final class TerminalServer {
             let fresh =
                 startingFreshWhenGone
                 ? config.command.map { runRequest(running: $0, for: config, labels: labels) } : nil
+            let rerunning = rerun.map { rerun in
+                { () async -> TerminalRunRequest? in
+                    guard let config = await rerun(), let command = config.command else { return nil }
+                    return self.runRequest(running: command, for: config, labels: labels)
+                }
+            }
             launched(
                 address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true,
-                fresh: fresh)
+                fresh: fresh, rerun: rerunning)
         }
     }
 
@@ -449,7 +455,8 @@ public final class TerminalServer {
             onAddressesChanged?()
             report(foregrounds[terminal.address], to: surface)
             await attach(
-                terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil)
+                terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil,
+                rerun: nil)
         }
     }
 
@@ -499,7 +506,8 @@ public final class TerminalServer {
     // A terminal this app just ran ends with its pane's failure; one it reattached to outlived the last app, and is kept.
     private func launched(
         _ address: String, size recorded: (columns: Int, rows: Int)?, in link: ServerTerminalLink,
-        config: TerminalSurfaceConfig, isReattach: Bool, fresh: TerminalRunRequest?
+        config: TerminalSurfaceConfig, isReattach: Bool, fresh: TerminalRunRequest?,
+        rerun: (() async -> TerminalRunRequest?)?
     ) {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
@@ -522,7 +530,9 @@ public final class TerminalServer {
             return
         }
         report(foregrounds[address], to: surface)
-        Task { await attach(address, to: link, recorded: recorded, isReattach: isReattach, fresh: fresh) }
+        Task {
+            await attach(address, to: link, recorded: recorded, isReattach: isReattach, fresh: fresh, rerun: rerun)
+        }
     }
 
     // ZenTerm Server's 10 MiB history default: a pane scrolls back as far as its terminal keeps, across a reattach.
@@ -546,7 +556,7 @@ public final class TerminalServer {
     // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
     private func attach(
         _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool,
-        fresh: TerminalRunRequest?
+        fresh: TerminalRunRequest?, rerun: (() async -> TerminalRunRequest?)?
     ) async {
         var address = address
         var target = terminalKey(address)
@@ -587,18 +597,22 @@ public final class TerminalServer {
             } catch ServerError.refused(let kind, _, _)
                 where isReattach && link.awaitsRelaunchOutcome && fresh != nil && Self.goneKinds.contains(kind)
             {
+                var request = fresh
                 if kind == "finished" {
                     do {
                         if try await connection.terminal(target).endedForGood {
-                            settle(link, .closed, detail: "\(address) ended before it attached")
-                            return await finishedBeforeAttach(target, in: link)
+                            request = await rerun?()
+                            if request == nil {
+                                settle(link, .closed, detail: "\(address) ended before it attached")
+                                return await finishedBeforeAttach(target, in: link)
+                            }
                         }
                     } catch let error as ServerError where Self.isLinkDown(error) {
                         await waitOutLinkDown(link, attempt: &linkDownAttempt)
                         continue
                     } catch {}
                 }
-                guard let fresh, let terminal = await run(fresh, inPlaceOf: address, in: link) else { return }
+                guard let request, let terminal = await run(request, inPlaceOf: address, in: link) else { return }
                 address = terminal.address
                 target = terminalKey(address)
                 recorded = (terminal.columns, terminal.rows)
