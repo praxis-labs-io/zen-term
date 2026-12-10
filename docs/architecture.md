@@ -1236,8 +1236,12 @@ window through `ModalShell.dimsWindow`.
 
 `ServerKit` is the client for zen-server. It sits below the seam: the chrome sees
 terminals, never the protocol. The chrome imports it only for the launch types
-`PaneLaunchScript` and `MachineFacts`, which need no app state. The app still decides which
-programs mark their exit and the shell of a machine that reports none.
+`PaneLaunchScript`, `ShellIntegrationLaunch` and `MachineFacts`, which need no app state,
+and for a server's names: `SocketFlavor`, `ServerIdentity`, `ServerLabel` and
+`TerminalAddress`. The `serverkit_names_in_chrome` lint rule rejects any other public
+ServerKit type in the chrome: `bin/lint` reads ServerKit's types from its source each run.
+The app still decides which programs mark their exit and the shell of a machine that
+reports none.
 
 - **One `hc connect` child is the connection.** `ServerConnection` says `hello` in plain
   mode with `framed: true` and the protocol generation, then speaks frames

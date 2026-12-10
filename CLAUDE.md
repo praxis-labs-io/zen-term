@@ -139,7 +139,7 @@ view-level test covers that.
 - `Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
   libghostty backend. It is the **only** target that depends on `GhosttyKit`.
 - `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
-  `TabKit`, `LayoutKit`, `AppLog`, Sparkle, and `ServerKit` for its launch types) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
+  `TabKit`, `LayoutKit`, `AppLog`, Sparkle, and `ServerKit` for its launch types and a server's names) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
   target from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam`
   keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
