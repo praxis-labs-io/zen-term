@@ -69,9 +69,6 @@ extension ServerPaneVerbs {
         _ options: PaneRunPlan.Options, beside address: ControlAddress.Pane?,
         launch: (ServerMachineFacts?) -> PaneRunPlan.Launch, on connection: ServerConnection
     ) async throws -> PaneRunPlan {
-        let file = RunTokens.file(core: connection.coreID)
-        guard let tokens = RunTokens.lock(file) else { throw Self.unreserved(file) }
-        defer { tokens.unlock() }
         let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
         var launched = launch(connection.facts)
         launched.controlSocket = app?.path
@@ -81,18 +78,10 @@ extension ServerPaneVerbs {
             launched = .on(machine)
             workspaces = try await ServerLayout.document(on: name, from: connection)?.workspaces ?? []
         }
-        var reserved = true
-        let plan = try PaneRunPlan.make(
-            options, target: address, in: panes, launch: launched, workspaces: workspaces
-        ) { next in
-            guard let token = tokens.take(atLeast: next) else {
-                reserved = false
-                return next
-            }
-            return token
+        return try RunTokens.reserving(core: connection.coreID) { token in
+            try PaneRunPlan.make(
+                options, target: address, in: panes, launch: launched, workspaces: workspaces, token: token)
         }
-        guard reserved else { throw Self.unreserved(file) }
-        return plan
     }
 
     private static func machine(named name: String, in machines: [ServerMachine]) throws(ZenFailure)
@@ -109,14 +98,10 @@ extension ServerPaneVerbs {
         return machine
     }
 
-    private static func unreserved(_ file: URL) -> ZenFailure {
-        ServerLayout.failure(.failed, "zen pane run could not reserve a pane token in \(file.path).")
-    }
-
     // The app's token for the pane, nil with no app. A program that already ended has no pane to show, which is no
     // refusal: its run still answers, and its wait answers its exit. Another machine's terminal keeps running on a
     // refusal, since an app places it by its labels once that machine's layout reaches it.
-    private func placed(_ address: String, focus: Bool, on connection: ServerConnection) async throws -> Int? {
+    func placed(_ address: String, focus: Bool, on connection: ServerConnection) async throws -> Int? {
         guard let app else { return nil }
         do {
             return try app.send(

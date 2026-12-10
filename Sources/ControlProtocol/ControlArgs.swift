@@ -5,8 +5,6 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var path: String?
     /// A tab address, `w<window>.t<tab>`.
     public var tab: String?
-    public var cwd: String?
-    public var cmd: String?
     public var title: String?
     public var focus: Bool?
     public var force: Bool?
@@ -35,8 +33,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var duration: Int?
 
     public init(
-        workspace: String? = nil, path: String? = nil, tab: String? = nil, cwd: String? = nil, cmd: String? = nil,
-        title: String? = nil, focus: Bool? = nil, force: Bool? = nil, pane: ControlAddress.Pane? = nil,
+        workspace: String? = nil, path: String? = nil, tab: String? = nil, title: String? = nil, focus: Bool? = nil,
+        force: Bool? = nil, pane: ControlAddress.Pane? = nil,
         dir: PaneDirection? = nil, text: String? = nil, enter: Bool? = nil, keys: [String]? = nil, lines: Int? = nil,
         since: PaneReadSince? = nil,
         branch: String? = nil, base: String? = nil, existing: Bool? = nil, open: Bool? = nil, name: String? = nil,
@@ -45,8 +43,6 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.workspace = workspace
         self.path = path
         self.tab = tab
-        self.cwd = cwd
-        self.cmd = cmd
         self.title = title
         self.focus = focus
         self.force = force
@@ -69,7 +65,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case workspace, path, tab, cwd, cmd, title, focus, force, pane, dir, text, enter, keys, lines, since, branch
+        case workspace, path, tab, title, focus, force, pane, dir, text, enter, keys, lines, since, branch
         case base, existing, open, name, token, prompt, duration
         case sshPID = "ssh_pid"
     }

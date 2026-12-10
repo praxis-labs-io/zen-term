@@ -167,11 +167,7 @@ struct ServerLayout {
                 throw Self.failure(.notFound, "No workspace is open.")
             }
         }
-        let matches = documents.flatMap { held in
-            held.document.workspaces.filter { Self.names($0, address) }.compactMap { workspace in
-                workspace.tabs.first.map { Place(machine: held.machine, workspace: workspace, tab: $0) }
-            }
-        }
+        let matches = workspaces(named: address)
         switch matches.count {
         case 0:
             try refuseUnread()
@@ -179,6 +175,35 @@ struct ServerLayout {
         case 1: return matches[0]
         default: throw Self.failure(.ambiguous, "\(address) names \(matches.count) open workspaces.")
         }
+    }
+
+    func workspaces(named address: String) -> [Place] {
+        documents.flatMap { held in
+            held.document.workspaces.filter { Self.names($0, address) }.compactMap { workspace in
+                workspace.tabs.first.map { Place(machine: held.machine, workspace: workspace, tab: $0) }
+            }
+        }
+    }
+
+    // The key of a workspace a `workspace` placement asks for, which no document holds until an app attaches.
+    func madeWorkspace(_ address: String) throws(ZenFailure) -> String? {
+        let held = Set(documents.flatMap { $0.document.workspaces.map(\.key.uuidString) })
+        let made = terminals.filter { terminal in
+            guard terminal.isLive, terminal.labels[ServerLabel.place] == "workspace",
+                !held.contains(terminal.labels[ServerLabel.workspace] ?? "")
+            else { return false }
+            switch ControlAddress.Workspace(address) {
+            case .folder(let path):
+                return URL(fileURLWithPath: terminal.cwd).standardizedFileURL.path
+                    == URL(fileURLWithPath: path).standardizedFileURL.path
+            case .title(let title):
+                let given = terminal.labels[ServerLabel.title].flatMap { $0.isEmpty ? nil : $0 }
+                return title == given ?? URL(fileURLWithPath: terminal.cwd).lastPathComponent
+            }
+        }
+        let keys = Set(made.compactMap { $0.labels[ServerLabel.workspace] })
+        guard keys.count < 2 else { throw Self.failure(.ambiguous, "\(address) names \(keys.count) new workspaces.") }
+        return keys.first
     }
 
     static func title(of workspace: LayoutDocument.Workspace) -> String {

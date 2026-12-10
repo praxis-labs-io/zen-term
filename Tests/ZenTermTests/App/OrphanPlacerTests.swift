@@ -90,6 +90,23 @@ struct OrphanPlacerTests {
         #expect(holder.placed.map(\.address) == [named.address])
     }
 
+    @Test func placingOneTerminal_opensItsNewWorkspaceInTheWindowItPrefers() async throws {
+        let session = try Session()
+        let (first, preferred) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())
+        session.adopters = [first, preferred]
+        let made = try await session.sleeper(labels: [
+            ServerLabel.place: "workspace", ServerLabel.workspace: UUID().uuidString,
+            ServerLabel.tab: UUID().uuidString, ServerLabel.pane: Self.token(),
+        ])
+
+        var answered = false
+        session.placer.place(made.address, preferring: preferred) { answered = true }
+        await waitUntil("the placement to answer", timeout: Self.serverTimeout) { answered }
+
+        #expect(preferred.placed.map(\.placement) == [.newWorkspace])
+        #expect(first.placed.isEmpty)
+    }
+
     @Test func unlabeledTerminals_shareTheWindowHoldingRecovered_evenWhenItIsNotTheFirst() async throws {
         let session = try Session()
         let (first, recovered) = (RecordingOrphanAdopter(), RecordingOrphanAdopter())

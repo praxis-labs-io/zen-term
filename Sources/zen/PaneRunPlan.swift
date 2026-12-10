@@ -145,7 +145,7 @@ struct PaneRunPlan {
 
     // `--cwd` names a folder there, absolute or under `~`. Without it, the caller's folder when a workspace there
     // holds it, since the same path then names the same project, else that machine's home.
-    private static func folder(
+    static func folder(
         _ cwd: String?, on machine: String, home: String?, caller: ServerTerminal?,
         among workspaces: [LayoutDocument.Workspace]
     ) throws(ZenFailure) -> String? {
@@ -297,7 +297,7 @@ struct PaneRunPlan {
             restartShell: options.keep ? launch.shell : nil)
     }
 
-    private static func folder(of terminal: ServerTerminal) -> String {
+    static func folder(of terminal: ServerTerminal) -> String {
         terminal.foreground.flatMap { $0.cwd.isEmpty ? nil : $0.cwd } ?? terminal.cwd
     }
 
@@ -329,24 +329,24 @@ struct PaneRunPlan {
         return labels
     }
 
-    private static func shownTab(_ key: String?, in shown: ViewResult?) -> ViewResult.Tab? {
+    static func shownTab(_ key: String?, in shown: ViewResult?) -> ViewResult.Tab? {
         shown?.windows.lazy.flatMap { $0.workspaces.flatMap(\.tabs) }.first { $0.key.uuidString == key }
     }
 
     // A folder inside a removed worktree is gone, so the pane starts where the worktree's workspace came from.
-    private static func workspaceFolder(_ key: String?, in shown: ViewResult?) -> String? {
+    static func workspaceFolder(_ key: String?, in shown: ViewResult?) -> String? {
         let workspace = shown?.windows.lazy.flatMap(\.workspaces).first { $0.key.uuidString == key }
         return workspace.map { $0.worktree?.parent ?? $0.folder }
     }
 
-    private static func activeWorkspace(in shown: ViewResult?) -> String? {
+    static func activeWorkspace(in shown: ViewResult?) -> String? {
         guard let shown else { return nil }
         let window = shown.windows.first(where: \.key) ?? shown.windows.first
         return window?.workspaces.first(where: \.active)?.key.uuidString
     }
 
     // The adopting app takes the token its terminal's label carries, so the pane's `$ZEN_PANE` names it from the start.
-    private static func freeToken(in panes: ServerPanes) -> Int {
+    static func freeToken(in panes: ServerPanes) -> Int {
         let labeled = panes.terminals.compactMap { PaneListing.token(of: $0, startedOn: panes.live.core) }
         let shown =
             panes.shown?.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap { $0.panes } } }

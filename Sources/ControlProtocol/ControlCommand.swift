@@ -2,15 +2,12 @@
 public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case view
     case workspaceOpen = "workspace.open"
-    case workspaceNew = "workspace.new"
     case workspaceSwitch = "workspace.switch"
     case workspaceRename = "workspace.rename"
     case workspaceClose = "workspace.close"
-    case tabNew = "tab.new"
     case tabSelect = "tab.select"
     case tabRename = "tab.rename"
     case tabClose = "tab.close"
-    case paneSplit = "pane.split"
     case paneCanSplit = "pane.can_split"
     case paneFocus = "pane.focus"
     case paneClose = "pane.close"

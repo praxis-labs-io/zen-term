@@ -81,8 +81,8 @@ final class ControlRequestTests: XCTestCase {
 
     func test_decodesArgsAndIgnoresFieldsTheyDoNotTake() {
         XCTAssertEqual(
-            try decode(#"{"v":1,"id":9,"cmd":"tab.new","args":{"cmd":"npm run dev","focus":true,"x":1}}"#).get(),
-            ControlRequest(id: 9, cmd: .tabNew, args: ControlArgs(cmd: "npm run dev", focus: true)))
+            try decode(#"{"v":1,"id":9,"cmd":"tab.select","args":{"tab":"w1.t3","focus":true,"x":1}}"#).get(),
+            ControlRequest(id: 9, cmd: .tabSelect, args: ControlArgs(tab: "w1.t3", focus: true)))
     }
 
     func test_nullArgsAreNoArgs() {
@@ -108,10 +108,8 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(
             ControlCommand.allCases.map(\.rawValue),
             [
-                "view", "workspace.open", "workspace.new", "workspace.switch", "workspace.rename",
-                "workspace.close", "tab.new",
-                "tab.select", "tab.rename", "tab.close",
-                "pane.split", "pane.can_split", "pane.focus", "pane.close", "pane.place",
+                "view", "workspace.open", "workspace.switch", "workspace.rename", "workspace.close",
+                "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.focus", "pane.close", "pane.place",
                 "worktree.list", "worktree.create", "worktree.remove", "action", "awake.on", "awake.off",
                 "awake.status", "ssh.askpass",
             ])
@@ -119,10 +117,9 @@ final class ControlRequestTests: XCTestCase {
 
     func test_paneArgsRoundTripAndAnUnknownDirectionIsABadRequest() throws {
         let request = ControlRequest(
-            id: 5, cmd: .paneSplit,
-            args: ControlArgs(cmd: "make watch", pane: 31, dir: .down, text: "x", enter: true, lines: 3))
+            id: 5, cmd: .paneCanSplit, args: ControlArgs(pane: 31, dir: .down, text: "x", enter: true, lines: 3))
         XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
-        let line = Data(#"{"v":1,"id":6,"cmd":"pane.split","args":{"dir":"left"}}"#.utf8)
+        let line = Data(#"{"v":1,"id":6,"cmd":"pane.can_split","args":{"dir":"left"}}"#.utf8)
         guard case .failure(let rejection) = ControlRequest.decode(line) else { return XCTFail("decoded a left split") }
         XCTAssertEqual(rejection.error.code, .badRequest)
     }

@@ -51,7 +51,7 @@ struct WindowlessAppTests {
     @Test func placingATerminalNoWindowShows_asksThePlacer_thenRefuses() {
         var responder = ControlResponder(windows: { [] }, keyWindow: { nil })
         var asked: [String] = []
-        responder.placeTerminal = { address, done in
+        responder.placeTerminal = { address, _, done in
             asked.append(address)
             done()
         }

@@ -1,7 +1,7 @@
 import ControlProtocol
 import Foundation
 
-// Why a pane does not split, in the words both pane.split and pane.can_split answer, so the two never drift apart.
+// Why a pane does not split, in the words pane.can_split answers.
 @MainActor
 enum SplitRefusal {
     static func refusal(splitting place: PanePlace, _ direction: PaneDirection) -> ControlError? {

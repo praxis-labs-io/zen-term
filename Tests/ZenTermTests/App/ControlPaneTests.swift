@@ -76,6 +76,10 @@ final class ControlPaneTests: WindowTestCase {
 
     private struct AnsweredOK: Error {}
 
+    private struct NotSplit: Error {
+        let token: Int
+    }
+
     private func error(_ reply: ControlReply) throws -> ControlError {
         guard case .failure(let error) = reply else {
             XCTFail("expected an error, got \(reply)")
@@ -110,59 +114,25 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertFalse(before.contains(staleToken))
     }
 
-    func test_splitFromAPaneLaunchesTheCommandBesideItAndLeavesFocusWhereItWas() throws {
+    private func split(_ c: WindowController, _ token: Int, _ direction: PaneDirection = .right) throws -> Int {
+        let tab = try XCTUnwrap(c.pane(token: token)?.tab)
+        guard case .opened(let opened)? = c.splitPane(token, in: tab, axis: direction.axis, command: nil, cwd: nil)
+        else { throw NotSplit(token: token) }
+        return opened
+    }
+
+    func test_aSplitBesideAPaneLeavesFocusWhereItWas() throws {
         let c = makeWindow()
         let caller = try XCTUnwrap(spawned.first)
         let callerToken = try token(of: caller)
         XCTAssertTrue(c.window.firstResponder === caller.view)
 
-        let opened = try result(
-            send(.paneSplit, ControlArgs(cmd: "htop", dir: .right), from: callerToken), as: PaneResult.self)
+        let opened = try split(c, callerToken)
 
-        let new = try surface(opened.pane)
-        XCTAssertTrue(new.lastConfig?.args.last?.contains("; htop; ") == true, "\(String(describing: new.lastConfig))")
-        XCTAssertEqual(panes(c).map(\.token), [callerToken, opened.pane])
+        XCTAssertEqual(panes(c).map(\.token), [callerToken, opened])
         XCTAssertTrue(c.focusedSurfaceForTesting === caller)
         XCTAssertTrue(c.window.firstResponder === caller.view, "the rebuild dropped the caller's keyboard focus")
         XCTAssertTrue(raised.isEmpty)
-    }
-
-    func test_splittingTheCallerStartsInItsOwnFolder_notTheOneItsPaneLastReported() throws {
-        _ = makeWindow()
-        let caller = try XCTUnwrap(spawned.first)
-        caller.currentDirectory = URL(fileURLWithPath: "/tmp/reported")
-
-        let opened = try result(
-            send(.paneSplit, ControlArgs(dir: .right), from: try token(of: caller), in: "/tmp/worktree"),
-            as: PaneResult.self)
-
-        XCTAssertEqual(try surface(opened.pane).lastConfig?.workingDirectory?.path, "/tmp/worktree")
-    }
-
-    func test_splittingAnotherPaneStartsWhereThatPaneIs_notInTheCallersFolder() throws {
-        _ = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-        let other = try result(send(.paneSplit, ControlArgs(dir: .right), from: caller), as: PaneResult.self).pane
-        try surface(other).currentDirectory = URL(fileURLWithPath: "/tmp/other")
-
-        let opened = try result(
-            send(.paneSplit, ControlArgs(pane: .token(other), dir: .down), from: caller, in: "/tmp/worktree"),
-            as: PaneResult.self)
-
-        XCTAssertEqual(try surface(opened.pane).lastConfig?.workingDirectory?.path, "/tmp/other")
-    }
-
-    func test_splitWithFocusMovesFocusToTheNewPane() throws {
-        let c = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-
-        let opened = try result(
-            send(.paneSplit, ControlArgs(focus: true, dir: .down), from: caller), as: PaneResult.self)
-
-        let new = try surface(opened.pane)
-        XCTAssertTrue(c.focusedSurfaceForTesting === new)
-        XCTAssertTrue(c.window.firstResponder === new.view)
-        XCTAssertNil(new.lastConfig?.args.first { $0.contains(";") }, "a split without cmd runs a shell")
     }
 
     func test_aSplitInABackgroundTabLaysTheNewPaneOutAtItsShareOfTheCanvas() throws {
@@ -173,48 +143,38 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertNil(background.view.window)
         XCTAssertEqual(background.view.bounds.size, showing.view.bounds.size)
 
-        let opened = try result(
-            send(.paneSplit, ControlArgs(pane: .token(token(of: background)), dir: .right)), as: PaneResult.self)
+        let opened = try split(c, token(of: background))
 
-        let new = try surface(opened.pane).view.bounds.size
+        let new = try surface(opened).view.bounds.size
         XCTAssertEqual(new.height, showing.view.bounds.height)
         XCTAssertGreaterThan(new.width, showing.view.bounds.width / 3)
         XCTAssertLessThan(new.width, showing.view.bounds.width / 2)
     }
 
-    func test_splitWithAnAgentCommandIdentifiesTheAgentInList() throws {
-        let c = makeWindow()
-        let caller = try token(of: XCTUnwrap(spawned.first))
-
-        let opened = try result(
-            send(.paneSplit, ControlArgs(cmd: "claude", dir: .right), from: caller), as: PaneResult.self)
-
-        XCTAssertEqual(panes(c).first { $0.token == opened.pane }?.agent?.name, "claude")
-    }
-
-    func test_splitInFocusModeIsRefusedAndOpensNothing() throws {
+    func test_canSplitRefusesFocusModeAndOpensNothing() throws {
         let c = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
         c.handle(.splitVertical)
         c.handle(.toggleZoom)
         let before = panes(c).count
 
-        let refusal = try error(send(.paneSplit, ControlArgs(dir: .right), from: caller))
+        let refusal = try error(send(.paneCanSplit, ControlArgs(dir: .right), from: caller))
 
         XCTAssertEqual(refusal.code, .refused)
         XCTAssertTrue(refusal.message.contains("Focus Mode"), refusal.message)
         XCTAssertEqual(panes(c).count, before)
     }
 
-    func test_splitNeedsADirectionAndRefusesADrawer() throws {
+    func test_canSplitNeedsADirectionAndRefusesADrawer() throws {
         let c = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
         c.handle(.toggleBottomDrawer)
         let drawer = try token(of: XCTUnwrap(spawned.last))
 
-        XCTAssertEqual(try error(send(.paneSplit, from: caller)).code, .badRequest)
-        XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: .token(drawer), dir: .right))).code, .badRequest)
-        XCTAssertEqual(try error(send(.paneSplit, ControlArgs(pane: 9999, dir: .right))).code, .notFound)
+        XCTAssertEqual(try error(send(.paneCanSplit, from: caller)).code, .badRequest)
+        XCTAssertEqual(
+            try error(send(.paneCanSplit, ControlArgs(pane: .token(drawer), dir: .right))).code, .badRequest)
+        XCTAssertEqual(try error(send(.paneCanSplit, ControlArgs(pane: 9999, dir: .right))).code, .notFound)
         XCTAssertEqual(try send(.paneCanSplit, ControlArgs(dir: .right), from: caller).isSuccess, true)
         XCTAssertEqual(spawned.count, 2, "pane.can_split opened a pane")
     }
@@ -260,7 +220,7 @@ final class ControlPaneTests: WindowTestCase {
     func test_closeRefusesABusyPaneWithoutForce() throws {
         let c = makeWindow()
         let caller = try token(of: XCTUnwrap(spawned.first))
-        let opened = try result(send(.paneSplit, ControlArgs(dir: .right), from: caller), as: PaneResult.self)
+        let opened = PaneResult(pane: try split(c, caller))
         let busy = try surface(opened.pane)
         busy.isBusy = true
         busy.title = "htop"
@@ -280,8 +240,7 @@ final class ControlPaneTests: WindowTestCase {
     func test_closingAnIdlePaneKeepsFocusOnTheCaller() throws {
         let c = makeWindow()
         let caller = try XCTUnwrap(spawned.first)
-        let opened = try result(
-            send(.paneSplit, ControlArgs(dir: .right), from: token(of: caller)), as: PaneResult.self)
+        let opened = PaneResult(pane: try split(c, token(of: caller)))
 
         XCTAssertEqual(try send(.paneClose, ControlArgs(pane: .token(opened.pane))).isSuccess, true)
 

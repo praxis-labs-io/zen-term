@@ -448,6 +448,21 @@ struct OrphanPlacementTests {
         #expect(made.key == fresh)
     }
 
+    @Test func aTabListedBeforeTheNewWorkspaceItsKeyNames_joinsThatWorkspace() {
+        let made = UUID()
+        let window = RecordingOrphanAdopter()
+
+        place(
+            [
+                LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "tab", tab: UUID(), workspace: made)),
+                LiveTerminal(
+                    address: "t9", cwd: "/repo", labels: labels(place: "workspace", tab: UUID(), workspace: made)),
+            ], in: window)
+
+        #expect(window.placed.map(\.address) == ["t9", "t10"])
+        #expect(window.placed.map(\.placement) == [.newWorkspace, .itsWorkspace])
+    }
+
     @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsTheTabItsKeyNamesWhenThatOneIsOpen() {
         let (open, fresh, workspace) = (UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()

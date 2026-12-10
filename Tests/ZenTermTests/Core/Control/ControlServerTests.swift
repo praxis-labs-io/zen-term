@@ -26,7 +26,7 @@ final class ControlServerTests: XCTestCase {
             case .sshAskpass where request.args.prompt == nil:
                 let hungUp = hungUp
                 hangup.onHangup { hungUp?.fulfill() }
-            case .sshAskpass, .tabNew:
+            case .sshAskpass, .tabSelect:
                 held[request.cmd] = reply
             case .view:
                 DispatchQueue.main.async {
@@ -84,7 +84,7 @@ final class ControlServerTests: XCTestCase {
 
     // A request nobody answers fails only once the server's fixed deadline has passed since it was sent.
     private func passTheFixedDeadline() throws {
-        let replies = try exchange([#"{"v":1,"id":9,"cmd":"tab.new"}"#], expecting: 1)
+        let replies = try exchange([#"{"v":1,"id":9,"cmd":"tab.select"}"#], expecting: 1)
         XCTAssertEqual(try decode(XCTUnwrap(replies.first), as: NoPayload.self).error?.code, .failed)
     }
 
@@ -118,14 +118,14 @@ final class ControlServerTests: XCTestCase {
 
     func test_aRequestNobodyAnswersFailsAndTheConnectionStaysUsable() throws {
         let replies = try exchange(
-            [#"{"v":1,"id":1,"cmd":"tab.new"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#], expecting: 2)
+            [#"{"v":1,"id":1,"cmd":"tab.select"}"#, #"{"v":1,"id":2,"cmd":"awake.status"}"#], expecting: 2)
         guard replies.count == 2 else { return XCTFail("expected two replies, got \(replies)") }
         let unanswered = try decode(replies[0], as: NoPayload.self)
         XCTAssertEqual(unanswered.id, 1)
         XCTAssertEqual(unanswered.error?.code, .failed)
         XCTAssertEqual(unanswered.error?.message, "ZenTerm did not answer.")
         XCTAssertEqual(try decode(replies[1], as: HelloResult.self).result, HelloResult(app: "test-2"))
-        try XCTUnwrap(held[.tabNew])(.success(HelloResult(app: "too-late-1")))
+        try XCTUnwrap(held[.tabSelect])(.success(HelloResult(app: "too-late-1")))
     }
 
     func test_aClientThatStopsReadingIsDroppedMidReply() throws {
