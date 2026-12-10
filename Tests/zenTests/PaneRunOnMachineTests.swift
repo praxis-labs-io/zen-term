@@ -1,0 +1,119 @@
+import ControlProtocol
+import Foundation
+import LayoutKit
+import ServerKit
+import XCTest
+
+@testable import zen
+
+final class PaneRunOnMachineTests: XCTestCase {
+    private let core = "mac-core"
+    private let air = ServerMachine(
+        id: "air-core", name: "air", state: "connected",
+        facts: ServerMachineFacts(home: "/home/drew", shell: ["/usr/bin/fish"], integration: "/opt/zen"))
+
+    private func caller(cwd: String = "/Users/drew/code/app") throws -> ServerTerminal {
+        try ServerTerminal.fixture([
+            "address": "t1", "cwd": cwd,
+            "labels": ["zen.pane": "4", "zen.tab": UUID().uuidString, "zen.workspace": UUID().uuidString],
+            "status": ["state": "working", "app": "claude"],
+        ])
+    }
+
+    private func panes(_ terminals: [ServerTerminal], caller: String? = "t1") -> ServerPanes {
+        ServerPanes(
+            terminals: terminals,
+            live: ServerLayout(terminals: terminals, machines: [air], documents: [], caller: caller, core: core))
+    }
+
+    private func workspace(_ folder: String) -> LayoutDocument.Workspace {
+        LayoutDocument.Workspace(
+            key: UUID(), folder: folder, configured: false, name: nil, pinnedName: nil, worktree: nil, tabs: [])
+    }
+
+    private func options(cwd: String? = nil, float: Bool? = nil, split: PaneDirection? = nil) -> PaneRunPlan.Options {
+        PaneRunPlan.Options(
+            command: "claude", name: "review", task: nil, split: split, float: float, cwd: cwd, machine: "air")
+    }
+
+    private func plan(
+        _ options: PaneRunPlan.Options, beside target: ControlAddress.Pane? = nil, in panes: ServerPanes,
+        workspaces: [LayoutDocument.Workspace]
+    ) throws -> PaneRunPlan {
+        try PaneRunPlan.make(options, target: target, in: panes, launch: .on(air), workspaces: workspaces)
+    }
+
+    private func failure(_ make: () throws -> PaneRunPlan) -> String? {
+        do {
+            _ = try make()
+            return nil
+        } catch {
+            return (error as? ZenFailure)?.message
+        }
+    }
+
+    func test_aRunOnAMachine_goesThere_asTheCallersChild_inANewTabOfTheWorkspaceHoldingItsFolder() throws {
+        let home = workspace("/home/drew")
+        let project = workspace("/home/drew/code")
+        let run = try plan(
+            options(cwd: "~/code/api"), in: panes([try caller()]), workspaces: [home, project, workspace("/srv")])
+
+        XCTAssertEqual(run.request.on, "air")
+        XCTAssertEqual(run.request.caller, "t1")
+        XCTAssertEqual(run.request.cwd, "/home/drew/code/api")
+        XCTAssertTrue(run.placed)
+        XCTAssertEqual(run.request.labels[ServerLabel.place], "tab")
+        XCTAssertEqual(run.request.labels[ServerLabel.workspace], project.key.uuidString)
+        XCTAssertNotNil(run.request.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
+        XCTAssertEqual(run.request.labels[ServerLabel.parent], "mac-core/t1")
+        XCTAssertEqual(run.request.labels[ServerLabel.startedBy], "mac-core")
+        XCTAssertEqual(run.request.labels[ServerLabel.name], "review")
+        XCTAssertEqual(run.request.labels[ServerLabel.pane], "5")
+    }
+
+    func test_aRunOnAMachine_startsItsOwnShell_withNoneOfThisMacsVariables() throws {
+        let run = try plan(options(cwd: "/srv"), in: panes([try caller()]), workspaces: [])
+
+        XCTAssertEqual(run.request.argv.first, "/usr/bin/fish")
+        for key in ["ZEN_SOCK", "ZEN_PANE", ControlEndpoint.environmentKey, "PATH"] {
+            XCTAssertNil(run.request.environment[key], "\(key) went to another machine")
+        }
+    }
+
+    func test_aRunOnAMachineWhereNoWorkspaceHoldsItsFolder_opensInThatMachinesFirstWorkspace() throws {
+        let first = workspace("/srv/one")
+        let run = try plan(options(cwd: "/tmp"), in: panes([try caller()]), workspaces: [first, workspace("/srv/two")])
+
+        XCTAssertEqual(run.request.labels[ServerLabel.workspace], first.key.uuidString)
+    }
+
+    func test_aRunOnAMachineWithNoWorkspace_runsUnshown() throws {
+        let run = try plan(options(), in: panes([try caller()]), workspaces: [])
+
+        XCTAssertFalse(run.placed)
+        for key in [ServerLabel.place, ServerLabel.tab, ServerLabel.workspace] {
+            XCTAssertNil(run.request.labels[key], "\(key) asks an app to place a pane with no workspace")
+        }
+    }
+
+    func test_withoutCwd_aRunStartsInTheCallersFolderWhenAWorkspaceThereHoldsIt_elseInThatMachinesHome() throws {
+        let shared = workspace("/Users/drew/code")
+
+        let inProject = try plan(options(), in: panes([try caller()]), workspaces: [shared])
+        let elsewhere = try plan(options(), in: panes([try caller(cwd: "/Users/drew/notes")]), workspaces: [shared])
+
+        XCTAssertEqual(inProject.request.cwd, "/Users/drew/code/app")
+        XCTAssertEqual(elsewhere.request.cwd, "/home/drew")
+    }
+
+    func test_aRunOnAMachine_refusesAPlaceOnThisMachine_andAFolderOnlyThisMacResolves() throws {
+        let callers = panes([try caller()])
+
+        XCTAssertNotNil(failure { try plan(options(float: true), in: callers, workspaces: []) })
+        XCTAssertNotNil(failure { try plan(options(split: .right), in: callers, workspaces: []) })
+        XCTAssertNotNil(failure { try plan(options(), beside: .name("t1"), in: callers, workspaces: []) })
+        XCTAssertEqual(
+            failure { try plan(options(cwd: "code"), in: callers, workspaces: []) },
+            "--cwd names a folder on air, so it starts with / or ~/. (bad_request)")
+    }
+}

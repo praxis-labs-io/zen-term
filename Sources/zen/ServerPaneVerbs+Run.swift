@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import LayoutKit
 import ServerKit
 
 extension ServerPaneVerbs {
@@ -9,6 +10,8 @@ extension ServerPaneVerbs {
         let wait: WaitResult?
         // Whether `--focus` found no app to show the pane in.
         let unshown: Bool
+        // The machine the pane runs on unshown, since it has no workspace there.
+        var unplacedOn: String?
     }
 
     // An app answering shows the pane at once, and a refusal there ends the terminal, so nothing runs that no pane
@@ -32,8 +35,9 @@ extension ServerPaneVerbs {
                 }
             }
             var token = plan.request.labels[ServerLabel.pane].flatMap(Int.init) ?? 0
+            let unplacedOn = plan.placed ? nil : plan.request.on
             do {
-                if let placed = try await placed(address, focus: focus, on: connection) { token = placed }
+                if plan.placed, let placed = try await placed(address, focus: focus, on: connection) { token = placed }
                 if let replacing = plan.replacing { try await close(replacing, on: connection) }
             } catch {
                 waiting?.cancel()
@@ -41,8 +45,10 @@ extension ServerPaneVerbs {
                 throw error
             }
             let firstTask = started.firstTask.map(Self.firstTask)
-            let ran = PaneRunResult(pane: token, address: address, firstTask: firstTask)
-            guard let waiting else { return Ran(pane: ran, wait: nil, unshown: focus && app == nil) }
+            let ran = PaneRunResult(
+                pane: token, address: address, firstTask: firstTask, unshown: unplacedOn == nil ? nil : true)
+            let unshown = focus && app == nil && unplacedOn == nil
+            guard let waiting else { return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn) }
             let wait = try await waiting.value
             let after = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             let answer = try await ServerWaitAnswer.pane(wait, in: after, exitText: exitText(connection))
@@ -53,7 +59,7 @@ extension ServerPaneVerbs {
             let carried = WaitResult(
                 reason: answer.reason, exitCode: answer.exitCode, text: answer.text, outputFile: saved?.path,
                 pane: answer.pane?.carrying(firstTask: firstTask) ?? after.listing(started.terminal))
-            return Ran(pane: ran, wait: carried, unshown: focus && app == nil)
+            return Ran(pane: ran, wait: carried, unshown: unshown, unplacedOn: unplacedOn)
         }
     }
 
@@ -67,8 +73,16 @@ extension ServerPaneVerbs {
         let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
         var launched = launch(connection.facts)
         launched.controlSocket = app?.path
+        var workspaces: [LayoutDocument.Workspace] = []
+        if let name = options.machine {
+            let machine = try Self.machine(named: name, in: panes.live.machines)
+            launched = .on(machine)
+            workspaces = try await Self.workspaces(on: name, from: connection)
+        }
         var reserved = true
-        let plan = try PaneRunPlan.make(options, target: address, in: panes, launch: launched) { next in
+        let plan = try PaneRunPlan.make(
+            options, target: address, in: panes, launch: launched, workspaces: workspaces
+        ) { next in
             guard let token = tokens.take(atLeast: next) else {
                 reserved = false
                 return next
@@ -77,6 +91,33 @@ extension ServerPaneVerbs {
         }
         guard reserved else { throw Self.unreserved(file) }
         return plan
+    }
+
+    private static func machine(named name: String, in machines: [ServerMachine]) throws(ZenFailure)
+        -> ServerMachine
+    {
+        guard let machine = machines.first(where: { $0.name == name }) else {
+            let added = machines.map(\.name).sorted()
+            let listed = added.isEmpty ? "This machine has added none." : "zen machine ls lists them."
+            throw ServerLayout.failure(.notFound, "No machine this one added is named \(name). \(listed)")
+        }
+        guard machine.state == "connected" else {
+            throw ServerLayout.failure(.refused, "\(name) is not connected, so nothing can start there.")
+        }
+        return machine
+    }
+
+    private static func workspaces(on machine: String, from connection: ServerConnection) async throws(ZenFailure)
+        -> [LayoutDocument.Workspace]
+    {
+        do {
+            let json = try await connection.document(named: LayoutDocument.name, on: machine).json
+            return try json.map { try LayoutDocument.decode($0).workspaces } ?? []
+        } catch LayoutDocument.Unreadable.newer(let schema) {
+            throw LayoutStore.newer(schema)
+        } catch {
+            throw ServerLayout.failure(.refused, "\(machine)'s layout can't be read, so zen can't place a pane there.")
+        }
     }
 
     private static func unreserved(_ file: URL) -> ZenFailure {

@@ -18,7 +18,8 @@ struct PaneCommands: ParsableCommand {
                 + "opens. A float closes when that agent exits. Otherwise, or with --outlive-parent, it opens in a "
                 + "tab behind this one. The pane closes when the program exits, unless --keep. With --task, zen "
                 + "answers once the task is sent, or says why it was not. With ZenTerm closed, the program runs, "
-                + "and its pane opens when ZenTerm next opens.")
+                + "and its pane opens when ZenTerm next opens. With --machine, it runs on that machine, in a new "
+                + "tab of the workspace there that holds its folder, else that machine's first workspace.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -42,8 +43,16 @@ struct PaneCommands: ParsableCommand {
         @Option(help: "The pane to split, or whose tab or workspace gets it. This pane by default.")
         var pane: ControlAddress.Pane?
 
-        @Option(help: "The folder to start in, instead of this one.")
+        @Option(
+            help: "The folder to start in, instead of this one. With --machine, a folder there, starting with / or ~/.")
         var cwd: String?
+
+        @Option(
+            help: ArgumentHelp(
+                "Run it on another machine, by the name `zen machine ls` lists. Without --cwd, it starts in this "
+                    + "folder when a workspace there holds it, else in that machine's home.",
+                valueName: "name"))
+        var machine: String?
 
         @Flag(help: "Show it.")
         var focus = false
@@ -111,8 +120,8 @@ struct PaneCommands: ParsableCommand {
         func options(in folder: String) throws -> PaneRunPlan.Options {
             PaneRunPlan.Options(
                 command: commandLine, name: name, task: task, split: split, float: float ? true : (tab ? false : nil),
-                cwd: try cwd.map { try CommandPath.folder($0, in: folder) }, keep: keep, outliveParent: outliveParent,
-                replace: replace)
+                cwd: try machine == nil ? cwd.map { try CommandPath.folder($0, in: folder) } : cwd, keep: keep,
+                outliveParent: outliveParent, replace: replace, machine: machine)
         }
 
         // The pane starts as the app starts one on this machine: its config's shell, and the app's binaries on PATH.
@@ -140,9 +149,12 @@ struct PaneCommands: ParsableCommand {
                 waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil,
                 output: output
             ) { Self.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
+            var standardError = StandardError()
             if ran.unshown {
-                var standardError = StandardError()
                 print("zen: ZenTerm is not running on this Mac, so nothing was focused.", to: &standardError)
+            }
+            if let machine = ran.unplacedOn {
+                print("zen: \(machine) has no workspace, so the pane runs there unshown.", to: &standardError)
             }
             if let answer = ran.wait {
                 try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))

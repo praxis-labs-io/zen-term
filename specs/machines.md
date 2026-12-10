@@ -503,6 +503,9 @@ _Owner: zen investigator._
 ### Machine targets
 
 - **`--machine <name>` sends `on`, and an address `air/t7` passes through.** This follows hc's `--on` and address form. The name is one the caller's server has added. A machine's server knows only the machines added on it, so an agent on `air` reaches the Mac only when `air` has added the Mac.
+- **A run on another machine opens in a workspace there.** `zen pane run --machine air` labels a new tab in the workspace of `air`'s document whose folder holds the run's folder, the deepest first, else its first workspace. With no workspace there it carries no placement labels and runs unshown, and the answer says `unshown`. `--split`, `--float` and `--pane` do not combine with it.
+- **Its folder is a folder there.** `--cwd` starts with `/` or `~/`. Without it, the run starts in the caller's folder when a workspace there holds it, else in that machine's home.
+- **The caller is its parent across machines.** `terminal.run` takes `caller` with `on`, the server grants the child's machine the calls back to that parent, and the child's notes come back to it.
 - **`zen machine ls`** prints `machine.list`. Adding and removing machines stays in the app's Add Machine.
 
 ### zen on every machine
