@@ -44,5 +44,4 @@ public struct ConfiguredShell: Equatable, Sendable {
         }
         return shell
     }
-
 }

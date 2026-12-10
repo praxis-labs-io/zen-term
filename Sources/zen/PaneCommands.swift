@@ -124,9 +124,10 @@ struct PaneCommands: ParsableCommand {
             let account = environment["SHELL"] ?? facts?.shell?.first ?? "/bin/zsh"
             return PaneRunPlan.Launch(
                 shell: ConfiguredShell.read(config).argv(accountShell: account),
-                facts: MachineFacts(home: facts?.home ?? home, shell: facts?.shell, integration: facts?.integration),
+                facts: MachineFacts(
+                    home: facts?.home ?? home, shell: facts?.shell, integration: facts?.integration, bin: facts?.bin),
                 environment: environment,
-                appBin: MachineServer.build(of: zen).executable.deletingLastPathComponent().path,
+                appBin: facts?.bin ?? MachineServer.build(of: zen).executable.deletingLastPathComponent().path,
                 folder: folder)
         }
 

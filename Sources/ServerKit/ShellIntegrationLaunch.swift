@@ -98,8 +98,8 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         ]
     }
 
-    // The running executable's real folder, as libghostty reads it to set GHOSTTY_BIN_DIR.
-    /// The folder of the running program's executable, with links resolved.
+    /// The folder of the running program's executable, with links resolved, as libghostty reads it for
+    /// `GHOSTTY_BIN_DIR`.
     public static var executableDirectory: String? {
         var size: UInt32 = 0
         _ = _NSGetExecutablePath(nil, &size)

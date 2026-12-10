@@ -1,5 +1,7 @@
 import ArgumentParser
 import ControlProtocol
+import Foundation
+import ServerKit
 import XCTest
 
 @testable import zen
@@ -238,5 +240,26 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "down", "ctrl-1"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "interrupt"]), 2)
+    }
+
+    func test_aRunStartsInThisMachinesConfiguredShell_withTheServersBinOverZensOwnFolder() throws {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(
+            at: config.appendingPathComponent("zen-term"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: config) }
+        try "shell = /opt/bin/fish\nshell-args = -l\n".write(
+            to: config.appendingPathComponent("zen-term/config"), atomically: true, encoding: .utf8)
+        let environment = ["XDG_CONFIG_HOME": config.path, "HOME": "/home/me", "SHELL": "/bin/zsh"]
+        let zen = URL(fileURLWithPath: "/elsewhere/zen")
+        let facts = ServerMachineFacts(home: "/home/me", shell: ["/bin/bash"], integration: nil, bin: "/App/bin")
+
+        let served = PaneCommands.Run.launch(facts, environment: environment, folder: "/work", zen: zen)
+        let unserved = PaneCommands.Run.launch(nil, environment: [:], folder: "/work", zen: zen)
+
+        XCTAssertEqual(served.shell, ["/opt/bin/fish", "-l"])
+        XCTAssertEqual(served.appBin, "/App/bin", "zen outside the app put its own folder on PATH")
+        XCTAssertEqual(served.facts.bin, "/App/bin")
+        XCTAssertEqual(served.folder, "/work")
+        XCTAssertEqual(unserved.appBin, "/elsewhere", "with no server fact, zen's own folder holds the app's binaries")
     }
 }
