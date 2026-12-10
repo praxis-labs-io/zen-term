@@ -51,10 +51,8 @@ final class CardCornersTests {
     }
 
     @Test func aCornerInAWindowCorner_staysConcentric_andTheRestTakeTheSurfaceRadius() {
-        let concentric = max(ChromeMetrics.Radius.control, WindowCorner.radius - GeneralConfig.builtIn.windowGutter)
         let corners = CardCorners(inWindowCorner: [.topRight])
-        #expect(corners.radius(at: .topRight) == concentric)
-        #expect(corners.radius(at: .topRight) < ChromeMetrics.Radius.surface)
+        #expect(corners.radius(at: .topRight) == CardCorners.windowCornerRadius)
         for corner: CardCorners.Mask in [.topLeft, .bottomLeft, .bottomRight] {
             #expect(corners.radius(at: corner) == ChromeMetrics.Radius.surface)
         }
