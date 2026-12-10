@@ -706,11 +706,6 @@ final class PaneCanvasController: NSObject {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    @objc func pasteToSurface(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
-        registry.surface(for: tree.focusedLeaf)?.paste(text)
-    }
-
     func shutdown() {
         registry.terminateAll()
         if !surfaceIDByLeaf.isEmpty { onSurfacesReleased?(Array(surfaceIDByLeaf.values)) }

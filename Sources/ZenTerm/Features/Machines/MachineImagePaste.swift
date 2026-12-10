@@ -19,8 +19,9 @@ final class MachineImagePaste {
     private static let reservable: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
     private static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff]
     private static let ansiV: UInt16 = 9
+    private static let controlV = TerminalKey(keyCode: ansiV, modifiers: .control, unshiftedCodepoint: 0x76)
 
-    private let pasteboard: NSPasteboard
+    let pasteboard: NSPasteboard
     var holdLimit: Duration
     private let hold: Hold
     private let setImage: SetImage
@@ -42,7 +43,24 @@ final class MachineImagePaste {
     func keyReachedFocus(
         _ event: NSEvent, at responder: NSResponder?, onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never>? {
-        guard Self.isImagePasteKey(event), Self.holdsImage(pasteboard), let held = hold(responder) else { return nil }
+        guard Self.isImagePasteKey(event), Self.holdsImage(pasteboard) else { return nil }
+        return copyImage(toPaneAt: responder, onFailure: onFailure)
+    }
+
+    // Cmd+V of an image alone presses Ctrl+V, so the program reads the image as it would from the key.
+    @discardableResult
+    func pressControlV(
+        into surface: TerminalSurface, onFailure: @escaping @MainActor (ToastContent) -> Void
+    ) -> Task<Void, Never>? {
+        let copy = copyImage(toPaneAt: surface.view, onFailure: onFailure)
+        surface.press(Self.controlV)
+        return copy
+    }
+
+    private func copyImage(
+        toPaneAt responder: NSResponder?, onFailure: @escaping @MainActor (ToastContent) -> Void
+    ) -> Task<Void, Never>? {
+        guard let held = hold(responder) else { return nil }
         let machine = held.machine
         guard !notMacs.contains(machine) else {
             held.release()
@@ -134,7 +152,7 @@ final class MachineImagePaste {
         func read() async -> Read {
             let pasteboard = NSPasteboard(name: pasteboard)
             guard pasteboard.changeCount == changeCount else { return .unreadable }
-            let files = Self.files(on: pasteboard)
+            let files = TerminalPaste.files(on: pasteboard)
             let read =
                 if files.isEmpty {
                     pasteboard.data(forType: .png).map(Read.png) ?? Self.png(from: pasteboard.data(forType: .tiff))
@@ -151,12 +169,8 @@ final class MachineImagePaste {
         func holdsOnlyOtherFiles() async -> Bool {
             let pasteboard = NSPasteboard(name: pasteboard)
             guard pasteboard.changeCount == changeCount else { return false }
-            let files = Self.files(on: pasteboard)
+            let files = TerminalPaste.files(on: pasteboard)
             return !files.isEmpty && Self.imageFile(in: files) == nil && pasteboard.changeCount == changeCount
-        }
-
-        private static func files(on pasteboard: NSPasteboard) -> [URL] {
-            pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         }
 
         // The file's own bytes, since a file copied in Finder brings its icon as the clipboard's image.

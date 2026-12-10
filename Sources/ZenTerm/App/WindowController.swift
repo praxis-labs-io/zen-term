@@ -289,6 +289,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var worktreeRemovals = WorktreeRemovalTracker()
 
     var keepAwake: KeepAwake?
+    var clipboardPaste: ClipboardPaste?
     var frameMemory: WindowFrameMemory?
     var updateFlow: UpdateFlow? {
         didSet {
@@ -3344,16 +3345,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if floats.isOpen { floats.copyFromSurface(sender) } else { activeController?.copyFromSurface(sender) }
     }
     @objc func paste(_ sender: Any?) {
-        if isConfirmOpen || isModalOverlayOpen { return }
-        if floats.isOpen { floats.pasteToSurface(sender) } else { activeController?.pasteToSurface(sender) }
+        guard !isConfirmOpen, !isModalOverlayOpen, let surface = editSurface else { return }
+        clipboardPaste?.paste(into: surface) { [weak self] in self?.showToast($0) }
     }
     @objc func selectAll(_ sender: Any?) {
         if isConfirmOpen || isModalOverlayOpen { return }
-        if floats.isOpen {
-            floats.selectAllInSurface(sender)
-        } else {
-            activeController?.focusedScrollTarget?.surface.selectAll()
-        }
+        editSurface?.selectAll()
+    }
+    private var editSurface: TerminalSurface? {
+        floats.isOpen ? floats.shownSurface : activeController?.focusedScrollTarget?.surface
     }
 
     private func wire(_ c: TabController, id: TabID) {

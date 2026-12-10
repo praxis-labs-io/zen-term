@@ -1138,6 +1138,16 @@ goes in order. The exec's own timeout is 5 s, so a copy rarely lands after its C
 failure the input still goes, and a toast names the machine. A machine the server cannot run
 `osascript` on is told once, then left alone until the app restarts.
 
+Cmd+V reaches `ClipboardPaste` from the Edit menu, which pastes what `TerminalPaste` reads off
+the clipboard. Copied files paste as their shell-escaped full paths, joined by spaces, image or
+not. A path with a control character is never typed, since a line break acts as Return even
+escaped, so its paste types nothing and says so. A pane on another machine gets each file sent there first through `terminal.put`, at most
+8 MB, and the paths there are pasted once the sends end. A folder, a larger file or a failed send
+is named in one toast. With no file and no text, an image presses Ctrl+V into the pane, after
+`MachineImagePaste` holds the pane and copies the image as for Ctrl+V. Anything else pastes its
+text. `GhosttyApp.readClipboard` answers a program's text read with `TerminalPaste.text`, the same
+paths or text.
+
 `Subprocess.run` is the app's one run-and-capture `Process()` site, blocking by design. Both
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
 gets its own thread, never the global dispatch pool, which AppKit can saturate. `GitCommand`
