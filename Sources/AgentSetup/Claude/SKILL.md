@@ -187,6 +187,9 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
   run's folder, else its first workspace. With no workspace there it runs
   unshown, and zen says so. `--split`, `--float` and `--pane` don't combine
   with `--machine`.
+- `zen pane split` beside a pane on another machine, and `zen tab new` in its
+  workspace, start on that machine too: a split in that pane's folder there, a
+  tab in `--cwd` or that machine's home.
 - `--cwd` names a folder on that machine and starts with `/` or `~/`. Without
   it, the run starts in your folder when a workspace there holds it, else in
   that machine's home.
