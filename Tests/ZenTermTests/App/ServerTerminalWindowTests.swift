@@ -329,10 +329,8 @@ final class ServerTerminalWindowTests {
             hidden.text(lastLines: 20)?.contains("zen-42") == true
         }
         let hiddenSize = [hidden.cellMetrics?.columns, hidden.cellMetrics?.rows]
-        await waitUntil("the server to hold the hidden Scratch's size", timeout: Self.serverTimeout) {
-            let terminal = try await self.probe.terminal(address)
-            return [terminal.columns, terminal.rows] == hiddenSize
-        }
+        let whileHidden = try await probe.terminal(address)
+        #expect([whileHidden.columns, whileHidden.rows] != hiddenSize, "the hidden Scratch set its terminal's size")
 
         restored.handle(.toggleToolFloat(ToolFloat.scratch.id))
         let shownScratch = floats.shownSurface
@@ -350,6 +348,10 @@ final class ServerTerminalWindowTests {
         }
         let shownSize = [shown.cellMetrics?.columns, shown.cellMetrics?.rows]
         #expect(shownSize == hiddenSize, "the hidden Scratch held a size other than its card's")
+        await waitUntil("the shown Scratch to set its terminal's size", timeout: Self.serverTimeout) {
+            let terminal = try await self.probe.terminal(address)
+            return [terminal.columns, terminal.rows] == shownSize
+        }
 
         let firstTab = restored.tabOrderForTesting.first
         let kept = try #require(firstTab)

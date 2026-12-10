@@ -15,6 +15,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var unsent = Data()
     private var lastSize: (columns: Int, rows: Int)?
     private var lastFocus: Bool?
+    private var isShown = false
     private var lastDisplay = ViewerDisplay()
     private var output: GhosttyExternalIO?
     private var isEnded = false
@@ -185,6 +186,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             self.attachment = attachment
             if lastDisplay != ViewerDisplay() { attachment.report(lastDisplay) }
             if let lastFocus { attachment.focus(lastFocus) }
+            attachment.show(isShown)
             if !unsent.isEmpty { attachment.write(unsent) }
             unsent = Data()
             lastFocus = nil
@@ -318,6 +320,17 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             return attachment
         }
         target?.focus(focused)
+    }
+
+    var shown: Bool { lock.withLock { isShown } }
+
+    func surfaceShown(_ shown: Bool) {
+        let target: ServerAttachment? = lock.withLock {
+            guard !isEnded else { return nil }
+            isShown = shown
+            return attachment
+        }
+        target?.show(shown)
     }
 
     func surfaceInterrupted(_ done: @escaping (Bool) -> Void) {

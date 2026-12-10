@@ -67,6 +67,31 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
         #expect(host.terminations == 1)
     }
 
+    @Test func aSurfaceTellsItsHostWhenItComesOnScreenAndLeavesIt_onceATurn() async throws {
+        let host = QuietHost()
+        let surface = hold(GhosttySurface())
+        _ = surface.startExternal(TerminalSurfaceConfig(), host: host)
+        try requireStarted(surface)
+        await waitUntil("off screen at birth", timeout: .seconds(5)) { host.shown == [false] }
+        mount(surface)
+        await waitUntil("on screen once mounted", timeout: .seconds(5)) { host.shown == [false, true] }
+        surface.view.removeFromSuperview()
+        window.contentView?.addSubview(surface.view)
+        surface.view.removeFromSuperview()
+        await waitUntil("off screen once removed", timeout: .seconds(5)) { host.shown == [false, true, false] }
+        window.contentView?.addSubview(surface.view)
+        surface.view.removeFromSuperview()
+        window.contentView?.addSubview(surface.view)
+        await waitUntil("on screen once put back", timeout: .seconds(5)) { host.shown.count == 4 }
+        #expect(host.shown == [false, true, false, true], "a removal and a re-add in one turn reached the host")
+        surface.view.isHidden = true
+        await waitUntil("off screen once hidden", timeout: .seconds(5)) { host.shown.count == 5 }
+        surface.view.isHidden = false
+        await waitUntil("on screen once unhidden", timeout: .seconds(5)) {
+            host.shown == [false, true, false, true, false, true]
+        }
+    }
+
     private static func screen(_ grid: TerminalGrid) -> [String] {
         (0..<grid.rowCount).compactMap { index in
             grid.row(index).map { row in
@@ -106,11 +131,13 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
 
     private final class QuietHost: ExternalTerminalIO {
         private(set) var terminations = 0
+        private(set) var shown: [Bool] = []
         func surfaceWrote(_ bytes: Data) {}
         func surfaceAnswered(_ bytes: Data) {}
         func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {}
         func surfaceFocused(_ focused: Bool) {}
         func surfaceThemed(_ theme: TerminalTheme) {}
         func surfaceTerminated() { terminations += 1 }
+        func surfaceShown(_ shown: Bool) { self.shown.append(shown) }
     }
 }

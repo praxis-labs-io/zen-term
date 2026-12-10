@@ -20,7 +20,7 @@ final class ServerTerminalLinkTests: XCTestCase {
     private func attachment(_ columns: Int, _ rows: Int) -> ServerAttachment {
         ServerAttachment(
             connection: ServerConnection(endpoint: ServerEndpoint(executable: noServer)), address: "t1",
-            columns: columns, rows: rows, display: nil, onEvent: { _ in })
+            columns: columns, rows: rows, display: nil, shown: true, onEvent: { _ in })
     }
 
     func test_anAttachMadeBeforeThePaneResized_isRefused_andTheNextAttemptAtTheNewSizeBinds() {
