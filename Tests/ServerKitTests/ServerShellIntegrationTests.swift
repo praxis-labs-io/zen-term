@@ -158,7 +158,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
         #expect(surface.isBusy, "a shell with no prompt marks reads busy")
     }
 
-    @Test func aProgramSeesXtermGhosttyAndInfocmpResolvesIt() async throws {
+    @Test func aProgramSeesXterm256colorAndInfocmpResolvesIt() async throws {
         let script = """
             printf 'TERM=%s\\n' "$TERM"
             infocmp -x >/dev/null 2>&1 && echo INFOCMP=ok || echo INFOCMP=missing
@@ -174,8 +174,8 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
 
         let term = await awaitLine(grid) { $0.hasPrefix("TERM=") }
         let info = await awaitLine(grid) { $0.hasPrefix("INFOCMP=") }
-        #expect(term == "TERM=xterm-ghostty", "\(screen(grid).filter { !$0.isEmpty })")
-        #expect(info == "INFOCMP=ok", "the bundled terminfo resolves xterm-ghostty")
+        #expect(term == "TERM=xterm-256color", "\(screen(grid).filter { !$0.isEmpty })")
+        #expect(info == "INFOCMP=ok", "xterm-256color resolves with the bundled TERMINFO set")
     }
 }
 

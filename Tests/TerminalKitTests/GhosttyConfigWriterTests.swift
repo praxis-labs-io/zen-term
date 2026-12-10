@@ -35,6 +35,7 @@ final class GhosttyConfigWriterTests: XCTestCase {
         let text = GhosttyConfigWriter.configText(for: nil)
         XCTAssertTrue(text.contains("cursor-style = block\n"))
         XCTAssertTrue(text.contains("shell-integration-features = no-cursor\n"))
+        XCTAssertTrue(text.contains("term = xterm-256color\n"))
         XCTAssertTrue(text.contains("mouse-hide-while-typing = true\n"))
         XCTAssertFalse(text.contains("font-family"))
         XCTAssertFalse(text.contains("palette"))

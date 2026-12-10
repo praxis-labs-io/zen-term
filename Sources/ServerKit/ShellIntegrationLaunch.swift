@@ -90,7 +90,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         return [
             "GHOSTTY_RESOURCES_DIR": resources,
             "GHOSTTY_SHELL_FEATURES": features,
-            "TERM": "xterm-ghostty",
+            "TERM": "xterm-256color",
             "TERMINFO": parent + "/terminfo",
             "COLORTERM": "truecolor",
             "XDG_DATA_DIRS": appending(resources + "/..", to: dataDirectories),

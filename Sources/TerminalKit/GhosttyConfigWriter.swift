@@ -24,6 +24,7 @@ enum GhosttyConfigWriter {
             "cursor-style = \(cursorStyle(behavior.cursorStyle))",
             "cursor-style-blink = \(behavior.cursorBlink)",
             "shell-integration-features = no-cursor",
+            "term = xterm-256color",
             "mouse-hide-while-typing = true",
             "window-padding-x = \(Int(gridInset))",
             "window-padding-y = \(Int(gridInset))",
