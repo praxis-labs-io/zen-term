@@ -71,9 +71,9 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
         var sibling = TerminalRunRequest(argv: ["/bin/sh", "-c", "exit 3"], cwd: root.scratch.path)
         sibling.setParent(parent)
         _ = try await connection.run(sibling)
-        let notes = { (parentSurface.grid.map(self.screen) ?? []).filter { $0.contains("exited (") } }
+        let notes = { (parentSurface.grid.map(self.screen) ?? []).filter { $0.contains(" exited with code ") } }
         await waitUntil("the sibling's note", timeout: Self.serverTimeout) {
-            notes().contains { $0.contains("exit 3") }
+            notes().contains { $0.contains("code 3") }
         }
 
         #expect(child?.parent == parent)
