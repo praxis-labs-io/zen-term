@@ -7,7 +7,9 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     let toggle: IconButton
     // Holds the update card above the toggle; empty, it takes no room.
     private let updateSlot = NSStackView()
-    private let outline = CardOutlineView()
+    private let cardFill = CardOutlineView()
+    // Its own view, added last, so the rows and scroller never cover the edge.
+    private let cardEdge = CardOutlineView()
     // Every other side moved inward with the card and took the window's gutter along; the top edge stays put.
     private(set) var contentTop: NSLayoutConstraint?
     private(set) var isFloating = false
@@ -28,17 +30,24 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
         translatesAutoresizingMaskIntoConstraints = false
         updateSlot.orientation = .vertical
         updateSlot.translatesAutoresizingMaskIntoConstraints = false
-        outline.translatesAutoresizingMaskIntoConstraints = false
-        outline.isHidden = true
-        for child in [outline, rows, updateSlot, footer, toggle] as [NSView] { addSubview(child) }
+        for outline in [cardFill, cardEdge] {
+            outline.translatesAutoresizingMaskIntoConstraints = false
+            outline.isHidden = true
+        }
+        for child in [cardFill, rows, updateSlot, footer, toggle, cardEdge] as [NSView] { addSubview(child) }
         let contentTop = rows.topAnchor.constraint(equalTo: topAnchor)
         self.contentTop = contentTop
+        NSLayoutConstraint.activate(
+            [cardFill, cardEdge].flatMap { outline in
+                [
+                    outline.leadingAnchor.constraint(equalTo: leadingAnchor),
+                    outline.trailingAnchor.constraint(equalTo: trailingAnchor),
+                    outline.topAnchor.constraint(equalTo: topAnchor),
+                    outline.bottomAnchor.constraint(equalTo: bottomAnchor),
+                ]
+            })
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: SidebarView.width),
-            outline.leadingAnchor.constraint(equalTo: leadingAnchor),
-            outline.trailingAnchor.constraint(equalTo: trailingAnchor),
-            outline.topAnchor.constraint(equalTo: topAnchor),
-            outline.bottomAnchor.constraint(equalTo: bottomAnchor),
             rows.leadingAnchor.constraint(equalTo: leadingAnchor),
             contentTop,
             rows.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -67,8 +76,8 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     func setFloating(_ floating: Bool) {
         isFloating = floating
         contentTop?.constant = floatingContentTop
-        outline.isHidden = !floating
-        outline.isFlat = false
+        cardFill.isHidden = !floating
+        cardEdge.isHidden = !floating
         rows.wantsLayer = true
         guard floating else {
             rows.layer?.mask = nil
@@ -82,15 +91,19 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
 
     // The shadow needs an unclipped layer, so the corners are clipped on the content instead.
     override func layout() {
-        if isFloating { outline.corners = CardCorners.of(self) }
+        if isFloating {
+            let corners = CardCorners.of(self)
+            cardFill.corners = corners
+            cardEdge.corners = corners
+        }
         super.layout()
         guard isFloating else { return }
-        if let layer = rows.layer { outline.corners.clip(layer, flipped: rows.isFlipped) }
+        if let layer = rows.layer { cardFill.corners.clip(layer, flipped: rows.isFlipped) }
     }
 
-    // The outline's shape, not the layer's one radius, so the shadow follows each corner.
+    // The card's shape, not the layer's one radius, so the shadow follows each corner.
     override func shadowOutline() -> CGPath {
-        isFloating ? outline.corners.path(in: bounds, flipped: isFlipped) : super.shadowOutline()
+        isFloating ? cardFill.corners.path(in: bounds, flipped: isFlipped) : super.shadowOutline()
     }
 
     override func setFrameOrigin(_ newOrigin: NSPoint) {
@@ -99,14 +112,15 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
     }
 
     private func applyCardColors() {
-        outline.fill = CardChrome.fill(.float)
-        outline.edge = FloatShadow.edge
-        outline.edgeWidth = ChromeMetrics.Border.width
+        cardFill.fill = CardChrome.fill(.float)
+        cardEdge.edge = FloatShadow.edge
+        cardEdge.edgeWidth = ChromeMetrics.Border.width
     }
 
-    // The fill, corners, edge and shadow would otherwise pop in one frame as the card lands against the window.
+    // The fill, edge and shadow would otherwise pop in one frame as the card lands against the window.
     func fadeCard(duration: CFTimeInterval) {
-        outline.fadeFlat(to: Self.fadedFill, duration: duration)
+        cardFill.fadeOut(fillTo: Self.fadedFill, duration: duration)
+        cardEdge.fadeOut(fillTo: NSColor.clear.cgColor, duration: duration)
         if let layer { Motion.ease(layer, keyPath: "shadowOpacity", to: Float(0), duration: duration) }
     }
 

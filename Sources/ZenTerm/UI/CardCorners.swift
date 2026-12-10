@@ -1,6 +1,6 @@
 import AppKit
 
-// A card one gutter inside the window: `Radius.surface` on every corner but one in a window corner, which stays concentric.
+// A card one gutter inside the window: `Radius.surface` on every corner except those in a window corner, which stay concentric.
 struct CardCorners: Equatable {
     struct Mask: OptionSet, Equatable {
         let rawValue: Int
@@ -47,12 +47,11 @@ struct CardCorners: Equatable {
         inWindowCorner.contains(corner) ? Self.windowCornerRadius : ChromeMetrics.Radius.surface
     }
 
-    // Always four curves, square ones included, so a path animates between any two of them.
-    func path(in rect: CGRect, inset: CGFloat = 0, flipped: Bool, square: Bool = false) -> CGPath {
+    func path(in rect: CGRect, inset: CGFloat = 0, flipped: Bool) -> CGPath {
         let box = rect.insetBy(dx: inset, dy: inset)
         let limit = max(0, min(box.width, box.height) / 2)
         func radius(_ corner: Mask) -> CGFloat {
-            square ? 0 : min(max(0, self.radius(at: corner) - inset), limit)
+            min(max(0, self.radius(at: corner) - inset), limit)
         }
         let (lowLeft, lowRight, highLeft, highRight): (Mask, Mask, Mask, Mask) =
             flipped

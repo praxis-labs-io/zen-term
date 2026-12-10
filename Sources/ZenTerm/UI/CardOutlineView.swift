@@ -14,8 +14,6 @@ final class CardOutlineView: NSView {
             if oldValue != edgeWidth { updatePaths() }
         }
     }
-    // Square corners, as the card lands flat against the window.
-    var isFlat = false { didSet { if oldValue != isFlat { updatePaths() } } }
 
     init() {
         super.init(frame: .zero)
@@ -39,10 +37,8 @@ final class CardOutlineView: NSView {
 
     var edgeForTesting: (color: CGColor?, width: CGFloat) { (edgeLayer.strokeColor, edgeLayer.lineWidth) }
 
-    func fadeFlat(to fadedFill: CGColor, duration: CFTimeInterval) {
-        isFlat = true
-        let rounded = corners.path(in: bounds, flipped: isFlipped)
-        Motion.ease(fillLayer, keyPath: "path", to: fillLayer.path, from: rounded, duration: duration)
+    // Colors and width only: the paths keep following layout while the card moves.
+    func fadeOut(fillTo fadedFill: CGColor, duration: CFTimeInterval) {
         Motion.ease(fillLayer, keyPath: "fillColor", to: fadedFill, duration: duration)
         Motion.ease(edgeLayer, keyPath: "lineWidth", to: CGFloat(0), duration: duration)
     }
@@ -51,8 +47,8 @@ final class CardOutlineView: NSView {
         withoutActions {
             fillLayer.frame = bounds
             edgeLayer.frame = bounds
-            fillLayer.path = corners.path(in: bounds, flipped: isFlipped, square: isFlat)
-            edgeLayer.path = corners.path(in: bounds, inset: edgeWidth / 2, flipped: isFlipped, square: isFlat)
+            fillLayer.path = corners.path(in: bounds, flipped: isFlipped)
+            edgeLayer.path = corners.path(in: bounds, inset: edgeWidth / 2, flipped: isFlipped)
         }
     }
 
