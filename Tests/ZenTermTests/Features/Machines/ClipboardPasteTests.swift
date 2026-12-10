@@ -117,6 +117,28 @@ final class ClipboardPasteTests {
         #expect(toasts.isEmpty)
     }
 
+    @Test func twoPastesOfFilesLandInTheOrderOfThePresses() async throws {
+        let large = try file(named: "large.mov", contents: Data("slow".utf8))
+        let small = try file(named: "small.txt", contents: Data("fast".utf8))
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        defer { open.finish() }
+        let put: ClipboardPaste.Put = { _, name, _ in
+            if name == "large.mov" { for await _ in gate {} }
+            return "/there/\(name)"
+        }
+        let clipboardPaste = clipboardPaste(put: put)
+
+        copyFiles([large])
+        let first = paste(clipboardPaste)
+        copyFiles([small])
+        let second = paste(clipboardPaste)
+        open.finish()
+        await first?.value
+        await second?.value
+
+        #expect(surface.inputs == [.paste("/there/large.mov"), .paste("/there/small.txt")])
+    }
+
     @Test func aFileThatCannotGoPastesTheRest_andSaysWhy() async throws {
         let folder = try file(named: "assets", contents: nil)
         let large = try file(named: "large.mov", contents: Data())
@@ -125,7 +147,11 @@ final class ClipboardPasteTests {
         try handle.close()
         let refused = try file(named: "refused.txt", contents: Data("no".utf8))
         let notes = try file(named: "notes.txt", contents: Data("hi".utf8))
-        copyFiles([folder, large, refused, notes])
+        let linkedFolder = files.appending(path: "linked")
+        try FileManager.default.createSymbolicLink(at: linkedFolder, withDestinationURL: folder)
+        let linkedLarge = files.appending(path: "linked.mov")
+        try FileManager.default.createSymbolicLink(at: linkedLarge, withDestinationURL: large)
+        copyFiles([folder, large, refused, notes, linkedFolder, linkedLarge])
         struct Refused: Error {}
         let put: ClipboardPaste.Put = { _, name, _ in
             guard name == "notes.txt" else { throw Refused() }
@@ -138,7 +164,10 @@ final class ClipboardPasteTests {
         #expect(
             toasts == [
                 ClipboardPaste.toast(
-                    [("assets", .folder), ("large.mov", .tooLarge), ("refused.txt", .notSent)], machine: "air")
+                    [
+                        ("assets", .folder), ("large.mov", .tooLarge), ("refused.txt", .notSent), ("linked", .folder),
+                        ("linked.mov", .tooLarge),
+                    ], machine: "air")
             ])
     }
 

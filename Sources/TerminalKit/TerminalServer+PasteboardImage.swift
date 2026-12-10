@@ -34,23 +34,20 @@ extension TerminalServer {
     /// Holds the input of the pane whose view is or holds `responder` while it runs on another machine over a
     /// connected link. Nil, holding nothing, for a pane on this Mac, an offline or reconnecting one, or no pane.
     public func holdInput(ofPaneAt responder: NSResponder?) -> HeldPaneInput? {
-        guard let link = connectedRemoteLink(at: responder), let machine = link.connectedMachine else { return nil }
+        guard let link = link(at: responder), let machine = link.connectedMachine else { return nil }
         let hold = link.holdInput()
         return HeldPaneInput(machine: machine) { link.releaseInput(hold) }
     }
 
-    /// The server address of the pane whose view is or holds `responder` while it runs on another machine over a
-    /// connected link. Nil for a pane on this Mac, an offline or reconnecting one, or no pane.
+    /// The server address of the pane whose view is or holds `responder` when it runs on another machine, connected
+    /// or not. Nil for a pane on this Mac or no pane.
     public func remoteAddress(ofPaneAt responder: NSResponder?) -> String? {
-        connectedRemoteLink(at: responder)?.address
+        link(at: responder)?.address.flatMap { TerminalAddress.machine(of: $0) == nil ? nil : $0 }
     }
 
-    private func connectedRemoteLink(at responder: NSResponder?) -> ServerTerminalLink? {
-        guard let view = responder as? NSView,
-            let link = links.values.first(where: { $0.surface.map { view.isDescendant(of: $0.view) } ?? false }),
-            link.connectedMachine != nil
-        else { return nil }
-        return link
+    private func link(at responder: NSResponder?) -> ServerTerminalLink? {
+        guard let view = responder as? NSView else { return nil }
+        return links.values.first { $0.surface.map { view.isDescendant(of: $0.view) } ?? false }
     }
 
     /// Makes `png` the general pasteboard of the Mac named `machine`, ended after `timeout` seconds. Throws

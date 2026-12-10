@@ -47,6 +47,10 @@ final class TerminalPasteTests {
         #expect(TerminalPaste(pasteboard) == .files([URL(fileURLWithPath: path)]))
     }
 
+    @Test func aSpaceBeforeACombiningMarkIsStillEscaped() {
+        #expect(TerminalPaste.typed(paths: ["/tmp/a \u{301}b"]) == "/tmp/a\\ \u{301}b")
+    }
+
     @Test(arguments: ["/tmp/a\nb.txt", "/tmp/a\rb.txt", "/tmp/a\u{1B}b.txt", ""])
     func aPathWithAControlCharacterIsNeverTyped(path: String) {
         copy([URL(fileURLWithPath: "/tmp/fine.txt") as NSURL, URL(fileURLWithPath: "/tmp/a\nb.txt") as NSURL])

@@ -76,7 +76,8 @@ final class TerminalServerLinkStateTests: XCTestCase {
 
         waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
         XCTAssertNil(server.holdInput(ofPaneAt: focused), "a reconnecting pane already holds its input")
-        XCTAssertNil(server.remoteAddress(ofPaneAt: focused), "a reconnecting pane has nowhere to send a file")
+        XCTAssertEqual(
+            server.remoteAddress(ofPaneAt: focused), "air/t1", "a reconnecting pane is still on air, never this Mac")
     }
 
     func test_aPaneOnThisMacHoldsNothing() throws {

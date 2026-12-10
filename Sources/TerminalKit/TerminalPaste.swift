@@ -8,7 +8,7 @@ public enum TerminalPaste: Equatable {
     case image
     case text(String)
 
-    private static let shellEscaped = Set("\\ ()[]{}<>\"'`!#$&;|*?\t")
+    private static let shellEscaped = Set("\\ ()[]{}<>\"'`!#$&;|*?\t".unicodeScalars)
 
     /// What `pasteboard` pastes: its files, else its text, else an image alone. Nil when it holds none of them.
     /// Reads the file URLs and the text, never the image data.
@@ -49,9 +49,7 @@ public enum TerminalPaste: Equatable {
 
     /// The file URLs on `pasteboard`, such as files copied in Finder.
     public static func files(on pasteboard: NSPasteboard) -> [URL] {
-        let urls =
-            pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [NSURL]
-        return (urls ?? []).compactMap(\.filePathURL)
+        (pasteboard.pasteboardItems ?? []).compactMap(fileURL(of:))
     }
 
     private static func fileURL(of item: NSPasteboardItem) -> URL? {
@@ -62,9 +60,11 @@ public enum TerminalPaste: Equatable {
     }
 
     private static func escaped(_ path: String) -> String {
-        path.reduce(into: "") { result, character in
-            if shellEscaped.contains(character) { result.append("\\") }
-            result.append(character)
+        var result = String.UnicodeScalarView()
+        for scalar in path.unicodeScalars {
+            if shellEscaped.contains(scalar) { result.append("\\") }
+            result.append(scalar)
         }
+        return String(result)
     }
 }

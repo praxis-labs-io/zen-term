@@ -19,6 +19,8 @@ final class ClipboardPaste {
     private let imagePaste: MachineImagePaste
     private let remoteAddress: RemoteAddress
     private let put: Put
+    // One send at a time, so each Cmd+V's paths land in the order of the presses.
+    private var lastSend: Task<Void, Never>?
 
     init(imagePaste: MachineImagePaste, remoteAddress: @escaping RemoteAddress, put: @escaping Put) {
         self.imagePaste = imagePaste
@@ -72,13 +74,21 @@ final class ClipboardPaste {
         onFailure: @escaping @MainActor (ToastContent) -> Void
     ) -> Task<Void, Never> {
         let put = put
-        return Task { @MainActor [weak surface] in
+        let earlier = lastSend
+        let send = Task { @MainActor [weak surface] in
+            await earlier?.value
             let sent = await Self.send(files, beside: address, put)
-            if let typed = TerminalPaste.typed(paths: sent.there) { surface?.paste(typed) }
+            if let typed = TerminalPaste.typed(paths: sent.there) {
+                surface?.paste(typed)
+            } else if !sent.there.isEmpty {
+                onFailure(Self.controlCharacterToast)
+            }
             if !sent.refused.isEmpty {
                 onFailure(Self.toast(sent.refused, machine: TerminalAddress.machine(of: address) ?? address))
             }
         }
+        lastSend = send
+        return send
     }
 
     @concurrent
@@ -89,14 +99,15 @@ final class ClipboardPaste {
         var refused: [(name: String, why: Refusal)] = []
         for file in files {
             let name = file.lastPathComponent
-            let values = try? file.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+            let target = file.resolvingSymlinksInPath()
+            let values = try? target.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
             if values?.isDirectory == true {
                 refused.append((name, .folder))
             } else if (values?.fileSize ?? 0) > maxFileBytes {
                 refused.append((name, .tooLarge))
             } else {
                 do {
-                    there.append(try await put(try Data(contentsOf: file), name, address))
+                    there.append(try await put(try Data(contentsOf: target), name, address))
                 } catch {
                     Log.warning("a copied file did not reach \(address): \(error)", category: .surface)
                     refused.append((name, .notSent))
