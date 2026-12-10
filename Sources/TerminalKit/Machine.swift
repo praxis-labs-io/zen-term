@@ -42,6 +42,7 @@ public struct Machine: Equatable, Sendable {
             id: server.id, name: server.name, state: State(rawValue: server.state) ?? .unreachable,
             target: server.target, build: server.build,
             facts: MachineFacts(
-                home: server.facts.home, shell: server.facts.shell, integration: server.facts.integration))
+                home: server.facts.home, shell: server.facts.shell, integration: server.facts.integration,
+                bin: server.facts.bin))
     }
 }

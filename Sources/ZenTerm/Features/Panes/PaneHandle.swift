@@ -19,4 +19,9 @@ struct PaneHandle {
         guard case .drawer(let edge) = location else { return nil }
         return edge
     }
+
+    func closes(with closing: Set<Int>) -> Bool {
+        guard let parent = record.parent, !record.outlivesParent else { return false }
+        return closing.contains(parent)
+    }
 }

@@ -8,10 +8,13 @@ public struct MachineFacts: Equatable, Sendable {
     public var shell: [String]?
     /// The folder holding ghostty's `shell-integration/`. Nil runs its shells plain, with no prompt marks.
     public var integration: String?
+    /// The folder holding its app's binaries, `zen` among them. Nil when its server is not inside the app.
+    public var bin: String?
 
-    public init(home: String?, shell: [String]?, integration: String?) {
+    public init(home: String?, shell: [String]?, integration: String?, bin: String? = nil) {
         self.home = home
         self.shell = shell
         self.integration = integration
+        self.bin = bin
     }
 }

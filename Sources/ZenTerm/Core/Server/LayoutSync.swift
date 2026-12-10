@@ -42,6 +42,8 @@ final class LayoutSync {
     // A failed read or write is tried again, with backoff, so a document never stays behind for want of an event.
     private var catchUpDelays: [String?: TimeInterval] = [:]
     private var catchingUp: Set<String?> = []
+    // Rereads still out, whose document may not have reached the windows yet.
+    private var rereading: [String?: Int] = [:]
     // One document shows at a time, since showing one awaits the work a new workspace needs.
     private var showing: Task<Bool, Never>?
     // Machines whose document a newer app wrote, which this Mac neither shows nor writes.
@@ -112,7 +114,7 @@ final class LayoutSync {
 
     enum Settling: Equatable {
         case settled(LayoutDocument)
-        // A write of this Mac's or a read of a heard version is still out.
+        // A write of this Mac's, a read of a heard version, or a reread the windows may not show yet is still out.
         case catchingUp
         // Not read yet, unreadable, or from a newer app: only a document change can tell more.
         case unknown
@@ -125,7 +127,9 @@ final class LayoutSync {
 
     func settling(of machine: String?) -> Settling {
         guard let sync = syncs[machine], sync.slot.isCurrent else { return .unknown }
-        guard sync.recorder.isSettled, let layout = currentLayout(of: machine) else { return .catchingUp }
+        guard sync.recorder.isSettled, rereading[machine] == nil, let layout = currentLayout(of: machine) else {
+            return .catchingUp
+        }
         return .settled(layout)
     }
 
@@ -255,7 +259,11 @@ final class LayoutSync {
         -> Task<Void, Never>?
     {
         guard !isFinished, let sync = syncs[machine] else { return nil }
+        rereading[machine, default: 0] += 1
         return Task {
+            defer {
+                rereading[machine] = rereading[machine].flatMap { $0 > 1 ? $0 - 1 : nil }
+            }
             let wasCurrent = sync.slot.isCurrent
             do {
                 let shown = try await sync.slot.refresh(above: heard) ? await show(machine) : false
