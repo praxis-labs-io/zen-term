@@ -49,7 +49,7 @@ final class KeepAwakeToastTests: XCTestCase {
         let toasts =
             ended.map { KeepAwakeToasts.ended($0) }
             + ended.map { KeepAwakeToasts.ended($0, panesHolding: 12) }
-            + refused.map(KeepAwakeToasts.refused)
+            + refused.map { KeepAwakeToasts.refused($0) }
         for toast in toasts {
             for line in (toast.message ?? "").split(separator: "\n") {
                 let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
