@@ -113,7 +113,8 @@ screen goes in the runbook.
 .shift, .option, .control]`).
 - **Prove a new test can fail.** Reinstate the bug and watch it go red. A test
   written against working code can assert the wrong thing and pass for the wrong
-  reason.
+  reason. `bin/red-proof <filter> [paths]` reverts the fix to the merge base, builds,
+  fails unless the filter fails, and restores.
 - **Every Swift Testing suite is declared `@Suite(.leakChecked)`.** The trait fails a
   test that leaves a surface or a child process behind, and `bin/lint` fails a suite
   without it.
@@ -276,3 +277,27 @@ Two things that flow does not decide for you:
 
 For a genuinely trivial tweak (a one-line constant), skip the ceremony entirely and
 commit straight to main.
+
+### How a PR gets to main
+
+Main requires the three `Build & Test` shards and `Lint` (the "CI must pass" ruleset),
+and does not require a branch to be up to date. These override ship-feature and the
+global rules for this repo:
+
+- **CI is the gate. Agents never run `bin/check`.** Before a push, run `bin/lint` and
+  the suites the change covers, then push and let CI run the rest. `bin/check` is for
+  Drew and `bin/release`.
+- **Review before the first push.** Run `codex review --base origin/main` beside the
+  headless `/code-review`, triage both in one table, fix, then run codex once more on
+  the fix. Push once. No review pass starts after the PR opens.
+- **Wait with `bin/wait-ci <pr>`.** It waits on the current head's required checks,
+  and exits 2 at once on a conflict, which starts no CI.
+- **Merge main into a PR only when GitHub reports a conflict.**
+- **No reruns.** A test that fails on code the PR does not touch goes to the parent
+  with its name and failing line. The parent files a ticket, and the PR skips the test
+  with `.disabled("ZEN-n: <failing line>")`. The hook refuses `gh run rerun` unless the
+  command names a ticket.
+- **The parent merges by turning on auto-merge,** after it reads the helper's final
+  report: `gh pr merge <pr> --auto --squash --match-head-commit <sha it read>`. A helper
+  never turns it on. The hook refuses a push to a branch whose PR has auto-merge on:
+  turn it off, push, and have the parent read the PR again.
