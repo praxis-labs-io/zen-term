@@ -21,8 +21,8 @@ public struct TerminalRunRequest: Sendable, Equatable {
     public var restartShell: [String]?
     /// The added machine whose server runs it, by this server's name for it. Nil: this server.
     public var on: String?
-    /// The terminal that starts it, as this server calls it, which the server records as its parent. Set by
-    /// `setParent(_:)`.
+    /// The terminal on this server's machine that starts it, which the server records as its parent, on `on` too. Set
+    /// by `setParent(_:)`.
     public private(set) var caller: String?
     /// The parent as the machine `on` names calls it, for a parent on that same machine. Set by `setParent(_:)`.
     public private(set) var parent: String?
@@ -46,14 +46,14 @@ public struct TerminalRunRequest: Sendable, Equatable {
         self.restartShell = restartShell
     }
 
-    /// Names the terminal at `address`, as this server calls it, as the run's parent, when it runs on the same machine
-    /// as the run. A parent on another machine is left out, since the server can only end a child with a parent beside it.
+    /// Names the terminal at `address`, as this server calls it, as the run's parent, when it runs on this server's
+    /// machine or on the run's. A parent on a third machine is left out, since no server there can reach it.
     public mutating func setParent(_ address: String) {
         caller = nil
         parent = nil
         if let on, address.hasPrefix("\(on)/") {
             parent = String(address.dropFirst(on.count + 1))
-        } else if on == nil, !address.contains("/") {
+        } else if !address.contains("/") {
             caller = address
         }
     }

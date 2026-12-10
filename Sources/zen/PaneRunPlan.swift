@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import LayoutKit
 import ServerKit
 
 // What `zen pane run` asks this machine's server to start: the program in a login shell as the app starts a pane, and
@@ -22,6 +23,8 @@ struct PaneRunPlan {
         var keep = false
         var outliveParent = false
         var replace = false
+        // The added machine to run on, by this server's name for it. Nil: this machine.
+        var machine: String?
     }
 
     // What the pane starts with on this machine: its shell, its integration and zen's own environment and folder.
@@ -33,12 +36,32 @@ struct PaneRunPlan {
         var folder: String
         // The app's control socket zen reached, which a pane's own `zen` reaches the app by.
         var controlSocket: String?
+        // The added machine it runs on, by this server's name for it. Nil: this machine.
+        var machine: String?
+
+        // Another machine's own login shell and integration, in its home, with none of this machine's variables.
+        static func on(_ machine: ServerMachine) -> Launch {
+            let facts = MachineFacts(
+                home: machine.facts.home, shell: machine.facts.shell, integration: machine.facts.integration,
+                bin: machine.facts.bin)
+            return Launch(
+                shell: facts.loginShell, facts: facts, environment: [:], appBin: nil, folder: facts.home ?? "",
+                machine: machine.name)
+        }
     }
 
     let request: TerminalRunRequest
     let placement: Placement
     // The caller's pane of the same name, which `--replace` ends before the run.
     let replacing: ServerTerminal?
+    // False when the run's machine has no workspace to show it in, so it runs unshown.
+    var placed = true
+
+    // The token that names the pane: the one an app placed it under, else its label's. A terminal on another machine
+    // is named only by its address until an app here places it.
+    func token(placedAs placed: Int?) -> Int? {
+        placed ?? (request.on == nil ? request.labels[ServerLabel.pane].flatMap(Int.init) : nil)
+    }
 
     static let navSocketKey = "ZEN_SOCK"
     static let paneTokenKey = "ZEN_PANE"
@@ -46,11 +69,14 @@ struct PaneRunPlan {
     // `token` takes the next free token and answers the one the run takes, so concurrent runs never share one.
     static func make(
         _ options: Options, target address: ControlAddress.Pane?, in panes: ServerPanes, launch: Launch,
-        token: (Int) -> Int = { $0 }
+        workspaces: [LayoutDocument.Workspace] = [], token: (Int) -> Int = { $0 }
     ) throws(ZenFailure) -> PaneRunPlan {
         if let task = options.task, ZenEnvelope.carriesTag(task) {
             throw ServerLayout.failure(
                 .badRequest, "A task cannot contain a <zen or </zen tag, which marks who sent a message.")
+        }
+        if let machine = launch.machine {
+            return try made(options, on: machine, beside: address, in: panes, launch: launch, workspaces: workspaces)
         }
         let caller = panes.live.callerTerminal
         let target = try target(address, split: options.split != nil, in: panes)
@@ -80,6 +106,75 @@ struct PaneRunPlan {
         return PaneRunPlan(request: request, placement: placement, replacing: replacing)
     }
 
+    // A pane on another machine opens in a new tab of the workspace there that holds its folder, else that machine's
+    // first workspace. With none, it runs unshown. It carries no token, since a token here may be a live pane's there.
+    private static func made(
+        _ options: Options, on machine: String, beside address: ControlAddress.Pane?, in panes: ServerPanes,
+        launch: Launch, workspaces: [LayoutDocument.Workspace]
+    ) throws(ZenFailure) -> PaneRunPlan {
+        if options.split != nil || options.float == true || address != nil {
+            let flag = options.split != nil ? "--split" : (options.float == true ? "--float" : "--pane")
+            throw ServerLayout.failure(
+                .badRequest,
+                "A pane on another machine opens in a tab of its own there, so zen pane run takes --machine or "
+                    + "\(flag), not both.")
+        }
+        let caller = panes.live.callerTerminal
+        let replacing = try replaced(options, by: caller, in: panes)
+        let folder = try folder(options.cwd, on: machine, home: launch.facts.home, caller: caller, among: workspaces)
+        let workspace = holding(folder, among: workspaces) ?? workspaces.first
+        var request = launched(options, beside: nil, caller: caller, launch: launch)
+        request.cwd = folder
+        request.on = machine
+        if let workspace {
+            request.labels[ServerLabel.place] = "tab"
+            request.labels[ServerLabel.tab] = UUID().uuidString
+            request.labels[ServerLabel.workspace] = workspace.key.uuidString
+        }
+        request.labels[ServerLabel.name] = options.name
+        if let core = panes.live.core {
+            request.labels[ServerLabel.parent] = caller.map { "\(core)/\($0.address)" }
+            request.labels[ServerLabel.startedBy] = core
+        }
+        if options.outliveParent { request.labels[ServerLabel.outlivesParent] = "true" }
+        if let caller { request.setParent(caller.address) }
+        request.outlivesParent = options.outliveParent
+        request.task = options.task
+        return PaneRunPlan(request: request, placement: .tab, replacing: replacing, placed: workspace != nil)
+    }
+
+    // `--cwd` names a folder there, absolute or under `~`. Without it, the caller's folder when a workspace there
+    // holds it, since the same path then names the same project, else that machine's home.
+    private static func folder(
+        _ cwd: String?, on machine: String, home: String?, caller: ServerTerminal?,
+        among workspaces: [LayoutDocument.Workspace]
+    ) throws(ZenFailure) -> String? {
+        guard let cwd else {
+            let here = caller.map(folder(of:))
+            return here.flatMap { holding($0, among: workspaces) == nil ? nil : $0 } ?? home
+        }
+        if cwd.hasPrefix("/") { return URL(fileURLWithPath: cwd).standardizedFileURL.path }
+        guard cwd == "~" || cwd.hasPrefix("~/") else {
+            throw ServerLayout.failure(
+                .badRequest, "--cwd names a folder on \(machine), so it starts with / or ~/.")
+        }
+        guard let home else {
+            throw ServerLayout.failure(
+                .badRequest, "\(machine) reports no home folder, so --cwd needs a path that starts with /.")
+        }
+        return URL(fileURLWithPath: home + cwd.dropFirst()).standardizedFileURL.path
+    }
+
+    private static func holding(_ folder: String?, among workspaces: [LayoutDocument.Workspace])
+        -> LayoutDocument.Workspace?
+    {
+        guard let folder else { return nil }
+        let components = URL(fileURLWithPath: folder).standardizedFileURL.pathComponents
+        let held = workspaces.map { ($0, URL(fileURLWithPath: $0.folder).standardizedFileURL.pathComponents) }
+            .filter { components.starts(with: $0.1) }
+        return held.max { $0.1.count < $1.1.count }?.0
+    }
+
     private static func target(_ address: ControlAddress.Pane?, split: Bool, in panes: ServerPanes)
         throws(ZenFailure) -> ServerTerminal?
     {
@@ -94,7 +189,8 @@ struct PaneRunPlan {
         if let machine = TerminalAddress.machine(of: target.address) {
             throw ServerLayout.failure(
                 .badRequest,
-                "Pane \(target.address) runs on \(machine), and zen pane run starts its pane on this machine.")
+                "Pane \(target.address) runs on \(machine), and zen pane run starts its pane on this machine. "
+                    + "Pass --machine \(machine) to start it there.")
         }
         return target
     }
@@ -192,7 +288,8 @@ struct PaneRunPlan {
         let script = PaneLaunchScript.argv(
             running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true)
         let integration = ShellIntegrationLaunch(
-            argv: script, on: launch.facts, thisMac: launch.environment, appBin: launch.appBin)
+            argv: script, on: launch.facts, thisMac: launch.machine == nil ? launch.environment : nil,
+            appBin: launch.appBin)
         let besideCaller = target == nil || target?.address == caller?.address
         let cwd = options.cwd ?? (besideCaller ? launch.folder : target.map(folder(of:)))
         return TerminalRunRequest(

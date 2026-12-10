@@ -194,6 +194,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let written = try #require(server).runRequest(
             running: "cat", for: remoteConfig, labels: [ServerLabel.parent: "77"])
         #expect(written.labels[ServerLabel.parent] == "\(core)/\(parent.address)")
+        #expect(written.caller == parent.address, "the other machine's server never recorded the parent here")
         var remote = TerminalRunRequest(argv: ["/bin/cat"], labels: written.labels.merging(["owner": tag]) { $1 })
         remote.on = "standin"
         let remoteChild = try await connection.run(remote)

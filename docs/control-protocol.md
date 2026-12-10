@@ -443,6 +443,8 @@ versions.
 Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close`,
 `zen tab new|select|rename|close`, `zen pane run|split|focus|close|send|keys|interrupt|read|get` and
 `zen worktree list|create|remove`, with `--focus` and `--force` for those fields.
+`zen machine ls` prints this machine's server's `machine.list` answer as JSON: the machines it has
+added, each with its name, state and facts. Add Machine in the app adds and removes them.
 `zen action <name>` runs a keymap action. `zen awake on [--for <duration>]|off|status` holds the Mac awake
 for this pane and prints the `awake.status` result; `--for` takes hours, minutes and seconds in that
 order, like `90s`, `45m`, `2h` or `1h30m`, a week at most, and a number without a unit is a usage
@@ -467,7 +469,7 @@ and nothing when it arrived. `zen pane run --wait` also takes `--output`.
 `zen pane split` splits to the right unless `--dir down` says otherwise.
 `zen pane keys [<pane>] <key>... [--force]` takes the keys as the arguments after the pane, or as
 every argument with `--pane`, and a name that is not a key is a usage error.
-`zen pane run [--name [--replace]] [--task] [--split right|down] [--float|--tab] [--pane] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
+`zen pane run [--name [--replace]] [--task] [--split right|down] [--float|--tab] [--pane] [--machine] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
 everything after its options, and after a `--`, as the command. One argument is a shell line as
 written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A leading `--help` or
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
@@ -478,7 +480,8 @@ opens a workspace on it only with `--open` or `--focus`.
 `zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch or a
 folder's name otherwise. `zen` sends
 folders as absolute paths, read against its own folder, and refuses a `--cwd` or
-`workspace new` folder that does not exist. A workspace argument is a folder when it
+`workspace new` folder that does not exist. `zen pane run --machine` sends `--cwd` as a folder on
+that machine instead. A workspace argument is a folder when it
 starts with `/`, `~` or `.`, and a title otherwise. A refusal prints what it would stop,
 one line each. A worktree refusal lists the files it would lose first.
 
@@ -560,7 +563,8 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   `pane focus` or `--focus` shows it. `--float` is refused unless an agent runs in the caller's
   pane or a pane above it, and when `--pane` is in another window than the caller's. `--float` or
   `--tab` with `--split`, `--float` with `--outlive-parent`, and `--cwd` with `--split` are a
-  `bad_request`. A pane on another machine is a `bad_request`: the run starts on this one.
+  `bad_request`. A `--pane` on another machine is a `bad_request`: the run starts on this one
+  unless `--machine` names another.
 - It starts in `--cwd`, else in `zen`'s folder when `--pane` is the caller's, else in the folder
   that pane last reported. An inherited folder that no longer exists, such as one inside a removed
   worktree, starts at the folder that workspace's worktree came from, else the workspace's own.
@@ -579,6 +583,23 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   refusal ends the terminal and exits 1, unless the program already ended, which is no refusal. With no app, the terminal runs until an app attaches and
   places it, and `--focus` prints "zen: ZenTerm is not running on this Mac, so nothing was
   focused." on standard error and exits 0.
+- `--machine <name>` starts it on a machine this machine's server has added, by its name in
+  `zen machine ls`, with `terminal.run`'s `on`, and the answer's `address` carries the machine,
+  `air/t7`. Its `pane` is the token an app here placed it under, and absent when none did, since
+  only the address names a terminal on another machine. A `pane.place` refusal leaves it running,
+  for an app to place by its labels once that machine's layout reaches it. A name the server has not added is `not_found`, and a machine that is not connected
+  is `refused`. The caller's terminal is its parent there too, so `zen wait` on it answers, and
+  its notes reach the caller. It runs in that machine's own login shell and integration, with none
+  of this Mac's `ZEN_` variables. `--cwd` takes a folder there starting with `/` or `~/`; without
+  it, the run starts in the caller's folder when a workspace there holds it, else in that
+  machine's home. It opens in a new tab of the workspace in that machine's layout document whose
+  folder holds the run's folder, the deepest first, else that document's first workspace. With
+  no workspace there, it carries no placement labels, runs unshown, answers `"unshown":true`, and
+  prints "zen: air has no workspace, so the pane runs there unshown." on standard error. With
+  `--wait`, the answer is the wait's, and only standard error says so. The terminal carries no
+  `zen.pane`, so each app that places it gives it a token of its own. `--replace` closes a pane on
+  another machine through the server, since it may run unshown here.
+  `--split`, `--float` and `--pane` with `--machine` are a `bad_request`.
 - `--wait` sends `terminal.wait` on the new terminal from its start, with `--timeout` and
   `--output`, and prints the answer as `zen wait` does. While the launch task is pending, the wait
   follows it and does not answer on the program's startup report. The answer's `pane` carries
