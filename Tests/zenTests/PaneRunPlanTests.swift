@@ -218,6 +218,55 @@ final class PaneRunPlanTests: XCTestCase {
         XCTAssertEqual(try plan(options(cwd: "/asked"), beside: .token(2), in: all).request.cwd, "/asked")
     }
 
+    private func shownLead(environment: [String: String]?, worktreeParent: String? = nil) throws -> ViewResult {
+        let lead = ListResult.Pane(
+            token: 1, address: "t1", drawer: nil, title: "", cwd: "/", busy: true,
+            agent: ListResult.Agent(name: "claude", state: .working), firstTask: nil, tabNamed: false)
+        let tab = ViewResult.Tab(
+            key: try XCTUnwrap(UUID(uuidString: leadTab)), id: "w1.t1", title: "", active: true, panes: [lead],
+            environment: environment)
+        let space = ViewResult.Workspace(
+            key: try XCTUnwrap(UUID(uuidString: workspace)), title: "app", folder: "/src/app", machine: nil,
+            configured: true, worktree: worktreeParent.map { ListResult.Worktree(name: "feat", parent: $0) },
+            active: true, tabs: [tab])
+        return ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [space])])
+    }
+
+    func test_aFloatStartsWithItsTabsWorkspaceEnvironment_underZensOwnVariables_andANewTabWithoutIt() throws {
+        var withSocket = launch
+        withSocket.controlSocket = "/app/control.sock"
+        let shown = try shownLead(environment: ["STAGE": "dev", "ZEN_PANE": "99"])
+        let all = panes([try agent()], shown: shown)
+
+        let float = try PaneRunPlan.make(options(), target: nil, in: all, launch: withSocket)
+        let tab = try PaneRunPlan.make(options(float: false), target: nil, in: all, launch: withSocket)
+
+        XCTAssertEqual(float.placement, .float)
+        XCTAssertEqual(float.request.environment["STAGE"], "dev")
+        XCTAssertEqual(float.request.environment["ZEN_PANE"], float.request.labels[ServerLabel.pane])
+        XCTAssertEqual(float.request.environment["ZEN_CONTROL_SOCK"], "/app/control.sock")
+        XCTAssertEqual(float.request.environment["ZEN_SOCK"], "/nav.sock")
+        XCTAssertNil(tab.request.environment["STAGE"], "a new tab took a workspace environment the app never gave one")
+        XCTAssertEqual(tab.request.environment["ZEN_CONTROL_SOCK"], "/app/control.sock")
+    }
+
+    func test_aFolderThatIsGone_startsTheRunWhereItsWorktreeCameFrom() throws {
+        let gone = try terminal("t2", token: 2, cwd: "/gone/\(UUID().uuidString)")
+        let all = panes([try agent(), gone], shown: try shownLead(environment: nil, worktreeParent: "/src/main"))
+
+        XCTAssertEqual(try plan(options(), beside: .token(2), in: all).request.cwd, "/src/main")
+        XCTAssertEqual(
+            try plan(options(cwd: "/asked"), beside: .token(2), in: all).request.cwd, "/asked",
+            "an asked folder is used as given")
+    }
+
+    func test_theRunTakesTheTokenItsReservationAnswers() throws {
+        let run = try PaneRunPlan.make(options(), target: nil, in: panes([try agent()]), launch: launch) { $0 + 5 }
+
+        XCTAssertEqual(run.request.labels[ServerLabel.pane], "7")
+        XCTAssertEqual(run.request.environment["ZEN_PANE"], "7")
+    }
+
     func test_aRunOutsideAnyPane_landsInTheShownActiveWorkspace() throws {
         let shown = windows(["w1": []])
         let run = try plan(options(), in: panes([], caller: nil, shown: shown))

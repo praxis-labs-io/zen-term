@@ -67,13 +67,19 @@ public struct ViewResult: ControlPayload, Equatable {
         public let title: String
         public let active: Bool
         public let panes: [ListResult.Pane]
+        /// The variables its workspace's config gives a pane it opens, nil when it gives none.
+        public let environment: [String: String]?
 
-        public init(key: UUID, id: String, title: String, active: Bool, panes: [ListResult.Pane]) {
+        public init(
+            key: UUID, id: String, title: String, active: Bool, panes: [ListResult.Pane],
+            environment: [String: String]? = nil
+        ) {
             self.key = key
             self.id = id
             self.title = title
             self.active = active
             self.panes = panes
+            self.environment = environment
         }
     }
 

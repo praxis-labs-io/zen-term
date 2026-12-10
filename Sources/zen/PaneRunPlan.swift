@@ -31,6 +31,8 @@ struct PaneRunPlan {
         var environment: [String: String]
         var appBin: String?
         var folder: String
+        // The app's control socket zen reached, which a pane's own `zen` reaches the app by.
+        var controlSocket: String?
     }
 
     let request: TerminalRunRequest
@@ -41,8 +43,10 @@ struct PaneRunPlan {
     static let navSocketKey = "ZEN_SOCK"
     static let paneTokenKey = "ZEN_PANE"
 
+    // `token` takes the next free token and answers the one the run takes, so concurrent runs never share one.
     static func make(
-        _ options: Options, target address: ControlAddress.Pane?, in panes: ServerPanes, launch: Launch
+        _ options: Options, target address: ControlAddress.Pane?, in panes: ServerPanes, launch: Launch,
+        token: (Int) -> Int = { $0 }
     ) throws(ZenFailure) -> PaneRunPlan {
         if let task = options.task, ZenEnvelope.carriesTag(task) {
             throw ServerLayout.failure(
@@ -60,8 +64,16 @@ struct PaneRunPlan {
         let placement = try placement(options, caller: caller, target: target, in: panes)
         var request = launched(options, beside: target, caller: caller, launch: launch)
         request.labels = try labels(placement, options, beside: target, caller: caller, in: panes)
-        request.labels[ServerLabel.pane] = String(freeToken(in: panes))
+        request.labels[ServerLabel.pane] = String(token(freeToken(in: panes)))
+        if placement != .tab, let shown = shownTab(request.labels[ServerLabel.tab], in: panes.shown) {
+            request.environment.merge(shown.environment ?? [:]) { $1 }
+        }
+        request.environment[navSocketKey] = launch.environment[navSocketKey]
+        request.environment[ControlEndpoint.environmentKey] = launch.controlSocket
         request.environment[paneTokenKey] = request.labels[ServerLabel.pane]
+        if options.cwd == nil, let cwd = request.cwd, !FileManager.default.fileExists(atPath: cwd) {
+            request.cwd = workspaceFolder(request.labels[ServerLabel.workspace], in: panes.shown) ?? cwd
+        }
         if let caller { request.setParent(caller.address) }
         request.outlivesParent = options.outliveParent
         request.task = options.task
@@ -181,12 +193,10 @@ struct PaneRunPlan {
             running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true)
         let integration = ShellIntegrationLaunch(
             argv: script, on: launch.facts, thisMac: launch.environment, appBin: launch.appBin)
-        var environment = integration.environment
-        environment[navSocketKey] = launch.environment[navSocketKey]
         let besideCaller = target == nil || target?.address == caller?.address
         let cwd = options.cwd ?? (besideCaller ? launch.folder : target.map(folder(of:)))
         return TerminalRunRequest(
-            argv: integration.argv, cwd: cwd, environment: environment, keep: options.keep,
+            argv: integration.argv, cwd: cwd, environment: integration.environment, keep: options.keep,
             restartShell: options.keep ? launch.shell : nil)
     }
 
@@ -220,6 +230,16 @@ struct PaneRunPlan {
         labels[ServerLabel.parent] = caller?.address
         if options.outliveParent { labels[ServerLabel.outlivesParent] = "true" }
         return labels
+    }
+
+    private static func shownTab(_ key: String?, in shown: ViewResult?) -> ViewResult.Tab? {
+        shown?.windows.lazy.flatMap { $0.workspaces.flatMap(\.tabs) }.first { $0.key.uuidString == key }
+    }
+
+    // A folder inside a removed worktree is gone, so the pane starts where the worktree's workspace came from.
+    private static func workspaceFolder(_ key: String?, in shown: ViewResult?) -> String? {
+        let workspace = shown?.windows.lazy.flatMap(\.workspaces).first { $0.key.uuidString == key }
+        return workspace.map { $0.worktree?.parent ?? $0.folder }
     }
 
     private static func activeWorkspace(in shown: ViewResult?) -> String? {

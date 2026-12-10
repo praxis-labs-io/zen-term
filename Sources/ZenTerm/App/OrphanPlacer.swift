@@ -93,13 +93,15 @@ final class OrphanPlacer {
     }
 
     // `pane.place`: places the terminal at `address` as its appearance would, without waiting for the server's event.
+    // zen asked this instance by its socket, so another instance sharing the session does not stop it, and the
+    // rechecks the listings arm for other terminals stay.
     func place(_ address: String, then done: @escaping () -> Void) {
-        guard let server = server(), mayPlace() else { return done() }
+        guard let server = server(), mayPlaceAppeared() else { return done() }
         let folders = Dictionary(adopters().flatMap(\.configuredFolders)) { first, _ in first }
         Task { [weak self] in
             let live = (try? await self?.list(server)) ?? []
             let orphans = await Self.orphans(among: live.filter { $0.address == address }, configuredFolders: folders)
-            if self?.mayPlace() == true { self?.placeOrphans(orphans) }
+            if self?.mayPlaceAppeared() == true { self?.placeEach(orphans, intoItsTabOnly: false, keepingSeen: true) }
             done()
         }
     }
@@ -125,13 +127,14 @@ final class OrphanPlacer {
         if !wantsRecheck { stopRechecking() }
     }
 
-    private func placeEach(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool) {
+    private func placeEach(_ found: [LayoutRestore.Orphan], intoItsTabOnly: Bool, keepingSeen: Bool = false) {
         let server = server()
         let listed = found.compactMap { Self.resolved($0, by: server) }
         let orphans = listed.filter(isUnshown)
         let now = clock.now
         let addresses = listed.compactMap(\.terminal.terminal)
-        firstSeen = Dictionary(addresses.map { ($0, firstSeen[$0] ?? now) }) { first, _ in first }
+        let seen = Dictionary(addresses.map { ($0, firstSeen[$0] ?? now) }) { first, _ in first }
+        firstSeen = keepingSeen ? firstSeen.merging(seen) { old, _ in old } : seen
         guard !orphans.isEmpty else { return }
         Log.info("placing \(orphans.count) running terminals no pane shows", category: .workspace)
         for found in orphans {

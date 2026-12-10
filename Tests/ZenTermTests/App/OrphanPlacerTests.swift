@@ -21,8 +21,10 @@ struct OrphanPlacerTests {
         let probe: ServerConnection
         var adopters: [RecordingOrphanAdopter] = []
         var mayPlace = true
+        var isOnlyInstance = true
         private(set) lazy var placer = OrphanPlacer(
-            server: { [server] in server }, adopters: { [unowned self] in adopters }, isOnlyInstance: { true },
+            server: { [server] in server }, adopters: { [unowned self] in adopters },
+            isOnlyInstance: { [unowned self] in isOnlyInstance },
             mayPlaceAppeared: { [unowned self] in mayPlace }, settling: { _ in .unknown })
 
         init() throws {
@@ -69,8 +71,10 @@ struct OrphanPlacerTests {
         #expect(other.placed.isEmpty)
     }
 
-    @Test func placingOneTerminal_adoptsOnlyThatOne_thenAnswers() async throws {
+    @Test(arguments: [true, false])
+    func placingOneTerminal_adoptsOnlyThatOne_thenAnswers_evenBesideAnotherInstance(onlyInstance: Bool) async throws {
         let session = try Session()
+        session.isOnlyInstance = onlyInstance
         let holder = RecordingOrphanAdopter()
         let tab = UUID()
         holder.tabs = [tab]

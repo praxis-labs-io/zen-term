@@ -18,33 +18,32 @@ extension ServerPaneVerbs {
         output: String?, launch: (ServerMachineFacts?) -> PaneRunPlan.Launch
     ) async throws(ZenFailure) -> Ran {
         try await server.call { connection in
-            let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
-            let plan = try PaneRunPlan.make(options, target: address, in: panes, launch: launch(connection.facts))
+            let plan = try await planned(options, beside: address, launch: launch, on: connection)
             if case .split(let direction) = plan.placement, let app, let besideAddress = besidePane(plan) {
                 _ = try app.send(
                     .paneCanSplit, ControlArgs(pane: .name(besideAddress), dir: direction), expecting: NoPayload.self)
             }
-            if let replacing = plan.replacing { try await close(replacing, on: connection) }
             let started = try await connection.started(plan.request)
             let address = started.terminal.address
-            var token = plan.request.labels[ServerLabel.pane].flatMap(Int.init) ?? 0
-            if let app {
-                do {
-                    token =
-                        try app.send(
-                            .panePlace, ControlArgs(focus: focus ? true : nil, pane: .name(address)),
-                            expecting: PaneResult.self
-                        ).pane
-                } catch {
-                    _ = try? await connection.kill(address)
-                    throw error
+            let waiting = waitSeconds.map { seconds in
+                Task {
+                    try await connection.wait(
+                        on: address, output: output, fromStart: true, seconds: seconds, caller: server.caller)
                 }
+            }
+            var token = plan.request.labels[ServerLabel.pane].flatMap(Int.init) ?? 0
+            do {
+                if let placed = try await placed(address, focus: focus, on: connection) { token = placed }
+                if let replacing = plan.replacing { try await close(replacing, on: connection) }
+            } catch {
+                waiting?.cancel()
+                _ = try? await connection.kill(address)
+                throw error
             }
             let firstTask = started.firstTask.map(Self.firstTask)
             let ran = PaneRunResult(pane: token, address: address, firstTask: firstTask)
-            guard let waitSeconds else { return Ran(pane: ran, wait: nil, unshown: focus && app == nil) }
-            let wait = try await connection.wait(
-                on: address, output: output, fromStart: true, seconds: waitSeconds, caller: server.caller)
+            guard let waiting else { return Ran(pane: ran, wait: nil, unshown: focus && app == nil) }
+            let wait = try await waiting.value
             let after = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             let answer = try await ServerWaitAnswer.pane(wait, in: after, exitText: exitText(connection))
             let saved =
@@ -55,6 +54,34 @@ extension ServerPaneVerbs {
                 reason: answer.reason, exitCode: answer.exitCode, text: answer.text, outputFile: saved?.path,
                 pane: answer.pane?.carrying(firstTask: firstTask) ?? after.listing(started.terminal))
             return Ran(pane: ran, wait: carried, unshown: focus && app == nil)
+        }
+    }
+
+    private func planned(
+        _ options: PaneRunPlan.Options, beside address: ControlAddress.Pane?,
+        launch: (ServerMachineFacts?) -> PaneRunPlan.Launch, on connection: ServerConnection
+    ) async throws -> PaneRunPlan {
+        let tokens = RunTokens.lock(RunTokens.file(core: connection.coreID))
+        defer { tokens?.unlock() }
+        let panes = try await ServerPanes.read(connection, caller: server.caller, shown: shown)
+        var launched = launch(connection.facts)
+        launched.controlSocket = app?.path
+        return try PaneRunPlan.make(options, target: address, in: panes, launch: launched) {
+            tokens?.take(atLeast: $0) ?? $0
+        }
+    }
+
+    // The app's token for the pane, nil with no app. A program that already ended has no pane to show, which is no
+    // refusal: its run still answers, and its wait answers its exit.
+    private func placed(_ address: String, focus: Bool, on connection: ServerConnection) async throws -> Int? {
+        guard let app else { return nil }
+        do {
+            return try app.send(
+                .panePlace, ControlArgs(focus: focus ? true : nil, pane: .name(address)), expecting: PaneResult.self
+            ).pane
+        } catch {
+            guard let ended = try? await connection.terminal(address), !ended.isLive else { throw error }
+            return nil
         }
     }
 

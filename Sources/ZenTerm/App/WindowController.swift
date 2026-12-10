@@ -2240,7 +2240,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
-                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) })
+                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) },
+                environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv)
         }
         return ViewResult.Workspace(
             key: workspace.key, title: workspace.name, folder: workspace.folder.path,
