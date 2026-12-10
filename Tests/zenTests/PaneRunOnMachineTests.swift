@@ -87,6 +87,17 @@ final class PaneRunOnMachineTests: XCTestCase {
         }
     }
 
+    func test_aRunOnAMachineThatReportsNoShell_runsTheCommandInTheAccountsOwnLoginShell() throws {
+        let old = ServerMachine(id: "old-core", name: "old", state: "connected")
+        let run = try PaneRunPlan.make(
+            options(), target: nil, in: panes([try caller()]), launch: .on(old), workspaces: [])
+
+        XCTAssertEqual(Array(run.request.argv.prefix(2)), ["/bin/sh", "-c"])
+        let script = try XCTUnwrap(run.request.argv.last)
+        XCTAssertTrue(script.hasPrefix(#"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "#), script)
+        XCTAssertEqual(script.components(separatedBy: "claude").count - 1, 4, "both shells title and run it: \(script)")
+    }
+
     func test_aRunOnAMachineWhereNoWorkspaceHoldsItsFolder_opensInThatMachinesFirstWorkspace() throws {
         let first = workspace("/srv/one")
         let run = try plan(options(cwd: "/tmp"), in: panes([try caller()]), workspaces: [first, workspace("/srv/two")])
@@ -106,10 +117,10 @@ final class PaneRunOnMachineTests: XCTestCase {
     func test_withoutCwd_aRunStartsInTheCallersFolderWhenAWorkspaceThereHoldsIt_elseInThatMachinesHome() throws {
         let shared = workspace("/Users/drew/code")
 
-        let inProject = try plan(options(), in: panes([try caller()]), workspaces: [shared])
+        let inProject = try plan(options(), in: panes([try caller(cwd: "/Users/drew/code/app/")]), workspaces: [shared])
         let elsewhere = try plan(options(), in: panes([try caller(cwd: "/Users/drew/notes")]), workspaces: [shared])
 
-        XCTAssertEqual(inProject.request.cwd, "/Users/drew/code/app")
+        XCTAssertEqual(inProject.request.cwd, "/Users/drew/code/app/")
         XCTAssertEqual(elsewhere.request.cwd, "/home/drew")
     }
 

@@ -171,10 +171,10 @@ struct PaneRunPlan {
         -> LayoutDocument.Workspace?
     {
         guard let folder else { return nil }
-        return workspaces.filter {
-            folder == $0.folder || folder.hasPrefix($0.folder.hasSuffix("/") ? $0.folder : $0.folder + "/")
-        }
-        .max { $0.folder.count < $1.folder.count }
+        let components = URL(fileURLWithPath: folder).standardizedFileURL.pathComponents
+        let held = workspaces.map { ($0, URL(fileURLWithPath: $0.folder).standardizedFileURL.pathComponents) }
+            .filter { components.starts(with: $0.1) }
+        return held.max { $0.1.count < $1.1.count }?.0
     }
 
     private static func target(_ address: ControlAddress.Pane?, split: Bool, in panes: ServerPanes)

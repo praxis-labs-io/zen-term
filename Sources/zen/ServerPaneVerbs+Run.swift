@@ -79,7 +79,7 @@ extension ServerPaneVerbs {
         if let name = options.machine {
             let machine = try Self.machine(named: name, in: panes.live.machines)
             launched = .on(machine)
-            workspaces = try await Self.workspaces(on: name, from: connection)
+            workspaces = try await ServerLayout.document(on: name, from: connection)?.workspaces ?? []
         }
         var reserved = true
         let plan = try PaneRunPlan.make(
@@ -109,25 +109,13 @@ extension ServerPaneVerbs {
         return machine
     }
 
-    private static func workspaces(on machine: String, from connection: ServerConnection) async throws(ZenFailure)
-        -> [LayoutDocument.Workspace]
-    {
-        do {
-            let json = try await connection.document(named: LayoutDocument.name, on: machine).json
-            return try json.map { try LayoutDocument.decode($0).workspaces } ?? []
-        } catch LayoutDocument.Unreadable.newer(let schema) {
-            throw LayoutStore.newer(schema)
-        } catch {
-            throw ServerLayout.failure(.refused, "\(machine)'s layout can't be read, so zen can't place a pane there.")
-        }
-    }
-
     private static func unreserved(_ file: URL) -> ZenFailure {
         ServerLayout.failure(.failed, "zen pane run could not reserve a pane token in \(file.path).")
     }
 
     // The app's token for the pane, nil with no app. A program that already ended has no pane to show, which is no
-    // refusal: its run still answers, and its wait answers its exit.
+    // refusal: its run still answers, and its wait answers its exit. Another machine's terminal keeps running on a
+    // refusal, since an app places it by its labels once that machine's layout reaches it.
     private func placed(_ address: String, focus: Bool, on connection: ServerConnection) async throws -> Int? {
         guard let app else { return nil }
         do {
@@ -135,6 +123,7 @@ extension ServerPaneVerbs {
                 .panePlace, ControlArgs(focus: focus ? true : nil, pane: .name(address)), expecting: PaneResult.self
             ).pane
         } catch {
+            if TerminalAddress.machine(of: address) != nil { return nil }
             guard let ended = try? await connection.terminal(address), !ended.isLive else { throw error }
             return nil
         }

@@ -619,7 +619,8 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
 - `--machine <name>` starts it on a machine this machine's server has added, by its name in
   `zen machine ls`, with `terminal.run`'s `on`, and the answer's `address` carries the machine,
   `air/t7`. Its `pane` is the token an app here placed it under, and absent when none did, since
-  only the address names a terminal on another machine. A name the server has not added is `not_found`, and a machine that is not connected
+  only the address names a terminal on another machine. A `pane.place` refusal leaves it running,
+  for an app to place by its labels once that machine's layout reaches it. A name the server has not added is `not_found`, and a machine that is not connected
   is `refused`. The caller's terminal is its parent there too, so `zen wait` on it answers, and
   its notes reach the caller. It runs in that machine's own login shell and integration, with none
   of this Mac's `ZEN_` variables. `--cwd` takes a folder there starting with `/` or `~/`; without
