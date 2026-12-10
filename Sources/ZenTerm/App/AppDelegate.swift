@@ -63,15 +63,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.keepAwake.paneHoldsChanged(server.awakeHolds)
             }
             keepAwake.paneHoldsChanged(terminalServer?.awakeHolds ?? [])
-            keepAwake.endPaneHolds = { [weak self, weak terminalServer] machine in
-                guard let terminalServer else { return }
+            keepAwake.endPaneHolds = { [weak self, weak terminalServer] machine, done in
+                guard let terminalServer else { return done(false) }
                 Task {
                     do {
                         try await terminalServer.endAwakeHolds(on: machine)
+                        done(true)
                     } catch {
                         Log.warning(
                             "keep awake: ending holds on \(machine ?? "this Mac") failed: \(error)", category: .app)
-                        self?.keepAwake.paneHoldsChanged(terminalServer.awakeHolds)
+                        done(false)
                         self?.announce(KeepAwakeToasts.endFailed(machine: machine))
                     }
                 }

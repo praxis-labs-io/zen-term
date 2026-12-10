@@ -112,14 +112,12 @@ final class KeepAwakeMenuWindowTests: WindowTestCase {
 
     func test_anotherMachinesEndButton_endsOnlyItsHolds_andTheSectionGoesWithThem() throws {
         var ended: [String?] = []
-        keepAwake.endPaneHolds = { [unowned self] machine in
-            ended.append(machine)
-            keepAwake.paneHoldsChanged(["t1"])
-        }
+        keepAwake.endPaneHolds = { machine, _ in ended.append(machine) }
         keepAwake.paneHoldsChanged(["t1", "air/t2", "air/t3"])
         _ = try openPopover()
         let end = try XCTUnwrap(menu.endButtonForTesting("air"), "no End button under air")
         XCTAssertEqual(end.title, "End 2 Holds")
+        XCTAssertTrue(end.acceptsFirstResponder, "Tab skips the End button")
 
         window.contentView?.layoutSubtreeIfNeeded()
         let content = try XCTUnwrap(end.window?.contentView)

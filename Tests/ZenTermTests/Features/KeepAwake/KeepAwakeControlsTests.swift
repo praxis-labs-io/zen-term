@@ -101,9 +101,6 @@ struct KeepAwakeControlsTests {
     }
 
     @Test func paneHoldsAlone_turnTheSwitchOn_andTheSwitchEndsThemToo() {
-        keepAwake.endPaneHolds = { [keepAwake] machine in
-            if machine == nil { keepAwake.paneHoldsChanged([]) }
-        }
         keepAwake.paneHoldsChanged(["t1"])
 
         #expect(controls.isOn)
