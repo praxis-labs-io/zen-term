@@ -200,12 +200,19 @@ final class MachineRecipesTests {
         take(into: workspace, .connected)
 
         let shell = try #require(await failed.value, "the main pane closed instead of starting a shell")
-        #expect(!shell.restartsWhenLost && !shell.args.contains { $0.contains("lazygit") })
+        let plain = ShellLaunch.shell(cwd: nil)
+        #expect(shell.command == plain.command && shell.args == plain.args, "the pane ran a command, not a shell")
         #expect(shell.environment[NavSocketServer.paneTokenKey] == "\(tokens[1])")
         take(into: workspace, .unreachable)
-        let removed = Task { await rerun(tokens[1]) }
+        var waiting = false
+        var answered = false
+        Task {
+            waiting = true
+            answered = await rerun(tokens[1]) != nil
+        }
+        await waitUntil("the pane to wait on the file") { waiting }
         MachineRecipes.take(into: [workspace], among: [], load: air.load)
-        #expect(await removed.value != nil, "a pane waited on a machine no longer listed")
+        await waitUntil("a pane waiting on a machine no longer listed to start a shell") { answered }
         let local = WorkspaceController(
             id: WorkspaceID(raw: 2), isConfigured: true, name: nil, folder: URL(fileURLWithPath: "/a"),
             firstTab: TabID(9))
