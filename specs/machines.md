@@ -580,7 +580,7 @@ A shell that outlives the cutover holds `$ZEN_PANE` and `$ZEN_CONTROL_SOCK` from
   - hc's tag and notes name `hc` (`notes.rs:96`, `155-161`). ZenTerm Server builds set `HC_ALIAS=` (`zen-server/scripts/zenterm-server:14`), so no `hc` is installed.
   - hc sends a first task only through templates (`templates.rs:173`). No Ctrl-S set-aside exists in `input.rs`.
   - `zenterm-context.sh` gates on `$ZEN_CONTROL_SOCK` and reads JSON with `plutil` (`Sources/AgentSetup/Claude/zenterm-context.sh:4,10`).
-- **Verified:** the server's draft hold sees keys from every viewer. `ServerPaneSendTests` types a draft through a second viewer, and a queued send answers `queued` and goes in after it. Whether its hold rules match `pane.send`'s in every case is unknown. Settle it in ticket 5 by running the `pane.send` cases against the server.
+- **Verified:** the server's draft hold sees keys from every viewer. `ServerPaneSendTests` types a draft through a second viewer, and through another Mac's server relaying its viewer, and a queued send answers `queued` and goes in after it. A relayed key reaches the far server as a viewer's `DATA` frame, which its draft gate counts. Whether its hold rules match `pane.send`'s in every case is unknown. Settle it in ticket 5 by running the `pane.send` cases against the server.
 - **Unknown:** whether the Swift static Linux SDK builds `zen` and its `ServerKit` dependency. Settle it with a build in ticket 9 before the Linux install tickets.
 
 </details>
