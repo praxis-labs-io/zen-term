@@ -691,6 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         wc.onOpenWorkspacesChanged = { [weak self, weak wc] in
             for window in self?.windows.filter({ $0 !== wc }) ?? [] { window.refreshOpenPicker() }
+            self?.menuBar?.refresh()
         }
         wc.revealWorkspaceElsewhere = { [weak self, weak wc] window, id in
             guard
