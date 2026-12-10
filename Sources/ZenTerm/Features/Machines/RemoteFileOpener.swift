@@ -3,7 +3,8 @@ import AppLog
 import TerminalKit
 
 // A file link in a pane on another machine opens a read-only copy fetched from that machine, since this Mac's file at
-// the same path is another file, and an edit to the copy never goes back.
+// the same path is another file, and an edit to the copy never goes back. Each open gets its own folder, so two files
+// whose names differ only in case on that machine, or two clicks at once, never share a copy.
 @MainActor
 final class RemoteFileOpener {
     typealias Exec =
@@ -12,7 +13,7 @@ final class RemoteFileOpener {
     typealias Open = @MainActor (URL) -> Void
 
     nonisolated enum Refusal: Error, Equatable, Sendable {
-        case folder, missing, tooLarge, notCopied, unreachable
+        case folder, missing, notAFile, tooLarge, notCopied, unreachable
     }
 
     // zen-server's `machine.exec` keeps 8 MB of stdout.
@@ -23,6 +24,7 @@ final class RemoteFileOpener {
     private nonisolated static let folderExit: Int32 = 3
     private nonisolated static let missingExit: Int32 = 4
     private nonisolated static let tooLargeExit: Int32 = 5
+    private nonisolated static let notAFileExit: Int32 = 6
 
     // Prints the file's absolute path to stderr and its bytes to stdout, so a file of exactly the cap still fits.
     nonisolated static let script = """
@@ -30,6 +32,7 @@ final class RemoteFileOpener {
         case $p in "~") p=$HOME ;; "~/"*) p=$HOME/${p#"~/"} ;; /*) ;; *) p=$PWD/$p ;; esac
         [ -d "$p" ] && exit \(folderExit)
         [ -e "$p" ] || exit \(missingExit)
+        [ -f "$p" ] || exit \(notAFileExit)
         [ $(wc -c < "$p") -gt \(maxFileBytes) ] && exit \(tooLargeExit)
         printf '%s' "$p" >&2
         exec cat -- "$p"
@@ -72,6 +75,7 @@ final class RemoteFileOpener {
         case folderExit?: return .failure(.folder)
         case missingExit?: return .failure(.missing)
         case tooLargeExit?: return .failure(.tooLarge)
+        case notAFileExit?: return .failure(.notAFile)
         default:
             Log.warning(
                 "\(link.path) was not read from \(link.machine): exit \(String(describing: result.code))",
@@ -81,7 +85,7 @@ final class RemoteFileOpener {
         let there = String(decoding: result.stderr, as: UTF8.self)
         guard let url = copyURL(for: there, machine: link.machine, in: root) else { return .failure(.notCopied) }
         do {
-            try store(result.stdout, at: url, under: root)
+            try store(result.stdout, at: url)
             return .success(url)
         } catch {
             Log.warning("a copy of \(there) from \(link.machine) was not saved: \(error)", category: .surface)
@@ -89,33 +93,27 @@ final class RemoteFileOpener {
         }
     }
 
-    // A path with `..` in it, or a machine name that climbs, never lands outside the machine's folder under `root`.
+    // Only the file's name is kept, so nothing in the path can climb out of the open's own folder under `root`.
     nonisolated static func copyURL(for path: String, machine: String, in root: URL) -> URL? {
-        guard path.hasPrefix("/"), !machine.isEmpty, machine != ".", machine != "..", !machine.contains("/")
+        let name = (path as NSString).lastPathComponent
+        guard ![machine, name].contains(where: { $0.isEmpty || $0 == "." || $0 == ".." || $0.contains("/") })
         else { return nil }
-        let folder = root.appendingPathComponent(machine, isDirectory: true).standardized
-        let parts = URL(fileURLWithPath: path).standardized.pathComponents.filter { $0 != "/" && $0 != ".." }
-        guard !parts.isEmpty else { return nil }
-        let url = parts.reduce(folder) { $0.appendingPathComponent($1) }.standardized
-        guard url.path.hasPrefix(folder.path + "/") else { return nil }
-        return url
+        return root.appendingPathComponent(machine, isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent(name)
     }
 
-    // An earlier copy is read-only, so it goes before the write; an earlier file where a folder must go goes too.
-    nonisolated static func store(_ bytes: Data, at url: URL, under root: URL) throws {
-        let files = FileManager.default
-        var folder = root.standardized
-        for part in url.deletingLastPathComponent().standardized.pathComponents.dropFirst(folder.pathComponents.count) {
-            folder.appendPathComponent(part, isDirectory: true)
-            var isFolder: ObjCBool = false
-            if files.fileExists(atPath: folder.path, isDirectory: &isFolder), !isFolder.boolValue {
-                try files.removeItem(at: folder)
-            }
-        }
-        try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? files.removeItem(at: url)
-        try bytes.write(to: url)
-        try files.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
+    // Quarantined like a download, so Gatekeeper checks a launchable file another machine sent before it runs.
+    nonisolated static func store(_ bytes: Data, at url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url, options: .withoutOverwriting)
+        var copy = url
+        var values = URLResourceValues()
+        values.quarantineProperties = [
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload,
+            kLSQuarantineAgentNameKey as String: "ZenTerm",
+        ]
+        try copy.setResourceValues(values)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: url.path)
     }
 
     static func toast(_ why: Refusal, link: RemoteFileLink) -> ToastContent {
@@ -128,6 +126,10 @@ final class RemoteFileOpener {
                 message: "\(name) is a folder on \(machine), so it was not opened.")
         case .missing:
             ToastContent(variant: .warning, title: "File Not Found", message: "\(name) is not on \(machine).")
+        case .notAFile:
+            ToastContent(
+                variant: .warning, title: "File Not Opened",
+                message: "\(name) on \(machine) is not a regular file, so it was not opened.")
         case .tooLarge:
             ToastContent(
                 variant: .warning, title: "File Not Opened",

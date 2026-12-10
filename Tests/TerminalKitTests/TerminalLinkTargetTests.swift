@@ -21,10 +21,10 @@ struct TerminalLinkTargetTests {
                 == .file(URL(fileURLWithPath: "/tmp/b.txt")))
     }
 
-    @Test func anAbsolutePathInAPaneOnAnotherMachineNamesThatMachinesFile() {
+    @Test func anAbsolutePathInAPaneOnAnotherMachineIsLeftForThatMachineToResolve() {
         #expect(
             TerminalLinkTarget("/Users/drew/notes/../a.md", machine: "air", folder: folder)
-                == .remoteFile(RemoteFileLink(path: "/Users/drew/a.md", machine: "air")))
+                == .remoteFile(RemoteFileLink(path: "/Users/drew/notes/../a.md", machine: "air")))
     }
 
     @Test func aRelativePathInAPaneOnAnotherMachineStartsInThePanesFolder() {
@@ -33,7 +33,7 @@ struct TerminalLinkTargetTests {
                 == .remoteFile(RemoteFileLink(path: "/home/drew/app/src/main.rs", machine: "air")))
         #expect(
             TerminalLinkTarget("../x.log", machine: "air", folder: folder)
-                == .remoteFile(RemoteFileLink(path: "/home/drew/x.log", machine: "air")))
+                == .remoteFile(RemoteFileLink(path: "/home/drew/app/../x.log", machine: "air")))
     }
 
     @Test func aRelativePathWithNoKnownFolderIsLeftToThatMachinesHome() {

@@ -29,8 +29,7 @@ final class RemoteFileOpenerTests {
         }
     }
 
-    // Runs the opener's argv as `machine.exec` would on that machine, with `there` as its home.
-    private func shell() -> RemoteFileOpener.Exec {
+    private func execOnFakeMachine() -> RemoteFileOpener.Exec {
         let home = there.path
         return { argv, _, _ in
             let process = Process()
@@ -53,7 +52,8 @@ final class RemoteFileOpenerTests {
     }
 
     private func open(_ path: String, exec: RemoteFileOpener.Exec? = nil) async {
-        let opener = RemoteFileOpener(exec: exec ?? shell(), open: { [unowned self] in opened.append($0) }, root: root)
+        let opener = RemoteFileOpener(
+            exec: exec ?? execOnFakeMachine(), open: { [unowned self] in opened.append($0) }, root: root)
         await opener.open(RemoteFileLink(path: path, machine: "air")) { [unowned self] in toasts.append($0) }.value
     }
 
@@ -73,22 +73,24 @@ final class RemoteFileOpenerTests {
         #expect(opened.count == 1)
         #expect(toasts.isEmpty)
         #expect(copy.path.hasPrefix(root.appending(path: "air").standardized.path + "/"))
-        #expect(copy.path.hasSuffix(path))
+        #expect(copy.lastPathComponent == "a.md")
         #expect(try String(contentsOf: copy, encoding: .utf8) == "from air")
         let mode = try FileManager.default.attributesOfItem(atPath: copy.path)[.posixPermissions] as? Int
         #expect(mode == 0o444)
+        #expect(try copy.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil)
     }
 
-    @Test func aSecondClickReplacesTheReadOnlyCopy() async throws {
+    @Test func eachClickGetsItsOwnCopy() async throws {
         let path = try write("first", to: "a.log")
         await open(path)
         _ = try write("second", to: "a.log")
 
         await open(path)
 
-        #expect(opened.count == 2)
         #expect(toasts.isEmpty)
-        #expect(try String(contentsOf: try #require(opened.last), encoding: .utf8) == "second")
+        let copies = try opened.map { try String(contentsOf: $0, encoding: .utf8) }
+        #expect(copies == ["first", "second"])
+        #expect(Set(opened).count == 2)
     }
 
     @Test func aPathUnderHomeOrRelativeStartsInThatMachinesHome() async throws {
@@ -118,6 +120,13 @@ final class RemoteFileOpenerTests {
         #expect(toasts == [RemoteFileOpener.toast(.missing, link: RemoteFileLink(path: path, machine: "air"))])
     }
 
+    @Test func aDeviceOrPipeOpensNothing() async {
+        await open("/dev/null")
+
+        #expect(opened.isEmpty)
+        #expect(toasts == [RemoteFileOpener.toast(.notAFile, link: RemoteFileLink(path: "/dev/null", machine: "air"))])
+    }
+
     @Test func aFileOverTheCapOpensNothing() async throws {
         let url = there.appending(path: "big.bin")
         try Data(count: RemoteFileOpener.maxFileBytes + 1).write(to: url)
@@ -145,15 +154,14 @@ final class RemoteFileOpenerTests {
         #expect(toasts == [RemoteFileOpener.toast(.unreachable, link: RemoteFileLink(path: "/a", machine: "air"))])
     }
 
-    @Test func aCopyNeverLandsOutsideItsMachinesFolder() throws {
-        let folder = root.appending(path: "air").standardized.path + "/"
+    @Test func aCopyNeverLandsOutsideItsOwnFolder() throws {
+        let copy = try #require(RemoteFileOpener.copyURL(for: "/a/../../../etc/passwd", machine: "air", in: root))
 
-        let climbing = try #require(RemoteFileOpener.copyURL(for: "/a/../../../etc/passwd", machine: "air", in: root))
-
-        #expect(climbing.path == folder + "etc/passwd")
-        #expect(RemoteFileOpener.copyURL(for: "/../..", machine: "air", in: root) == nil)
+        #expect(copy.deletingLastPathComponent().deletingLastPathComponent() == root.appending(path: "air/"))
+        #expect(copy.lastPathComponent == "passwd")
+        #expect(RemoteFileOpener.copyURL(for: "/a/..", machine: "air", in: root) == nil)
+        #expect(RemoteFileOpener.copyURL(for: "/", machine: "air", in: root) == nil)
         #expect(RemoteFileOpener.copyURL(for: "/etc/passwd", machine: "..", in: root) == nil)
         #expect(RemoteFileOpener.copyURL(for: "/etc/passwd", machine: "a/b", in: root) == nil)
-        #expect(RemoteFileOpener.copyURL(for: "etc/passwd", machine: "air", in: root) == nil)
     }
 }

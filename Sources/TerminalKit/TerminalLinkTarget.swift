@@ -18,9 +18,9 @@ enum TerminalLinkTarget: Equatable {
         }
     }
 
+    // Left as clicked: `..` after a link on that machine names a folder only that machine can resolve.
     private static func remotePath(_ path: String, in folder: URL?) -> String {
-        if path.hasPrefix("/") { return URL(fileURLWithPath: path).standardized.path }
-        guard let folder, path != "~", !path.hasPrefix("~/") else { return path }
-        return folder.appendingPathComponent(path).standardized.path
+        guard let folder, !path.hasPrefix("/"), path != "~", !path.hasPrefix("~/") else { return path }
+        return folder.path.hasSuffix("/") ? folder.path + path : folder.path + "/" + path
     }
 }
