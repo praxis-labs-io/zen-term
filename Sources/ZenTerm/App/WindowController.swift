@@ -837,12 +837,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.refreshBranches()
     }
 
-    private var shownWorkspaceNames: [WorkspaceID: String] = [:]
+    private var shownWorkspaceNames: [WorkspaceID: [String?]] = [:]
 
-    // A session's name follows its active tab's folder, so the pickers here and in other windows re-read it.
+    // A name follows the active tab's folder or another Mac's rename, and a worktree's picker row shows its pin.
     @discardableResult
     private func refreshWorkspaceNames() -> Bool {
-        let names = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0.name) })
+        let names = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, [$0.name, $0.pinnedName]) })
         guard names != shownWorkspaceNames else { return false }
         shownWorkspaceNames = names
         refreshOpenPicker()
@@ -948,7 +948,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let terminalServer else { return startSurfaceNow }
         return { [weak self, weak terminalServer] surface, _, launch, own in
             guard let terminalServer else { return surface.start(launch) }
-            let config = ShellLaunch.resolvingShell(launch)
+            let config = PaneEnvironment.leavingThisMac(ShellLaunch.resolvingShell(launch))
             let token = launch.environment[NavSocketServer.paneTokenKey]
             var labels = labels.merging(own) { $1 }
             labels[ServerLabel.pane] = token
@@ -2524,10 +2524,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         var grew = true
         while grew {
             grew = false
-            for entry in every where !closing.contains(entry.pane.token) && Self.closesWith(entry.pane, closing) {
+            for entry in every where !closing.contains(entry.pane.token) && entry.pane.closes(with: closing) {
                 closing.insert(entry.pane.token)
                 children.append(entry)
-                if Self.closesWith(entry.pane, lineage) { lineage.insert(entry.pane.token) }
+                if entry.pane.closes(with: lineage) { lineage.insert(entry.pane.token) }
                 grew = true
             }
             for key in Set(every.map(\.key))
@@ -2564,11 +2564,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             floats: floats, closesWindow: empties(self), otherWindows: otherWindows)
     }
 
-    private static func closesWith(_ pane: PaneHandle, _ closing: Set<Int>) -> Bool {
-        guard let parent = pane.record.parent, !pane.record.outlivesParent else { return false }
-        return closing.contains(parent)
-    }
-
     // Async: an agent exit arrives inside its surface callback, which closing a pane would re-enter.
     private func closeFloatsOutlivingTheirAgents() {
         guard !didTearDown else { return }
@@ -2599,7 +2594,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let self, !self.didTearDown else { return }
             let children = self.workspaces.flatMap { workspace in
                 workspace.tabIDs.flatMap { id in
-                    (workspace.controller(id)?.paneHandles ?? []).filter { Self.closesWith($0, parents) }.map(\.token)
+                    (workspace.controller(id)?.paneHandles ?? []).filter { $0.closes(with: parents) }.map(\.token)
                 }
             }
             for token in children {
@@ -2829,12 +2824,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         wire(c, id: id)
         c.start()
         c.restoreDrawers(tab.drawers, view: view)
-        for float in tab.floats {
-            _ = c.openFloatPane(
-                running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
-                restoring: float.pane.pane)
-        }
-        for terminal in tab.panes.terminals + tab.floats.map(\.pane) {
+        c.restoreFloats(tab.floats, in: floatArea.frame.size)
+        for terminal in tab.panes.terminals {
             guard let token = terminal.pane, let record = terminal.record else { continue }
             c.updateRecord(pane: token) { record.apply(to: &$0) }
         }
@@ -2861,6 +2852,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             workspace.pinnedName = layout.pinnedName
             apply(layout.tabs, to: workspace, as: gaining[workspace.key], address: address, detach: detach)
         }
+        refreshWorkspaceNames()
         renderTabBar()
     }
 
@@ -2890,7 +2882,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 removeTab(id)
                 continue
             }
-            c.apply(tab, address: address, detach: detach, reattaching: reattaching)
+            c.apply(
+                tab, floatArea: floatArea.frame.size, address: address, detach: detach, reattaching: reattaching,
+                adopting: adopting)
         }
         workspace.arrange(tabs.map(\.key))
     }

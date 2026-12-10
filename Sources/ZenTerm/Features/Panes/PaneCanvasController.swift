@@ -454,7 +454,13 @@ final class PaneCanvasController: NSObject {
 
     var focusedSurface: TerminalSurface? { registry.surface(for: tree.focusedLeaf) }
 
-    var mainPaneIndex: Int? { mainLeaf.flatMap { tree.leafIDs.firstIndex(of: $0) } }
+    var mainPaneIndex: Int? {
+        get { mainLeaf.flatMap { tree.leafIDs.firstIndex(of: $0) } }
+        set {
+            let leaves = tree.leafIDs
+            mainLeaf = newValue.flatMap { leaves.indices.contains($0) ? leaves[$0] : nil }
+        }
+    }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
         layout(of: tree.root, address: address)

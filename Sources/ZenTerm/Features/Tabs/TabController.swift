@@ -419,8 +419,9 @@ final class TabController: NSObject {
 
     // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
     func apply(
-        _ tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void,
-        reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
+        _ tab: LayoutDocument.Tab, floatArea: NSSize, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
+        adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
     ) {
         pinnedTitle = tab.name
         let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
@@ -438,6 +439,32 @@ final class TabController: NSObject {
             return reattaching(moved)
         }
         paneCanvas.apply(panes, address: address, detach: detach)
+        if let recipe = tab.recipe { paneCanvas.mainPaneIndex = recipe.mainPane }
+        var shown = Set(allSurfaces.compactMap(address))
+        func unshown(_ terminal: LayoutDocument.Terminal?) -> LayoutDocument.Terminal? {
+            guard let terminal, let at = terminal.terminal, shown.insert(at).inserted else { return nil }
+            return terminal
+        }
+        if bottomDrawerSurface == nil, let bottom = unshown(tab.drawers.bottom) {
+            restoreDrawers(LayoutDocument.Drawers(bottom: adopting(bottom)), view: nil)
+        }
+        if rightDrawerSurface == nil, let right = unshown(tab.drawers.right) {
+            restoreDrawers(LayoutDocument.Drawers(right: adopting(right)), view: nil)
+        }
+        for float in tab.floats {
+            guard let pane = unshown(float.pane) else { continue }
+            restoreFloats([LayoutDocument.Float(pane: adopting(pane))], in: floatArea)
+        }
+    }
+
+    func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
+        for float in floats {
+            let token = openFloatPane(
+                running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: area,
+                restoring: float.pane.pane)
+            guard let record = float.pane.record else { continue }
+            updateRecord(pane: token) { record.apply(to: &$0) }
+        }
     }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {

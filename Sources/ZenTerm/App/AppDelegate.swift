@@ -38,6 +38,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitConfirmPending = false
     private var machineRedial: MachineRedial?
     private var inFlightAdds: InFlightAdds?
+    lazy var machineImagePaste = MachineImagePaste(
+        hold: { [weak self] in self?.terminalServer?.holdInput(ofPaneAt: $0) },
+        setImage: { [weak self] png, machine in
+            guard let server = await self?.terminalServer else { throw MachineCommand.NoServer(machine: machine) }
+            try await server.setPasteboardImage(png, on: machine, timeout: MachineImagePaste.copyTimeout)
+        })
+
     var terminalServer: TerminalServer? {
         didSet {
             terminalServer?.onAddressesChanged = { [weak self] in
@@ -72,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server: { [weak self] in self?.terminalServer }, adopters: { [weak self] in self?.windows ?? [] },
         isOnlyInstance: { [weak self] in self?.flavorInstances?.isOnlyInstance ?? true },
         mayPlaceAppeared: { [weak self] in self?.placesAppearedTerminals ?? false },
-        settling: { [weak self] in self?.layoutSync?.settling(of: nil) ?? .unknown })
+        settling: { [weak self] in self?.layoutSync?.settling(of: $0) ?? .unknown })
     // Made once the launch has restored the last layout, so its first write never replaces one not yet read.
     private var layoutSync: LayoutSync?
     // The quit write never holds the quit longer than this.
@@ -254,7 +261,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func wireKeys() {
         keys.onReservedChord = { [weak self] chord in self?.route(chord, in: self?.keyTarget()) }
-        keys.onKeyToFocus = { [weak self] event in self?.keyTarget()?.keyReachedFocus(event) }
+        keys.onKeyToFocus = { [weak self] event in
+            let target = self?.keyTarget()
+            self?.machineImagePaste.keyReachedFocus(event, at: NSApp.keyWindow?.firstResponder) { [weak target] in
+                target?.showToast($0)
+            }
+            target?.keyReachedFocus(event)
+        }
         keys.passThroughGuard = { [weak self] chord, action in
             let firstResponder = NSApp.keyWindow?.firstResponder
             guard let target = self?.keyTarget() else {
@@ -677,6 +690,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         wc.onOpenWorkspacesChanged = { [weak self, weak wc] in
             for window in self?.windows.filter({ $0 !== wc }) ?? [] { window.refreshOpenPicker() }
+            self?.menuBar?.refresh()
         }
         wc.revealWorkspaceElsewhere = { [weak self, weak wc] window, id in
             guard

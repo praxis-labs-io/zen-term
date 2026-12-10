@@ -19,7 +19,7 @@ struct OrphanPlacementTests {
 
     private func placer(
         in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
-        settling: @escaping () -> LayoutSync.Settling = { .unknown },
+        settling: @escaping (String?) -> LayoutSync.Settling = { _ in .unknown },
         mayPlaceAppeared: @escaping () -> Bool = { false },
         list: @escaping (TerminalServer) async throws -> [LiveTerminal] = { _ in throw CancellationError() }
     ) -> OrphanPlacer {
@@ -33,7 +33,7 @@ struct OrphanPlacementTests {
         _ live: [LiveTerminal], in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
         settledLayout: LayoutDocument? = nil, afterTheWait: Bool = false
     ) {
-        let placer = placer(in: window, isOnlyInstance: isOnlyInstance) {
+        let placer = placer(in: window, isOnlyInstance: isOnlyInstance) { _ in
             settledLayout.map { .settled($0) } ?? .unknown
         }
         let restore = LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: [])
@@ -194,7 +194,7 @@ struct OrphanPlacementTests {
     @Test func aFloatWhoseTabTheDocumentLacks_opensInThatTabOnceTheAppShowsIt_ratherThanReopeningIt() {
         let tab = UUID()
         let window = RecordingOrphanAdopter()
-        let placer = placer(in: window) { .settled(Self.layout([(UUID(), [UUID()])])) }
+        let placer = placer(in: window) { _ in .settled(Self.layout([(UUID(), [UUID()])])) }
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
             live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: tab))], views: [],
@@ -216,7 +216,7 @@ struct OrphanPlacementTests {
         var unwritten = true
         var passesAsked = 0
         let placer = placer(
-            in: window, settling: { unwritten ? .catchingUp : .settled(Self.layout([(workspace, [UUID()])])) },
+            in: window, settling: { _ in unwritten ? .catchingUp : .settled(Self.layout([(workspace, [UUID()])])) },
             mayPlaceAppeared: {
                 passesAsked += 1
                 return false
@@ -244,7 +244,7 @@ struct OrphanPlacementTests {
         window.workspaces = [workspace]
         var passesAsked = 0
         let placer = placer(
-            in: window, settling: { .settled(Self.layout([(workspace, [UUID()])])) },
+            in: window, settling: { _ in .settled(Self.layout([(workspace, [UUID()])])) },
             mayPlaceAppeared: {
                 passesAsked += 1
                 return false
@@ -273,7 +273,7 @@ struct OrphanPlacementTests {
         let terminal = LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))
         var listings = 0
         let placer = placer(
-            in: window, settling: { .settled(Self.layout([(workspace, [UUID()])])) }, mayPlaceAppeared: { true },
+            in: window, settling: { _ in .settled(Self.layout([(workspace, [UUID()])])) }, mayPlaceAppeared: { true },
             list: { _ in
                 listings += 1
                 if listings == 1 { throw CancellationError() }
@@ -300,7 +300,7 @@ struct OrphanPlacementTests {
         var listings = 0
         let terminal = LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: UUID()))
         let placer = placer(
-            in: window, settling: { .catchingUp }, mayPlaceAppeared: { mayPlace },
+            in: window, settling: { _ in .catchingUp }, mayPlaceAppeared: { mayPlace },
             list: { _ in
                 listings += 1
                 return [terminal]
@@ -328,7 +328,7 @@ struct OrphanPlacementTests {
     @Test func aLayoutThisVersionCannotRead_waitsForAChangeWithoutPolling_whileOneCatchingUpRechecks() {
         let window = RecordingOrphanAdopter()
         var settling = LayoutSync.Settling.unknown
-        let placer = placer(in: window, settling: { settling })
+        let placer = placer(in: window, settling: { _ in settling })
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
             live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: UUID()))], views: [],
@@ -347,7 +347,7 @@ struct OrphanPlacementTests {
         let window = RecordingOrphanAdopter()
         window.workspaces = [workspace]
         let placer = placer(
-            in: window, settling: { .settled(Self.layout([(workspace, [UUID()])])) }, mayPlaceAppeared: { true })
+            in: window, settling: { _ in .settled(Self.layout([(workspace, [UUID()])])) }, mayPlaceAppeared: { true })
         let restore = LayoutRestore(
             document: LayoutDocument(workspaces: []),
             live: [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: gone))], views: [],

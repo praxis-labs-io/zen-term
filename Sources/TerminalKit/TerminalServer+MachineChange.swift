@@ -14,13 +14,15 @@ extension TerminalServer {
         if let unconnected = change.unconnected(printed: printed) { throw unconnected }
     }
 
-    /// Logs in to `add.target` through `askpass` and adds it, off the calling thread, within `deadline`. Throws `MachineRefused` when
-    /// the server refuses, `needsInstall` among them, and another error when the CLI cannot run, finish or be read.
+    /// Logs in to `add.target` through `askpass` and adds it in this server's session, off the calling thread, within
+    /// `deadline`. Throws `MachineRefused` when the server refuses, `needsInstall` among them, and another error when
+    /// the CLI cannot run, finish or be read.
     @concurrent public nonisolated func add(
         _ add: MachineAdd, askpass: LoginAskpass?, deadline: MachineDeadline? = nil
     ) async throws -> AddedMachine {
         let printed = try runMachine(
-            add.arguments(), within: deadline ?? MachineDeadline(unattended: MachineAdd.timeout),
+            add.arguments(session: connection.endpoint.session),
+            within: deadline ?? MachineDeadline(unattended: MachineAdd.timeout),
             adding: askpass?.processEnvironment ?? [:])
         guard let added = AddedMachine(printed: printed) else {
             throw ServerError.commandFailed(command: "machine add", detail: "it printed no machine")

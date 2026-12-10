@@ -23,7 +23,7 @@ final class HostWindow: NSWindow {
         let origins: [NSWindow.ButtonType: NSPoint]
     }
 
-    private static let windowButtonTypes: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+    static let windowButtonTypes: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
     private var windowButtonPlacement: WindowButtonPlacement?
     private var windowButtonsVisible = true
     private var windowButtonMove = 0

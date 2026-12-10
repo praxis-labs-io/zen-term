@@ -1143,6 +1143,23 @@ and `test -e` elsewhere, and answers nil when the check could not run, which no 
 missing. A remote machine's home comes from a command run there with no folder, cached until the
 server changes.
 
+### An image pasted into a pane on another machine
+
+A program that takes images, such as Claude Code, reads its own machine's clipboard on Ctrl+V,
+and a bracketed paste carries text only. So `MachineImagePaste` acts on a Ctrl+V the chrome
+passes to the focused pane while this Mac's clipboard holds a PNG or TIFF image and no file, since
+Finder puts a copied file's icon beside it. It checks the types only, on main, and reads the
+image off main, since a promised image renders in the app that copied it.
+`TerminalServer.holdInput(ofPaneAt:)` holds that pane's input when it runs on another machine
+over a connected link, and answers nil for a pane on this Mac or an offline or reconnecting one.
+The image then goes as PNG in one `machine.exec` with stdin, which runs an `osascript` JavaScript
+that sets that Mac's general pasteboard. The server takes 8 MB of stdin at most. Copies run one at
+a time, and each hold in `ServerTerminalLink` sends only the input up to the next hold, so each
+Ctrl+V reaches the machine after its own image. When the copy ends, or after 10 s, the held input
+goes in order. The exec's own timeout is 5 s, so a copy rarely lands after its Ctrl+V. On
+failure the input still goes, and a toast names the machine. A machine the server cannot run
+`osascript` on is told once, then left alone until the app restarts.
+
 `Subprocess.run` is the app's one run-and-capture `Process()` site, blocking by design. Both
 pipes drain concurrently before it waits for exit, or a full stderr buffer deadlocks. Each drain
 gets its own thread, never the global dispatch pool, which AppKit can saturate. `GitCommand`
@@ -1242,7 +1259,7 @@ reports none.
   started again by its reconnect, through launchd, so it outlives the process that stopped it.
   `ServerEndpoint.stop()` runs `hc server stop`, and `TerminalServer.close()` ends the
   connection for good: close every connection to a session before stopping it.
-- **Removing a worktree ends its builds' sessions.** `WorktreeStore.remove` first stops the
+- **Removing a worktree ends its builds' sessions on this Mac.** `WorktreeStore.remove` first stops the
   `build-<hash>` session of each `.build/*/{debug,release}/ZenTerm` and
   `.build/out/Products/{Debug,Release}/ZenTerm` in it, through the
   worktree's own `Server/zenterm-server`, and removes that session's state folder. A build still
@@ -1252,7 +1269,9 @@ reports none.
   whether it is the last. `ServerConnection.stopServer` sends `server.stop` over the open
   connection, since the worktree's `hc` is gone too, and the build then removes the state
   folder. Its quit confirm counts server panes as work, since the quit ends them. The
-  installed app and a build whose worktree exists leave their session running on quit.
+  installed app and a build whose worktree exists leave their session running on quit. A
+  build's session on a machine it added keeps running: nothing stops a session on another
+  machine.
 - **Every launch ends the sessions of builds whose worktree another tool removed.** A build
   with a session writes its binary's path to `zenterm-build` in that session's state folder.
   At launch, off main, any instance stops each `build-*` session whose recorded binary and
@@ -1280,13 +1299,15 @@ reports none.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
-  `MachineFacts`: its home and the integration folder its server reports in `hello`. This Mac
+  `MachineFacts`: its home, the integration folder and `bin`, the folder of its app's binaries,
+  that its server reports in `hello`. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
   marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
   `MANPATH`, which this Mac's server inherited, and checks the folders exist. Another machine's
-  environment is unknown, so there it extends the defaults and trusts the folder its server
-  reports. `ShellIntegrationParityTests` holds it to what a real surface's shell
+  environment is unknown, so there it extends the defaults, trusts the folders its server
+  reports, and sets `GHOSTTY_BIN_DIR` to its `bin`. That server appends its `bin` to a terminal's
+  `PATH` itself. `ShellIntegrationParityTests` holds it to what a real surface's shell
   receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   every launch. Nothing registers a login item: the first `hc` call of a launch starts the
@@ -1343,6 +1364,9 @@ reports none.
   own over them: the machine's server supplies its base environment. On this Mac it also sends
   the app's `PATH` with the app's own binaries' folder appended, since this Mac's server
   inherited the app's environment, so `zen` is on `PATH` in a shell with no integration too.
+  A run on another machine sends none of the pane's `ZEN_CONTROL_SOCK`, `ZEN_SOCK` and
+  `ZEN_PANE`, which name this Mac's app. `PaneEnvironment.leavingThisMac` drops them after the
+  run's `zen.pane` label is read from them.
 - **A pane never ends on a lost link.** An attach that fails while the link is down retries,
   reconnecting each pass, for as long as the pane is open; a restored pane whose server is
   unreachable waits the same way and never falls back. `ServerTerminalLink` reports
@@ -1499,6 +1523,11 @@ reports none.
   it. A kept tab takes the document's pane tree, and a float there whose terminal that tree holds
   detaches and closes, so the tree's pane reattaches to it under the float's token: `PaneCanvasController.apply` keeps the pane and
   surface of each address that stays, attaches each new address, and detaches each pane that left.
+  The tab then takes its main pane from the document's recipe, and keeps its own when the document
+  holds no recipe.
+  A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
+  hidden as a restore opens it, and a drawer only into an empty slot. It attaches as an adoption does, so a terminal
+  gone meanwhile ends it rather than starting a fresh shell. Whether one shows stays per Mac.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
   base, so the change is never written back. A change of this Mac's not yet written stays
   unwritten through the apply and writes merged onto it. A document readied for a slot that was
@@ -1615,11 +1644,20 @@ reports none.
   other tool float's terminal a crash left, since no pane holds it. A Scratch
   the tab opened while the load ran late gives way to it, as the fresh launch window does, and
   the restored one shows in its place if it was showing. One that has taken input stays, and
-  the restored one counts as a second one for the tab.
+  the restored one counts as a second one for the tab. Another machine's Scratch and tool
+  floats follow the same rules, but only the ones this app started (`zen.started-by`), since
+  another Mac's app runs its own on a shared machine. Each machine gets that pass once a launch,
+  never again on a reconnect: on the first listing after its own layout document settles
+  (`LayoutSync.settling`) and shows, since a cached copy may lack the tab a Scratch belongs to,
+  that holds at least one of its terminals, since the server leaves a machine that answers late
+  out of a listing. A listing without one rechecks with backoff, and the third passes it anyway,
+  since a machine that runs nothing lists nothing. A reread whose document the windows do not
+  show yet reads as catching up.
 - **A dev build has a server of its own.** `ServerIdentity` derives the session from
   `SocketFlavor`: the release app takes the default session, any other flavor a session of
   its name. An app runs the server in its `Contents/Library/LoginItems`, a bare build its
-  worktree's `Server/zenterm-server`.
+  worktree's `Server/zenterm-server`. Add Machine passes the build's session too, so a build
+  reaches its own session on every machine it adds.
 - **A served pane keeps the server's scrollback.** `TerminalServer` starts each surface it
   serves with `scrollbackLimitBytes`, 10 MiB, the `history_mb` default ZenTerm Server is
   built with, so a pane scrolls back as far as its terminal keeps, before and after a
