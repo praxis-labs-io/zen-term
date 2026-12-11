@@ -50,7 +50,7 @@ struct MachineAgentsTests {
             item(3, in: "Term", order: 0),
         ]
         let groups = MachineAgents.groupsOnEveryMachine(items, machines: [(nil, "pro"), ("air", "omakase-air")])
-        #expect(groups.map(\.heading) == ["pro · Term", "pro · Server", "omakase-air · Notes"])
+        #expect(groups.map(\.heading) == ["Term · pro", "Server · pro", "Notes · omakase-air"])
         #expect(MachineAgents.groups(items, on: nil).map(\.heading) == ["Term", "Server"])
     }
 

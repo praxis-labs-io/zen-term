@@ -24,7 +24,7 @@ enum MachineAgents {
         return grouped(families(items)) {
             rank($0.machine)
         } heading: { place in
-            "\(names[place.machine] ?? "") · \(place.name)"
+            "\(place.name) · \(names[place.machine] ?? "")"
         }
     }
 
