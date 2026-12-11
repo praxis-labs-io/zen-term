@@ -130,11 +130,13 @@
             var items: [SidebarAgentItem] = []
             func add(_ pane: Pane, level: Int, place: SidebarAgentItem.Place) {
                 raw -= 1
+                let label = pane.agent.flatMap { $0 == "claude" ? nil : $0 }
                 var item = SidebarAgentItem(
-                    id: SurfaceID(raw: raw), state: pane.state, summary: pane.title, detail: place.name, message: nil)
+                    id: SurfaceID(raw: raw), state: pane.state, summary: pane.title,
+                    detail: [label, place.name].compactMap { $0 }.joined(separator: " · "), message: nil)
                 if let agent = pane.agent {
                     item.process = ProcessIcon.forAgent(agent)
-                    item.agentLabel = agent == "claude" ? nil : agent
+                    item.agentLabel = label
                     item.role = level == 0 ? .agent : .helper
                 } else {
                     item.process = ProcessIcon.forProgram(pane.program)

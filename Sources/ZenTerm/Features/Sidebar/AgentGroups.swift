@@ -1,40 +1,36 @@
 import Foundation
 
-// The Agents list grouped under each workspace, machines in sidebar order and workspaces in sidebar order within each.
+// The Agents list grouped by machine in sidebar order, each machine's agents keeping their urgency order.
 enum AgentGroups {
     struct Group: Equatable {
-        let place: SidebarAgentItem.Place
-        // Named only while there is more than one machine.
+        // Nil is this Mac.
         let machine: String?
+        // Nil while there is only one machine, so the list reads as it did before machines.
+        let heading: String?
         let items: [SidebarAgentItem]
     }
 
-    // A family keeps its urgency order within its workspace, and its helpers follow it wherever they run.
+    // A family keeps its place in the urgency order, and its helpers follow it wherever they run.
     static func make(_ items: [SidebarAgentItem], machines: [(id: String?, name: String)]) -> [Group] {
         let rank = { (machine: String?) in machines.firstIndex { $0.id == machine } ?? machines.count }
         let names = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
-        var groups: [(place: SidebarAgentItem.Place, items: [SidebarAgentItem])] = []
+        var groups: [(machine: String?, items: [SidebarAgentItem])] = []
         for family in families(items) {
-            let place = family[0].place
-            let rows = family.map { item in
-                var item = item
-                if item.role == .agent { item.detail = item.agentLabel ?? "" }
-                return item
-            }
-            if let index = groups.firstIndex(where: { $0.place == place }) {
-                groups[index].items += rows
+            let machine = family[0].place.machine
+            if let index = groups.firstIndex(where: { $0.machine == machine }) {
+                groups[index].items += family
             } else {
-                groups.append((place, rows))
+                groups.append((machine, family))
             }
         }
         let ordered = groups.enumerated().sorted { a, b in
-            (rank(a.element.place.machine), a.element.place.order, a.offset)
-                < (rank(b.element.place.machine), b.element.place.order, b.offset)
+            (rank(a.element.machine), a.offset) < (rank(b.element.machine), b.offset)
         }
         return ordered.map { entry in
-            let place = entry.element.place
-            return Group(
-                place: place, machine: machines.count > 1 ? names[place.machine] : nil, items: entry.element.items)
+            Group(
+                machine: entry.element.machine,
+                heading: machines.count > 1 ? names[entry.element.machine] ?? nil : nil,
+                items: entry.element.items)
         }
     }
 

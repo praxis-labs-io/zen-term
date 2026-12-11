@@ -19,32 +19,31 @@ struct AgentGroupsTests {
         return item
     }
 
-    @Test func agents_groupByWorkspace_machinesThenWorkspacesInSidebarOrder() {
+    @Test func agents_groupByMachineInSidebarOrder_keepingTheirUrgencyOrder() {
         let items = [
             item(1, .blocked, in: "Notes", order: 0, on: "air"),
             item(2, .blocked, in: "Server", order: 1),
             item(3, in: "Term", order: 0),
-            item(4, in: "Server", order: 1),
+            item(4, in: "Photos", order: 1, on: "air"),
         ]
         let groups = AgentGroups.make(items, machines: [(nil, "pro"), ("air", "omakase-air")])
-        #expect(groups.map(\.place.name) == ["Term", "Server", "Notes"])
-        #expect(groups.map(\.machine) == ["pro", "pro", "omakase-air"])
-        #expect(groups[1].items.map(\.id.raw) == [2, 4])
+        #expect(groups.map(\.heading) == ["pro", "omakase-air"])
+        #expect(groups.map { $0.items.map(\.id.raw) } == [[2, 3], [1, 4]])
+        #expect(groups[0].items[0].detail == "Server detail")
     }
 
-    @Test func oneMachine_namesNoMachine() {
+    @Test func oneMachine_takesNoHeading() {
         let groups = AgentGroups.make([item(1, in: "Term", order: 0)], machines: [(nil, "pro")])
-        #expect(groups.map(\.machine) == [nil])
+        #expect(groups.map(\.heading) == [nil])
     }
 
-    @Test func aHelper_staysUnderItsAgent_andAnAgentRowDropsItsWorkspace() {
+    @Test func aHelper_staysUnderItsAgent_whereverItRuns() {
         let items = [
-            item(1, in: "Term", order: 0, label: "codex"),
-            item(2, in: "Elsewhere", order: 3, level: 1),
+            item(1, in: "Term", order: 0),
+            item(2, in: "Elsewhere", order: 3, on: "air", level: 1),
         ]
-        let group = AgentGroups.make(items, machines: [])
-        #expect(group.count == 1)
-        #expect(group[0].items.map(\.id.raw) == [1, 2])
-        #expect(group[0].items[0].detail == "codex")
+        let groups = AgentGroups.make(items, machines: [(nil, "pro"), ("air", "omakase-air")])
+        #expect(groups.count == 1)
+        #expect(groups[0].items.map(\.id.raw) == [1, 2])
     }
 }

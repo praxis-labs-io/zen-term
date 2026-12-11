@@ -18,7 +18,7 @@ struct SidebarAgentItem: Equatable {
     let id: SurfaceID
     let state: AttentionTone
     let summary: String
-    var detail: String
+    let detail: String
     let message: String?
     var role = Role.agent
     var level = 0
@@ -120,8 +120,7 @@ final class SidebarAgentRow: SidebarJumpRow {
         case .agent:
             render(
                 Content(
-                    title: item.summary, subtitle: item.detail.isEmpty ? nil : item.detail, leading: .process(process),
-                    ink: ink,
+                    title: item.summary, subtitle: item.detail, leading: .process(process), ink: ink,
                     leadingOnTitleLine: true, trimsSubtitleDescent: true))
         case .helper, .process:
             render(
@@ -133,8 +132,7 @@ final class SidebarAgentRow: SidebarJumpRow {
     }
 
     private func pinHeight() {
-        let isTall = item?.role == .agent && item?.detail.isEmpty == false
-        heightPin.constant = isTall ? Self.height - trimmedSubtitleDescent : ChromeMetrics.Height.control
+        heightPin.constant = item?.role == .agent ? Self.height - trimmedSubtitleDescent : ChromeMetrics.Height.control
     }
 
     override func viewDidChangeBackingProperties() {

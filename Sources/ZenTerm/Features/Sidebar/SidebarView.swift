@@ -69,7 +69,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var contentEndsAtRows: NSLayoutConstraint?
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
-    private var agentHeadings: [SidebarAgentItem.Place: SidebarAgentHeading] = [:]
+    private var agentHeadings: [String?: SidebarAgentHeading] = [:]
     private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
@@ -205,7 +205,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it, and a gap ends each group.
+    // With more than one machine, each machine's agents follow a faint heading with its name, and a gap ends each group.
     func renderAgents(_ groups: [AgentGroups.Group]) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
@@ -216,13 +216,13 @@ final class SidebarView: NSView, ThemeReapplying {
             row.removeFromSuperview()
             agentRows[id] = nil
         }
-        let places = Set(groups.map(\.place))
-        for (place, heading) in agentHeadings where !places.contains(place) {
+        let headed = Set(groups.filter { $0.heading != nil }.map(\.machine))
+        for (machine, heading) in agentHeadings where !headed.contains(machine) {
             heading.removeFromSuperview()
-            agentHeadings[place] = nil
+            agentHeadings[machine] = nil
         }
         agentViews = groups.flatMap { group in
-            [agentHeading(for: group)]
+            (group.heading.map { [agentHeading(for: group.machine, titled: $0)] } ?? [])
                 + group.items.map { item in
                     let row = agentRow(for: item.id)
                     row.render(item)
@@ -242,10 +242,10 @@ final class SidebarView: NSView, ThemeReapplying {
         if removedFocusedRow { onLeave?() }
     }
 
-    private func agentHeading(for group: AgentGroups.Group) -> SidebarAgentHeading {
-        let heading = agentHeadings[group.place] ?? SidebarAgentHeading()
-        heading.render(group)
-        agentHeadings[group.place] = heading
+    private func agentHeading(for machine: String?, titled title: String) -> NSView {
+        let heading = agentHeadings[machine] ?? SidebarAgentHeading()
+        heading.render(title)
+        agentHeadings[machine] = heading
         return heading
     }
 
