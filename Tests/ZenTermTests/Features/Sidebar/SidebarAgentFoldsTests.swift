@@ -98,4 +98,20 @@ final class SidebarAgentFoldsTests {
         #expect(!sidebar.view.focusStop(.agent(SurfaceID(raw: 2))))
         #expect(sidebar.view.focusStop(.agent(SurfaceID(raw: 1))))
     }
+
+    @Test func aFoldedMachinesAgents_showAgain_whenTheListLosesItsMachines() {
+        renderTwoMachines()
+        agentSections[0].chevronForTesting.onClick()
+        let local = WorkspaceController(
+            id: WorkspaceID(raw: 1), isConfigured: true, name: "repo 1", folder: URL(fileURLWithPath: "/tmp/zen-1"),
+            firstTab: TabID(1), machineID: nil)
+
+        sidebar.render(
+            order: WorkspaceOrder([local], machines: [], newerLayout: []), workspaces: [local], active: nil,
+            machines: [], newerLayout: [])
+        sidebar.renderAgents([agent(1, on: nil)])
+
+        #expect(agentSections.isEmpty)
+        #expect(sidebar.view.agentRowsForTesting.map(\.isHidden) == [false])
+    }
 }

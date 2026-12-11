@@ -263,7 +263,10 @@ final class SidebarView: NSView, ThemeReapplying {
                 wireMenu(of: row, for: item.id)
                 return row
             }
-            guard let heading = group.heading else { return rows }
+            guard let heading = group.heading else {
+                for row in rows { row.isHidden = false }
+                return rows
+            }
             return [agentSection(for: group.machine, titled: heading, holding: rows, folded: folded)]
         }
         agentNote.stringValue = note ?? ""

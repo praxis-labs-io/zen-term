@@ -315,7 +315,11 @@ final class SidebarFiltersTests {
             try sendClick(to: rows[2])
             #expect(listedAgents == [2, 3])
 
-            try sendClick(to: rows[Self.airAgentRow])
+            let air = rows[Self.airAgentRow]
+            air.scrollToVisible(air.bounds)
+            let center = air.convert(NSPoint(x: air.bounds.midX, y: air.bounds.midY), to: nil)
+            #expect(window.contentView?.hitTest(center)?.isDescendant(of: air) == true, "a real click reaches the row")
+            try sendClick(to: air)
             #expect(listedAgents == [2])
             view.agentFilter.close()
         }
