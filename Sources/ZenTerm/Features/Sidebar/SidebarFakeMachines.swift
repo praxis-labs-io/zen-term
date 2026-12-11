@@ -1,8 +1,10 @@
 #if DEBUG
     import Foundation
+    import TerminalKit
 
     // ZENTERM_FAKE_MACHINES=n adds n machines, each with workspaces, agents, helpers and their processes, to the
-    // sidebar alone. They exist only to fill the sidebar in a dev build: their rows are labels and jump nowhere.
+    // sidebar, the agent picker and the workspace picker. They exist only to fill those lists in a dev build: their
+    // rows are labels and jump nowhere.
     enum SidebarFakeMachines {
         // An agent or helper runs `agent`; a process runs `program` and has no children.
         private struct Pane {
@@ -116,6 +118,17 @@
                         isFolded: SidebarFolds.shared.isFolded(id(fake), state: nil), state: nil,
                         addsWorkspace: false, notice: nil, action: nil, rows: [])
                 }
+        }
+
+        static var machines: [TerminalKit.Machine] {
+            active.map { TerminalKit.Machine(id: id($0), name: $0.name, state: .connected) }
+        }
+
+        static func workspaces(on name: String) -> [Workspace]? {
+            guard let fake = active.first(where: { $0.name == name }) else { return nil }
+            return fake.workspaces.map {
+                Workspace(title: $0, path: URL(fileURLWithPath: "/fake/\(fake.name)/\($0)"), tabs: [], env: [:])
+            }
         }
 
         static func rows(on machine: String?) -> [SidebarRowItem]? {

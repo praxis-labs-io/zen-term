@@ -66,6 +66,9 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.onAddWorkspace = onAddWorkspace
         self.onNewWorkspace = onNewWorkspace
         self.onOpenOnMachine = onOpenOnMachine
+        #if DEBUG
+            let machines = machines + SidebarFakeMachines.machines
+        #endif
         machineEntries = machines.map { WorkspacePickerList.MachineEntries(machine: $0.name, workspaces: []) }
         machineIDs = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
         super.init(
@@ -81,8 +84,21 @@ final class RepoPickerOverlay: PaletteOverlay {
         relistWorktrees()
         rebuild(animated: false)
         for machine in machines.map(\.name) {
+            #if DEBUG
+                if let fakes = SidebarFakeMachines.workspaces(on: machine) {
+                    setWorkspaces(fakes, on: machine)
+                    continue
+                }
+            #endif
             loadMachineWorkspaces(machine) { [weak self] workspaces in self?.setWorkspaces(workspaces, on: machine) }
         }
+    }
+
+    private func openOnMachine(_ machine: String, _ workspace: Workspace?) {
+        #if DEBUG
+            if SidebarFakeMachines.workspaces(on: machine) != nil { return }
+        #endif
+        onOpenOnMachine(machineIDs[machine] ?? machine, workspace)
     }
 
     func setWorkspaces(_ workspaces: [Workspace], on machine: String) {
@@ -450,14 +466,14 @@ final class RepoPickerOverlay: PaletteOverlay {
             elsewhere.removeAll { $0.window == row.window && $0.id == row.id }
             rebuild()
         case .workspace(let workspace): onChoose(workspace, nil)
-        case .newOnMachine(let machine): onOpenOnMachine(machineIDs[machine] ?? machine, nil)
+        case .newOnMachine(let machine): openOnMachine(machine, nil)
         case .machineWorkspace(let workspace, let machine):
             switch running(workspace, on: machine) {
             case (.otherWindow, let row)?: if let id = row.id, onReveal(row.window, id) { return }
             case (_, let row)?: if let id = row.id { return onSwitch(id) }
             case nil: break
             }
-            onOpenOnMachine(machineIDs[machine] ?? machine, workspace)
+            openOnMachine(machine, workspace)
         case .machineOpen(let running, let isHere):
             guard let id = running.id else { return }
             if isHere { return onSwitch(id) }

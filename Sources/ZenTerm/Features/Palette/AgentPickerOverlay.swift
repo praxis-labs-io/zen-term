@@ -19,7 +19,7 @@ final class AgentPickerOverlay: PaletteOverlay {
         items: [SidebarAgentItem], onScreen: SurfaceID? = nil, onFocus: @escaping (SurfaceID) -> Void,
         onDismiss: @escaping () -> Void
     ) {
-        self.items = items
+        self.items = Self.shown(items)
         self.onScreen = onScreen
         self.onFocus = onFocus
         super.init(placeholder: "Search agents", emptyText: "No matching agents", onDismiss: onDismiss)
@@ -30,6 +30,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func show(_ next: [SidebarAgentItem]) {
+        let next = Self.shown(next)
         guard next != items else { return }
         let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
         let heldIndex = selected
@@ -42,6 +43,14 @@ final class AgentPickerOverlay: PaletteOverlay {
             row.render(item)
         }
         reselect(byIdentity: held, near: heldIndex)
+    }
+
+    private static func shown(_ items: [SidebarAgentItem]) -> [SidebarAgentItem] {
+        #if DEBUG
+            items + SidebarFakeMachines.agents
+        #else
+            items
+        #endif
     }
 
     override func numberOfRows() -> Int { rows.count }
