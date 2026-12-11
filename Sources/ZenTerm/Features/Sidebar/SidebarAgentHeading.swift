@@ -7,7 +7,7 @@ final class SidebarAgentHeading: NSView {
     init() {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        caption.isFaint = true
+        caption.ink = .faint
         caption.lineBreakMode = .byTruncatingTail
         caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         addSubview(caption)

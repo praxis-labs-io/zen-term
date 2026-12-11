@@ -1,6 +1,6 @@
 import AppKit
 
-// A sidebar caption's filter: a muted button, in the accent while it hides anything, that opens a list of check rows.
+// A sidebar caption's filter: a button in the accent while it hides anything, that opens a list of check rows.
 // The list stays open while rows are checked and unchecked; a second press closes it.
 final class SidebarFilterMenu {
     let button: IconButton
@@ -11,7 +11,7 @@ final class SidebarFilterMenu {
     init(accessibilityLabel: String) {
         button = IconButton(
             symbol: "line.3.horizontal.decrease", size: SidebarFooter.buttonSize,
-            accessibilityLabel: accessibilityLabel, restInk: .muted
+            accessibilityLabel: accessibilityLabel
         ) {}
         button.activeLook = .accent
         button.onClick = { [weak self] in self?.onPress() }

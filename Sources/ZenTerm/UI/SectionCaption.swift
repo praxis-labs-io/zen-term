@@ -6,8 +6,8 @@ final class SectionCaption: NSTextField, ThemeReapplying {
         didSet { if text != oldValue { reapplyTheme() } }
     }
     private let isRequired: Bool
-    var isFaint = false {
-        didSet { if isFaint != oldValue { reapplyTheme() } }
+    var ink: ChromeTheme.InkLevel = .muted {
+        didSet { if ink != oldValue { reapplyTheme() } }
     }
 
     init(_ text: String, required: Bool = false) {
@@ -28,7 +28,7 @@ final class SectionCaption: NSTextField, ThemeReapplying {
         attributedStringValue = NSAttributedString(
             string: isRequired ? text + " ✳" : text,
             attributes: [
-                .font: ChromeType.sectionLabel, .foregroundColor: Theme.current.chrome.ink(isFaint ? .faint : .muted),
+                .font: ChromeType.sectionLabel, .foregroundColor: Theme.current.chrome.ink(ink),
             ])
     }
 }

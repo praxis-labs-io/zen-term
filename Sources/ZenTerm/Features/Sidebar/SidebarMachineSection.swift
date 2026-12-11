@@ -48,7 +48,7 @@ final class SidebarMachineSection: NSView {
         caption.maximumNumberOfLines = 1
         caption.cell?.truncatesLastVisibleLine = true
         caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        stateCaption.isFaint = true
+        stateCaption.ink = .faint
         stateCaption.isHidden = true
         stateCaption.setContentCompressionResistancePriority(.required, for: .horizontal)
         captionRow.spacing = ChromeMetrics.Spacing.s4
@@ -113,7 +113,7 @@ final class SidebarMachineSection: NSView {
     func apply(_ item: SidebarSectionItem) {
         self.item = item
         caption.text = item.title
-        caption.isFaint = item.isOffline || isSubheading
+        caption.ink = item.isOffline || isSubheading ? .faint : .subtle
         stateCaption.text = item.state?.word ?? ""
         stateCaption.isHidden = !item.isOffline || Self.logsIn(item.action)
         chevron.isHidden = item.foldKey == nil

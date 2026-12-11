@@ -120,6 +120,8 @@ final class SidebarView: NSView, ThemeReapplying {
         workspacesCaption.translatesAutoresizingMaskIntoConstraints = false
         workspacesCaption.isHidden = true
         content.addSubview(workspacesCaption)
+        workspacesCaption.ink = .subtle
+        agentsCaption.ink = .subtle
         machineFilter.button.isHidden = true
         content.addSubview(machineFilter.button)
         installAgents()
