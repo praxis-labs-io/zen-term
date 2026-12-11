@@ -271,6 +271,8 @@ The launch window opens at the frame `WindowFrameMemory` holds, clamped into the
 overlaps most, or centered when it holds none. Every window records its frame there when it moves,
 resizes or becomes key, skipping full screen and minimized frames, so the record is the last window
 the user touched and survives a crash. A filled window records the frame Fill Screen would restore.
+A window with no restored sidebar state docks or collapses its sidebar as `SidebarDockMemory` holds:
+the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 
 - **A window starts with one workspace, with no config entry**, and always shows a workspace
   (`WindowController.activeWorkspace`). A workspace without a
@@ -626,7 +628,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   **A window under `SidebarController.minimumDockableWidth` cannot dock**, that floor being
   the window's own minimum plus the sidebar's. There the toggle floats the card instead,
   and taking the window below it while docked makes the sidebar yield to collapsed without
-  changing the remembered choice. ⌃⌘S docks and collapses above that width and floats
+  changing `SidebarDockMemory`. ⌃⌘S docks and collapses above that width and floats
   below it.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host

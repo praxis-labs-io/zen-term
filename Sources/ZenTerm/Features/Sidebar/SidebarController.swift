@@ -5,8 +5,6 @@ import TerminalKit
 // Docks and collapses one window's sidebar, and owns the edges the canvas, tool floats and tab bar start from.
 @MainActor
 final class SidebarController {
-    private static var lastChoiceIsDocked = true
-
     private static let leadNameGap: CGFloat = ChromeMetrics.Spacing.s6
     private static var leadInsetBesideToggle: CGFloat {
         SidebarFooter.toggleInset + SidebarFooter.buttonSize.width + leadNameGap
@@ -74,7 +72,7 @@ final class SidebarController {
         onRenameWorkspace: @escaping (WorkspaceID) -> Void, onCloseWorkspace: @escaping (WorkspaceID) -> Void,
         onAdd: @escaping () -> Void, docked: Bool? = nil, revealClock: MainClock
     ) {
-        isDocked = docked ?? Self.lastChoiceIsDocked
+        isDocked = docked ?? SidebarDockMemory.shared.isDocked
         edgeReveal = SidebarEdgeReveal(clock: revealClock)
         column = SidebarColumn(
             onPalette: onPalette, onSettings: onSettings, onToggle: onToggle, onActivate: onActivate,
@@ -218,7 +216,7 @@ final class SidebarController {
         edgeReveal.setRevealed(false)
         if wasRevealed { onRevealChanged() } else { handTheToggleToTheWindow() }
         isDocked.toggle()
-        Self.lastChoiceIsDocked = isDocked
+        SidebarDockMemory.shared.remember(isDocked)
         if isDocked, !wasRevealed {
             parkWindowButtons(Self.windowButtonPlacement(onCard: false).shifted(by: -SidebarView.width))
         }
@@ -780,7 +778,13 @@ final class SidebarController {
 
     var liveToggleForTesting: IconButton { column.toggle.isHidden ? collapsedToggle : column.toggle }
 
-    static func resetLastChoiceForTesting() { lastChoiceIsDocked = true }
+    // Each reset starts docked in a suite of its own, so no test reads or writes the dock choice in standard defaults.
+    static func resetLastChoiceForTesting() {
+        let suite = "ZenTermTests.SidebarDocked"
+        UserDefaults().removePersistentDomain(forName: suite)
+        guard let defaults = UserDefaults(suiteName: suite) else { return }
+        SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
+    }
 
     var branchProbesInFlightForTesting: Set<URL> { Set(branchProbes.keys) }
 
