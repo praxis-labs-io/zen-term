@@ -65,7 +65,7 @@ struct ServerLayout {
 
     // A document another server store wrote names that store's terminals, which this one may number for others.
     static func held(_ document: LayoutDocument, on machine: String?, ids: LayoutDocument.ServerIDs) -> Held {
-        let bound = document.forgettingTerminals(unlessWrittenBy: machine.map { ids.byName[$0] } ?? ids.core)
+        let bound = document.forgettingTerminals(unlessWrittenBy: ids.id(of: machine))
         return Held(machine: machine, document: bound.seen(from: machine, ids: ids))
     }
 
@@ -75,12 +75,6 @@ struct ServerLayout {
     }
 
     var ids: LayoutDocument.ServerIDs { Self.ids(core: core, machines: machines) }
-
-    // The id of the server store that writes `machine`'s document, nil for this server's own machine.
-    func core(of machine: String?) -> String? {
-        guard let machine else { return core }
-        return machines.first { $0.name == machine }?.id
-    }
 
     var callerTerminal: ServerTerminal? { caller.flatMap { address in terminals.first { $0.address == address } } }
 

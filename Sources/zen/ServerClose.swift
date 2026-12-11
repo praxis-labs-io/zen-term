@@ -130,7 +130,7 @@ struct ServerClose {
             Self.recorded(keyed.key, in: layout.documents.first { $0.machine == keyed.machine }?.document).compactMap {
                 LayoutDocument.stored($0, on: keyed.machine, ids: layout.ids)
             })
-        let core = layout.core(of: keyed.machine)
+        let core = layout.ids.id(of: keyed.machine)
         let unchanged = { (document: LayoutDocument) throws(ZenFailure) in
             guard Self.recorded(keyed.key, in: document.forgettingTerminals(unlessWrittenBy: core)) == planned else {
                 throw ServerLayout.failure(

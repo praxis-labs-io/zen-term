@@ -1492,8 +1492,8 @@ reports none.
   them, `t7`, and another machine's as `<server id>/<terminal>`, as `zen.parent` does, since each
   Mac names a machine its own way. The app reads them as its server names them, `air/t7`, and
   writes them back in the stored form (`LayoutDocument.seen` and `stored`), its own document
-  included. A terminal on a machine whose server id this Mac does not know is read and written
-  with no address. `WorkspaceController.machineID` is the id of the
+  included. A server id this Mac does not know keeps its stored form both ways, so a write never
+  erases it. `WorkspaceController.machineID` is the id of the
   machine whose document holds a workspace, which a rename keeps. `LayoutSync` keeps one
   `LayoutSyncSlot` and `LayoutRecorder` per machine id, each capturing only that machine's
   workspaces, so an edit writes only its machine's document. The server takes an id wherever it

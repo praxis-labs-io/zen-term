@@ -36,7 +36,7 @@ final class LayoutSync {
     private let clock: MainClock
     private var syncs: [String?: Sync] = [:]
     private var states: [String: TerminalKit.Machine.State] = [:]
-    // Another machine's document holds its addresses bare, and this Mac's server prefixes them with its current name.
+    // Each machine's current name here by its id, which is its server id, so a document's addresses read under it.
     private var names: [String: String] = [:]
     // This Mac's server id, which another machine's document names this Mac's terminals by.
     private let core: () -> String?

@@ -291,11 +291,19 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(addresses(seenOnWork.stored(on: "air", core: "air-core", ids: onWork)), ["t1", "work-core/t17"])
     }
 
-    func test_aServerIDThisMacDoesNotKnow_dropsItsAddress_inEitherDirection() {
+    func test_aServerIDThisMacDoesNotKnow_isKeptAsItIs_soWritingTheDocumentBackNeverErasesIt() {
         let ids = LayoutDocument.ServerIDs(core: "work-core", byName: ["air": "air-core"])
+        let stored = airDocument(["t1", "pi-core/t4"])
 
-        XCTAssertEqual(addresses(airDocument(["t1", "pi-core/t4"]).seen(from: "air", ids: ids)), ["air/t1", nil])
-        XCTAssertEqual(
-            addresses(airDocument(["air/t1", "pi/t4"]).stored(on: "air", core: nil, ids: ids)), ["t1", nil])
+        let seen = stored.seen(from: "air", ids: ids)
+
+        XCTAssertEqual(addresses(seen), ["air/t1", "pi-core/t4"])
+        XCTAssertEqual(addresses(seen.stored(on: "air", core: "air-core", ids: ids)), ["t1", "pi-core/t4"])
+    }
+
+    func test_thisMacsOwnTerminal_goesIntoAnotherMachinesDocumentWithNoAddress_whileItsServerIDIsUnknown() {
+        let ids = LayoutDocument.ServerIDs(core: nil, byName: ["air": "air-core"])
+
+        XCTAssertEqual(addresses(airDocument(["air/t1", "t17"]).stored(on: "air", core: nil, ids: ids)), ["t1", nil])
     }
 }
