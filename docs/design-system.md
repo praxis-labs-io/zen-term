@@ -84,8 +84,9 @@ follow the macOS appearance, not the theme.
 - Text fields edit through `ChromeTextView`, which `HostWindow` vends as the field
   editor; a field calls `applyThemedEditor()` on a theme change.
 - The exceptions are the shadow's black in `FloatShadow`, whose strength is solved per
-  theme, the white a light theme's raised fill lifts toward, and a process chip's brand
-  colors (below). Any other theme-independent value (an alpha mask) carries a one-line why.
+  theme, the white a light theme's raised fill lifts toward, a process chip's brand
+  colors (below), and the graphite chip style's tile, white glyph and muted glyph alpha
+  (`ChromeThemeDeriver.graphiteChip`, `whiteGlyph`, `graphiteMutedGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
 
 ### Process chips
 
@@ -109,6 +110,13 @@ an icon picker name: a picked symbol draws neutral, a picked brand mark its bran
 generic chip's glyph is Lucide, unmodified. In a row, a chip leads it
 (`ListRow.Leading.process`, at `.small`): an Agents row, a sidebar workspace or worktree row, and a
 palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent leads with a neutral chip faded to faint opacity like its title (`ProcessIcon.faded`).
+
+The colors above are the `line` chip style. `chip-style` picks the style, and
+`IconBadge.reapplyTheme()` reads it, so a change redraws every chip through
+`ConfigChange.chipStyle`. In `line-graphite` every chip but a brand, artwork or catalog
+chip takes the `graphiteChip` tile and the `whiteGlyph` glyph. A warning chip and a
+running mode's accent chip keep their hue on the glyph, a muted chip's glyph takes
+`graphiteMutedGlyph`, and a faint chip is the neutral chip of the style at faint opacity.
 
 ## State
 

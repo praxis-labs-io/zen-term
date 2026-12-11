@@ -279,7 +279,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var pathForTesting: String? { pathField.isHidden || shownReadout != nil ? nil : pathField.stringValue }
     var readoutForTesting: String? { pathField.isHidden || shownReadout == nil ? nil : pathField.stringValue }
     var processForTesting: ProcessIcon { content.process }
-    var chipForTesting: ProcessIcon? { chip.shownProcessForTesting }
+    var chipForTesting: ProcessIcon { chip.process }
     var showsTitleAndControlsForTesting: Bool { !nameField.isHidden && !controlStack.isHidden }
     var showsControlsForTesting: Bool { !controlStack.isHidden }
     var linkTooltipForTesting: String? { showsLinkNotice ? linkTip.label : nil }

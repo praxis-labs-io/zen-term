@@ -7,6 +7,18 @@ struct GeneralConfig: Equatable {
     enum ReduceMotion: Equatable { case system, on, off }
     enum ToastDismissal: Equatable { case off, sticky, auto }
 
+    enum ChipStyle: String, CaseIterable {
+        case line
+        case lineGraphite = "line-graphite"
+
+        var displayName: String {
+            switch self {
+            case .line: return "Line"
+            case .lineGraphite: return "Line on Graphite"
+            }
+        }
+    }
+
     var cursorStyle: TerminalBehavior.CursorStyle
     var cursorBlink: Bool
     var cursorThickness: Int
@@ -36,6 +48,7 @@ struct GeneralConfig: Equatable {
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
     var paneHeaders = true
+    var chipStyle: ChipStyle = .line
 
     var reduceMotion: ReduceMotion
 

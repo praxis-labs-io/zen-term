@@ -87,6 +87,8 @@ enum GeneralConfigParser {
                 config.hiddenToolbarButtons = parseHiddenToolbarButtons(value, &diagnostics)
             case "reduce-motion":
                 if let r = parseReduceMotion(value, &diagnostics) { config.reduceMotion = r }
+            case "chip-style":
+                if let style = parseChipStyle(value, &diagnostics) { config.chipStyle = style }
             case "agent-notifications":
                 if let b = parseBool(value, key, &diagnostics) { config.agentNotifications = b }
             case "attention-toast":
@@ -301,6 +303,17 @@ enum GeneralConfigParser {
             diagnostics.append(invalid("reduce-motion", got: value, expected: "system, on, or off"))
             return nil
         }
+    }
+
+    private static func parseChipStyle(
+        _ value: String, _ diagnostics: inout [ConfigDiagnostic]
+    ) -> GeneralConfig.ChipStyle? {
+        if let style = GeneralConfig.ChipStyle(rawValue: value.lowercased()) { return style }
+        Log.warning(
+            "GeneralConfig: `chip-style` expected line/line-graphite, got `\(value)`, using default",
+            category: .config)
+        diagnostics.append(invalid("chip-style", got: value, expected: "line or line-graphite"))
+        return nil
     }
 
     private static func parseToastDismissal(

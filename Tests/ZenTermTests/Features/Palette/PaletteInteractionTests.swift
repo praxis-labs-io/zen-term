@@ -246,7 +246,7 @@ final class PaletteInteractionTests {
         let scratch = try #require(rows(in: overlay).first { $0.title == ToolFloat.scratch.title })
         let chip = try #require(scratch.processBadgeForTesting, "a float row leads with a chip")
 
-        #expect(chip.process?.mark == ToolFloat.scratch.icon)
+        #expect(chip.process.mark == ToolFloat.scratch.icon)
         #expect(chip.iconImageForTesting != nil, "the chip draws nothing for the float's icon")
         type("scratch", into: overlay)
         #expect(scratch.detail == CommandCategory.tools.title)

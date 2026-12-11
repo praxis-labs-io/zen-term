@@ -78,6 +78,11 @@ enum ChromeThemeDeriver {
     /// A light theme's foreground is darker than its window, so it lifts toward white instead.
     private static let lightCeiling = TerminalColor(red: 255, green: 255, blue: 255)
 
+    // The graphite chip style is one dark tile on every theme, so it stays dark on a light one.
+    static let graphiteChip = TerminalColor(red: 58, green: 58, blue: 60)
+    static let whiteGlyph = TerminalColor(red: 255, green: 255, blue: 255)
+    static let graphiteMutedGlyph: CGFloat = 0.45
+
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
     static let inkClearance = 0.5
 
