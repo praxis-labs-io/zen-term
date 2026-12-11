@@ -1060,20 +1060,22 @@ final class SidebarInteractionTests: WindowTestCase {
         return repo
     }
 
+    private func branch(_ repo: URL) -> String? { GitRepoStatus.branch(repo, on: .thisMac) }
+
     private func switchBranch(of repo: URL, to branch: String) throws {
         git.repo(at: repo, branch: branch)
         try GitFixture.write("ref: refs/heads/\(branch)\n", to: repo.appendingPathComponent(".git/HEAD"))
     }
 
-    func test_row_showsItsWorkspaceBranch() throws {
+    func test_workspaceRow_showsNoBranch() throws {
         let repo = try fakeRepo("repo")
         let controller = makeController()
+        let sidebar = controller.sidebarForTesting
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
         controller.activateWorkspaceForTesting(id)
+        waitUntil(branch(repo) == "main" && sidebar.branchProbesInFlightForTesting.isEmpty, "the branch read to land")
 
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "main",
-            "the branch to land once it is read off the main thread")
+        XCTAssertEqual(sidebar.view.rowsForTesting.last?.detailForTesting, "")
     }
 
     func test_row_followsABranchSwitchedWhileTheWindowStaysKey() throws {
@@ -1081,16 +1083,12 @@ final class SidebarInteractionTests: WindowTestCase {
         let controller = makeController()
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
         controller.activateWorkspaceForTesting(id)
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "main",
-            "the first branch read to land")
+        waitUntil(branch(repo) == "main", "the first branch read to land")
 
         try switchBranch(of: repo, to: "other")
         clock.advance(by: WindowController.titlePollInterval)
 
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.last?.detailForTesting == "other",
-            "the title poll's branch read to land")
+        waitUntil(branch(repo) == "other", "the title poll's branch read to land")
     }
 
     func test_branchRefresh_rendersNothingWhenNoBranchMoved() throws {
@@ -1099,7 +1097,7 @@ final class SidebarInteractionTests: WindowTestCase {
         let sidebar = controller.sidebarForTesting
         let id = controller.addWorkspaceForTesting(name: "repo", folder: repo)
         controller.activateWorkspaceForTesting(id)
-        waitUntil(sidebar.view.rowsForTesting.last?.detailForTesting == "main", "the first branch read to land")
+        waitUntil(branch(repo) == "main", "the first branch read to land")
         waitUntil(sidebar.branchProbesInFlightForTesting.isEmpty, "every first probe to land")
         let renders = sidebar.view.rendersForTesting
 
@@ -1116,10 +1114,7 @@ final class SidebarInteractionTests: WindowTestCase {
         let sidebar = controller.sidebarForTesting
         controller.activateWorkspaceForTesting(controller.addWorkspaceForTesting(name: "stuck", folder: stuck))
         controller.activateWorkspaceForTesting(controller.addWorkspaceForTesting(name: "live", folder: live))
-        func detail(_ name: String) -> String? {
-            sidebar.view.rowsForTesting.first { $0.titleForTesting == name }?.detailForTesting
-        }
-        waitUntil(detail("stuck") == "main" && detail("live") == "main", "the first branch reads to land")
+        waitUntil(branch(stuck) == "main" && branch(live) == "main", "the first branch reads to land")
         waitUntil(sidebar.branchProbesInFlightForTesting.isEmpty, "every first probe to land")
 
         sidebar.holdBranchProbeForTesting(stuck)
@@ -1127,20 +1122,18 @@ final class SidebarInteractionTests: WindowTestCase {
         try switchBranch(of: live, to: "other")
         sidebar.refreshBranches()
 
-        waitUntil(detail("live") == "other", "a hung folder must not stop the others refreshing")
-        XCTAssertEqual(detail("stuck"), "main", "a folder still in flight is not probed again")
+        waitUntil(branch(live) == "other", "a hung folder must not stop the others refreshing")
+        XCTAssertEqual(branch(stuck), "main", "a folder still in flight is not probed again")
         waitUntil(
             sidebar.branchProbesInFlightForTesting == [stuck.standardizedFileURL],
             "every probe but the hung folder's to land")
     }
 
-    func test_aWindowsFirstRow_showsTheBranchOfTheFolderItStartedIn() throws {
+    func test_aWindowsFirstRow_probesTheFolderItStartedIn() throws {
         let repo = try fakeRepo("repo")
-        let controller = makeController(initialCWD: repo)
+        _ = makeController(initialCWD: repo)
 
-        waitUntil(
-            controller.sidebarForTesting.view.rowsForTesting.first?.detailForTesting == "main",
-            "the first workspace's branch to come from the folder its shell started in")
+        waitUntil(branch(repo) == "main", "the first workspace's branch to come from the folder its shell started in")
     }
 
     func test_slide_holdsAnOpenFloatsGridToo() throws {

@@ -1,4 +1,5 @@
 import AppKit
+import AppLog
 import TerminalKit
 
 // Docks and collapses one window's sidebar, and owns the edges the canvas, tool floats and tab bar start from.
@@ -45,6 +46,11 @@ final class SidebarController {
     private var heads: [SidebarSectionItem] = []
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
+    private var agents: [SidebarAgentItem] = []
+    // Off, the Agents list shows only the agents waiting on you.
+    private var showsWorkingAgents = true
+    // Machines the Workspaces filter hides, with their agents.
+    private var hiddenMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
@@ -101,6 +107,14 @@ final class SidebarController {
         }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
+        view.machineFilter.onPress = { [weak self] in
+            guard let self else { return }
+            view.machineFilter.toggle(machineFilterItems) { [weak self] in self?.toggleMachine(at: $0) }
+        }
+        view.agentFilter.onPress = { [weak self] in
+            guard let self else { return }
+            view.agentFilter.toggle(agentFilterItems()) { [weak self] in self?.toggleAgentFilter(at: $0) }
+        }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -419,7 +433,12 @@ final class SidebarController {
         order: WorkspaceOrder, workspaces: [WorkspaceController], active: WorkspaceController?,
         machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
+        let named = heads.map(\.title)
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
+        #if DEBUG
+            heads = SidebarFakeMachines.adding(to: heads)
+        #endif
+        if heads.map(\.title) != named { renderAgents(agents) }
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
         let offline = Set(machines.filter(\.state.isOffline).map(\.id))
@@ -563,14 +582,16 @@ final class SidebarController {
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
+        reconcileHiddenMachines()
         view.render(
-            heads.map { head in
+            heads.filter { !hiddenMachines.contains($0.machine) }.map { head in
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
                     isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
-                    rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
-            })
+                    rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
+            }, machineCount: heads.count)
+        view.machineFilter.refresh(machineFilterItems)
         lead.setItems(renderedRows.filter { !$0.isLabel })
         renderLead()
     }
@@ -593,7 +614,81 @@ final class SidebarController {
         leadWidth?.constant = lead.contentWidth
     }
 
-    func renderAgents(_ items: [SidebarAgentItem]) { view.renderAgents(items) }
+    func renderAgents(_ items: [SidebarAgentItem]) {
+        agents = items
+        var shown = items
+        #if DEBUG
+            shown += SidebarFakeMachines.agents
+        #endif
+        if !GeneralConfig.current.agentProcesses { shown = shown.filter { $0.role != .process } }
+        reconcileHiddenMachines()
+        let machines = heads.map { (id: $0.machine, name: $0.title) }
+        let visible = AgentGroups.make(shown, machines: machines)
+            .filter { !hiddenMachines.contains($0.machine) }.flatMap(\.items)
+        let listed = showsWorkingAgents ? visible : AgentGroups.waiting(visible)
+        view.renderAgents(
+            AgentGroups.make(listed, machines: machines),
+            note: !showsWorkingAgents && listed.isEmpty && !visible.isEmpty ? Self.nothingWaiting : nil)
+        view.agentFilter.refresh(agentFilterItems())
+    }
+
+    // A machine that left takes its check with it, and a machine list left with every machine unchecked shows them all.
+    private func reconcileHiddenMachines() {
+        hiddenMachines.formIntersection(heads.map(\.machine))
+        if heads.allSatisfy({ hiddenMachines.contains($0.machine) }) { hiddenMachines.removeAll() }
+    }
+
+    private func agentFilterItems() -> [CheckboxDropdownItem] {
+        [
+            CheckboxDropdownItem(title: "Working Agents", isChecked: showsWorkingAgents),
+            CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses),
+        ]
+    }
+
+    // Agent Processes is the `agent-processes` setting, so Settings and this list agree. The reload renders every window's
+    // list before the click returns, so the next click reads the value this one wrote.
+    func toggleAgentFilter(at index: Int) {
+        guard index == 1 else {
+            showsWorkingAgents.toggle()
+            return renderAgents(agents)
+        }
+        do {
+            try ConfigWriter.apply(scalars: ["agent-processes": GeneralConfig.current.agentProcesses ? "false" : "true"]
+            )
+        } catch {
+            Log.warning("Sidebar: couldn't write agent-processes: \(error.localizedDescription)", category: .config)
+            return
+        }
+        AppConfig.reload()
+        renderAgents(agents)
+    }
+
+    private var machineFilterItems: [CheckboxDropdownItem] {
+        heads.map { CheckboxDropdownItem(title: $0.title, isChecked: !hiddenMachines.contains($0.machine)) }
+    }
+
+    // The last machine shown stays, so the sidebar never lists no workspaces at all.
+    func toggleMachine(at index: Int) {
+        guard heads.indices.contains(index) else { return }
+        let machine = heads[index].machine
+        if hiddenMachines.contains(machine) {
+            hiddenMachines.remove(machine)
+        } else if hiddenMachines.count < heads.count - 1 {
+            hiddenMachines.insert(machine)
+        }
+        renderRows()
+        renderAgents(agents)
+    }
+
+    private static let nothingWaiting = "No agents are waiting on you."
+
+    private func fakeRows(on machine: String?) -> [SidebarRowItem] {
+        #if DEBUG
+            SidebarFakeMachines.rows(on: machine) ?? []
+        #else
+            []
+        #endif
+    }
 
     func markShownAgent(_ shown: SurfaceID?) { view.markShownAgent(shown) }
 

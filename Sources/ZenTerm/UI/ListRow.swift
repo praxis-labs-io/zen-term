@@ -6,6 +6,7 @@ class ListRow: ControlView, ThemeReapplying {
         case swatch(NSColor)
         case spinner
         case process(ProcessIcon, style: GeneralConfig.IconStyle? = nil)
+        case checkbox(Bool)
     }
 
     enum Trailing: Equatable {
@@ -57,6 +58,8 @@ class ListRow: ControlView, ThemeReapplying {
     }
 
     static let swatchSize: CGFloat = 10
+    static let checkboxSize = IconBadge.Size.small.side
+    private static let checkboxGlyph = ChromeMetrics.Icon.sm
     private static let symbolColumn: CGFloat = ChromeMetrics.Icon.md
     private static let noteMaxWidth: CGFloat = 96
     private static let nestStep: CGFloat = ChromeMetrics.Spacing.s16
@@ -202,7 +205,7 @@ class ListRow: ControlView, ThemeReapplying {
     }
 
     private func refreshAccessibilitySelected() {
-        setAccessibilitySelected(isCurrent || content.trailing == .check)
+        setAccessibilitySelected(isCurrent || content.trailing == .check || content.leading == .checkbox(true))
     }
 
     private(set) var buildsForTesting = 0
@@ -313,10 +316,16 @@ class ListRow: ControlView, ThemeReapplying {
         return line
     }
 
+    // A checkbox sits as far from the row's leading edge as from its top and bottom, the way a tab holds its chip.
+    private var leadingInset: CGFloat {
+        content.leading == .checkbox(true) || content.leading == .checkbox(false)
+            ? (ChromeMetrics.Height.control - Self.checkboxSize) / 2 : ChromeMetrics.Spacing.controlInset
+    }
+
     // A one-line row centers in the height its owner gives it; a taller row pads itself.
     private func refreshInsets() {
         let pad = content.subtitle != nil || footnote != nil ? Self.tallPadding : 0
-        stackLeading.constant = ChromeMetrics.Spacing.controlInset + nestIndent
+        stackLeading.constant = leadingInset + nestIndent
         stackTop.constant = pad
         stackBottom.constant = trimmedSubtitleDescent - pad
         footnoteBottom?.constant = -pad
@@ -355,7 +364,7 @@ class ListRow: ControlView, ThemeReapplying {
             let badge = IconBadge(process: process, size: .small, style: style)
             processBadge = badge
             return badge
-        case .symbol, .swatch:
+        case .symbol, .swatch, .checkbox:
             return Self.leadingGlyph(leading, chrome)
         }
     }
@@ -387,7 +396,41 @@ class ListRow: ControlView, ThemeReapplying {
             return spinner
         case .process(let process, let style):
             return IconBadge(process: process, size: .small, style: style)
+        case .checkbox(let isChecked):
+            return checkbox(isChecked, chrome)
         }
+    }
+
+    // Checked fills with the deepened accent a Solid chip uses, under the same white check; unchecked is an empty box.
+    private static func checkbox(_ isChecked: Bool, _ chrome: ChromeTheme) -> NSView {
+        let box = NSView()
+        box.wantsLayer = true
+        box.layer?.cornerRadius = ChromeMetrics.Radius.icon(checkboxSize)
+        box.layer?.cornerCurve = .continuous
+        box.setAccessibilityElement(false)
+        NSLayoutConstraint.activate([
+            box.widthAnchor.constraint(equalToConstant: checkboxSize),
+            box.heightAnchor.constraint(equalToConstant: checkboxSize),
+        ])
+        guard isChecked else {
+            box.layer?.borderWidth = ChromeMetrics.Border.width
+            box.layer?.borderColor = chrome.ink(.muted).cgColor
+            return box
+        }
+        box.layer?.backgroundColor = chrome.deepened(chrome.accentSlot).nsColor.cgColor
+        let check = NSImageView()
+        check.translatesAutoresizingMaskIntoConstraints = false
+        check.image = BrandMark.image("check")
+        check.imageScaling = .scaleProportionallyUpOrDown
+        check.contentTintColor = ChromeThemeDeriver.whiteGlyph.nsColor
+        box.addSubview(check)
+        NSLayoutConstraint.activate([
+            check.widthAnchor.constraint(equalToConstant: checkboxGlyph),
+            check.heightAnchor.constraint(equalToConstant: checkboxGlyph),
+            check.centerXAnchor.constraint(equalTo: box.centerXAnchor),
+            check.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+        ])
+        return box
     }
 
     private static func trailingView(_ trailing: Trailing, _ chrome: ChromeTheme) -> NSView {

@@ -556,12 +556,12 @@ final class FloatPaneTests: WindowTestCase {
         let family = try helperFloat(in: c)
         let row = try agentRow(of: family.helper, in: c)
         let view = c.sidebarForTesting.view
-        view.renderAgents(
-            view.agentRowsForTesting.compactMap(\.itemForTesting).map { item in
-                var unclosable = item
-                unclosable.canClose = false
-                return unclosable
-            })
+        let unclosable = view.agentRowsForTesting.compactMap(\.itemForTesting).map { item in
+            var unclosable = item
+            unclosable.canClose = false
+            return unclosable
+        }
+        view.renderAgents(AgentGroups.make(unclosable, machines: []))
 
         try sendClick(to: row, flags: .control)
 

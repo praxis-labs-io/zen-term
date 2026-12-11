@@ -24,7 +24,6 @@ final class CarryPicker: NSView, ThemeReapplying {
     private(set) var catalog: [String] = []
     private(set) var resting: [String] = []
     private var fileCounts: [String: Int] = [:]
-    private var directories: Set<String> = []
 
     var focusStop: NSView? { dropdown ?? (isLoading ? status : nil) }
 
@@ -111,7 +110,6 @@ final class CarryPicker: NSView, ThemeReapplying {
             catalog = carried
             resting = carried
             fileCounts = [:]
-            directories = []
             whenListIdle { [weak self] in self?.show(.message("Choose a folder first.")) }
             onChanged?()
             return
@@ -154,7 +152,6 @@ final class CarryPicker: NSView, ThemeReapplying {
             catalog = carried
             resting = carried
             fileCounts = [:]
-            directories = []
             render(unreadable: true)
             return
         }
@@ -162,7 +159,6 @@ final class CarryPicker: NSView, ThemeReapplying {
         catalog = ignored.entries + extras
         resting = ignored.resting + extras
         fileCounts = ignored.fileCounts
-        directories = ignored.directories
         render(unreadable: false)
     }
 
@@ -247,8 +243,7 @@ final class CarryPicker: NSView, ThemeReapplying {
         catalog.map { entry in
             CheckboxDropdownItem(
                 title: entry, isChecked: carried.contains(entry),
-                note: fileCounts[entry].map { "\($0) files" },
-                symbol: directories.contains(entry) ? "folder" : "doc")
+                note: fileCounts[entry].map { "\($0) files" })
         }
     }
 

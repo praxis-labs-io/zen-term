@@ -139,7 +139,7 @@ final class OverlayReapplyThemeTests: WindowTestCase {
         let carry = try XCTUnwrap(descendants(of: overlay).compactMap { $0 as? CarryPicker }.first)
         carry.settle = 0
         carry.probe = { _, _ in
-            IgnoredCatalog(entries: ["node_modules"], resting: ["node_modules"], fileCounts: [:], directories: [])
+            IgnoredCatalog(entries: ["node_modules"], resting: ["node_modules"], fileCounts: [:])
         }
         carry.setCarried(["node_modules"])
         let landed = expectation(description: "catalog")

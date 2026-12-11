@@ -50,6 +50,8 @@ struct GeneralConfig: Equatable {
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
     var paneHeaders = true
+    // The sidebar lists agent processes, such as a dev server, under their agent.
+    var agentProcesses = true
     var iconStyle: IconStyle = .solid
 
     var reduceMotion: ReduceMotion

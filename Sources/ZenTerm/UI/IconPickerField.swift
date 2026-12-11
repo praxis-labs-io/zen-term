@@ -11,7 +11,6 @@ final class IconPickerField: PickerAnchor {
 
     private static let cellSize = ChromeMetrics.Height.lg
     private static let cellSpacing: CGFloat = ChromeMetrics.Spacing.s4
-    private static let headerHeight: CGFloat = ChromeMetrics.Height.xs
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
 
     var cellCountForTesting: Int { cells.count }
@@ -111,8 +110,12 @@ final class IconPickerField: PickerAnchor {
 
         var previousRow: NSView?
         for (sectionIndex, section) in grid.sections.enumerated() {
-            let header = Self.sectionHeader(section.title)
-            stack.addArrangedSubview(header)
+            let header = ListPopover.Row.header(section.title)
+            stack.addArrangedSubview(header.view)
+            NSLayoutConstraint.activate([
+                header.view.heightAnchor.constraint(equalToConstant: header.height),
+                header.view.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            ])
             if sectionIndex > 0, let previousRow {
                 stack.setCustomSpacing(Self.sectionGap, after: previousRow)
             }
@@ -135,12 +138,6 @@ final class IconPickerField: PickerAnchor {
             previousRow = row
         }
         return stack
-    }
-
-    private static func sectionHeader(_ title: String) -> NSTextField {
-        let label = SectionCaption(title)
-        label.heightAnchor.constraint(equalToConstant: headerHeight).isActive = true
-        return label
     }
 
     private func refreshHighlight() {

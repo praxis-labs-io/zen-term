@@ -648,7 +648,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
         carry.settle = 0
         carry.probe = { _, _ in
             IgnoredCatalog(
-                entries: ["node_modules", ".env"], resting: ["node_modules", ".env"], fileCounts: [:], directories: [])
+                entries: ["node_modules", ".env"], resting: ["node_modules", ".env"], fileCounts: [:])
         }
         let landed = expectation(description: "catalog")
         carry.onChanged = { if !carry.catalog.isEmpty { landed.fulfill() } }
@@ -676,7 +676,7 @@ final class WorkspaceFormOverlayTests: WindowTestCase {
         let carry = try XCTUnwrap(carryPicker(in: overlay))
         carry.settle = 0
         carry.probe = { _, _ in
-            IgnoredCatalog(entries: ["node_modules"], resting: ["node_modules"], fileCounts: [:], directories: [])
+            IgnoredCatalog(entries: ["node_modules"], resting: ["node_modules"], fileCounts: [:])
         }
         let landed = expectation(description: "catalog")
         carry.onChanged = { if carry.focusStop != nil { landed.fulfill() } }

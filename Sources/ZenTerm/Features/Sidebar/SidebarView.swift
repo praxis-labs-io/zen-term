@@ -43,6 +43,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
+    private static let agentGroupGap: CGFloat = ChromeMetrics.Spacing.s8
     private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
 
     private var scrollTop: NSLayoutConstraint?
@@ -61,6 +62,11 @@ final class SidebarView: NSView, ThemeReapplying {
     private weak var hoverExempt: NSView?
     let rowMenu = SidebarRowMenu()
     private let agentsCaption = SectionCaption("Agents")
+    // Over the machine sections once there is more than one, so the top of the sidebar reads like the Agents section.
+    private let workspacesCaption = SectionCaption(SidebarSectionItem.workspacesTitle)
+    private var sectionsTop: NSLayoutConstraint?
+    let machineFilter = SidebarFilterMenu(accessibilityLabel: "Choose which machines to show")
+    let agentFilter = SidebarFilterMenu(accessibilityLabel: "Choose which agents to show")
     private let agentStack = NSStackView()
     private let scroll = FadingScrollView()
     private let content = FlippedView()
@@ -68,9 +74,12 @@ final class SidebarView: NSView, ThemeReapplying {
     private var contentEndsAtRows: NSLayoutConstraint?
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
-    private var agentViews: [SidebarAgentRow] = []
+    private var agentHeadings: [String?: SidebarAgentHeading] = [:]
+    private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
+    private let agentNote = EmptyStateLabel("")
+    private let agentNoteRow = NSView()
     var onFocusChanged: (() -> Void)?
     var onJump: ((SurfaceID) -> Void)?
     var onCloseAgent: ((SurfaceID) -> Void)?
@@ -108,11 +117,25 @@ final class SidebarView: NSView, ThemeReapplying {
         addSubview(settingsButton)
         reapplyWindowButtonStrip()
         content.addSubview(sectionStack)
+        workspacesCaption.translatesAutoresizingMaskIntoConstraints = false
+        workspacesCaption.isHidden = true
+        content.addSubview(workspacesCaption)
+        workspacesCaption.ink = .subtle
+        agentsCaption.ink = .subtle
+        machineFilter.button.isHidden = true
+        content.addSubview(machineFilter.button)
         installAgents()
+        let sectionsTop = sectionStack.topAnchor.constraint(equalTo: content.topAnchor)
+        self.sectionsTop = sectionsTop
 
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.width),
-            sectionStack.topAnchor.constraint(equalTo: content.topAnchor),
+            sectionsTop,
+            workspacesCaption.centerYAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight / 2),
+            workspacesCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
+            machineFilter.button.centerXAnchor.constraint(
+                equalTo: content.trailingAnchor, constant: -Self.trailingColumnInset),
+            machineFilter.button.centerYAnchor.constraint(equalTo: workspacesCaption.centerYAnchor),
             sectionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             sectionStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             settingsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.trailingColumnInset),
@@ -156,6 +179,10 @@ final class SidebarView: NSView, ThemeReapplying {
         agentsCaption.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(agentsCaption)
         content.addSubview(agentStack)
+        content.addSubview(agentFilter.button)
+        agentNoteRow.translatesAutoresizingMaskIntoConstraints = false
+        agentNote.translatesAutoresizingMaskIntoConstraints = false
+        agentNoteRow.addSubview(agentNote)
         contentEndsAtRows = content.bottomAnchor.constraint(equalTo: sectionStack.bottomAnchor)
         contentEndsAtAgents = content.bottomAnchor.constraint(equalTo: agentStack.bottomAnchor)
         let below = sectionStack.bottomAnchor
@@ -165,6 +192,15 @@ final class SidebarView: NSView, ThemeReapplying {
             agentsCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
             agentStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.padding),
             agentStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.padding),
+            agentFilter.button.centerXAnchor.constraint(
+                equalTo: content.trailingAnchor, constant: -Self.trailingColumnInset),
+            agentFilter.button.centerYAnchor.constraint(equalTo: agentsCaption.centerYAnchor),
+            agentNoteRow.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
+            agentNote.leadingAnchor.constraint(
+                equalTo: agentNoteRow.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
+            agentNote.trailingAnchor.constraint(
+                lessThanOrEqualTo: agentNoteRow.trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset),
+            agentNote.centerYAnchor.constraint(equalTo: agentNoteRow.centerYAnchor),
         ])
         refreshSections()
     }
@@ -182,6 +218,8 @@ final class SidebarView: NSView, ThemeReapplying {
     private func refreshSections() {
         let showsAgents = !agentViews.isEmpty
         agentsCaption.isHidden = !showsAgents
+        agentFilter.button.isHidden = !showsAgents
+        if !showsAgents { agentFilter.close() }
         agentStack.isHidden = !showsAgents
         contentEndsAtRows?.isActive = !showsAgents
         contentEndsAtAgents?.isActive = showsAgents
@@ -203,7 +241,10 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    func renderAgents(_ items: [SidebarAgentItem]) {
+    // With more than one machine, each machine's agents follow a faint heading with its name, and a gap ends each group.
+    // `note` stands in for the rows when a filter leaves none, so the caption and its button stay.
+    func renderAgents(_ groups: [AgentGroups.Group], note: String? = nil) {
+        let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
         var removedFocusedRow = false
         for (id, row) in agentRows where !ids.contains(id) {
@@ -212,18 +253,50 @@ final class SidebarView: NSView, ThemeReapplying {
             row.removeFromSuperview()
             agentRows[id] = nil
         }
-        agentViews = items.map { item in
-            let row = agentRow(for: item.id)
-            row.render(item)
-            wireMenu(of: row, for: item.id)
-            return row
+        let headed = Set(groups.filter { $0.heading != nil }.map(\.machine))
+        for (machine, heading) in agentHeadings where !headed.contains(machine) {
+            heading.removeFromSuperview()
+            agentHeadings[machine] = nil
+        }
+        agentViews = groups.flatMap { group in
+            (group.heading.map { [agentHeading(for: group.machine, titled: $0)] } ?? [])
+                + group.items.map { item in
+                    let row = agentRow(for: item.id)
+                    row.render(item)
+                    wireMenu(of: row, for: item.id)
+                    return row
+                }
+        }
+        agentNote.stringValue = note ?? ""
+        if note != nil {
+            agentViews = [agentNoteRow]
+        } else {
+            agentNoteRow.removeFromSuperview()
         }
         refreshAgentsSection()
+        for view in agentStack.arrangedSubviews {
+            agentStack.setCustomSpacing(NSStackView.useDefaultSpacing, after: view)
+        }
+        for group in groups.dropLast() {
+            guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
+            agentStack.setCustomSpacing(Self.agentGroupGap, after: last)
+        }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
 
+    private func agentHeading(for machine: String?, titled title: String) -> NSView {
+        let heading = agentHeadings[machine] ?? SidebarAgentHeading()
+        heading.render(title)
+        agentHeadings[machine] = heading
+        return heading
+    }
+
+    // Kept, so a row a filter brings back is marked without waiting on the window.
+    private var shownAgent: SurfaceID?
+
     func markShownAgent(_ shown: SurfaceID?) {
+        shownAgent = shown
         for (id, row) in agentRows { row.isShown = id == shown }
     }
 
@@ -240,6 +313,7 @@ final class SidebarView: NSView, ThemeReapplying {
             self.onJump?(id)
         }
         fillSlide.adopt(row)
+        row.isShown = id == shownAgent
         agentRows[id] = row
         return row
     }
@@ -273,7 +347,8 @@ final class SidebarView: NSView, ThemeReapplying {
         row.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
     }
 
-    func render(_ sectionItems: [SidebarSectionItem]) {
+    // `machineCount` counts the machines a filter hid too, so the Workspaces caption and its filter stay to undo it.
+    func render(_ sectionItems: [SidebarSectionItem], machineCount: Int? = nil) {
         rendersForTesting += 1
         let items = sectionItems.flatMap(\.rows)
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -294,6 +369,12 @@ final class SidebarView: NSView, ThemeReapplying {
             $0.map { foldedRows.contains($0) || !isShown($0) } ?? false
         }
         arrangeSections(sectionItems)
+        let nested = (machineCount ?? sectionItems.count) > 1
+        workspacesCaption.isHidden = !nested
+        machineFilter.button.isHidden = !nested
+        if !nested { machineFilter.close() }
+        sectionsTop?.constant = nested ? Self.captionHeight : 0
+        for section in sections { section.isSubheading = nested }
         let apply = { [self] in
             for sectionItem in sectionItems {
                 guard let section = sections.first(where: { $0.machine == sectionItem.machine }) else { continue }
@@ -511,7 +592,7 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private var focusStops: [NSView] {
-        orderedRows.filter { row in !labels.contains { rows[$0] === row } } + agentStack.arrangedSubviews
+        orderedRows.filter { row in !labels.contains { rows[$0] === row } } + orderedAgentRows
     }
 
     private var orderedAgentRows: [SidebarAgentRow] {

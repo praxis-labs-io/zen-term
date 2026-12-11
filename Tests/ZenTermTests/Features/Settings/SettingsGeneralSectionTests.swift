@@ -80,7 +80,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     private enum Toggle: Int {
-        case notifications, keepAwakeDisplay, menuBar, updates
+        case notifications, agentProcesses, keepAwakeDisplay, menuBar, updates
     }
 
     private func segment(_ which: Segment) -> SegmentedControl {
@@ -96,7 +96,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         let segments = descendants(of: detail).compactMap { $0 as? SegmentedControl }
         let toggles = descendants(of: detail).compactMap { $0 as? ToggleSwitch }
         XCTAssertEqual(segments.count, 3, "the two toast rows and battery stop")
-        XCTAssertEqual(toggles.count, 4, "notifications, keep the display on, menu bar, and updates")
+        XCTAssertEqual(toggles.count, 5, "notifications, agent processes, keep the display on, menu bar, and updates")
+        XCTAssertTrue(toggles[Toggle.agentProcesses.rawValue].isOn, "agent processes listed")
         XCTAssertFalse(toggles[Toggle.keepAwakeDisplay.rawValue].isOn, "the display can sleep by default")
         XCTAssertTrue(toggles[Toggle.notifications.rawValue].isOn, "notifications On")
         XCTAssertEqual(segments[Segment.attentionToast.rawValue].selectedIndex, 0, "attention Off")
@@ -120,11 +121,14 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
     func test_eachSwitch_writesItsOwnKey() {
         flip(toggle(.notifications))
+        flip(toggle(.agentProcesses))
         flip(toggle(.keepAwakeDisplay))
         flip(toggle(.menuBar))
         flip(toggle(.updates))
 
         XCTAssertTrue(configText().contains("agent-notifications = false"), "got: \(configText())")
+        XCTAssertTrue(configText().contains("agent-processes = false"), "got: \(configText())")
+        XCTAssertFalse(GeneralConfig.current.agentProcesses)
         XCTAssertTrue(configText().contains("menu-bar-with-windows = false"), "got: \(configText())")
         XCTAssertFalse(GeneralConfig.current.menuBarWithWindows)
         XCTAssertTrue(configText().contains("keep-awake-display = true"), "got: \(configText())")

@@ -11,6 +11,8 @@ struct SidebarAgentItem: Equatable {
     struct Place: Hashable {
         let name: String
         let order: Int
+        // Nil is this Mac.
+        var machine: String?
     }
 
     let id: SurfaceID

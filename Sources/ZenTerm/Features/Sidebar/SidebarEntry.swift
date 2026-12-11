@@ -23,18 +23,18 @@ struct SidebarEntry {
 
     func rowItem(isRepo: (URL) -> Bool = { GitRepoStatus.known($0, on: .thisMac) == true }) -> SidebarRowItem {
         let isHere = machine == nil
-        let branch = isHere ? folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) } : nil
         switch kind {
         case .workspace:
             let isRepo = isHere && folder.map(isRepo) == true
             return SidebarRowItem(
-                id: row, variant: isOffline ? .faint(.workspace) : .leading(.workspace), name: name, detail: branch,
+                id: row, variant: isOffline ? .faint(.workspace) : .leading(.workspace), name: name, detail: nil,
                 number: number,
                 isActive: isActive, makesWorktrees: isConfigured && isRepo)
         case .worktree(let origin):
             return SidebarRowItem(
                 id: row, variant: .nested(.workspaceWorktree, faint: isOffline),
-                name: pinnedName ?? branch ?? origin.name,
+                name: pinnedName ?? (isHere ? folder.flatMap { GitRepoStatus.branch($0, on: .thisMac) } : nil)
+                    ?? origin.name,
                 detail: isWorktreeRemoved ? WorktreeOrigin.removedDetail : nil, number: number,
                 isActive: isActive, makesWorktrees: false)
         case .ghost:

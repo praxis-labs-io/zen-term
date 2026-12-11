@@ -4,13 +4,11 @@ struct CheckboxDropdownItem: Equatable {
     let title: String
     let isChecked: Bool
     let note: String?
-    let symbol: String?
 
-    init(title: String, isChecked: Bool, note: String? = nil, symbol: String? = nil) {
+    init(title: String, isChecked: Bool, note: String? = nil) {
         self.title = title
         self.isChecked = isChecked
         self.note = note
-        self.symbol = symbol
     }
 }
 
@@ -89,9 +87,10 @@ final class CheckboxDropdown: PopoverPicker {
         return rowViews.map { ListPopover.Row(view: $0, height: Self.rowHeight) }
     }
 
-    private static func content(_ item: CheckboxDropdownItem) -> ListRow.Content {
+    static func content(_ item: CheckboxDropdownItem) -> ListRow.Content {
         ListRow.Content(
-            title: item.title, note: item.note, leading: item.symbol.map { .symbol($0) },
-            trailing: item.isChecked ? .check : nil, ink: item.isChecked ? .normal : .muted)
+            title: item.title, note: item.note,
+            leading: .checkbox(item.isChecked),
+            ink: item.isChecked ? .normal : .muted)
     }
 }

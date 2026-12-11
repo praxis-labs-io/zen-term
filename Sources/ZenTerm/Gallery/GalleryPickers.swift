@@ -38,8 +38,7 @@
                 CheckboxDropdownItem(title: "Checked", isChecked: true),
                 CheckboxDropdownItem(title: "Unchecked", isChecked: false),
                 CheckboxDropdownItem(title: "With note", isChecked: true, note: "Note"),
-                CheckboxDropdownItem(title: "With icon", isChecked: false, symbol: "terminal"),
-                CheckboxDropdownItem(title: "Icon and note", isChecked: true, note: "Note", symbol: "folder"),
+                CheckboxDropdownItem(title: "Unchecked with note", isChecked: false, note: "Note"),
             ]
         }
 

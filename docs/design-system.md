@@ -166,8 +166,9 @@ Fonts come from `ChromeType.font(_:weight:face:)`, never `systemFont(ofSize:)`.
 Weights are `.regular`, `.medium` and `.semibold`; each role has a default. Faces are
 `.text`, `.mono` (code, commands, paths, keycaps) and `.digits` (numbers that change in
 place). A section heading or field caption is a `SectionCaption`: a heading in Title Case, a field
-caption in sentence case. `isFaint` takes it to `ink(.faint)`, as an offline machine's heading and the
-state word in its own caption beside it do.
+caption in sentence case, in `ink(.muted)` unless its `ink` says otherwise: an offline machine's
+heading and the state word beside it take `.faint`, and the sidebar's top Workspaces and Agents
+captions take `.subtle`, the footer buttons' ink.
 
 ## Space and shape
 
@@ -292,6 +293,8 @@ A dot is a `StateDot`: blocked reads `blocked`, done `done`, idle muted ink, liv
 A boxed input (a text field, a text area, a picker) takes its rest fill and border from `FieldChrome`.
 
 A picker that reads as a label at rest takes the plain anchor (`PickerAnchor.Style.plain`), as the collapsed sidebar's workspace name does: no box or chevron, the mono caption face, clear at rest, `fill(.hover)` under the pointer and `fill(.active)` while its list is open. Its fill bleeds `PopoverPicker.plainBleed` past the text, so the text holds still. A list that names rows of different widths can widen its card to its widest row, capped (`ListPopover`'s `fitsRowsUpTo`).
+
+A multi-select list is `CheckboxDropdown` rows, or `ListRow.Leading.checkbox` in a list of its own. The box leads the row, inset by the gap above and below it. Checked, it fills with the Solid chip's deepened accent under the white check; unchecked, it is an empty border in `ink(.muted)`. A `ListPopover` card pads its rows evenly on all four sides.
 
 A boolean setting is a `ToggleSwitch`, never On/Off segments: off is a `fill(.active)` track with its knob in the control's ink, on is the accent track. A choice among named values is a `SegmentedControl`.
 
