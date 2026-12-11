@@ -190,7 +190,8 @@ final class SettingsAppearanceSection: SettingsFormSection {
         iconStyleDropdown = dropdown
 
         addCustomRow(
-            key: "icon-style", caption: "Chip style", description: nil,
+            key: "icon-style", caption: "Icon style",
+            description: "How the icons beside tabs, panes and workspaces are colored",
             control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in self?.refreshIconStyleRow() })
     }
