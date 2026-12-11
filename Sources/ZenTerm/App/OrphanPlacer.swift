@@ -206,7 +206,14 @@ final class OrphanPlacer {
             return nil
         case .unknown: return nil
         }
-        guard !layout.workspaces.contains(where: { $0.tabs.contains { $0.key == key } }) else { return nil }
+        let elsewhere = (server()?.machines ?? []).map { settling($0.id) }
+        switch Self.fate(ofTab: key, in: orphan.workspace, here: layout, elsewhere: elsewhere) {
+        case .held, .unknown: return nil
+        case .catchingUp:
+            recheckWithBackoff()
+            return nil
+        case .gone: break
+        }
         let due = since.addingTimeInterval(LayoutRecorder.longestWait)
         guard clock.now >= due else {
             recheck(at: due)
@@ -214,6 +221,22 @@ final class OrphanPlacer {
         }
         let keys = layout.workspaces.map(\.key)
         return keys.filter { $0 == orphan.workspace } + keys
+    }
+
+    enum TabFate: Equatable {
+        case held, gone, catchingUp, unknown
+    }
+
+    // A helper's float may wait on its parent's tab in another machine's document. The document holding its workspace
+    // decides; with none, every document has to be read and settled before the tab counts as gone.
+    static func fate(
+        ofTab key: UUID, in workspace: UUID?, here: LayoutDocument, elsewhere: [LayoutSync.Settling]
+    ) -> TabFate {
+        let settled = [here] + elsewhere.compactMap { if case .settled(let layout) = $0 { layout } else { nil } }
+        if settled.contains(where: { $0.workspaces.contains { $0.tabs.contains { $0.key == key } } }) { return .held }
+        if settled.contains(where: { $0.workspaces.contains { $0.key == workspace } }) { return .gone }
+        if elsewhere.contains(.catchingUp) { return .catchingUp }
+        return elsewhere.contains(.unknown) ? .unknown : .gone
     }
 
     private func recheck(at due: Date) {

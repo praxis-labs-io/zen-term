@@ -10,7 +10,7 @@ extension ServerPaneVerbs {
         let wait: WaitResult?
         // Whether `--focus` found no app to show the pane in.
         let unshown: Bool
-        // The machine the pane runs on unshown, since it has no workspace there.
+        // The machine the pane runs on unshown, since it has no folder to open a workspace at there.
         var unplacedOn: String?
     }
 

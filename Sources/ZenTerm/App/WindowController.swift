@@ -2729,7 +2729,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
-        let tabs = workspaces.filter { $0.machineID == orphan.machineID }.flatMap {
+        let tabs = workspaces.filter { placement.admits($0, for: orphan) }.flatMap {
             $0.tabIDs.compactMap($0.controller)
         }
         switch placement {
