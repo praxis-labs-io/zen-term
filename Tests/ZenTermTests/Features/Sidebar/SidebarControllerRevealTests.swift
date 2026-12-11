@@ -19,6 +19,7 @@ final class SidebarControllerRevealTests: XCTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        SidebarController.resetLastChoiceForTesting()
         originalConfig = GeneralConfig.current
         var config = GeneralConfig.builtIn
         config.windowGutter = Self.gutter
