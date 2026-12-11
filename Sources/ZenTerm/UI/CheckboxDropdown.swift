@@ -89,7 +89,7 @@ final class CheckboxDropdown: PopoverPicker {
         return rowViews.map { ListPopover.Row(view: $0, height: Self.rowHeight) }
     }
 
-    private static func content(_ item: CheckboxDropdownItem) -> ListRow.Content {
+    static func content(_ item: CheckboxDropdownItem) -> ListRow.Content {
         ListRow.Content(
             title: item.title, note: item.note, leading: item.symbol.map { .symbol($0) },
             trailing: item.isChecked ? .check : nil, ink: item.isChecked ? .normal : .muted)

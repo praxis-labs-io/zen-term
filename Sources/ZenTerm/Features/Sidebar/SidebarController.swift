@@ -46,8 +46,10 @@ final class SidebarController {
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
     private var agents: [SidebarAgentItem] = []
-    // Quiet mode lists only the agents waiting on you.
-    private var isQuiet = false
+    // Off, the Agents list shows only the agents waiting on you.
+    private var showsWorkingAgents = true
+    // Machines the Workspaces filter hides, with their agents.
+    private var hiddenMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
@@ -104,7 +106,14 @@ final class SidebarController {
         }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
-        view.onQuietToggle = { [weak self] in self?.toggleQuiet() }
+        view.machineFilter.onPress = { [weak self] in
+            guard let self else { return }
+            view.machineFilter.toggle(machineFilterItems) { [weak self] in self?.toggleMachine(at: $0) }
+        }
+        view.agentFilter.onPress = { [weak self] in
+            guard let self else { return }
+            view.agentFilter.toggle(agentFilterItems()) { [weak self] in self?.toggleAgentFilter(at: $0) }
+        }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -572,14 +581,16 @@ final class SidebarController {
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
+        hiddenMachines.formIntersection(heads.map(\.machine))
         view.render(
-            heads.map { head in
+            heads.filter { !hiddenMachines.contains($0.machine) }.map { head in
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
                     isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
-            })
+            }, machineCount: heads.count)
+        view.machineFilter.refresh(machineFilterItems)
         lead.setItems(renderedRows.filter { !$0.isLabel })
         renderLead()
     }
@@ -608,20 +619,56 @@ final class SidebarController {
         #if DEBUG
             shown += SidebarFakeMachines.agents
         #endif
+        shown = shown.filter { !hiddenMachines.contains($0.place.machine) }
         if !GeneralConfig.current.agentProcesses { shown = shown.filter { $0.role != .process } }
-        let listed = isQuiet ? AgentGroups.waiting(shown) : shown
+        let listed = showsWorkingAgents ? shown : AgentGroups.waiting(shown)
         view.renderAgents(
             AgentGroups.make(listed, machines: heads.map { ($0.machine, $0.title) }),
-            note: isQuiet && listed.isEmpty && !shown.isEmpty ? Self.nothingWaiting : nil)
+            note: !showsWorkingAgents && listed.isEmpty && !shown.isEmpty ? Self.nothingWaiting : nil)
+        view.agentFilter.refresh(agentFilterItems())
+    }
+
+    private func agentFilterItems(processes: Bool = GeneralConfig.current.agentProcesses) -> [CheckboxDropdownItem] {
+        [
+            CheckboxDropdownItem(title: "Working agents", isChecked: showsWorkingAgents),
+            CheckboxDropdownItem(title: "Agent processes", isChecked: processes),
+        ]
+    }
+
+    // Agent processes is the `agent-processes` setting, so Settings and this list agree; the write reloads the config,
+    // which renders the list again.
+    private func toggleAgentFilter(at index: Int) {
+        if index == 0 {
+            showsWorkingAgents.toggle()
+            return renderAgents(agents)
+        }
+        let processes = !GeneralConfig.current.agentProcesses
+        do {
+            try ConfigWriter.apply(scalars: ["agent-processes": processes ? "true" : "false"])
+            view.agentFilter.refresh(agentFilterItems(processes: processes))
+        } catch {
+            view.agentFilter.refresh(agentFilterItems())
+        }
+    }
+
+    private var machineFilterItems: [CheckboxDropdownItem] {
+        heads.map { CheckboxDropdownItem(title: $0.title, isChecked: !hiddenMachines.contains($0.machine)) }
+    }
+
+    // The last machine shown stays, so the sidebar never lists no workspaces at all.
+    private func toggleMachine(at index: Int) {
+        guard heads.indices.contains(index) else { return }
+        let machine = heads[index].machine
+        if hiddenMachines.contains(machine) {
+            hiddenMachines.remove(machine)
+        } else if hiddenMachines.count < heads.count - 1 {
+            hiddenMachines.insert(machine)
+        }
+        renderRows()
+        renderAgents(agents)
     }
 
     private static let nothingWaiting = "No agents are waiting on you."
-
-    private func toggleQuiet() {
-        isQuiet.toggle()
-        view.setQuiet(isQuiet)
-        renderAgents(agents)
-    }
 
     private func fakeRows(on machine: String?) -> [SidebarRowItem] {
         #if DEBUG
