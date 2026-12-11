@@ -177,6 +177,7 @@ final class SidebarView: NSView, ThemeReapplying {
         content.addSubview(agentsCaption)
         content.addSubview(agentStack)
         content.addSubview(quietButton)
+        quietButton.activeLook = .accent
         agentNoteRow.translatesAutoresizingMaskIntoConstraints = false
         agentNote.translatesAutoresizingMaskIntoConstraints = false
         agentNoteRow.addSubview(agentNote)
