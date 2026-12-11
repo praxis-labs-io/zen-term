@@ -148,15 +148,18 @@ struct ServerClose {
         try await end(in: layout, kill: kill)
     }
 
-    // A machine that is not connected answers `unavailable`, and its terminal runs on there, as when the app closes it.
+    // A machine that is not connected refuses the kill, and its terminal runs on there, as when the app closes it.
     private func end(in layout: ServerLayout, kill: (_ address: String, _ caller: String?) async throws -> Void)
         async throws
     {
         let addresses = ending.map(\.address)
+        let offline = Set(layout.offline.map(\.address))
         for address in addresses.filter({ $0 != layout.caller }) + addresses.filter({ $0 == layout.caller }) {
             do {
                 try await kill(address, layout.caller)
-            } catch ServerError.refused(kind: "not_found", _, _), ServerError.refused(kind: "unavailable", _, _) {
+            } catch ServerError.refused(kind: "not_found", _, _) {
+                continue
+            } catch ServerError.refused where offline.contains(address) {
                 continue
             }
         }

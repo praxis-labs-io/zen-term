@@ -24,12 +24,10 @@ struct ServerLayout {
     var core: String?
     // Why each machine's document can't be read here, by machine, nil for this server's own.
     var unreadable: [String?: ZenFailure] = [:]
-    // The live terminals of each machine that is not connected, as this server last saw them, which `terminals` leaves
-    // out. Only a close reads them, to count and end the helpers there with their parent.
+    // A close counts the helpers on a machine that is not connected, which `terminals` leaves out.
     var offline: [ServerTerminal] = []
 
-    // Without `documents`, only the terminals and machines, for a caller that has the app's view. With `offline`, also
-    // the terminals of each machine that is not connected, for a close.
+    // Without `documents`, only the terminals and machines, for a caller that has the app's view.
     static func read(
         _ connection: ServerConnection, caller: String?, documents reads: Bool = true,
         offline readsOffline: Bool = false
@@ -49,15 +47,20 @@ struct ServerLayout {
             }
         }
         let away = readsOffline ? machines.filter { $0.state != "connected" }.map(\.name) : []
-        let offline = away.isEmpty ? [] : offline(in: try await connection.watchedTerminals(), on: away)
+        let offline =
+            away.isEmpty ? [] : offline(in: try await connection.watchedTerminals(), on: away, besides: terminals)
         return ServerLayout(
             terminals: terminals, machines: machines, documents: documents, caller: caller, core: connection.coreID,
             unreadable: unreadable, offline: offline)
     }
 
-    static func offline(in snapshot: [ServerTerminal], on machines: [String]) -> [ServerTerminal] {
-        snapshot.filter { terminal in
-            terminal.isLive && TerminalAddress.machine(of: terminal.address).map(machines.contains) == true
+    static func offline(in snapshot: [ServerTerminal], on machines: [String], besides listed: [ServerTerminal])
+        -> [ServerTerminal]
+    {
+        let held = Set(listed.map(\.address))
+        return snapshot.filter { terminal in
+            terminal.isLive && !held.contains(terminal.address)
+                && TerminalAddress.machine(of: terminal.address).map(machines.contains) == true
         }
     }
 

@@ -26,7 +26,8 @@ final class ServerCloseTests: XCTestCase {
         func kill(_ address: String, by caller: String?, unreachable: Set<String>) throws {
             log.append("kill \(address)" + (caller.map { " by \($0)" } ?? ""))
             if unreachable.contains(address) {
-                throw ServerError.refused(kind: "unavailable", message: "air is not connected", removed: false)
+                throw ServerError.refused(
+                    kind: address.hasPrefix("air/") ? "needs_update" : "unavailable", message: "air", removed: false)
             }
         }
     }
@@ -181,6 +182,16 @@ final class ServerCloseTests: XCTestCase {
         XCTAssertEqual(Array(log.suffix(2)), ["kill air/t9", "kill t1"], "air's refusal ends nothing else")
     }
 
+    func test_aListedTerminalsRefusedKill_failsTheClose() async throws {
+        let layout = layout([try pane("t1", 31), try pane("t2", 32)], offline: ["air"])
+
+        do {
+            let effects = try await run(
+                try ServerClose.pane(try layout.pane(31), in: layout), in: layout, unreachable: ["t1"])
+            XCTFail("closed it: \(await effects.log)")
+        } catch ServerError.refused(kind: "unavailable", _, _) {}
+    }
+
     func test_anIdleHelperOnAnOfflineMachine_closesWithItsParent_unrefused() throws {
         var layout = layout([try pane("t1", 31), try pane("t2", 32)], offline: ["air"], floats: ["air/t9"])
         layout.offline = [try pane("air/t9", 9, labels: ["zen.parent": "mac-core/t1"])]
@@ -205,7 +216,10 @@ final class ServerCloseTests: XCTestCase {
             try ServerTerminal.fixture(["address": "air/t8", "state": "exited"]),
         ]
 
-        XCTAssertEqual(ServerLayout.offline(in: snapshot, on: ["air"]).map(\.address), ["air/t9"])
+        XCTAssertEqual(ServerLayout.offline(in: snapshot, on: ["air"], besides: []).map(\.address), ["air/t9"])
+        XCTAssertEqual(
+            ServerLayout.offline(in: snapshot, on: ["air"], besides: [try pane("air/t9", 9)]).map(\.address), [],
+            "a terminal the list already holds")
     }
 
     func test_aTabOrWorkspaceNoDocumentHolds_whileAMachineIsOffline_isRefusedInTheGatesWords() throws {
