@@ -10,13 +10,35 @@ public enum PaneLaunchScript {
         return csh ? [shell, "-f", "-c", cshLogin + script] : [shell, "-l", "-i", "-c", script]
     }
 
-    /// The argv that runs `script(shell)` in a login shell of `shellArgv[0]`, where `shell` is the program the script is
-    /// written for. For `unreportedLoginShell`, a script for csh and one for sh, picked by `$SHELL` there.
+    /// The argv that runs `script(shell)` in a login shell of `shell`, the program that reads the script: `shellArgv[0]`
+    /// when it reads sh, fish or csh syntax, else /bin/sh. For `unreportedLoginShell`, a script for csh, one for fish
+    /// and one for sh, picked by `$SHELL` there.
     public static func loginArgv(in shellArgv: [String], running script: (_ shell: String) -> String) -> [String] {
-        guard shellArgv == unreportedLoginShell else { return loginArgv(shellArgv[0], running: script(shellArgv[0])) }
+        guard shellArgv == unreportedLoginShell else {
+            let reader = scriptReader(for: shellArgv[0])
+            return loginArgv(reader, running: script(reader))
+        }
         let csh = loginArgv("csh", running: script("csh"))
+        let fish = loginArgv("fish", running: script("fish"))
         let other = loginArgv("sh", running: script("sh"))
-        return ["/bin/sh", "-c", bySHELL(csh: arguments(csh), other: arguments(other))]
+        return [
+            "/bin/sh", "-c", byAccountShell(csh: arguments(csh), fish: arguments(fish), other: arguments(other)),
+        ]
+    }
+
+    // Any other shell, such as nu or elvish, may reject a script in these syntaxes, so /bin/sh reads its script.
+    private static let posixShells = ["bash", "zsh", "sh", "dash", "ksh"]
+    private static let scriptShells = Set(posixShells + ["fish", "csh", "tcsh"])
+
+    private static func scriptReader(for shell: String) -> String {
+        scriptShells.contains(URL(fileURLWithPath: shell).lastPathComponent) ? shell : "/bin/sh"
+    }
+
+    // A script for sh goes to `$SHELL` only when that shell reads sh, else to /bin/sh, as `scriptReader` picks.
+    private static func byAccountShell(csh: String, fish: String, other: String) -> String {
+        #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "# + csh + #";; fish) exec "$SHELL" "# + fish + ";; "
+            + posixShells.joined(separator: "|") + #") __zen_sh=$SHELL;; *) __zen_sh=/bin/sh;; esac; exec "$__zen_sh" "#
+            + other
     }
 
     private static func arguments(_ argv: [String]) -> String {
@@ -31,9 +53,8 @@ public enum PaneLaunchScript {
             other: loginArgv("sh").dropFirst().joined(separator: " ")),
     ]
 
-    /// An sh script that runs `$SHELL` with the arguments `csh` for csh and tcsh, else `other`, or /bin/sh when it is
-    /// unset.
-    public static func bySHELL(csh: String, other: String) -> String {
+    // An sh script that runs `$SHELL` with the arguments `csh` for csh and tcsh, else `other`, or /bin/sh when it is unset.
+    private static func bySHELL(csh: String, other: String) -> String {
         #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "# + csh + #";; *) exec "${SHELL:-/bin/sh}" "# + other
             + ";; esac"
     }
@@ -58,14 +79,13 @@ public enum PaneLaunchScript {
         """
 
     /// The argv that runs `command` in a login shell of `shellArgv`, as `loginArgv(in:running:)` picks it, titled with
-    /// it, then `exec`s `shellArgv` unless `closesOnExit`. Either flag reports the command's exit status as an OSC 133
+    /// it, then `exec`s `shellArgv` with its shell integration unless `closesOnExit`. Either flag reports the command's exit status as an OSC 133
     /// mark. `shellArgv` must not be empty.
     public static func argv(running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool)
         -> [String]
     {
         loginArgv(in: shellArgv) { sh in
-            let exec = shellArgv.map { shellWord($0, for: sh) }.joined(separator: " ")
-            let tail = closesOnExit ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(exec)"
+            let tail = closesOnExit ? "" : ShellIntegrationLaunch.reexec(shellArgv) { shellWord($0, for: sh) }
             let title = titling(command, for: sh)
             if !(closesOnExit || marksExit) {
                 return "\(title)\(command); \(tail)"
