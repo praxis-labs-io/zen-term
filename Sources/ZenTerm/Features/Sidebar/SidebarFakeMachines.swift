@@ -123,7 +123,7 @@
             return fake.workspaces.map { name in
                 SidebarRowItem(
                     id: .ghost("/fake/\(fake.name)/\(name)", machine: id(fake)), variant: .leading(.workspace),
-                    name: name, detail: "main", number: nil, isActive: false, makesWorktrees: false)
+                    name: name, detail: nil, number: nil, isActive: false, makesWorktrees: false)
             }
         }
 

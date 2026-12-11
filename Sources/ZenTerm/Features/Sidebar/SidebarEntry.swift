@@ -28,7 +28,7 @@ struct SidebarEntry {
         case .workspace:
             let isRepo = isHere && folder.map(isRepo) == true
             return SidebarRowItem(
-                id: row, variant: isOffline ? .faint(.workspace) : .leading(.workspace), name: name, detail: branch,
+                id: row, variant: isOffline ? .faint(.workspace) : .leading(.workspace), name: name, detail: nil,
                 number: number,
                 isActive: isActive, makesWorktrees: isConfigured && isRepo)
         case .worktree(let origin):
