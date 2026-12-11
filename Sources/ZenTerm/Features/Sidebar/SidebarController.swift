@@ -608,6 +608,7 @@ final class SidebarController {
         #if DEBUG
             shown += SidebarFakeMachines.agents
         #endif
+        if !GeneralConfig.current.agentProcesses { shown = shown.filter { $0.role != .process } }
         let listed = isQuiet ? AgentGroups.waiting(shown) : shown
         view.renderAgents(
             AgentGroups.make(listed, machines: heads.map { ($0.machine, $0.title) }),

@@ -24,6 +24,9 @@ final class SettingsGeneralSection: SettingsFormSection {
                 key: "agents", caption: "Agent programs",
                 blurb: "claude, codex and pi are built in", placeholder: "gemini, opencode",
                 read: { $0.agents.joined(separator: ", ") })
+            self.addToggleRow(
+                key: "agent-processes", caption: "List the programs agents start",
+                blurb: "Dev servers and test runs, under their agent", read: { $0.agentProcesses })
             self.addClaudeSetupRow()
             self.addPiSetupRow()
         }

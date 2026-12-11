@@ -105,13 +105,15 @@
                 heads.count == 1 && heads[0].machine == nil
                 ? [
                     SidebarSectionItem(
-                        machine: nil, title: SidebarSectionItem.thisMacName, foldKey: nil, isFolded: false,
+                        machine: nil, title: SidebarSectionItem.thisMacName, foldKey: SidebarFolds.thisMac,
+                        isFolded: SidebarFolds.shared.isFolded(SidebarFolds.thisMac, state: nil),
                         state: nil, addsWorkspace: true, notice: nil, action: nil, rows: [])
                 ] : heads
             return real
                 + active.map { fake in
                     SidebarSectionItem(
-                        machine: id(fake), title: fake.name, foldKey: nil, isFolded: false, state: nil,
+                        machine: id(fake), title: fake.name, foldKey: id(fake),
+                        isFolded: SidebarFolds.shared.isFolded(id(fake), state: nil), state: nil,
                         addsWorkspace: false, notice: nil, action: nil, rows: [])
                 }
         }

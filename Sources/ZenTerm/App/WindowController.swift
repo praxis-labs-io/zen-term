@@ -589,6 +589,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     self.reapplyFloatLayout()
                     self.floats.applyHeaderShown()
                     self.reapplyModalLayout()
+                    self.renderAgents()
                     self.builtToasts?.reapplyInsets(
                         topInset: Self.toastTopInset, trailingInset: Self.toastTrailingInset)
                 }

@@ -21,7 +21,8 @@ enum SettingsLanding {
             "bottom-drawer-fraction", "right-drawer-fraction", "drawer-resize-step", "max-drawer-fraction",
             "reduce-motion", "hide-toolbar-buttons":
             self = .appearance
-        case "agents", "agent-notifications", "attention-toast", "completion-toast", "toast-duration",
+        case "agents", "agent-processes", "agent-notifications", "attention-toast", "completion-toast",
+            "toast-duration",
             "keep-awake-display", "keep-awake-battery-stop", "keep-awake-grace", "automatic-update-checks",
             "menu-bar-with-windows":
             self = .general

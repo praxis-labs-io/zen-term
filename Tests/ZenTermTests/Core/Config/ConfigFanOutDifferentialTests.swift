@@ -252,6 +252,10 @@ final class ConfigFanOutDifferentialTests: WindowTestCase {
         try assertGateSkipsNothing(Scenario(name: "pane-headers") { $0.paneHeaders.toggle() })
     }
 
+    func test_agentProcesses() throws {
+        try assertGateSkipsNothing(Scenario(name: "agent-processes") { $0.agentProcesses.toggle() })
+    }
+
     func test_backdropAlpha() throws {
         try assertGateSkipsNothing(Scenario(name: "backdrop-alpha") { $0.backdropAlpha = 0.3 })
     }

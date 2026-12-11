@@ -21,6 +21,8 @@ final class SidebarMachineSection: NSView {
     private var foldGeneration = 0
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
+    // Under the sidebar's Workspaces caption, the machine's name reads faint, like a machine heading under Agents.
+    var isSubheading = false
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onAction: (MachineAction) -> Void = { _ in }
 
@@ -111,7 +113,7 @@ final class SidebarMachineSection: NSView {
     func apply(_ item: SidebarSectionItem) {
         self.item = item
         caption.text = item.title
-        caption.isFaint = item.isOffline
+        caption.isFaint = item.isOffline || isSubheading
         stateCaption.text = item.state?.word ?? ""
         stateCaption.isHidden = !item.isOffline || Self.logsIn(item.action)
         chevron.isHidden = item.foldKey == nil

@@ -181,6 +181,11 @@
 # In-app Settings edit: applies to the next agent that starts or notifies.
 # agents = gemini, opencode
 
+# List the programs an agent starts, such as a dev server or a test run, under that
+# agent in the sidebar's Agents list. Off = only agents and their helpers.
+# In-app Settings edit: applies live.
+# agent-processes = true              # true | false
+
 # One more program that counts as an agent, as if it were listed in `agents`.
 # Not in Settings.
 # ai = aider

@@ -62,6 +62,9 @@ final class SidebarView: NSView, ThemeReapplying {
     private weak var hoverExempt: NSView?
     let rowMenu = SidebarRowMenu()
     private let agentsCaption = SectionCaption("Agents")
+    // Over the machine sections once there is more than one, so the top of the sidebar reads like the Agents section.
+    private let workspacesCaption = SectionCaption(SidebarSectionItem.workspacesTitle)
+    private var sectionsTop: NSLayoutConstraint?
     private let agentStack = NSStackView()
     private let scroll = FadingScrollView()
     private let content = FlippedView()
@@ -75,7 +78,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var onLeave: (() -> Void)?
     var onQuietToggle: () -> Void = {}
     private lazy var quietButton = IconButton(
-        symbol: "line.3.horizontal.decrease", size: SidebarFooter.buttonSize, accessibilityLabel: Self.quietOffLabel
+        symbol: "bell.badge", size: SidebarFooter.buttonSize, accessibilityLabel: Self.quietOffLabel
     ) { [weak self] in self?.onQuietToggle() }
     private static let quietOffLabel = "Show only agents waiting on you"
     private static let quietOnLabel = "Show all agents"
@@ -118,11 +121,18 @@ final class SidebarView: NSView, ThemeReapplying {
         addSubview(settingsButton)
         reapplyWindowButtonStrip()
         content.addSubview(sectionStack)
+        workspacesCaption.translatesAutoresizingMaskIntoConstraints = false
+        workspacesCaption.isHidden = true
+        content.addSubview(workspacesCaption)
         installAgents()
+        let sectionsTop = sectionStack.topAnchor.constraint(equalTo: content.topAnchor)
+        self.sectionsTop = sectionsTop
 
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: Self.width),
-            sectionStack.topAnchor.constraint(equalTo: content.topAnchor),
+            sectionsTop,
+            workspacesCaption.centerYAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight / 2),
+            workspacesCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
             sectionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             sectionStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             settingsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.trailingColumnInset),
@@ -353,6 +363,10 @@ final class SidebarView: NSView, ThemeReapplying {
             $0.map { foldedRows.contains($0) || !isShown($0) } ?? false
         }
         arrangeSections(sectionItems)
+        let nested = sectionItems.count > 1
+        workspacesCaption.isHidden = !nested
+        sectionsTop?.constant = nested ? Self.captionHeight : 0
+        for section in sections { section.isSubheading = nested }
         let apply = { [self] in
             for sectionItem in sectionItems {
                 guard let section = sections.first(where: { $0.machine == sectionItem.machine }) else { continue }
