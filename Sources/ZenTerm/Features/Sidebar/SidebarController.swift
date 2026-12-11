@@ -768,7 +768,13 @@ final class SidebarController {
 
     var liveToggleForTesting: IconButton { column.toggle.isHidden ? collapsedToggle : column.toggle }
 
-    static func resetLastChoiceForTesting() { SidebarDockMemory.shared.forget() }
+    // Each reset starts docked in a suite of its own, so no test reads or writes the dock choice in standard defaults.
+    static func resetLastChoiceForTesting() {
+        let suite = "ZenTermTests.SidebarDocked"
+        UserDefaults().removePersistentDomain(forName: suite)
+        guard let defaults = UserDefaults(suiteName: suite) else { return }
+        SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
+    }
 
     var branchProbesInFlightForTesting: Set<URL> { Set(branchProbes.keys) }
 

@@ -16,7 +16,6 @@ final class SidebarControllerRevealTests: XCTestCase {
     private var container: NSView!
     private var sidebars: [SidebarController] = []
     private var dockSuite: String?
-    private var originalDockMemory: SidebarDockMemory?
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -31,7 +30,6 @@ final class SidebarControllerRevealTests: XCTestCase {
 
     override func tearDownWithError() throws {
         SidebarController.resetLastChoiceForTesting()
-        if let originalDockMemory { SidebarDockMemory.shared = originalDockMemory }
         if let dockSuite { UserDefaults().removePersistentDomain(forName: dockSuite) }
         for sidebar in sidebars { sidebar.shutdown() }
         sidebars = []
@@ -82,7 +80,6 @@ final class SidebarControllerRevealTests: XCTestCase {
     private func storedDockDefaults() throws -> UserDefaults {
         let suite = "zenterm-sidebar-dock-\(UUID().uuidString)"
         dockSuite = suite
-        originalDockMemory = SidebarDockMemory.shared
         return try XCTUnwrap(UserDefaults(suiteName: suite))
     }
 

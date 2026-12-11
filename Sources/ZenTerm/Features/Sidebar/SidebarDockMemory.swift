@@ -18,9 +18,4 @@ final class SidebarDockMemory {
         isDocked = docked
         defaults.set(docked, forKey: Self.key)
     }
-
-    func forget() {
-        isDocked = true
-        defaults.removeObject(forKey: Self.key)
-    }
 }
