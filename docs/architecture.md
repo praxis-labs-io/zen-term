@@ -504,8 +504,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   under each family head's place in sidebar order; ↵ is the row's jump, except it never hides a shown float.
   A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **The Agents list groups families by machine, in sidebar order.** `AgentGroups` buckets each
-  family by its head's machine and keeps urgency order inside a bucket. A faint machine heading
-  shows only once a second machine exists. The Agents caption's filter (`SidebarFilterMenu`) has
+  family by its head's machine and keeps urgency order inside a bucket. Once a second machine
+  exists, each bucket sits in a `SidebarMachineSection` under the machine's faint name, and it
+  folds apart from that machine's workspaces (`SidebarFolds.agents`). The Agents caption's filter (`SidebarFilterMenu`) has
   two checks. Working Agents is the sidebar's own state: off, the list keeps only waiting rows,
   each top-level. Agent Processes writes the `agent-processes` setting and reloads the config at
   once, so the next click reads what this one wrote. An unchecked machine hides its families whole,

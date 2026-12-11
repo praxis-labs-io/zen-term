@@ -8,12 +8,15 @@ extension Notification.Name {
 // Which machines' sidebar sections are folded. Kept on this Mac, by machine id so a rename keeps the fold.
 final class SidebarFolds {
     static var shared = SidebarFolds()
+    // The Agents list folds a machine apart from its workspaces.
+    static var agents = SidebarFolds(key: "sidebarFoldedAgentMachines")
     static let thisMac = "this-mac"
-    private static let key = "sidebarFoldedMachines"
+    private let key: String
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, key: String = "sidebarFoldedMachines") {
         self.defaults = defaults
+        self.key = key
     }
 
     // An offline machine folds without touching the remembered fold, and a fold by hand there lasts while its state does.
@@ -34,7 +37,7 @@ final class SidebarFolds {
         var next = folded
         if isFolded { next.insert(machine) } else { next.remove(machine) }
         guard next != folded else { return }
-        defaults.set(next.sorted(), forKey: Self.key)
+        defaults.set(next.sorted(), forKey: key)
         NotificationCenter.default.post(name: .sidebarFoldsDidChange, object: self)
     }
 
@@ -43,5 +46,5 @@ final class SidebarFolds {
         whileOffline = whileOffline.filter { states[$0.key] == $0.value.state }
     }
 
-    private var folded: Set<String> { Set(defaults.stringArray(forKey: Self.key) ?? []) }
+    private var folded: Set<String> { Set(defaults.stringArray(forKey: key) ?? []) }
 }

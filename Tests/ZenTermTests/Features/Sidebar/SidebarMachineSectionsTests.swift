@@ -66,7 +66,7 @@ final class SidebarMachineSectionsTests {
         #expect(sections.map(\.machine) == [nil, "id-air"])
         #expect(sections.map(\.captionForTesting) == [SidebarSectionItem.thisMacName, "air"])
         #expect(sections.map(\.chevronForTesting.isHidden) == [false, false])
-        #expect(sections.map { $0.rows.map { $0.titleForTesting } } == [["repo 1"], ["repo 2"]])
+        #expect(sections.map { $0.navRowsForTesting.map { $0.titleForTesting } } == [["repo 1"], ["repo 2"]])
         #expect(sidebar.view.addButtonForTesting.superview === sections[0])
         #expect(!sidebar.view.addButtonForTesting.isHidden)
         let airAdd = try #require(sections[1].addButtonForTesting)
@@ -174,8 +174,8 @@ final class SidebarMachineSectionsTests {
         #expect(sections[0].stateWordForTesting == nil)
         #expect(sections[1].addButtonForTesting?.isHidden == true)
         SidebarFolds.shared.setFolded(false, "id-air", state: .unreachable)
-        #expect(sections[1].rows.map(\.variant) == [.faint(.workspace)])
-        #expect(sections[0].rows.map(\.variant) == [.leading(.workspace)])
+        #expect(sections[1].navRowsForTesting.map(\.variant) == [.faint(.workspace)])
+        #expect(sections[0].navRowsForTesting.map(\.variant) == [.leading(.workspace)])
 
         renderBoth(air: .needsLogin)
         #expect(sections[1].stateWordForTesting == nil, "the Log In button says it")
@@ -185,7 +185,7 @@ final class SidebarMachineSectionsTests {
         renderBoth(air: .connected)
         #expect(sections[1].stateWordForTesting == nil)
         #expect(sections[1].addButtonForTesting?.isHidden == false)
-        #expect(sections[1].rows.map(\.variant) == [.leading(.workspace)])
+        #expect(sections[1].navRowsForTesting.map(\.variant) == [.leading(.workspace)])
     }
 
     @Test func aMachineGoingOffline_folds_andReturnsToItsRememberedFold_whenItReconnects() {
@@ -207,7 +207,7 @@ final class SidebarMachineSectionsTests {
     }
 
     private static func shown(_ section: SidebarMachineSection) -> [String] {
-        section.rows.filter { !$0.isHidden }.map(\.titleForTesting)
+        section.navRowsForTesting.filter { !$0.isHidden }.map(\.titleForTesting)
     }
 
     @Test func aFoldedSection_keepsOnlyTheActiveWorkspace_shownAndInTheWalk() throws {
@@ -293,7 +293,7 @@ final class SidebarMachineSectionsTests {
             machines: [Machine(id: "id-air", name: "laptop", state: .connected)])
 
         #expect(sections.map(\.captionForTesting) == [SidebarSectionItem.thisMacName, "laptop"])
-        #expect(sections.map { $0.rows.map { $0.titleForTesting } } == [["repo 1"], ["repo 2"]])
+        #expect(sections.map { $0.navRowsForTesting.map { $0.titleForTesting } } == [["repo 1"], ["repo 2"]])
         let add = try #require(sections[1].addButtonForTesting)
         #expect(add.accessibilityLabel() == "New workspace on laptop")
         add.onClick()
@@ -322,7 +322,7 @@ final class SidebarMachineSectionsTests {
             machineID: "id-air")
         render([Self.workspace(1, on: nil), worktree], machines: [air])
         let ghost = SidebarRowID.ghost("/tmp/zen-repo", machine: "id-air")
-        let label = try #require(sections[1].rows.first)
+        let label = try #require(sections[1].navRowsForTesting.first)
 
         _ = label.accessibilityPerformPress()
 

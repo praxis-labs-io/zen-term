@@ -105,6 +105,7 @@ final class SidebarController {
         view.onFold = { [weak self] key, folded in
             SidebarFolds.shared.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
         }
+        view.onAgentFold = { key, folded in SidebarFolds.agents.setFolded(folded, key) }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         view.machineFilter.onPress = { [weak self] in
@@ -118,7 +119,11 @@ final class SidebarController {
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.renderRows() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.renderRows()
+                self.renderAgents(self.agents)
+            }
         }
         lead.onListOpened = { [weak self] in self?.onLeadListOpened() }
         lead.onListClosed = { [weak self] in self?.onFocusRestore() }
@@ -626,8 +631,10 @@ final class SidebarController {
         let visible = AgentGroups.make(shown, machines: machines)
             .filter { !hiddenMachines.contains($0.machine) }.flatMap(\.items)
         let listed = showsWorkingAgents ? visible : AgentGroups.waiting(visible)
+        let groups = AgentGroups.make(listed, machines: machines)
         view.renderAgents(
-            AgentGroups.make(listed, machines: machines),
+            groups,
+            folded: Set(groups.map { $0.machine ?? SidebarFolds.thisMac }.filter { SidebarFolds.agents.isFolded($0) }),
             note: !showsWorkingAgents && listed.isEmpty && !visible.isEmpty ? Self.nothingWaiting : nil)
         view.agentFilter.refresh(agentFilterItems())
     }

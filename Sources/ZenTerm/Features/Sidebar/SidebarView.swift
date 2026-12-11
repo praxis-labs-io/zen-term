@@ -33,6 +33,8 @@ final class SidebarView: NSView, ThemeReapplying {
     static let captionHeight: CGFloat = ChromeMetrics.Height.control
     private static let captionInset: CGFloat = ChromeMetrics.Spacing.controlInset
     static let captionLeading = padding + captionInset
+    // A machine's heading sits low in its slot, so it reads with the rows below it rather than the caption above.
+    static let subheadingCenterY = captionHeight / 2 + ChromeMetrics.Spacing.s4
     // The sidebar and the panes start one window gutter down, so the strip centers on the pane headers' line.
     static var windowButtonCenterY: CGFloat { ModeChrome.headerCenterY }
     static var windowButtonStripHeight: CGFloat { windowButtonCenterY * 2 }
@@ -42,8 +44,8 @@ final class SidebarView: NSView, ThemeReapplying {
     // Without window buttons the caption centers on the first pane header's line, across the gap.
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
-    private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
-    private static let agentGroupGap: CGFloat = ChromeMetrics.Spacing.s8
+    private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s24
+    private static let machineGap: CGFloat = ChromeMetrics.Spacing.s4
     private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
 
     private var scrollTop: NSLayoutConstraint?
@@ -74,7 +76,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var contentEndsAtRows: NSLayoutConstraint?
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
-    private var agentHeadings: [String?: SidebarAgentHeading] = [:]
+    private var agentSections: [String?: SidebarMachineSection] = [:]
     private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
@@ -84,6 +86,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var onJump: ((SurfaceID) -> Void)?
     var onCloseAgent: ((SurfaceID) -> Void)?
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
+    var onAgentFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onMachineAction: (MachineAction) -> Void = { _ in }
     var onAddOnMachine: (String) -> Void = { _ in }
     private let onActivate: (SidebarRowID) -> Void
@@ -108,7 +111,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
         sectionStack.orientation = .vertical
         sectionStack.alignment = .leading
-        sectionStack.spacing = Self.sectionGap
+        sectionStack.spacing = Self.machineGap
         sectionStack.translatesAutoresizingMaskIntoConstraints = false
         rowMenu.onOpenChanged = { [weak self] isOpen in
             self?.setHoverCovered(isOpen, exempting: isOpen ? self?.rowMenu.anchor : nil)
@@ -232,18 +235,13 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private func arrangeAgents() {
-        for (index, view) in agentViews.enumerated()
-        where agentStack.arrangedSubviews.firstIndex(of: view) != index {
-            let isNew = view.superview == nil
-            if !isNew { agentStack.removeArrangedSubview(view) }
-            agentStack.insertArrangedSubview(view, at: index)
-            if isNew { view.widthAnchor.constraint(equalTo: agentStack.widthAnchor).isActive = true }
-        }
+        for (index, view) in agentViews.enumerated() { place(view, at: index, in: agentStack) }
     }
 
-    // With more than one machine, each machine's agents follow a faint heading with its name, and a gap ends each group.
-    // `note` stands in for the rows when a filter leaves none, so the caption and its button stay.
-    func renderAgents(_ groups: [AgentGroups.Group], note: String? = nil) {
+    // With more than one machine, each machine's agents sit in a section under its name that folds them away, and a gap
+    // ends each section. `folded` holds the fold keys folded. `note` stands in for the rows when a filter leaves none,
+    // so the caption and its button stay.
+    func renderAgents(_ groups: [AgentGroups.Group], folded: Set<String> = [], note: String? = nil) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
         var removedFocusedRow = false
@@ -254,18 +252,19 @@ final class SidebarView: NSView, ThemeReapplying {
             agentRows[id] = nil
         }
         let headed = Set(groups.filter { $0.heading != nil }.map(\.machine))
-        for (machine, heading) in agentHeadings where !headed.contains(machine) {
-            heading.removeFromSuperview()
-            agentHeadings[machine] = nil
+        for (machine, section) in agentSections where !headed.contains(machine) {
+            section.removeFromSuperview()
+            agentSections[machine] = nil
         }
-        agentViews = groups.flatMap { group in
-            (group.heading.map { [agentHeading(for: group.machine, titled: $0)] } ?? [])
-                + group.items.map { item in
-                    let row = agentRow(for: item.id)
-                    row.render(item)
-                    wireMenu(of: row, for: item.id)
-                    return row
-                }
+        agentViews = groups.flatMap { group -> [NSView] in
+            let rows = group.items.map { item in
+                let row = agentRow(for: item.id)
+                row.render(item)
+                wireMenu(of: row, for: item.id)
+                return row
+            }
+            guard let heading = group.heading else { return rows }
+            return [agentSection(for: group.machine, titled: heading, holding: rows, folded: folded)]
         }
         agentNote.stringValue = note ?? ""
         if note != nil {
@@ -277,19 +276,37 @@ final class SidebarView: NSView, ThemeReapplying {
         for view in agentStack.arrangedSubviews {
             agentStack.setCustomSpacing(NSStackView.useDefaultSpacing, after: view)
         }
-        for group in groups.dropLast() {
-            guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
-            agentStack.setCustomSpacing(Self.agentGroupGap, after: last)
+        for view in agentViews.dropLast() where view is SidebarMachineSection {
+            agentStack.setCustomSpacing(Self.machineGap, after: view)
+        }
+        let foldedFocus = agentSections.values.contains { section in
+            section.rows.contains { !section.shows($0) && KeyboardFocus.isFocused($0, in: window) }
+        }
+        if foldedFocus {
+            window?.makeFirstResponder(nil)
+            removedFocusedRow = true
         }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
 
-    private func agentHeading(for machine: String?, titled title: String) -> NSView {
-        let heading = agentHeadings[machine] ?? SidebarAgentHeading()
-        heading.render(title)
-        agentHeadings[machine] = heading
-        return heading
+    private func agentSection(
+        for machine: String?, titled title: String, holding rows: [SidebarAgentRow], folded: Set<String>
+    ) -> SidebarMachineSection {
+        let section = agentSections[machine] ?? SidebarMachineSection(machine: machine, addButton: nil)
+        if agentSections[machine] == nil {
+            section.isSubheading = true
+            section.onFold = { [weak self] in self?.onAgentFold($0, $1) }
+            agentSections[machine] = section
+        }
+        for (index, row) in rows.enumerated() { place(row, at: index, in: section.rowStack) }
+        for stale in section.rows where !rows.contains(where: { $0 === stale }) { stale.removeFromSuperview() }
+        let key = machine ?? SidebarFolds.thisMac
+        section.apply(
+            SidebarSectionItem(
+                machine: machine, title: title, foldKey: key, isFolded: folded.contains(key), state: nil,
+                addsWorkspace: false, notice: nil, action: nil, rows: []))
+        return section
     }
 
     // Kept, so a row a filter brings back is marked without waiting on the window.
@@ -547,7 +564,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var hasFocus: Bool { focusStops.contains { KeyboardFocus.isFocused($0, in: window) } }
 
     var agentsSectionHasFocus: Bool {
-        agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
+        orderedAgentRows.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
     func isShown(_ id: SidebarRowID) -> Bool {
@@ -596,7 +613,12 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private var orderedAgentRows: [SidebarAgentRow] {
-        agentStack.arrangedSubviews.compactMap { $0 as? SidebarAgentRow }
+        agentStack.arrangedSubviews.flatMap { view -> [SidebarAgentRow] in
+            guard let section = view as? SidebarMachineSection else {
+                return (view as? SidebarAgentRow).map { [$0] } ?? []
+            }
+            return section.rows.filter(section.shows).compactMap { $0 as? SidebarAgentRow }
+        }
     }
 
     override func keyDown(with event: NSEvent) {
@@ -606,7 +628,9 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    private var orderedRows: [NavRow] { sections.flatMap { section in section.rows.filter(section.shows) } }
+    private var orderedRows: [NavRow] {
+        sections.flatMap { section in section.rows.filter(section.shows).compactMap { $0 as? NavRow } }
+    }
 
     func reapplyTheme() {
         rowMenu.close()
@@ -646,4 +670,8 @@ final class SidebarView: NSView, ThemeReapplying {
     var agentsAreHiddenForTesting: Bool { agentStack.isHidden && agentsCaption.isHidden }
 
     var agentSectionForTesting: [NSView] { agentStack.arrangedSubviews }
+
+    var agentMachineSectionsForTesting: [SidebarMachineSection] {
+        agentStack.arrangedSubviews.compactMap { $0 as? SidebarMachineSection }
+    }
 }
