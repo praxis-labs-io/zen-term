@@ -81,9 +81,8 @@ fallback hue.
 
 ## Tickets
 
-1. **ZEN-1223** Add the setting with `line` and `line-graphite`. `line-solid` is
-   diagnosed as invalid until ZEN-1224.
-2. **ZEN-1224** Add `line-solid` with deepened hues, the kind hues and the contrast test.
+1. **ZEN-1223** Add the setting with `line`, `line-graphite` and `line-solid`, the
+   deepened hues, the kind hues and the contrast test.
 
 ## Decided without a board
 
