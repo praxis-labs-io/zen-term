@@ -32,6 +32,22 @@ struct AgentGroupsTests {
         #expect(groups[0].items[0].detail == "Server detail")
     }
 
+    @Test func prioritized_placesEachFamilyByItsMostUrgentMember_andNamesItsMachine() {
+        let items = [
+            item(1, .idle, in: "Term", order: 0),
+            item(2, .working, in: "Term", order: 0, level: 1),
+            item(3, .working, in: "Notes", order: 0, on: "air"),
+            item(4, .idle, in: "Photos", order: 1, on: "air"),
+            item(5, .blocked, in: "Photos", order: 1, on: "air", level: 1),
+        ]
+        let listed = AgentGroups.prioritized(items, machines: [(nil, "pro"), ("air", "omakase-air")])
+        #expect(listed.map(\.id.raw) == [4, 5, 1, 2, 3])
+        #expect(
+            listed.map(\.detail) == [
+                "Photos · omakase-air", "Photos detail", "Term · pro", "Term detail", "Notes · omakase-air",
+            ])
+    }
+
     @Test func oneMachine_takesNoHeading() {
         let groups = AgentGroups.make([item(1, in: "Term", order: 0)], machines: [(nil, "pro")])
         #expect(groups.map(\.heading) == [nil])

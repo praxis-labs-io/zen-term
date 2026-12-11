@@ -318,6 +318,9 @@ final class SidebarFiltersTests {
                 rows.map(\.title) == ["Waiting", "Done", "Working", "Idle", "Agent Processes", "Group by Machine"])
             try sendClick(to: rows[2])
             #expect(listedAgents == [2, 3])
+            #expect(view.agentMachineSectionsForTesting.count == 2)
+            try sendClick(to: rows[5])
+            #expect(view.agentMachineSectionsForTesting.isEmpty)
             view.agentFilter.close()
         }
     }

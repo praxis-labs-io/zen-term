@@ -34,12 +34,17 @@ enum AgentGroups {
         }
     }
 
-    // One list in urgency order across machines, with each agent row's second line naming its machine.
+    // One list across machines, each family placed by its most urgent member, with each agent row's second line
+    // naming its machine. The sort is stable, so families already in urgency order keep it.
     static func prioritized(
         _ items: [SidebarAgentItem], machines: [(id: String?, name: String)]
     ) -> [SidebarAgentItem] {
         let names = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
-        return items.map { item in
+        let rank = { (family: [SidebarAgentItem]) in family.map(\.state.rank).min() ?? Int.max }
+        let ordered = families(items).enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .flatMap(\.element)
+        return ordered.map { item in
             guard item.role == .agent else { return item }
             var named = item
             named.detail = [item.place.name, names[item.place.machine]].compactMap { $0 }.joined(separator: " · ")
