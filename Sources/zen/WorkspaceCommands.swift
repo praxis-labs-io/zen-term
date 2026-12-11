@@ -116,7 +116,7 @@ struct WorkspaceCommands: ParsableCommand {
                 _ = try client.send(.workspaceClose, args, expecting: NoPayload.self)
             case .server(let server):
                 try await server.call { connection in
-                    let layout = try await ServerLayout.read(connection, caller: server.caller)
+                    let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
                     let place = try layout.workspace(address)
                     try await ServerClose.workspace(place, in: layout).run(on: connection, in: layout, force: force)
                 }

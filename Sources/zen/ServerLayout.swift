@@ -24,11 +24,14 @@ struct ServerLayout {
     var core: String?
     // Why each machine's document can't be read here, by machine, nil for this server's own.
     var unreadable: [String?: ZenFailure] = [:]
+    // A close counts the helpers on a machine that is not connected, which `terminals` leaves out.
+    var offline: [ServerTerminal] = []
 
     // Without `documents`, only the terminals and machines, for a caller that has the app's view.
-    static func read(_ connection: ServerConnection, caller: String?, documents reads: Bool = true) async throws
-        -> ServerLayout
-    {
+    static func read(
+        _ connection: ServerConnection, caller: String?, documents reads: Bool = true,
+        offline readsOffline: Bool = false
+    ) async throws -> ServerLayout {
         let terminals = try await connection.terminals()
         let machines = try await connection.machines()
         var documents: [Held] = []
@@ -43,9 +46,22 @@ struct ServerLayout {
                 unreadable[machine] = error
             }
         }
+        let away = readsOffline ? machines.filter { $0.state != "connected" }.map(\.name) : []
+        let offline =
+            away.isEmpty ? [] : offline(in: try await connection.watchedTerminals(), on: away, besides: terminals)
         return ServerLayout(
             terminals: terminals, machines: machines, documents: documents, caller: caller, core: connection.coreID,
-            unreadable: unreadable)
+            unreadable: unreadable, offline: offline)
+    }
+
+    static func offline(in snapshot: [ServerTerminal], on machines: [String], besides listed: [ServerTerminal])
+        -> [ServerTerminal]
+    {
+        let held = Set(listed.map(\.address))
+        return snapshot.filter { terminal in
+            terminal.isLive && !held.contains(terminal.address)
+                && TerminalAddress.machine(of: terminal.address).map(machines.contains) == true
+        }
     }
 
     // `machine`'s layout document, nil for this server's own machine, or nil when none is written yet.

@@ -23,14 +23,19 @@ final class ServerCloseTests: XCTestCase {
             log.append("write \(machine)")
         }
 
-        func kill(_ address: String, by caller: String?) {
+        func kill(_ address: String, by caller: String?, unreachable: Set<String>) throws {
             log.append("kill \(address)" + (caller.map { " by \($0)" } ?? ""))
+            if unreachable.contains(address) {
+                throw ServerError.refused(
+                    kind: address.hasPrefix("air/") ? "needs_update" : "unavailable", message: "air", removed: false)
+            }
         }
     }
 
-    private func run(_ close: ServerClose, in layout: ServerLayout, stored: [String: LayoutDocument]? = nil)
-        async throws -> Effects
-    {
+    private func run(
+        _ close: ServerClose, in layout: ServerLayout, stored: [String: LayoutDocument]? = nil,
+        unreachable: Set<String> = []
+    ) async throws -> Effects {
         let held = layout.documents.map { held in
             (held.machine ?? "mac", held.document.stored(on: held.machine, core: held.document.core, ids: layout.ids))
         }
@@ -41,7 +46,7 @@ final class ServerCloseTests: XCTestCase {
                 LayoutStore(
                     read: { try await effects.read(machine ?? "mac") },
                     write: { json, _ in try await effects.write(json, machine ?? "mac") })
-            }, kill: { await effects.kill($0, by: $1) })
+            }, kill: { try await effects.kill($0, by: $1, unreachable: unreachable) })
         return effects
     }
     private let workspaceKey = UUID()
@@ -53,14 +58,15 @@ final class ServerCloseTests: XCTestCase {
     }
 
     private func layout(
-        _ terminals: [ServerTerminal], caller: String? = nil, offline: [String] = [], connected: [String] = []
+        _ terminals: [ServerTerminal], caller: String? = nil, offline: [String] = [], connected: [String] = [],
+        floats: [String] = []
     ) -> ServerLayout {
         let tabs = [
             LayoutDocument.Tab(
                 key: firstTab, name: nil,
                 panes: .split(axis: .horizontal, ratio: 0.5, a: leaf("t1", 31), b: leaf("t2", 32)),
                 drawers: LayoutDocument.Drawers(bottom: LayoutDocument.Terminal(cwd: nil, terminal: "t3", pane: 33)),
-                floats: []),
+                floats: floats.map { LayoutDocument.Float(pane: LayoutDocument.Terminal(cwd: "/", terminal: $0)) }),
             LayoutDocument.Tab(
                 key: secondTab, name: nil, panes: leaf("t4", 34), drawers: LayoutDocument.Drawers(), floats: []),
         ]
@@ -154,6 +160,66 @@ final class ServerCloseTests: XCTestCase {
         XCTAssertThrowsError(try layout([], offline: ["air"]).pane(.name("air/t9"))) { error in
             XCTAssertEqual(error as? ZenFailure, .app("air is not connected, so its workspaces can't change."))
         }
+    }
+
+    func test_aHelperOnAnOfflineMachine_isRefusedWhileBusy_andWithForceLeavesTheLayout() async throws {
+        var layout = layout(
+            [try pane("t1", 31), try pane("t2", 32), try pane("t3", 33), try pane("t4", 34)], offline: ["air"],
+            floats: ["air/t9"])
+        layout.offline = [
+            try pane("air/t9", 9, busy: true, labels: ["zen.name": "review", "zen.parent": "mac-core/t1"])
+        ]
+
+        let close = try ServerClose.pane(try layout.pane(31), in: layout)
+
+        XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "air/t9"])
+        XCTAssertEqual(close.refusal?.message, "Closing pane 31 would stop review.")
+        XCTAssertThrowsError(try close.check(in: layout, force: false))
+        let effects = try await run(close, in: layout, unreachable: ["air/t9"])
+        let tab = await effects.document.workspaces.first?.tabs.first
+        XCTAssertEqual(tab?.terminals.compactMap(\.terminal), ["t2", "t3"], "the helper's float left with t1")
+        let log = await effects.log
+        XCTAssertEqual(Array(log.suffix(2)), ["kill air/t9", "kill t1"], "air's refusal ends nothing else")
+    }
+
+    func test_aListedTerminalsRefusedKill_failsTheClose() async throws {
+        let layout = layout([try pane("t1", 31), try pane("t2", 32)], offline: ["air"])
+
+        do {
+            let effects = try await run(
+                try ServerClose.pane(try layout.pane(31), in: layout), in: layout, unreachable: ["t1"])
+            XCTFail("closed it: \(await effects.log)")
+        } catch ServerError.refused(kind: "unavailable", _, _) {}
+    }
+
+    func test_anIdleHelperOnAnOfflineMachine_closesWithItsParent_unrefused() throws {
+        var layout = layout([try pane("t1", 31), try pane("t2", 32)], offline: ["air"], floats: ["air/t9"])
+        layout.offline = [try pane("air/t9", 9, labels: ["zen.parent": "mac-core/t1"])]
+
+        let close = try ServerClose.pane(try layout.pane(31), in: layout)
+
+        XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "air/t9"])
+        XCTAssertNil(close.refusal)
+    }
+
+    func test_aListedPaneOnAMachineThatWentOffline_isRefusedInTheGatesWords() throws {
+        let layout = layout([try pane("air/t9", 9, labels: ["zen.name": "review"])], offline: ["air"])
+
+        XCTAssertThrowsError(try ServerClose.pane(try layout.pane(.name("review")), in: layout)) { error in
+            XCTAssertEqual(error as? ZenFailure, .app("air is not connected, so its workspaces can't change."))
+        }
+    }
+
+    func test_anOfflineMachinesTerminals_areTheLiveOnesTheSnapshotHoldsThere() throws {
+        let snapshot = [
+            try pane("t1", 31), try pane("air/t9", 9), try pane("pro/t2", 2),
+            try ServerTerminal.fixture(["address": "air/t8", "state": "exited"]),
+        ]
+
+        XCTAssertEqual(ServerLayout.offline(in: snapshot, on: ["air"], besides: []).map(\.address), ["air/t9"])
+        XCTAssertEqual(
+            ServerLayout.offline(in: snapshot, on: ["air"], besides: [try pane("air/t9", 9)]).map(\.address), [],
+            "a terminal the list already holds")
     }
 
     func test_aTabOrWorkspaceNoDocumentHolds_whileAMachineIsOffline_isRefusedInTheGatesWords() throws {

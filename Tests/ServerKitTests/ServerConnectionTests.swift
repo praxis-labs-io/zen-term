@@ -118,6 +118,15 @@ final class ServerConnectionTests: ServerSuite {
         #expect(log.ending?.reason == "killed")
     }
 
+    @Test func theEventSnapshotListsEachTerminalWithItsLabels_andTheConnectionAnswersOn() async throws {
+        let terminal = try await runProgram()
+
+        let watched = try await connection.watchedTerminals()
+
+        #expect(watched.first { $0.address == terminal.address }?.labels["owner"] == "zen-899-tests")
+        #expect(try await connection.terminals().contains { $0.address == terminal.address })
+    }
+
     @Test func aDetachedTerminalKeepsRunningAndRepaintsForTheNextViewer() async throws {
         let terminal = try await runProgram()
         let (first, firstLog) = try await attach(terminal)
