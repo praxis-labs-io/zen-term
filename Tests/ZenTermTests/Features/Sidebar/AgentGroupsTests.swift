@@ -47,13 +47,16 @@ struct AgentGroupsTests {
         #expect(groups[0].items.map(\.id.raw) == [1, 2])
     }
 
-    @Test func quietMode_keepsOnlyFamiliesWithAWaitingMember_whole() {
+    @Test func quietMode_keepsOnlyWaitingRows_andAWaitingHelperStandsAlone() {
         let items = [
             item(1, in: "Term", order: 0),
             item(2, .blocked, in: "Term", order: 0, level: 1),
             item(3, in: "Server", order: 1),
             item(4, .done, in: "Notes", order: 0, on: "air"),
         ]
-        #expect(AgentGroups.waiting(items).map(\.id.raw) == [1, 2, 4])
+        let waiting = AgentGroups.waiting(items)
+        #expect(waiting.map(\.id.raw) == [2, 4])
+        #expect(waiting.map(\.level) == [0, 0])
+        #expect(waiting.map(\.role) == [.agent, .agent])
     }
 }

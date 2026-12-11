@@ -34,9 +34,15 @@ enum AgentGroups {
         }
     }
 
-    // Quiet mode's list: the families with a member waiting on you, each kept whole so a waiting helper keeps its agent.
+    // Quiet mode's list: only the agents and helpers waiting on you. A helper stands alone as an agent row, so its second
+    // line names where it runs.
     static func waiting(_ items: [SidebarAgentItem]) -> [SidebarAgentItem] {
-        families(items).filter { $0.contains { $0.state.isWaiting } }.flatMap { $0 }
+        items.filter { $0.role != .process && $0.state.isWaiting }.map { item in
+            var item = item
+            item.level = 0
+            item.role = .agent
+            return item
+        }
     }
 
     private static func families(_ items: [SidebarAgentItem]) -> [[SidebarAgentItem]] {
