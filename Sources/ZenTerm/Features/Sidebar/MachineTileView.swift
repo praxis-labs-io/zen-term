@@ -80,7 +80,7 @@ final class MachineTileView: ControlView, ThemeReapplying {
         let chrome = Theme.current.chrome
         emblem.setDimmed(!isCurrent)
         name.textColor = chrome.ink(isCurrent ? .normal : tile.isOffline ? .faint : .muted)
-        let fill: NSColor? = isCurrent ? chrome.fill(.active) : showsHover ? chrome.fill(.hover) : nil
+        let fill: NSColor? = showsHover && !isCurrent ? chrome.fill(.hover) : nil
         layer?.backgroundColor = fill?.cgColor
         setAccessibilitySelected(isCurrent)
     }
