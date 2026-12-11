@@ -52,6 +52,40 @@ final class PaneHeaderLinkStateTests: WindowTestCase {
         XCTAssertNil(header.noticeTooltipForTesting)
     }
 
+    func test_aPaneSizedByAnotherMac_namesIt_untilItSizesItself_andALinkNoticeComesFirst() {
+        let header = header()
+        header.sizeOwner = .machine("air")
+        XCTAssertEqual(header.nameForTesting, "Sized by air")
+        XCTAssertEqual(header.pathForTesting, "~/Dev/zen-term")
+        XCTAssertEqual(header.noticeTooltipForTesting, "Type here to fit this pane.")
+
+        header.linkState = .reconnecting
+        XCTAssertEqual(header.nameForTesting, "Reconnecting")
+        header.linkState = .connected
+        XCTAssertEqual(header.nameForTesting, "Sized by air")
+
+        header.sizeOwner = .anotherWindow
+        XCTAssertEqual(header.nameForTesting, "Sized by Another Window")
+        header.sizeOwner = nil
+        XCTAssertEqual(header.chipForTesting, .shell)
+        XCTAssertEqual(header.nameForTesting, "zsh")
+        XCTAssertNil(header.noticeTooltipForTesting)
+    }
+
+    func test_withHeadersOff_aSizeNotice_showsTheHeader_untilThePaneSizesItself() throws {
+        var config = GeneralConfig.builtIn
+        config.paneHeaders = false
+        GeneralConfig.setCurrentForTesting(config)
+        let panel = mountedPanel()
+        let header = try XCTUnwrap(panel.header)
+
+        header.sizeOwner = .machine("air")
+        XCTAssertTrue(panel.shownHeaderForTesting === header)
+
+        header.sizeOwner = nil
+        XCTAssertNil(panel.shownHeaderForTesting)
+    }
+
     private func mountedPanel() -> PanelHostView {
         let panel = PanelHostView(content: NSView(), header: header(), onFocusRequest: {})
         panel.translatesAutoresizingMaskIntoConstraints = true

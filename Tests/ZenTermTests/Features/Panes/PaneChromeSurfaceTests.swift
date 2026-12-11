@@ -49,4 +49,13 @@ final class PaneChromeSurfaceTests {
 
         #expect(host.header?.nameForTesting == "Disconnected")
     }
+
+    @Test func aPanesSizeOwner_reachesItsHeader() throws {
+        let host = try focusedHost()
+        let surface = try #require(controller.allSurfaces.first)
+
+        surface.delegate?.surface(surface, sizeOwnerDidChange: .machine("air"))
+
+        #expect(host.header?.nameForTesting == "Sized by air")
+    }
 }

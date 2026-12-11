@@ -37,6 +37,7 @@ public final class RecordingSurface: NSObject, TerminalSurface {
     }
     public var backgroundOverride: TerminalColor?
     public var linkState = TerminalLinkState.connected
+    public var sizeOwner: TerminalSizeOwner?
     public var terminated = false
     public var failOnStart = false
     public private(set) var startCount = 0

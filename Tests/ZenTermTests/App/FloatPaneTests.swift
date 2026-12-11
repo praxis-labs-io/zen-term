@@ -166,6 +166,22 @@ final class FloatPaneTests: WindowTestCase {
         XCTAssertEqual(c.floatsForTesting.shownOverlayForTesting?.header?.nameForTesting, "Waiting")
     }
 
+    func test_aShownFloatPanesSizeOwner_reachesItsHeader_andHoldsWhenShownAgain() throws {
+        let c = makeWindow()
+        let lead = try token(of: XCTUnwrap(spawned.first))
+        let float = try openFloat(in: c, beside: lead)
+        try show(float, in: c)
+        let program = try surface(float)
+
+        program.delegate?.surface(program, sizeOwnerDidChange: .machine("air"))
+        XCTAssertEqual(c.floatsForTesting.shownOverlayForTesting?.header?.nameForTesting, "Sized by air")
+
+        program.sizeOwner = .anotherWindow
+        c.floatsForTesting.close()
+        try show(float, in: c)
+        XCTAssertEqual(c.floatsForTesting.shownOverlayForTesting?.header?.nameForTesting, "Sized by Another Window")
+    }
+
     func test_scratchsHeader_showsNoLinkState() throws {
         let c = makeWindow()
         c.handle(.toggleToolFloat(ToolFloat.scratch.id))

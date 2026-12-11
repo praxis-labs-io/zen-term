@@ -222,6 +222,19 @@ final class TabControllerSurfaceStartTests {
         #expect(host.header?.nameForTesting == "Reconnecting")
     }
 
+    @Test func aDrawersSizeOwner_reachesItsHeader() throws {
+        let controller = makeController()
+        controller.start()
+        controller.toggleBottomDrawer()
+        let drawer = try #require(spawned.last)
+
+        drawer.delegate?.surface(drawer, sizeOwnerDidChange: .machine("air"))
+
+        let ancestors: [NSView] = sequence(first: drawer.view, next: { $0.superview }).map { $0 }
+        let host = try #require(ancestors.compactMap { $0 as? PanelHostView }.first)
+        #expect(host.header?.nameForTesting == "Sized by air")
+    }
+
     @Test func aPaneRetriedAfterAFailedStart_goesThroughTheTabsStartAgain() throws {
         let controller = makeController()
         var retry: (() -> Void)?
