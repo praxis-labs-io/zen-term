@@ -294,9 +294,11 @@ global rules for this repo:
   waits until the PR's head is your `HEAD`, then on its required checks, and exits 2 at
   once on a conflict, which starts no CI. `bin/wait-ci <pr> <sha>` names both.
 - **Merge main into a PR only when GitHub reports a conflict.**
-- **No reruns.** A test that fails on code the PR does not touch goes to the parent
-  with its name and failing line. The parent files a ticket, and the PR skips the test
-  with `.disabled("ZEN-n: <failing line>")`. The hook refuses `gh run rerun` unless the
+- **Two reruns at most.** A failed CI run may be rerun twice. Name each failing test
+  and its failing line in the report, even when a rerun passes. A test that fails a
+  third time, on code the PR does not touch, goes to the parent with that line. The
+  parent files a ticket, and the PR skips the test with
+  `.disabled("ZEN-n: <failing line>")`. The hook refuses a third rerun unless the
   command names a ticket.
 - **The parent merges by turning on auto-merge,** after it reads the helper's final
   report: `gh pr merge <pr> --auto --squash --match-head-commit <sha it read>`. A helper
