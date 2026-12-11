@@ -74,7 +74,6 @@
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScrollModeLifecycleTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/ScrollModeMotionAndYankTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/TerminalModes/SearchLifecycleTests.swift","text":"        let controller = WindowController(","character":26},
-{"file":"Tests/ZenTermTests/Features/Toasts/ToastInsetLiveApplyTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/Toasts/ToastKeyboardTests.swift","text":"        let controller = WindowController(","character":26},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/FloatModeInteractionTests.swift","text":"        let c = WindowController(","character":17},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ScratchFloatInteractionTests.swift","text":"        let c = WindowController(","character":17},

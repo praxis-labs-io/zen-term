@@ -37,10 +37,10 @@ final class ConfigLoaderTests: XCTestCase {
 
     func test_loadGeneralConfig_parsesPresentFile() throws {
         let root = try makeTempDir()
-        try "backdrop-alpha = 0.5\ncursor-style = bar\n"
+        try "backdrop-alpha = 0.9\ncursor-style = bar\n"
             .write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         let config = ConfigLoader.loadGeneralConfig(configRoot: root)
-        XCTAssertEqual(config.backdropAlpha, 0.5)
+        XCTAssertEqual(config.backdropAlpha, 0.9)
         XCTAssertEqual(config.cursorStyle, .bar)
     }
 

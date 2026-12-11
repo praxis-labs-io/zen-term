@@ -16,14 +16,12 @@ final class SidebarInteractionTests: WindowTestCase {
     private var root: URL!
     private var originalConfig: GeneralConfig!
 
-    private static let gutter: CGFloat = 20
-    private static let paneGap: CGFloat = 6
+    private static let paneGap: CGFloat = 12
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
         var config = GeneralConfig.builtIn
-        config.windowGutter = Self.gutter
         config.panelGap = Self.paneGap
         GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }

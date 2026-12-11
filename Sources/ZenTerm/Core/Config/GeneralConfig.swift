@@ -42,7 +42,6 @@ struct GeneralConfig: Equatable {
 
     var windowChrome: Bool
     var backdropAlpha: CGFloat
-    var windowGutter: CGFloat
     var panelGap: CGFloat
     var bottomDrawerFraction: CGFloat
     var rightDrawerFraction: CGFloat
@@ -101,7 +100,6 @@ struct GeneralConfig: Equatable {
         fontSize: 14,
         windowChrome: true,
         backdropAlpha: 0.82,
-        windowGutter: 8,
         panelGap: 8,
         bottomDrawerFraction: 0.28,
         rightDrawerFraction: 0.30,

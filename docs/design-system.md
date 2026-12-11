@@ -198,8 +198,8 @@ A pane and the floating sidebar take `Radius.surface` on every corner except tho
 which stay concentric with the window. `CardCorners` decides each corner from the card's place in
 the window, and `CardOutlineView` draws the fill and edge that one layer radius cannot.
 
-`panelGap`, `windowGutter` and `footerGap` are window layout, set from config,
-not design tokens.
+`panelGap` is window layout, set from config, not a design token. `windowGutter` and
+`footerGap` are fixed window layout.
 
 A `Width`, `Size`, `Side`, `Thickness`, `Length` or `Diameter` name is for a true shape
 dimension only. A drawing proportion that is not chrome takes

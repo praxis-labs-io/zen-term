@@ -47,8 +47,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return presenter
     }
 
-    private static var toastTopInset: CGFloat { ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12 }
-    private static var toastTrailingInset: CGFloat { ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12 }
+    private static let toastTopInset = ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12
+    private static let toastTrailingInset = ChromeMetrics.windowGutter + ChromeMetrics.Spacing.s12
 
     func showToast(_ content: ToastContent) { toasts.show(content) }
 
@@ -209,28 +209,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // Always laid out, so a float pane opened in a tab that is not showing sizes to the card it will show in.
     private let floatArea = NSLayoutGuide()
 
-    private var floatGutter:
-        (
-            leading: NSLayoutConstraint, trailing: NSLayoutConstraint, top: NSLayoutConstraint,
-            bottom: NSLayoutConstraint
-        )?
-
     private var closingModalKind: ModalKind?
 
     // Kept beside the card so a form replacing another inherits its way back.
     private var toolFormReturn: ToolFormReturn?
 
-    private var modalGutter:
-        (
-            leading: NSLayoutConstraint, trailing: NSLayoutConstraint, top: NSLayoutConstraint,
-            bottom: NSLayoutConstraint
-        )?
-
     private let tabBar: TabBarView
     // What each tab last showed, so the title poll re-renders when a program changes, not on every tick.
     private var tabProcesses: [TabID: ProcessIcon?] = [:]
     private let dock: ToggleDock
-    private var dockTrailing: NSLayoutConstraint?
     private let sidebar: SidebarController
     private var mountedCanvas: NSView?
     private var focusReturn: SidebarFocusStop?
@@ -584,14 +571,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 if change.contains(.chromeLayout) {
                     self.window.reapplyWindowChrome()
                     self.sidebar.reapplyChromeLayout()
-                    self.dockTrailing?.constant = -ChromeMetrics.windowGutter
                     for controller in self.allTabControllers { controller.reapplyChromeLayout() }
-                    self.reapplyFloatLayout()
                     self.floats.applyHeaderShown()
-                    self.reapplyModalLayout()
                     self.renderAgents()
-                    self.builtToasts?.reapplyInsets(
-                        topInset: Self.toastTopInset, trailingInset: Self.toastTrailingInset)
                 }
                 if change.contains(.theme) {
                     TooltipPresenter.shared.dismiss()
@@ -668,9 +650,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.install(in: container, besideTabBar: tabBar)
         installFloatArea()
         sidebar.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
-        let dockTrailing = dock.trailingAnchor.constraint(
-            equalTo: container.trailingAnchor, constant: -ChromeMetrics.windowGutter)
-        self.dockTrailing = dockTrailing
         NSLayoutConstraint.activate([
             canvasHost.leadingAnchor.constraint(equalTo: sidebar.edgeAnchor),
             canvasHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -678,7 +657,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             canvasHost.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
             tabBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             tabBar.heightAnchor.constraint(equalToConstant: TabBarView.height),
-            dockTrailing,
+            dock.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -ChromeMetrics.windowGutter),
             dock.centerYAnchor.constraint(equalTo: tabBar.chipBandCenterYAnchor),
             tabBar.trailingAnchor.constraint(equalTo: dock.leadingAnchor, constant: -ChromeMetrics.Spacing.s8),
         ])
@@ -1148,16 +1127,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func installFloatArea() {
         container.addLayoutGuide(floatArea)
         let gutter = ChromeMetrics.windowGutter
-        let insets = (
-            leading: floatArea.leadingAnchor.constraint(equalTo: sidebar.canvasLeadingAnchor, constant: gutter),
-            trailing: floatArea.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -gutter),
-            top: floatArea.topAnchor.constraint(
-                equalTo: container.topAnchor, constant: ChromeMetrics.windowGutter),
-            bottom: floatArea.bottomAnchor.constraint(
-                equalTo: tabBar.topAnchor, constant: -ChromeMetrics.footerGap)
-        )
-        floatGutter = insets
-        NSLayoutConstraint.activate([insets.leading, insets.trailing, insets.top, insets.bottom])
+        NSLayoutConstraint.activate([
+            floatArea.leadingAnchor.constraint(equalTo: sidebar.canvasLeadingAnchor, constant: gutter),
+            floatArea.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -gutter),
+            floatArea.topAnchor.constraint(equalTo: container.topAnchor, constant: gutter),
+            floatArea.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -ChromeMetrics.footerGap),
+        ])
     }
 
     private func dimWindow(under overlay: NSView) {
@@ -1196,35 +1171,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         overlay.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(overlay)
         let gutter = ChromeMetrics.windowGutter
-        let insets = (
-            leading: overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: gutter),
-            trailing: overlay.trailingAnchor.constraint(
-                equalTo: container.trailingAnchor, constant: -gutter),
-            top: overlay.topAnchor.constraint(
-                equalTo: container.topAnchor, constant: ChromeMetrics.windowGutter),
-            bottom: overlay.bottomAnchor.constraint(
-                equalTo: tabBar.topAnchor, constant: -ChromeMetrics.footerGap)
-        )
-        modalGutter = insets
-        NSLayoutConstraint.activate([insets.leading, insets.trailing, insets.top, insets.bottom])
-    }
-
-    private func reapplyFloatLayout() {
-        guard let floatGutter else { return }
-        let gutter = ChromeMetrics.windowGutter
-        floatGutter.leading.constant = gutter
-        floatGutter.trailing.constant = -gutter
-        floatGutter.top.constant = ChromeMetrics.windowGutter
-        floatGutter.bottom.constant = -ChromeMetrics.footerGap
-    }
-
-    private func reapplyModalLayout() {
-        guard let modalGutter else { return }
-        let gutter = ChromeMetrics.windowGutter
-        modalGutter.leading.constant = gutter
-        modalGutter.trailing.constant = -gutter
-        modalGutter.top.constant = ChromeMetrics.windowGutter
-        modalGutter.bottom.constant = -ChromeMetrics.footerGap
+        NSLayoutConstraint.activate([
+            overlay.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: gutter),
+            overlay.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -gutter),
+            overlay.topAnchor.constraint(equalTo: container.topAnchor, constant: gutter),
+            overlay.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -ChromeMetrics.footerGap),
+        ])
     }
 
     private func newTab() {
@@ -1547,7 +1499,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         modal = nil
         window.hoverCover = nil
         sidebar.setHoverCovered(false)
-        modalGutter = nil
         if let dim = modalDim {
             modalDim = nil
             dim.hide { dim.removeFromSuperview() }
@@ -2207,7 +2158,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         confirmScope = .showing
         window.hoverCover = nil
         sidebar.setHoverCovered(false)
-        if modal == nil { modalGutter = nil }
         card.animateOut { card.removeFromSuperview() }
         returnFocusAfterOverlay()
         sidebar.edgeReveal.recheck()

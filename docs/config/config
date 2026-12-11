@@ -129,25 +129,19 @@
 # hide-toolbar-buttons =              # e.g. new-tab,scratch
 
 # Opacity of the on-brand tint over the behind-window blur. 1 = solid shell,
-# 0 = raw system blur showing your desktop through the whole window.
+# 0.82 = the most of your desktop the shell lets through.
 #
 # Below 1, part of what you see through the shell is your desktop, and the chrome
 # on top of it (the footer icons, the tab titles) reads against that. A strongly
 # contrasting wallpaper costs some of their legibility, which is the trade a lower
 # value buys. Set 1 for a solid shell if you would rather keep the contrast.
 # In-app Settings edit: applies live.
-# backdrop-alpha = 0.82               # clamped to 0…1
-
-# Inset from the window edge to the tiled panes, on the right and top, and on the
-# left while the sidebar is collapsed (px). Docked, the panes sit one pane-gap from
-# the sidebar's rows. The footer keeps its own spacing at any gutter.
-# In-app Settings edit: applies live.
-# window-gutter = 8                   # clamped to 0…64
+# backdrop-alpha = 0.82               # clamped to 0.82…1
 
 # Gap between tiled panes, and between the canvas and a drawer or the docked
 # sidebar's rows (px).
 # In-app Settings edit: applies live.
-# pane-gap = 8                        # clamped to 0…64
+# pane-gap = 8                        # clamped to 8…24
 
 # Initial size a drawer opens to, as a fraction of the tab's working area.
 # In-app Settings edit: applies to new tabs (a hand resize owns the running ratio).

@@ -96,6 +96,9 @@ enum ThemeCatalog {
         for token in userTokens {
             entries.append(ThemeEntry(name: token, displayName: token, isDark: true, source: .user))
         }
+        if let index = entries.firstIndex(where: { $0.name == defaultThemeName }) {
+            entries.insert(entries.remove(at: index), at: 0)
+        }
         return entries
     }
 

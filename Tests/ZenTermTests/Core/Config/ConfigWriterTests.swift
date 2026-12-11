@@ -59,10 +59,10 @@ final class ConfigWriterTests: XCTestCase {
     func test_roundTripsThroughParser() throws {
         let dir = tempDirPath()
         try seed("# comment\n", in: dir)
-        try ConfigWriter.apply(scalars: ["font-size": "16", "backdrop-alpha": "0.5"], configRoot: dir)
+        try ConfigWriter.apply(scalars: ["font-size": "16", "backdrop-alpha": "0.9"], configRoot: dir)
         let parsed = ConfigLoader.loadGeneralConfig(configRoot: dir)
         XCTAssertEqual(parsed.fontSize, 16)
-        XCTAssertEqual(parsed.backdropAlpha, 0.5)
+        XCTAssertEqual(parsed.backdropAlpha, 0.9)
     }
 
     func test_unreadableExistingFile_throwsWithoutClobbering() throws {

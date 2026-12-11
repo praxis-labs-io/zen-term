@@ -12,7 +12,7 @@ final class SidebarEdgeReveal {
     // A pointer aimed at the window edge comes to rest about 5pt in, so a thinner band never gets held.
     private static let restingWidth: CGFloat = 8
     // The pointer crosses the gutter on its way to the card, and an exit there would put it away mid-journey.
-    private static var liveRegionWidth: CGFloat { ChromeMetrics.windowGutter + SidebarView.width }
+    private static let liveRegionWidth = ChromeMetrics.windowGutter + SidebarView.width
 
     private let strip = EdgeStrip()
     private var stripWidth: NSLayoutConstraint?
@@ -59,13 +59,6 @@ final class SidebarEdgeReveal {
         strip.superview?.layoutSubtreeIfNeeded()
         strip.updateTrackingAreas()
         if revealed { addClickMonitor() } else { removeClickMonitor() }
-    }
-
-    func reapplyLiveRegion() {
-        guard isRevealed else { return }
-        stripWidth?.constant = Self.liveRegionWidth
-        strip.superview?.layoutSubtreeIfNeeded()
-        strip.updateTrackingAreas()
     }
 
     func shutdown() {

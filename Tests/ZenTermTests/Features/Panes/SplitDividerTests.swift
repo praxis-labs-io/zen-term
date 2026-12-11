@@ -38,16 +38,7 @@ final class SplitDividerTests {
         try #require(dividers(in: controller.canvasView).first { $0.axis == .vertical })
     }
 
-    private func closePanesUp() {
-        var config = GeneralConfig.current
-        config.panelGap = 0
-        GeneralConfig.setCurrentForTesting(config)
-        controller.reapplyChromeLayout()
-        controller.canvasView.layoutSubtreeIfNeeded()
-    }
-
-    @Test func divider_isTheHitTargetOverThePaneEdges_atZeroPaneGap() throws {
-        closePanesUp()
+    @Test func divider_isTheHitTargetInThePaneGap() throws {
         let divider = try verticalDivider()
         let center = divider.convert(CGPoint(x: divider.bounds.midX, y: divider.bounds.midY), to: root)
 
@@ -56,11 +47,5 @@ final class SplitDividerTests {
 
     @Test func divider_doesNotMoveTheWindow() throws {
         #expect(try !verticalDivider().mouseDownCanMoveWindow)
-    }
-
-    @Test func divider_keepsAGrabBand_atZeroPaneGap() throws {
-        closePanesUp()
-
-        #expect(abs(try verticalDivider().frame.width - ChromeMetrics.Spacing.s8) <= 0.5)
     }
 }

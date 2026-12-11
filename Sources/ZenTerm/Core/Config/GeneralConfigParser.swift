@@ -59,15 +59,11 @@ enum GeneralConfigParser {
                 if let b = parseBool(value, key, &diagnostics) { config.paneHeaders = b }
             case "backdrop-alpha":
                 if let n = parseDouble(value, key, &diagnostics) {
-                    config.backdropAlpha = CGFloat(clamp(n, 0, 1, key, &diagnostics))
-                }
-            case "window-gutter":
-                if let n = parseDouble(value, key, &diagnostics) {
-                    config.windowGutter = CGFloat(clamp(n, 0, 64, key, &diagnostics))
+                    config.backdropAlpha = CGFloat(clamp(n, 0.82, 1, key, &diagnostics))
                 }
             case "pane-gap":
                 if let n = parseDouble(value, key, &diagnostics) {
-                    config.panelGap = CGFloat(clamp(n, 0, 64, key, &diagnostics))
+                    config.panelGap = CGFloat(clamp(n, 8, 24, key, &diagnostics))
                 }
             case "bottom-drawer-fraction":
                 if let n = parseDouble(value, key, &diagnostics) {

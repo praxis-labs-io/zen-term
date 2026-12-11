@@ -6,8 +6,6 @@ import ZenTermTestSupport
 
 @MainActor
 final class SidebarControllerRevealTests: XCTestCase {
-    private static let gutter: CGFloat = 20
-
     private let clock = ManualClock()
     private let landings = MotionLandings()
     private let originalReduceMotion = Motion.isReduceMotionEnabled
@@ -22,7 +20,7 @@ final class SidebarControllerRevealTests: XCTestCase {
         SidebarController.resetLastChoiceForTesting()
         originalConfig = GeneralConfig.current
         var config = GeneralConfig.builtIn
-        config.windowGutter = Self.gutter
+        config.panelGap = ChromeMetrics.windowGutter * 2
         GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
         Motion.landing = landings.hold
@@ -259,19 +257,5 @@ final class SidebarControllerRevealTests: XCTestCase {
         sidebar.togglePeek()
 
         XCTAssertFalse(sidebar.isRevealed)
-    }
-
-    func test_aLiveGutterChange_movesTheHotZoneWithTheCard() {
-        let sidebar = makeSidebar()
-        sidebar.reveal()
-
-        var config = GeneralConfig.builtIn
-        config.windowGutter = Self.gutter * 2
-        GeneralConfig.setCurrentForTesting(config)
-        sidebar.reapplyChromeLayout()
-
-        XCTAssertEqual(
-            sidebar.edgeReveal.stripForTesting.frame.width, Self.gutter * 2 + SidebarView.width,
-            "the live region is the card grown to the window, so it moves when the gutter does")
     }
 }
