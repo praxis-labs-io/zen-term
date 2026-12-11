@@ -349,7 +349,7 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   chained onto the existing one in bash, an sh that is bash, and ksh. dash shows its traps only
   to itself, not to a `$(trap)`, so it marks inline only. Without `--keep` the script ends with
   the command, so its exit ends the terminal and the app closes the pane. Under nu, elvish,
-  xonsh, pwsh and ion, which reject sh syntax, `/bin/sh -l -i` reads the script, then `exec`s
+  xonsh, pwsh, ion and rc, which reject sh syntax, `/bin/sh -l -i` reads the script, then `exec`s
   that shell after restaging its integration's `XDG_DATA_DIRS`, and nu's `use ghostty`, as
   `ShellIntegrationLaunch.reexec` writes it. The command sees the `PATH` that sh's login files
   set, never one that shell's own config sets. Every other shell reads the script itself.

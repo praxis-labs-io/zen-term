@@ -49,6 +49,9 @@ final class ForeignShellLaunchTests: XCTestCase {
         in shellArgv: [String], closesOnExit: Bool = false, command: String? = nil, integration: Bool = true,
         account: String? = nil
     ) throws -> Started {
+        for record in ["shell", "marker"] {
+            try? FileManager.default.removeItem(at: scratch.appendingPathComponent(record))
+        }
         let argv = PaneLaunchScript.argv(
             running: command ?? self.command, in: shellArgv, closesOnExit: closesOnExit, marksExit: true)
         let facts = MachineFacts(home: scratch.path, shell: nil, integration: integration ? resources.path : nil)
@@ -100,6 +103,13 @@ final class ForeignShellLaunchTests: XCTestCase {
 
         XCTAssertEqual(started.marker, "ran")
         XCTAssertEqual(started.shellRecord, integrated([]))
+    }
+
+    func test_aKeptCommandUnderRc_runsInSh_thenStartsRc() throws {
+        let started = try start(in: [try standIn("rc"), "-l"])
+
+        XCTAssertEqual(started.marker, "ran")
+        XCTAssertEqual(started.shellRecord?.first, "arg -l")
     }
 
     func test_aKeptCommandUnderNu_onAMachineWithoutTheIntegration_startsNuPlain() throws {

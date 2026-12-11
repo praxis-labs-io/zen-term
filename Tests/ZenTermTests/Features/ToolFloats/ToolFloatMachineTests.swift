@@ -300,7 +300,7 @@ final class ToolFloatMachineTests {
         let exec = { (csh: String, other: String) in
             #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" -f -c '"# + Self.cshLogin + csh
                 + #"';; fish) exec "$SHELL" -l -i -c '"# + other
-                + #"';; nu|elvish|xonsh|pwsh|ion) __zen_sh=/bin/sh;; *) __zen_sh=${SHELL:-/bin/sh};; esac; "#
+                + #"';; nu|elvish|xonsh|pwsh|ion|rc) __zen_sh=/bin/sh;; *) __zen_sh=${SHELL:-/bin/sh};; esac; "#
                 + #"exec "$__zen_sh" -l -i -c '"#
                 + other + "'"
         }

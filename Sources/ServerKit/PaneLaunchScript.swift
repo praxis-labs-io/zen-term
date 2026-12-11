@@ -27,7 +27,7 @@ public enum PaneLaunchScript {
     }
 
     // A shell named nowhere here reads its own script, so a POSIX shell such as mksh keeps its own login files.
-    private static let unscriptedShells = ["nu", "elvish", "xonsh", "pwsh", "ion"]
+    private static let unscriptedShells = ["nu", "elvish", "xonsh", "pwsh", "ion", "rc"]
 
     private static func scriptReader(for shell: String) -> String {
         unscriptedShells.contains(URL(fileURLWithPath: shell).lastPathComponent) ? "/bin/sh" : shell
