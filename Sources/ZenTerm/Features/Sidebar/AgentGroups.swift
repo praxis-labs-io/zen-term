@@ -34,6 +34,11 @@ enum AgentGroups {
         }
     }
 
+    // Quiet mode's list: the families with a member waiting on you, each kept whole so a waiting helper keeps its agent.
+    static func waiting(_ items: [SidebarAgentItem]) -> [SidebarAgentItem] {
+        families(items).filter { $0.contains { $0.state.isWaiting } }.flatMap { $0 }
+    }
+
     private static func families(_ items: [SidebarAgentItem]) -> [[SidebarAgentItem]] {
         var families: [[SidebarAgentItem]] = []
         for item in items {

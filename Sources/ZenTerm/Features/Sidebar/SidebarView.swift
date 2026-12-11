@@ -73,6 +73,14 @@ final class SidebarView: NSView, ThemeReapplying {
     private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
+    var onQuietToggle: () -> Void = {}
+    private lazy var quietButton = IconButton(
+        symbol: "line.3.horizontal.decrease", size: SidebarFooter.buttonSize, accessibilityLabel: Self.quietOffLabel
+    ) { [weak self] in self?.onQuietToggle() }
+    private static let quietOffLabel = "Show only agents waiting on you"
+    private static let quietOnLabel = "Show all agents"
+    private let agentNote = EmptyStateLabel("")
+    private let agentNoteRow = NSView()
     var onFocusChanged: (() -> Void)?
     var onJump: ((SurfaceID) -> Void)?
     var onCloseAgent: ((SurfaceID) -> Void)?
@@ -158,6 +166,10 @@ final class SidebarView: NSView, ThemeReapplying {
         agentsCaption.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(agentsCaption)
         content.addSubview(agentStack)
+        content.addSubview(quietButton)
+        agentNoteRow.translatesAutoresizingMaskIntoConstraints = false
+        agentNote.translatesAutoresizingMaskIntoConstraints = false
+        agentNoteRow.addSubview(agentNote)
         contentEndsAtRows = content.bottomAnchor.constraint(equalTo: sectionStack.bottomAnchor)
         contentEndsAtAgents = content.bottomAnchor.constraint(equalTo: agentStack.bottomAnchor)
         let below = sectionStack.bottomAnchor
@@ -167,6 +179,14 @@ final class SidebarView: NSView, ThemeReapplying {
             agentsCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
             agentStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.padding),
             agentStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.padding),
+            quietButton.centerXAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.trailingColumnInset),
+            quietButton.centerYAnchor.constraint(equalTo: agentsCaption.centerYAnchor),
+            agentNoteRow.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
+            agentNote.leadingAnchor.constraint(
+                equalTo: agentNoteRow.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
+            agentNote.trailingAnchor.constraint(
+                lessThanOrEqualTo: agentNoteRow.trailingAnchor, constant: -ChromeMetrics.Spacing.controlInset),
+            agentNote.centerYAnchor.constraint(equalTo: agentNoteRow.centerYAnchor),
         ])
         refreshSections()
     }
@@ -184,6 +204,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private func refreshSections() {
         let showsAgents = !agentViews.isEmpty
         agentsCaption.isHidden = !showsAgents
+        quietButton.isHidden = !showsAgents
         agentStack.isHidden = !showsAgents
         contentEndsAtRows?.isActive = !showsAgents
         contentEndsAtAgents?.isActive = showsAgents
@@ -206,7 +227,13 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     // With more than one machine, each machine's agents follow a faint heading with its name, and a gap ends each group.
-    func renderAgents(_ groups: [AgentGroups.Group]) {
+    func setQuiet(_ quiet: Bool) {
+        quietButton.isActive = quiet
+        quietButton.setLabel(quiet ? Self.quietOnLabel : Self.quietOffLabel)
+    }
+
+    // `note` stands in for the rows when a filter leaves none, so the caption and its button stay.
+    func renderAgents(_ groups: [AgentGroups.Group], note: String? = nil) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
         var removedFocusedRow = false
@@ -229,6 +256,12 @@ final class SidebarView: NSView, ThemeReapplying {
                     wireMenu(of: row, for: item.id)
                     return row
                 }
+        }
+        agentNote.stringValue = note ?? ""
+        if note != nil {
+            agentViews = [agentNoteRow]
+        } else {
+            agentNoteRow.removeFromSuperview()
         }
         refreshAgentsSection()
         for view in agentStack.arrangedSubviews {

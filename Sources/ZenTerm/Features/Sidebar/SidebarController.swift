@@ -46,6 +46,8 @@ final class SidebarController {
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
     private var agents: [SidebarAgentItem] = []
+    // Quiet mode lists only the agents waiting on you.
+    private var isQuiet = false
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
@@ -102,6 +104,7 @@ final class SidebarController {
         }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
+        view.onQuietToggle = { [weak self] in self?.toggleQuiet() }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -605,7 +608,18 @@ final class SidebarController {
         #if DEBUG
             shown += SidebarFakeMachines.agents
         #endif
-        view.renderAgents(AgentGroups.make(shown, machines: heads.map { ($0.machine, $0.title) }))
+        let listed = isQuiet ? AgentGroups.waiting(shown) : shown
+        view.renderAgents(
+            AgentGroups.make(listed, machines: heads.map { ($0.machine, $0.title) }),
+            note: isQuiet && listed.isEmpty && !shown.isEmpty ? Self.nothingWaiting : nil)
+    }
+
+    private static let nothingWaiting = "No agents are waiting on you."
+
+    private func toggleQuiet() {
+        isQuiet.toggle()
+        view.setQuiet(isQuiet)
+        renderAgents(agents)
     }
 
     private func fakeRows(on machine: String?) -> [SidebarRowItem] {
