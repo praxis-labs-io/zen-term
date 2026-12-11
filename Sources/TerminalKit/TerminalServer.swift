@@ -911,7 +911,10 @@ public final class TerminalServer {
         self.machines = machines
         machinesListedAt = position
         follow(renames)
-        for link in links.values { applyMachineState(to: link) }
+        for link in links.values {
+            applyMachineState(to: link)
+            if let owner = link.sizeOwner { sizeOwnerChanged(link, machine: owner) }
+        }
         onMachinesChanged?()
         if !renames.isEmpty { onAddressesChanged?() }
     }

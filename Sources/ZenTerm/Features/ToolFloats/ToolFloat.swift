@@ -49,7 +49,7 @@ extension ToolFloat {
 
     static let builtInIDs: Set<String> = [scratch.id]
 
-    /// A float id is a slug, so the `/` in `tab/id` can never collide with a user float's id.
+    // A float id is a slug, so the `/` in `tab/id` can never collide with a user float's id.
     static func registryKey(_ id: String, in tab: TabID?) -> String {
         guard let tab else { return id }
         return "\(tab.raw)/\(id)"

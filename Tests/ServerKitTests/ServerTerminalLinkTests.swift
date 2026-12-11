@@ -34,6 +34,54 @@ final class ServerTerminalLinkTests: XCTestCase {
         XCTAssertEqual(link.bind(attachment(90, 30), attachedAt: (90, 30), attempt: fresh), .bound)
     }
 
+    private func drawnBy(_ machine: String, columns: Int, rows: Int) -> (ServerTerminalLink, Int) {
+        let link = link()
+        link.surfaceResized(columns: 80, rows: 24, cellWidth: 8, cellHeight: 16)
+        let attempt = link.beginAttempt()
+        XCTAssertEqual(link.bind(attachment(80, 24), attachedAt: (80, 24), attempt: attempt), .bound)
+        link.receive(.sizedBy(.machine(machine)), from: attempt)
+        link.receive(.sized(columns: columns, rows: rows), from: attempt)
+        return (link, attempt)
+    }
+
+    func test_aSizeNotice_staysWhenThePanesRefitMatchesTheDrawnGrid_untilTheOwnerChanges() {
+        let (link, attempt) = drawnBy("core-b", columns: 100, rows: 30)
+        XCTAssertEqual(link.sizeOwner, "core-b")
+
+        link.surfaceFits(columns: 100, rows: 30)
+        XCTAssertEqual(link.sizeOwner, "core-b", "hiding the header it opened would refit the pane back")
+
+        link.receive(.sizedBy(.thisViewer), from: attempt)
+        XCTAssertNil(link.sizeOwner)
+    }
+
+    func test_aNewAttempt_forgetsWhoSetTheSize() {
+        let (link, _) = drawnBy("core-b", columns: 100, rows: 30)
+
+        _ = link.beginAttempt()
+
+        XCTAssertNil(link.sizeOwner)
+    }
+
+    func test_aLateResizeForTheGridItDrew_isNeverReportedAsThePanesOwnSize() {
+        let (link, attempt) = drawnBy("core-b", columns: 100, rows: 30)
+        link.surfaceResized(columns: 100, rows: 30, cellWidth: 8, cellHeight: 16)
+        link.receive(.sizedBy(.thisViewer), from: attempt)
+
+        link.surfaceResized(columns: 100, rows: 30, cellWidth: 8, cellHeight: 16)
+        XCTAssertEqual(link.size?.columns, 80)
+        link.surfaceResized(columns: 82, rows: 25, cellWidth: 8, cellHeight: 16)
+        XCTAssertEqual(link.size?.columns, 82)
+    }
+
+    func test_whenNobodySetsTheSize_thePaneDrawsItsOwnGridAndNamesNoOwner() {
+        let (link, attempt) = drawnBy("core-b", columns: 100, rows: 30)
+
+        link.receive(.sizedBy(.nobody), from: attempt)
+
+        XCTAssertNil(link.sizeOwner)
+    }
+
     func test_anAttachAtThePanesSize_bindsOnItsFirstAttempt() {
         let link = link()
         link.surfaceResized(columns: 73, rows: 24, cellWidth: 8, cellHeight: 16)

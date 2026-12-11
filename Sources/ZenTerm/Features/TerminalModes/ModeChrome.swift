@@ -88,7 +88,7 @@ final class ModeChrome {
         onStripsChanged()
     }
 
-    /// Find and a link or size notice live in the header, so a pane with headers off shows its header for any.
+    // Find and a link or size notice live in the header, so a pane with headers off shows its header for any.
     private var showsHeader: Bool {
         guard let header else { return false }
         return GeneralConfig.current.paneHeaders || isFindFieldShown || header.showsNotice

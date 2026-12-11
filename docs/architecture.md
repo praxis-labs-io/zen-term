@@ -114,7 +114,7 @@ missing or stale one as they do GhosttyKit.
 
 **A pane draws its terminal's grid, not its own, while another viewer sets the size.** Each
 attach asks for `resize_notifications` and `size_owner`, so the server sends the terminal's size
-and the core id of the viewer that sets it on the stream. `ServerTerminalLink` gives that grid to
+and the core id of the machine whose viewer sets it, or that none does, on the stream. `ServerTerminalLink` gives that grid to
 `GhosttyHostView.drawnGrid`, which sizes libghostty from it, and holds output until libghostty
 takes it. libghostty draws into `GhosttyCanvasView`, a child the host view clips and routes events
 through: at least the pane's size, anchored top-left, and shifted up to keep the cursor's row in

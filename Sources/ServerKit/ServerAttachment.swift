@@ -10,9 +10,8 @@ public final class ServerAttachment: @unchecked Sendable {
         /// The terminal's grid changed, or this is its grid before the first paint. The repaint at this size follows
         /// in later `output`.
         case sized(columns: Int, rows: Int)
-        /// The viewer that sets the terminal's size changed: `machine` is its server's core id, or nil when it is this
-        /// viewer.
-        case sizedBy(machine: String?)
+        /// The viewer that sets the terminal's size changed.
+        case sizedBy(SizeSetter)
         /// The stream went down: the connection dropped, or the server cannot reach the terminal for now. Input is
         /// held until `reattached`.
         case detached
@@ -226,7 +225,11 @@ public final class ServerAttachment: @unchecked Sendable {
         case .sizedBy:
             let owner = (try? JSONSerialization.jsonObject(with: frame.payload)) as? [String: Any]
             guard let owner else { return }
-            deliver(.sizedBy(machine: owner["machine"] as? String))
+            if let machine = owner["machine"] as? String {
+                deliver(.sizedBy(.machine(machine)))
+            } else {
+                deliver(.sizedBy(owner["nobody"] as? Bool == true ? .nobody : .thisViewer))
+            }
         case .close:
             let ending =
                 (try? JSONDecoder().decode(TerminalEnding.self, from: frame.payload))
