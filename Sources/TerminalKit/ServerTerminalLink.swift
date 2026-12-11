@@ -274,18 +274,17 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     // While a machine is down, only the server's hold, under its cap, may keep keys: nothing here caps them.
     func surfaceWrote(_ bytes: Data) {
-        let target: ServerAttachment? = lock.withLock {
-            guard !isEnded else { return nil }
+        let (target, machineDown): (ServerAttachment?, Bool) = lock.withLock {
+            guard !isEnded else { return (nil, false) }
             switch linkState {
-            case .waiting: return nil
-            case .unreachable:
-                return attachment.flatMap { $0.isStreamUp && $0.holdsInputAcrossMachineDrops ? $0 : nil }
+            case .waiting: return (nil, false)
+            case .unreachable: return (attachment?.holdsInputAcrossMachineDrops == true ? attachment : nil, true)
             case .connected, .direct, .reconnecting: break
             }
             if attachment == nil { unsent.append(bytes) }
-            return attachment
+            return (attachment, false)
         }
-        target?.write(bytes)
+        if machineDown { target?.sendOrDrop(bytes) } else { target?.write(bytes) }
     }
 
     var unsentForTesting: Data { lock.withLock { unsent } }

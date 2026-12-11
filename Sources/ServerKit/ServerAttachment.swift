@@ -70,6 +70,18 @@ public final class ServerAttachment: @unchecked Sendable {
         }
     }
 
+    /// Sends keystrokes now, behind any held, or drops them: for typing the server holds itself while a pane's
+    /// machine is not connected, which must never be held here and sent past the server's cap.
+    public func sendOrDrop(_ bytes: Data) {
+        let writtenFor: Int?? = lock.withLock { isOver ? nil : .some(programID) }
+        guard let writtenFor else { return }
+        writes.async { [self] in
+            if let writtenFor, lock.withLock({ programID }) != writtenFor { return }
+            guard heldInput.isEmpty, let channel, let connection else { return }
+            _ = send(bytes, on: channel, via: connection)
+        }
+    }
+
     public func resize(columns: Int, rows: Int) {
         lock.withLock { grid = (columns, rows) }
         writes.async { [self] in
@@ -217,12 +229,18 @@ public final class ServerAttachment: @unchecked Sendable {
 
     private func sendHeldInput(on channel: UInt32?) {
         guard let channel, let connection else { return }
-        while !heldInput.isEmpty {
-            let chunk = Data(heldInput.prefix(ServerFrame.maxPayload))
-            guard connection.send(ServerFrame(channel: channel, kind: .data, payload: chunk)) else { return }
-            heldInput = Data(heldInput.dropFirst(chunk.count))
+        heldInput = Data(heldInput.dropFirst(send(heldInput, on: channel, via: connection)))
+        if heldInput.isEmpty { droppedHeldInput = false }
+    }
+
+    private func send(_ bytes: Data, on channel: UInt32, via connection: ServerConnection) -> Int {
+        var sent = 0
+        while sent < bytes.count {
+            let chunk = Data(bytes.dropFirst(sent).prefix(ServerFrame.maxPayload))
+            guard connection.send(ServerFrame(channel: channel, kind: .data, payload: chunk)) else { break }
+            sent += chunk.count
         }
-        droppedHeldInput = false
+        return sent
     }
 
     private func sendFacts(_ display: ViewerDisplay) {
