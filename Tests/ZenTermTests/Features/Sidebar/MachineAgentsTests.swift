@@ -43,6 +43,17 @@ struct MachineAgentsTests {
         #expect(group[0].items[0].detail == "codex")
     }
 
+    @Test func everyMachine_listsInTileOrder_underHeadingsThatNameTheMachine() {
+        let items = [
+            item(1, .blocked, in: "Notes", order: 0, on: "air"),
+            item(2, in: "Server", order: 1),
+            item(3, in: "Term", order: 0),
+        ]
+        let groups = MachineAgents.groupsOnEveryMachine(items, machines: [(nil, "pro"), ("air", "omakase-air")])
+        #expect(groups.map(\.heading) == ["pro · Term", "pro · Server", "omakase-air · Notes"])
+        #expect(MachineAgents.groups(items, on: nil).map(\.heading) == ["Term", "Server"])
+    }
+
     @Test func aMachinesBadge_isWaitingOverDone_andNoneWhileOnlyWorking() {
         let items = [
             item(1, .done, in: "A", order: 0, on: "air"),

@@ -25,7 +25,11 @@ final class MachineTileView: ControlView, ThemeReapplying {
     init(_ tile: MachineTileRow.Tile, onSelect: @escaping () -> Void) {
         self.tile = tile
         self.onSelect = onSelect
-        emblem = MachineEmblemView(key: tile.signature, side: Self.namedEmblemSide)
+        let allCells = Array(repeating: true, count: MachineSignature.side * MachineSignature.side)
+        emblem =
+            tile.choice == .all
+            ? MachineEmblemView(lit: allCells, side: Self.namedEmblemSide)
+            : MachineEmblemView(key: tile.signature, side: Self.namedEmblemSide)
         tooltip = TooltipHost(label: tile.name)
         super.init(frame: .zero)
         wantsLayer = true

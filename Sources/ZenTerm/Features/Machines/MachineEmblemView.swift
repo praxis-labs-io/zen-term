@@ -30,8 +30,12 @@ final class MachineEmblemView: NSView, ThemeReapplying {
     private var runs = 0
     private var segmentsPlayed = 0
 
-    init(key: String, side: CGFloat) {
-        lit = MachineSignature.cells(of: key)
+    convenience init(key: String, side: CGFloat) {
+        self.init(lit: MachineSignature.cells(of: key), side: side)
+    }
+
+    init(lit: [Bool], side: CGFloat) {
+        self.lit = lit
         cells = lit.map { _ in CALayer() }
         lights = lit.map { _ in CALayer() }
         super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))

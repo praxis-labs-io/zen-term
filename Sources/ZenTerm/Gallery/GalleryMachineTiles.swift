@@ -24,13 +24,17 @@
 
         // Clicking a tile moves the current one, so each sample shows the switch as the sidebar does.
         private static func row(_ count: Int, current: Int) -> NSView {
-            let tiles = names.prefix(count).enumerated().map { index, name in
-                MachineTileRow.Tile(
-                    machine: name, name: name, signature: name, badge: badges[index], isOffline: false)
-            }
+            let all = MachineTileRow.Tile(
+                choice: .all, name: MachineTileRow.allTitle, signature: "", badge: nil, isOffline: false)
+            let tiles =
+                [all]
+                + names.prefix(count).enumerated().map { index, name in
+                    MachineTileRow.Tile(
+                        choice: .machine(name), name: name, signature: name, badge: badges[index], isOffline: false)
+                }
             let row = MachineTileRow()
-            row.render(Array(tiles), current: tiles[current].machine)
-            row.onSelect = { [weak row] machine in row?.render(Array(tiles), current: machine) }
+            row.render(tiles, current: tiles[current + 1].choice)
+            row.onSelect = { [weak row] choice in row?.render(tiles, current: choice) }
             row.widthAnchor.constraint(equalToConstant: SidebarView.width - SidebarView.padding * 2).isActive = true
             return row
         }

@@ -226,7 +226,7 @@ final class SidebarView: NSView, ThemeReapplying {
             agentHeadings[place] = nil
         }
         agentViews = groups.flatMap { group in
-            [agentHeading(for: group.place)]
+            [agentHeading(for: group.place, titled: group.heading)]
                 + group.items.map { item in
                     let row = agentRow(for: item.id)
                     row.render(item)
@@ -239,11 +239,14 @@ final class SidebarView: NSView, ThemeReapplying {
         if removedFocusedRow { onLeave?() }
     }
 
-    private func agentHeading(for place: SidebarAgentItem.Place) -> NSView {
-        if let heading = agentHeadings[place] { return heading }
+    private func agentHeading(for place: SidebarAgentItem.Place, titled title: String) -> NSView {
+        if let heading = agentHeadings[place] {
+            (heading.subviews.first as? SectionCaption)?.text = title
+            return heading
+        }
         let heading = NSView()
         heading.translatesAutoresizingMaskIntoConstraints = false
-        let caption = SectionCaption(place.name)
+        let caption = SectionCaption(title)
         caption.isFaint = true
         caption.lineBreakMode = .byTruncatingTail
         caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

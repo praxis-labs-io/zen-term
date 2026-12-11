@@ -2,9 +2,16 @@ import AppKit
 
 // The sidebar's machines as one row of tiles under the window buttons. Choosing a tile shows that machine below.
 final class MachineTileRow: NSView, ThemeReapplying {
-    struct Tile: Equatable {
+    static let allTitle = "All"
+
+    enum Choice: Hashable {
+        case all
         // Nil is this Mac.
-        let machine: String?
+        case machine(String?)
+    }
+
+    struct Tile: Equatable {
+        let choice: Choice
         let name: String
         let signature: String
         let badge: StateDot.State?
@@ -18,7 +25,7 @@ final class MachineTileRow: NSView, ThemeReapplying {
     private var current: Int?
     private var heightPin: NSLayoutConstraint?
     private var laidOutCurrent: Int?
-    var onSelect: (String?) -> Void = { _ in }
+    var onSelect: (Choice) -> Void = { _ in }
 
     init() {
         super.init(frame: .zero)
@@ -52,23 +59,23 @@ final class MachineTileRow: NSView, ThemeReapplying {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     // One machine needs no row, so the sidebar reads as it did before machines.
-    func render(_ tiles: [Tile], current machine: String?) {
+    func render(_ tiles: [Tile], current: Choice) {
         isHidden = tiles.count < 2
-        let byMachine = Dictionary(views.map { ($0.tile.machine, $0) }) { first, _ in first }
-        for view in views where !tiles.contains(where: { $0.machine == view.tile.machine }) {
+        let byChoice = Dictionary(views.map { ($0.tile.choice, $0) }) { first, _ in first }
+        for view in views where !tiles.contains(where: { $0.choice == view.tile.choice }) {
             view.removeFromSuperview()
         }
         views = tiles.map { tile in
             let view =
-                byMachine[tile.machine]
-                ?? MachineTileView(tile) { [weak self] in self?.onSelect(tile.machine) }
+                byChoice[tile.choice]
+                ?? MachineTileView(tile) { [weak self] in self?.onSelect(tile.choice) }
             if view.superview == nil { strip.addSubview(view) }
             view.apply(tile)
             return view
         }
-        current = tiles.firstIndex { $0.machine == machine }
-        currentName.stringValue = current.map { tiles[$0].name } ?? ""
-        for (index, view) in views.enumerated() { view.isCurrent = index == current }
+        self.current = tiles.firstIndex { $0.choice == current }
+        currentName.stringValue = self.current.map { tiles[$0].name } ?? ""
+        for (index, view) in views.enumerated() { view.isCurrent = index == self.current }
         needsLayout = true
     }
 
