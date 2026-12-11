@@ -48,6 +48,10 @@ final class SidebarController {
     private var agents: [SidebarAgentItem] = []
     // Off, the Agents list shows only the agents waiting on you.
     private var showsWorkingAgents = true
+    // The Agents filter's last write to `agent-processes`, held until the config reload carries it, so a render
+    // before then does not show the old value.
+    private var pendingAgentProcesses: Bool?
+    private var showsAgentProcesses: Bool { pendingAgentProcesses ?? GeneralConfig.current.agentProcesses }
     // Machines the Workspaces filter hides, with their agents.
     private var hiddenMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
@@ -620,7 +624,8 @@ final class SidebarController {
             shown += SidebarFakeMachines.agents
         #endif
         shown = shown.filter { !hiddenMachines.contains($0.place.machine) }
-        if !GeneralConfig.current.agentProcesses { shown = shown.filter { $0.role != .process } }
+        if pendingAgentProcesses == GeneralConfig.current.agentProcesses { pendingAgentProcesses = nil }
+        if !showsAgentProcesses { shown = shown.filter { $0.role != .process } }
         let listed = showsWorkingAgents ? shown : AgentGroups.waiting(shown)
         view.renderAgents(
             AgentGroups.make(listed, machines: heads.map { ($0.machine, $0.title) }),
@@ -628,27 +633,24 @@ final class SidebarController {
         view.agentFilter.refresh(agentFilterItems())
     }
 
-    private func agentFilterItems(processes: Bool = GeneralConfig.current.agentProcesses) -> [CheckboxDropdownItem] {
+    private func agentFilterItems() -> [CheckboxDropdownItem] {
         [
             CheckboxDropdownItem(title: "Working agents", isChecked: showsWorkingAgents),
-            CheckboxDropdownItem(title: "Agent processes", isChecked: processes),
+            CheckboxDropdownItem(title: "Agent processes", isChecked: showsAgentProcesses),
         ]
     }
 
-    // Agent processes is the `agent-processes` setting, so Settings and this list agree; the write reloads the config,
-    // which renders the list again.
+    // Agent processes is the `agent-processes` setting, so Settings and this list agree.
     private func toggleAgentFilter(at index: Int) {
         if index == 0 {
             showsWorkingAgents.toggle()
-            return renderAgents(agents)
+        } else {
+            let processes = !showsAgentProcesses
+            if (try? ConfigWriter.apply(scalars: ["agent-processes": processes ? "true" : "false"])) != nil {
+                pendingAgentProcesses = processes
+            }
         }
-        let processes = !GeneralConfig.current.agentProcesses
-        do {
-            try ConfigWriter.apply(scalars: ["agent-processes": processes ? "true" : "false"])
-            view.agentFilter.refresh(agentFilterItems(processes: processes))
-        } catch {
-            view.agentFilter.refresh(agentFilterItems())
-        }
+        renderAgents(agents)
     }
 
     private var machineFilterItems: [CheckboxDropdownItem] {
