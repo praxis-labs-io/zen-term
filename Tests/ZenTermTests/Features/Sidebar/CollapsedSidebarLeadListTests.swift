@@ -19,15 +19,30 @@ struct CollapsedSidebarLeadListTests {
         let lead = CollapsedSidebarLead()
         var list = PickerList()
 
-        init(_ rows: [SidebarRowItem]) {
-            lead.setItems(rows)
+        init(_ rows: [SidebarRowItem], headings: [Int: String] = [:]) {
+            lead.setItems(rows, headings: headings)
             list.open(lead.listCatalog())
         }
 
         mutating func type(_ text: String) { _ = list.type(text, in: lead.listCatalog()) }
 
         var titles: [String] { list.visible.map { list.catalog.titles[$0] } }
+        var captions: [String] {
+            let captions = lead.captions(visible: list.visible)
+            return list.visible.compactMap { captions[$0] }
+        }
         var highlightedTitle: String? { list.pick.map { list.catalog.titles[$0] } }
+    }
+
+    @Test func eachMachinesCaption_leadsItsRows_andAQueryDropsACaptionWithNoMatch() {
+        var opened = Opened(
+            [Self.row("alpha", current: true), Self.row("beta"), Self.row("gamma")], headings: [0: "pro", 2: "air"])
+        #expect(opened.captions == ["pro", "air"])
+
+        opened.type("gam")
+
+        #expect(opened.titles == ["gamma"])
+        #expect(opened.captions == ["air"])
     }
 
     @Test func aQuery_landsTheHighlightOnTheFirstMatchThatIsNotCurrent() {

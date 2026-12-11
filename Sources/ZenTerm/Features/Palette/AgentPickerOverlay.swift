@@ -16,10 +16,10 @@ final class AgentPickerOverlay: PaletteOverlay {
     private var rows: [Row] = []
 
     init(
-        items: [SidebarAgentItem], onScreen: SurfaceID? = nil, onFocus: @escaping (SurfaceID) -> Void,
-        onDismiss: @escaping () -> Void
+        items: [SidebarAgentItem], machines: [(id: String?, name: String)] = [], onScreen: SurfaceID? = nil,
+        onFocus: @escaping (SurfaceID) -> Void, onDismiss: @escaping () -> Void
     ) {
-        self.items = items
+        self.items = Self.shown(items, machines: machines)
         self.onScreen = onScreen
         self.onFocus = onFocus
         super.init(placeholder: "Search agents", emptyText: "No matching agents", onDismiss: onDismiss)
@@ -29,7 +29,8 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ next: [SidebarAgentItem]) {
+    func show(_ next: [SidebarAgentItem], machines: [(id: String?, name: String)]) {
+        let next = Self.shown(next, machines: machines)
         guard next != items else { return }
         let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
         let heldIndex = selected
@@ -42,6 +43,25 @@ final class AgentPickerOverlay: PaletteOverlay {
             row.render(item)
         }
         reselect(byIdentity: held, near: heldIndex)
+    }
+
+    // Each place takes its machine's name, as the sidebar's ungrouped Agents rows do, so headers, search and
+    // VoiceOver all read it.
+    private static func shown(
+        _ items: [SidebarAgentItem], machines: [(id: String?, name: String)]
+    ) -> [SidebarAgentItem] {
+        #if DEBUG
+            let items = items + SidebarFakeMachines.agents
+        #endif
+        guard machines.count > 1 else { return items }
+        let names = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
+        return items.map { item in
+            var named = item
+            named.place = SidebarAgentItem.Place(
+                name: AgentGroups.placeTitle(item.place, names: names), order: item.place.order,
+                machine: item.place.machine)
+            return named
+        }
     }
 
     override func numberOfRows() -> Int { rows.count }
@@ -100,6 +120,9 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     override func activate(index: Int, modifiers: NSEvent.ModifierFlags) {
         guard rows.indices.contains(index), case .agent(let item) = rows[index] else { return }
+        #if DEBUG
+            if SidebarFakeMachines.isFake(machine: item.place.machine) { return }
+        #endif
         onFocus(item.id)
     }
 

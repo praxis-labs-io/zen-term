@@ -11,6 +11,7 @@ final class CollapsedSidebarLead: PopoverPicker {
     private var workspaceName = ""
     private var worktreeName: String?
     private var items: [SidebarRowItem] = []
+    private var headings: [Int: String] = [:]
     private var rowViews: [(index: Int, row: ListRow)] = []
     private let tooltip = TooltipHost(label: "Switch workspace")
 
@@ -39,10 +40,11 @@ final class CollapsedSidebarLead: PopoverPicker {
         setAccessibilityValue(title)
     }
 
-    func setItems(_ rows: [SidebarRowItem]) {
-        guard rows != items else { return }
+    func setItems(_ rows: [SidebarRowItem], headings: [Int: String] = [:]) {
+        guard rows != items || headings != self.headings else { return }
         let kept = items.indices.contains(list.highlighted) ? items[list.highlighted].id : nil
         items = rows
+        self.headings = headings
         reloadOpenList(keeping: kept.flatMap { id in items.firstIndex { $0.id == id } })
     }
 
@@ -147,7 +149,14 @@ final class CollapsedSidebarLead: PopoverPicker {
     override func itemRows() -> [ListPopover.Row] {
         rowViews = []
         var lines: [ListPopover.Row] = []
+        let captions = captions(visible: list.visible)
         for index in list.visible {
+            if let caption = captions[index] {
+                let gap = lines.isEmpty ? 0 : PaletteSectionHeader.sectionGap
+                lines.append(
+                    ListPopover.Row(
+                        view: PaletteSectionHeader(title: caption), height: PaletteSectionHeader.height + gap))
+            }
             let item = items[index]
             let row = ListRow(Self.content(of: item)) { [weak self] in self?.pick(index) }
             row.setAccessibilityValue(item.isActive ? WorkspacePickerList.State.current.rawValue : nil)
@@ -156,6 +165,17 @@ final class CollapsedSidebarLead: PopoverPicker {
             lines.append(ListPopover.Row(view: row, height: Self.rowHeight))
         }
         return lines
+    }
+
+    func captions(visible: [Int]) -> [Int: String] {
+        var captions: [Int: String] = [:]
+        var captioned: Int?
+        for index in visible {
+            guard let start = headings.keys.filter({ $0 <= index }).max(), start != captioned else { continue }
+            captioned = start
+            captions[index] = headings[start]
+        }
+        return captions
     }
 
     override func noMatchesText() -> String { "No open workspace matches" }
@@ -170,6 +190,7 @@ final class CollapsedSidebarLead: PopoverPicker {
 
     var workspaceNameForTesting: String { titleLabel.stringValue }
     var itemsForTesting: [SidebarRowItem] { items }
+
     var rowViewsForTesting: [ListRow] { rowViews.map(\.row) }
     var highlightedTitleForTesting: String? { rowViews.first { $0.index == list.highlighted }?.row.title }
 }

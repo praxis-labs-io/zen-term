@@ -1626,7 +1626,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return
         }
         let picker = AgentPickerOverlay(
-            items: agentItems(), onScreen: shownSurface,
+            items: agentItems(), machines: sidebar.machineNames, onScreen: shownSurface,
             onFocus: { [weak self] surface in
                 self?.closeModal()
                 self?.jumpToAgent(surface)
@@ -4023,7 +4023,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         listedProcesses = Dictionary(uniqueKeysWithValues: items.filter { !$0.showsState }.map { ($0.id, $0.process) })
         sidebar.renderAgents(items)
         sidebar.markShownAgent(shownSurface)
-        (modal?.overlay as? AgentPickerOverlay)?.show(items)
+        (modal?.overlay as? AgentPickerOverlay)?.show(items, machines: sidebar.machineNames)
         renderTabChips(agents: items)
     }
 

@@ -1,8 +1,10 @@
 #if DEBUG
     import Foundation
+    import TerminalKit
 
     // ZENTERM_FAKE_MACHINES=n adds n machines, each with workspaces, agents, helpers and their processes, to the
-    // sidebar alone. They exist only to fill the sidebar in a dev build: their rows are labels and jump nowhere.
+    // sidebar, the agent picker and the workspace picker. They exist only to fill those lists in a dev build: their
+    // rows are labels and jump nowhere.
     enum SidebarFakeMachines {
         // An agent or helper runs `agent`; a process runs `program` and has no children.
         private struct Pane {
@@ -97,6 +99,10 @@
 
         private static var active: ArraySlice<Fake> { fakes.prefix(requested) }
 
+        // Past every real workspace's position, so the agent picker lists fake places after the real ones.
+        private static let placeOrderBase = Int.max / 2
+        private static let workspaceStride = fakes.map(\.workspaces.count).max() ?? 1
+
         private static func id(_ fake: Fake) -> String { "fake-\(fake.name)" }
 
         static func adding(to heads: [SidebarSectionItem]) -> [SidebarSectionItem] {
@@ -116,6 +122,21 @@
                         isFolded: SidebarFolds.shared.isFolded(id(fake), state: nil), state: nil,
                         addsWorkspace: false, notice: nil, action: nil, rows: [])
                 }
+        }
+
+        // A fake named like a real machine is left out, so the pickers never mistake one for the other.
+        static func machines(besides real: [TerminalKit.Machine]) -> [TerminalKit.Machine] {
+            active.filter { fake in !real.contains { $0.name == fake.name } }
+                .map { TerminalKit.Machine(id: id($0), name: $0.name, state: .connected) }
+        }
+
+        static func isFake(machine: String?) -> Bool { active.contains { id($0) == machine } }
+
+        static func workspaces(on machine: String) -> [Workspace]? {
+            guard let fake = active.first(where: { id($0) == machine }) else { return nil }
+            return fake.workspaces.map {
+                Workspace(title: $0, path: URL(fileURLWithPath: "/fake/\(fake.name)/\($0)"), tabs: [], env: [:])
+            }
         }
 
         static func rows(on machine: String?) -> [SidebarRowItem]? {
@@ -149,12 +170,14 @@
                 items.append(item)
                 for child in pane.children { add(child, level: level + 1, place: place) }
             }
-            for fake in active {
+            for (rank, fake) in active.enumerated() {
                 for (workspace, pane) in fake.agents {
                     add(
                         pane, level: 0,
                         place: SidebarAgentItem.Place(
-                            name: fake.workspaces[workspace], order: workspace, machine: id(fake)))
+                            name: fake.workspaces[workspace],
+                            order: placeOrderBase + rank * workspaceStride + workspace,
+                            machine: id(fake)))
                 }
             }
             return items

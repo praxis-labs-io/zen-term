@@ -301,6 +301,18 @@ final class SidebarMachineSectionsTests {
         #expect(sections[1] === before, "the section and its rows stay, so a focused row keeps its focus")
     }
 
+    @Test func theTabBarsList_groupsWorkspacesUnderTheirMachine_onlyPastOneMachine() {
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
+        let rows = sidebar.lead.itemsForTesting
+        #expect(rows.map(\.id) == [.workspace(WorkspaceID(raw: 1)), .workspace(WorkspaceID(raw: 2))])
+        #expect(
+            sidebar.lead.captions(visible: Array(rows.indices)) == [0: sections[0].captionForTesting, 1: "air"])
+
+        render([Self.workspace(1, on: nil)], machines: [])
+
+        #expect(sidebar.lead.captions(visible: [0]).isEmpty)
+    }
+
     @Test func backToOneMachine_theSidebarIsTheWorkspacesSectionAgain() {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
         SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)

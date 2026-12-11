@@ -598,7 +598,15 @@ final class SidebarController {
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             }, machineCount: heads.count)
         view.machineFilter.refresh(machineFilterSections)
-        lead.setItems(renderedRows.filter { !$0.isLabel })
+        var leadRows: [SidebarRowItem] = []
+        var headings: [Int: String] = [:]
+        for head in heads {
+            let rows =
+                rowsByMachine[head.machine].map { $0.map(\.1).filter { !$0.isLabel } } ?? fakeRows(on: head.machine)
+            if heads.count > 1, !rows.isEmpty { headings[leadRows.count] = head.title }
+            leadRows += rows
+        }
+        lead.setItems(leadRows, headings: headings)
         renderLead()
     }
 
@@ -620,6 +628,8 @@ final class SidebarController {
         leadWidth?.constant = lead.contentWidth
     }
 
+    var machineNames: [(id: String?, name: String)] { heads.map { (id: $0.machine, name: $0.title) } }
+
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
         #if DEBUG
@@ -628,7 +638,7 @@ final class SidebarController {
             let shown = items
         #endif
         hiddenMachines = Self.reconciled(hiddenMachines, machines: heads)
-        let machines = heads.map { (id: $0.machine, name: $0.title) }
+        let machines = machineNames
         let states = Set(AttentionTone.allCases).subtracting(hiddenStates)
         let processes = GeneralConfig.current.agentProcesses
         let groups: [AgentGroups.Group]

@@ -109,6 +109,38 @@ struct AgentPickerOverlayTests {
         #expect(picker.rowsForTesting[picker.selected] == "    gate")
     }
 
+    private var onTwoMachines: [SidebarAgentItem] {
+        [
+            item(1, "Fix the login bug", place: home),
+            item(2, "Tag the notes", place: SidebarAgentItem.Place(name: "notes", order: 1, machine: "air-id")),
+        ]
+    }
+
+    @Test func withTwoMachines_eachHeaderNamesItsMachine() {
+        let picker = AgentPickerOverlay(
+            items: onTwoMachines, machines: [(id: nil, name: "pro"), (id: "air-id", name: "air")], onFocus: { _ in },
+            onDismiss: {})
+
+        #expect(picker.rowsForTesting == ["# zen-term · pro", "Fix the login bug", "# notes · air", "Tag the notes"])
+    }
+
+    @Test func withOneMachine_aHeaderIsTheWorkspaceAlone() {
+        let picker = AgentPickerOverlay(
+            items: family, machines: [(id: nil, name: "pro")], onFocus: { _ in }, onDismiss: {})
+
+        #expect(picker.rowsForTesting.filter { $0.hasPrefix("#") } == ["# zen-term", "# notes"])
+    }
+
+    @Test func typingAMachinesName_keepsOnlyItsAgents() throws {
+        let picker = AgentPickerOverlay(
+            items: onTwoMachines, machines: [(id: nil, name: "pro"), (id: "air-id", name: "air")], onFocus: { _ in },
+            onDismiss: {})
+
+        try type("air", into: picker)
+
+        #expect(picker.rowsForTesting == ["# notes · air", "Tag the notes"])
+    }
+
     @Test func anAgentsName_showsWithItsTitle_notInTheTrailingColumn() {
         var item = SidebarAgentItem(
             id: SurfaceID(raw: 1), state: .working, summary: "Fix the login bug", detail: "zen-term", message: nil)
