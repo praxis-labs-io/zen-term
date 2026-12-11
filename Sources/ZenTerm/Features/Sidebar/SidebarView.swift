@@ -43,6 +43,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
+    private static let agentGroupGap: CGFloat = ChromeMetrics.Spacing.s8
     private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
 
     private var scrollTop: NSLayoutConstraint?
@@ -204,7 +205,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it.
+    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it, and a gap ends each group.
     func renderAgents(_ groups: [AgentGroups.Group]) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
@@ -230,6 +231,13 @@ final class SidebarView: NSView, ThemeReapplying {
                 }
         }
         refreshAgentsSection()
+        for view in agentStack.arrangedSubviews {
+            agentStack.setCustomSpacing(NSStackView.useDefaultSpacing, after: view)
+        }
+        for group in groups.dropLast() {
+            guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
+            agentStack.setCustomSpacing(Self.agentGroupGap, after: last)
+        }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
