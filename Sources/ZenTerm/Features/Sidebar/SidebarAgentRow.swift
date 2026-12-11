@@ -18,7 +18,7 @@ struct SidebarAgentItem: Equatable {
     let id: SurfaceID
     let state: AttentionTone
     let summary: String
-    let detail: String
+    var detail: String
     let message: String?
     var role = Role.agent
     var level = 0
@@ -55,6 +55,10 @@ extension AttentionTone {
 
 extension SidebarAgentItem {
     static let unnamedProcess = "process"
+
+    static func detail(label: String?, machine: String? = nil, workspace: String) -> String {
+        [label, machine, workspace].compactMap { $0 }.joined(separator: " · ")
+    }
 
     var showsState: Bool {
         if case .process = role { return false }

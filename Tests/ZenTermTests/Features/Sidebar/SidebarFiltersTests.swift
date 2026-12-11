@@ -143,6 +143,39 @@ final class SidebarFiltersTests {
         #expect(listedAgents == [1, 2])
     }
 
+    private static let groupByMachineRow = AttentionTone.allCases.count + 1
+
+    private var agentDetails: [String] { sidebar.view.agentRowsForTesting.compactMap { $0.itemForTesting?.detail } }
+
+    @Test func groupByMachineOff_listsEveryAgentInUrgencyOrder_andNamesItsMachine() {
+        renderTwoMachines()
+        sidebar.renderAgents([
+            agent(1, .blocked, on: "id-air"), agent(2, .working, role: .helper), agent(3, .working),
+        ])
+        #expect(listedAgents == [3, 1, 2])
+
+        sidebar.toggleAgentFilter(at: Self.groupByMachineRow)
+
+        #expect(listedAgents == [1, 2, 3])
+        #expect(sidebar.view.agentMachineSectionsForTesting.isEmpty)
+        #expect(agentDetails == ["air · repo", "repo", "\(SidebarSectionItem.thisMacName) · repo"])
+
+        sidebar.toggleAgentFilter(at: Self.groupByMachineRow)
+
+        #expect(listedAgents == [3, 1, 2])
+        #expect(agentDetails == ["repo", "repo", "repo"])
+    }
+
+    @Test func groupByMachineOff_stillHidesAMachineTheWorkspacesFilterHides() {
+        renderTwoMachines()
+        sidebar.renderAgents([agent(1, .blocked, on: "id-air"), agent(2, .working)])
+
+        sidebar.toggleAgentFilter(at: Self.groupByMachineRow)
+        sidebar.toggleMachine(at: 1)
+
+        #expect(listedAgents == [2])
+    }
+
     @Test func aMachineListLeftWithEveryMachineUnchecked_showsThemAll() {
         renderTwoMachines()
         sidebar.toggleMachine(at: 0)
@@ -281,7 +314,8 @@ final class SidebarFiltersTests {
 
             try sendClick(to: view.agentFilter.button)
             let rows = view.agentFilter.rowsForTesting
-            #expect(rows.map(\.title) == ["Waiting", "Done", "Working", "Idle", "Agent Processes"])
+            #expect(
+                rows.map(\.title) == ["Waiting", "Done", "Working", "Idle", "Agent Processes", "Group by Machine"])
             try sendClick(to: rows[2])
             #expect(listedAgents == [2, 3])
             view.agentFilter.close()

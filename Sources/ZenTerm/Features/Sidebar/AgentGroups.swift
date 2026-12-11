@@ -34,6 +34,24 @@ enum AgentGroups {
         }
     }
 
+    // One list in urgency order across machines, with each agent row's second line naming its machine.
+    static func prioritized(
+        _ items: [SidebarAgentItem], machines: [(id: String?, name: String)]
+    ) -> [SidebarAgentItem] {
+        let names = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
+        return items.map { item in
+            guard item.role == .agent else { return item }
+            var named = item
+            named.detail = SidebarAgentItem.detail(
+                label: item.agentLabel, machine: names[item.place.machine], workspace: item.place.name)
+            return named
+        }
+    }
+
+    static func hiding(_ machines: Set<String?>, in items: [SidebarAgentItem]) -> [SidebarAgentItem] {
+        families(items).filter { !machines.contains($0[0].place.machine) }.flatMap(\.self)
+    }
+
     // A helper standing alone becomes an agent row, so its second line names where it runs.
     static func filtered(
         _ items: [SidebarAgentItem], states: Set<AttentionTone>, processes: Bool

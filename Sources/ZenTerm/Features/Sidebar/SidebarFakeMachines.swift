@@ -135,7 +135,7 @@
                 let label = pane.agent.flatMap { $0 == "claude" ? nil : $0 }
                 var item = SidebarAgentItem(
                     id: SurfaceID(raw: raw), state: pane.state, summary: pane.title,
-                    detail: [label, place.name].compactMap { $0 }.joined(separator: " · "), message: nil)
+                    detail: SidebarAgentItem.detail(label: label, workspace: place.name), message: nil)
                 if let agent = pane.agent {
                     item.process = ProcessIcon.forAgent(agent)
                     item.agentLabel = label

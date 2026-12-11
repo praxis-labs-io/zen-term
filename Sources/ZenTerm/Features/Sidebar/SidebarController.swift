@@ -49,6 +49,7 @@ final class SidebarController {
     private var agents: [SidebarAgentItem] = []
     // States the Agents filter hides, with their rows.
     private var hiddenStates: Set<AttentionTone> = []
+    private var groupsAgentsByMachine = true
     // Machines the Workspaces filter hides, with their agents.
     private var hiddenMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
@@ -629,15 +630,23 @@ final class SidebarController {
         hiddenMachines = Self.reconciled(hiddenMachines, machines: heads)
         let machines = heads.map { (id: $0.machine, name: $0.title) }
         let states = Set(AttentionTone.allCases).subtracting(hiddenStates)
-        let groups = AgentGroups.make(shown, machines: machines)
-            .filter { !hiddenMachines.contains($0.machine) }
-            .map { group in
-                AgentGroups.Group(
-                    machine: group.machine, heading: group.heading,
-                    items: AgentGroups.filtered(
-                        group.items, states: states, processes: GeneralConfig.current.agentProcesses))
-            }
-            .filter { !$0.items.isEmpty }
+        let processes = GeneralConfig.current.agentProcesses
+        let groups: [AgentGroups.Group]
+        if groupsAgentsByMachine || heads.count < 2 {
+            groups = AgentGroups.make(shown, machines: machines)
+                .filter { !hiddenMachines.contains($0.machine) }
+                .map { group in
+                    AgentGroups.Group(
+                        machine: group.machine, heading: group.heading,
+                        items: AgentGroups.filtered(group.items, states: states, processes: processes))
+                }
+                .filter { !$0.items.isEmpty }
+        } else {
+            let listed = AgentGroups.filtered(
+                AgentGroups.hiding(hiddenMachines, in: shown), states: states, processes: processes)
+            let named = AgentGroups.prioritized(listed, machines: machines)
+            groups = named.isEmpty ? [] : [AgentGroups.Group(machine: nil, heading: nil, items: named)]
+        }
         view.renderAgents(
             groups,
             folded: Set(groups.map { $0.machine ?? SidebarFolds.thisMac }.filter { SidebarFolds.agents.isFolded($0) }),
@@ -651,7 +660,8 @@ final class SidebarController {
         return machines.allSatisfy { kept.contains($0.machine) } ? [] : kept
     }
 
-    // `toggleAgentFilter` counts rows across these sections in this order.
+    // `toggleAgentFilter` counts rows across these sections in this order. Group by Machine shows once a second machine
+    // exists, since one machine's list has no machine sections to drop.
     private func agentFilterSections() -> [SidebarFilterMenu.Section] {
         let states = AttentionTone.allCases.map { state in
             CheckboxDropdownItem(title: state.accessibilityName, isChecked: !hiddenStates.contains(state))
@@ -659,10 +669,13 @@ final class SidebarController {
         let processes = [
             CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses)
         ]
-        return [
+        let kinds = [
             SidebarFilterMenu.Section(title: "Status", items: states),
             SidebarFilterMenu.Section(title: "Processes", items: processes),
         ]
+        guard heads.count > 1 else { return kinds }
+        let view = [CheckboxDropdownItem(title: "Group by Machine", isChecked: groupsAgentsByMachine)]
+        return kinds + [SidebarFilterMenu.Section(title: "View", items: view)]
     }
 
     // Agent Processes is the `agent-processes` setting, so Settings and this list agree. The reload renders every window's
@@ -671,6 +684,10 @@ final class SidebarController {
         if AttentionTone.allCases.indices.contains(index) {
             let state = AttentionTone.allCases[index]
             if hiddenStates.remove(state) == nil { hiddenStates.insert(state) }
+            return renderAgents(agents)
+        }
+        if index > AttentionTone.allCases.count {
+            groupsAgentsByMachine.toggle()
             return renderAgents(agents)
         }
         do {

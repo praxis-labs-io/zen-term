@@ -4042,7 +4042,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let label = SidebarAgentItem.agentLabel(name: name, title: title, process: process)
             var item = SidebarAgentItem(
                 id: id, state: state, summary: title,
-                detail: [label, place.name].compactMap { $0 }.joined(separator: " · "), message: message)
+                detail: SidebarAgentItem.detail(label: label, workspace: place.name), message: message)
             item.process = process
             item.place = place.listed
             item.offlineState = place.offlineState
