@@ -121,7 +121,11 @@ final class SettingsAccentPickerTests: WindowTestCase {
         let items = dropdown.itemsForTesting
 
         XCTAssertEqual(items.count, AccentSlot.allCases.count + 1)
-        XCTAssertTrue(items.allSatisfy { $0.swatch != nil })
+        XCTAssertTrue(
+            items.allSatisfy {
+                guard case .swatch = $0.leading else { return false }
+                return true
+            })
         XCTAssertEqual(
             items[0].note,
             Theme.current.terminal.ansi[Theme.zenInkAccent.ansiIndex].hex,

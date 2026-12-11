@@ -30,7 +30,7 @@ struct TabBarRenderTests {
 
         let chips = tabBar.chipsForTesting
         let badge = try #require(chips[0].processBadgeForTesting, "a tab running nvim shows a chip")
-        #expect(badge.process?.name == "Neovim")
+        #expect(badge.process.name == "Neovim")
         #expect(chips[1].processBadgeForTesting == nil, "a tab with no process shows no chip")
     }
 
@@ -43,7 +43,7 @@ struct TabBarRenderTests {
         tab.process = ProcessIcon.forProgram("lazygit")
         tabBar.render([tab])
 
-        #expect(try #require(tabBar.chipsForTesting.first?.processBadgeForTesting).process?.name == "Git")
+        #expect(try #require(tabBar.chipsForTesting.first?.processBadgeForTesting).process.name == "Git")
     }
 
     @Test func render_keepsEachTabsChipAcrossARerender() {

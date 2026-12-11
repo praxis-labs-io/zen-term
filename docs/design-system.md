@@ -84,8 +84,8 @@ follow the macOS appearance, not the theme.
 - Text fields edit through `ChromeTextView`, which `HostWindow` vends as the field
   editor; a field calls `applyThemedEditor()` on a theme change.
 - The exceptions are the shadow's black in `FloatShadow`, whose strength is solved per
-  theme, the white a light theme's raised fill lifts toward, and a process chip's brand
-  colors (below). Any other theme-independent value (an alpha mask) carries a one-line why.
+  theme, the white a light theme's raised fill lifts toward, a process chip's brand
+  colors (below), and the white glyph of the solid icon style (`ChromeThemeDeriver.whiteGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
 
 ### Process chips
 
@@ -109,6 +109,25 @@ an icon picker name: a picked symbol draws neutral, a picked brand mark its bran
 generic chip's glyph is Lucide, unmodified. In a row, a chip leads it
 (`ListRow.Leading.process`, at `.small`): an Agents row, a sidebar workspace or worktree row, and a
 palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent leads with a neutral chip faded to faint opacity like its title (`ProcessIcon.faded`).
+
+The colors above are the `tinted` icon style. `icon-style` picks the style, `solid` by default, and
+`IconBadge.reapplyTheme()` reads it unless the chip names its own (`IconBadge.style`, set
+through `ListRow.Leading.process(_:style:)`), so a change redraws every chip through
+`ConfigChange.iconStyle`. `neutral` is `tinted` with every hue tint removed: every chip
+but a brand, artwork or catalog chip takes `chipRaised` and the neutral chip's ink. A warning
+chip and a running mode's accent chip keep their hue on the glyph, with no tint behind it.
+
+In `solid` a hued chip sits on a deepened hue behind a `whiteGlyph` glyph: a purpose
+chip on its purpose hue, a running mode on the accent, a link chip on `warning`, and a
+process kind on its own hue (`ProcessIcon.hue`). Agent, Multiplexer and Secrets take
+magenta, Remote, Files and HTTP blue, Timer, Build, Package and Logs yellow, Tests, Monitor
+and Editor green, and Search, Reader and Database cyan. Shell and Tool have none, and no
+kind takes red. A kind steps aside to neutral when the accent shares its hue family
+(`ProcessIcon.solidHue(beside:)`). Every other chip, muted and faint included, draws as in
+`tinted`. The deepened hues are tokens on `ChromeTheme` (`deepened(_:)` for each ANSI slot,
+`deepenedWarning`): `ChromeThemeDeriver.deepened` blends each theme hue toward black in 1%
+steps until `whiteGlyph` reaches `solidGlyphContrast` (4.5:1) on the flat tile, before the
+shared chip sheen, and a hue that already does is used as is.
 
 ## State
 

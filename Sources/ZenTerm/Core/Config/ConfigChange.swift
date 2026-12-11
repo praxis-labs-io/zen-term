@@ -28,9 +28,11 @@ nonisolated struct ConfigChange: OptionSet {
 
     static let menuBar = ConfigChange(rawValue: 1 << 12)
 
+    static let iconStyle = ConfigChange(rawValue: 1 << 13)
+
     static let all: ConfigChange = [
         .theme, .chromeLayout, .terminalBehavior, .floats, .keymap, .motion, .diagnostics, .updates,
-        .toolbarButtons, .toasts, .keepAwake, .menuBar,
+        .toolbarButtons, .toasts, .keepAwake, .menuBar, .iconStyle,
     ]
 
     static let userInfoKey = "ZenTerm.configChange"
@@ -53,6 +55,7 @@ nonisolated struct ConfigChange: OptionSet {
             change.insert(.keymap)
         }
         if old.reduceMotion != new.reduceMotion { change.insert(.motion) }
+        if old.iconStyle != new.iconStyle { change.insert(.iconStyle) }
         if old.configDiagnostics != new.configDiagnostics { change.insert(.diagnostics) }
         if old.automaticUpdateChecks != new.automaticUpdateChecks { change.insert(.updates) }
         if old.hiddenToolbarButtons != new.hiddenToolbarButtons { change.insert(.toolbarButtons) }

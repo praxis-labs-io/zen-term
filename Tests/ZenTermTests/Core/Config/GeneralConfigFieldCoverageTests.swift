@@ -31,6 +31,7 @@ struct GeneralConfigFieldCoverageTests {
         "hiddenToolbarButtons": (.live(.toolbarButtons), { $0.hiddenToolbarButtons = [ToolbarButton.allCases[0]] }),
         "paneHeaders": (.live(.chromeLayout), { $0.paneHeaders.toggle() }),
         "reduceMotion": (.live(.motion), { $0.reduceMotion = .on }),
+        "iconStyle": (.live(.iconStyle), { $0.iconStyle = .neutral }),
         "toastDuration": (.live(.toasts), { $0.toastDuration += 1 }),
         "automaticUpdateChecks": (.live(.updates), { $0.automaticUpdateChecks.toggle() }),
         "keepAwakeDisplay": (.live(.keepAwake), { $0.keepAwakeDisplay.toggle() }),

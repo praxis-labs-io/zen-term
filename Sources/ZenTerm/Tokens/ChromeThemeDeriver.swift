@@ -5,11 +5,12 @@ enum ChromeThemeDeriver {
     static func derive(from terminal: TerminalTheme, accent: AccentSlot? = nil) -> ChromeTheme {
         let accentSlot = accent ?? .themeDefault
         let accent = accentSlot.color(in: terminal)
+        let warning = AccentSlot.yellow.color(in: terminal)
         return ChromeTheme(
             background: terminal.background,
             foreground: terminal.foreground,
             info: AccentSlot.blue.color(in: terminal),
-            warning: AccentSlot.yellow.color(in: terminal),
+            warning: warning,
             destructive: AccentSlot.red.color(in: terminal),
             accent: accent,
             accentSlot: accentSlot,
@@ -26,7 +27,10 @@ enum ChromeThemeDeriver {
             overlayRaised: raisedFill(for: terminal, tier: .overlay),
             floatRaised: raisedFill(for: terminal, tier: .float),
             modalRaised: raisedFill(for: terminal, tier: .modal),
-            chipRaised: raisedFill(for: terminal, lifting: chipLightening))
+            chipRaised: raisedFill(for: terminal, lifting: chipLightening),
+            deepenedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
+                .map { deepened($0.color(in: terminal)) },
+            deepenedWarning: deepened(warning))
     }
 
     private static func onAccent(for accent: TerminalColor, in terminal: TerminalTheme) -> TerminalColor {
@@ -77,6 +81,20 @@ enum ChromeThemeDeriver {
 
     /// A light theme's foreground is darker than its window, so it lifts toward white instead.
     private static let lightCeiling = TerminalColor(red: 255, green: 255, blue: 255)
+
+    static let whiteGlyph = TerminalColor(red: 255, green: 255, blue: 255)
+
+    // WCAG AA's floor for body text: a solid chip's white icon holds it against its tile.
+    static let solidGlyphContrast = 4.5
+    private static let black = TerminalColor(red: 0, green: 0, blue: 0)
+
+    static func deepened(_ hue: TerminalColor) -> TerminalColor {
+        for step in 0..<100 {
+            let tile = blend(black, hue, Double(step) / 100)
+            if contrastRatio(whiteGlyph, tile) >= solidGlyphContrast { return tile }
+        }
+        return black
+    }
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
     static let inkClearance = 0.5

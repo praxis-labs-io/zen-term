@@ -5,7 +5,7 @@ class ListRow: ControlView, ThemeReapplying {
         case symbol(String)
         case swatch(NSColor)
         case spinner
-        case process(ProcessIcon)
+        case process(ProcessIcon, style: GeneralConfig.IconStyle? = nil)
     }
 
     enum Trailing: Equatable {
@@ -343,6 +343,26 @@ class ListRow: ControlView, ThemeReapplying {
 
     private func leadingView(_ leading: Leading, _ chrome: ChromeTheme) -> NSView {
         switch leading {
+        case .spinner:
+            return spinner
+        case .process(let process, let style):
+            if let processBadge {
+                processBadge.style = style
+                processBadge.show(process)
+                processBadge.reapplyTheme()
+                return processBadge
+            }
+            let badge = IconBadge(process: process, size: .small, style: style)
+            processBadge = badge
+            return badge
+        case .symbol, .swatch:
+            return Self.leadingGlyph(leading, chrome)
+        }
+    }
+
+    // A row keeps its spinner and chip across rebuilds; a control showing a leading on its own builds one each time.
+    static func leadingGlyph(_ leading: Leading, _ chrome: ChromeTheme) -> NSView {
+        switch leading {
         case .symbol(let name):
             let icon = NSImageView()
             icon.image = IconCatalog.image(name, pointSize: ChromeMetrics.Icon.sm, weight: .regular)
@@ -362,16 +382,11 @@ class ListRow: ControlView, ThemeReapplying {
             ])
             return dot
         case .spinner:
+            let spinner = Spinner()
+            spinner.isSpinning = true
             return spinner
-        case .process(let process):
-            if let processBadge {
-                processBadge.show(process)
-                processBadge.reapplyTheme()
-                return processBadge
-            }
-            let badge = IconBadge(process: process, size: .small)
-            processBadge = badge
-            return badge
+        case .process(let process, let style):
+            return IconBadge(process: process, size: .small, style: style)
         }
     }
 

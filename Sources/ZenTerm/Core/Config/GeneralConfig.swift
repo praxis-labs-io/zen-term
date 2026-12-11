@@ -7,6 +7,20 @@ struct GeneralConfig: Equatable {
     enum ReduceMotion: Equatable { case system, on, off }
     enum ToastDismissal: Equatable { case off, sticky, auto }
 
+    enum IconStyle: String, CaseIterable {
+        case solid
+        case tinted
+        case neutral
+
+        var displayName: String {
+            switch self {
+            case .tinted: return "Tinted"
+            case .neutral: return "Neutral"
+            case .solid: return "Solid"
+            }
+        }
+    }
+
     var cursorStyle: TerminalBehavior.CursorStyle
     var cursorBlink: Bool
     var cursorThickness: Int
@@ -36,6 +50,7 @@ struct GeneralConfig: Equatable {
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
     var paneHeaders = true
+    var iconStyle: IconStyle = .solid
 
     var reduceMotion: ReduceMotion
 
