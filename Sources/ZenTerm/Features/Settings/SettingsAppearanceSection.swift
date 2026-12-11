@@ -162,7 +162,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
                 group: slot.map { $0.isBright ? "Bright" : "Normal" },
                 note: resolved.hex,
                 isSelected: index == selected,
-                swatch: resolved.nsColor)
+                leading: .swatch(resolved.nsColor))
         }
     }
 

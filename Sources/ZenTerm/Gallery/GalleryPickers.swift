@@ -19,7 +19,8 @@
             ]
             var items = roles.enumerated().map { index, role in
                 DropdownItem(
-                    title: role.0, group: "With swatch", note: role.2, isSelected: index == selected, swatch: role.1)
+                    title: role.0, group: "With swatch", note: role.2, isSelected: index == selected,
+                    leading: .swatch(role.1))
             }
             items += [
                 DropdownItem(title: "With note", group: "Plain", note: "Note", isSelected: false),
@@ -128,7 +129,7 @@
                 items: [
                     DropdownItem(
                         title: "Accent", group: nil, note: nil, isSelected: true,
-                        swatch: Theme.current.chrome.accent.nsColor)
+                        leading: .swatch(Theme.current.chrome.accent.nsColor))
                 ],
                 selectedIndex: 0
             ) { _ in }
