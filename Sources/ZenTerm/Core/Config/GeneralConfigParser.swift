@@ -310,9 +310,9 @@ enum GeneralConfigParser {
     ) -> GeneralConfig.IconStyle? {
         if let style = GeneralConfig.IconStyle(rawValue: value.lowercased()) { return style }
         Log.warning(
-            "GeneralConfig: `icon-style` expected tinted/neutral/solid, got `\(value)`, using default",
+            "GeneralConfig: `icon-style` expected solid/tinted/neutral, got `\(value)`, using default",
             category: .config)
-        diagnostics.append(invalid("icon-style", got: value, expected: "tinted, neutral, or solid"))
+        diagnostics.append(invalid("icon-style", got: value, expected: "solid, tinted, or neutral"))
         return nil
     }
 

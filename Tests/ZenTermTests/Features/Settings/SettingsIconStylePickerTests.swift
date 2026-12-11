@@ -43,7 +43,7 @@ final class SettingsIconStylePickerTests: WindowTestCase {
         hostWindow = window
         let dropdowns = descendants(of: detail).compactMap { $0 as? Dropdown }
         return try XCTUnwrap(
-            dropdowns.first { $0.itemsForTesting.map(\.title) == ["Tinted", "Neutral", "Solid"] })
+            dropdowns.first { $0.itemsForTesting.map(\.title) == ["Solid", "Tinted", "Neutral"] })
     }
 
     private func configText() -> String {
@@ -57,19 +57,19 @@ final class SettingsIconStylePickerTests: WindowTestCase {
 
         let window = try XCTUnwrap(hostWindow)
         dropdown.keyDown(with: try TypedKey.returnKey.event(in: window))
-        dropdown.keyDown(with: try TypedKey.arrowUp.event(in: window))
+        dropdown.keyDown(with: try TypedKey.arrowDown.event(in: window))
         dropdown.keyDown(with: try TypedKey.returnKey.event(in: window))
 
-        XCTAssertTrue(configText().contains("icon-style = neutral"), "got: \(configText())")
-        XCTAssertEqual(GeneralConfig.current.iconStyle, .neutral)
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Neutral")
+        XCTAssertTrue(configText().contains("icon-style = tinted"), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.iconStyle, .tinted)
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Tinted")
 
-        try "icon-style = tinted\n".write(
+        try "icon-style = neutral\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
         section?.reapplyTheme()
 
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Tinted")
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Neutral")
     }
 
     func test_resetAll_removesTheIconStyleKey() throws {

@@ -116,7 +116,7 @@
 # its theme color, darkened until the white stands out, and the rest as `tinted`.
 # A brand's icon, and a tool's own icon, keep their look in every style.
 # In-app Settings edit: applies live.
-# icon-style = solid                  # tinted | neutral | solid
+# icon-style = solid                  # solid | tinted | neutral
 
 # Hide any of the built-in buttons in the footer toolbar (bottom-right of the tab
 # bar), the sidebar footer, or the top of the sidebar. Comma-separated, any order.

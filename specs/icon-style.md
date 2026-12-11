@@ -12,7 +12,7 @@ the tokens and primitives are the truth.
 
 `icon-style` under Chrome in `docs/config/config`: `tinted`, `neutral`,
 `solid` (default). A bad value is diagnosed and falls back to `solid`. Settings > Appearance >
-Icon style, in the Theme group, is a Dropdown: Tinted, Neutral, Solid. Each item, and
+Icon style, in the Theme group, is a Dropdown: Solid, Tinted, Neutral. Each item, and
 the closed button, leads with a Workspace chip drawn in that item's style
 (`ListRow.Leading.process(_:style:)`, which sets `IconBadge.style`). It
 writes the key, `solid` included, and applies live. A change to the theme or the accent
@@ -83,7 +83,7 @@ fallback hue.
 
 ## Tickets
 
-1. **ZEN-1223** Add the setting with `tinted`, `neutral` and `solid`, the
+1. **ZEN-1223** Add the setting with `solid`, `tinted` and `neutral`, the
    deepened hues, the kind hues and the contrast test.
 
 ## Decided without a board

@@ -53,7 +53,7 @@ final class SettingsIconStyleItemsTests {
         configure(configured)
 
         let items = SettingsAppearanceSection.iconStyleItems(selected: 0)
-        #expect(items.map(\.title) == ["Tinted", "Neutral", "Solid"])
+        #expect(items.map(\.title) == ["Solid", "Tinted", "Neutral"])
         for (index, item) in items.enumerated() {
             let row = ListRow(ListRow.Content(title: item.title, leading: item.leading)) {}
             let chip = try #require(row.processBadgeForTesting)
@@ -72,7 +72,10 @@ final class SettingsIconStyleItemsTests {
     @Test func theClosedButtonsChip_redrawsOnAnAccentChange() throws {
         let magenta = configuredWorkspaceChip(.tinted, accent: .magenta)
         configure(.solid, accent: .cyan)
-        let dropdown = Dropdown(items: SettingsAppearanceSection.iconStyleItems(selected: 0), selectedIndex: 0) { _ in }
+        let tinted = try #require(GeneralConfig.IconStyle.allCases.firstIndex(of: .tinted))
+        let dropdown = Dropdown(
+            items: SettingsAppearanceSection.iconStyleItems(selected: tinted), selectedIndex: tinted
+        ) { _ in }
         let cyan = Paint(try #require(dropdown.leadingGlyphForTesting as? IconBadge))
         #expect(cyan != magenta)
 

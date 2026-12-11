@@ -8,9 +8,9 @@ struct GeneralConfig: Equatable {
     enum ToastDismissal: Equatable { case off, sticky, auto }
 
     enum IconStyle: String, CaseIterable {
+        case solid
         case tinted
         case neutral
-        case solid
 
         var displayName: String {
             switch self {
