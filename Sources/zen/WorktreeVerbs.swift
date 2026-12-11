@@ -86,7 +86,8 @@ struct WorktreeVerbs {
     private static func tabsLeftOpen(of worktree: Worktree, _ failure: ZenFailure) -> ZenFailure {
         ZenFailure(
             exitCode: failure.exitCode,
-            message: "Removed the worktree at \(worktree.path.path), but its tabs are still open: \(failure.message)")
+            message:
+                "Removed the worktree at \(worktree.path.path), but closing its tabs didn't finish: \(failure.message)")
     }
 
     // The app's dry run answers a refusal carrying what closing the tabs would stop, or nothing when it stops nothing.

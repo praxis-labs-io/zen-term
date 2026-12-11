@@ -76,7 +76,7 @@ struct ServerClose {
             guard !emptied.isEmpty else { break }
             emptiedTabs.formUnion(emptied.map(\.key))
             let present = Set(closing.map(\.address))
-            closing += members(of: emptied, in: layout).filter { !present.contains($0.address) }
+            closing += members(of: emptied, besides: emptiedTabs, in: layout).filter { !present.contains($0.address) }
         }
         var close = ServerClose(
             name: name, ending: helpers(of: closing, in: layout) + closing, spared: spared, keyed: keyed,
@@ -211,12 +211,15 @@ struct ServerClose {
     }
 
     // A workspace whose every tab closes goes too, so the terminals it holds outside a tab close with it.
-    private static func members(of tabs: [LayoutDocument.Tab], in layout: ServerLayout) -> [ServerTerminal] {
+    private static func members(
+        of tabs: [LayoutDocument.Tab], besides closed: Set<UUID> = [], in layout: ServerLayout
+    ) -> [ServerTerminal] {
         let addresses = Set(tabs.flatMap(\.terminals).compactMap(\.terminal))
         let keys = Set(tabs.map(\.key))
         let emptied = Set(
             layout.documents.flatMap(\.document.workspaces).filter { workspace in
-                !workspace.tabs.isEmpty && workspace.tabs.allSatisfy { keys.contains($0.key) }
+                !workspace.tabs.isEmpty
+                    && workspace.tabs.allSatisfy { keys.contains($0.key) || closed.contains($0.key) }
             }.map(\.key.uuidString))
         return (layout.terminals + layout.offline).filter { terminal in
             addresses.contains(terminal.address)

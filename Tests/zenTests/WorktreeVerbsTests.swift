@@ -160,6 +160,16 @@ final class WorktreeVerbsTests {
         #expect(!git.ran.contains { $0.argv == WorktreePorcelain.argv })
     }
 
+    @Test func anOpenWorkspacesTitle_keepsItsEntry_whenAnotherEntrySharesItsCheckout() async throws {
+        let twin = Workspace(title: "Twin", path: repo, tabs: [], env: [:])
+        let open = workspace(repo.path, name: "Twin", terminal: "t1")
+
+        let picked = try await verbs([entry, twin], layout: try layout(open, on: nil, caller: "t1")).parent
+            .entry("Twin", holding: URL(fileURLWithPath: "/"))
+
+        #expect(picked.title == "Twin")
+    }
+
     @Test func theFolderThisRunsInReachesItsEntryWithoutReadingTheLayout() async throws {
         let sub = try folder("repo/src")
         worktrees([], answeringIn: [sub])

@@ -98,6 +98,29 @@ final class WorktreeRemovalTests: XCTestCase {
         XCTAssertEqual(try removal(clean, in: layout).refusal?.details?.panes.map(\.title), ["lazygit"])
     }
 
+    func test_aWorkspaceEmptiedOnlyOnceAHelpersTabCloses_endsItsOwnTerminalsToo() throws {
+        let opened = tab("t2", cwd: "/app")
+        let helperTab = tab("t6", cwd: "/app")
+        let lastTab = tab("t11", cwd: "/app")
+        let app = workspace("/app", tabs: [opened, helperTab, lastTab])
+        func terminal(_ address: String, _ labels: [String: String]) throws -> ServerTerminal {
+            try ServerTerminal.fixture(["address": address, "title": "", "cwd": "/app", "labels": labels])
+        }
+        let layout = layout(
+            [
+                try pane("t2", cwd: "/app", startedIn: "/wt/feat-x"),
+                try terminal("t6", [ServerLabel.parent: "t2"]),
+                try terminal("t10", [ServerLabel.tab: helperTab.key.uuidString]),
+                try terminal("t11", [ServerLabel.parent: "t10"]),
+                try terminal("t7", [ServerLabel.workspace: app.key.uuidString]),
+            ],
+            here: [app, workspace("/other", tabs: [tab("t9", cwd: "/other")])])
+
+        let close = try WorktreeRemoval.close(worktree, in: layout)
+
+        XCTAssertEqual(Set(close.ending.map(\.address)), ["t2", "t6", "t10", "t11", "t7"])
+    }
+
     func test_aLayoutThisZenCannotRead_isRefused() throws {
         var layout = layout([], here: [])
         layout.unreadable[nil] = ServerLayout.failure(.refused, "A newer ZenTerm wrote this layout.")

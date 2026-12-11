@@ -41,7 +41,10 @@ struct WorktreeParent {
         }
         switch open.count {
         case 0: return try pick(address)
-        case 1: return try pick(try parentFolder(of: open[0]))
+        case 1:
+            let folder = try parentFolder(of: open[0])
+            if let named = try? pick(address), sameFolder(folder, named) { return named }
+            return try pick(folder)
         default: throw ServerLayout.failure(.ambiguous, "\(address) names \(open.count) open workspaces.")
         }
     }
@@ -55,6 +58,12 @@ struct WorktreeParent {
         }
         return URL(fileURLWithPath: place.workspace.worktree?.parentFolder ?? place.workspace.folder)
             .standardizedFileURL.path
+    }
+
+    // Two entries may share a checkout, so a title that names one of them keeps it over the folder they share.
+    private func sameFolder(_ folder: String, _ entry: Workspace) -> Bool {
+        let spelled = FolderSpelling.spelling(of: folder, among: [[entry.path]])
+        return ControlAddress.Workspace(spelled).names(title: "", folder: entry.path.path)
     }
 
     private func pick(_ address: String) throws(ZenFailure) -> Workspace {
