@@ -34,11 +34,11 @@ struct ServerLayout {
         var documents: [Held] = []
         var unreadable: [String?: ZenFailure] = [:]
         let connected = machines.filter { $0.state == "connected" }
-        let stores: [(String?, String?)] = [(nil, connection.coreID)] + connected.map { ($0.name, $0.id) }
-        for (machine, core) in reads ? stores : [] {
+        let ids = ids(core: connection.coreID, machines: machines)
+        for machine in reads ? [nil] + connected.map(\.name) : [] {
             do {
                 guard let document = try await document(on: machine, from: connection) else { continue }
-                documents.append(held(document, on: machine, core: core))
+                documents.append(held(document, on: machine, ids: ids))
             } catch {
                 unreadable[machine] = error
             }
@@ -64,16 +64,17 @@ struct ServerLayout {
     }
 
     // A document another server store wrote names that store's terminals, which this one may number for others.
-    static func held(_ document: LayoutDocument, on machine: String?, core: String?) -> Held {
-        let bound = document.forgettingTerminals(unlessWrittenBy: core)
-        return Held(machine: machine, document: machine.map { bound.qualified(by: $0) } ?? bound)
+    static func held(_ document: LayoutDocument, on machine: String?, ids: LayoutDocument.ServerIDs) -> Held {
+        let bound = document.forgettingTerminals(unlessWrittenBy: ids.id(of: machine))
+        return Held(machine: machine, document: bound.seen(from: machine, ids: ids))
     }
 
-    // The id of the server store that writes `machine`'s document, nil for this server's own machine.
-    func core(of machine: String?) -> String? {
-        guard let machine else { return core }
-        return machines.first { $0.name == machine }?.id
+    static func ids(core: String?, machines: [ServerMachine]) -> LayoutDocument.ServerIDs {
+        LayoutDocument.ServerIDs(
+            core: core, byName: Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first })
     }
+
+    var ids: LayoutDocument.ServerIDs { Self.ids(core: core, machines: machines) }
 
     var callerTerminal: ServerTerminal? { caller.flatMap { address in terminals.first { $0.address == address } } }
 

@@ -36,8 +36,10 @@ final class LayoutSync {
     private let clock: MainClock
     private var syncs: [String?: Sync] = [:]
     private var states: [String: TerminalKit.Machine.State] = [:]
-    // Another machine's document holds its addresses bare, and this Mac's server prefixes them with its current name.
+    // Each machine's current name here by its id, which is its server id, so a document's addresses read under it.
     private var names: [String: String] = [:]
+    // This Mac's server id, which another machine's document names this Mac's terminals by.
+    private let core: () -> String?
     private var isFinished = false
     // A failed read or write is tried again, with backoff, so a document never stays behind for want of an event.
     private var catchUpDelays: [String?: TimeInterval] = [:]
@@ -55,11 +57,13 @@ final class LayoutSync {
     var onShown: () -> Void = {}
 
     init(
-        documents: Documents, restored: [String?: Restored], clock: MainClock = TimerClock(),
+        documents: Documents, restored: [String?: Restored], core: @escaping () -> String? = { nil },
+        clock: MainClock = TimerClock(),
         capture: @escaping (String?) -> LayoutDocument, apply: @escaping (String?, LayoutDocument) async -> () -> Void,
         keepCopy: @escaping (LayoutCopies.Copy) -> Void
     ) {
         self.documents = documents
+        self.core = core
         self.capture = capture
         self.apply = apply
         self.keepCopy = keepCopy
@@ -70,7 +74,7 @@ final class LayoutSync {
 
     // A copy kept under a name the machine has since lost is read under the name its server answers to now.
     nonisolated static func launch(
-        local: StoredDocument?, copies: [LayoutCopies.Copy], machines: [TerminalKit.Machine]?
+        local: StoredDocument?, copies: [LayoutCopies.Copy], machines: [TerminalKit.Machine]?, core: String? = nil
     )
         -> Launch
     {
@@ -78,10 +82,12 @@ final class LayoutSync {
             machines.map {
                 LayoutCopies.reconciled(copies, names: Dictionary($0.map { ($0.id, $0.name) }) { first, _ in first })
             } ?? copies
+        let named = machines.map { $0.map { ($0.name, $0.id) } } ?? copies.map { ($0.machine, $0.machineID) }
+        let ids = LayoutDocument.ServerIDs(core: core, byName: Dictionary(named) { first, _ in first })
         var launch = Launch()
         switch local?.json.map(LayoutDocument.read) {
         case .document(let read)?:
-            launch.local = read
+            launch.local = read.seen(from: nil, ids: ids)
             launch.restored[nil] = Restored(
                 storedSchema: read.schema,
                 seed: LayoutSyncSlot.Seed(document: read, version: local?.version, isRead: true))
@@ -94,7 +100,9 @@ final class LayoutSync {
         for copy in copies where launch.restored[copy.machineID] == nil {
             switch LayoutDocument.read(copy.json) {
             case .document(let read):
-                let workspaces = read.qualified(by: copy.machine).workspaces.filter { shown.insert($0.key).inserted }
+                let workspaces = read.seen(from: copy.machine, ids: ids).workspaces.filter {
+                    shown.insert($0.key).inserted
+                }
                 let kept = Set(workspaces.map(\.key))
                 let visible = LayoutDocument(
                     workspaces: read.workspaces.filter { kept.contains($0.key) }, core: read.core)
@@ -166,6 +174,11 @@ final class LayoutSync {
         return refresh(machine, above: change.version)
     }
 
+    private var ids: LayoutDocument.ServerIDs {
+        LayoutDocument.ServerIDs(
+            core: core(), byName: Dictionary(names.map { ($0.value, $0.key) }) { first, _ in first })
+    }
+
     // Nil for a name no listed machine has; `.some(nil)` is this Mac.
     private func machine(named name: String?) -> String?? {
         guard let name else { return .some(nil) }
@@ -199,7 +212,7 @@ final class LayoutSync {
     private func seed(showing machine: TerminalKit.Machine) -> LayoutSyncSlot.Seed {
         LayoutSyncSlot.Seed(
             document: LayoutDocument(workspaces: []), version: nil,
-            shown: capture(machine.id).bare(on: machine.name, core: nil))
+            shown: capture(machine.id).stored(on: machine.name, core: nil, ids: ids))
     }
 
     private func retire(_ machine: String) {
@@ -230,8 +243,10 @@ final class LayoutSync {
             clock: clock, storedSchema: restored.storedSchema, written: machine == nil ? nil : seed?.shown,
             capture: { [weak self, weak slot] in
                 let shown = capture(machine)
-                guard let machine else { return shown }
-                return shown.bare(on: self?.names[machine] ?? machine, core: slot?.stored?.core ?? seedCore)
+                guard let self else { return shown }
+                guard let machine else { return shown.stored(on: nil, core: shown.core, ids: self.ids) }
+                return shown.stored(
+                    on: self.names[machine] ?? machine, core: slot?.stored?.core ?? seedCore, ids: self.ids)
             },
             save: { [weak self] document in
                 let wasCurrent = slot.isCurrent
@@ -309,7 +324,7 @@ final class LayoutSync {
             var show: () -> Void = {}
             repeat {
                 name = machine.map { self.names[$0] ?? $0 }
-                show = await self.apply(machine, name.map { stored.qualified(by: $0) } ?? stored)
+                show = await self.apply(machine, stored.seen(from: name, ids: self.ids))
             } while machine.map({ self.names[$0] ?? $0 }) != name && !self.isFinished
             guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else {
                 return false
