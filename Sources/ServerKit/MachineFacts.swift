@@ -6,19 +6,29 @@ public struct MachineFacts: Equatable, Sendable {
     public var home: String?
     /// Its own login shell's argv.
     public var shell: [String]?
+    /// Its ZenTerm config's `shell` key followed by its `shell-args`. Nil when that config names no shell.
+    public var configuredShell: [String]?
     /// The folder holding ghostty's `shell-integration/`. Nil runs its shells plain, with no prompt marks.
     public var integration: String?
     /// The folder holding its app's binaries, `zen` among them. Nil when its server is not inside the app.
     public var bin: String?
 
-    /// The argv that starts its login shell: the one it reports, else the account's own by `$SHELL`.
-    public var loginShell: [String] {
-        shell?.first.map { PaneLaunchScript.loginArgv($0) } ?? PaneLaunchScript.unreportedLoginShell
+    /// The argv a pane's shell starts with there: its configured shell as `ConfiguredShell` reads it on this Mac,
+    /// else a login shell of the one it reports, else the account's own by `$SHELL`.
+    public var shellArgv: [String] {
+        if let configured = configuredShell, let program = configured.first {
+            return ConfiguredShell(program: program, arguments: Array(configured.dropFirst())).argv(
+                accountShell: program)
+        }
+        return shell?.first.map { PaneLaunchScript.loginArgv($0) } ?? PaneLaunchScript.unreportedLoginShell
     }
 
-    public init(home: String?, shell: [String]?, integration: String?, bin: String? = nil) {
+    public init(
+        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil
+    ) {
         self.home = home
         self.shell = shell
+        self.configuredShell = configuredShell
         self.integration = integration
         self.bin = bin
     }

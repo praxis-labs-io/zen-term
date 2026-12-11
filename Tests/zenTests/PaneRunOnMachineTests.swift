@@ -94,6 +94,16 @@ final class PaneRunOnMachineTests: XCTestCase {
         }
     }
 
+    func test_aRunOnAMachine_runsInTheShellItsConfigNames() throws {
+        let fish = ServerMachine(
+            id: "air-core", name: "air", state: "connected",
+            facts: ServerMachineFacts(
+                home: "/home/drew", shell: ["/usr/bin/bash"], integration: nil, configuredShell: ["/opt/bin/fish"]))
+        let inFish = try PaneRunPlan.make(
+            options(), target: nil, in: panes([try caller()]), launch: .on(fish), workspaces: [])
+        XCTAssertEqual(inFish.request.argv.first, "/opt/bin/fish")
+    }
+
     func test_aRunOnAMachineThatReportsNoShell_runsTheCommandInTheAccountsOwnLoginShell() throws {
         let old = ServerMachine(id: "old-core", name: "old", state: "connected")
         let run = try PaneRunPlan.make(

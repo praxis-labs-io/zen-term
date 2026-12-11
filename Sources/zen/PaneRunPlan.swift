@@ -39,13 +39,13 @@ struct PaneRunPlan {
         // The added machine it runs on, by this server's name for it. Nil: this machine.
         var machine: String?
 
-        // Another machine's own login shell and integration, in its home, with none of this machine's variables.
+        // Another machine's own shell and integration, in its home, with none of this machine's variables.
         static func on(_ machine: ServerMachine) -> Launch {
             let facts = MachineFacts(
                 home: machine.facts.home, shell: machine.facts.shell, integration: machine.facts.integration,
-                bin: machine.facts.bin)
+                bin: machine.facts.bin, configuredShell: machine.facts.configuredShell)
             return Launch(
-                shell: facts.loginShell, facts: facts, environment: [:], appBin: nil, folder: facts.home ?? "",
+                shell: facts.shellArgv, facts: facts, environment: [:], appBin: nil, folder: facts.home ?? "",
                 machine: machine.name)
         }
     }

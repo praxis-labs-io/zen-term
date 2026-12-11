@@ -53,7 +53,7 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(ShellLaunch.shell(cwd: nil).workingDirectory, home)
     }
 
-    func test_aShellOnAnotherMachineRunsItsLoginShellInItsHome_ignoringTheShellKey() {
+    func test_aShellOnAnotherMachineRunsItsLoginShellInItsHome_ignoringThisMacsShellKey() {
         withConfig(shell: "/opt/homebrew/bin/fish", shellArgs: ["--private"])
         let machine = ShellMachine.machine(
             "air", MachineFacts(home: "/home/deploy", shell: ["/usr/bin/bash"], integration: nil))
@@ -70,6 +70,25 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(shell.machine, "air")
         XCTAssertEqual(program.machine, "air")
         XCTAssertNil(ShellLaunch.shell(cwd: nil).machine)
+    }
+
+    func test_aShellOnAnotherMachineRunsTheShellItsOwnConfigNames_asThisMacReadsItsKey() {
+        withConfig(shell: "/opt/homebrew/bin/fish", shellArgs: ["--private"])
+        func on(_ configured: [String]) -> ShellMachine {
+            .machine(
+                "air",
+                MachineFacts(
+                    home: "/home/deploy", shell: ["/usr/bin/bash"], integration: nil, configuredShell: configured))
+        }
+
+        let alone = ShellLaunch.shell(cwd: nil, on: on(["/usr/bin/zsh"]))
+        let withArgs = ShellLaunch.shell(cwd: nil, on: on(["/usr/bin/nu", "--no-std-lib"]))
+        let program = ShellLaunch.program("htop", cwd: nil, on: on(["/usr/bin/zsh"]))
+
+        XCTAssertEqual(alone.restartShell, ["/usr/bin/zsh", "-l", "-i"])
+        XCTAssertEqual(withArgs.restartShell, ["/usr/bin/nu", "--no-std-lib"])
+        XCTAssertEqual([withArgs.command].compactMap { $0 } + withArgs.args, ["/usr/bin/nu", "--no-std-lib"])
+        XCTAssertEqual(program.command, "/usr/bin/zsh")
     }
 
     func test_aMachineIsNamedWithTheFactsItsServerListed_andNoNameIsThisMac() {
