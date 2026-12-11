@@ -94,7 +94,15 @@ final class PaneRunOnMachineTests: XCTestCase {
         }
     }
 
-    func test_aRunOnAMachine_startsTheShellItsConfigNames() throws {
+    func test_aRunOnAMachine_runsInTheShellItsConfigNames_orItsAccountShellUnderNu() throws {
+        let fish = ServerMachine(
+            id: "air-core", name: "air", state: "connected",
+            facts: ServerMachineFacts(
+                home: "/home/drew", shell: ["/usr/bin/bash"], integration: nil, configuredShell: ["/opt/bin/fish"]))
+        let inFish = try PaneRunPlan.make(
+            options(), target: nil, in: panes([try caller()]), launch: .on(fish), workspaces: [])
+        XCTAssertEqual(inFish.request.argv.first, "/opt/bin/fish")
+
         let configured = ServerMachine(
             id: "air-core", name: "air", state: "connected",
             facts: ServerMachineFacts(
@@ -102,7 +110,8 @@ final class PaneRunOnMachineTests: XCTestCase {
         let run = try PaneRunPlan.make(
             options(), target: nil, in: panes([try caller()]), launch: .on(configured), workspaces: [])
 
-        XCTAssertEqual(run.request.argv.first, "/opt/bin/nu")
+        XCTAssertEqual(Array(run.request.argv.prefix(2)), ["/bin/sh", "-c"], "nu reads no sh wrapper")
+        XCTAssertTrue(try XCTUnwrap(run.request.argv.last).contains("; claude"), "\(run.request.argv)")
     }
 
     func test_aRunOnAMachineThatReportsNoShell_runsTheCommandInTheAccountsOwnLoginShell() throws {

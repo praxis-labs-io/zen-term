@@ -59,11 +59,11 @@ public enum PaneLaunchScript {
 
     /// The argv that runs `command` in a login shell of `shellArgv`, as `loginArgv(in:running:)` picks it, titled with
     /// it, then `exec`s `shellArgv` unless `closesOnExit`. Either flag reports the command's exit status as an OSC 133
-    /// mark. `shellArgv` must not be empty.
+    /// mark. Under nu or elvish, the account's own login shell runs `command`. `shellArgv` must not be empty.
     public static func argv(running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool)
         -> [String]
     {
-        loginArgv(in: shellArgv) { sh in
+        loginArgv(in: readsShScript(shellArgv[0]) ? shellArgv : unreportedLoginShell) { sh in
             let exec = shellArgv.map { shellWord($0, for: sh) }.joined(separator: " ")
             let tail = closesOnExit ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(exec)"
             let title = titling(command, for: sh)
@@ -74,6 +74,11 @@ public enum PaneLaunchScript {
             }
             return "\(title)\(commandStart)\(command); \(commandFinish(for: sh))\(tail)"
         }
+    }
+
+    // nu and elvish read no sh syntax, so `$SHELL` there runs their command before it execs them.
+    private static func readsShScript(_ shell: String) -> Bool {
+        !["nu", "elvish"].contains(URL(fileURLWithPath: shell).lastPathComponent)
     }
 
     // A `-c` shell runs no preexec hook, so nothing titles the pane while the command runs.

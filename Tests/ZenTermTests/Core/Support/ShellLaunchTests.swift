@@ -358,6 +358,19 @@ final class ShellLaunchTests: XCTestCase {
         XCTAssertEqual(shell.restartShell, ["/bin/csh", "-l"])
     }
 
+    func test_aProgramUnderNuOrElvish_runsInTheAccountsOwnShell_thenExecsTheConfiguredOne() {
+        for shell in ["/opt/bin/nu", "/opt/bin/elvish"] {
+            withConfig(shell: shell, shellArgs: ["--login"])
+            let config = ShellLaunch.program("htop", cwd: nil)
+            XCTAssertEqual(config.command, "/bin/sh")
+            XCTAssertEqual(config.args.first, "-c")
+            let script = config.args.last ?? ""
+            XCTAssertTrue(script.hasPrefix(#"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "#), script)
+            XCTAssertTrue(script.contains("htop; exec \(shell) --login"), script)
+            XCTAssertEqual(config.restartShell, [shell, "--login"])
+        }
+    }
+
     func test_aProgramUnderCsh_runsWithoutTheLoginFlag_andExecsTheShellItRestartsWith() {
         withConfig(shell: "/bin/csh")
         let config = ShellLaunch.program("nvim .", cwd: nil)
