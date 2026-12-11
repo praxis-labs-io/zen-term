@@ -13,7 +13,7 @@ final class CarryPickerTests: WindowTestCase {
     }
 
     private func picker(ignoring ignored: [String]?) -> CarryPicker {
-        picker(catalog: ignored.map { IgnoredCatalog(entries: $0, resting: $0, fileCounts: [:], directories: []) })
+        picker(catalog: ignored.map { IgnoredCatalog(entries: $0, resting: $0, fileCounts: [:]) })
     }
 
     private func picker(catalog: IgnoredCatalog?) -> CarryPicker {
@@ -177,7 +177,7 @@ final class CarryPickerTests: WindowTestCase {
     func test_aCatalogLandingOnAnOpenList_changesNothingUntilItCloses() throws {
         var rows = ["aaa", "bbb"]
         let picker = picker(catalogProvider: {
-            IgnoredCatalog(entries: rows, resting: rows, fileCounts: [:], directories: [])
+            IgnoredCatalog(entries: rows, resting: rows, fileCounts: [:])
         })
         load(picker)
         let list = try XCTUnwrap(picker.dropdownForTesting)
@@ -207,7 +207,7 @@ final class CarryPickerTests: WindowTestCase {
     func test_aResizeClosingTheList_doesNotStrandTheWaitingCatalog() throws {
         var rows = ["aaa", "bbb"]
         let picker = picker(catalogProvider: {
-            IgnoredCatalog(entries: rows, resting: rows, fileCounts: [:], directories: [])
+            IgnoredCatalog(entries: rows, resting: rows, fileCounts: [:])
         })
         load(picker)
         let list = try XCTUnwrap(picker.dropdownForTesting)
@@ -244,7 +244,7 @@ final class CarryPickerTests: WindowTestCase {
     func test_clearingTheFolder_resetsTheWholeCatalog() {
         let picker = picker(
             catalog: IgnoredCatalog(
-                entries: ["log"], resting: ["log"], fileCounts: ["log": 170], directories: ["log"]))
+                entries: ["log"], resting: ["log"], fileCounts: ["log": 170]))
         load(picker)
         XCTAssertNotNil(picker.dropdownForTesting)
 
@@ -275,7 +275,7 @@ final class CarryPickerTests: WindowTestCase {
         var asked: [String] = []
         picker.probe = { folder, _ in
             asked.append(folder.path)
-            return IgnoredCatalog(entries: [], resting: [], fileCounts: [:], directories: [])
+            return IgnoredCatalog(entries: [], resting: [], fileCounts: [:])
         }
         let landed = expectation(description: "catalog")
         picker.onChanged = { landed.fulfill() }

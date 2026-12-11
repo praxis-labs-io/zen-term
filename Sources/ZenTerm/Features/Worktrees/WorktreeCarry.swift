@@ -45,7 +45,6 @@ nonisolated struct IgnoredCatalog: Equatable {
     let entries: [String]
     let resting: [String]
     let fileCounts: [String: Int]
-    let directories: Set<String>
 }
 
 // Blocking, and it can move gigabytes: never call it on main.
@@ -261,8 +260,7 @@ nonisolated enum WorktreeCarry {
             }
         }
         return IgnoredCatalog(
-            entries: entries, resting: resting, fileCounts: folded.mapValues(\.count),
-            directories: directories.union(folded.keys))
+            entries: entries, resting: resting, fileCounts: folded.mapValues(\.count))
     }
 
     // Porcelain paths are relative to the repo root, not the directory git ran in.
