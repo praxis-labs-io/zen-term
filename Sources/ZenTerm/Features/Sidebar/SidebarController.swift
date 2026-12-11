@@ -421,11 +421,11 @@ final class SidebarController {
         machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
         let named = heads.map(\.title)
+        let activeMachine = entries.first(where: \.isActive)?.machine
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
         #if DEBUG
             heads = SidebarFakeMachines.adding(to: heads)
         #endif
-        if heads.map(\.title) != named { renderAgents(agents) }
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
         let offline = Set(machines.filter(\.state.isOffline).map(\.id))
@@ -438,6 +438,9 @@ final class SidebarController {
         }
         let foldersChanged = next.compactMap(\.folder) != entries.compactMap(\.folder)
         entries = next
+        if heads.map(\.title) != named || entries.first(where: \.isActive)?.machine != activeMachine {
+            renderAgents(agents)
+        }
         renderRows()
         if foldersChanged { refreshBranches() }
     }
@@ -605,7 +608,10 @@ final class SidebarController {
         #if DEBUG
             shown += SidebarFakeMachines.agents
         #endif
-        view.renderAgents(AgentGroups.make(shown, machines: heads.map(\.machine)))
+        view.renderAgents(
+            AgentGroups.make(
+                shown, machines: heads.map { ($0.machine, $0.title) },
+                activeMachine: entries.first(where: \.isActive)?.machine))
     }
 
     private func fakeRows(on machine: String?) -> [SidebarRowItem] {
