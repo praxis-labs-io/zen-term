@@ -295,15 +295,6 @@ final class ToolFloatMachineTests {
         #expect(toast.title == "lazygit Isn't on air")
     }
 
-    @Test func aMachineConfiguredForNu_runsTheCheckInItsAccountShell_whichReadsSh() {
-        let nu = ShellMachine.machine(
-            "box",
-            MachineFacts(home: nil, shell: ["/bin/zsh", "-l"], integration: nil, configuredShell: ["/opt/bin/nu"]))
-        let unreported = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
-
-        #expect(ToolFloatLaunch.lookup("lazygit", on: nu) == ToolFloatLaunch.lookup("lazygit", on: unreported))
-    }
-
     @Test func aMachineThatNamesNoShell_runsTheCheckAndTheFloatInItsSHELL() {
         let unreported = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
         let exec = { (csh: String, other: String) in

@@ -1322,8 +1322,7 @@ reports none.
   its laid-out size, and the run carries that size: the first prompt draws at the pane's grid,
   never the server's 200x120 default. A run that fails leaves the pane open with the error.
   Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's
-  shell for `command -v` through `MachineCommand`, or its account's login shell when that is nu or
-  elvish, which read no sh. csh and tcsh run `-f -c` and source
+  shell for `command -v` through `MachineCommand`. csh and tcsh run `-f -c` and source
   the login files in a login's order, then `which`, since they refuse `-l` with `-c` and tcsh has
   no `command`. A missing tool opens no
   pane, though a command that sets its own environment or that the shell must read is left to its run, and a machine the check cannot

@@ -11,10 +11,8 @@ public enum PaneLaunchScript {
     }
 
     /// The argv that runs `script(shell)` in a login shell of `shellArgv[0]`, where `shell` is the program the script is
-    /// written for. For `unreportedLoginShell`, and for nu or elvish, which read no sh, a script for csh and one for sh,
-    /// picked by `$SHELL` there.
+    /// written for. For `unreportedLoginShell`, a script for csh and one for sh, picked by `$SHELL` there.
     public static func loginArgv(in shellArgv: [String], running script: (_ shell: String) -> String) -> [String] {
-        let shellArgv = readsShScript(shellArgv[0]) ? shellArgv : unreportedLoginShell
         guard shellArgv == unreportedLoginShell else { return loginArgv(shellArgv[0], running: script(shellArgv[0])) }
         let csh = loginArgv("csh", running: script("csh"))
         let other = loginArgv("sh", running: script("sh"))
@@ -61,7 +59,7 @@ public enum PaneLaunchScript {
 
     /// The argv that runs `command` in a login shell of `shellArgv`, as `loginArgv(in:running:)` picks it, titled with
     /// it, then `exec`s `shellArgv` unless `closesOnExit`. Either flag reports the command's exit status as an OSC 133
-    /// mark. Under nu or elvish, the account's own login shell runs `command`. `shellArgv` must not be empty.
+    /// mark. `shellArgv` must not be empty.
     public static func argv(running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool)
         -> [String]
     {
@@ -76,10 +74,6 @@ public enum PaneLaunchScript {
             }
             return "\(title)\(commandStart)\(command); \(commandFinish(for: sh))\(tail)"
         }
-    }
-
-    private static func readsShScript(_ shell: String) -> Bool {
-        !["nu", "elvish"].contains(URL(fileURLWithPath: shell).lastPathComponent)
     }
 
     // A `-c` shell runs no preexec hook, so nothing titles the pane while the command runs.
