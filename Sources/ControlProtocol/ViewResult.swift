@@ -89,6 +89,9 @@ public struct ViewResult: ControlPayload, Equatable {
     /// The pane whose terminal is at `address`, nil when no window shows it.
     public func pane(address: String) -> ListResult.Pane? { panes.first { $0.address == address } }
 
+    /// The pane the app numbers `token`, nil when no window shows it.
+    public func pane(token: Int) -> ListResult.Pane? { panes.first { $0.token == token } }
+
     private var panes: [ListResult.Pane] {
         windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
     }

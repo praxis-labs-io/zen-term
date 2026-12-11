@@ -29,6 +29,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var prompt: String?
     /// The pid of the ssh that asks. Sent as `ssh_pid`.
     public var sshPID: Int?
+    /// Answer as the command would, and change nothing. Sent as `dry_run`.
+    public var dryRun: Bool?
 
     public init(
         workspace: String? = nil, path: String? = nil, tab: String? = nil, title: String? = nil, focus: Bool? = nil,
@@ -36,7 +38,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         dir: PaneDirection? = nil, text: String? = nil, enter: Bool? = nil, keys: [String]? = nil, lines: Int? = nil,
         since: PaneReadSince? = nil,
         branch: String? = nil, base: String? = nil, existing: Bool? = nil, open: Bool? = nil, name: String? = nil,
-        token: String? = nil, prompt: String? = nil, sshPID: Int? = nil
+        token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, dryRun: Bool? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -59,11 +61,13 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.token = token
         self.prompt = prompt
         self.sshPID = sshPID
+        self.dryRun = dryRun
     }
 
     private enum CodingKeys: String, CodingKey {
         case workspace, path, tab, title, focus, force, pane, dir, text, enter, keys, lines, since, branch
         case base, existing, open, name, token, prompt
         case sshPID = "ssh_pid"
+        case dryRun = "dry_run"
     }
 }

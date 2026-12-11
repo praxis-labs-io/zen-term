@@ -279,10 +279,11 @@ small to split.
 
 ### `pane.close`
 
-`args`: `pane`, `force`. `refused` without `force` when the pane is running something. From
+`args`: `pane`, `force`, `dry_run`. `refused` without `force` when the pane is running something. From
 the pane's `parent`, the pane's own program and the children that close with it are not
 refused over; anything else the close would end still is. The last pane of a tab closes the
-tab, refused as `tab.close` would be. A drawer is not closed.
+tab, refused as `tab.close` would be. A drawer is not closed. With `dry_run`, it answers as the
+close would and closes nothing.
 
 ### `pane.place`
 
@@ -512,8 +513,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `output`, `timeout` and `message` as themselves. `--children any|all` waits on the caller's
   children, each listed with its `pane`; `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. A child the caller closed with
-  `zen pane close` is no news: zen sends `terminal.kill` with the caller, after the app closes the
-  pane when one runs. It needs a caller, so outside a pane
+  `zen pane close` is no news, even to a wait already running: once a `dry_run` of `pane.close`
+  succeeds, zen sends `terminal.kill` with the caller, then closes the pane by its token. It needs
+  a caller, so outside a pane
   it is a `bad_request`. `--output` takes a pane, not `--children`. A pane that runs no agent
   answers when its program exits, not when a command at its shell prompt finishes.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,

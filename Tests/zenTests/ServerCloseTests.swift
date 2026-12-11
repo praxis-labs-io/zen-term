@@ -194,21 +194,77 @@ final class ServerCloseTests: XCTestCase {
 
     func test_aCloseTheAppRuns_endsOnlyTheCallersHelper_thatTheAppShows() throws {
         let layout = layout(try family(), caller: "t1")
-        let shown = view(showing: ["t1", "t2", "t3", "t4"])
+        let shown = view(showing: ["t1": 31, "t2": 32, "t3": 33, "t4": 34])
 
         XCTAssertEqual(layout.callersHelper(.name("review"), shownIn: shown), "t2")
         XCTAssertEqual(layout.callersHelper(.token(32), shownIn: shown), "t2")
         XCTAssertNil(layout.callersHelper(.token(34), shownIn: shown), "a helper of the caller's helper")
         XCTAssertNil(layout.callersHelper(.token(33), shownIn: shown))
         XCTAssertNil(self.layout(try family()).callersHelper(.name("review"), shownIn: shown), "no caller")
-        XCTAssertNil(layout.callersHelper(.name("review"), shownIn: view(showing: ["t1"])), "not shown")
+        XCTAssertNil(layout.callersHelper(.name("review"), shownIn: view(showing: ["t1": 31])), "not shown")
         XCTAssertNil(layout.callersHelper(.name("review"), shownIn: nil), "no view")
     }
 
-    private func view(showing addresses: [String]) -> ViewResult {
-        let panes = addresses.map { address in
+    func test_aCloseTheAppRuns_findsTheCallersHelperOnAnotherMachine_byTheAppsToken() throws {
+        let terminals = try family() + [try pane("air/t12", 7, labels: ["zen.parent": "mac-core/t1"])]
+        let layout = layout(terminals, caller: "t1", connected: ["air"])
+
+        XCTAssertEqual(layout.callersHelper(.token(40), shownIn: view(showing: ["t1": 31, "air/t12": 40])), "air/t12")
+        XCTAssertNil(layout.callersHelper(.token(7), shownIn: view(showing: ["air/t12": 40])), "air's own token")
+    }
+
+    func test_anAppClose_namesTheCallersHelper_byTheAppsToken() throws {
+        let layout = layout(try family(), caller: "t1")
+        let shown = view(showing: ["t1": 31, "t2": 32])
+
+        XCTAssertEqual(AppClose.plan(.name("review"), in: layout, shownIn: shown).helper?.token, 32)
+        XCTAssertNil(AppClose.plan(.token(31), in: layout, shownIn: shown).helper, "not a helper")
+        XCTAssertNil(AppClose.plan(.name("review"), in: nil, shownIn: shown).helper, "no layout")
+    }
+
+    func test_anAppClose_killsTheHelperBetweenTheAppsDryRunAndItsClose() async throws {
+        let close = AppClose(target: .name("review"), helper: ("t2", 32))
+        let log = Log()
+        let logged = { (pane: ControlAddress.Pane?, dryRun: Bool) in
+            log.add((dryRun ? "dry " : "close ") + String(describing: pane))
+        }
+
+        try await close.run(close: logged, kill: { log.add("kill \($0)") }, shows: { _ in true })
+        let pane = String(describing: ControlAddress.Pane?.some(.token(32)))
+        XCTAssertEqual(log.lines, ["dry \(pane)", "kill t2", "close \(pane)"])
+
+        let refused = Log()
+        do {
+            try await close.run(
+                close: { _, dryRun in if dryRun { throw ZenFailure.app("refused") } },
+                kill: { refused.add("kill \($0)") }, shows: { _ in true })
+            XCTFail("the app refused")
+        } catch {}
+        XCTAssertEqual(refused.lines, [], "a refused close ends nothing")
+
+        let gone = { (_: ControlAddress.Pane?, dryRun: Bool) in if !dryRun { throw ZenFailure.app("gone") } }
+        try await close.run(close: gone, kill: { _ in }, shows: { _ in false })
+        do {
+            try await close.run(close: gone, kill: { _ in }, shows: { _ in true })
+            XCTFail("a pane the app still shows")
+        } catch {}
+
+        let plain = Log()
+        try await AppClose(target: .token(31), helper: nil).run(
+            close: { pane, dryRun in plain.add("\(dryRun) " + String(describing: pane)) },
+            kill: { plain.add("kill \($0)") }, shows: { _ in true })
+        XCTAssertEqual(plain.lines, ["false " + String(describing: ControlAddress.Pane?.some(.token(31)))])
+    }
+
+    private final class Log {
+        private(set) var lines: [String] = []
+        func add(_ line: String) { lines.append(line) }
+    }
+
+    private func view(showing tokens: KeyValuePairs<String, Int>) -> ViewResult {
+        let panes = tokens.map { address, token in
             ListResult.Pane(
-                token: nil, address: address, drawer: nil, title: "", cwd: "/", busy: false, agent: nil,
+                token: token, address: address, drawer: nil, title: "", cwd: "/", busy: false, agent: nil,
                 firstTask: nil, tabNamed: false)
         }
         let tab = ViewResult.Tab(key: firstTab, id: "w1.t1", title: "", active: true, panes: panes)

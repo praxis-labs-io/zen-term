@@ -120,19 +120,21 @@ extension ServerPaneVerbs {
         }
     }
 
-    // The app closes its own panes, so its refusal over running work is the one `pane close` gives, and zen ends the
-    // terminal again as its caller so its exit is no news. A pane on another machine may run unshown here, so the
-    // server closes it.
+    // The app closes its own panes, so its refusal over running work is the one `pane close` gives. A pane on another
+    // machine may run unshown here, so the server closes it.
     private func close(_ pane: ServerTerminal, on connection: ServerConnection) async throws {
-        if let app, TerminalAddress.machine(of: pane.address) == nil {
-            _ = try app.send(.paneClose, ControlArgs(pane: .name(pane.address)), expecting: NoPayload.self)
-            if let caller = server.caller, shown?.pane(address: pane.address) != nil {
-                _ = try? await connection.kill(pane.address, caller: caller)
-            }
-            return
+        guard let app, TerminalAddress.machine(of: pane.address) == nil else {
+            let layout = try await ServerLayout.read(connection, caller: server.caller)
+            return try await ServerClose.pane(pane, in: layout).run(on: connection, in: layout, force: false)
         }
-        let layout = try await ServerLayout.read(connection, caller: server.caller)
-        try await ServerClose.pane(pane, in: layout).run(on: connection, in: layout, force: false)
+        let layout = try? await ServerLayout.read(connection, caller: server.caller, documents: false)
+        try await AppClose.plan(.name(pane.address), in: layout, shownIn: shown).run(
+            close: { pane, dryRun in
+                let args = ControlArgs(pane: pane, dryRun: dryRun ? true : nil)
+                _ = try app.send(.paneClose, args, expecting: NoPayload.self)
+            },
+            kill: { _ = try await connection.kill($0, caller: server.caller) },
+            shows: { try app.send(.view, expecting: ViewResult.self).pane(address: $0) != nil })
     }
 
     private static func firstTask(_ sent: ServerRun.FirstTask) -> FirstTask {

@@ -226,8 +226,10 @@ final class ControlPaneTests: WindowTestCase {
         busy.title = "htop"
 
         let refusal = try error(send(.paneClose, ControlArgs(pane: .token(opened.pane))))
+        let dryRun = try error(send(.paneClose, ControlArgs(pane: .token(opened.pane), dryRun: true)))
 
         XCTAssertEqual(refusal.code, .refused)
+        XCTAssertEqual(dryRun, refusal, "a dry run refuses as the close does")
         XCTAssertEqual(refusal.details?.panes.map(\.token), [opened.pane])
         XCTAssertEqual(refusal.details?.closesWindow, false)
         XCTAssertEqual(panes(c).count, 2)
@@ -242,6 +244,8 @@ final class ControlPaneTests: WindowTestCase {
         let caller = try XCTUnwrap(spawned.first)
         let opened = PaneResult(pane: try split(c, token(of: caller)))
 
+        XCTAssertEqual(try send(.paneClose, ControlArgs(pane: .token(opened.pane), dryRun: true)).isSuccess, true)
+        XCTAssertEqual(panes(c).count, 2, "a dry run closes nothing")
         XCTAssertEqual(try send(.paneClose, ControlArgs(pane: .token(opened.pane))).isSuccess, true)
 
         XCTAssertEqual(panes(c).map(\.token), [try token(of: caller)])

@@ -216,10 +216,13 @@ struct ServerLayout {
         workspace.pinnedName ?? workspace.name
     }
 
-    // The caller's own helper that `pane` names, for a close the app runs. Only one `view` shows, since the app looks
-    // only at the panes it shows, so an unshown helper of the same name is never taken for the one it closes.
+    // Only one `view` shows, since the app looks only at the panes it shows, and a token is the app's, on any machine.
     func callersHelper(_ pane: ControlAddress.Pane?, shownIn view: ViewResult?) -> String? {
-        guard let closing = try? self.pane(pane), isCallersChild(closing), view?.pane(address: closing.address) != nil
+        let shown: ListResult.Pane? =
+            if case .token(let token) = pane { view?.pane(token: token) } else {
+                (try? self.pane(pane)).flatMap { view?.pane(address: $0.address) }
+            }
+        guard let shown, let closing = terminals.first(where: { $0.address == shown.address }), isCallersChild(closing)
         else { return nil }
         return closing.address
     }
