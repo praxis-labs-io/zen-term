@@ -832,15 +832,19 @@ public final class TerminalServer {
         report(state, to: surface)
     }
 
-    func sizeOwnerChanged(_ link: ServerTerminalLink, machine id: String?) {
+    func sizeOwnerChanged(_ link: ServerTerminalLink, to setter: SizeSetter?) {
         guard links[link.key] === link, let surface = link.surface else { return }
-        let owner: TerminalSizeOwner? = id.map { id in
-            switch machineName(ofServer: id) {
-            case .some(.some(let name)): .machine(name)
-            case .some(.none): .anotherWindow
-            case .none: .anotherMachine
+        let owner: TerminalSizeOwner? =
+            switch setter {
+            case .machine(let id):
+                switch machineName(ofServer: id) {
+                case .some(.some(let name)): .machine(name)
+                case .some(.none): .anotherWindow
+                case .none: .anotherMachine
+                }
+            case .unknownMachine: .anotherMachine
+            case .thisViewer, .nobody, nil: nil
             }
-        }
         guard surface.sizeOwner != owner else { return }
         surface.sizeOwner = owner
         surface.delegate?.surface(surface, sizeOwnerDidChange: owner)
@@ -913,7 +917,7 @@ public final class TerminalServer {
         follow(renames)
         for link in links.values {
             applyMachineState(to: link)
-            if let owner = link.sizeOwner { sizeOwnerChanged(link, machine: owner) }
+            if let owner = link.sizeOwner { sizeOwnerChanged(link, to: owner) }
         }
         onMachinesChanged?()
         if !renames.isEmpty { onAddressesChanged?() }

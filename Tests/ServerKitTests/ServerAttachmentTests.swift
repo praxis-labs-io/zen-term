@@ -32,6 +32,7 @@ final class ServerAttachmentTests: XCTestCase {
             (#"{"machine":"core-b"}"#, .sizedBy(.machine("core-b"))),
             ("{}", .sizedBy(.thisViewer)),
             (#"{"nobody":true}"#, .sizedBy(.nobody)),
+            (#"{"machine":null}"#, .sizedBy(.unknownMachine)),
         ]
         let arrived = expectation(description: "every notice arrives")
         arrived.expectedFulfillmentCount = notices.count + 1

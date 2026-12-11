@@ -227,6 +227,8 @@ public final class ServerAttachment: @unchecked Sendable {
             guard let owner else { return }
             if let machine = owner["machine"] as? String {
                 deliver(.sizedBy(.machine(machine)))
+            } else if owner["machine"] is NSNull {
+                deliver(.sizedBy(.unknownMachine))
             } else {
                 deliver(.sizedBy(owner["nobody"] as? Bool == true ? .nobody : .thisViewer))
             }
