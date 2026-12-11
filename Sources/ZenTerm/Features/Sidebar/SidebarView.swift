@@ -176,7 +176,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     private func installAgents() {
         agentStack.orientation = .vertical
-        agentStack.alignment = .leading
+        agentStack.alignment = .centerX
         agentStack.spacing = 0
         agentStack.translatesAutoresizingMaskIntoConstraints = false
         agentsCaption.translatesAutoresizingMaskIntoConstraints = false
@@ -193,8 +193,8 @@ final class SidebarView: NSView, ThemeReapplying {
             agentsCaption.centerYAnchor.constraint(equalTo: below, constant: Self.sectionGap + Self.captionHeight / 2),
             agentStack.topAnchor.constraint(equalTo: below, constant: Self.sectionGap + Self.captionHeight),
             agentsCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
-            agentStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.padding),
-            agentStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.padding),
+            agentStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            agentStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             agentFilter.button.centerXAnchor.constraint(
                 equalTo: content.trailingAnchor, constant: -Self.trailingColumnInset),
             agentFilter.button.centerYAnchor.constraint(equalTo: agentsCaption.centerYAnchor),
@@ -235,7 +235,9 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private func arrangeAgents() {
-        for (index, view) in agentViews.enumerated() { place(view, at: index, in: agentStack) }
+        for (index, view) in agentViews.enumerated() {
+            place(view, at: index, in: agentStack, inset: view is SidebarMachineSection ? 0 : Self.padding)
+        }
     }
 
     // With more than one machine, each machine's agents sit in a section under its name that folds them away, and a gap
@@ -446,13 +448,13 @@ final class SidebarView: NSView, ThemeReapplying {
         return section
     }
 
-    // A view moving between stacks leaves its width pin behind with the stack it left.
-    private func place(_ view: NSView, at index: Int, in stack: NSStackView) {
+    // A view moving between stacks leaves its width pin behind with the stack it left, so a moved view takes a new one.
+    private func place(_ view: NSView, at index: Int, in stack: NSStackView, inset: CGFloat = 0) {
         guard stack.arrangedSubviews.firstIndex(of: view) != index else { return }
         if view.superview !== stack { view.removeFromSuperview() } else { stack.removeArrangedSubview(view) }
         let isNew = view.superview == nil
         stack.insertArrangedSubview(view, at: min(index, stack.arrangedSubviews.count))
-        if isNew { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        if isNew { view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -inset - inset).isActive = true }
     }
 
     // The keyboard scrolls to the row it focuses, and that wins while the sidebar holds focus.
