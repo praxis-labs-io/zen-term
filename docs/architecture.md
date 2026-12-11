@@ -1272,7 +1272,8 @@ reports none.
   ends the job ends its pane. The server recovers a kept terminal it loses to a reboot, its holder, a server stop or a signal, in place and
   at the same address: with the resume command the program reported over OSC 7577, else the
   run request's `restart_shell` in the terminal's last folder. That is `ShellMachine.shellArgv`,
-  the config's `shell` and `shell-args` when the pane opened, and a shell pane gets its own
+  the `shell` and `shell-args` of the pane's machine's own config when the pane opened, which another
+  machine's server reports as `configured_shell`, and a shell pane gets its own
   integrated launch because only its saved environment carries that shell's integration. No other program reruns. The server
   recovers at its own start, with the environment the run request carried, so a shell
   recovered after the app bundle moved keeps integration paths into the old bundle. A program
@@ -1321,7 +1322,8 @@ reports none.
   its laid-out size, and the run carries that size: the first prompt draws at the pane's grid,
   never the server's 200x120 default. A run that fails leaves the pane open with the error.
   Before a tool float opens on another machine, `ToolFloatLaunch` asks that machine's
-  login shell for `command -v` through `MachineCommand`. csh and tcsh run `-f -c` and source
+  shell for `command -v` through `MachineCommand`, or its account's login shell when that is nu or
+  elvish, which read no sh. csh and tcsh run `-f -c` and source
   the login files in a login's order, then `which`, since they refuse `-l` with `-c` and tcsh has
   no `command`. A missing tool opens no
   pane, though a command that sets its own environment or that the shell must read is left to its run, and a machine the check cannot

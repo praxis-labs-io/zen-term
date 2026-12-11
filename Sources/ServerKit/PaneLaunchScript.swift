@@ -11,8 +11,10 @@ public enum PaneLaunchScript {
     }
 
     /// The argv that runs `script(shell)` in a login shell of `shellArgv[0]`, where `shell` is the program the script is
-    /// written for. For `unreportedLoginShell`, a script for csh and one for sh, picked by `$SHELL` there.
+    /// written for. For `unreportedLoginShell`, and for nu or elvish, which read no sh, a script for csh and one for sh,
+    /// picked by `$SHELL` there.
     public static func loginArgv(in shellArgv: [String], running script: (_ shell: String) -> String) -> [String] {
+        let shellArgv = readsShScript(shellArgv[0]) ? shellArgv : unreportedLoginShell
         guard shellArgv == unreportedLoginShell else { return loginArgv(shellArgv[0], running: script(shellArgv[0])) }
         let csh = loginArgv("csh", running: script("csh"))
         let other = loginArgv("sh", running: script("sh"))
@@ -63,7 +65,7 @@ public enum PaneLaunchScript {
     public static func argv(running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool)
         -> [String]
     {
-        loginArgv(in: readsShScript(shellArgv[0]) ? shellArgv : unreportedLoginShell) { sh in
+        loginArgv(in: shellArgv) { sh in
             let exec = shellArgv.map { shellWord($0, for: sh) }.joined(separator: " ")
             let tail = closesOnExit ? "" : "\(ShellIntegrationLaunch.rearmScript(for: sh))exec \(exec)"
             let title = titling(command, for: sh)
@@ -76,7 +78,6 @@ public enum PaneLaunchScript {
         }
     }
 
-    // nu and elvish read no sh syntax, so `$SHELL` there runs their command before it execs them.
     private static func readsShScript(_ shell: String) -> Bool {
         !["nu", "elvish"].contains(URL(fileURLWithPath: shell).lastPathComponent)
     }
