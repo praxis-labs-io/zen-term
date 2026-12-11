@@ -135,7 +135,9 @@ final class ShellLaunchTests: XCTestCase {
             [
                 "-l", "-i", "-c",
                 "printf '\\033]2;%s\\007' 'nvim .'; nvim .; "
-                    + "\(ShellIntegrationLaunch.rearmScript(for: "/bin/zsh"))exec /bin/zsh -l -i",
+                    + "if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
+                    + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
+                    + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; exec /bin/zsh -l -i",
             ])
         XCTAssertEqual(config.workingDirectory, URL(fileURLWithPath: "/work"))
     }
@@ -198,6 +200,26 @@ final class ShellLaunchTests: XCTestCase {
             closingRun("npm test").last,
             "printf '\\033]2;%s\\007' 'npm test'; printf '\\033]133;C\\007'; npm test; "
                 + "printf '\\033]133;D;%d\\007' $status; ")
+    }
+
+    func test_aProgramUnderNu_runsItsScriptInSh_thenExecsNu_andRestartsIntoNu() {
+        withConfig(shell: "/opt/homebrew/bin/nu")
+        let config = ShellLaunch.program("make", cwd: nil)
+
+        XCTAssertEqual(config.command, "/bin/sh")
+        XCTAssertEqual(Array(config.args.prefix(3)), ["-l", "-i", "-c"])
+        XCTAssertTrue(config.args.last?.hasSuffix("; exec /opt/homebrew/bin/nu -l -i") == true, "\(config.args)")
+        XCTAssertEqual(config.restartShell, ["/opt/homebrew/bin/nu", "-l", "-i"])
+    }
+
+    func test_aProgramOnAMachineWhoseConfigNamesElvish_runsItsScriptInSh_thenExecsElvish() {
+        let facts = MachineFacts(
+            home: "/home/d", shell: ["/bin/bash"], integration: nil, configuredShell: ["/usr/bin/elvish", "-norc"])
+        let config = ShellLaunch.program("make", cwd: nil, on: .machine("box", facts))
+
+        XCTAssertEqual(config.command, "/bin/sh")
+        XCTAssertTrue(config.args.last?.hasSuffix("; exec /usr/bin/elvish -norc") == true, "\(config.args)")
+        XCTAssertEqual(config.restartShell, ["/usr/bin/elvish", "-norc"])
     }
 
     func test_program_doesNotRearmIntegration_forANonZshShell() {

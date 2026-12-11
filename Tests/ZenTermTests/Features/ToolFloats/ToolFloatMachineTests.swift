@@ -299,7 +299,10 @@ final class ToolFloatMachineTests {
         let unreported = ShellMachine.machine("box", MachineFacts(home: nil, shell: nil, integration: nil))
         let exec = { (csh: String, other: String) in
             #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" -f -c '"# + Self.cshLogin + csh
-                + #"';; *) exec "${SHELL:-/bin/sh}" -l -i -c '"# + other + "';; esac"
+                + #"';; fish) exec "$SHELL" -l -i -c '"# + other
+                + #"';; nu|elvish|xonsh|pwsh|ion|rc) __zen_sh=/bin/sh;; *) __zen_sh=${SHELL:-/bin/sh};; esac; "#
+                + #"exec "$__zen_sh" -l -i -c '"#
+                + other + "'"
         }
 
         #expect(
@@ -307,6 +310,14 @@ final class ToolFloatMachineTests {
                 == ["/bin/sh", "-c", exec("which lazygit", "command -v lazygit")])
         let config = ToolFloatLaunch.config(lazygit(), cwd: nil, on: unreported)
         #expect([config.command ?? ""] + config.args == ["/bin/sh", "-c", exec("lazygit --debug", "lazygit --debug")])
+    }
+
+    @Test func aMachineWhoseShellIsNu_runsTheCheckAndTheFloatInSh() {
+        let nu = ShellMachine.machine("box", MachineFacts(home: nil, shell: ["/opt/bin/nu"], integration: nil))
+
+        #expect(ToolFloatLaunch.lookup("lazygit", on: nu) == ["/bin/sh", "-l", "-i", "-c", "command -v lazygit"])
+        let config = ToolFloatLaunch.config(lazygit(), cwd: nil, on: nu)
+        #expect([config.command ?? ""] + config.args == ["/bin/sh", "-l", "-i", "-c", "lazygit --debug"])
     }
 
     @Test func aMachineWhoseShellIsTcsh_runsTheCheckWithWhich_andBothReadTheLoginFilesWithoutTheLoginFlag() {

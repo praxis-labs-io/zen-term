@@ -205,6 +205,19 @@ final class PaneRunPlanTests: XCTestCase {
         XCTAssertNil(run.request.restartShell)
     }
 
+    func test_aRunUnderNu_runsItsScriptInSh_andAKeptOneEndsInNu() throws {
+        var underNu = launch
+        underNu.shell = ["/opt/bin/nu", "-l", "-i"]
+        let run = try PaneRunPlan.make(
+            options("make", keep: true), target: nil, in: panes([try agent()]), launch: underNu)
+        let script = run.request.argv.last ?? ""
+
+        XCTAssertEqual(Array(run.request.argv.prefix(4)), ["/bin/sh", "-l", "-i", "-c"])
+        XCTAssertTrue(script.contains("133;D"), "a run reports no finish mark: \(script)")
+        XCTAssertTrue(script.hasSuffix("; exec /opt/bin/nu -l -i"), script)
+        XCTAssertEqual(run.request.restartShell, ["/opt/bin/nu", "-l", "-i"])
+    }
+
     func test_aKeptRun_endsInItsShell_andRestartsIntoIt() throws {
         let run = try plan(options("make", keep: true), in: panes([try agent()]))
         let script = run.request.argv.last ?? ""

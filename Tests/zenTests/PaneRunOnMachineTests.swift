@@ -104,6 +104,20 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(inFish.request.argv.first, "/opt/bin/fish")
     }
 
+    func test_aRunOnAMachineWhoseConfigNamesElvish_runsItsScriptInSh_withTheIntegrationThere() throws {
+        let elvish = ServerMachine(
+            id: "air-core", name: "air", state: "connected",
+            facts: ServerMachineFacts(
+                home: "/home/drew", shell: ["/usr/bin/bash"], integration: "/opt/zen",
+                configuredShell: ["/usr/bin/elvish"]))
+        let run = try PaneRunPlan.make(
+            options(), target: nil, in: panes([try caller()]), launch: .on(elvish), workspaces: [])
+
+        XCTAssertEqual(Array(run.request.argv.prefix(4)), ["/bin/sh", "-l", "-i", "-c"])
+        XCTAssertTrue(run.request.argv.last?.contains("claude") == true)
+        XCTAssertEqual(run.request.environment["GHOSTTY_RESOURCES_DIR"], "/opt/zen")
+    }
+
     func test_aRunOnAMachineThatReportsNoShell_runsTheCommandInTheAccountsOwnLoginShell() throws {
         let old = ServerMachine(id: "old-core", name: "old", state: "connected")
         let run = try PaneRunPlan.make(
@@ -112,7 +126,9 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(Array(run.request.argv.prefix(2)), ["/bin/sh", "-c"])
         let script = try XCTUnwrap(run.request.argv.last)
         XCTAssertTrue(script.hasPrefix(#"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "#), script)
-        XCTAssertEqual(script.components(separatedBy: "claude").count - 1, 4, "both shells title and run it: \(script)")
+        XCTAssertEqual(
+            script.components(separatedBy: "claude").count - 1, 6,
+            "the csh, fish and sh scripts title and run it: \(script)")
     }
 
     func test_aHelperOnAMachine_opensAsAFloatInItsParentsTab() throws {

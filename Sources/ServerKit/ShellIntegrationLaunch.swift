@@ -56,12 +56,31 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         self.init(argv: command ?? argv, environment: env, shell: command == nil ? nil : shell)
     }
 
-    /// Shell text that restages the integration for `shell` before a `-c` command `exec`s it, or empty when it needs none.
-    public static func rearmScript(for shell: String) -> String {
-        guard detect(shell) == .zsh else { return "" }
-        return "if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
-            + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
-            + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; "
+    /// The end of a `-c` launch script: shell text that `exec`s `shellArgv`, restaging zsh's, nu's and elvish's
+    /// integration, which the script's shell did not pass on. `word` quotes an argument for the script's shell, which is
+    /// zsh for zsh and reads sh for nu and elvish, as `PaneLaunchScript` picks it.
+    public static func reexec(_ shellArgv: [String], quoting word: (String) -> String) -> String {
+        func exec(_ argv: [String]) -> String { "exec " + argv.map(word).joined(separator: " ") }
+        switch shellArgv.first.flatMap(detect) {
+        case .zsh:
+            return "if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
+                + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
+                + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; " + exec(shellArgv)
+        case .elvish:
+            return dataDirectoryRestage(then: exec(shellArgv)) + exec(shellArgv)
+        case .nushell:
+            return dataDirectoryRestage(then: exec(nushellCommand(shellArgv) ?? shellArgv)) + exec(shellArgv)
+        case .bash, .fish, nil:
+            return exec(shellArgv)
+        }
+    }
+
+    // The sh form of `prependDataDirectory`, where the script's machine has the integration.
+    private static func dataDirectoryRestage(then exec: String) -> String {
+        "if [ -n \"${GHOSTTY_RESOURCES_DIR-}\" ] && [ -d \"$GHOSTTY_RESOURCES_DIR/shell-integration\" ]; then "
+            + "export GHOSTTY_SHELL_INTEGRATION_XDG_DIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration\"; "
+            + "export XDG_DATA_DIRS=\"$GHOSTTY_SHELL_INTEGRATION_XDG_DIR${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}\"; "
+            + "\(exec); fi; "
     }
 
     // libghostty's value for the config writer's `shell-integration-features = no-cursor`.
