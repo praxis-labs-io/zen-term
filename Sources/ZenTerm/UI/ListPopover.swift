@@ -61,8 +61,7 @@ final class ListPopover {
 
     private static let minWidth: CGFloat = 180
     private static let maxHeight: CGFloat = 260
-    private static let verticalInset: CGFloat = ChromeMetrics.Spacing.s6
-    private static let horizontalInset: CGFloat = ChromeMetrics.Spacing.s8
+    private static let inset: CGFloat = ChromeMetrics.Spacing.s6
     private static let rowSpacing: CGFloat = ChromeMetrics.Spacing.s2
     private static let gap: CGFloat = ChromeMetrics.Spacing.s4
     private static let margin: CGFloat = ChromeMetrics.Spacing.s8
@@ -225,16 +224,16 @@ final class ListPopover {
         var width = floor
         if let cap = fitsRowsUpTo {
             let widestRow = rows.map(\.view.fittingSize.width).max() ?? 0
-            width = min(max(widestRow + Self.horizontalInset * 2, floor), max(cap, floor))
+            width = min(max(widestRow + Self.inset * 2, floor), max(cap, floor))
         }
-        return NSSize(width: width, height: min(contentHeight + Self.verticalInset * 2, Self.maxHeight))
+        return NSSize(width: width, height: min(contentHeight + Self.inset * 2, Self.maxHeight))
     }
 
     private func naturalSize(of content: NSView, in contentView: NSView) -> (size: NSSize, scrolls: Bool) {
         content.layoutSubtreeIfNeeded()
         let fitting = content.fittingSize
         let natural = NSSize(
-            width: fitting.width + Self.horizontalInset * 2, height: fitting.height + Self.verticalInset * 2)
+            width: fitting.width + Self.inset * 2, height: fitting.height + Self.inset * 2)
         let height = min(natural.height, contentView.bounds.height - Self.margin * 2)
         let scrolls = height < natural.height
         let width = natural.width + (scrolls ? Self.scrollerGutter : 0)
@@ -274,7 +273,7 @@ final class ListPopover {
         card.translatesAutoresizingMaskIntoConstraints = true
         card.addSubview(scroll)
 
-        let trailing = content.trailingAnchor.constraint(equalTo: doc.trailingAnchor, constant: -Self.horizontalInset)
+        let trailing = content.trailingAnchor.constraint(equalTo: doc.trailingAnchor, constant: -Self.inset)
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
@@ -283,10 +282,10 @@ final class ListPopover {
             doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            content.topAnchor.constraint(equalTo: doc.topAnchor, constant: Self.verticalInset),
-            content.leadingAnchor.constraint(equalTo: doc.leadingAnchor, constant: Self.horizontalInset),
+            content.topAnchor.constraint(equalTo: doc.topAnchor, constant: Self.inset),
+            content.leadingAnchor.constraint(equalTo: doc.leadingAnchor, constant: Self.inset),
             trailing,
-            content.bottomAnchor.constraint(equalTo: doc.bottomAnchor, constant: -Self.verticalInset),
+            content.bottomAnchor.constraint(equalTo: doc.bottomAnchor, constant: -Self.inset),
         ])
         return (card, trailing)
     }
