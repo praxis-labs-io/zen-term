@@ -85,7 +85,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         rebuild(animated: false)
         for machine in machines.map(\.name) {
             #if DEBUG
-                if let fakes = machineIDs[machine].flatMap(SidebarFakeMachines.workspaces(on:)) {
+                if let id = machineIDs[machine], let fakes = SidebarFakeMachines.workspaces(on: id) {
                     setWorkspaces(fakes, on: machine)
                     continue
                 }
