@@ -30,7 +30,10 @@ enum ChromeThemeDeriver {
             chipRaised: raisedFill(for: terminal, lifting: chipLightening),
             deepenedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
                 .map { deepened($0.color(in: terminal)) },
-            deepenedWarning: deepened(warning))
+            deepenedWarning: deepened(warning),
+            liftedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
+                .map { lifted($0.color(in: terminal)) },
+            liftedWarning: lifted(warning))
     }
 
     private static func onAccent(for accent: TerminalColor, in terminal: TerminalTheme) -> TerminalColor {
@@ -98,6 +101,17 @@ enum ChromeThemeDeriver {
             if contrastRatio(whiteGlyph, tile) >= solidGlyphContrast { return tile }
         }
         return black
+    }
+
+    // WCAG's floor for icons: a line-graphite chip's colored icon holds it against the graphite tile.
+    static let graphiteIconContrast = 3.0
+
+    static func lifted(_ hue: TerminalColor) -> TerminalColor {
+        for step in 0..<100 {
+            let icon = blend(whiteGlyph, hue, Double(step) / 100)
+            if contrastRatio(icon, graphiteChip) >= graphiteIconContrast { return icon }
+        }
+        return whiteGlyph
     }
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.

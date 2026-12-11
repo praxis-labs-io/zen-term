@@ -120,7 +120,8 @@ final class IconBadge: NSView, ThemeReapplying {
             let icon = white.withAlphaComponent(ChromeThemeDeriver.graphiteGlyph)
             let glyph: NSColor =
                 switch look {
-                case .warning, .accent: hue?.nsColor ?? icon
+                case .warning: chrome.liftedWarning.nsColor
+                case .accent: look.hue(beside: chrome.accentSlot).map { chrome.lifted($0).nsColor } ?? icon
                 // swiftlint:disable:next raw_alpha - graphite is one tile on every theme, so its muted alpha is too
                 case .muted: white.withAlphaComponent(ChromeThemeDeriver.graphiteMutedGlyph)
                 default: icon
