@@ -1086,10 +1086,10 @@ workspace's entry fresh for the card. Settings does not list them.
 
 The create card replaces the picker and reopens it on cancel. Its branch field is a `SuggestionField`, a `FieldBox`
 plus `ListPopover`. `CreateTarget` carries the repo to
-branch in and the workspace to carry from. `WorktreeCreation` is the one create pipeline
-(create, mirror the entry, carry), run off-main: the card passes its phase line and opens the
-result through the chrome, and the control socket passes nothing and opens it headless
-only when asked to.
+branch in and the workspace to carry from. `WorktreeStore.make` is the one create pipeline
+(create, carry), shared by the chrome and `zen`. `WorktreeCreation` runs it off-main for the
+card, passes its phase line and mirrors the entry. `zen worktree` runs it in its own process,
+and asks the app to open the result only with `--open`.
 
 ### Carry
 

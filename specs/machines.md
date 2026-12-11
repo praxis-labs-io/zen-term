@@ -478,11 +478,12 @@ _Owner: zen investigator._
 | `pane split`, `tab new`, `workspace new` | server | `terminal.run` with placement labels. The app adopts it |
 | `tab rename`, `workspace rename` | app, else server | With the app answering, the control socket as today. With none, a versioned write of the name in the workspace's layout document |
 | `awake on/off/status` | server | `awake.on`, `awake.off` and `awake.status` on the caller's machine's server |
-| `pane focus`, `tab select`, `workspace switch`, `workspace open`, `action`, `worktree list/create/remove` | app | Control socket, as today |
+| `pane focus`, `tab select`, `workspace switch`, `workspace open`, `action` | app | Control socket, as today |
+| `worktree list/create/remove` | zen | Run in `zen` on the pane's machine: git and the carry through `MachineCommand`, the workspaces file read there. `create --open` asks the app's `worktree.open`, and `remove` closes the worktree's tabs through the app's `worktree.close`, else through the layout document and `terminal.kill`, refused as the app refuses |
 | `ssh.askpass` | deleted | SSH host workspaces are deleted |
 
 - **`VerbRoute` is the one place zen picks a side** for a verb both can answer: the app while its control socket answers, so zen behaves as it does with a window open, else this machine's server. Close and rename record no parent, so the reason against a per-verb fallback below does not apply to them.
-- **An app verb with no app says so and exits 3:** "ZenTerm is not running on this Mac. `zen pane focus` needs its window." On a Linux machine the message says the verb needs ZenTerm on a Mac. The worktree verbs stay app verbs this stage because they read this Mac's workspaces file and open a workspace. A worktree verb on another machine's workspace is `refused`.
+- **An app verb with no app says so and exits 3:** "ZenTerm is not running on this Mac. `zen pane focus` needs its window." On a Linux machine the message says the verb needs ZenTerm on a Mac. The worktree verbs run in `zen` itself, on the machine `zen` runs on, so they need no app there. A worktree verb on another machine's workspace is `refused`: run it in a pane on that machine.
 - **The `zen work` verbs of the Agent work epic stay app verbs.** Moving them is not part of this stage.
 
 ### Making a pane with no app

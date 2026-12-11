@@ -97,7 +97,7 @@ integer `id` that could be read. A command with nothing to return answers `{}`.
 | `unsupported_version` | `v` is newer than the app speaks; the response's `v` says which it does. |
 | `not_found`           | A target names nothing that exists.                      |
 | `ambiguous`           | A target names more than one thing.                      |
-| `refused`             | The command would end running work or lose it, or does not apply to its target: a split in Focus Mode, a worktree command on a workspace with no entry, and `worktree.list`, `worktree.create` or `worktree.remove` on a workspace on another machine. Carries `details` when `force` would go ahead. |
+| `refused`             | The command would end running work or lose it, or does not apply to its target: a split in Focus Mode. Carries `details` when `force` would go ahead. |
 | `failed`              | The app could not do it.                                 |
 
 A `refused` error says what `force` would end:
@@ -112,8 +112,8 @@ that `zen pane run` started from them included. `floats` are the
 titles of running tool floats. `closesWindow` is true when the close would take a window with
 it: its own, or another window whose last tab is a child that closes with it, whose running
 floats are then counted too. The message says which.
-A worktree removal's refusal adds `files`, its uncommitted and untracked files, and
-`lostCommits`, the commits on it that no branch or other worktree holds.
+A refusal from `zen worktree remove` adds `files`, the worktree's uncommitted and untracked
+files, and `lostCommits`, the commits on it that no branch or other worktree holds.
 
 Requests are decoded off the main thread, applied on it, and written back off it. The app
 answers within 5 minutes, except `ssh.askpass`, within 10 minutes 5 seconds.
@@ -309,68 +309,25 @@ has no `parent`. A float pane also closes once no agent runs in its parent or an
 so the agent above it exiting closes it even when that agent's pane stays open; that close is not
 refused over its work. An agent that quits while its pane stays open closes nothing else.
 
-### `worktree.list`
+### `worktree.open`
 
-`args`: `workspace`.
+`args`: `path` (the worktree, absolute), `workspace` (the folder of its entry in the
+workspaces file, absolute), `focus`.
 
-The worktrees of the workspace's repo, its main checkout left out. Every worktree command
-resolves the workspace to its entry in the workspaces file, read fresh, and a worktree
-workspace to the workspace it was made from. With no `workspace`, a folder decides first:
-the `path` of a `worktree.remove`, else `caller.cwd`, else the caller pane's folder. A folder
-in a linked worktree counts as the same folder in its repo's main checkout. The deepest entry
-inside the main checkout that holds the folder wins, however case or a symlink spells either.
-Two entries at that depth are `ambiguous`. With no such entry it is the caller's workspace. A
-workspace with no entry is `refused`.
+Opens a workspace on a worktree `zen worktree create` made, nested under the workspace it was
+made from, in the window that has that workspace open, else the caller's window. `focus`
+switches to it. A `workspace` with no entry, or a `path` git does not list as one of its
+worktrees, is `not_found`. It answers `{"window":"w1","workspace":{...}}`, the workspace in
+the shape `zen list` prints.
 
-Every worktree command runs git on this Mac, so it is `refused` when `workspace` names a
-workspace open on another machine, or, with no `workspace`, when the caller's workspace is on
-another machine. That refusal comes before a folder decides, so with no `workspace` a `path` on
-this Mac is refused too when the caller runs on another machine. Naming a `workspace` on this
-Mac lets a caller on another machine reach its worktrees.
+### `worktree.close`
 
-```json
-{"worktrees":[{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x","branch":"feat/x",
-  "head":"4f1c9e0d2b7a6c5e8f3a1b0c9d8e7f6a5b4c3d2e","locked":false}]}
-```
+`args`: `path` (the worktree, absolute), `dry_run`.
 
-`branch` is absent for a detached checkout.
-
-### `worktree.create`
-
-`args`: `branch` (required), `workspace`, `base`, `existing`, `open`, `focus`.
-
-Makes a worktree on a new branch cut from `base`: `default`, the default branch, unless
-`current` cuts it from what the workspace's checkout is on. Any other `base` is a branch or
-commit, one another worktree has checked out included, and one git can't find is `failed`.
-`default` and `current` always mean those, never a branch of that name. `existing` checks out a branch
-that already exists instead and ignores `base`. It copies the entry's `carry` into the
-worktree and opens nothing. `open` also opens a workspace there, nested under the
-workspace it was made from, in the window that has that workspace open, else the caller's
-window. `focus` implies `open` and switches to it. It answers once the copy finishes.
-Anything git refuses is `failed`, with the message the app's New Worktree card shows.
-
-```json
-{"path":"/Users/me/.zenterm/worktrees/zen-term-1a2b3c4d/feat-x",
- "carry":{"carried":[".env"],"skipped":[{"name":"node_modules","reason":"is tracked by git"}]},
- "window":"w1","workspace":{"title":"zen-term: feat/x",...}}
-```
-
-`skipped` holds what was there to copy and did not arrive. An entry with nothing to copy
-is in neither list. `window` and `workspace` are present only when it opened one, and
-`workspace` is in the shape `zen list` prints.
-
-### `worktree.remove`
-
-`args`: `path` (absolute) or `branch`, `workspace`, `force`.
-
-Removes the workspace's worktree at that folder or on that branch, and closes every tab
-open in it in any window. A `branch` no worktree is on names the worktree whose folder has
-that name, as `git worktree` reads one, and a name two folders share is `ambiguous`. The branch stays. It answers once the folder is gone. `refused`
-without `force` when anything in those tabs is running, when closing them would close a
-window, when the worktree holds
-uncommitted or untracked files or commits no branch holds, or when git can't say, so
-removing the worktree a caller runs in needs `force`. A locked worktree is always
-`refused`.
+Closes every tab open in the worktree in any window, and answers once they close. With
+`dry_run` it closes nothing and is `refused` when closing them would stop running work or
+close a window, its `details` saying what; it answers `{}` when closing them ends nothing.
+A worktree the app is removing itself is `failed`.
 
 ### `action`
 
@@ -399,7 +356,7 @@ closes its connection withdraws the question.
 
 `zen list` prints the result as JSON. `zen list --pretty` prints an
 indented tree instead. Exit codes: 0 ok, 1 the app or the server answered with an error or didn't
-answer within 10 seconds (5 minutes for `worktree create` and `worktree remove`, 10 minutes 10 seconds as askpass, and
+answer within 10 seconds (5 minutes for `worktree.open` and `worktree.close`, 10 minutes 10 seconds as askpass, and
 for a wait on this machine's server its `--timeout` plus 15 seconds), 2 usage,
 3 no instance or the connection failed. A command that needs the app exits 3 with
 "ZenTerm is not running on this Mac. `zen pane focus` needs its window.", naming itself. A wait (`zen wait`, `zen pane send --wait`, `zen pane run --wait`) prints
@@ -460,12 +417,46 @@ written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A le
 as `--workspace`. `zen worktree create <branch>` takes `--base default|current|<branch or commit>` or `--existing`, not both, and
 opens a workspace on it only with `--open` or `--focus`.
 `zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch or a
-folder's name otherwise. `zen` sends
+folder's name otherwise. The worktree verbs run in `zen` itself, as Worktree verbs says. `zen` sends
 folders as absolute paths, read against its own folder, and refuses a `--cwd` or
 `workspace new` folder that does not exist. `zen pane run --machine` sends `--cwd` as a folder on
 that machine instead. A workspace argument is a folder when it
 starts with `/`, `~` or `.`, and a title otherwise. A refusal prints what it would stop,
 one line each. A worktree refusal lists the files it would lose first.
+
+### Worktree verbs
+
+`zen worktree list`, `create` and `remove` run in `zen`'s own process on the machine it runs
+on, with no app there. `zen` runs git and the carry itself, reads that machine's workspaces
+file, and reaches the layout through that machine's server. `--open` and `--focus` need an app on
+this Mac, and without one exit 3 before anything is made.
+
+- **The workspace** resolves to its entry in the workspaces file. `--workspace` names it by folder
+  or title. Without it, the folder `zen` runs in decides, or for `remove` a folder argument: a
+  folder in a linked worktree counts as the same folder in its repo's main checkout, and the
+  deepest entry inside the main checkout that holds it wins, however case or a symlink spells
+  either. Two entries at that depth are `ambiguous`. With no such entry it is the caller's
+  workspace in the layout, a worktree workspace standing for the workspace it was made from. One
+  on another machine is `refused`, since git runs where `zen` runs. A folder with no entry is
+  `refused`.
+- **`list`** prints the worktrees of the entry's repo, its main checkout left out:
+  `{"worktrees":[{"path":"...","branch":"feat/x","head":"4f1c...","locked":false}]}`. `branch` is
+  absent for a detached checkout.
+- **`create`** makes a worktree on a new branch cut from `--base`: `default`, the default branch,
+  unless `current` cuts it from what the entry's checkout is on. Any other base is a branch or
+  commit, and one git can't find fails. `--existing` checks out a branch that already exists. It
+  copies the entry's `carry` into the worktree and writes no layout. `--open` then sends
+  `worktree.open`, which adds the workspace to the layout. It prints
+  `{"path":"...","carry":{"carried":[".env"],"skipped":[...]}}`, plus `window` and `workspace` when
+  it opened one. `skipped` holds what was there to copy and did not arrive.
+- **`remove`** finds the worktree on that branch, else in a folder of that name, else at that folder;
+  a name two worktrees share is `ambiguous`. A locked worktree is refused even with `--force`.
+  Without `--force` it is refused when the worktree holds uncommitted or untracked files or
+  commits no branch holds, or git can't say, or when closing its tabs would stop running work or
+  close a window. With an app answering, the app counts and closes those tabs through
+  `worktree.close`, as `workspace close` goes through the app. With none, `zen` closes this
+  machine's tabs whose workspace is the worktree's, or whose first pane opened in it, in the layout
+  document, and ends their terminals. The branch stays.
 
 ### Pane verbs on the server
 

@@ -201,14 +201,15 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 
 These change what the user sees, so they need ZenTerm running on this Mac,
 and exit 3 without it: `zen pane focus`, `zen tab select`,
-`zen workspace switch`, `zen workspace open`, `zen action` and
-`zen worktree`.
+`zen workspace switch`, `zen workspace open` and `zen action`.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,
 `zen tab new`, `zen workspace new`, `zen wait`, `zen list`, `zen machine ls`,
 `zen awake` and `zen context`. `zen pane close`, `tab close`, `workspace close` and the
-renames go through the app when it runs, else the server. With no app,
+renames go through the app when it runs, else the server. `zen worktree` runs
+git on this machine itself, so it needs no app either, except `--open` and
+`--focus`. With no app,
 `zen list` shows one window, and `zen tab new` outside a pane needs
 `--workspace`.
 
@@ -229,6 +230,9 @@ zen worktree list
 zen worktree create my-branch    # --open also opens it as a workspace
 zen worktree remove my-branch
 ```
+
+- They work on the workspace of the machine your pane runs on. For a
+  workspace on another machine, run them in a pane there.
 
 ## Keep the Mac awake
 
