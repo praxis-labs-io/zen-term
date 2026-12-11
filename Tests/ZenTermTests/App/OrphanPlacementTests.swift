@@ -415,6 +415,50 @@ struct OrphanPlacementTests {
                 == nil, "a key of another machine's workspace took this Mac's terminal")
     }
 
+    @Test func aFloatJoinsItsTabOnAnyMachine_whileEveryOtherPlacementKeepsToItsOwnMachinesWorkspaces() {
+        let (mac, air) = (
+            WorkspaceController(
+                id: WorkspaceID(raw: 1), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/"),
+                firstTab: TabID(1), machineID: nil),
+            WorkspaceController(
+                id: WorkspaceID(raw: 2), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/"),
+                firstTab: TabID(2), machineID: "air-core")
+        )
+        func orphan(_ placement: PanePlacement) -> LayoutRestore.Orphan {
+            LayoutRestore.Orphan(
+                terminal: LayoutDocument.Terminal(cwd: "/", terminal: "t9", pane: nil), workspace: nil, tab: UUID(),
+                placement: placement, machineID: nil)
+        }
+
+        #expect(
+            OrphanPlacement.itsTab.admits(air, for: orphan(.float)), "a helper here never opened under its parent there"
+        )
+        #expect(OrphanPlacement.itsTab.admits(mac, for: orphan(.float)))
+        #expect(!OrphanPlacement.itsTab.admits(air, for: orphan(.tab)))
+        #expect(!OrphanPlacement.besidePane.admits(air, for: orphan(.beside("t3", .right))))
+        #expect(!OrphanPlacement.itsWorkspace.admits(air, for: orphan(.float)))
+    }
+
+    @Test func aHelpersTabIsGone_onlyWhenTheDocumentHoldingItsParentsWorkspaceLacksIt_whileAnyOtherOrphanReadsThisMacs()
+    {
+        let (tab, workspace) = (UUID(), UUID())
+        let empty = LayoutDocument(workspaces: [])
+        let holdingWorkspace = Self.layout([(workspace, [UUID()])])
+        let holdingTab = Self.layout([(workspace, [tab])])
+        func helper(_ elsewhere: [LayoutSync.Settling]) -> OrphanPlacer.TabFate {
+            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, elsewhere: elsewhere, parentElsewhere: true)
+        }
+
+        #expect(helper([.settled(holdingTab), .unknown]) == .held, "a parent's tab on another machine read as gone")
+        #expect(helper([.settled(holdingWorkspace), .catchingUp]) == .gone)
+        #expect(helper([.unknown]) == .unknown, "a tab on a machine not read yet read as gone")
+        #expect(helper([]) == .unknown, "a parent's tab on a machine this one has not added read as gone")
+        #expect(helper([.catchingUp]) == .catchingUp)
+        #expect(
+            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, elsewhere: [], parentElsewhere: false) == .gone,
+            "an orphan whose parent is here waited on other machines' documents")
+    }
+
     @Test func aWorkspacePlacement_opensANewWorkspaceAtItsFolder_namedByItsTitle_andJoinsItOnceItIsOpen() throws {
         server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
         let (fresh, open, tab) = (UUID(), UUID(), UUID())

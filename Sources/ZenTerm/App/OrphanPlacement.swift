@@ -16,6 +16,12 @@ enum OrphanPlacement {
         }
     }
 
+    // A float joins its tab on any machine, as a helper started on another machine opens under its parent.
+    @MainActor
+    func admits(_ workspace: WorkspaceController, for orphan: LayoutRestore.Orphan) -> Bool {
+        (self == .itsTab && orphan.placement == .float) || workspace.machineID == orphan.machineID
+    }
+
     // Another machine's workspace needs the key `zen.workspace` gives, so every Mac makes the same one.
     func madeWorkspace(for orphan: LayoutRestore.Orphan) -> (name: String?, folder: URL, key: UUID)? {
         switch self {
