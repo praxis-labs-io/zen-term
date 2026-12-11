@@ -6,6 +6,7 @@ struct AgentPlace {
     // Sidebar position, so rows sharing a state keep still: workspace, tab, then the surface within it.
     let position: [Int]
     var offlineState: TerminalKit.Machine.State?
+    var machine: String?
 
-    var listed: SidebarAgentItem.Place { SidebarAgentItem.Place(name: name, order: position[0]) }
+    var listed: SidebarAgentItem.Place { SidebarAgentItem.Place(name: name, order: position[0], machine: machine) }
 }

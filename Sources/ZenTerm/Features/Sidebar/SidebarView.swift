@@ -68,7 +68,9 @@ final class SidebarView: NSView, ThemeReapplying {
     private var contentEndsAtRows: NSLayoutConstraint?
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
-    private var agentViews: [SidebarAgentRow] = []
+    private var agentHeadings: [SidebarAgentItem.Place: NSView] = [:]
+    private var agentViews: [NSView] = []
+    let machineTiles = MachineTileRow()
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
     var onFocusChanged: (() -> Void)?
@@ -134,10 +136,14 @@ final class SidebarView: NSView, ThemeReapplying {
         clip.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(refreshRowHover), name: NSView.boundsDidChangeNotification, object: clip)
-        let scrollTop = scroll.topAnchor.constraint(equalTo: topAnchor)
+        addSubview(machineTiles)
+        let scrollTop = machineTiles.topAnchor.constraint(equalTo: topAnchor)
         self.scrollTop = scrollTop
         NSLayoutConstraint.activate([
             scrollTop,
+            machineTiles.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.padding),
+            machineTiles.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.padding),
+            scroll.topAnchor.constraint(equalTo: machineTiles.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
             content.topAnchor.constraint(equalTo: clip.topAnchor),
@@ -203,7 +209,9 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    func renderAgents(_ items: [SidebarAgentItem]) {
+    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it.
+    func renderAgents(_ groups: [MachineAgents.Group]) {
+        let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
         var removedFocusedRow = false
         for (id, row) in agentRows where !ids.contains(id) {
@@ -212,15 +220,42 @@ final class SidebarView: NSView, ThemeReapplying {
             row.removeFromSuperview()
             agentRows[id] = nil
         }
-        agentViews = items.map { item in
-            let row = agentRow(for: item.id)
-            row.render(item)
-            wireMenu(of: row, for: item.id)
-            return row
+        let places = Set(groups.map(\.place))
+        for (place, heading) in agentHeadings where !places.contains(place) {
+            heading.removeFromSuperview()
+            agentHeadings[place] = nil
+        }
+        agentViews = groups.flatMap { group in
+            [agentHeading(for: group.place)]
+                + group.items.map { item in
+                    let row = agentRow(for: item.id)
+                    row.render(item)
+                    wireMenu(of: row, for: item.id)
+                    return row
+                }
         }
         refreshAgentsSection()
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
+    }
+
+    private func agentHeading(for place: SidebarAgentItem.Place) -> NSView {
+        if let heading = agentHeadings[place] { return heading }
+        let heading = NSView()
+        heading.translatesAutoresizingMaskIntoConstraints = false
+        let caption = SectionCaption(place.name)
+        caption.isFaint = true
+        caption.lineBreakMode = .byTruncatingTail
+        caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        heading.addSubview(caption)
+        NSLayoutConstraint.activate([
+            heading.heightAnchor.constraint(equalToConstant: Self.captionHeight),
+            caption.leadingAnchor.constraint(equalTo: heading.leadingAnchor, constant: Self.captionInset),
+            caption.trailingAnchor.constraint(lessThanOrEqualTo: heading.trailingAnchor, constant: -Self.captionInset),
+            caption.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
+        ])
+        agentHeadings[place] = heading
+        return heading
     }
 
     func markShownAgent(_ shown: SurfaceID?) {
@@ -511,7 +546,7 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private var focusStops: [NSView] {
-        orderedRows.filter { row in !labels.contains { rows[$0] === row } } + agentStack.arrangedSubviews
+        orderedRows.filter { row in !labels.contains { rows[$0] === row } } + orderedAgentRows
     }
 
     private var orderedAgentRows: [SidebarAgentRow] {

@@ -4093,14 +4093,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let (tab, workspace) = tab else { return AgentPlace(name: float.spec.title, position: [Int.max]) }
             return AgentPlace(
                 name: workspace.name, position: place(of: tab, in: workspace) + [Int.max],
-                offlineState: offline.offlineState(workspace))
+                offlineState: offline.offlineState(workspace), machine: workspace.machineID)
         }
         for workspace in workspaces {
             for tab in workspace.tabIDs {
                 guard let index = workspace.controller(tab)?.surfaceIDs.firstIndex(of: id) else { continue }
                 return AgentPlace(
                     name: workspace.name, position: place(of: tab, in: workspace) + [index],
-                    offlineState: offline.offlineState(workspace))
+                    offlineState: offline.offlineState(workspace), machine: workspace.machineID)
             }
         }
         return nil

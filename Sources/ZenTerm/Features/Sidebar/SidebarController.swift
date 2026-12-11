@@ -45,6 +45,12 @@ final class SidebarController {
     private var heads: [SidebarSectionItem] = []
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
+    // The machine the sidebar shows below its tiles. Nil is this Mac. It follows the active workspace.
+    private var selectedMachine: String?
+    private var activeWorkspace: WorkspaceID?
+    private var lastActive: [String?: WorkspaceID] = [:]
+    private var agents: [SidebarAgentItem] = []
+    private let onActivateRow: (SidebarRowID) -> Void
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
@@ -68,6 +74,7 @@ final class SidebarController {
         onAdd: @escaping () -> Void, docked: Bool? = nil, revealClock: MainClock
     ) {
         isDocked = docked ?? Self.lastChoiceIsDocked
+        onActivateRow = onActivate
         edgeReveal = SidebarEdgeReveal(clock: revealClock)
         column = SidebarColumn(
             onPalette: onPalette, onSettings: onSettings, onToggle: onToggle, onActivate: onActivate,
@@ -101,6 +108,7 @@ final class SidebarController {
         }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
+        view.machineTiles.onSelect = { [weak self] in self?.selectMachine($0) }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -432,6 +440,12 @@ final class SidebarController {
         }
         let foldersChanged = next.compactMap(\.folder) != entries.compactMap(\.folder)
         entries = next
+        if let active, active.id != activeWorkspace {
+            selectedMachine = active.machineID
+        }
+        activeWorkspace = active?.id
+        if let active { lastActive[active.machineID] = active.id }
+        if !heads.contains(where: { $0.machine == selectedMachine }) { selectedMachine = active?.machineID }
         renderRows()
         if foldersChanged { refreshBranches() }
     }
@@ -560,17 +574,19 @@ final class SidebarController {
         }
     }
 
+    // With machines, the tiles name them, so the one shown takes the plain Workspaces caption and never folds.
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
+        let shown = heads.count > 1 ? heads.filter { $0.machine == selectedMachine } : heads
         view.render(
-            heads.map { head in
+            shown.map { head in
                 SidebarSectionItem(
-                    machine: head.machine, title: head.title, foldKey: head.foldKey,
-                    isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
+                    machine: head.machine, title: SidebarSectionItem.workspacesTitle, foldKey: nil, isFolded: false,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
             })
+        renderMachineTiles()
         lead.setItems(renderedRows.filter { !$0.isLabel })
         renderLead()
     }
@@ -593,7 +609,38 @@ final class SidebarController {
         leadWidth?.constant = lead.contentWidth
     }
 
-    func renderAgents(_ items: [SidebarAgentItem]) { view.renderAgents(items) }
+    func renderAgents(_ items: [SidebarAgentItem]) {
+        agents = items
+        view.renderAgents(MachineAgents.groups(items, on: selectedMachine))
+        renderMachineTiles()
+    }
+
+    private func renderMachineTiles() {
+        let badges = MachineAgents.badges(agents)
+        view.machineTiles.render(
+            heads.map { head in
+                MachineTileRow.Tile(
+                    machine: head.machine, name: head.title, signature: head.machine ?? head.title,
+                    badge: badges[head.machine], isOffline: head.isOffline)
+            }, current: selectedMachine)
+    }
+
+    // Goes to the machine's last active workspace, else its first. A machine with none shows its empty list.
+    private func selectMachine(_ machine: String?) {
+        guard machine != selectedMachine else { return }
+        let onMachine = entries.filter { entry in
+            guard entry.machine == machine, case .workspace = entry.row else { return false }
+            return true
+        }
+        let remembered = lastActive[machine].flatMap { id in onMachine.first { $0.row == .workspace(id) } }
+        selectedMachine = machine
+        if let target = remembered ?? onMachine.first {
+            onActivateRow(target.row)
+            return
+        }
+        renderRows()
+        view.renderAgents(MachineAgents.groups(agents, on: selectedMachine))
+    }
 
     func markShownAgent(_ shown: SurfaceID?) { view.markShownAgent(shown) }
 
