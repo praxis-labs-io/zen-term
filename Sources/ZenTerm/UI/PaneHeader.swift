@@ -148,7 +148,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
         case .unreachable(let machine):
             return (
                 .notConnected,
-                "\(machine) is not connected. What you type is not sent. This pane comes back when \(machine) reconnects."
+                "\(machine) is not connected. What you type is held for 5 seconds and sent if \(machine) reconnects by then. "
+                    + "This pane comes back when \(machine) reconnects."
             )
         }
     }

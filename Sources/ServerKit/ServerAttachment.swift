@@ -139,6 +139,9 @@ public final class ServerAttachment: @unchecked Sendable {
 
     /// False from a dropped stream until it reattaches.
     public var isStreamUp: Bool { channel != nil }
+    /// Whether this attachment's server holds keys typed while the pane's machine is not connected.
+    public var holdsInputAcrossMachineDrops: Bool { connection?.holdsInputAcrossMachineDrops ?? false }
+    var heldInputForTesting: Data { writes.sync { heldInput } }
     var size: (columns: Int, rows: Int) { lock.withLock { grid } }
     var display: ViewerDisplay? { lock.withLock { facts } }
     var isShown: Bool { lock.withLock { shownWanted } }

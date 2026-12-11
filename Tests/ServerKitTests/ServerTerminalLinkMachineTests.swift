@@ -43,6 +43,26 @@ final class ServerTerminalLinkMachineTests {
         #expect(link.state == .connected)
     }
 
+    @Test func aPaneWhoseMachineIsOffline_sendsTyping_onlyToAServerThatHoldsIt() {
+        for holds in [true, false] {
+            let link = cutoffLink()
+            let connection = ServerConnection(endpoint: ServerEndpoint(executable: noServer))
+            connection.setHoldsInputForTesting(holds)
+            let bound = ServerAttachment(
+                connection: connection, address: "t1", columns: 80, rows: 24, display: nil, shown: true,
+                onEvent: { _ in })
+            _ = bound.bind(1, program: nil, announce: false)
+            _ = link.bind(bound, attachedAt: (80, 24), attempt: link.beginAttempt())
+            link.machineWentOffline("air", at: 10)
+
+            link.surfaceWrote(Data("ls\r".utf8))
+
+            #expect(link.state == .unreachable(machine: "air"))
+            #expect(bound.heldInputForTesting == (holds ? Data("ls\r".utf8) : Data()), "holds: \(holds)")
+            #expect(link.unsentForTesting.isEmpty)
+        }
+    }
+
     @Test func aRepaintBeforeTheMachineIsListedBack_connectsWhenItIsListed() {
         let link = cutoffLink()
         let bound = attachment(80, 24)
