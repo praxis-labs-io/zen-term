@@ -932,16 +932,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tab = index.flatMap { index in ws.flatMap { $0.tabs.indices.contains(index) ? $0.tabs[index] : nil } }
         let mainCommand =
             mainPane == nil ? nil : command ?? tab?.main.flatMap { $0 == "shell" ? nil : PaneProgram(command: $0) }
+        let (id, machines) = (workspace.machineID, { [weak self] in self?.listMachines?() ?? [] })
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
-            machine: { [weak self, id = workspace.machineID] in
-                ShellMachine.on(id, among: self?.listMachines?() ?? [])
-            },
-            floatMachine: { [weak self, id = workspace.machineID] address in
-                ShellMachine.ofFloat(at: address, inTabOn: id, among: self?.listMachines?() ?? [])
-            },
+            machine: { ShellMachine.on(id, among: machines()) },
+            floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
             startSurface: surfaceStart(
                 labels: ServerLabel.forPane(tab: key, workspace: workspace.key),
                 rerun: MachineRecipes.rerun(tab: key, of: workspace)))
