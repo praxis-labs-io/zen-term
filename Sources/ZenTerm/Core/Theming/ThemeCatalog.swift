@@ -81,13 +81,14 @@ enum ThemeCatalog {
         ("vesper", "Vesper", true),
     ]
 
-    /// Sorts with `localizedStandardCompare`, or "Rosé Pine" lands after "Z".
+    /// Lists the default first, then the other bundled themes by `localizedStandardCompare`, or "Rosé Pine" lands after "Z".
     static func entries(configRoot: URL = ConfigLoader.defaultRoot) -> [ThemeEntry] {
         var entries: [ThemeEntry] = []
         let userTokens = userThemeTokens(configRoot: configRoot)
         let userSet = Set(userTokens)
         let sorted = bundled.sorted {
-            $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
+            if ($0.token == defaultThemeName) != ($1.token == defaultThemeName) { return $0.token == defaultThemeName }
+            return $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
         }
         for entry in sorted where !userSet.contains(entry.token) {
             entries.append(

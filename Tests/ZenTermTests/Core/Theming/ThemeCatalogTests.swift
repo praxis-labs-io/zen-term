@@ -25,10 +25,11 @@ final class ThemeCatalogTests: XCTestCase {
         let entries = ThemeCatalog.entries(configRoot: root)
         XCTAssertEqual(Set(entries.map(\.name)), Set(ThemeCatalog.bundled.map(\.token)))
         XCTAssertTrue(entries.allSatisfy { $0.source == .bundled })
-        XCTAssertTrue(entries.contains { $0.name == ThemeCatalog.defaultThemeName })
+        XCTAssertEqual(entries.first?.name, ThemeCatalog.defaultThemeName)
+        let rest = entries.dropFirst().map(\.displayName)
         XCTAssertEqual(
-            entries.map(\.displayName),
-            entries.map(\.displayName).sorted {
+            rest,
+            rest.sorted {
                 $0.localizedStandardCompare($1) == .orderedAscending
             })
     }

@@ -68,24 +68,31 @@ final class SettingsThemePickerTests: WindowTestCase {
         XCTAssertFalse(configText().contains("theme"))
     }
 
+    func test_theDefault_leadsTheListInAGroupOfItsOwn() {
+        let items = SettingsAppearanceSection.themeItems(ThemeCatalog.entries(configRoot: tempRoot), selected: 0)
+        XCTAssertEqual(items.first?.title, "Zen Ink")
+        XCTAssertEqual(items.first?.group, "Default")
+        XCTAssertEqual(Set(items.dropFirst().map(\.group)), ["Bundled"])
+    }
+
     func test_selectingATheme_writesTheToken_andReturningWritesTheDefaultsOwn() throws {
         let entries = ThemeCatalog.entries(configRoot: tempRoot)
         let defaultIndex = try XCTUnwrap(entries.firstIndex { $0.name == ThemeCatalog.defaultThemeName })
-        XCTAssertTrue(entries.indices.contains(defaultIndex - 1), "the default is first; nothing to step to")
-        let next = entries[defaultIndex - 1]
+        XCTAssertTrue(entries.indices.contains(defaultIndex + 1), "the default is last; nothing to step to")
+        let next = entries[defaultIndex + 1]
 
         let dropdown = mountThemeDropdown()
         hostWindow?.makeFirstResponder(dropdown)
 
         dropdown.keyDown(with: key(Self.returnKey, arrow: false))
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.moveUp(_:)))
+        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.moveDown(_:)))
         _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
 
         XCTAssertTrue(configText().contains("theme = \(next.name)"), "got: \(configText())")
         XCTAssertEqual(dropdown.buttonTitleForTesting, next.displayName)
 
         dropdown.keyDown(with: key(Self.returnKey, arrow: false))
-        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.moveDown(_:)))
+        _ = dropdown.fieldCommandForTesting(#selector(NSResponder.moveUp(_:)))
         _ = dropdown.fieldCommandForTesting(#selector(NSResponder.insertNewline(_:)))
 
         XCTAssertTrue(configText().contains("theme = zen-ink"), "got: \(configText())")

@@ -118,9 +118,16 @@ final class SettingsAppearanceSection: SettingsFormSection {
         entries.enumerated().map { index, entry in
             DropdownItem(
                 title: entry.displayName,
-                group: entry.source == .user ? "Your themes" : "Bundled",
+                group: themeGroup(entry),
                 note: entry.isDark ? "Dark" : "Light",
                 isSelected: index == selected)
+        }
+    }
+
+    private static func themeGroup(_ entry: ThemeEntry) -> String {
+        switch entry.source {
+        case .user: return "Your themes"
+        case .bundled: return entry.name == ThemeCatalog.defaultThemeName ? "Default" : "Bundled"
         }
     }
 
