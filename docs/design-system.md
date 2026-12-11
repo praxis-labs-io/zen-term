@@ -251,7 +251,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `MachineConnect` | A machine emblem's choreography: its rain, and the settle into its answer |
 | `ease` | A hover fill or color change |
 | `loop` | A back-and-forth that repeats until cancelled, like the update progress bar's sweep |
-| `fold` | A sidebar section's rows closing under its caption on the spring as its chevron turns a quarter |
+| `fold` | A sidebar section's rows closing under its caption on the landing curve, with no overshoot, as its chevron turns a quarter |
 | `stretch` | The selection pill sliding between tabs |
 | `slideFill` | A row list's current, focus or cursor fill sliding straight to the next row (`RowFillSlide`) |
 | `slideSwap` | Switching workspaces |
