@@ -95,7 +95,10 @@ final class WorktreeVerbsServerTests {
                 LayoutDocument.Tab(
                     key: UUID(), name: nil,
                     panes: .leaf(LayoutDocument.Terminal(cwd: made.worktree.path.path, terminal: sleeper.address)),
-                    drawers: LayoutDocument.Drawers(), floats: [])
+                    drawers: LayoutDocument.Drawers(), floats: []),
+                LayoutDocument.Tab(
+                    key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: made.worktree.path.path)),
+                    drawers: LayoutDocument.Drawers(), floats: []),
             ])
         let other = LayoutDocument.Workspace(
             key: UUID(), folder: repo.path, configured: true, name: "Repo", pinnedName: nil, worktree: nil,
