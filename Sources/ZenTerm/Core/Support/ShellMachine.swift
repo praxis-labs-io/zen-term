@@ -24,6 +24,15 @@ enum ShellMachine: Equatable {
         return .machine(name, facts)
     }
 
+    // Nil when the float's terminal runs on the tab's own machine, so the tab's machine stands.
+    static func ofFloat(at address: String, inTabOn machineID: String?, among machines: [TerminalKit.Machine])
+        -> ShellMachine?
+    {
+        let name = TerminalAddress.machine(of: address)
+        guard name != machineID.flatMap({ id in machines.first { $0.id == id }?.name }) else { return nil }
+        return name.map { named($0, among: machines) } ?? .thisMac
+    }
+
     // What the server calls the machine, its id or its name. Nil runs on this Mac.
     var name: String? {
         guard case .machine(let name, _) = self else { return nil }

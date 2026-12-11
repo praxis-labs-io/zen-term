@@ -7,6 +7,7 @@ import XCTest
 @testable import zen
 
 final class ServerListingTests: XCTestCase {
+    private static let ids = LayoutDocument.ServerIDs(core: "mac-core", byName: ["air": "air-core"])
     private let workspaceKey = UUID()
     private let tabKey = UUID()
     private let airKey = UUID()
@@ -153,8 +154,8 @@ final class ServerListingTests: XCTestCase {
                     drawers: LayoutDocument.Drawers(), floats: [])
             ])
         let documents = [
-            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, core: "mac-core"),
-            ServerLayout.held(LayoutDocument(workspaces: [air], core: "air-core"), on: "air", core: "air-core"),
+            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, ids: Self.ids),
+            ServerLayout.held(LayoutDocument(workspaces: [air], core: "air-core"), on: "air", ids: Self.ids),
         ]
 
         let listed = ServerListing.list(layout(try terminals(), documents: documents), view: nil)
@@ -208,7 +209,7 @@ final class ServerListingTests: XCTestCase {
             try started("t9", [:]),
         ]
         let documents = [
-            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, core: "mac-core")
+            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, ids: Self.ids)
         ]
 
         let window = try XCTUnwrap(ServerListing.list(layout(all, documents: documents), view: nil).windows.first)

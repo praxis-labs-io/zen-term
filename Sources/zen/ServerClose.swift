@@ -127,10 +127,10 @@ struct ServerClose {
             return try await end(in: layout, kill: kill)
         }
         let planned = Set(
-            Self.recorded(keyed.key, in: layout.documents.first { $0.machine == keyed.machine }?.document).map {
-                address in keyed.machine.flatMap { LayoutDocument.bare(address, on: $0) } ?? address
+            Self.recorded(keyed.key, in: layout.documents.first { $0.machine == keyed.machine }?.document).compactMap {
+                LayoutDocument.stored($0, on: keyed.machine, ids: layout.ids)
             })
-        let core = layout.core(of: keyed.machine)
+        let core = layout.ids.id(of: keyed.machine)
         let unchanged = { (document: LayoutDocument) throws(ZenFailure) in
             guard Self.recorded(keyed.key, in: document.forgettingTerminals(unlessWrittenBy: core)) == planned else {
                 throw ServerLayout.failure(
@@ -173,14 +173,14 @@ struct ServerClose {
     }
 
     // A closed pane leaves its machine's document too, or an app that attaches after the server forgets the ended
-    // terminal would start it again. Each document holds its own machine's addresses bare.
+    // terminal would start it again.
     func closedAddresses(in layout: ServerLayout) -> [String?: Set<String>] {
         let ended = Set(ending.map(\.address))
         var closed: [String?: Set<String>] = [:]
         for held in layout.documents {
             let recorded = held.document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.compactMap(\.terminal)
-            let addresses = recorded.filter(ended.contains).map { address in
-                held.machine.flatMap { LayoutDocument.bare(address, on: $0) } ?? address
+            let addresses = recorded.filter(ended.contains).compactMap {
+                LayoutDocument.stored($0, on: held.machine, ids: layout.ids)
             }
             if !addresses.isEmpty { closed[held.machine] = Set(addresses) }
         }

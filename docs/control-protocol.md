@@ -575,14 +575,18 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   its notes reach the caller. It runs in that machine's own login shell and integration, with none
   of this Mac's `ZEN_` variables. `--cwd` takes a folder there starting with `/` or `~/`; without
   it, the run starts in the caller's folder when a workspace there holds it, else in that
-  machine's home. It opens in a new tab of the workspace in that machine's layout document whose
-  folder holds the run's folder, the deepest first, else that document's first workspace. With
-  no workspace there, it carries no placement labels, runs unshown, answers `"unshown":true`, and
-  prints "zen: air has no workspace, so the pane runs there unshown." on standard error. With
-  `--wait`, the answer is the wait's, and only standard error says so. The terminal carries no
-  `zen.pane`, so each app that places it gives it a token of its own. `--replace` closes a pane on
-  another machine through the server, since it may run unshown here.
-  `--split`, `--float` and `--pane` with `--machine` are a `bad_request`.
+  machine's home. A run that would open a float here, a helper from an agent's pane or one with
+  `--float`, opens as a float in the caller's tab, labeled with the caller's `zen.tab` and
+  `zen.workspace`, wherever that tab's workspace lives. Any other run opens in a new tab of the
+  workspace in that machine's layout document whose folder holds the run's folder, the deepest
+  first, else in a new workspace at that folder (`zen.place` `workspace`), never one configured
+  for another folder. With no folder there, when the machine reports no home, it carries no
+  placement labels, runs unshown, answers `"unshown":true`, and prints "zen: air reports no home
+  folder, so the pane runs there unshown." on standard error. With `--wait`, the answer is the
+  wait's, and only standard error says so. The terminal carries no `zen.pane`, so each app that
+  places it gives it a token of its own. `--replace` closes a pane on another machine through the
+  server, since it may run unshown here. `--split` and `--pane` with `--machine` are a
+  `bad_request`.
 - `--wait` sends `terminal.wait` on the new terminal from its start, with `--timeout` and
   `--output`, and prints the answer as `zen wait` does. While the launch task is pending, the wait
   follows it and does not answer on the program's startup report. The answer's `pane` carries

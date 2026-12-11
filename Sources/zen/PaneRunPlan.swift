@@ -54,7 +54,7 @@ struct PaneRunPlan {
     let placement: Placement
     // The caller's pane of the same name, which `--replace` ends before the run.
     let replacing: ServerTerminal?
-    // False when the run's machine has no workspace to show it in, so it runs unshown.
+    // False when the run's machine has no folder to open a workspace at, so it runs unshown.
     var placed = true
 
     // The token that names the pane: the one an app placed it under, else its label's. A terminal on another machine
@@ -106,30 +106,35 @@ struct PaneRunPlan {
         return PaneRunPlan(request: request, placement: placement, replacing: replacing)
     }
 
-    // A pane on another machine opens in a new tab of the workspace there that holds its folder, else that machine's
-    // first workspace. With none, it runs unshown. It carries no token, since a token here may be a live pane's there.
+    // No token, since a token minted here may be a live pane's there.
     private static func made(
         _ options: Options, on machine: String, beside address: ControlAddress.Pane?, in panes: ServerPanes,
         launch: Launch, workspaces: [LayoutDocument.Workspace]
     ) throws(ZenFailure) -> PaneRunPlan {
-        if options.split != nil || options.float == true || address != nil {
-            let flag = options.split != nil ? "--split" : (options.float == true ? "--float" : "--pane")
+        if options.split != nil || address != nil {
             throw ServerLayout.failure(
                 .badRequest,
-                "A pane on another machine opens in a tab of its own there, so zen pane run takes --machine or "
-                    + "\(flag), not both.")
+                "A pane on another machine opens beside its parent or in a tab there, so zen pane run takes "
+                    + "--machine or \(options.split != nil ? "--split" : "--pane"), not both.")
         }
         let caller = panes.live.callerTerminal
         let replacing = try replaced(options, by: caller, in: panes)
+        var placement = try placement(options, caller: caller, target: caller, in: panes)
+        if placement == .float, options.float == nil, caller?.labels[ServerLabel.tab] == nil { placement = .tab }
         let folder = try folder(options.cwd, on: machine, home: launch.facts.home, caller: caller, among: workspaces)
-        let workspace = holding(folder, among: workspaces) ?? workspaces.first
         var request = launched(options, beside: nil, caller: caller, launch: launch)
         request.cwd = folder
         request.on = machine
-        if let workspace {
+        if placement == .float {
+            request.labels = try labels(.float, options, beside: caller, caller: nil, in: panes)
+        } else if let workspace = holding(folder, among: workspaces) {
             request.labels[ServerLabel.place] = "tab"
             request.labels[ServerLabel.tab] = UUID().uuidString
             request.labels[ServerLabel.workspace] = workspace.key.uuidString
+        } else if folder != nil {
+            request.labels[ServerLabel.place] = "workspace"
+            request.labels[ServerLabel.tab] = UUID().uuidString
+            request.labels[ServerLabel.workspace] = UUID().uuidString
         }
         request.labels[ServerLabel.name] = options.name
         if let core = panes.live.core {
@@ -140,7 +145,8 @@ struct PaneRunPlan {
         if let caller { request.setParent(caller.address) }
         request.outlivesParent = options.outliveParent
         request.task = options.task
-        return PaneRunPlan(request: request, placement: .tab, replacing: replacing, placed: workspace != nil)
+        let placed = request.labels[ServerLabel.place] != nil
+        return PaneRunPlan(request: request, placement: placement, replacing: replacing, placed: placed)
     }
 
     // `--cwd` names a folder there, absolute or under `~`. Without it, the caller's folder when a workspace there

@@ -58,6 +58,8 @@ nonisolated struct LayoutRestore {
         // Nil for this Mac's own terminal.
         var machineID: String?
         var title: String?
+        // A helper float a `--machine` run started waits on its parent's tab in another machine's document.
+        var parentElsewhere = false
 
         func reopeningItsGoneTab(into workspace: UUID?) -> Orphan {
             Orphan(
@@ -224,7 +226,8 @@ nonisolated struct LayoutRestore {
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
                 workspace: labeled ?? (infers ? workspace(holding: terminal.cwd) : nil),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), placement: placement,
-                title: terminal.labels[ServerLabel.title])
+                title: terminal.labels[ServerLabel.title],
+                parentElsewhere: terminal.labels[ServerLabel.parent]?.contains("/") == true)
         }
     }
 

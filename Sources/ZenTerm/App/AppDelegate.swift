@@ -639,7 +639,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         from data: StoredDocument?, copies: [LayoutCopies.Copy], listed: RelaunchTerminals,
         removed: @escaping @Sendable (Set<String>) async -> Set<String>, views: LayoutViewMemory.Saved, configRoot: URL
     ) async -> (LayoutRestore, [String?: LayoutSync.Restored]) {
-        let launch = LayoutSync.launch(local: data, copies: copies, machines: listed.machines)
+        let launch = LayoutSync.launch(local: data, copies: copies, machines: listed.machines, core: listed.core)
         let gone = await removed(LayoutRestore.addressesMissing(from: listed, in: launch.local))
         let restore = await LayoutRestore.resolved(
             document: launch.local, elsewhere: launch.elsewhere, live: listed.live, liveElsewhere: listed.elsewhere,
@@ -983,7 +983,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     named: LayoutDocument.name, json: json, version: version, on: machine)
             })
         return LayoutSync(
-            documents: documents, restored: restored,
+            documents: documents, restored: restored, core: { [weak server] in server?.coreID },
             capture: { [weak self, weak server] machine in
                 guard let self else { return LayoutDocument(workspaces: []) }
                 let address = { (surface: TerminalSurface) in server?.address(of: surface) }

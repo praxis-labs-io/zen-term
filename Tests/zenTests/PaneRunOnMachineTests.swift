@@ -12,12 +12,16 @@ final class PaneRunOnMachineTests: XCTestCase {
         id: "air-core", name: "air", state: "connected",
         facts: ServerMachineFacts(home: "/home/drew", shell: ["/usr/bin/fish"], integration: "/opt/zen"))
 
-    private func caller(cwd: String = "/Users/drew/code/app") throws -> ServerTerminal {
-        try ServerTerminal.fixture([
+    private let callerTab = UUID().uuidString
+    private let callerWorkspace = UUID().uuidString
+
+    private func caller(cwd: String = "/Users/drew/code/app", agent: Bool = true) throws -> ServerTerminal {
+        var fixture: [String: Any] = [
             "address": "t1", "cwd": cwd,
-            "labels": ["zen.pane": "4", "zen.tab": UUID().uuidString, "zen.workspace": UUID().uuidString],
-            "status": ["state": "working", "app": "claude"],
-        ])
+            "labels": ["zen.pane": "4", "zen.tab": callerTab, "zen.workspace": callerWorkspace],
+        ]
+        if agent { fixture["status"] = ["state": "working", "app": "claude"] }
+        return try ServerTerminal.fixture(fixture)
     }
 
     private func panes(_ terminals: [ServerTerminal], caller: String? = "t1") -> ServerPanes {
@@ -31,9 +35,12 @@ final class PaneRunOnMachineTests: XCTestCase {
             key: UUID(), folder: folder, configured: false, name: nil, pinnedName: nil, worktree: nil, tabs: [])
     }
 
-    private func options(cwd: String? = nil, float: Bool? = nil, split: PaneDirection? = nil) -> PaneRunPlan.Options {
+    private func options(
+        cwd: String? = nil, float: Bool? = false, split: PaneDirection? = nil, outliveParent: Bool = false
+    ) -> PaneRunPlan.Options {
         PaneRunPlan.Options(
-            command: "claude", name: "review", task: nil, split: split, float: float, cwd: cwd, machine: "air")
+            command: "claude", name: "review", task: nil, split: split, float: float, cwd: cwd,
+            outliveParent: outliveParent, machine: "air")
     }
 
     private func plan(
@@ -109,15 +116,56 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(script.components(separatedBy: "claude").count - 1, 4, "both shells title and run it: \(script)")
     }
 
-    func test_aRunOnAMachineWhereNoWorkspaceHoldsItsFolder_opensInThatMachinesFirstWorkspace() throws {
-        let first = workspace("/srv/one")
-        let run = try plan(options(cwd: "/tmp"), in: panes([try caller()]), workspaces: [first, workspace("/srv/two")])
+    func test_aHelperOnAMachine_opensAsAFloatInItsParentsTab() throws {
+        let run = try plan(options(float: nil), in: panes([try caller()]), workspaces: [workspace("/home/drew")])
 
-        XCTAssertEqual(run.request.labels[ServerLabel.workspace], first.key.uuidString)
+        XCTAssertEqual(run.request.on, "air")
+        XCTAssertEqual(run.placement, .float)
+        XCTAssertTrue(run.placed)
+        XCTAssertEqual(run.request.labels[ServerLabel.place], "float")
+        XCTAssertEqual(run.request.labels[ServerLabel.tab], callerTab)
+        XCTAssertEqual(run.request.labels[ServerLabel.workspace], callerWorkspace)
+        XCTAssertEqual(run.request.labels[ServerLabel.parent], "mac-core/t1")
+        XCTAssertEqual(run.request.labels[ServerLabel.name], "review")
     }
 
-    func test_aRunOnAMachineWithNoWorkspace_runsUnshown() throws {
-        let run = try plan(options(), in: panes([try caller()]), workspaces: [])
+    func test_aHelperFromAnAgentInNoTab_opensATab_ratherThanRefusing() throws {
+        let unshown = try ServerTerminal.fixture([
+            "address": "t1", "cwd": "/Users/drew/code/app", "labels": ["zen.pane": "4"],
+            "status": ["state": "working", "app": "claude"],
+        ])
+
+        let run = try plan(options(float: nil), in: panes([unshown]), workspaces: [workspace("/home/drew")])
+
+        XCTAssertEqual(run.request.labels[ServerLabel.place], "tab")
+    }
+
+    func test_aRunOnAMachineThatOutlivesItsParent_orComesFromAPlainShell_opensATab() throws {
+        let workspaces = [workspace("/home/drew")]
+
+        let outliving = try plan(
+            options(float: nil, outliveParent: true), in: panes([try caller()]), workspaces: workspaces)
+        let fromShell = try plan(options(float: nil), in: panes([try caller(agent: false)]), workspaces: workspaces)
+
+        XCTAssertEqual(outliving.request.labels[ServerLabel.place], "tab")
+        XCTAssertEqual(fromShell.request.labels[ServerLabel.place], "tab")
+    }
+
+    func test_aTabOnAMachineWhereNoWorkspaceHoldsItsFolder_opensANewWorkspaceThere_neverAnotherProjects() throws {
+        let run = try plan(options(cwd: "/tmp"), in: panes([try caller()]), workspaces: [workspace("/srv/one")])
+
+        XCTAssertTrue(run.placed)
+        XCTAssertEqual(run.request.cwd, "/tmp")
+        XCTAssertEqual(run.request.labels[ServerLabel.place], "workspace")
+        let key = try XCTUnwrap(run.request.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:)))
+        XCTAssertNotEqual(key.uuidString, callerWorkspace)
+        XCTAssertNotNil(run.request.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)))
+    }
+
+    func test_aRunOnAMachineWithNoFolderThere_runsUnshown() throws {
+        let old = ServerMachine(id: "old-core", name: "old", state: "connected")
+        let run = try PaneRunPlan.make(
+            options(), target: nil, in: panes([try caller()]), launch: .on(old), workspaces: [])
 
         XCTAssertFalse(run.placed)
         for key in [ServerLabel.place, ServerLabel.tab, ServerLabel.workspace] {
@@ -135,10 +183,11 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(elsewhere.request.cwd, "/home/drew")
     }
 
-    func test_aRunOnAMachine_refusesAPlaceOnThisMachine_andAFolderOnlyThisMacResolves() throws {
+    func test_aRunOnAMachine_refusesASplitOrAPaneHere_aFloatNoAgentStarted_andAFolderOnlyThisMacResolves() throws {
         let callers = panes([try caller()])
 
-        XCTAssertNotNil(failure { try plan(options(float: true), in: callers, workspaces: []) })
+        XCTAssertNotNil(
+            failure { try plan(options(float: true), in: panes([try caller(agent: false)]), workspaces: []) })
         XCTAssertNotNil(failure { try plan(options(split: .right), in: callers, workspaces: []) })
         XCTAssertNotNil(failure { try plan(options(), beside: .name("t1"), in: callers, workspaces: []) })
         XCTAssertEqual(
