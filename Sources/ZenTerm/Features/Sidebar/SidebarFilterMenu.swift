@@ -31,6 +31,8 @@ final class SidebarFilterMenu {
         for (row, item) in zip(rows, items) { row.render(CheckboxDropdown.content(item)) }
     }
 
+    var rowsForTesting: [ListRow] { rows }
+
     func close() {
         popover?.close()
         popover = nil

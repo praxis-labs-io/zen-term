@@ -635,13 +635,13 @@ final class SidebarController {
 
     private func agentFilterItems() -> [CheckboxDropdownItem] {
         [
-            CheckboxDropdownItem(title: "Working agents", isChecked: showsWorkingAgents),
-            CheckboxDropdownItem(title: "Agent processes", isChecked: showsAgentProcesses),
+            CheckboxDropdownItem(title: "Working Agents", isChecked: showsWorkingAgents),
+            CheckboxDropdownItem(title: "Agent Processes", isChecked: showsAgentProcesses),
         ]
     }
 
-    // Agent processes is the `agent-processes` setting, so Settings and this list agree.
-    private func toggleAgentFilter(at index: Int) {
+    // Agent Processes is the `agent-processes` setting, so Settings and this list agree.
+    func toggleAgentFilter(at index: Int) {
         if index == 0 {
             showsWorkingAgents.toggle()
         } else {
@@ -658,7 +658,7 @@ final class SidebarController {
     }
 
     // The last machine shown stays, so the sidebar never lists no workspaces at all.
-    private func toggleMachine(at index: Int) {
+    func toggleMachine(at index: Int) {
         guard heads.indices.contains(index) else { return }
         let machine = heads[index].machine
         if hiddenMachines.contains(machine) {
