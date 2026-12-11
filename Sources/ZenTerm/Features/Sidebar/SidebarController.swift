@@ -587,7 +587,7 @@ final class SidebarController {
                 SidebarSectionItem(
                     machine: head.machine, title: SidebarSectionItem.workspacesTitle, foldKey: nil, isFolded: false,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
-                    rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
+                    rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             })
         renderMachineTiles()
         lead.setItems(renderedRows.filter { !$0.isLabel })
@@ -614,7 +614,10 @@ final class SidebarController {
 
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
-        view.renderAgents(MachineAgents.groups(items, on: selectedMachine))
+        #if DEBUG
+            agents += SidebarFakeMachines.agents
+        #endif
+        view.renderAgents(MachineAgents.groups(agents, on: selectedMachine))
         renderMachineTiles()
     }
 
@@ -624,16 +627,22 @@ final class SidebarController {
             heads.map { head in
                 MachineTileRow.Tile(
                     machine: head.machine, name: head.title, signature: head.machine ?? head.title,
-                    badge: badges[head.machine] ?? fakeBadge(head.machine), isOffline: head.isOffline)
+                    badge: badges[head.machine], isOffline: head.isOffline)
             }, current: selectedMachine)
     }
 
-    private func fakeBadge(_ machine: String?) -> StateDot.State? {
+    private func fakeRows(on machine: String?) -> [SidebarRowItem] {
         #if DEBUG
-            SidebarFakeMachines.badge(of: machine)
+            SidebarFakeMachines.rows(on: machine) ?? []
         #else
-            nil
+            []
         #endif
+    }
+
+    // Wraps at both ends, like the workspace keys.
+    func stepMachine(_ delta: Int) {
+        guard heads.count > 1, let index = heads.firstIndex(where: { $0.machine == selectedMachine }) else { return }
+        selectMachine(heads[(index + delta + heads.count) % heads.count].machine)
     }
 
     // Goes to the machine's last active workspace, else its first. A machine with none shows its empty list.

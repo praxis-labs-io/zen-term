@@ -12,8 +12,9 @@ extension KeyInterceptor.ReservedChord {
             scrollToTop, scrollToBottom, scrollPageUp, scrollPageDown, findNext, findPrevious, searchSelection,
             clearScreen, scrollToSelection, writeScreenFile, copyScreenFilePath, openScreenFile, selectAll,
             pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectWorkspace,
-            prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, nextWaitingAgent, toggleAgentPicker,
-            keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay
+            prevWorkspace, nextWorkspace, prevMachine, nextMachine, closeWorkspace, renameWorkspace, nextWaitingAgent,
+            toggleAgentPicker, keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour,
+            keepAwakeWithDisplay
 
         struct Surfaces: OptionSet {
             let rawValue: Int
@@ -34,8 +35,8 @@ extension KeyInterceptor.ReservedChord {
                 .scrollPageDown, .searchSelection, .clearScreen, .scrollToSelection, .writeScreenFile,
                 .copyScreenFilePath, .openScreenFile, .pasteSelection, .jumpToPreviousPrompt,
                 .jumpToNextPrompt, .dismissToast, .dismissAllToasts, .selectWorkspace, .prevWorkspace,
-                .nextWorkspace, .closeWorkspace, .renameWorkspace, .nextWaitingAgent, .toggleAgentPicker,
-                .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour,
+                .nextWorkspace, .prevMachine, .nextMachine, .closeWorkspace, .renameWorkspace, .nextWaitingAgent,
+                .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour,
                 .keepAwakeWithDisplay:
                 return .everywhere
             case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
@@ -117,6 +118,8 @@ extension KeyInterceptor.ReservedChord {
             case .dismissAllToasts: return [.dismissAllToasts]
             case .prevWorkspace: return [.prevWorkspace]
             case .nextWorkspace: return [.nextWorkspace]
+            case .prevMachine: return [.prevMachine]
+            case .nextMachine: return [.nextMachine]
             case .closeWorkspace: return [.closeWorkspace]
             case .renameWorkspace: return [.renameWorkspace]
             case .nextWaitingAgent: return [.nextWaitingAgent]
@@ -199,6 +202,8 @@ extension KeyInterceptor.ReservedChord {
         case .selectWorkspace: return .selectWorkspace
         case .prevWorkspace: return .prevWorkspace
         case .nextWorkspace: return .nextWorkspace
+        case .prevMachine: return .prevMachine
+        case .nextMachine: return .nextMachine
         case .closeWorkspace: return .closeWorkspace
         case .renameWorkspace: return .renameWorkspace
         case .nextWaitingAgent: return .nextWaitingAgent

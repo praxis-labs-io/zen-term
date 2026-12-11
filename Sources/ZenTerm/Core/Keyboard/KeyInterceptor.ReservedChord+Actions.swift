@@ -75,6 +75,8 @@ extension KeyInterceptor.ReservedChord {
         case .selectWorkspace(let n): return "select_workspace_\(n)"
         case .prevWorkspace: return "prev_workspace"
         case .nextWorkspace: return "next_workspace"
+        case .prevMachine: return "prev_machine"
+        case .nextMachine: return "next_machine"
         case .closeWorkspace: return "close_workspace"
         case .renameWorkspace: return "rename_workspace"
         case .nextWaitingAgent: return "next_waiting_agent"
@@ -103,8 +105,9 @@ extension KeyInterceptor.ReservedChord {
             .clearScreen, .selectAll, .scrollToSelection, .pasteSelection, .writeScreenFile,
             .copyScreenFilePath, .openScreenFile,
             .dismissToast, .dismissAllToasts,
-            .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
-            .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
+            .selectWorkspace, .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine, .closeWorkspace,
+            .renameWorkspace, .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake,
+            .keepAwakeUntilAgentsFinish,
             .keepAwakeForOneHour, .keepAwakeWithDisplay:
             return false
         }
@@ -190,6 +193,8 @@ extension KeyInterceptor.ReservedChord {
         case "start_search": self = .toggleSearch
         case "prev_workspace": self = .prevWorkspace
         case "next_workspace": self = .nextWorkspace
+        case "prev_machine": self = .prevMachine
+        case "next_machine": self = .nextMachine
         case "close_workspace": self = .closeWorkspace
         case "rename_workspace": self = .renameWorkspace
         case "next_waiting_agent": self = .nextWaitingAgent

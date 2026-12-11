@@ -29,8 +29,10 @@ enum KeymapDefaults {
 
         map[Chord(command: true, key: "[")] = .prevTab
         map[Chord(command: true, key: "]")] = .nextTab
-        map[Chord(command: true, option: true, key: "[")] = .moveTabLeft
-        map[Chord(command: true, option: true, key: "]")] = .moveTabRight
+        map[Chord(command: true, option: true, control: true, key: "[")] = .moveTabLeft
+        map[Chord(command: true, option: true, control: true, key: "]")] = .moveTabRight
+        map[Chord(command: true, option: true, key: "[")] = .prevMachine
+        map[Chord(command: true, option: true, key: "]")] = .nextMachine
         map[Chord(command: true, key: "t")] = .newTab
         map[Chord(command: true, key: "n")] = .newWindow
         for n in 1...9 { map[Chord(command: true, key: "\(n)")] = .selectTab(n) }

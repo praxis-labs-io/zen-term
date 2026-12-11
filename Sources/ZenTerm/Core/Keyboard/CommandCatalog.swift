@@ -125,6 +125,8 @@ enum CommandCatalog {
         case .selectWorkspace(let n): return workspace("Select Workspace \(n)", glyph, chord)
         case .prevWorkspace: return workspace("Previous Workspace", glyph, chord)
         case .nextWorkspace: return workspace("Next Workspace", glyph, chord)
+        case .prevMachine: return workspace("Previous Machine", glyph, chord)
+        case .nextMachine: return workspace("Next Machine", glyph, chord)
         case .closeWorkspace: return workspace("Close Workspace", glyph, chord)
         case .renameWorkspace: return workspace("Rename Workspace…", glyph, chord)
         case .nextWaitingAgent: return workspace("Jump to Waiting Agent", glyph, chord)
@@ -147,7 +149,7 @@ enum CommandCatalog {
         agentsWorking: Bool = false, machines: [TerminalKit.Machine]? = nil
     ) -> [PaletteCommand] {
         var chords: [KeyInterceptor.ReservedChord] = [
-            .toggleRepoPicker, .newWorkspace, .prevWorkspace, .nextWorkspace,
+            .toggleRepoPicker, .newWorkspace, .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine,
         ]
         if workspaceCount > 0 {
             chords += (1...min(workspaceCount, 9)).map { .selectWorkspace($0) }
