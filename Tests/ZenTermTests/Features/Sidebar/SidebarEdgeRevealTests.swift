@@ -8,7 +8,7 @@ import ZenTermTestSupport
 final class SidebarEdgeRevealTests: XCTestCase {
     private static let gutter = ChromeMetrics.windowGutter
     private static let timing = SidebarEdgeReveal.Timing(holdDelay: 3, exitGrace: 5)
-    private static let card = NSRect(x: 20, y: 20, width: SidebarView.width, height: 700)
+    private static let card = NSRect(x: gutter, y: gutter, width: SidebarView.width, height: 700)
 
     private let clock = ManualClock()
     private var originalConfig: GeneralConfig!

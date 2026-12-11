@@ -16,7 +16,6 @@ final class SidebarInteractionTests: WindowTestCase {
     private var root: URL!
     private var originalConfig: GeneralConfig!
 
-    private static let gutter = ChromeMetrics.windowGutter
     private static let paneGap: CGFloat = 12
 
     override func setUpWithError() throws {

@@ -6,8 +6,6 @@ import ZenTermTestSupport
 
 @MainActor
 final class SidebarControllerRevealTests: XCTestCase {
-    private static let gutter = ChromeMetrics.windowGutter
-
     private let clock = ManualClock()
     private let landings = MotionLandings()
     private let originalReduceMotion = Motion.isReduceMotionEnabled
@@ -19,7 +17,9 @@ final class SidebarControllerRevealTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        var config = GeneralConfig.builtIn
+        config.panelGap = ChromeMetrics.windowGutter * 2
+        GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
         Motion.landing = landings.hold
         container = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800))

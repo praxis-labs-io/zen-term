@@ -12,12 +12,12 @@ final class SidebarRevealTests: WindowTestCase {
     private var controllers: [WindowController] = []
     private var originalConfig: GeneralConfig!
 
-    private static let gutter = ChromeMetrics.windowGutter
-
     override func setUpWithError() throws {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
-        GeneralConfig.setCurrentForTesting(.builtIn)
+        var config = GeneralConfig.builtIn
+        config.panelGap = ChromeMetrics.windowGutter * 2
+        GeneralConfig.setCurrentForTesting(config)
         Motion.isReduceMotionEnabled = { true }
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
