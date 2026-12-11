@@ -74,7 +74,7 @@ fallback hue.
   `graphiteGlyph`, `graphiteMutedGlyph`), and listed as
   exceptions in `docs/design-system.md`.
 - **Deepened hues.** `ChromeThemeDeriver` darkens every ANSI slot, which covers the six
-  hues and any accent, and `warning`, toward black in 1% steps until white reaches 3:1,
+  hues and any accent, and `warning`, toward black in 1% steps until white reaches 4.5:1,
   once per theme, and stores them on `ChromeTheme` (`deepened(_:)`, `deepenedWarning`).
   A hue that already passes is used as is. A test checks every hue a chip can take on
   every bundled theme and accent.

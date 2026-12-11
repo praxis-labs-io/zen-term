@@ -87,8 +87,8 @@ enum ChromeThemeDeriver {
     static let graphiteGlyph: CGFloat = 0.9
     static let graphiteMutedGlyph: CGFloat = 0.45
 
-    // WCAG's floor for a graphic: a line-solid chip's white icon holds it against its tile.
-    static let solidGlyphContrast = 3.0
+    // WCAG AA's floor for body text: a line-solid chip's white icon holds it against its tile.
+    static let solidGlyphContrast = 4.5
     private static let black = TerminalColor(red: 0, green: 0, blue: 0)
 
     static func deepened(_ hue: TerminalColor) -> TerminalColor {

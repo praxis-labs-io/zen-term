@@ -128,7 +128,7 @@ kind takes red. A kind steps aside to neutral when the accent shares its hue fam
 (`ProcessIcon.solidHue(beside:)`). Every other chip, muted and faint included, draws as in
 `line`. The deepened hues are tokens on `ChromeTheme` (`deepened(_:)` for each ANSI slot,
 `deepenedWarning`): `ChromeThemeDeriver.deepened` blends each theme hue toward black in 1%
-steps until `whiteGlyph` reaches `solidGlyphContrast` (3:1) on it, and a hue that already
+steps until `whiteGlyph` reaches `solidGlyphContrast` (4.5:1) on it, and a hue that already
 does is used as is.
 
 ## State
