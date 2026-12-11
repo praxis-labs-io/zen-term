@@ -1,16 +1,18 @@
 import AppKit
 
-// One machine in the sidebar's tile row: its emblem, a waiting or done badge, and its name while the row has room.
+// One machine in the sidebar's tile row: a chip with its kind's glyph, a waiting or done badge, and its name while the row
+// has room.
 final class MachineTileView: ControlView, ThemeReapplying {
     static let nameFont = ChromeType.font(.caption, weight: .medium)
-    static let namedEmblemSide: CGFloat = ChromeMetrics.Height.xs
+    static let namedEmblemSide: CGFloat = ChromeMetrics.Height.control
     static let largestEmblemSide: CGFloat = ChromeMetrics.Height.control
     static let emblemInset = ChromeMetrics.Spacing.s4
     static let nameGap = ChromeMetrics.Spacing.s6
     private static let badgeOverhang = ChromeMetrics.Spacing.s2
 
     private(set) var tile: MachineTileRow.Tile
-    private let emblem: MachineEmblemView
+    private var emblem: IconBadge
+    private var emblemSize = IconBadge.Size.regular
     private let name = NSTextField(labelWithString: "")
     private let badge = StateDot()
     private let tooltip: TooltipHost
@@ -25,11 +27,7 @@ final class MachineTileView: ControlView, ThemeReapplying {
     init(_ tile: MachineTileRow.Tile, onSelect: @escaping () -> Void) {
         self.tile = tile
         self.onSelect = onSelect
-        let allCells = Array(repeating: true, count: MachineSignature.side * MachineSignature.side)
-        emblem =
-            tile.choice == .all
-            ? MachineEmblemView(lit: allCells, side: Self.namedEmblemSide)
-            : MachineEmblemView(key: tile.signature, side: Self.namedEmblemSide)
+        emblem = IconBadge(process: Self.chip(for: tile, isCurrent: false), size: .regular)
         tooltip = TooltipHost(label: tile.name)
         super.init(frame: .zero)
         wantsLayer = true
@@ -65,8 +63,24 @@ final class MachineTileView: ControlView, ThemeReapplying {
         reapplyTheme()
     }
 
-    // The emblem sits centered in the tile's top `emblemBand`, and the name, when shown, below it.
+    private static func chip(for tile: MachineTileRow.Tile, isCurrent: Bool) -> ProcessIcon {
+        let mark = tile.choice == .all ? "layout-grid" : MachineKind(name: tile.name).mark
+        return .machine(tile.name, mark: mark, isCurrent: isCurrent, isOffline: tile.isOffline)
+    }
+
+    // The chip sits centered in the tile's top `emblemBand`, regular where `emblemSide` fits one, and the name, when
+    // shown, below it.
     func place(emblemSide: CGFloat, emblemBand: CGFloat) {
+        let size: IconBadge.Size = emblemSide >= IconBadge.Size.regular.side ? .regular : .medium
+        if size != emblemSize {
+            let chip = IconBadge(process: Self.chip(for: tile, isCurrent: isCurrent), size: size)
+            chip.translatesAutoresizingMaskIntoConstraints = true
+            emblem.removeFromSuperview()
+            addSubview(chip, positioned: .below, relativeTo: badge)
+            emblem = chip
+            emblemSize = size
+        }
+        let emblemSide = size.side
         let emblemY = (emblemBand - emblemSide) / 2
         emblem.frame = NSRect(x: (bounds.width - emblemSide) / 2, y: emblemY, width: emblemSide, height: emblemSide)
         let dot = StateDot.diameter
@@ -82,7 +96,7 @@ final class MachineTileView: ControlView, ThemeReapplying {
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome
-        emblem.setDimmed(!isCurrent)
+        emblem.show(Self.chip(for: tile, isCurrent: isCurrent), animated: false)
         name.textColor = chrome.ink(isCurrent ? .normal : tile.isOffline ? .faint : .muted)
         let fill: NSColor? = showsHover && !isCurrent ? chrome.fill(.hover) : nil
         layer?.backgroundColor = fill?.cgColor

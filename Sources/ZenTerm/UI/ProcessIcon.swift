@@ -90,6 +90,12 @@ struct ProcessIcon: Equatable {
     static let waiting = warning("Waiting", "hourglass")
     static let notConnected = warning("Not Connected", "server-off")
 
+    // A machine tile: the current one in regular ink, the others muted, and one out of reach faint.
+    static func machine(_ name: String, mark: String, isCurrent: Bool, isOffline: Bool) -> ProcessIcon {
+        ProcessIcon(
+            name: name, mark: mark, look: isCurrent ? .neutral : isOffline ? .faint : .muted, scale: lucideScale)
+    }
+
     // Nil for an icon name nothing draws, such as a typo in config, so the row falls back to its group's chip.
     static func toolFloat(_ float: ToolFloat) -> ProcessIcon? {
         if let brand = brandChip(picked: float.icon) {
