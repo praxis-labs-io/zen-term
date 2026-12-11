@@ -28,8 +28,8 @@ process alone, so a style change never swaps it.
 | Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | graphite, white icon at 90% | as in line |
 | Process kind with a hue | chipRaised, icon in ink(.normal) | graphite, white icon at 90% | the kind's deepened hue, white icon |
 | Purpose | hue at badgeTint, icon in the hue | graphite, white icon at 90% | the deepened purpose hue, white icon |
-| Warning | warning at badgeTint, icon in warning | graphite, icon in warning | deepened warning, white icon |
-| Accent (running mode) | accent at badgeTint, icon in accent | graphite, icon in accent | deepened accent, white icon |
+| Warning | warning at badgeTint, icon in warning | graphite, icon in lifted warning | deepened warning, white icon |
+| Accent (running mode) | accent at badgeTint, icon in accent | graphite, icon in lifted accent | deepened accent, white icon |
 | Muted (closed) | chipRaised, icon in ink(.muted) | graphite, white icon at 45% | as in line |
 | Faint | the line chip at the faint alpha | the graphite chip at the faint alpha | the line chip at the faint alpha |
 
@@ -76,8 +76,14 @@ fallback hue.
 - **Deepened hues.** `ChromeThemeDeriver` darkens every ANSI slot, which covers the six
   hues and any accent, and `warning`, toward black in 1% steps until white reaches 4.5:1,
   once per theme, and stores them on `ChromeTheme` (`deepened(_:)`, `deepenedWarning`).
-  A hue that already passes is used as is. A test checks every hue a chip can take on
-  every bundled theme and accent.
+  The 4.5:1 is measured on the flat tile, before the shared chip sheen. A hue that
+  already passes is used as is. A test checks every hue a chip can take on every
+  bundled theme and accent.
+- **Lifted hues.** For the graphite style's colored icons, `ChromeThemeDeriver` blends
+  every ANSI slot and `warning` toward white in 1% steps until the hue reaches 3:1 on
+  graphite, the WCAG floor for icons, once per theme, and stores them on `ChromeTheme`
+  (`lifted(_:)`, `liftedWarning`). A hue that already passes is used as is. A test
+  checks every slot and warning on every bundled theme.
 
 ## Tickets
 
@@ -87,7 +93,7 @@ fallback hue.
 ## Decided without a board
 
 Drew can overrule each of these after testing: warning and accent keep their color on
-the graphite icon; kind hues step aside for the accent; graphite stays dark on light
+the graphite icon, lifted only as far as 3:1 needs; kind hues step aside for the accent; graphite stays dark on light
 themes; no kind takes red, so Build is yellow and Secrets magenta; graphite is a named
 theme-independent exception; Terminal, Find and Scroll Mode at rest, Tool, App and the
 tab-bar Worktree are neutral; catalog chips never change.

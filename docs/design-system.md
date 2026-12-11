@@ -116,7 +116,10 @@ The colors above are the `line` chip style. `chip-style` picks the style, and
 `IconBadge.reapplyTheme()` reads it, so a change redraws every chip through
 `ConfigChange.chipStyle`. In `line-graphite` every chip but a brand, artwork or catalog
 chip takes the `graphiteChip` tile and the `whiteGlyph` glyph at `graphiteGlyph`. A warning chip and a
-running mode's accent chip keep their hue on the glyph, a muted chip's glyph takes
+running mode's accent chip keep their hue on the glyph, lifted (`ChromeTheme.lifted(_:)`,
+`liftedWarning`): `ChromeThemeDeriver.lifted` blends each theme hue toward white in 1% steps
+until it reaches `graphiteIconContrast` (3:1) on `graphiteChip`, and a hue that already does
+is used as is. A muted chip's glyph takes
 `graphiteMutedGlyph`, and a faint chip is the neutral chip of the style at faint opacity.
 
 In `line-solid` a hued chip sits on a deepened hue behind a `whiteGlyph` glyph: a purpose
@@ -128,8 +131,8 @@ kind takes red. A kind steps aside to neutral when the accent shares its hue fam
 (`ProcessIcon.solidHue(beside:)`). Every other chip, muted and faint included, draws as in
 `line`. The deepened hues are tokens on `ChromeTheme` (`deepened(_:)` for each ANSI slot,
 `deepenedWarning`): `ChromeThemeDeriver.deepened` blends each theme hue toward black in 1%
-steps until `whiteGlyph` reaches `solidGlyphContrast` (4.5:1) on it, and a hue that already
-does is used as is.
+steps until `whiteGlyph` reaches `solidGlyphContrast` (4.5:1) on the flat tile, before the
+shared chip sheen, and a hue that already does is used as is.
 
 ## State
 
