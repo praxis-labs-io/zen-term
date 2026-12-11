@@ -9,8 +9,8 @@ struct IconStyleConfigTests {
         GeneralConfigParser.parse(text, fallback: .builtIn)
     }
 
-    @Test func anAbsentKey_isTinted() {
-        #expect(parse("font-size = 13\n").iconStyle == .tinted)
+    @Test func anAbsentKey_isSolid() {
+        #expect(parse("font-size = 13\n").iconStyle == .solid)
     }
 
     @Test(arguments: [
@@ -27,7 +27,7 @@ struct IconStyleConfigTests {
     func anUnknownValue_fallsBackToTheDefault_andIsDiagnosedOnTheRow(_ token: String) {
         let config = parse("icon-style = neutral\nicon-style = \(token)\n")
         #expect(config.iconStyle == .neutral, "a bad value keeps the value before it")
-        #expect(parse("icon-style = \(token)\n").iconStyle == .tinted)
+        #expect(parse("icon-style = \(token)\n").iconStyle == .solid)
         #expect(config.configDiagnostics.contains { $0.scope == .setting(key: "icon-style") })
     }
 }

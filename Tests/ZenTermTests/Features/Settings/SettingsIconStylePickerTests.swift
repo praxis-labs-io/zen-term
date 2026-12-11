@@ -52,12 +52,12 @@ final class SettingsIconStylePickerTests: WindowTestCase {
 
     func test_pickingAStyle_writesTheKey_andAHandEditShowsAfterAReload() throws {
         let dropdown = try mountIconStyleDropdown()
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Tinted")
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Solid")
         hostWindow?.makeFirstResponder(dropdown)
 
         let window = try XCTUnwrap(hostWindow)
         dropdown.keyDown(with: try TypedKey.returnKey.event(in: window))
-        dropdown.keyDown(with: try TypedKey.arrowDown.event(in: window))
+        dropdown.keyDown(with: try TypedKey.arrowUp.event(in: window))
         dropdown.keyDown(with: try TypedKey.returnKey.event(in: window))
 
         XCTAssertTrue(configText().contains("icon-style = neutral"), "got: \(configText())")
@@ -73,7 +73,7 @@ final class SettingsIconStylePickerTests: WindowTestCase {
     }
 
     func test_resetAll_removesTheIconStyleKey() throws {
-        try "icon-style = solid\n".write(
+        try "icon-style = neutral\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
         _ = try mountIconStyleDropdown()
@@ -85,6 +85,6 @@ final class SettingsIconStylePickerTests: WindowTestCase {
         reset.performClick(nil)
 
         XCTAssertFalse(configText().contains("icon-style"), "got: \(configText())")
-        XCTAssertEqual(GeneralConfig.current.iconStyle, .tinted)
+        XCTAssertEqual(GeneralConfig.current.iconStyle, .solid)
     }
 }

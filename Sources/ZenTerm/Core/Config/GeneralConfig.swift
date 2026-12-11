@@ -50,7 +50,7 @@ struct GeneralConfig: Equatable {
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
     var paneHeaders = true
-    var iconStyle: IconStyle = .tinted
+    var iconStyle: IconStyle = .solid
 
     var reduceMotion: ReduceMotion
 
