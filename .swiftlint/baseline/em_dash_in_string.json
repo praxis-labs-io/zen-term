@@ -12,7 +12,6 @@
 {"file":"Sources/WorktreeKit/WorkspacesParser.swift","text":"                    \"Workspaces: `\\(title)` has no `path` — section dropped\", category: .workspace)","character":59},
 {"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"                    \"ConfigLoader: could not read \\(themeURL.path): \\(error) — using built-in theme\",","character":78},
 {"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"                \"ConfigLoader: could not read \\(configURL.path): \\(error) — using built-in config\",","character":75},
-{"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"                \"ConfigLoader: could not read \\(url.path): \\(error) — no workspaces loaded\",","character":69},
 {"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"                \"ConfigLoader: cursor-shader `\\(name)` is not a bundled shader — ignored\",","character":80},
 {"file":"Sources/ZenTerm/Core/Config/ConfigLoader.swift","text":"                \"ConfigLoader: theme `\\(name)` not found in user themes/ or the bundled catalog — using built-in theme\",","character":97},
 {"file":"Sources/ZenTerm/Core/Config/GeneralConfigParser.swift","text":"                    \"GeneralConfig: `hide-toolbar-buttons` got unknown button `\\(slug)` — ignored\",","character":89},

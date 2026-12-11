@@ -9,6 +9,7 @@ struct ServerClose {
     // A closed tab or workspace leaves its document by its key, even when a pane of it has no live terminal.
     enum Keyed: Equatable {
         case tab(UUID)
+        case tabs(Set<UUID>)
         case workspace(UUID)
     }
 
@@ -42,6 +43,15 @@ struct ServerClose {
         plan(
             "tab \(place.tab.key.uuidString)", closing: members(of: [place.tab], workspace: nil, in: layout),
             keyed: (place.machine, .tab(place.tab.key)), in: layout)
+    }
+
+    // Tabs of one machine's document, which leave it with their workspace when they were all it held.
+    static func tabs(_ tabs: [LayoutDocument.Tab], on machine: String?, named name: String, in layout: ServerLayout)
+        -> ServerClose
+    {
+        plan(
+            name, closing: members(of: tabs, workspace: nil, in: layout),
+            keyed: tabs.isEmpty ? nil : (machine, .tabs(Set(tabs.map(\.key)))), in: layout)
     }
 
     static func workspace(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
@@ -82,22 +92,30 @@ struct ServerClose {
         let removed = document.removingTerminals(Set(ending.map(\.address)))
         switch keyed?.key {
         case .tab(let key)?: return removed.removingTab(key)
+        case .tabs(let keys)?: return keys.reduce(removed) { $0.removingTab($1) }
         case .workspace(let key)?: return removed.removingWorkspace(key)
         case nil: return removed
         }
     }
 
-    var refusal: ControlError? {
+    // The running panes and tool floats it would stop, named as the app names them.
+    var stopping: (panes: [ListResult.Pane], floats: [String]) {
         let busy = ending.filter { $0.isBusy && $0.address != spared }
-        guard !busy.isEmpty || closesWindow else { return nil }
-        let floats = busy.filter { $0.labels[ServerLabel.tool] != nil }
-        return CloseRefusal.error(
-            closing: name, closesWindow: closesWindow, isRunning: !busy.isEmpty,
-            panes: busy.filter { $0.labels[ServerLabel.tool] == nil }.map { PaneListing.pane(of: $0, startedOn: core) },
-            floats: floats.map { terminal in
+        return (
+            busy.filter { $0.labels[ServerLabel.tool] == nil }.map { PaneListing.pane(of: $0, startedOn: core) },
+            busy.filter { $0.labels[ServerLabel.tool] != nil }.map { terminal in
                 [terminal.title, terminal.labels[ServerLabel.tool]].compactMap { $0 }.first { !$0.isEmpty }
                     ?? terminal.address
-            })
+            }
+        )
+    }
+
+    var refusal: ControlError? {
+        let (panes, floats) = stopping
+        let isRunning = !panes.isEmpty || !floats.isEmpty
+        guard isRunning || closesWindow else { return nil }
+        return CloseRefusal.error(
+            closing: name, closesWindow: closesWindow, isRunning: isRunning, panes: panes, floats: floats)
     }
 
     func check(in layout: ServerLayout, force: Bool) throws(ZenFailure) {
@@ -170,6 +188,7 @@ struct ServerClose {
         let tabs = document?.workspaces.flatMap { workspace in
             switch key {
             case .tab(let key): workspace.tabs.filter { $0.key == key }
+            case .tabs(let keys): workspace.tabs.filter { keys.contains($0.key) }
             case .workspace(let key): workspace.key == key ? workspace.tabs : []
             }
         }

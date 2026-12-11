@@ -33,7 +33,7 @@ final class WorktreeCreationTests: XCTestCase {
     }
 
     private func create(
-        _ request: NewWorktreeOverlay.Request, onPhase: ((String) -> Void)? = nil
+        _ request: WorktreeStore.Request, onPhase: ((String) -> Void)? = nil
     ) throws -> Result<WorktreeCreation.Created, Error> {
         var answer: Result<WorktreeCreation.Created, Error>?
         WorktreeCreation.start(request, from: target, onPhase: onPhase) { answer = $0 }

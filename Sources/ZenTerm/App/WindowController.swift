@@ -1658,7 +1658,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func createWorktree(
-        _ request: NewWorktreeOverlay.Request, from target: RepoPickerOverlay.CreateTarget
+        _ request: WorktreeStore.Request, from target: RepoPickerOverlay.CreateTarget
     ) {
         let card = modal?.overlay as? NewWorktreeOverlay
         card?.beginWork("Creating \(request.branch)")

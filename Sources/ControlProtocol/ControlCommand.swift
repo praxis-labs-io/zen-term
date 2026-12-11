@@ -12,9 +12,8 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case paneFocus = "pane.focus"
     case paneClose = "pane.close"
     case panePlace = "pane.place"
-    case worktreeList = "worktree.list"
-    case worktreeCreate = "worktree.create"
-    case worktreeRemove = "worktree.remove"
+    case worktreeOpen = "worktree.open"
+    case worktreeClose = "worktree.close"
     case action
     case sshAskpass = "ssh.askpass"
 }

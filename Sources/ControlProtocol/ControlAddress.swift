@@ -1,3 +1,5 @@
+import Foundation
+
 /// The text forms of window, tab, workspace and pane addresses. Ids are minted per window, so a tab address carries both.
 public enum ControlAddress {
     public static func window(_ window: Int) -> String { "w\(window)" }
@@ -20,6 +22,16 @@ public enum ControlAddress {
 
         public init(_ address: String) {
             self = address.hasPrefix("/") ? .folder(address) : .title(address)
+        }
+
+        /// Whether this address names the workspace titled `title` at `folder`, comparing folders standardized.
+        public func names(title: String?, folder: String) -> Bool {
+            switch self {
+            case .folder(let path):
+                URL(fileURLWithPath: folder).standardizedFileURL.path
+                    == URL(fileURLWithPath: path).standardizedFileURL.path
+            case .title(let wanted): wanted == title
+            }
         }
     }
 

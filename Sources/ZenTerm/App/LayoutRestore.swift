@@ -112,7 +112,7 @@ nonisolated struct LayoutRestore {
                         document: document, elsewhere: elsewhere, live: live, liveElsewhere: liveElsewhere,
                         endedForGood: endedForGood,
                         removed: removed, core: core,
-                        views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot)))
+                        views: views, configs: WorkspacesParser.load(from: configRoot)))
             }
         }
     }

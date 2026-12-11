@@ -1,4 +1,5 @@
 import TerminalKit
+import WorktreeKit
 import XCTest
 
 @testable import ZenTerm
@@ -19,7 +20,7 @@ final class ReferenceConfigTests: XCTestCase {
     }
 
     func test_referenceWorkspaces_isAllCommented_yieldingEmpty() {
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: docsConfig), [])
+        XCTAssertEqual(WorkspacesParser.load(from: docsConfig), [])
     }
 
     func test_referenceTheme_matchesBuiltInDefault() {

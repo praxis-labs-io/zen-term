@@ -6,7 +6,7 @@ import XCTest
 
 final class NewWorktreeOverlayTests: WindowTestCase {
     private final class Sink {
-        var submitted: [NewWorktreeOverlay.Request] = []
+        var submitted: [WorktreeStore.Request] = []
         var cancelled = 0
         var dismissed = 0
         var editedWorkspace = 0

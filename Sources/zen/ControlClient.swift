@@ -17,6 +17,16 @@ struct ControlClient {
     func send<Payload: ControlPayload>(
         _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), expecting: Payload.Type
     ) throws(ZenFailure) -> Payload {
+        switch try answer(cmd, args, expecting: Payload.self) {
+        case .success(let result): return result
+        case .failure(let error): throw .app(Self.describe(error))
+        }
+    }
+
+    // The app's own error, for a caller that reads its code or details instead of printing it.
+    func answer<Payload: ControlPayload>(
+        _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), expecting: Payload.Type
+    ) throws(ZenFailure) -> Result<Payload, ControlError> {
         let fd: Int32
         do {
             fd = try UnixSocket.connect(to: path)
@@ -42,9 +52,9 @@ struct ControlClient {
         } catch {
             throw .app("ZenTerm sent a reply zen can't read.")
         }
-        if let error = response.error { throw .app(Self.describe(error)) }
+        if let error = response.error { return .failure(error) }
         guard response.ok, let result = response.result else { throw .app("ZenTerm sent an empty reply.") }
-        return result
+        return .success(result)
     }
 
     static func describe(_ error: ControlError) -> String {

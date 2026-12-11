@@ -268,12 +268,7 @@ struct ServerLayout {
     }
 
     private static func names(_ workspace: LayoutDocument.Workspace, _ address: String) -> Bool {
-        switch ControlAddress.Workspace(address) {
-        case .folder(let path):
-            return URL(fileURLWithPath: workspace.folder).standardizedFileURL.path
-                == URL(fileURLWithPath: path).standardizedFileURL.path
-        case .title(let title): return title == given(workspace)
-        }
+        ControlAddress.Workspace(address).names(title: given(workspace), folder: workspace.folder)
     }
 
     func offlineMachine(holding address: String) -> ServerMachine? {

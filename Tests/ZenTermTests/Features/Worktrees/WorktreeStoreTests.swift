@@ -1,5 +1,6 @@
 import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 

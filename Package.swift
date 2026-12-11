@@ -141,7 +141,7 @@ let package = Package(
         ),
         .target(
             name: "ZenTermTestSupport",
-            dependencies: ["TerminalKit", "TestProcessDefaults"],
+            dependencies: ["TerminalKit", "TestProcessDefaults", "WorktreeKit"],
             path: "Tests/ZenTermTestSupport",
             swiftSettings: warningsAsErrors
         ),
@@ -183,7 +183,10 @@ let package = Package(
         ),
         .testTarget(
             name: "zenTests",
-            dependencies: ["zen", "ControlProtocol", "TestProcessDefaults", "WorktreeKit"],
+            dependencies: [
+                "zen", "ControlProtocol", "LayoutKit", "ServerKit", "ServerTestSupport", "TestProcessDefaults",
+                "WorktreeKit", "ZenTermTestSupport",
+            ],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(

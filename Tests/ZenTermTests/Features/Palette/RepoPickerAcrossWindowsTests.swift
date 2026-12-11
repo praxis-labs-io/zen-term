@@ -292,7 +292,7 @@ final class RepoPickerAcrossWindowsTests: WindowTestCase {
         try seedWorkspaces(twoWorkspaces)
         let (one, two) = makeWindows()
         let parent = try XCTUnwrap(
-            ConfigLoader.loadWorkspacesBlocking(configRoot: ConfigLoader.defaultRoot).first { $0.title == "Alpha" })
+            WorkspacesParser.load(from: ConfigLoader.defaultRoot).first { $0.title == "Alpha" })
         let worktree = Worktree(
             path: parent.path.appendingPathComponent("feature/one", isDirectory: true), branch: "feature/one",
             head: "a41c9e2d0f", isLocked: false)
