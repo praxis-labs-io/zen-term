@@ -15,6 +15,8 @@ final class SidebarControllerRevealTests: XCTestCase {
     private var originalConfig: GeneralConfig!
     private var container: NSView!
     private var sidebars: [SidebarController] = []
+    private var dockSuite: String?
+    private var originalDockMemory: SidebarDockMemory?
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -29,6 +31,8 @@ final class SidebarControllerRevealTests: XCTestCase {
 
     override func tearDownWithError() throws {
         SidebarController.resetLastChoiceForTesting()
+        if let originalDockMemory { SidebarDockMemory.shared = originalDockMemory }
+        if let dockSuite { UserDefaults().removePersistentDomain(forName: dockSuite) }
         for sidebar in sidebars { sidebar.shutdown() }
         sidebars = []
         container = nil
@@ -39,7 +43,7 @@ final class SidebarControllerRevealTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    private func makeSidebar(docked: Bool = false) -> SidebarController {
+    private func makeSidebar(docked: Bool? = false) -> SidebarController {
         let tabBar = TabBarView(onSelect: { _ in }, onClose: { _ in }, onRename: { _ in })
         let sidebar = SidebarController(
             onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
@@ -73,6 +77,34 @@ final class SidebarControllerRevealTests: XCTestCase {
                 eventNumber: 0, trackingNumber: 0, userData: nil))
         strip.mouseExited(with: exit)
         clock.advance(by: SidebarEdgeReveal.Timing().exitGrace)
+    }
+
+    private func storedDockDefaults() throws -> UserDefaults {
+        let suite = "zenterm-sidebar-dock-\(UUID().uuidString)"
+        dockSuite = suite
+        originalDockMemory = SidebarDockMemory.shared
+        return try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
+    func test_toggling_storesTheChoiceForTheNextLaunch() throws {
+        let defaults = try storedDockDefaults()
+        SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
+        let sidebar = makeSidebar(docked: true)
+
+        sidebar.toggle(holding: [], in: container)
+        XCTAssertEqual(defaults.object(forKey: SidebarDockMemory.key) as? Bool, false)
+
+        sidebar.toggle(holding: [], in: container)
+        XCTAssertEqual(defaults.object(forKey: SidebarDockMemory.key) as? Bool, true)
+    }
+
+    func test_aWindowWithNoRestoredState_opensAsTheLastLaunchLeftIt() throws {
+        let defaults = try storedDockDefaults()
+        defaults.set(false, forKey: SidebarDockMemory.key)
+        SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
+
+        XCTAssertFalse(makeSidebar(docked: nil).isDocked)
+        XCTAssertTrue(makeSidebar(docked: true).isDocked, "a restored window keeps its own state")
     }
 
     func test_reveal_neverChangesTheDockedChoice() {
