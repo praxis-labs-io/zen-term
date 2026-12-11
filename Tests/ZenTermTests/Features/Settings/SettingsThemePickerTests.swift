@@ -75,6 +75,19 @@ final class SettingsThemePickerTests: WindowTestCase {
         XCTAssertEqual(Set(items.dropFirst().map(\.group)), ["Bundled"])
     }
 
+    func test_aUserFileNamedForTheDefault_staysFirstUnderDefault() throws {
+        try writeUserTheme(ThemeCatalog.defaultThemeName, "background = #00ff00\n")
+        try writeUserTheme("my-theme", "background = #000000\n")
+        let entries = ThemeCatalog.entries(configRoot: tempRoot)
+        let items = SettingsAppearanceSection.themeItems(entries, selected: 0)
+
+        XCTAssertEqual(entries.first?.name, ThemeCatalog.defaultThemeName)
+        XCTAssertEqual(entries.first?.source, .user)
+        XCTAssertEqual(entries.filter { $0.name == ThemeCatalog.defaultThemeName }.count, 1)
+        XCTAssertEqual(items.first?.group, "Default")
+        XCTAssertEqual(items.last?.group, "Your themes")
+    }
+
     func test_selectingATheme_writesTheToken_andReturningWritesTheDefaultsOwn() throws {
         let entries = ThemeCatalog.entries(configRoot: tempRoot)
         let defaultIndex = try XCTUnwrap(entries.firstIndex { $0.name == ThemeCatalog.defaultThemeName })

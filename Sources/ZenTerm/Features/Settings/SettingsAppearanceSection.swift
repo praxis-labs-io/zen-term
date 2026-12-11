@@ -122,10 +122,8 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private static func themeGroup(_ entry: ThemeEntry) -> String {
-        switch entry.source {
-        case .user: return "Your themes"
-        case .bundled: return entry.name == ThemeCatalog.defaultThemeName ? "Default" : "Bundled"
-        }
+        if entry.name == ThemeCatalog.defaultThemeName { return "Default" }
+        return entry.source == .user ? "Your themes" : "Bundled"
     }
 
     private func currentThemeIndex() -> Int {
