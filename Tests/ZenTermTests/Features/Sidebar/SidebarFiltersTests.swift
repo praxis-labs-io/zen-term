@@ -126,6 +126,33 @@ final class SidebarFiltersTests {
         }
     }
 
+    @Test func anAgentAFilterBringsBack_isStillMarkedShown() throws {
+        sidebar.renderAgents([agent(1, .working), agent(2, .blocked)])
+        sidebar.markShownAgent(SurfaceID(raw: 1))
+
+        sidebar.toggleAgentFilter(at: 0)
+        sidebar.toggleAgentFilter(at: 0)
+
+        let row = try #require(sidebar.view.agentRowsForTesting.first { $0.itemForTesting?.id.raw == 1 })
+        #expect(row.isShown)
+    }
+
+    @Test func anOpenAgentsList_closesWhenTheLastAgentLeaves() async throws {
+        try await withBareWindow { window in
+            let view = sidebar.view
+            view.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
+            window.contentView?.addSubview(view)
+            sidebar.renderAgents([agent(1, .working)])
+            window.layoutIfNeeded()
+            try sendClick(to: view.agentFilter.button)
+            #expect(view.agentFilter.rowsForTesting.count == 2)
+
+            sidebar.renderAgents([])
+
+            #expect(view.agentFilter.rowsForTesting.isEmpty)
+        }
+    }
+
     @Test func theLastMachineShown_cannotBeUnchecked() {
         renderTwoMachines()
 

@@ -219,6 +219,7 @@ final class SidebarView: NSView, ThemeReapplying {
         let showsAgents = !agentViews.isEmpty
         agentsCaption.isHidden = !showsAgents
         agentFilter.button.isHidden = !showsAgents
+        if !showsAgents { agentFilter.close() }
         agentStack.isHidden = !showsAgents
         contentEndsAtRows?.isActive = !showsAgents
         contentEndsAtAgents?.isActive = showsAgents
@@ -291,7 +292,11 @@ final class SidebarView: NSView, ThemeReapplying {
         return heading
     }
 
+    // Kept, so a row a filter brings back is marked without waiting on the window.
+    private var shownAgent: SurfaceID?
+
     func markShownAgent(_ shown: SurfaceID?) {
+        shownAgent = shown
         for (id, row) in agentRows { row.isShown = id == shown }
     }
 
@@ -308,6 +313,7 @@ final class SidebarView: NSView, ThemeReapplying {
             self.onJump?(id)
         }
         fillSlide.adopt(row)
+        row.isShown = id == shownAgent
         agentRows[id] = row
         return row
     }
@@ -366,6 +372,7 @@ final class SidebarView: NSView, ThemeReapplying {
         let nested = (machineCount ?? sectionItems.count) > 1
         workspacesCaption.isHidden = !nested
         machineFilter.button.isHidden = !nested
+        if !nested { machineFilter.close() }
         sectionsTop?.constant = nested ? Self.captionHeight : 0
         for section in sections { section.isSubheading = nested }
         let apply = { [self] in
