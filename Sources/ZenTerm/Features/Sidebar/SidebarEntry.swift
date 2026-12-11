@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 // A sidebar row before it renders: what the workspace order and the open workspaces say about it.
 struct SidebarEntry {

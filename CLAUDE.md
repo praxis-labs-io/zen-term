@@ -139,7 +139,7 @@ view-level test covers that.
 - `Sources/TerminalKit/` owns the seam (`TerminalSurface` protocol + types) and the
   libghostty backend. It is the **only** target that depends on `GhosttyKit`.
 - `Sources/ZenTerm/` is the chrome. It depends on no backend (`TerminalKit`, `PaneKit`,
-  `TabKit`, `LayoutKit`, `AppLog`, Sparkle, and `ServerKit` for its launch types and a server's names) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
+  `TabKit`, `LayoutKit`, `WorktreeKit`, `AppLog`, Sparkle, and `ServerKit` for its launch types and a server's names) and must never `import GhosttyKit`. `TerminalKit` imports it with `internal import`, so no
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
   target from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam`
   keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
@@ -155,7 +155,7 @@ view-level test covers that.
   and a stalled main thread is a beachball. Work off-main, hop back to main
   for the UI update.
 - **Comments follow the global comment rules.** Contract docs go only on `public` API
-  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit` and `AppLog`, never in `ZenTerm`
+  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit` and `AppLog`, never in `ZenTerm`
   (an app target) and never in tests.
 
 - **Read `docs/swift-conventions.md` before touching window sizing, event routing,

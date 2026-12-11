@@ -110,7 +110,7 @@ final class ControlRequestTests: XCTestCase {
             [
                 "view", "workspace.open", "workspace.switch", "workspace.rename", "workspace.close",
                 "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.focus", "pane.close", "pane.place",
-                "worktree.list", "worktree.create", "worktree.remove", "action", "ssh.askpass",
+                "worktree.open", "worktree.close", "action", "ssh.askpass",
             ])
     }
 

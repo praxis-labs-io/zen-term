@@ -1,5 +1,6 @@
 import Foundation
 import ServerKit
+import WorktreeKit
 
 enum WorkspacesWriter {
     enum WriteError: Error, LocalizedError {

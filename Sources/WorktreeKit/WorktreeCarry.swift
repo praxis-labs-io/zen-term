@@ -1,9 +1,19 @@
 import Foundation
 
 // Nothing throws: a missing entry is normal and must never stop a worktree being made.
-struct CarryReport: Equatable {
-    struct Skipped: Equatable {
-        enum Reason: Equatable {
+public struct CarryReport: Equatable, Sendable {
+
+    public init(carried: [String], skipped: [Skipped]) {
+        self.carried = carried
+        self.skipped = skipped
+    }
+    public struct Skipped: Equatable, Sendable {
+
+        public init(name: String, reason: Reason) {
+            self.name = name
+            self.reason = reason
+        }
+        public enum Reason: Equatable, Sendable {
             case leavesTheWorkspace
             case notThere
             // Carrying it would leave git reporting a modification forever.
@@ -14,21 +24,21 @@ struct CarryReport: Equatable {
             case copyFailed(String)
         }
 
-        let name: String
-        let reason: Reason
+        public let name: String
+        public let reason: Reason
     }
 
-    let carried: [String]
-    let skipped: [Skipped]
+    public let carried: [String]
+    public let skipped: [Skipped]
 
-    var isEmpty: Bool { carried.isEmpty && skipped.isEmpty }
+    public var isEmpty: Bool { carried.isEmpty && skipped.isEmpty }
 
     // `.notThere` is left out: one entry covers a repo before and after its first install.
-    var lost: [Skipped] { skipped.filter { $0.reason != .notThere } }
+    public var lost: [Skipped] { skipped.filter { $0.reason != .notThere } }
 }
 
 extension CarryReport.Skipped.Reason {
-    var explanation: String {
+    public var explanation: String {
         switch self {
         case .leavesTheWorkspace: return "points outside the workspace"
         case .notThere: return "isn't there"
@@ -41,16 +51,22 @@ extension CarryReport.Skipped.Reason {
     }
 }
 
-nonisolated struct IgnoredCatalog: Equatable {
-    let entries: [String]
-    let resting: [String]
-    let fileCounts: [String: Int]
+public nonisolated struct IgnoredCatalog: Equatable, Sendable {
+    public let entries: [String]
+    public let resting: [String]
+    public let fileCounts: [String: Int]
+
+    public init(entries: [String], resting: [String], fileCounts: [String: Int]) {
+        self.entries = entries
+        self.resting = resting
+        self.fileCounts = fileCounts
+    }
 }
 
 // Blocking, and it can move gigabytes: never call it on main.
-nonisolated enum WorktreeCarry {
+public nonisolated enum WorktreeCarry {
     /// Copies into `workspace`'s own folder inside `checkout`, skipping every entry when the checkout lacks that folder.
-    static func copy(
+    public static func copy(
         _ entries: [String], from workspace: URL, intoCheckout checkout: URL, repoRoot: URL?, on machine: Machine,
         onEntry: ((String) -> Void)? = nil
     ) -> CarryReport {
@@ -62,7 +78,7 @@ nonisolated enum WorktreeCarry {
         return copy(entries, from: workspace, into: destination, on: machine, onEntry: onEntry)
     }
 
-    static func copy(
+    public static func copy(
         _ entries: [String], from source: URL, into worktree: URL, on machine: Machine,
         onEntry: ((String) -> Void)? = nil
     ) -> CarryReport {
@@ -97,7 +113,7 @@ nonisolated enum WorktreeCarry {
     }
 
     // A check that could not run lists every entry: the removal confirm may overstate what it deletes, never hide it.
-    static func carried(_ entries: [String], in worktree: URL, on machine: Machine) -> [String] {
+    public static func carried(_ entries: [String], in worktree: URL, on machine: Machine) -> [String] {
         let present = entries.compactMap { entry in containedPath(entry, under: worktree).map { (entry, $0) } }
         guard case .success(let facts) = CarryScript.facts(of: present.map(\.1), on: machine) else {
             return present.map(\.0)
@@ -222,7 +238,7 @@ nonisolated enum WorktreeCarry {
         written.contains { $0 == path || path.hasPrefix($0 + "/") || $0.hasPrefix(path + "/") }
     }
 
-    static func ignoredEntries(in workspace: URL, chosen: Set<String>) -> IgnoredCatalog? {
+    public static func ignoredEntries(in workspace: URL, chosen: Set<String>) -> IgnoredCatalog? {
         guard let reported = ignoredPaths(in: workspace, under: nil, on: .thisMac) else { return nil }
         return fold(reported, chosen: chosen)
     }

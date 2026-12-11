@@ -16,11 +16,6 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var keys: [String]?
     public var lines: Int?
     public var since: PaneReadSince?
-    public var branch: String?
-    /// The commit a new branch starts from: `default` or `current`.
-    public var base: String?
-    public var existing: Bool?
-    public var open: Bool?
     /// A keymap action's config name, like `toggle_sidebar`.
     public var name: String?
     /// The token a host login's ssh was started with, which `ssh.askpass` must carry.
@@ -37,7 +32,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         force: Bool? = nil, pane: ControlAddress.Pane? = nil,
         dir: PaneDirection? = nil, text: String? = nil, enter: Bool? = nil, keys: [String]? = nil, lines: Int? = nil,
         since: PaneReadSince? = nil,
-        branch: String? = nil, base: String? = nil, existing: Bool? = nil, open: Bool? = nil, name: String? = nil,
+        name: String? = nil,
         token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, dryRun: Bool? = nil
     ) {
         self.workspace = workspace
@@ -53,10 +48,6 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.keys = keys
         self.lines = lines
         self.since = since
-        self.branch = branch
-        self.base = base
-        self.existing = existing
-        self.open = open
         self.name = name
         self.token = token
         self.prompt = prompt
@@ -65,8 +56,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case workspace, path, tab, title, focus, force, pane, dir, text, enter, keys, lines, since, branch
-        case base, existing, open, name, token, prompt
+        case workspace, path, tab, title, focus, force, pane, dir, text, enter, keys, lines, since
+        case name, token, prompt
         case sshPID = "ssh_pid"
         case dryRun = "dry_run"
     }

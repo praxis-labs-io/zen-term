@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 // The tabs, launch focus and name state the workspace form edits, apart from the views that draw them.
 struct WorkspaceForm: Equatable {

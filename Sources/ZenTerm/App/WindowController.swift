@@ -8,6 +8,7 @@ import ServerKit
 import TabKit
 import TerminalKit
 import UniformTypeIdentifiers
+import WorktreeKit
 
 @MainActor
 final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay {
@@ -1657,7 +1658,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func createWorktree(
-        _ request: NewWorktreeOverlay.Request, from target: RepoPickerOverlay.CreateTarget
+        _ request: WorktreeStore.Request, from target: RepoPickerOverlay.CreateTarget
     ) {
         let card = modal?.overlay as? NewWorktreeOverlay
         card?.beginWork("Creating \(request.branch)")
@@ -2315,10 +2316,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {
         appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id
-    }
-
-    func worktreeParentFolder(of id: WorkspaceID) -> URL? {
-        workspaces.first { $0.id == id }.map { $0.origin?.parent.path ?? $0.folder }
     }
 
     func openUnconfiguredWorkspace(at folder: URL, named name: String? = nil) -> WorkspaceID {

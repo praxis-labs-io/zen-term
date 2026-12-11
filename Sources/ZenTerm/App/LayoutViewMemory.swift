@@ -1,6 +1,7 @@
 import AppKit
 import AppLog
 import LayoutKit
+import WorktreeKit
 
 // What each window showed of the layout document, kept on this Mac for the next launch's restore.
 final class LayoutViewMemory {

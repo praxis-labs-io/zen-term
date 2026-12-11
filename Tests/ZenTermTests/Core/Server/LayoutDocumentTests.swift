@@ -1,5 +1,6 @@
 import LayoutKit
 import ServerKit
+import WorktreeKit
 import XCTest
 
 @testable import ZenTerm

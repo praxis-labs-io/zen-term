@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 final class CarryPicker: NSView, ThemeReapplying {
     var probe: (URL, Set<String>) -> IgnoredCatalog? = WorktreeCarry.ignoredEntries

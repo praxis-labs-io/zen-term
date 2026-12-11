@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 
@@ -210,7 +211,7 @@ final class SettingsWorkspacesSectionTests: WindowTestCase {
     }
 
     private func configuredTitles() -> [String] {
-        ConfigLoader.loadWorkspacesBlocking(configRoot: tempRoot).map(\.title)
+        WorkspacesParser.load(from: tempRoot).map(\.title)
     }
 
     func test_optionDown_movesWorkspaceDown_andPersists() throws {

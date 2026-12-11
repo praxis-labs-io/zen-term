@@ -1,5 +1,6 @@
 import Foundation
 import LayoutKit
+import WorktreeKit
 import XCTest
 
 @testable import ZenTerm

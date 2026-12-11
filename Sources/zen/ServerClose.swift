@@ -9,6 +9,7 @@ struct ServerClose {
     // A closed tab or workspace leaves its document by its key, even when a pane of it has no live terminal.
     enum Keyed: Equatable {
         case tab(UUID)
+        case tabs(Set<UUID>)
         case workspace(UUID)
     }
 
@@ -32,7 +33,7 @@ struct ServerClose {
         let spared = layout.isCallersChild(pane) ? pane.address : nil
         if let place = layout.place(of: pane.address), place.tab.panes.terminals.map(\.terminal) == [pane.address] {
             return plan(
-                "pane \(argument)", closing: members(of: [place.tab], workspace: nil, in: layout),
+                "pane \(argument)", closing: members(of: [place.tab], in: layout),
                 keyed: (place.machine, .tab(place.tab.key)), spared: spared, in: layout)
         }
         return plan("pane \(argument)", closing: [pane], keyed: nil, spared: spared, in: layout)
@@ -40,14 +41,23 @@ struct ServerClose {
 
     static func tab(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
         plan(
-            "tab \(place.tab.key.uuidString)", closing: members(of: [place.tab], workspace: nil, in: layout),
+            "tab \(place.tab.key.uuidString)", closing: members(of: [place.tab], in: layout),
             keyed: (place.machine, .tab(place.tab.key)), in: layout)
+    }
+
+    // Tabs of one machine's document, which leave it with their workspace when they were all it held.
+    static func tabs(_ tabs: [LayoutDocument.Tab], on machine: String?, named name: String, in layout: ServerLayout)
+        -> ServerClose
+    {
+        plan(
+            name, closing: members(of: tabs, in: layout),
+            keyed: tabs.isEmpty ? nil : (machine, .tabs(Set(tabs.map(\.key)))), in: layout)
     }
 
     static func workspace(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
         plan(
             "workspace \(ServerLayout.title(of: place.workspace))",
-            closing: members(of: place.workspace.tabs, workspace: place.workspace.key, in: layout),
+            closing: members(of: place.workspace.tabs, in: layout),
             keyed: (place.machine, .workspace(place.workspace.key)), in: layout)
     }
 
@@ -66,7 +76,7 @@ struct ServerClose {
             guard !emptied.isEmpty else { break }
             emptiedTabs.formUnion(emptied.map(\.key))
             let present = Set(closing.map(\.address))
-            closing += members(of: emptied, workspace: nil, in: layout).filter { !present.contains($0.address) }
+            closing += members(of: emptied, besides: emptiedTabs, in: layout).filter { !present.contains($0.address) }
         }
         var close = ServerClose(
             name: name, ending: helpers(of: closing, in: layout) + closing, spared: spared, keyed: keyed,
@@ -82,22 +92,30 @@ struct ServerClose {
         let removed = document.removingTerminals(Set(ending.map(\.address)))
         switch keyed?.key {
         case .tab(let key)?: return removed.removingTab(key)
+        case .tabs(let keys)?: return keys.reduce(removed) { $0.removingTab($1) }
         case .workspace(let key)?: return removed.removingWorkspace(key)
         case nil: return removed
         }
     }
 
-    var refusal: ControlError? {
+    // The running panes and tool floats it would stop, named as the app names them.
+    var stopping: (panes: [ListResult.Pane], floats: [String]) {
         let busy = ending.filter { $0.isBusy && $0.address != spared }
-        guard !busy.isEmpty || closesWindow else { return nil }
-        let floats = busy.filter { $0.labels[ServerLabel.tool] != nil }
-        return CloseRefusal.error(
-            closing: name, closesWindow: closesWindow, isRunning: !busy.isEmpty,
-            panes: busy.filter { $0.labels[ServerLabel.tool] == nil }.map { PaneListing.pane(of: $0, startedOn: core) },
-            floats: floats.map { terminal in
+        return (
+            busy.filter { $0.labels[ServerLabel.tool] == nil }.map { PaneListing.pane(of: $0, startedOn: core) },
+            busy.filter { $0.labels[ServerLabel.tool] != nil }.map { terminal in
                 [terminal.title, terminal.labels[ServerLabel.tool]].compactMap { $0 }.first { !$0.isEmpty }
                     ?? terminal.address
-            })
+            }
+        )
+    }
+
+    var refusal: ControlError? {
+        let (panes, floats) = stopping
+        let isRunning = !panes.isEmpty || !floats.isEmpty
+        guard isRunning || closesWindow else { return nil }
+        return CloseRefusal.error(
+            closing: name, closesWindow: closesWindow, isRunning: isRunning, panes: panes, floats: floats)
     }
 
     func check(in layout: ServerLayout, force: Bool) throws(ZenFailure) {
@@ -170,6 +188,7 @@ struct ServerClose {
         let tabs = document?.workspaces.flatMap { workspace in
             switch key {
             case .tab(let key): workspace.tabs.filter { $0.key == key }
+            case .tabs(let keys): workspace.tabs.filter { keys.contains($0.key) }
             case .workspace(let key): workspace.key == key ? workspace.tabs : []
             }
         }
@@ -191,14 +210,21 @@ struct ServerClose {
         return closed
     }
 
-    private static func members(of tabs: [LayoutDocument.Tab], workspace: UUID?, in layout: ServerLayout)
-        -> [ServerTerminal]
-    {
+    // A workspace whose every tab closes goes too, so the terminals it holds outside a tab close with it.
+    private static func members(
+        of tabs: [LayoutDocument.Tab], besides closed: Set<UUID> = [], in layout: ServerLayout
+    ) -> [ServerTerminal] {
         let addresses = Set(tabs.flatMap(\.terminals).compactMap(\.terminal))
-        let keys = Set(tabs.map(\.key.uuidString))
+        let keys = Set(tabs.map(\.key))
+        let emptied = Set(
+            layout.documents.flatMap(\.document.workspaces).filter { workspace in
+                !workspace.tabs.isEmpty
+                    && workspace.tabs.allSatisfy { keys.contains($0.key) || closed.contains($0.key) }
+            }.map(\.key.uuidString))
         return (layout.terminals + layout.offline).filter { terminal in
-            addresses.contains(terminal.address) || terminal.labels[ServerLabel.tab].map(keys.contains) == true
-                || (workspace != nil && terminal.labels[ServerLabel.workspace] == workspace?.uuidString)
+            addresses.contains(terminal.address)
+                || terminal.labels[ServerLabel.tab].map { UUID(uuidString: $0).map(keys.contains) == true } == true
+                || terminal.labels[ServerLabel.workspace].map(emptied.contains) == true
         }
     }
 

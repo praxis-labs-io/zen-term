@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import TabKit
 import TerminalKit
+import WorktreeKit
 
 @MainActor
 struct ControlResponder {
@@ -36,9 +37,8 @@ struct ControlResponder {
         case .paneFocus: reply(focusPane(request))
         case .paneClose: reply(closePane(request))
         case .panePlace: placePane(request, reply: reply)
-        case .worktreeList: listWorktrees(request, reply: reply)
-        case .worktreeCreate: createWorktree(request, reply: reply)
-        case .worktreeRemove: removeWorktree(request, reply: reply)
+        case .worktreeOpen: openWorktree(request, reply: reply)
+        case .worktreeClose: reply(closeWorktree(request))
         case .action: reply(performAction(request))
         case .sshAskpass: machineLogins.answer(request, hangup: hangup, reply: reply)
         }
@@ -113,10 +113,7 @@ struct ControlResponder {
     }
 
     static func names(_ entry: Workspace, _ address: String) -> Bool {
-        switch ControlAddress.Workspace(address) {
-        case .folder(let path): return entry.path.standardizedFileURL.path == Self.standardized(path)
-        case .title(let title): return entry.title == title
-        }
+        ControlAddress.Workspace(address).names(title: entry.title, folder: entry.path.path)
     }
 
     static func standardized(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }

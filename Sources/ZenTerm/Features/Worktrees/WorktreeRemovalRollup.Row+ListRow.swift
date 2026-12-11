@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 extension WorktreeRemovalRollup.Row {
     var listRow: ConfirmCardList.Row {

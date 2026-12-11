@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 final class NewWorktreeOverlay: ModalShell, ModalOverlay {
 
@@ -9,7 +10,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
 
     private let workspace: Workspace
     private let options: WorktreeStore.CreateOptions
-    private let onSubmit: (Request) -> Void
+    private let onSubmit: (WorktreeStore.Request) -> Void
     private let onEditWorkspace: (() -> Void)?
 
     private let header = ModalHeader(title: "New Worktree", chip: .workspaceWorktree)
@@ -38,7 +39,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
 
     init(
         workspace: Workspace, options: WorktreeStore.CreateOptions,
-        onSubmit: @escaping (Request) -> Void, onCancel: @escaping () -> Void,
+        onSubmit: @escaping (WorktreeStore.Request) -> Void, onCancel: @escaping () -> Void,
         onDismiss: @escaping () -> Void, onEditWorkspace: (() -> Void)? = nil
     ) {
         self.workspace = workspace
@@ -257,18 +258,6 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
             """
     }
 
-    enum Request: Equatable {
-        case newBranch(String, WorktreeStore.Base)
-        case existingBranch(String)
-
-        var branch: String {
-            switch self {
-            case .newBranch(let branch, _): branch
-            case .existingBranch(let branch): branch
-            }
-        }
-    }
-
     var branchName: String { branchField.text.trimmingCharacters(in: .whitespaces) }
 
     #if DEBUG
@@ -286,7 +275,7 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
         return base.hasPrefix("origin/") ? String(base.dropFirst("origin/".count)) : base
     }
 
-    var request: Request {
+    var request: WorktreeStore.Request {
         isExistingBranch ? .existingBranch(branchName) : .newBranch(branchName, base)
     }
 

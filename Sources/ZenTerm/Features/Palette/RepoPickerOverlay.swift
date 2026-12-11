@@ -1,6 +1,7 @@
 import AppKit
 import AppLog
 import TerminalKit
+import WorktreeKit
 
 final class RepoPickerOverlay: PaletteOverlay {
     static let newHintLabel = "New"

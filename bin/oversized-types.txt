@@ -3,7 +3,6 @@
 # One line per type: the path of its main file. Every file with an `extension TypeName` counts too.
 threshold 600
 Sources/ZenTerm/App/WindowController.swift
-Sources/ZenTerm/App/ControlResponder.swift
 Sources/ZenTerm/Features/ToolFloats/ToolFloatController.swift
 Sources/ZenTerm/Features/TerminalModes/ScrollModeController.swift
 Sources/TerminalKit/GhosttySurface.swift

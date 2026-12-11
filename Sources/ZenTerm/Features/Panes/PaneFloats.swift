@@ -2,6 +2,7 @@ import AppKit
 import AppLog
 import LayoutKit
 import TerminalKit
+import WorktreeKit
 
 /// A tab's float panes: panes it owns that the window shows in its float slot instead of the split tree.
 final class PaneFloats: NSObject {

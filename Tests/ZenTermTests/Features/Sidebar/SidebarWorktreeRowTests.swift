@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 
@@ -109,7 +110,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
             path: alpha.appendingPathComponent(branch ?? head, isDirectory: true), branch: branch, head: head,
             isLocked: false)
         let parent = try XCTUnwrap(
-            ConfigLoader.loadWorkspacesBlocking(configRoot: ConfigLoader.defaultRoot).first {
+            WorkspacesParser.load(from: ConfigLoader.defaultRoot).first {
                 $0.path.standardizedFileURL == alpha.standardizedFileURL
             },
             "Alpha is not in the seeded workspaces file")

@@ -60,6 +60,8 @@ struct MachineServer: Sendable {
 
     static func failure(_ error: Error) -> ZenFailure {
         switch error {
+        case let failure as ZenFailure:
+            return failure
         case ServerError.launchFailed(let detail):
             return .noInstance("zen couldn't reach this machine's ZenTerm Server: \(detail)")
         case ServerError.refused(_, let message, _):

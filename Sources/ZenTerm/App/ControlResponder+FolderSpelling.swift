@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import WorktreeKit
 
 extension ControlResponder {
     func respellingWorkspaceFolder(of request: ControlRequest, then body: @escaping (ControlRequest) -> Void) {

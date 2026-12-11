@@ -1,6 +1,7 @@
 import AppLog
 import Foundation
 import TerminalKit
+import WorktreeKit
 
 // Where a workspace on another machine opens: its home folder, and the workspaces its own file configures.
 enum MachineWorkspaces {

@@ -1,5 +1,6 @@
 import Foundation
 import TerminalKit
+import WorktreeKit
 
 struct PaletteCommand {
     enum Action: Equatable {

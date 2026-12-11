@@ -1,35 +1,44 @@
 import Foundation
 
 // The file work of a carry, run as `sh` on the worktree's machine so it reaches another machine as it does this Mac.
-nonisolated enum CarryScript {
-    struct Facts: Equatable {
-        enum Kind: Equatable {
+public nonisolated enum CarryScript {
+    public struct Facts: Equatable, Sendable {
+
+        public init(kind: Kind, resolved: String) {
+            self.kind = kind
+            self.resolved = resolved
+        }
+        public enum Kind: Equatable, Sendable {
             case missing
             case file
             case directory
             case danglingLink
         }
 
-        let kind: Kind
+        public let kind: Kind
         // The path with every link resolved, or its deepest existing ancestor's when it is missing.
-        let resolved: String
+        public let resolved: String
 
-        var exists: Bool { kind == .file || kind == .directory }
-        var isEntry: Bool { kind != .missing }
+        public var exists: Bool { kind == .file || kind == .directory }
+        public var isEntry: Bool { kind != .missing }
     }
 
-    struct Failed: Error, LocalizedError, Equatable {
-        let reason: String
+    public struct Failed: Error, LocalizedError, Equatable, Sendable {
+        public let reason: String
 
-        var errorDescription: String? { reason }
+        public init(reason: String) {
+            self.reason = reason
+        }
+
+        public var errorDescription: String? { reason }
     }
 
     // `machine.exec`'s ceiling: a cloned `node_modules` takes seconds, a copied one on Linux can take minutes.
-    static let longestRun: TimeInterval = 600
+    public static let longestRun: TimeInterval = 600
     // Each path costs a `realpath` subshell, and a tracked folder adds two paths per ignored file.
     private static let factsTimeoutPerPath: TimeInterval = 0.05
 
-    static let factsScript = """
+    public static let factsScript = """
         for p do
           if [ -d "$p" ]; then k=d; elif [ -e "$p" ]; then k=f; elif [ -L "$p" ]; then k=l; else k=-; fi
           a=$p
@@ -40,7 +49,7 @@ nonisolated enum CarryScript {
         """
 
     // Pairs of source and destination; a destination already there is left alone and printed, and a failure takes back the rest.
-    static let copyScript = """
+    public static let copyScript = """
         clone=; [ "$(uname)" = Darwin ] && clone=-c
         left=$(($# / 2))
         while [ "$left" -gt 0 ]; do
@@ -55,7 +64,7 @@ nonisolated enum CarryScript {
         done
         """
 
-    static func facts(of paths: [URL], on machine: Machine) -> Result<[Facts], Failed> {
+    public static func facts(of paths: [URL], on machine: Machine) -> Result<[Facts], Failed> {
         guard !paths.isEmpty else { return .success([]) }
         let argv = ["sh", "-c", factsScript, "sh"] + paths.map(\.path)
         let timeout = min(longestRun, 30 + Double(paths.count) * factsTimeoutPerPath)
@@ -71,7 +80,7 @@ nonisolated enum CarryScript {
     }
 
     // Answers the destinations it found already there; a run ended from outside skips the script's own undo, so undo here.
-    static func copy(_ pairs: [(from: URL, to: URL)], on machine: Machine) -> Result<Set<String>, Failed> {
+    public static func copy(_ pairs: [(from: URL, to: URL)], on machine: Machine) -> Result<Set<String>, Failed> {
         let argv = ["sh", "-c", copyScript, "sh"] + pairs.flatMap { [$0.from.path, $0.to.path] }
         switch MachineCommand.run(argv, in: nil, on: machine, timeout: longestRun) {
         case .failure(let error):

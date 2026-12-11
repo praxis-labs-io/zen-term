@@ -1,4 +1,6 @@
+import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -65,6 +67,13 @@ final class WorktreeStorePathTests: XCTestCase {
         XCTAssertTrue(WorktreeStore.directoryName(for: one).hasPrefix("app-"))
         XCTAssertNotEqual(
             WorktreeStore.directoryName(for: one), WorktreeStore.directoryName(for: two))
+    }
+
+    // Every existing worktree folder is named by this suffix, so any change to it strands them.
+    func test_directoryName_endsInTheFirstFourBytesOfTheRepoPathsSHA256() {
+        let repo = URL(fileURLWithPath: "/Users/someone/code/My App", isDirectory: true)
+
+        XCTAssertEqual(WorktreeStore.directoryName(for: repo), "my-app-946a8030")
     }
 
     func test_slug_makesOnePathSegmentFromABranchName() {

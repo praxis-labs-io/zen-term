@@ -1,5 +1,6 @@
 import Dispatch
 import Testing
+import WorktreeKit
 import ZenTermTestSupport
 import os
 

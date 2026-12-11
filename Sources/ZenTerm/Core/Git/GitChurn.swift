@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 nonisolated struct GitChurn: Equatable {
     var ahead = 0

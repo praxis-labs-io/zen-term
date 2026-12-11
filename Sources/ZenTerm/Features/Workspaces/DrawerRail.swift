@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 // A closed drawer in a tab drawing, drawn as a dashed rail that opens into a command field.
 final class DrawerRail: ControlView, ThemeReapplying {

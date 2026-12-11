@@ -1,5 +1,6 @@
 import XCTest
 
+@testable import WorktreeKit
 @testable import ZenTerm
 
 final class GitCommandTests: XCTestCase {

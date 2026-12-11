@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     // Taller than `FormCard.maxHeight` so the tab drawing and a few env rows fit before the body scrolls.

@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 enum WorktreeRemovalRollup {
     static let rowLimit = 8

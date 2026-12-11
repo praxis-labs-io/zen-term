@@ -1,16 +1,21 @@
 import Foundation
+import WorktreeKit
 import os
 
-@testable import ZenTerm
-
 // Answers MachineCommand from canned replies keyed by argv, or as git in a repo a test names, and records what ran where.
-nonisolated struct Ran: Equatable, Sendable {
-    let machine: Machine
-    let argv: [String]
-    let folder: URL?
+public nonisolated struct Ran: Equatable, Sendable {
+    public let machine: Machine
+    public let argv: [String]
+    public let folder: URL?
+
+    public init(machine: Machine, argv: [String], folder: URL?) {
+        self.machine = machine
+        self.argv = argv
+        self.folder = folder
+    }
 }
 
-nonisolated final class FakeRunner: Sendable {
+public nonisolated final class FakeRunner: Sendable {
     private struct State {
         var replies: [[String]: Result<Subprocess.Output, Error>] = [
             ["xcode-select", "-p"]: .success(Subprocess.Output(status: 0, stdout: "/Library/Developer", stderr: ""))
@@ -28,13 +33,13 @@ nonisolated final class FakeRunner: Sendable {
     }
 
     // Keeps the next call to an argv in flight until the test releases it.
-    final class Hold: Sendable {
+    public final class Hold: Sendable {
         private let arrived = OSAllocatedUnfairLock(initialState: false)
         private let gate = DispatchSemaphore(value: 0)
 
-        var isWaiting: Bool { arrived.withLock { $0 } }
+        public var isWaiting: Bool { arrived.withLock { $0 } }
 
-        func release() { gate.signal() }
+        public func release() { gate.signal() }
 
         // A hang guard, not a budget: a test that fails before its release frees the probe's queue slot.
         fileprivate func wait() {
@@ -43,13 +48,13 @@ nonisolated final class FakeRunner: Sendable {
         }
     }
 
-    static let factsArgv = [
+    public static let factsArgv = [
         "git", "rev-parse", "--absolute-git-dir", "--show-cdup", "--show-toplevel", "HEAD", "--abbrev-ref", "HEAD",
     ]
     private static let sha = "9fceb02d0ae598e95dc970b74767f19372d61af8"
 
     // Starts answering every MachineCommand; the test's tearDown clears runOverrideForTesting.
-    static func install() -> FakeRunner {
+    public static func install() -> FakeRunner {
         let runner = FakeRunner()
         MachineCommand.runOverrideForTesting = { runner.answer($0) }
         return runner
@@ -57,49 +62,53 @@ nonisolated final class FakeRunner: Sendable {
 
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    var ran: [Ran] { state.withLock { $0.ran } }
+    public init() {}
 
-    func reply(_ argv: [String], _ stdout: String = "", exitingWith status: Int32 = 0) {
+    public var ran: [Ran] { state.withLock { $0.ran } }
+
+    public func reply(_ argv: [String], _ stdout: String = "", exitingWith status: Int32 = 0) {
         state.withLock { $0.replies[argv] = .success(Subprocess.Output(status: status, stdout: stdout, stderr: "")) }
     }
 
-    func reply(_ argv: [String], _ stdout: String = "", in folder: URL) {
+    public func reply(_ argv: [String], _ stdout: String = "", in folder: URL) {
         state.withLock {
             $0.folderReplies[FolderReply(argv: argv, folder: folder.standardizedFileURL.path)] = .success(
                 Subprocess.Output(status: 0, stdout: stdout, stderr: ""))
         }
     }
 
-    func repo(at root: URL, branch: String = "main") {
+    public func repo(at root: URL, branch: String = "main") {
         state.withLock { $0.repos[root.standardizedFileURL.path] = branch }
     }
 
-    func forgetRepo(at root: URL) {
+    public func forgetRepo(at root: URL) {
         state.withLock { $0.repos[root.standardizedFileURL.path] = nil }
     }
 
-    func hold(_ argv: [String]) -> Hold {
+    public func hold(_ argv: [String]) -> Hold {
         let hold = Hold()
         state.withLock { $0.holds[argv] = hold }
         return hold
     }
 
     // Answers `sh -c <script> sh <args>` from the args, for a script whose answer depends on every path it is given.
-    func answerScript(_ script: String, _ answer: @escaping @Sendable ([String]) -> Result<Subprocess.Output, Error>) {
+    public func answerScript(
+        _ script: String, _ answer: @escaping @Sendable ([String]) -> Result<Subprocess.Output, Error>
+    ) {
         state.withLock { $0.scripts[script] = answer }
     }
 
-    func fail(_ argv: [String], with error: Error = MachineCommand.NoServer(machine: "air")) {
+    public func fail(_ argv: [String], with error: Error = MachineCommand.NoServer(machine: "air")) {
         state.withLock { $0.replies[argv] = .failure(error) }
     }
 
-    func fail(_ argv: [String], in folder: URL, with error: Error = MachineCommand.NoServer(machine: "air")) {
+    public func fail(_ argv: [String], in folder: URL, with error: Error = MachineCommand.NoServer(machine: "air")) {
         state.withLock {
             $0.folderReplies[FolderReply(argv: argv, folder: folder.standardizedFileURL.path)] = .failure(error)
         }
     }
 
-    func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
+    public func answer(_ invocation: MachineCommand.Invocation) -> Result<Subprocess.Output, Error> {
         let invocation = Self.startingInFolder(invocation)
         let (answer, hold) = state.withLock { state -> (Result<Subprocess.Output, Error>, Hold?) in
             state.ran.append(Ran(machine: invocation.machine, argv: invocation.argv, folder: invocation.folder))

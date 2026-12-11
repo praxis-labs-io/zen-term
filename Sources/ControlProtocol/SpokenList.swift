@@ -6,4 +6,9 @@ public enum SpokenList {
         guard names.count > 1 else { return last }
         return names.dropLast().joined(separator: ", ") + " and " + last
     }
+
+    /// `count` and `noun`, plural unless `count` is 1: `1 commit`, `2 commits`.
+    public static func counted(_ count: Int, _ noun: String) -> String {
+        "\(count) \(noun)\(count == 1 ? "" : "s")"
+    }
 }

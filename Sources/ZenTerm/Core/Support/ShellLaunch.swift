@@ -1,6 +1,7 @@
 import Foundation
 import ServerKit
 import TerminalKit
+import WorktreeKit
 
 enum ShellLaunch {
     static var userShell: String {

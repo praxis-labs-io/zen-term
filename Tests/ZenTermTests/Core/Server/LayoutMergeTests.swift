@@ -1,6 +1,7 @@
 import Foundation
 import LayoutKit
 import Testing
+import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm

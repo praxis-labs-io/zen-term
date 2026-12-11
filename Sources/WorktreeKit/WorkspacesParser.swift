@@ -3,9 +3,22 @@ import Foundation
 import ServerKit
 
 // Best-effort: unknown keys are ignored, bad entries logged and skipped, and nothing throws.
-nonisolated enum WorkspacesParser {
+public nonisolated enum WorkspacesParser {
+    /// The workspaces in `configFolder`'s `workspaces` file, none when it is missing or unreadable. Blocks on the read.
+    public static func load(from configFolder: URL) -> [Workspace] {
+        let url = configFolder.appendingPathComponent("workspaces")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        do {
+            return parse(try String(contentsOf: url, encoding: .utf8))
+        } catch {
+            Log.warning(
+                "Workspaces: could not read \(url.path), so no workspaces loaded: \(error)", category: .workspace)
+            return []
+        }
+    }
+
     // Another machine's file spells `~` for that machine's home, never this Mac's.
-    static func parse(_ text: String, home: URL? = nil) -> [Workspace] {
+    public static func parse(_ text: String, home: URL? = nil) -> [Workspace] {
         var workspaces: [Workspace] = []
         var current: Section?
 

@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 enum WorkspacePickerList {
     enum Row {

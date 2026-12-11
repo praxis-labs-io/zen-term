@@ -1,5 +1,6 @@
 import Foundation
 import TerminalKit
+import WorktreeKit
 
 // The sidebar's order: a section per machine, this Mac first, each grouped by seat in open order.
 struct WorkspaceOrder {

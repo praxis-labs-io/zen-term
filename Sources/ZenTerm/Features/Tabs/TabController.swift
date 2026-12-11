@@ -2,6 +2,7 @@ import AppKit
 import LayoutKit
 import PaneKit
 import TerminalKit
+import WorktreeKit
 
 enum DrawerEdge {
     case bottom, right

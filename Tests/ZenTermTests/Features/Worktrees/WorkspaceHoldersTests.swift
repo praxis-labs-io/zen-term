@@ -1,12 +1,13 @@
 import Foundation
 import Testing
+import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// Which configured workspace a shell's folder reaches for a worktree command, on canned git.
+// Which configured workspace a folder reaches for a worktree command, on canned git.
 @Suite(.leakChecked, .serialized)
-final class ControlWorktreeEntryTests {
+final class WorkspaceHoldersTests {
     private let git = FakeRunner.install()
     private let root: URL
     private let repo: URL
@@ -43,7 +44,7 @@ final class ControlWorktreeEntryTests {
     }
 
     private func titles(holding folder: URL, among entries: [Workspace]) -> [String] {
-        ControlResponder.entries(holding: folder, among: entries).map(\.title)
+        Workspace.holders(of: folder, among: entries).map(\.title)
     }
 
     @Test func aSubfolderOfTheRepoReachesTheRepoEntry() throws {

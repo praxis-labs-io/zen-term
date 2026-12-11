@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import WorktreeKit
 
 @testable import ZenTerm
 

@@ -1,3 +1,4 @@
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 
@@ -100,7 +101,7 @@ final class WorkspacesWriterTests: XCTestCase {
                 title: "First", path: expandTilde("~/Dev/first"),
                 tabs: [Workspace.Tab(main: "nvim")], env: [:]),
             configRoot: root)
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["First"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["First"])
     }
 
     func test_append_preservesExistingContentAndComments() throws {
@@ -117,7 +118,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(text.contains("# my hand-written header"), "the comment survives")
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Existing", "Added"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Existing", "Added"])
     }
 
     func test_append_unreadableExistingFile_throwsWithoutClobbering() throws {
@@ -165,7 +166,7 @@ final class WorkspacesWriterTests: XCTestCase {
                 return XCTFail("expected titleExists, got \(error)")
             }
         }
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).count, 1)
+        XCTAssertEqual(WorkspacesParser.load(from: root).count, 1)
     }
 
     private func seed(_ text: String, in root: URL) throws {
@@ -199,7 +200,7 @@ final class WorkspacesWriterTests: XCTestCase {
                 tabs: [Workspace.Tab(main: "vim", right: "claude")], env: [:]),
             originalTitle: "Beta", configRoot: root)
 
-        let parsed = ConfigLoader.loadWorkspacesBlocking(configRoot: root)
+        let parsed = WorkspacesParser.load(from: root)
         XCTAssertEqual(parsed.map(\.title), ["Alpha", "Beta", "Gamma"])
         let beta = parsed.first { $0.title == "Beta" }
         XCTAssertEqual(beta?.path, expandTilde("~/Dev/beta-moved"))
@@ -221,7 +222,7 @@ final class WorkspacesWriterTests: XCTestCase {
                 tabs: [], env: [:]),
             originalTitle: "Old", configRoot: root)
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["New"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["New"])
         XCTAssertFalse(try read(root).contains("[Old]"), "the old header is gone, not duplicated")
     }
 
@@ -240,7 +241,7 @@ final class WorkspacesWriterTests: XCTestCase {
                 return XCTFail("expected titleExists, got \(error)")
             }
         }
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["A", "B"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["A", "B"])
     }
 
     func test_update_handlesCRLFLineEndings_replacingInPlace() throws {
@@ -256,7 +257,7 @@ final class WorkspacesWriterTests: XCTestCase {
         let text = try read(root)
         XCTAssertEqual(
             text.components(separatedBy: "[Beta]").count - 1, 1, "the section is replaced, not duplicated")
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Alpha", "Beta"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Alpha", "Beta"])
     }
 
     func test_update_missingOriginal_fallsBackToAppend() throws {
@@ -269,7 +270,7 @@ final class WorkspacesWriterTests: XCTestCase {
                 tabs: [], env: [:]),
             originalTitle: "Ghost", configRoot: root)
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["A", "Fresh"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["A", "Fresh"])
     }
 
     func test_remove_dropsSection_preservingNeighbours() throws {
@@ -280,7 +281,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         try WorkspacesWriter.remove(title: "Beta", configRoot: root)
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Alpha", "Gamma"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Alpha", "Gamma"])
         let text = try read(root)
         XCTAssertFalse(text.contains("[Beta]"))
         XCTAssertFalse(text.contains("\n\n\n"), "removing a middle section leaves no triple blank")
@@ -292,7 +293,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         try WorkspacesWriter.remove(title: "Beta", configRoot: root)
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Alpha"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Alpha"])
     }
 
     func test_remove_unknownTitle_isANoOp() throws {
@@ -301,7 +302,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         try WorkspacesWriter.remove(title: "Ghost", configRoot: root)
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Alpha"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Alpha"])
     }
 
     private let threeSections = """
@@ -322,7 +323,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         XCTAssertTrue(try WorkspacesWriter.swap("Beta", with: "Alpha", configRoot: root))
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Beta", "Alpha", "Gamma"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Beta", "Alpha", "Gamma"])
     }
 
     func test_swap_movesEachSectionsFieldsWithIt() throws {
@@ -331,7 +332,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         XCTAssertTrue(try WorkspacesWriter.swap("Beta", with: "Alpha", configRoot: root))
 
-        let parsed = ConfigLoader.loadWorkspacesBlocking(configRoot: root)
+        let parsed = WorkspacesParser.load(from: root)
         XCTAssertEqual(parsed.first { $0.title == "Beta" }?.path, expandTilde("~/Dev/beta"))
         XCTAssertEqual(parsed.first { $0.title == "Beta" }?.tabs[0].main, "nvim")
         XCTAssertEqual(parsed.first { $0.title == "Alpha" }?.path, expandTilde("~/Dev/alpha"))
@@ -355,7 +356,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         XCTAssertTrue(try WorkspacesWriter.swap("Long", with: "Short", configRoot: root))
 
-        let parsed = ConfigLoader.loadWorkspacesBlocking(configRoot: root)
+        let parsed = WorkspacesParser.load(from: root)
         XCTAssertEqual(parsed.map(\.title), ["Long", "Short"])
         XCTAssertEqual(parsed.first { $0.title == "Long" }?.tabs[0].right, "claude")
         XCTAssertEqual(parsed.first { $0.title == "Long" }?.focus, Workspace.LaunchFocus(tab: 0, region: .right))
@@ -368,7 +369,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         XCTAssertTrue(try WorkspacesWriter.swap("Gamma", with: "Alpha", configRoot: root))
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Gamma", "Beta", "Alpha"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Gamma", "Beta", "Alpha"])
     }
 
     func test_swap_carriesACommentAttachedToItsHeader() throws {
@@ -436,7 +437,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         XCTAssertTrue(try WorkspacesWriter.swap("Beta", with: "Alpha", configRoot: root))
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Beta", "Alpha"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Beta", "Alpha"])
     }
 
     func test_swap_unknownTitle_isANoOp_andReportsIt() throws {
@@ -546,7 +547,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         try WorkspacesWriter.update(threeTabs(), originalTitle: "ZenTerm", configRoot: root)
 
-        let parsed = ConfigLoader.loadWorkspacesBlocking(configRoot: root)
+        let parsed = WorkspacesParser.load(from: root)
         XCTAssertEqual(parsed.map(\.title), ["Alpha", "ZenTerm", "Gamma"])
         XCTAssertEqual(parsed.first { $0.title == "ZenTerm" }, threeTabs())
         let text = try read(root)
@@ -564,7 +565,7 @@ final class WorkspacesWriterTests: XCTestCase {
 
         try WorkspacesWriter.remove(title: "ZenTerm", configRoot: root)
 
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root).map(\.title), ["Alpha", "Gamma"])
+        XCTAssertEqual(WorkspacesParser.load(from: root).map(\.title), ["Alpha", "Gamma"])
         XCTAssertFalse(try read(root).contains("tab"))
     }
 }

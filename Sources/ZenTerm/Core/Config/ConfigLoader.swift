@@ -3,6 +3,7 @@ import Foundation
 import ServerKit
 import Synchronization
 import TerminalKit
+import WorktreeKit
 
 enum ConfigLoader {
     #if DEBUG
@@ -96,7 +97,7 @@ enum ConfigLoader {
 
     static func loadWorkspaces(configRoot: URL = defaultRoot, completion: @escaping ([Workspace]) -> Void) {
         loadQueue.async {
-            let workspaces = loadWorkspacesBlocking(configRoot: configRoot)
+            let workspaces = WorkspacesParser.load(from: configRoot)
             DispatchQueue.main.async { completion(workspaces) }
             validationQueue.async { warnAboutMissingDirectories(workspaces) }
         }
@@ -107,19 +108,6 @@ enum ConfigLoader {
     /// Separate from the load queue so a hung mount's `stat` cannot block the next load.
     nonisolated private static let validationQueue = DispatchQueue(
         label: "com.zenterm.config-validate", qos: .utility)
-
-    nonisolated static func loadWorkspacesBlocking(configRoot: URL) -> [Workspace] {
-        let url = configRoot.appendingPathComponent("workspaces")
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-        do {
-            return WorkspacesParser.parse(try String(contentsOf: url, encoding: .utf8))
-        } catch {
-            Log.warning(
-                "ConfigLoader: could not read \(url.path): \(error) — no workspaces loaded",
-                category: .workspace)
-            return []
-        }
-    }
 
     nonisolated private static let warnedPaths = Mutex<Set<String>>([])
 

@@ -83,7 +83,9 @@ TerminalKit          the only source target that imports GhosttyKit
   ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
   LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
   AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + swift-argument-parser
+  WorktreeKit        Foundation + CryptoKit + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
+                     workspaces file, used by ZenTerm and zen
+  zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + swift-argument-parser
 ```
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
@@ -1084,10 +1086,10 @@ workspace's entry fresh for the card. Settings does not list them.
 
 The create card replaces the picker and reopens it on cancel. Its branch field is a `SuggestionField`, a `FieldBox`
 plus `ListPopover`. `CreateTarget` carries the repo to
-branch in and the workspace to carry from. `WorktreeCreation` is the one create pipeline
-(create, mirror the entry, carry), run off-main: the card passes its phase line and opens the
-result through the chrome, and the control socket passes nothing and opens it headless
-only when asked to.
+branch in and the workspace to carry from. `WorktreeStore.make` is the one create pipeline
+(create, carry), shared by the chrome and `zen`. `WorktreeCreation` runs it off-main for the
+card, passes its phase line and mirrors the entry. `zen worktree` runs it in its own process,
+and asks the app to open the result only with `--open`.
 
 ### Carry
 

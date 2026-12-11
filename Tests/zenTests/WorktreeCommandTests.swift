@@ -1,6 +1,8 @@
 import ArgumentParser
 import ControlProtocol
+import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import zen
 
@@ -19,40 +21,57 @@ final class WorktreeCommandTests: XCTestCase {
         XCTAssertNil(existing.base)
     }
 
-    func test_createOpensNothingByDefault_andOpenOrFocusAsksToOpen() throws {
-        func open(_ flags: [String]) throws -> Bool? {
-            let create = try XCTUnwrap(
-                try Zen.parseAsRoot(["worktree", "create", "feat/x"] + flags) as? WorktreeCommands.Create)
-            return create.args(in: "/src").open
+    func test_createAsksForTheDefaultBaseUnlessOneIsGiven_andAnyBranchAsIs() throws {
+        func request(_ flags: [String]) throws -> WorktreeStore.Request {
+            try XCTUnwrap(try Zen.parseAsRoot(["worktree", "create", "feat/x"] + flags) as? WorktreeCommands.Create)
+                .request
         }
-        XCTAssertEqual(try open([]), false)
-        XCTAssertEqual(try open(["--open"]), true)
-        XCTAssertEqual(try open(["--focus"]), true)
-    }
-
-    func test_createSendsTheDefaultBaseUnlessOneIsGiven_andAnyBranchAsIs() throws {
-        func base(_ flags: [String]) throws -> String? {
-            let create = try XCTUnwrap(
-                try Zen.parseAsRoot(["worktree", "create", "feat/x"] + flags) as? WorktreeCommands.Create)
-            return create.args(in: "/src").base
-        }
-        XCTAssertEqual(try base([]), "default")
-        XCTAssertEqual(try base(["--base", "feature/zen-1-lower"]), "feature/zen-1-lower")
+        XCTAssertEqual(try request([]), .newBranch("feat/x", .defaultBranch))
+        XCTAssertEqual(try request(["--base", "current"]), .newBranch("feat/x", .currentCheckout))
+        XCTAssertEqual(
+            try request(["--base", "feature/zen-1-lower"]), .newBranch("feat/x", .ref("feature/zen-1-lower")))
+        XCTAssertEqual(try request(["--existing"]), .existingBranch("feat/x"))
     }
 
     func test_aBaseWithExistingIsAUsageError() {
         XCTAssertEqual(Zen.exitCode(parsing: ["worktree", "create", "feat/x", "--existing", "--base", "current"]), 2)
     }
 
-    func test_removeSendsABranchAsABranch_andAFolderAsAnAbsolutePath() throws {
-        let byBranch = try XCTUnwrap(
-            try Zen.parseAsRoot(["worktree", "remove", "feat/x", "--force"]) as? WorktreeCommands.Remove)
-        XCTAssertEqual(byBranch.args(in: "/src"), ControlArgs(force: true, branch: "feat/x"))
+    func test_removeNamesABranchAsAName_andAFolderAsAnAbsolutePath() {
+        XCTAssertEqual(WorktreeVerbs.Target("feat/x", in: "/src"), .name("feat/x"))
+        XCTAssertEqual(WorktreeVerbs.Target("../wt", in: "/src/zen"), .path("/src/wt"))
+        XCTAssertEqual(WorktreeVerbs.Target("/abs/wt", in: "/src"), .path("/abs/wt"))
+    }
 
-        let byFolder = try XCTUnwrap(
-            try Zen.parseAsRoot(["worktree", "remove", "../wt", "--workspace", "./app"]) as? WorktreeCommands.Remove)
+    func test_openWithNoAppExitsThree_beforeRunningGit() async {
+        let git = FakeRunner.install()
+        defer { MachineCommand.runOverrideForTesting = nil }
+
+        let code = await Zen.exitCode(
+            running: ["worktree", "create", "feat/x", "--open", "--socket", Zen.unreachableSocket])
+
+        XCTAssertEqual(code, 3)
+        XCTAssertEqual(git.ran, [])
+    }
+
+    func test_aWorktreeLeftClosedAnswersItsPathAndTheCarryItLost_andNothingElse() throws {
+        let worktree = Worktree(
+            path: URL(fileURLWithPath: "/wt/feat-x"), branch: "feat/x",
+            head: "2222222222222222222222222222222222222222",
+            isLocked: false)
+        let carry = CarryReport(
+            carried: [".env"],
+            skipped: [.init(name: ".npmrc", reason: .tracked), .init(name: ".tool-versions", reason: .notThere)])
+
+        let made = WorktreeCommands.result(
+            WorktreeStore.Made(worktree: worktree, repoRoot: nil, carry: carry), shown: nil)
+
+        XCTAssertEqual(made.path, "/wt/feat-x")
         XCTAssertEqual(
-            byFolder.args(in: "/src/zen"), ControlArgs(workspace: "/src/zen/app", path: "/src/wt", force: false))
+            made.carry,
+            WorktreeResult.Carry(carried: [".env"], skipped: [.init(name: ".npmrc", reason: "is tracked by git")]))
+        let wire = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(made)) as? [String: Any])
+        XCTAssertEqual(Set(wire.keys), ["path", "carry"])
     }
 
     func test_aRemovalRefusalListsTheFilesItWouldLose_thenWhatItWouldStop() {

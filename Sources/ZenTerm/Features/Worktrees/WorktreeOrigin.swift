@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 nonisolated struct WorktreeOrigin: Equatable {
     static let removedDetail = "removed"

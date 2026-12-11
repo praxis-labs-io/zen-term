@@ -1,42 +1,59 @@
 import CryptoKit
 import Foundation
 
-nonisolated struct Worktree: Equatable {
-    let path: URL
-    let branch: String?
-    let head: String
-    let isLocked: Bool
+public nonisolated struct Worktree: Equatable, Sendable {
+    public let path: URL
+    public let branch: String?
+    public let head: String
+    public let isLocked: Bool
 
-    var name: String { branch ?? String(head.prefix(7)) }
+    public init(path: URL, branch: String?, head: String, isLocked: Bool) {
+        self.path = path
+        self.branch = branch
+        self.head = head
+        self.isLocked = isLocked
+    }
+
+    public var name: String { branch ?? String(head.prefix(7)) }
 }
 
-nonisolated struct WorktreeListing: Equatable {
-    let commonDir: URL?
-    let worktrees: [Worktree]
+public nonisolated struct WorktreeListing: Equatable, Sendable {
+    public let commonDir: URL?
+    public let worktrees: [Worktree]
+
+    public init(commonDir: URL?, worktrees: [Worktree]) {
+        self.commonDir = commonDir
+        self.worktrees = worktrees
+    }
 }
 
-nonisolated struct WorktreeState: Equatable {
-    let files: [WorktreeFileChange]
-    let lostCommits: Int
+public nonisolated struct WorktreeState: Equatable, Sendable {
+    public let files: [WorktreeFileChange]
+    public let lostCommits: Int
 
-    var uncommitted: Int { files.count }
-    var isClean: Bool { files.isEmpty && lostCommits == 0 }
+    public init(files: [WorktreeFileChange], lostCommits: Int) {
+        self.files = files
+        self.lostCommits = lostCommits
+    }
+
+    public var uncommitted: Int { files.count }
+    public var isClean: Bool { files.isEmpty && lostCommits == 0 }
 }
 
 /// Every call blocks on git, so callers run them off-main.
-nonisolated enum WorktreeStore {
-    enum Base: Equatable {
+public nonisolated enum WorktreeStore {
+    public enum Base: Equatable, Sendable {
         case defaultBranch
         case currentCheckout
         case ref(String)
     }
 
-    enum Holder: Equatable {
+    public enum Holder: Equatable, Sendable {
         case mainCheckout(URL)
         case worktree(URL)
     }
 
-    enum WorktreeError: Error, LocalizedError, Equatable {
+    public enum WorktreeError: Error, LocalizedError, Equatable, Sendable {
         case notARepo(URL)
         case unbornHead(URL)
         case invalidBranchName(String)
@@ -56,7 +73,7 @@ nonisolated enum WorktreeStore {
         case homeUnknown
         case commandFailed(String, stderr: String)
 
-        var errorDescription: String? {
+        public var errorDescription: String? {
             switch self {
             case .notARepo(let url):
                 return "\(url.lastPathComponent) is not a git repository."
@@ -114,12 +131,12 @@ nonisolated enum WorktreeStore {
     }
 
     #if DEBUG
-        static var rootOverrideForTesting: URL?
+        public static var rootOverrideForTesting: URL?
 
-        static var isRemovedOverrideForTesting: ((URL) -> Bool)?
+        public static var isRemovedOverrideForTesting: ((URL) -> Bool)?
     #endif
 
-    static func root(on machine: Machine) -> URL? {
+    public static func root(on machine: Machine) -> URL? {
         #if DEBUG
             if let rootOverrideForTesting { return rootOverrideForTesting }
         #endif
@@ -136,7 +153,7 @@ nonisolated enum WorktreeStore {
     }
 
     /// The picker passes `pruning: false`: a prune is final, and a moved worktree loses `git worktree repair`.
-    static func list(
+    public static func list(
         in repo: URL, on machine: Machine, pruning: Bool = true, gate: Subprocess.LaunchGate? = nil
     ) throws -> [Worktree] {
         try requireRepo(repo, on: machine, gate: gate)
@@ -149,11 +166,12 @@ nonisolated enum WorktreeStore {
     }
 
     /// Nil when git fails, never a zero that would read as clean.
-    static func state(_ worktree: Worktree, on machine: Machine) -> WorktreeState? {
+    public static func state(_ worktree: Worktree, on machine: Machine) -> WorktreeState? {
         state(at: worktree.path, on: machine, countingLostCommits: true)
     }
 
-    static func state(at checkout: URL, on machine: Machine, countingLostCommits: Bool = false) -> WorktreeState? {
+    public static func state(at checkout: URL, on machine: Machine, countingLostCommits: Bool = false) -> WorktreeState?
+    {
         guard let status = try? git(untrackedStatus, in: checkout, on: machine) else { return nil }
         let files = WorktreeFileChange.parse(status)
         guard countingLostCommits else { return WorktreeState(files: files, lostCommits: 0) }
@@ -175,7 +193,7 @@ nonisolated enum WorktreeStore {
 
     private static let untrackedStatus = ["status", "--porcelain=v2", "--untracked-files=all", "-z"]
 
-    static func commonDir(of repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> URL? {
+    public static func commonDir(of repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> URL? {
         guard let answer = try? git(["rev-parse", "--git-common-dir"], in: repo, on: machine, gate: gate),
             !answer.isEmpty
         else { return nil }
@@ -183,14 +201,23 @@ nonisolated enum WorktreeStore {
         return url.resolvingSymlinksInPath().standardizedFileURL
     }
 
-    struct CreateOptions: Equatable {
-        let branches: Set<String>
-        let defaultBase: String?
-        let currentBranch: String?
-        let holders: [String: Holder]
+    public struct CreateOptions: Equatable, Sendable {
+        public let branches: Set<String>
+        public let defaultBase: String?
+        public let currentBranch: String?
+        public let holders: [String: Holder]
+
+        public init(branches: Set<String>, defaultBase: String?, currentBranch: String?, holders: [String: Holder]) {
+            self.branches = branches
+            self.defaultBase = defaultBase
+            self.currentBranch = currentBranch
+            self.holders = holders
+        }
     }
 
-    static func createOptions(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> CreateOptions {
+    public static func createOptions(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil)
+        -> CreateOptions
+    {
         CreateOptions(
             branches: branchNames(in: repo, on: machine, gate: gate),
             defaultBase: defaultBaseName(in: repo, on: machine, gate: gate),
@@ -198,7 +225,9 @@ nonisolated enum WorktreeStore {
             holders: holders(in: repo, on: machine, gate: gate))
     }
 
-    static func holders(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> [String: Holder] {
+    public static func holders(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> [String:
+        Holder]
+    {
         guard let listing = try? porcelain(in: repo, on: machine, gate: gate) else { return [:] }
         let main = mainPath(in: listing)
         var holders: [String: Holder] = [:]
@@ -209,11 +238,12 @@ nonisolated enum WorktreeStore {
         return holders
     }
 
-    static func holder(of branch: String, in repo: URL, on machine: Machine) -> Holder? {
+    public static func holder(of branch: String, in repo: URL, on machine: Machine) -> Holder? {
         holders(in: repo, on: machine)[branch]
     }
 
-    static func branchNames(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> Set<String> {
+    public static func branchNames(in repo: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> Set<String>
+    {
         guard
             let output = try? git(
                 ["for-each-ref", "--format=%(refname:short)", "refs/heads"], in: repo, on: machine, gate: gate)
@@ -226,7 +256,7 @@ nonisolated enum WorktreeStore {
         return base == "HEAD" ? GitRepo.currentBranch(repo, on: machine, gate: gate) : base
     }
 
-    static func create(branch: String, base: Base = .defaultBranch, in repo: URL, on machine: Machine) throws
+    public static func create(branch: String, base: Base = .defaultBranch, in repo: URL, on machine: Machine) throws
         -> Worktree
     {
         try requireRepo(repo, on: machine)
@@ -240,7 +270,7 @@ nonisolated enum WorktreeStore {
             branch, claim: BranchClaim(name: branch, oid: base0ID), fallbackHead: base0ID, in: repo, on: machine)
     }
 
-    static func create(existingBranch branch: String, in repo: URL, on machine: Machine) throws -> Worktree {
+    public static func create(existingBranch branch: String, in repo: URL, on machine: Machine) throws -> Worktree {
         try requireRepo(repo, on: machine)
         guard isUsableBranchName(branch, in: repo, on: machine) else { throw WorktreeError.invalidBranchName(branch) }
         guard branchExists(branch, in: repo, on: machine) else { throw WorktreeError.branchNotThere(branch) }
@@ -377,23 +407,23 @@ nonisolated enum WorktreeStore {
         return leftBehind
     }
 
-    static func isRemoved(at root: URL, on machine: Machine) -> Bool {
+    public static func isRemoved(at root: URL, on machine: Machine) -> Bool {
         return isOnAPresentVolume(root, on: machine)
             && MachineCommand.fileExists(root.appendingPathComponent(".git"), on: machine) == false
     }
 
     /// `--force` always: carried files are untracked and git refuses them without it.
-    static func remove(_ worktree: Worktree, in repo: URL, on machine: Machine) throws {
+    public static func remove(_ worktree: Worktree, in repo: URL, on machine: Machine) throws {
         guard !worktree.isLocked else { throw WorktreeError.isLocked(worktree.path) }
         if machine == .thisMac { WorktreeServerSessions.end(in: worktree.path) }
         try git(["worktree", "remove", "--force", worktree.path.path], in: repo, on: machine, bound: .change)
     }
 
-    static func directoryName(for repo: URL) -> String {
+    public static func directoryName(for repo: URL) -> String {
         "\(slug(forText: repo.standardizedFileURL.lastPathComponent))-\(digest(of: repo))"
     }
 
-    static func slug(forText text: String) -> String {
+    public static func slug(forText text: String) -> String {
         let kept = text.map { character -> Character in
             character.isLetter || character.isNumber || character == "-" || character == "_"
                 ? character : "-"
@@ -408,12 +438,12 @@ nonisolated enum WorktreeStore {
     }
 
     /// Refuses when a prunable path is on an unmounted volume: `worktree repair` can't undo a prune.
-    static func shouldPrune(_ listing: String, on machine: Machine) -> Bool {
+    public static func shouldPrune(_ listing: String, on machine: Machine) -> Bool {
         let prunable = prunablePaths(in: listing)
         return !prunable.isEmpty && prunable.allSatisfy { isOnAPresentVolume($0, on: machine) }
     }
 
-    static func isOnAPresentVolume(_ path: URL, on machine: Machine) -> Bool {
+    public static func isOnAPresentVolume(_ path: URL, on machine: Machine) -> Bool {
         let parts = path.standardizedFileURL.pathComponents
         guard parts.count > 2, parts[1] == "Volumes" else { return true }
         return MachineCommand.fileExists(URL(fileURLWithPath: "/Volumes/\(parts[2])"), on: machine) == true
@@ -430,7 +460,7 @@ nonisolated enum WorktreeStore {
         return (try? porcelain(in: repo, on: machine)).flatMap(mainPath(in:)) ?? repo.standardizedFileURL
     }
 
-    static func checkouts(of repo: URL, on machine: Machine) -> [URL] {
+    public static func checkouts(of repo: URL, on machine: Machine) -> [URL] {
         guard let listing = try? porcelain(in: repo, on: machine) else { return [] }
         return records(in: listing).compactMap(worktreePath(in:))
     }

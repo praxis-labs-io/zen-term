@@ -1,4 +1,5 @@
 import TerminalKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 
@@ -63,14 +64,14 @@ final class ConfigLoaderTests: XCTestCase {
 
     func test_loadWorkspaces_missingFileYieldsEmpty() throws {
         let root = try makeTempDir()
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root), [])
+        XCTAssertEqual(WorkspacesParser.load(from: root), [])
     }
 
     func test_loadWorkspaces_parsesPresentFile() throws {
         let root = try makeTempDir()
         try "[ZenTerm]\npath = ~/Dev/zen-term\nmain = nvim\n"
             .write(to: root.appendingPathComponent("workspaces"), atomically: true, encoding: .utf8)
-        let workspaces = ConfigLoader.loadWorkspacesBlocking(configRoot: root)
+        let workspaces = WorkspacesParser.load(from: root)
         XCTAssertEqual(workspaces.map(\.title), ["ZenTerm"])
         XCTAssertEqual(workspaces.first?.tabs[0].main, "nvim")
     }
@@ -108,7 +109,7 @@ final class ConfigLoaderTests: XCTestCase {
         let root = try makeTempDir()
         try FileManager.default.createDirectory(
             at: root.appendingPathComponent("workspaces"), withIntermediateDirectories: true)
-        XCTAssertEqual(ConfigLoader.loadWorkspacesBlocking(configRoot: root), [])
+        XCTAssertEqual(WorkspacesParser.load(from: root), [])
     }
 
     private func writeTheme(_ name: String, background: String, in root: URL) throws {

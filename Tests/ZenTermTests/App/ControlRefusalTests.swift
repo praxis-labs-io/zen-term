@@ -16,18 +16,4 @@ final class ControlRefusalTests: XCTestCase {
             stakes.refusal(closing: "tab w1.t3").message,
             "Closing tab w1.t3 would close the window and stop npm run dev, pane 32 and Scratch.")
     }
-
-    func test_aWorktreeCommandOnAnotherMachinesWorkspace_isRefused_andOneOnThisMacIsNot() {
-        let folder = URL(fileURLWithPath: "/src/app", isDirectory: true)
-        var onAir = RunningWorkspace(
-            window: 1, id: WorkspaceID(raw: 2), name: "app", folder: folder, isWorktree: false,
-            removedWorktreeName: nil)
-        let here = onAir
-        onAir.machine = "air"
-
-        XCTAssertEqual(WorktreeRefusal.machine(onAir)?.code, .refused)
-        XCTAssertEqual(WorktreeRefusal.machine(onAir)?.message, "app is on air. zen makes worktrees on this Mac only.")
-        XCTAssertNil(WorktreeRefusal.machine(here))
-        XCTAssertNil(WorktreeRefusal.machine(nil))
-    }
 }

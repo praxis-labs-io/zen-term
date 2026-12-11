@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 final class WorkspacePickerRemovingRowView: SelectableRowView {
     let name: String

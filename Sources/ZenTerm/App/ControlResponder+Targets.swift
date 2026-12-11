@@ -1,6 +1,7 @@
 import ControlProtocol
 import Foundation
 import TabKit
+import WorktreeKit
 
 struct WorkspacePlace {
     let window: WindowController

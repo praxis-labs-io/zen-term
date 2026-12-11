@@ -1,4 +1,6 @@
+import ControlProtocol
 import Foundation
+import WorktreeKit
 
 enum WorktreeRemovalMessage {
     typealias Item = ConfirmCardChecklist.Item
@@ -39,8 +41,8 @@ enum WorktreeRemovalMessage {
             let checked = detached ? "uncommitted files or commits" : "uncommitted files"
             return Item(mark: .warning, text: naming(name, "Couldn't read ", " to check for \(checked)"), rows: [])
         }
-        let files = counted(state.files.count, "uncommitted file")
-        let commits = counted(state.lostCommits, "commit")
+        let files = SpokenList.counted(state.files.count, "uncommitted file")
+        let commits = SpokenList.counted(state.lostCommits, "commit")
         let rows = WorktreeRemovalRollup.rows(for: state.files).map(\.listRow)
         switch (state.lostCommits > 0, state.files.isEmpty) {
         case (true, false):
@@ -57,12 +59,14 @@ enum WorktreeRemovalMessage {
     private static func closing(_ closes: ClosedByRemoval) -> [[ConfirmCardList.Run]] {
         var lines: [[ConfirmCardList.Run]] = []
         if closes.thisWindow { lines.append(plain("Closes this window")) }
-        if closes.otherWindows > 0 { lines.append(plain("Closes \(counted(closes.otherWindows, "other window"))")) }
+        if closes.otherWindows > 0 {
+            lines.append(plain("Closes \(SpokenList.counted(closes.otherWindows, "other window"))"))
+        }
         if !closes.workspaces.isEmpty {
             let noun = closes.workspaces.count == 1 ? " workspace" : " workspaces"
             lines.append(plain("Closes the ") + listing(closes.workspaces) + plain(noun))
         }
-        if closes.tabs > 0 { lines.append(plain("Closes \(counted(closes.tabs, "tab"))")) }
+        if closes.tabs > 0 { lines.append(plain("Closes \(SpokenList.counted(closes.tabs, "tab"))")) }
         return lines
     }
 
@@ -89,9 +93,5 @@ enum WorktreeRemovalMessage {
 
     private static func plain(_ text: String) -> [ConfirmCardList.Run] {
         [.init(text: text, tone: .ink(.muted))]
-    }
-
-    static func counted(_ count: Int, _ noun: String) -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
     }
 }

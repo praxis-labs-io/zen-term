@@ -1,4 +1,5 @@
 import ControlProtocol
+import WorktreeKit
 
 enum CloseWarning {
     enum Subject: Equatable {

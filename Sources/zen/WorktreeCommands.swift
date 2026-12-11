@@ -1,16 +1,16 @@
 import ArgumentParser
 import ControlProtocol
 import Foundation
+import WorktreeKit
 
+// The worktree verbs run here, on the machine zen runs on: git and the carry in this process, the layout through this
+// machine's server. Only --open and --focus need the app, to show the worktree.
 struct WorktreeCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "worktree", abstract: "List, create and remove a workspace's worktrees.",
         subcommands: [List.self, Create.self, Remove.self])
 
-    // A create copies the carry and a remove deletes a folder, either of which outlasts the usual wait on a big checkout.
-    static let gitReplyTimeout = time_t(ControlWire.longestReplyWait)
-
-    struct List: ParsableCommand {
+    struct List: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Print the worktrees of a workspace's repo as JSON.")
 
         @OptionGroup var connection: ConnectionOptions
@@ -19,15 +19,15 @@ struct WorktreeCommands: ParsableCommand {
             help: "A folder, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
-        func run() throws {
-            let args = ControlArgs(workspace: workspace.map(CommandPath.workspace))
-            let listed = try connection.client(for: .worktreeList).send(
-                .worktreeList, args, expecting: WorktreeListResult.self)
+        func run() async throws {
+            let cwd = FileManager.default.currentDirectoryPath
+            let listed = try await WorktreeVerbs.here().list(
+                workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, cwd: cwd)
             print(try JSONOutput.text(listed))
         }
     }
 
-    struct Create: ParsableCommand {
+    struct Create: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract:
                 "Make a worktree, copy what the workspace carries into it, and print it as JSON. It opens nothing unless --open."
@@ -51,34 +51,54 @@ struct WorktreeCommands: ParsableCommand {
         @Flag(help: "Check out a branch that already exists.")
         var existing = false
 
-        @Flag(help: "Open it as a workspace behind the view.")
+        @Flag(help: "Open it as a workspace behind the view. Needs ZenTerm running on this Mac.")
         var open = false
 
-        @Flag(help: "Open it and switch to it.")
+        @Flag(help: "Open it and switch to it. Needs ZenTerm running on this Mac.")
         var focus = false
 
         func validate() throws {
             if existing, base != nil { throw ValidationError("--base only applies to a new branch, not --existing.") }
+            if base?.isEmpty == true { throw ValidationError("--base is default, current, or a branch or commit.") }
         }
 
-        func run() throws {
-            var client = try connection.client(for: .worktreeCreate)
-            client.replyTimeout = WorktreeCommands.gitReplyTimeout
-            let args = args(in: FileManager.default.currentDirectoryPath)
-            print(try JSONOutput.text(client.send(.worktreeCreate, args, expecting: WorktreeResult.self)))
+        var request: WorktreeStore.Request {
+            guard !existing else { return .existingBranch(branch) }
+            switch base {
+            case nil, "default": return .newBranch(branch, .defaultBranch)
+            case "current": return .newBranch(branch, .currentCheckout)
+            case let ref?: return .newBranch(branch, .ref(ref))
+            }
         }
 
-        func args(in cwd: String) -> ControlArgs {
-            ControlArgs(
-                workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, focus: focus, branch: branch,
-                base: base ?? "default", existing: existing, open: open || focus)
+        func run() async throws {
+            var app = open || focus ? try connection.client(for: .worktreeOpen) : nil
+            _ = try app?.send(.view, expecting: ViewResult.self)
+            app?.replyTimeout = time_t(ControlWire.longestReplyWait)
+            let cwd = FileManager.default.currentDirectoryPath
+            let (entry, made) = try await WorktreeVerbs.here().create(
+                request, workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, cwd: cwd)
+            let shown = try app.map { app throws(ZenFailure) in
+                do throws(ZenFailure) {
+                    return try app.send(
+                        .worktreeOpen,
+                        ControlArgs(workspace: entry.path.path, path: made.worktree.path.path, focus: focus),
+                        expecting: WorkspaceResult.self)
+                } catch {
+                    let path = made.worktree.path.path
+                    throw ZenFailure(
+                        exitCode: error.exitCode,
+                        message: "Made the worktree at \(path), but couldn't open it: \(error.message)")
+                }
+            }
+            print(try JSONOutput.text(WorktreeCommands.result(made, shown: shown)))
         }
     }
 
-    struct Remove: ParsableCommand {
+    struct Remove: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract:
-                "Remove a worktree and close its tabs. Refuses when it holds uncommitted files or commits no branch has."
+                "Remove a worktree and close its tabs. Refuses when it holds uncommitted files or commits no branch has, or its tabs are running something."
         )
 
         @OptionGroup var connection: ConnectionOptions
@@ -93,21 +113,25 @@ struct WorktreeCommands: ParsableCommand {
         @Flag(help: "Remove it anyway.")
         var force = false
 
-        func run() throws {
-            var client = try connection.client(for: .worktreeRemove)
-            client.replyTimeout = WorktreeCommands.gitReplyTimeout
-            _ = try client.send(
-                .worktreeRemove, args(in: FileManager.default.currentDirectoryPath), expecting: NoPayload.self)
-        }
-
-        func args(in cwd: String) -> ControlArgs {
-            var args = ControlArgs(workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, force: force)
-            if CommandPath.looksLikePath(worktree) {
-                args.path = CommandPath.absolute(worktree, in: cwd)
-            } else {
-                args.branch = worktree
+        func run() async throws {
+            let cwd = FileManager.default.currentDirectoryPath
+            var route = try VerbRoute.pick(connection)
+            if case .app(var app) = route {
+                app.replyTimeout = time_t(ControlWire.longestReplyWait)
+                route = .app(app)
             }
-            return args
+            try await WorktreeVerbs.here().remove(
+                WorktreeVerbs.Target(worktree, in: cwd),
+                workspace: workspace.map { CommandPath.workspace($0, in: cwd) },
+                cwd: cwd, force: force, through: route)
         }
+    }
+
+    static func result(_ made: WorktreeStore.Made, shown: WorkspaceResult?) -> WorktreeResult {
+        let carry = WorktreeResult.Carry(
+            carried: made.carry.carried,
+            skipped: made.carry.lost.map { WorktreeResult.Skipped(name: $0.name, reason: $0.reason.explanation) })
+        return WorktreeResult(
+            path: made.worktree.path.path, carry: carry, window: shown?.window, workspace: shown?.workspace)
     }
 }

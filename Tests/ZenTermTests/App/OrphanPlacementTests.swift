@@ -5,6 +5,7 @@ import PaneKit
 import ServerKit
 import TabKit
 import Testing
+import WorktreeKit
 import ZenTermTestSupport
 
 @testable import TerminalKit

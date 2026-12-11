@@ -1,4 +1,6 @@
 import Foundation
+import WorktreeKit
+import ZenTermTestSupport
 import os
 
 @testable import ZenTerm

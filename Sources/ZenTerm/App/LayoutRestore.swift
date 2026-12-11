@@ -4,6 +4,7 @@ import Foundation
 import LayoutKit
 import ServerKit
 import TerminalKit
+import WorktreeKit
 
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
 nonisolated struct LayoutRestore {
@@ -111,7 +112,7 @@ nonisolated struct LayoutRestore {
                         document: document, elsewhere: elsewhere, live: live, liveElsewhere: liveElsewhere,
                         endedForGood: endedForGood,
                         removed: removed, core: core,
-                        views: views, configs: ConfigLoader.loadWorkspacesBlocking(configRoot: configRoot)))
+                        views: views, configs: WorkspacesParser.load(from: configRoot)))
             }
         }
     }
