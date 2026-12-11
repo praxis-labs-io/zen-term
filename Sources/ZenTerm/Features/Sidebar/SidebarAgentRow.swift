@@ -18,7 +18,7 @@ struct SidebarAgentItem: Equatable {
     let id: SurfaceID
     let state: AttentionTone
     let summary: String
-    let detail: String
+    var detail: String
     let message: String?
     var role = Role.agent
     var level = 0
@@ -61,7 +61,7 @@ extension SidebarAgentItem {
         return true
     }
 
-    // The generic chip cannot say which agent it is, so its name stays in words unless the title already is it.
+    // The generic chip cannot say which agent it is, so the picker and VoiceOver name it unless the title already is it.
     static func agentLabel(name: String?, title: String, process: ProcessIcon) -> String? {
         guard let name, process == .unknownAgent, name != title else { return nil }
         return name
@@ -142,7 +142,8 @@ final class SidebarAgentRow: SidebarJumpRow {
 
     // The chip names the program only to the eye, since the row is the one accessibility element.
     private static func spokenProgram(_ item: SidebarAgentItem) -> String? {
-        item.process == .unknownAgent || item.process.name == item.summary ? nil : item.process.name
+        if item.process == .unknownAgent { return item.agentLabel }
+        return item.process.name == item.summary ? nil : item.process.name
     }
 
     private static func hint(for role: SidebarAgentItem.Role) -> String {

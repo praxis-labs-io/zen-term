@@ -34,6 +34,28 @@ enum AgentGroups {
         }
     }
 
+    // One list across machines, each family placed by its most urgent member, with each agent row's second line
+    // naming its machine. The sort is stable, so families already in urgency order keep it.
+    static func prioritized(
+        _ items: [SidebarAgentItem], machines: [(id: String?, name: String)]
+    ) -> [SidebarAgentItem] {
+        let names = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
+        let rank = { (family: [SidebarAgentItem]) in family.map(\.state.rank).min() ?? Int.max }
+        let ordered = families(items).enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .flatMap(\.element)
+        return ordered.map { item in
+            guard item.role == .agent else { return item }
+            var named = item
+            named.detail = [item.place.name, names[item.place.machine]].compactMap { $0 }.joined(separator: " · ")
+            return named
+        }
+    }
+
+    static func hiding(_ machines: Set<String?>, in items: [SidebarAgentItem]) -> [SidebarAgentItem] {
+        families(items).filter { !machines.contains($0[0].place.machine) }.flatMap(\.self)
+    }
+
     // A helper standing alone becomes an agent row, so its second line names where it runs.
     static func filtered(
         _ items: [SidebarAgentItem], states: Set<AttentionTone>, processes: Bool

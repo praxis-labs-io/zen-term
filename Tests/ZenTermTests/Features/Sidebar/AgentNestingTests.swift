@@ -194,7 +194,7 @@ final class AgentNestingTests: WindowTestCase {
             "a program whose machine would not show its arguments reads as the shell")
     }
 
-    func test_theDetailLine_namesTheWorkspace_andOnlyAnUnmarkedAgentAddsItsName() throws {
+    func test_theDetailLine_namesTheWorkspaceAlone() throws {
         let c = makeWindow()
         let root = try rootAgent(c)
         let unmarked = try run("aider", from: nil, in: c)
@@ -223,7 +223,9 @@ final class AgentNestingTests: WindowTestCase {
             unmarked.surface,
             programStatusDidChange: TerminalProgramStatus(state: .working, app: "aider", title: "Fix login"))
         drainMainQueue()
-        XCTAssertTrue(lines(of: try row(of: unmarked, in: c)).contains("aider · \(workspace)"))
+        XCTAssertEqual(
+            lines(of: try row(of: unmarked, in: c)), ["Fix login", workspace],
+            "the second line is the workspace alone, never the agent's name")
     }
 
     func test_aRowSpeaksTheProgramItsChipShows_unlessTheTitleAlreadyIsIt() throws {
