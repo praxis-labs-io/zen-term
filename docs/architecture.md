@@ -1590,7 +1590,7 @@ reports none.
   window through `OrphanAdopter`. The listing
   covers every machine, and another machine's terminal is adopted only when it carries a
   `zen.place` label, only into that machine's workspaces, and never into Recovered or the active
-  workspace. A `float` is the exception: it joins the tab its `zen.tab` names on any machine
+  workspace. A `float` is the exception. It joins the tab its `zen.tab` names on any machine
   (`OrphanPlacement.admits`), so a helper a `--machine` run starts opens under its parent. While another instance of the flavor runs, whose
   panes share the session, the listing places nothing, and the launch takes only the terminals
   and Scratch labeled with a tab it restored and ends no Scratch. A terminal is

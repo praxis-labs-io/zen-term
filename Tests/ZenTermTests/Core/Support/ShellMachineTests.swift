@@ -32,4 +32,13 @@ struct ShellMachineTests {
     @Test func noMachine_isThisMac() {
         #expect(ShellMachine.on(nil, among: []) == .thisMac)
     }
+
+    @Test func aHelperFloatInAnotherMachinesTab_runsAsItsTerminalsMachine_andOneOnTheTabsOwnMachineKeepsTheTabs() {
+        let machines = [TerminalKit.Machine(id: "id-air", name: "air", state: .connected, facts: facts)]
+
+        #expect(ShellMachine.ofFloat(at: "air/t17", inTabOn: nil, among: machines)?.name == "air")
+        #expect(ShellMachine.ofFloat(at: "t17", inTabOn: "id-air", among: machines) == .thisMac)
+        #expect(ShellMachine.ofFloat(at: "air/t17", inTabOn: "id-air", among: machines) == nil)
+        #expect(ShellMachine.ofFloat(at: "t17", inTabOn: nil, among: machines) == nil)
+    }
 }

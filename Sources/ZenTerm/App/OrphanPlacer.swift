@@ -206,8 +206,11 @@ final class OrphanPlacer {
             return nil
         case .unknown: return nil
         }
-        let elsewhere = (server()?.machines ?? []).map { settling($0.id) }
-        switch Self.fate(ofTab: key, in: orphan.workspace, here: layout, elsewhere: elsewhere) {
+        let elsewhere = orphan.parentElsewhere ? (server()?.machines ?? []).map { settling($0.id) } : []
+        switch Self.fate(
+            ofTab: key, in: orphan.workspace, here: layout, elsewhere: elsewhere,
+            parentElsewhere: orphan.parentElsewhere)
+        {
         case .held, .unknown: return nil
         case .catchingUp:
             recheckWithBackoff()
@@ -219,7 +222,7 @@ final class OrphanPlacer {
             recheck(at: due)
             return nil
         }
-        let keys = layout.workspaces.map(\.key)
+        let keys = orphan.parentElsewhere ? [] : layout.workspaces.map(\.key)
         return keys.filter { $0 == orphan.workspace } + keys
     }
 
@@ -227,16 +230,16 @@ final class OrphanPlacer {
         case held, gone, catchingUp, unknown
     }
 
-    // A helper's float may wait on its parent's tab in another machine's document. The document holding its workspace
-    // decides; with none, every document has to be read and settled before the tab counts as gone.
+    // Only a helper whose parent is on another machine reads past this Mac's document, and it never guesses.
     static func fate(
-        ofTab key: UUID, in workspace: UUID?, here: LayoutDocument, elsewhere: [LayoutSync.Settling]
+        ofTab key: UUID, in workspace: UUID?, here: LayoutDocument, elsewhere: [LayoutSync.Settling],
+        parentElsewhere: Bool
     ) -> TabFate {
         let settled = [here] + elsewhere.compactMap { if case .settled(let layout) = $0 { layout } else { nil } }
         if settled.contains(where: { $0.workspaces.contains { $0.tabs.contains { $0.key == key } } }) { return .held }
+        guard parentElsewhere else { return .gone }
         if settled.contains(where: { $0.workspaces.contains { $0.key == workspace } }) { return .gone }
-        if elsewhere.contains(.catchingUp) { return .catchingUp }
-        return elsewhere.contains(.unknown) ? .unknown : .gone
+        return elsewhere.contains(.catchingUp) ? .catchingUp : .unknown
     }
 
     private func recheck(at due: Date) {

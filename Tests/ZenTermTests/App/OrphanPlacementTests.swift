@@ -439,21 +439,24 @@ struct OrphanPlacementTests {
         #expect(!OrphanPlacement.itsWorkspace.admits(air, for: orphan(.float)))
     }
 
-    @Test func aFloatsTabIsGone_onlyWhenTheDocumentHoldingItsWorkspaceLacksIt_orEveryDocumentIsReadAndLacksIt() {
+    @Test func aHelpersTabIsGone_onlyWhenTheDocumentHoldingItsParentsWorkspaceLacksIt_whileAnyOtherOrphanReadsThisMacs()
+    {
         let (tab, workspace) = (UUID(), UUID())
         let empty = LayoutDocument(workspaces: [])
         let holdingWorkspace = Self.layout([(workspace, [UUID()])])
         let holdingTab = Self.layout([(workspace, [tab])])
-        func fate(_ elsewhere: [LayoutSync.Settling], in workspace: UUID? = workspace) -> OrphanPlacer.TabFate {
-            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, elsewhere: elsewhere)
+        func helper(_ elsewhere: [LayoutSync.Settling]) -> OrphanPlacer.TabFate {
+            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, elsewhere: elsewhere, parentElsewhere: true)
         }
 
-        #expect(fate([.settled(holdingTab), .unknown]) == .held, "a parent's tab on another machine read as gone")
-        #expect(fate([.settled(holdingWorkspace), .catchingUp]) == .gone)
-        #expect(fate([.unknown]) == .unknown, "a tab on a machine not read yet read as gone")
-        #expect(fate([.catchingUp]) == .catchingUp)
-        #expect(fate([.settled(empty)]) == .gone)
-        #expect(fate([], in: nil) == .gone)
+        #expect(helper([.settled(holdingTab), .unknown]) == .held, "a parent's tab on another machine read as gone")
+        #expect(helper([.settled(holdingWorkspace), .catchingUp]) == .gone)
+        #expect(helper([.unknown]) == .unknown, "a tab on a machine not read yet read as gone")
+        #expect(helper([]) == .unknown, "a parent's tab on a machine this one has not added read as gone")
+        #expect(helper([.catchingUp]) == .catchingUp)
+        #expect(
+            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, elsewhere: [], parentElsewhere: false) == .gone,
+            "an orphan whose parent is here waited on other machines' documents")
     }
 
     @Test func aWorkspacePlacement_opensANewWorkspaceAtItsFolder_namedByItsTitle_andJoinsItOnceItIsOpen() throws {

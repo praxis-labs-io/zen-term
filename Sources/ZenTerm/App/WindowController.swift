@@ -939,6 +939,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             machine: { [weak self, id = workspace.machineID] in
                 ShellMachine.on(id, among: self?.listMachines?() ?? [])
             },
+            floatMachine: { [weak self, id = workspace.machineID] address in
+                ShellMachine.ofFloat(at: address, inTabOn: id, among: self?.listMachines?() ?? [])
+            },
             startSurface: surfaceStart(
                 labels: ServerLabel.forPane(tab: key, workspace: workspace.key),
                 rerun: MachineRecipes.rerun(tab: key, of: workspace)))
@@ -2752,7 +2755,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let terminal = reattachments.adopting(orphan.terminal)
             _ = c.openFloatPane(
                 running: nil, cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, in: floatArea.frame.size,
-                restoring: terminal.pane)
+                restoring: terminal.pane, terminal: terminal.terminal)
         case .itsWorkspace, .activeWorkspace, .recoveredWorkspace, .newWorkspace:
             let id = mintTabID()
             guard let workspace = tabWorkspace(for: orphan, placement, taking: id) else { return false }

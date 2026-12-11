@@ -18,7 +18,7 @@ struct PaneCommands: ParsableCommand {
                 + "opens. A float closes when that agent exits. Otherwise, or with --outlive-parent, it opens in a "
                 + "tab behind this one. The pane closes when the program exits, unless --keep. With --task, zen "
                 + "answers once the task is sent, or says why it was not. With ZenTerm closed, the program runs, "
-                + "and its pane opens when ZenTerm next opens. With --machine, it runs on that machine: a float "
+                + "and its pane opens when ZenTerm next opens. With --machine, it runs on that machine. A float "
                 + "opens in this pane's tab, and a tab opens in the workspace there that holds its folder, else in a "
                 + "new workspace at that folder.")
 

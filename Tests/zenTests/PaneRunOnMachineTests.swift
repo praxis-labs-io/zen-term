@@ -118,6 +118,17 @@ final class PaneRunOnMachineTests: XCTestCase {
         XCTAssertEqual(run.request.labels[ServerLabel.name], "review")
     }
 
+    func test_aHelperFromAnAgentInNoTab_opensATab_ratherThanRefusing() throws {
+        let unshown = try ServerTerminal.fixture([
+            "address": "t1", "cwd": "/Users/drew/code/app", "labels": ["zen.pane": "4"],
+            "status": ["state": "working", "app": "claude"],
+        ])
+
+        let run = try plan(options(float: nil), in: panes([unshown]), workspaces: [workspace("/home/drew")])
+
+        XCTAssertEqual(run.request.labels[ServerLabel.place], "tab")
+    }
+
     func test_aRunOnAMachineThatOutlivesItsParent_orComesFromAPlainShell_opensATab() throws {
         let workspaces = [workspace("/home/drew")]
 

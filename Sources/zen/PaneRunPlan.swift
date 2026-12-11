@@ -106,10 +106,7 @@ struct PaneRunPlan {
         return PaneRunPlan(request: request, placement: placement, replacing: replacing)
     }
 
-    // A helper on another machine opens as a float in its parent's tab, as one here does. Any other run opens a tab in
-    // the workspace there that holds its folder, else a new workspace at that folder, so it never joins a project it
-    // is not in. With no folder there, it runs unshown. It carries no token, since a token here may be a live pane's
-    // there.
+    // No token, since a token minted here may be a live pane's there.
     private static func made(
         _ options: Options, on machine: String, beside address: ControlAddress.Pane?, in panes: ServerPanes,
         launch: Launch, workspaces: [LayoutDocument.Workspace]
@@ -122,7 +119,8 @@ struct PaneRunPlan {
         }
         let caller = panes.live.callerTerminal
         let replacing = try replaced(options, by: caller, in: panes)
-        let placement = try placement(options, caller: caller, target: caller, in: panes)
+        var placement = try placement(options, caller: caller, target: caller, in: panes)
+        if placement == .float, options.float == nil, caller?.labels[ServerLabel.tab] == nil { placement = .tab }
         let folder = try folder(options.cwd, on: machine, home: launch.facts.home, caller: caller, among: workspaces)
         var request = launched(options, beside: nil, caller: caller, launch: launch)
         request.cwd = folder
