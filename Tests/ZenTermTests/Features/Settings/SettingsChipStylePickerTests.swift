@@ -43,7 +43,7 @@ final class SettingsChipStylePickerTests: WindowTestCase {
         hostWindow = window
         let dropdowns = descendants(of: detail).compactMap { $0 as? Dropdown }
         return try XCTUnwrap(
-            dropdowns.first { $0.itemsForTesting.map(\.title) == ["Line", "Line on Graphite", "Line on Solid"] })
+            dropdowns.first { $0.itemsForTesting.map(\.title) == ["Line", "Neutral", "Line on Solid"] })
     }
 
     private func configText() -> String {
@@ -60,9 +60,9 @@ final class SettingsChipStylePickerTests: WindowTestCase {
         dropdown.keyDown(with: try TypedKey.arrowDown.event(in: window))
         dropdown.keyDown(with: try TypedKey.returnKey.event(in: window))
 
-        XCTAssertTrue(configText().contains("chip-style = line-graphite"), "got: \(configText())")
-        XCTAssertEqual(GeneralConfig.current.chipStyle, .lineGraphite)
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Line on Graphite")
+        XCTAssertTrue(configText().contains("chip-style = neutral"), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.chipStyle, .neutral)
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Neutral")
 
         try "chip-style = line\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)

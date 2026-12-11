@@ -85,7 +85,7 @@ final class IconBadgeChipStyleTests {
             glyph: hue.nsColor)
     }
 
-    private func graphiteLook(_ look: ProcessIcon.Look) -> Drawn {
+    private func neutralLook(_ look: ProcessIcon.Look) -> Drawn {
         let chrome = Theme.current.chrome
         let raised = chrome.chipRaised.nsColor
         switch look {
@@ -157,10 +157,10 @@ final class IconBadgeChipStyleTests {
     }
 
     @Test(arguments: [nil, AccentSlot.white, .black, .cyan])
-    func lineGraphite_drawsEveryThemedLookAsANeutralChip_keepingOnlyWarningAndAccentHues(_ accent: AccentSlot?) {
-        use(style: .lineGraphite, accent: accent)
+    func neutral_drawsEveryThemedLookAsANeutralChip_keepingOnlyWarningAndAccentHues(_ accent: AccentSlot?) {
+        use(style: .neutral, accent: accent)
         for look in Self.looks {
-            #expect(drawn(badge(look)) == graphiteLook(look), "\(look)")
+            #expect(drawn(badge(look)) == neutralLook(look), "\(look)")
         }
     }
 
@@ -168,9 +168,9 @@ final class IconBadgeChipStyleTests {
         use(style: .line)
         let chip = badge(.purpose(.tab))
         let line = drawn(chip)
-        use(style: .lineGraphite)
+        use(style: .neutral)
         chip.reapplyTheme()
-        #expect(drawn(chip) == graphiteLook(.purpose(.tab)))
+        #expect(drawn(chip) == neutralLook(.purpose(.tab)))
         #expect(drawn(chip) != line)
     }
 }

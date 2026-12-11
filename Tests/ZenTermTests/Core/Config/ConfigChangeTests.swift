@@ -156,6 +156,6 @@ final class ConfigChangeTests: XCTestCase {
     }
 
     func test_chipStyle_yieldsChipStyleOnly() {
-        XCTAssertEqual(change(from: { $0.chipStyle = .lineGraphite }), .chipStyle)
+        XCTAssertEqual(change(from: { $0.chipStyle = .neutral }), .chipStyle)
     }
 }

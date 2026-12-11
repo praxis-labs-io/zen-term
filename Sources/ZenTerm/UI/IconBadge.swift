@@ -115,7 +115,7 @@ final class IconBadge: NSView, ThemeReapplying {
             default: nil
             }
         switch style {
-        case .lineGraphite:
+        case .neutral:
             let glyph = look == .warning || look == .accent ? hue?.nsColor : nil
             return Paint(fill: raised, glyph: glyph ?? chrome.ink(look == .muted ? .muted : .normal), alpha: alpha)
         case .lineSolid:

@@ -112,7 +112,7 @@ palette row. A sidebar worktree's chip starts under its workspace's title (`List
 
 The colors above are the `line` chip style. `chip-style` picks the style, and
 `IconBadge.reapplyTheme()` reads it, so a change redraws every chip through
-`ConfigChange.chipStyle`. `line-graphite` is `line` with every hue tint removed: every chip
+`ConfigChange.chipStyle`. `neutral` is `line` with every hue tint removed: every chip
 but a brand, artwork or catalog chip takes `chipRaised` and the neutral chip's ink. A warning
 chip and a running mode's accent chip keep their hue on the glyph, with no tint behind it.
 

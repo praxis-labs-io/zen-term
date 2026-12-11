@@ -10,9 +10,9 @@ the tokens and primitives are the truth.
 
 ## The setting
 
-`chip-style` under Chrome in `docs/config/config`: `line` (default), `line-graphite`,
+`chip-style` under Chrome in `docs/config/config`: `line` (default), `neutral`,
 `line-solid`. A bad value is diagnosed and falls back to `line`. Settings > Appearance >
-Chip Style, in the Theme group, is a Dropdown: Line, Line on Graphite, Line on Solid. It
+Chip Style, in the Theme group, is a Dropdown: Line, Neutral, Line on Solid. It
 writes the key, `line` included, and applies live. A change to the theme or the accent
 redraws every open chip through `ConfigChange.theme`, and a change to the style through
 `ConfigChange.chipStyle`; both call `reapplyThemeTrees`, which also refreshes an open
@@ -23,7 +23,7 @@ process alone, so a style change never swaps it.
 
 ## What each style draws
 
-| Look | line | line-graphite | line-solid |
+| Look | line | neutral | line-solid |
 | --- | --- | --- | --- |
 | Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | as in line | as in line |
 | Process kind with a hue | chipRaised, icon in ink(.normal) | as in line | the kind's deepened hue, white icon |
@@ -33,7 +33,7 @@ process alone, so a style change never swaps it.
 | Muted (closed) | chipRaised, icon in ink(.muted) | as in line | as in line |
 | Faint | the line chip at the faint alpha | as in line | the line chip at the faint alpha |
 
-`line-graphite` is `line` with every hue tint removed, so a graphite chip uses the same
+`neutral` is `line` with every hue tint removed, so a chip in it uses the same
 tokens as a neutral chip on every theme. A black or white accent falls back to neutral in
 every style.
 
@@ -81,7 +81,7 @@ fallback hue.
 
 ## Tickets
 
-1. **ZEN-1223** Add the setting with `line`, `line-graphite` and `line-solid`, the
+1. **ZEN-1223** Add the setting with `line`, `neutral` and `line-solid`, the
    deepened hues, the kind hues and the contrast test.
 
 ## Decided without a board

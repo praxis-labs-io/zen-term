@@ -47,7 +47,7 @@ final class ChipStyleLiveRedrawTests: WindowTestCase {
         let raised = Theme.current.chrome.chipRaised.nsColor.cgColor
         XCTAssertNotEqual(chip.fillForTesting, raised)
 
-        try "chip-style = line-graphite\n".write(
+        try "chip-style = neutral\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
         drainMainQueue()

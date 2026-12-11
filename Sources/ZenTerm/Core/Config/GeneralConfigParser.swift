@@ -310,9 +310,9 @@ enum GeneralConfigParser {
     ) -> GeneralConfig.ChipStyle? {
         if let style = GeneralConfig.ChipStyle(rawValue: value.lowercased()) { return style }
         Log.warning(
-            "GeneralConfig: `chip-style` expected line/line-graphite/line-solid, got `\(value)`, using default",
+            "GeneralConfig: `chip-style` expected line/neutral/line-solid, got `\(value)`, using default",
             category: .config)
-        diagnostics.append(invalid("chip-style", got: value, expected: "line, line-graphite, or line-solid"))
+        diagnostics.append(invalid("chip-style", got: value, expected: "line, neutral, or line-solid"))
         return nil
     }
 

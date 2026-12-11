@@ -14,7 +14,7 @@ struct ChipStyleConfigTests {
     }
 
     @Test(arguments: [
-        ("line", GeneralConfig.ChipStyle.line), ("line-graphite", .lineGraphite), ("Line-Graphite", .lineGraphite),
+        ("line", GeneralConfig.ChipStyle.line), ("neutral", .neutral), ("Neutral", .neutral),
         ("line-solid", .lineSolid), ("Line-Solid", .lineSolid),
     ])
     func eachValue_parsesToItsStyle(_ token: String, _ style: GeneralConfig.ChipStyle) {
@@ -25,8 +25,8 @@ struct ChipStyleConfigTests {
 
     @Test(arguments: ["solid", "filled", "chrome"])
     func anUnknownValue_fallsBackToLine_andIsDiagnosedOnTheRow(_ token: String) {
-        let config = parse("chip-style = line-graphite\nchip-style = \(token)\n")
-        #expect(config.chipStyle == .lineGraphite, "a bad value keeps the value before it")
+        let config = parse("chip-style = neutral\nchip-style = \(token)\n")
+        #expect(config.chipStyle == .neutral, "a bad value keeps the value before it")
         #expect(parse("chip-style = \(token)\n").chipStyle == .line)
         #expect(config.configDiagnostics.contains { $0.scope == .setting(key: "chip-style") })
     }
