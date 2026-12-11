@@ -316,10 +316,16 @@ class ListRow: ControlView, ThemeReapplying {
         return line
     }
 
+    // A checkbox sits as far from the row's leading edge as from its top and bottom, the way a tab holds its chip.
+    private var leadingInset: CGFloat {
+        content.leading == .checkbox(true) || content.leading == .checkbox(false)
+            ? (ChromeMetrics.Height.control - Self.checkboxSize) / 2 : ChromeMetrics.Spacing.controlInset
+    }
+
     // A one-line row centers in the height its owner gives it; a taller row pads itself.
     private func refreshInsets() {
         let pad = content.subtitle != nil || footnote != nil ? Self.tallPadding : 0
-        stackLeading.constant = ChromeMetrics.Spacing.controlInset + nestIndent
+        stackLeading.constant = leadingInset + nestIndent
         stackTop.constant = pad
         stackBottom.constant = trimmedSubtitleDescent - pad
         footnoteBottom?.constant = -pad
