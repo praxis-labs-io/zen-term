@@ -433,10 +433,11 @@ or 3 without an instance, and prints neither prompt nor answer.
 session starts: its pane (the token, or the terminal address in a pane no app here numbered), its
 machine's name from the server's hello, and for a helper, its parent and the `zen pane send`
 command that reaches it. A parent on a Mac that added this machine is named by the address this
-machine's server gives it, `<that server's id>/t1`, which `zen pane send`, `read`, `get` and
-`wait` reach, and only those verbs naming it fetch it from that Mac. It reads this machine's
-server alone, with or without an app, unless `--socket` names one, and fails with exit 1
-outside a pane. The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
+machine's server gives it, `<that Mac's name>/t1`, or `<that server's id>/t1` when that name was
+taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reach, and only
+those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
+without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
+The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
 `zen setup claude` and `zen setup claude --remove` edit Claude Code's config, while
 `zen setup pi` and `zen setup pi --remove` edit Pi's agent folder. They do not edit the app
 and never open the socket. A command
