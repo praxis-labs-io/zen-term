@@ -91,8 +91,9 @@ final class SettingsThemePickerTests: WindowTestCase {
     func test_selectingATheme_writesTheToken_andReturningWritesTheDefaultsOwn() throws {
         let entries = ThemeCatalog.entries(configRoot: tempRoot)
         let defaultIndex = try XCTUnwrap(entries.firstIndex { $0.name == ThemeCatalog.defaultThemeName })
-        XCTAssertTrue(entries.indices.contains(defaultIndex + 1), "the default is last; nothing to step to")
-        let next = entries[defaultIndex + 1]
+        let next = try XCTUnwrap(
+            entries.indices.contains(defaultIndex + 1) ? entries[defaultIndex + 1] : nil,
+            "the default is last; nothing to step to")
 
         let dropdown = mountThemeDropdown()
         hostWindow?.makeFirstResponder(dropdown)
