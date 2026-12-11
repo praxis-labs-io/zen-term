@@ -17,13 +17,6 @@ final class IconButton: ControlView, ThemeReapplying {
 
     var isActive = false { didSet { update() } }
 
-    // How an active button shows it: a fill behind its glyph, or the glyph in the accent like the Keep Awake cup.
-    enum ActiveLook {
-        case fill, accent
-    }
-
-    var activeLook = ActiveLook.fill { didSet { update() } }
-
     var isEnabled = true {
         didSet {
             guard isEnabled != oldValue else { return }
@@ -177,9 +170,6 @@ final class IconButton: ControlView, ThemeReapplying {
         if !isEnabled {
             bg = restsFilled ? chrome.fill(.rest) : .clear
             tint = chrome.ink(.faint)
-        } else if isActive, activeLook == .accent {
-            bg = showsHover ? chrome.fill(.hover) : restsFilled ? chrome.fill(.rest) : .clear
-            tint = chrome.accent.nsColor
         } else if isActive {
             bg = chrome.fill(.active)
             tint = chrome.ink(.normal)

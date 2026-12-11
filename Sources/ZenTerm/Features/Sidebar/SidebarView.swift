@@ -177,7 +177,6 @@ final class SidebarView: NSView, ThemeReapplying {
         content.addSubview(agentsCaption)
         content.addSubview(agentStack)
         content.addSubview(quietButton)
-        quietButton.activeLook = .accent
         agentNoteRow.translatesAutoresizingMaskIntoConstraints = false
         agentNote.translatesAutoresizingMaskIntoConstraints = false
         agentNoteRow.addSubview(agentNote)
@@ -239,7 +238,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // With more than one machine, each machine's agents follow a faint heading with its name, and a gap ends each group.
     func setQuiet(_ quiet: Bool) {
-        quietButton.isActive = quiet
+        quietButton.activity = quiet ? .live : nil
         quietButton.setLabel(quiet ? Self.quietOnLabel : Self.quietOffLabel)
     }
 
