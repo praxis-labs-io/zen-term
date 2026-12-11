@@ -148,7 +148,7 @@ struct ServerClose {
         try await end(in: layout, kill: kill)
     }
 
-    // A machine that is not connected refuses the kill, and its terminal runs on there, as when the app closes it.
+    // A machine that is not connected refuses the kill. Its terminal ends once it connects again, sent the parent's exit.
     private func end(in layout: ServerLayout, kill: (_ address: String, _ caller: String?) async throws -> Void)
         async throws
     {

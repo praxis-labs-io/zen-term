@@ -666,8 +666,9 @@ never restarts that server.
 - A close also counts the helpers on a machine that is not connected, which `terminal.list`
   leaves out: `zen` reads them as last seen from the `events.subscribe` snapshot. Such a helper
   is refused while busy as any other is, and leaves the layout document with its parent. Its
-  machine refuses its `terminal.kill`, which `zen` passes over as the app does, so its program
-  runs on there. A refused kill of any other terminal fails the close.
+  machine refuses its `terminal.kill`, which `zen` passes over as the app does. It ends once that
+  machine connects again, when the server sends it the parent's exit. A refused kill of any other
+  terminal fails the close.
 - A rename writes the name into the layout document of the machine that holds the workspace,
   at the version it read. When another writer moved the document first, `zen` reads it again
   and writes only the name, at most 6 times. A document a newer ZenTerm wrote is `refused`, as is
