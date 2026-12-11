@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm, commits that skip hooks, reruns of CI with no
-# ticket, and pushes to a branch whose pull request has auto-merge on.
+# Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm, commits that skip hooks, a third rerun of a CI
+# run with no ticket, and pushes to a branch whose pull request has auto-merge on.
 import json
 import os
 import re
@@ -40,16 +40,44 @@ COMMIT_REFUSAL = (
     "Run bin/lint --fix, fix what it still reports, and commit again."
 )
 RERUN_REFUSAL = (
-    "Refused: a rerun that passes hides a flake. Send the failing test and its log line to your parent, who files a "
-    "ticket, and skip the test with .disabled(\"ZEN-n: <line>\") in this PR.\n"
+    "Refused: this CI run was already rerun twice, or its attempt count could not be read. Send the failing test and "
+    "its log line to your parent, who files a ticket, and skip the test with .disabled(\"ZEN-n: <line>\") in this PR.\n"
     "A rerun for a failure that already has a ticket names it: ZEN_FLAKE=ZEN-n gh run rerun <id> --failed"
 )
+MAX_ATTEMPTS = 3
+GH_RERUN_OPTIONS_WITH_VALUE = {"-R", "--repo", "-j", "--job"}
 PUSH_REFUSAL = (
     "Refused: this branch's pull request has auto-merge on, so the push would merge commits nobody read.\n"
     "Turn it off with gh pr merge --disable-auto, push, and tell your parent the PR needs reading again."
 )
 FLAKE_TICKET = re.compile(r"ZEN_FLAKE=ZEN-\d+")
 GIT_PUSH_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+
+
+def rerun_allowed(tokens, cwd):
+    run, repo, index = None, [], 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in GH_RERUN_OPTIONS_WITH_VALUE and index + 1 < len(tokens):
+            if token in {"-R", "--repo"}:
+                repo = ["--repo", tokens[index + 1]]
+            index += 2
+            continue
+        if token.startswith("--repo="):
+            repo = ["--repo", token.split("=", 1)[1]]
+        elif not token.startswith("-") and run is None:
+            run = token
+        index += 1
+    if run is None:
+        return False
+    try:
+        result = subprocess.run(
+            ["gh", "run", "view", run, *repo, "--json", "attempt", "--jq", ".attempt"],
+            cwd=cwd, capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and result.stdout.strip().isdigit() and int(result.stdout) < MAX_ATTEMPTS
 
 
 def auto_merge_on(cwd, branch):
@@ -246,7 +274,8 @@ def refusal(command, cwd=None):
         if name == "git" and skips_commit_hooks(tokens[1:]):
             return COMMIT_REFUSAL
         if name == "gh" and tokens[1:3] == ["run", "rerun"]:
-            if not any(FLAKE_TICKET.fullmatch(token) for token in raw[: len(raw) - len(tokens)]):
+            ticketed = any(FLAKE_TICKET.fullmatch(token) for token in raw[: len(raw) - len(tokens)])
+            if not ticketed and not rerun_allowed(tokens[3:], cwd):
                 return RERUN_REFUSAL
         if name == "git":
             subcommand, arguments, git_cwd = git_subcommand(tokens[1:], cwd)
