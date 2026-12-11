@@ -34,6 +34,34 @@ final class ThemeCatalogTests: XCTestCase {
             })
     }
 
+    private func writeUserTheme(_ name: String, in root: URL) throws {
+        let themes = root.appendingPathComponent("themes")
+        try FileManager.default.createDirectory(at: themes, withIntermediateDirectories: true)
+        try "background = 000000\n".write(to: themes.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    func test_theDefault_leadsTheListInAGroupOfItsOwn() throws {
+        let items = SettingsAppearanceSection.themeItems(
+            ThemeCatalog.entries(configRoot: try makeTempRoot()), selected: 0)
+        XCTAssertEqual(items.first?.title, "Zen Ink")
+        XCTAssertEqual(items.first?.group, "Default")
+        XCTAssertEqual(Set(items.dropFirst().map(\.group)), ["Bundled"])
+    }
+
+    func test_aUserFileNamedForTheDefault_staysFirstUnderDefault() throws {
+        let root = try makeTempRoot()
+        try writeUserTheme(ThemeCatalog.defaultThemeName, in: root)
+        try writeUserTheme("my-theme", in: root)
+        let entries = ThemeCatalog.entries(configRoot: root)
+        let items = SettingsAppearanceSection.themeItems(entries, selected: 0)
+
+        XCTAssertEqual(entries.first?.name, ThemeCatalog.defaultThemeName)
+        XCTAssertEqual(entries.first?.source, .user)
+        XCTAssertEqual(entries.filter { $0.name == ThemeCatalog.defaultThemeName }.count, 1)
+        XCTAssertEqual(items.first?.group, "Default")
+        XCTAssertEqual(items.last?.group, "Your themes")
+    }
+
     func test_userFile_shadowsBundledName_asUserSource() throws {
         let root = try makeTempRoot()
         let themes = root.appendingPathComponent("themes")
