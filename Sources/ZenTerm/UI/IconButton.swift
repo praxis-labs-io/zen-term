@@ -17,6 +17,13 @@ final class IconButton: ControlView, ThemeReapplying {
 
     var isActive = false { didSet { update() } }
 
+    // How an active button shows it: a fill behind its glyph, or the glyph alone stepping up to full ink.
+    enum ActiveLook {
+        case fill, ink
+    }
+
+    var activeLook = ActiveLook.fill { didSet { update() } }
+
     var isEnabled = true {
         didSet {
             guard isEnabled != oldValue else { return }
@@ -170,6 +177,9 @@ final class IconButton: ControlView, ThemeReapplying {
         if !isEnabled {
             bg = restsFilled ? chrome.fill(.rest) : .clear
             tint = chrome.ink(.faint)
+        } else if isActive, activeLook == .ink {
+            bg = showsHover ? chrome.fill(.hover) : restsFilled ? chrome.fill(.rest) : .clear
+            tint = chrome.ink(.normal)
         } else if isActive {
             bg = chrome.fill(.active)
             tint = chrome.ink(.normal)

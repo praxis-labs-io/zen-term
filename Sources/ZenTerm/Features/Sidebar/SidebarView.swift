@@ -78,7 +78,8 @@ final class SidebarView: NSView, ThemeReapplying {
     var onLeave: (() -> Void)?
     var onQuietToggle: () -> Void = {}
     private lazy var quietButton = IconButton(
-        symbol: "line.3.horizontal.decrease", size: SidebarFooter.buttonSize, accessibilityLabel: Self.quietOffLabel
+        symbol: "line.3.horizontal.decrease", size: SidebarFooter.buttonSize, accessibilityLabel: Self.quietOffLabel,
+        restInk: .muted
     ) { [weak self] in self?.onQuietToggle() }
     private static let quietOffLabel = "Show only agents waiting on you"
     private static let quietOnLabel = "Show all agents"
@@ -177,6 +178,7 @@ final class SidebarView: NSView, ThemeReapplying {
         content.addSubview(agentsCaption)
         content.addSubview(agentStack)
         content.addSubview(quietButton)
+        quietButton.activeLook = .ink
         agentNoteRow.translatesAutoresizingMaskIntoConstraints = false
         agentNote.translatesAutoresizingMaskIntoConstraints = false
         agentNoteRow.addSubview(agentNote)
@@ -238,7 +240,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // With more than one machine, each machine's agents follow a faint heading with its name, and a gap ends each group.
     func setQuiet(_ quiet: Bool) {
-        quietButton.activity = quiet ? .live : nil
+        quietButton.isActive = quiet
         quietButton.setLabel(quiet ? Self.quietOnLabel : Self.quietOffLabel)
     }
 
