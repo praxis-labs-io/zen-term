@@ -5,11 +5,12 @@ enum ChromeThemeDeriver {
     static func derive(from terminal: TerminalTheme, accent: AccentSlot? = nil) -> ChromeTheme {
         let accentSlot = accent ?? .themeDefault
         let accent = accentSlot.color(in: terminal)
+        let warning = AccentSlot.yellow.color(in: terminal)
         return ChromeTheme(
             background: terminal.background,
             foreground: terminal.foreground,
             info: AccentSlot.blue.color(in: terminal),
-            warning: AccentSlot.yellow.color(in: terminal),
+            warning: warning,
             destructive: AccentSlot.red.color(in: terminal),
             accent: accent,
             accentSlot: accentSlot,
@@ -29,7 +30,7 @@ enum ChromeThemeDeriver {
             chipRaised: raisedFill(for: terminal, lifting: chipLightening),
             deepenedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
                 .map { deepened($0.color(in: terminal)) },
-            deepenedWarning: deepened(AccentSlot.yellow.color(in: terminal)))
+            deepenedWarning: deepened(warning))
     }
 
     private static func onAccent(for accent: TerminalColor, in terminal: TerminalTheme) -> TerminalColor {
