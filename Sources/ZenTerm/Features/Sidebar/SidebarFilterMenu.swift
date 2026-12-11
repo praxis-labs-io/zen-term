@@ -25,7 +25,7 @@ final class SidebarFilterMenu {
 
     func toggle(_ sections: [Section], onToggle: @escaping (Int) -> Void) {
         if popover?.isOpen == true { return close() }
-        let popover = ListPopover(anchor: button, anchorToggles: true)
+        let popover = ListPopover(anchor: button, anchorToggles: true, growsToRoom: true)
         popover.onSelfClose = { [weak self] in self?.close() }
         let items = sections.flatMap(\.items)
         rows = items.indices.map { index in ListRow(CheckboxDropdown.content(items[index])) { onToggle(index) } }
@@ -33,7 +33,7 @@ final class SidebarFilterMenu {
         var next = 0
         for section in sections where !section.items.isEmpty {
             if next > 0 { listed.append(.sectionDivider()) }
-            listed.append(.header(section.title))
+            listed.append(.header(section.title, inset: ListRow.checkboxInset))
             listed += rows[next..<next + section.items.count].map {
                 ListPopover.Row(view: $0, height: ChromeMetrics.Height.control)
             }

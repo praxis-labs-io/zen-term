@@ -22,14 +22,13 @@ final class ListPopover {
             return Row(view: host, height: ChromeMetrics.Spacing.s6)
         }
 
-        static func header(_ text: String) -> Row {
+        static func header(_ text: String, inset: CGFloat = ChromeMetrics.Spacing.controlInset) -> Row {
             let label = SectionCaption(text)
             let host = NSView()
             host.translatesAutoresizingMaskIntoConstraints = false
             host.addSubview(label)
             NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(
-                    equalTo: host.leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
+                label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: inset),
                 label.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             ])
             return Row(view: host, height: ChromeMetrics.Height.xs)
@@ -54,6 +53,7 @@ final class ListPopover {
     /// Swallows a click on the anchor: a toggle's own click would reopen the list it just closed.
     private let anchorToggles: Bool
     private let fitsRowsUpTo: CGFloat?
+    private let growsToRoom: Bool
     private var card: PopoverCard?
     private weak var scroll: FadingScrollView?
     private var resizeObserver: NSObjectProtocol?
@@ -72,10 +72,11 @@ final class ListPopover {
     /// Overlay scrollers draw over content, so without this lane the bar covers the content's trailing edge.
     private static let scrollerGutter: CGFloat = ChromeMetrics.Spacing.s16
 
-    init(anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil) {
+    init(anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false) {
         self.anchor = anchor
         self.anchorToggles = anchorToggles
         self.fitsRowsUpTo = fitsRowsUpTo
+        self.growsToRoom = growsToRoom
     }
 
     isolated deinit {
@@ -230,7 +231,17 @@ final class ListPopover {
             let widestRow = rows.map(\.view.fittingSize.width).max() ?? 0
             width = min(max(widestRow + Self.inset * 2, floor), max(cap, floor))
         }
-        return NSSize(width: width, height: min(contentHeight + Self.inset * 2, Self.maxHeight))
+        let cap = growsToRoom ? roomBesideAnchor() : Self.maxHeight
+        return NSSize(width: width, height: min(contentHeight + Self.inset * 2, cap))
+    }
+
+    // The taller of the spaces below and above the anchor, the two places `reposition` puts the card.
+    private func roomBesideAnchor() -> CGFloat {
+        guard let contentView = anchor.window?.contentView else { return Self.maxHeight }
+        let origin = anchor.convert(anchor.bounds, to: contentView)
+        let below = origin.minY - Self.gap - Self.margin
+        let above = contentView.bounds.height - origin.maxY - Self.gap - Self.margin
+        return max(below, above, Self.maxHeight)
     }
 
     private func naturalSize(of content: NSView, in contentView: NSView) -> (size: NSSize, scrolls: Bool) {

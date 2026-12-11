@@ -59,6 +59,7 @@ class ListRow: ControlView, ThemeReapplying {
 
     static let swatchSize: CGFloat = 10
     static let checkboxSize = IconBadge.Size.small.side
+    static let checkboxInset = (ChromeMetrics.Height.control - checkboxSize) / 2
     private static let checkboxGlyph = ChromeMetrics.Icon.sm
     private static let symbolColumn: CGFloat = ChromeMetrics.Icon.md
     private static let noteMaxWidth: CGFloat = 96
@@ -319,7 +320,7 @@ class ListRow: ControlView, ThemeReapplying {
     // A checkbox sits as far from the row's leading edge as from its top and bottom, the way a tab holds its chip.
     private var leadingInset: CGFloat {
         content.leading == .checkbox(true) || content.leading == .checkbox(false)
-            ? (ChromeMetrics.Height.control - Self.checkboxSize) / 2 : ChromeMetrics.Spacing.controlInset
+            ? Self.checkboxInset : ChromeMetrics.Spacing.controlInset
     }
 
     // A one-line row centers in the height its owner gives it; a taller row pads itself.

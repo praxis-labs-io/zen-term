@@ -49,10 +49,8 @@ final class SidebarController {
     private var agents: [SidebarAgentItem] = []
     // States the Agents filter hides, with their rows.
     private var hiddenStates: Set<AttentionTone> = []
-    // Machines the Workspaces filter hides.
+    // Machines the Workspaces filter hides, with their agents.
     private var hiddenMachines: Set<String?> = []
-    // Machines the Agents filter hides, apart from the Workspaces filter.
-    private var hiddenAgentMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
@@ -628,11 +626,11 @@ final class SidebarController {
         #else
             let shown = items
         #endif
-        hiddenAgentMachines = Self.reconciled(hiddenAgentMachines, machines: heads)
+        hiddenMachines = Self.reconciled(hiddenMachines, machines: heads)
         let machines = heads.map { (id: $0.machine, name: $0.title) }
         let states = Set(AttentionTone.allCases).subtracting(hiddenStates)
         let groups = AgentGroups.make(shown, machines: machines)
-            .filter { !hiddenAgentMachines.contains($0.machine) }
+            .filter { !hiddenMachines.contains($0.machine) }
             .map { group in
                 AgentGroups.Group(
                     machine: group.machine, heading: group.heading,
@@ -653,7 +651,6 @@ final class SidebarController {
         return machines.allSatisfy { kept.contains($0.machine) } ? [] : kept
     }
 
-    // The machine section shows once a second machine exists, as the Workspaces filter does.
     // `toggleAgentFilter` counts rows across these sections in this order.
     private func agentFilterSections() -> [SidebarFilterMenu.Section] {
         let states = AttentionTone.allCases.map { state in
@@ -662,15 +659,10 @@ final class SidebarController {
         let processes = [
             CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses)
         ]
-        let kinds = [
+        return [
             SidebarFilterMenu.Section(title: "Status", items: states),
             SidebarFilterMenu.Section(title: "Processes", items: processes),
         ]
-        guard heads.count > 1 else { return kinds }
-        let machines = heads.map {
-            CheckboxDropdownItem(title: $0.title, isChecked: !hiddenAgentMachines.contains($0.machine))
-        }
-        return kinds + [SidebarFilterMenu.Section(title: Self.machinesTitle, items: machines)]
     }
 
     // Agent Processes is the `agent-processes` setting, so Settings and this list agree. The reload renders every window's
@@ -679,11 +671,6 @@ final class SidebarController {
         if AttentionTone.allCases.indices.contains(index) {
             let state = AttentionTone.allCases[index]
             if hiddenStates.remove(state) == nil { hiddenStates.insert(state) }
-            return renderAgents(agents)
-        }
-        let machineIndex = index - AttentionTone.allCases.count - 1
-        if heads.indices.contains(machineIndex) {
-            hiddenAgentMachines = Self.toggled(heads[machineIndex].machine, in: hiddenAgentMachines, of: heads)
             return renderAgents(agents)
         }
         do {
@@ -697,28 +684,22 @@ final class SidebarController {
         renderAgents(agents)
     }
 
-    private static let machinesTitle = "Machines"
-
     private var machineFilterSections: [SidebarFilterMenu.Section] {
         let machines = heads.map {
             CheckboxDropdownItem(title: $0.title, isChecked: !hiddenMachines.contains($0.machine))
         }
-        return [SidebarFilterMenu.Section(title: Self.machinesTitle, items: machines)]
+        return [SidebarFilterMenu.Section(title: "Machines", items: machines)]
     }
 
+    // The last machine shown stays, so the sidebar never lists no workspaces at all.
     func toggleMachine(at index: Int) {
         guard heads.indices.contains(index) else { return }
-        hiddenMachines = Self.toggled(heads[index].machine, in: hiddenMachines, of: heads)
+        let machine = heads[index].machine
+        if hiddenMachines.remove(machine) == nil, hiddenMachines.count < heads.count - 1 {
+            hiddenMachines.insert(machine)
+        }
         renderRows()
-    }
-
-    // The last machine shown stays, so a filter never hides every machine.
-    private static func toggled(
-        _ machine: String?, in hidden: Set<String?>, of machines: [SidebarSectionItem]
-    ) -> Set<String?> {
-        var hidden = hidden
-        if hidden.remove(machine) == nil, hidden.count < machines.count - 1 { hidden.insert(machine) }
-        return hidden
+        renderAgents(agents)
     }
 
     private static let nothingShown = "No agents match the filter."

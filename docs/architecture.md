@@ -507,16 +507,15 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   family by its head's machine and keeps urgency order inside a bucket. Once a second machine
   exists, each bucket sits in a `SidebarMachineSection` under the machine's faint name, and it
   folds apart from that machine's workspaces (`SidebarFolds.agents`). The Agents caption's filter
-  (`SidebarFilterMenu`) has a check per `AttentionTone`, then Agent Processes, then, once a second
-  machine exists, a section with a check per machine under a `ListPopover.Row.sectionDivider`. The
+  (`SidebarFilterMenu`) has a Status section with a check per `AttentionTone` and a Processes
+  section with Agent Processes, each under its header and split by a `ListPopover.Row.sectionDivider`. The
   state checks are the sidebar's own state (`AgentGroups.filtered`): a row shows when its state is
   checked, a shown row whose starter is hidden moves under its nearest shown starter or stands alone
   as an agent, and a process with no shown starter hides. A filter that hides every row shows a note
   in their place. Agent Processes writes the `agent-processes` setting and reloads the config at
-  once, so the next click reads what this one wrote. An unchecked machine hides its families whole,
-  by their head's machine. The machine checks are their own, apart from the Workspaces filter's,
-  and follow its rules: the last machine shown cannot be unchecked, and a machine that leaves takes
-  its check with it.
+  once, so the next click reads what this one wrote. A machine the Workspaces filter unchecks hides
+  its families too, whole, by their head's machine. The last machine shown cannot be unchecked, and a
+  machine that leaves takes its check with it.
 - **Only an agent's OSC 777 can ask.** A notification from a surface that is not in the
   roster, and whose title names no known or listed agent, lands like a finished
   command: `completed`, no banner, no row, and never over a tab that is already waiting.
