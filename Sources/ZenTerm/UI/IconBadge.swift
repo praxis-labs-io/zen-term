@@ -1,7 +1,7 @@
 import AppKit
 import TerminalKit
 
-// A process's chip: a small app icon in its brand's colors, or the theme's in the icon style the config names.
+// A process's chip: a small app icon in its brand's colors, or the theme's in its icon style.
 final class IconBadge: NSView, ThemeReapplying {
     enum Size {
         case small
@@ -31,14 +31,17 @@ final class IconBadge: NSView, ThemeReapplying {
     private let icon = NSImageView()
     private let size: Size
     private(set) var process: ProcessIcon
+    // Nil follows the configured style; a picker previewing each style sets its own.
+    var style: GeneralConfig.IconStyle?
     private let sheen = NSView()
     private let sheenLayer = CAGradientLayer()
     private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: size.imageSide)
     private lazy var iconHeight = icon.heightAnchor.constraint(equalToConstant: size.imageSide)
 
-    init(process: ProcessIcon, size: Size) {
+    init(process: ProcessIcon, size: Size, style: GeneralConfig.IconStyle? = nil) {
         self.size = size
         self.process = process
+        self.style = style
         super.init(frame: NSRect(x: 0, y: 0, width: size.side, height: size.side))
         wantsLayer = true
         layer?.cornerRadius = ChromeMetrics.Radius.icon(size.side)
@@ -82,7 +85,7 @@ final class IconBadge: NSView, ThemeReapplying {
     }
 
     func reapplyTheme() {
-        let paint = Self.paint(process, style: GeneralConfig.current.iconStyle)
+        let paint = Self.paint(process, style: style ?? GeneralConfig.current.iconStyle)
         icon.contentTintColor = paint.glyph
         alphaValue = paint.alpha
         layer?.backgroundColor = paint.fill.cgColor

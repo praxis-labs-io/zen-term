@@ -111,7 +111,8 @@ generic chip's glyph is Lucide, unmodified. In a row, a chip leads it
 palette row. A sidebar worktree's chip starts under its workspace's title (`ListRow.Nesting.underTitle`). A worktree's closed parent leads with a neutral chip faded to faint opacity like its title (`ProcessIcon.faded`).
 
 The colors above are the `tinted` icon style. `icon-style` picks the style, `solid` by default, and
-`IconBadge.reapplyTheme()` reads it, so a change redraws every chip through
+`IconBadge.reapplyTheme()` reads it unless the chip names its own (`IconBadge.style`, set
+through `ListRow.Leading.process(_:style:)`), so a change redraws every chip through
 `ConfigChange.iconStyle`. `neutral` is `tinted` with every hue tint removed: every chip
 but a brand, artwork or catalog chip takes `chipRaised` and the neutral chip's ink. A warning
 chip and a running mode's accent chip keep their hue on the glyph, with no tint behind it.

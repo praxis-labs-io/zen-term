@@ -196,9 +196,11 @@ final class SettingsAppearanceSection: SettingsFormSection {
             refresh: { [weak self] in self?.refreshIconStyleRow() })
     }
 
-    private static func iconStyleItems(selected: Int) -> [DropdownItem] {
+    static func iconStyleItems(selected: Int) -> [DropdownItem] {
         GeneralConfig.IconStyle.allCases.enumerated().map { index, style in
-            DropdownItem(title: style.displayName, group: nil, note: nil, isSelected: index == selected)
+            DropdownItem(
+                title: style.displayName, group: nil, note: nil, isSelected: index == selected,
+                leading: .process(.workspace, style: style))
         }
     }
 

@@ -12,7 +12,9 @@ the tokens and primitives are the truth.
 
 `icon-style` under Chrome in `docs/config/config`: `tinted`, `neutral`,
 `solid` (default). A bad value is diagnosed and falls back to `solid`. Settings > Appearance >
-Icon style, in the Theme group, is a Dropdown: Tinted, Neutral, Solid. It
+Icon style, in the Theme group, is a Dropdown: Tinted, Neutral, Solid. Each item, and
+the closed button, leads with a Workspace chip drawn in that item's style
+(`ListRow.Leading.process(_:style:)`, which sets `IconBadge.style`). It
 writes the key, `solid` included, and applies live. A change to the theme or the accent
 redraws every open chip through `ConfigChange.theme`, and a change to the style through
 `ConfigChange.iconStyle`; both call `reapplyThemeTrees`, which also refreshes an open

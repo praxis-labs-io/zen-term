@@ -5,7 +5,7 @@ class ListRow: ControlView, ThemeReapplying {
         case symbol(String)
         case swatch(NSColor)
         case spinner
-        case process(ProcessIcon)
+        case process(ProcessIcon, style: GeneralConfig.IconStyle? = nil)
     }
 
     enum Trailing: Equatable {
@@ -345,13 +345,14 @@ class ListRow: ControlView, ThemeReapplying {
         switch leading {
         case .spinner:
             return spinner
-        case .process(let process):
+        case .process(let process, let style):
             if let processBadge {
+                processBadge.style = style
                 processBadge.show(process)
                 processBadge.reapplyTheme()
                 return processBadge
             }
-            let badge = IconBadge(process: process, size: .small)
+            let badge = IconBadge(process: process, size: .small, style: style)
             processBadge = badge
             return badge
         case .symbol, .swatch:
@@ -384,8 +385,8 @@ class ListRow: ControlView, ThemeReapplying {
             let spinner = Spinner()
             spinner.isSpinning = true
             return spinner
-        case .process(let process):
-            return IconBadge(process: process, size: .small)
+        case .process(let process, let style):
+            return IconBadge(process: process, size: .small, style: style)
         }
     }
 

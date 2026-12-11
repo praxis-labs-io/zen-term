@@ -164,6 +164,15 @@ final class IconBadgeIconStyleTests {
         }
     }
 
+    @Test func aChipGivenAStyle_drawsInIt_whateverTheConfigNames() {
+        use(style: .neutral)
+        let given = IconBadge(
+            process: ProcessIcon(name: "Chip", mark: "folder", look: .purpose(.tab), scale: 1), size: .small,
+            style: .solid)
+        #expect(drawn(given) == solidLook(.purpose(.tab)))
+        #expect(drawn(given) != neutralLook(.purpose(.tab)))
+    }
+
     @Test func aStyleChange_redrawsABuiltChipOnReapply() {
         use(style: .tinted)
         let chip = badge(.purpose(.tab))
