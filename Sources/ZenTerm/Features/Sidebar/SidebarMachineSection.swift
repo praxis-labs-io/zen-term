@@ -1,6 +1,6 @@
 import AppKit
 
-// One machine's caption, fold chevron and trailing button over its workspace rows, which fold to the active one.
+// One machine's caption, fold chevron and trailing button over its workspace or agent rows, which fold to the current one.
 final class SidebarMachineSection: NSView {
     let machine: String?
     let rowStack = NSStackView()
@@ -15,14 +15,18 @@ final class SidebarMachineSection: NSView {
     private let notice = EmptyStateLabel("")
     private let noticeRow = NSView()
     private var openHeight: NSLayoutConstraint?
+    private lazy var captionCenter = captionRow.centerYAnchor.constraint(
+        equalTo: topAnchor, constant: SidebarView.captionHeight / 2)
     private var foldHeight: NSLayoutConstraint?
     private var lift: NSLayoutConstraint?
-    private weak var foldTarget: NavRow?
+    private weak var foldTarget: ListRow?
     private var foldGeneration = 0
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
-    // Under the sidebar's Workspaces caption, the machine's name reads faint, like a machine heading under Agents.
-    var isSubheading = false
+    // Under a Workspaces or Agents caption, the machine's name reads faint and sits low, with its rows.
+    var isSubheading = false {
+        didSet { captionCenter.constant = isSubheading ? SidebarView.subheadingCenterY : SidebarView.captionHeight / 2 }
+    }
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onAction: (MachineAction) -> Void = { _ in }
 
@@ -72,11 +76,10 @@ final class SidebarMachineSection: NSView {
         self.openHeight = openHeight
         self.foldHeight = foldHeight
         self.lift = lift
-        let captionCenter = SidebarView.captionHeight / 2
         let trailingInset = SidebarView.trailingColumnInset + ChromeMetrics.Height.xs / 2
         NSLayoutConstraint.activate([
             captionRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.captionLeading),
-            captionRow.centerYAnchor.constraint(equalTo: topAnchor, constant: captionCenter),
+            captionCenter,
             chevron.leadingAnchor.constraint(equalTo: captionRow.trailingAnchor),
             chevron.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
             chevron.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -trailingInset),
@@ -145,7 +148,7 @@ final class SidebarMachineSection: NSView {
         CATransaction.commit()
     }
 
-    var rows: [NavRow] { rowStack.arrangedSubviews.compactMap { $0 as? NavRow } }
+    var rows: [ListRow] { rowStack.arrangedSubviews.compactMap { $0 as? ListRow } }
 
     private func toggleFold(animated: Bool) {
         guard let key = item?.foldKey else { return }
@@ -187,12 +190,12 @@ final class SidebarMachineSection: NSView {
         }
     }
 
-    private func offset(of row: NavRow?) -> CGFloat {
+    private func offset(of row: ListRow?) -> CGFloat {
         guard let row else { return 0 }
         return rowStack.isFlipped ? row.frame.minY : rowStack.bounds.height - row.frame.maxY
     }
 
-    func shows(_ row: NavRow) -> Bool { !isFolded || row.isCurrent }
+    func shows(_ row: ListRow) -> Bool { !isFolded || row.isCurrent }
 
     private func showRows() {
         for row in rows { row.isHidden = !shows(row) }
@@ -214,6 +217,7 @@ final class SidebarMachineSection: NSView {
     }
 
     var chevronForTesting: IconButton { chevron }
+    var navRowsForTesting: [NavRow] { rows.compactMap { $0 as? NavRow } }
     var actionForTesting: AppButton { actionButton }
     var addButtonForTesting: IconButton? { addButton }
     var captionForTesting: String { caption.text }

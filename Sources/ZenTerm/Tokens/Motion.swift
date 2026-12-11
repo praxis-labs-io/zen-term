@@ -403,16 +403,18 @@ enum Motion {
             lift.constant = liftTarget
             return completion()
         }
-        let spin = Spring.make(keyPath: "sublayerTransform")
+        let spin = CABasicAnimation(keyPath: "sublayerTransform")
         spin.fromValue = NSValue(caTransform3D: from)
         spin.toValue = NSValue(caTransform3D: turn)
+        spin.duration = pageSlideDuration
+        spin.timingFunction = landingTiming
         layer.add(spin, forKey: key("sublayerTransform"))
-        let grow = Spring.make(keyPath: "constant")
-        height.animations = ["constant": grow]
-        lift.animations = ["constant": Spring.make(keyPath: "constant")]
+        height.animations = [:]
+        lift.animations = [:]
         NSAnimationContext.runAnimationGroup(
             { context in
-                context.duration = grow.duration
+                context.duration = pageSlideDuration
+                context.timingFunction = landingTiming
                 height.animator().constant = target
                 lift.animator().constant = liftTarget
             }, completionHandler: landing(completion))

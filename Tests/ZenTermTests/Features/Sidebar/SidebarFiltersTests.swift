@@ -65,6 +65,15 @@ final class SidebarFiltersTests {
         return item
     }
 
+    private static let nothingShown = "No agents match the filter."
+
+    private var notes: [String] {
+        func labels(in view: NSView) -> [EmptyStateLabel] {
+            view.subviews.flatMap { [$0 as? EmptyStateLabel].compactMap(\.self) + labels(in: $0) }
+        }
+        return labels(in: sidebar.view).map(\.stringValue).filter { !$0.isEmpty }
+    }
+
     private var sections: [SidebarMachineSection] { sidebar.view.sectionsForTesting }
     private var listedAgents: [Int] { sidebar.view.agentRowsForTesting.compactMap { $0.itemForTesting?.id.raw } }
 
@@ -77,6 +86,7 @@ final class SidebarFiltersTests {
         #expect(sections.map(\.machine) == [nil])
         #expect(listedAgents == [1])
         #expect(sidebar.view.machineFilter.button.isActive)
+        #expect(!sidebar.view.agentFilter.button.isActive)
         #expect(!sidebar.view.machineFilter.button.isHidden, "the filter stays to show the machine again")
 
         sidebar.toggleMachine(at: 1)
@@ -95,6 +105,42 @@ final class SidebarFiltersTests {
         sidebar.toggleMachine(at: 1)
 
         #expect(listedAgents == [3])
+    }
+
+    @Test func aHelperWhoseAgentAStateHides_staysInItsAgentsMachine_whenItsOwnMachineIsHidden() {
+        renderTwoMachines()
+        sidebar.renderAgents([agent(1, .done), agent(2, .working, on: "id-air", role: .helper)])
+
+        sidebar.toggleMachine(at: 1)
+        sidebar.toggleAgentFilter(at: 1)
+
+        #expect(listedAgents == [2])
+        #expect(sidebar.view.agentMachineSectionsForTesting.map(\.machine) == [nil])
+    }
+
+    @Test func aMachineThatHidesEveryAgent_saysSo_andKeepsTheAgentsFilter() {
+        renderTwoMachines()
+        sidebar.renderAgents([agent(1, .working, on: "id-air")])
+
+        sidebar.toggleMachine(at: 1)
+
+        #expect(listedAgents.isEmpty)
+        #expect(notes.contains(Self.nothingShown))
+        #expect(!sidebar.view.agentFilter.button.isHidden)
+    }
+
+    @Test func aMachineThatLeaves_takesItsCheckWithIt() {
+        let book = TerminalKit.Machine(id: "id-book", name: "book", state: .connected)
+        let three = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "book")]
+        render(three, machines: [air, book])
+        sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])
+        sidebar.toggleMachine(at: 1)
+        #expect(listedAgents == [1])
+
+        render([Self.workspace(1, on: nil), Self.workspace(3, on: "book")], machines: [book])
+        render(three, machines: [air, book])
+
+        #expect(listedAgents == [1, 2])
     }
 
     @Test func aMachineListLeftWithEveryMachineUnchecked_showsThemAll() {
@@ -145,7 +191,7 @@ final class SidebarFiltersTests {
             sidebar.renderAgents([agent(1, .working)])
             window.layoutIfNeeded()
             try sendClick(to: view.agentFilter.button)
-            #expect(view.agentFilter.rowsForTesting.count == 2)
+            #expect(view.agentFilter.rowsForTesting.count == 5)
 
             sidebar.renderAgents([])
 
@@ -162,27 +208,44 @@ final class SidebarFiltersTests {
         #expect(sections.map(\.machine) == [nil])
     }
 
-    @Test func uncheckingWorkingAgents_listsOnlyTheAgentsWaitingOnYou() {
-        sidebar.renderAgents([agent(1, .working), agent(2, .blocked), agent(3, .done)])
+    @Test func uncheckingAState_hidesItsAgents() {
+        sidebar.renderAgents([agent(1, .working), agent(2, .blocked), agent(3, .done), agent(4, .idle)])
+
+        sidebar.toggleAgentFilter(at: 2)
+        #expect(listedAgents == [2, 3, 4])
+        #expect(sidebar.view.agentFilter.button.isActive)
 
         sidebar.toggleAgentFilter(at: 0)
+        sidebar.toggleAgentFilter(at: 3)
+        #expect(listedAgents == [3])
 
-        #expect(listedAgents == [2, 3])
-        #expect(sidebar.view.agentFilter.button.isActive)
+        sidebar.toggleAgentFilter(at: 2)
+        #expect(listedAgents == [1, 3])
+    }
+
+    @Test func aFilterThatHidesEveryAgent_saysSo() {
+        sidebar.renderAgents([agent(1, .working), agent(2, .blocked)])
+        #expect(!notes.contains(Self.nothingShown))
+
+        sidebar.toggleAgentFilter(at: 0)
+        sidebar.toggleAgentFilter(at: 2)
+
+        #expect(listedAgents.isEmpty)
+        #expect(notes.contains(Self.nothingShown))
     }
 
     @Test func agentProcesses_writesTheSettingAndReloadsIt_soEachClickFlipsIt() throws {
         sidebar.renderAgents([agent(1, .working), agent(2, .working, role: .process)])
         #expect(listedAgents == [1, 2])
 
-        sidebar.toggleAgentFilter(at: 1)
+        sidebar.toggleAgentFilter(at: 4)
 
         #expect(listedAgents == [1])
         #expect(!GeneralConfig.current.agentProcesses)
         let written = try String(contentsOf: configRoot.appendingPathComponent("config"), encoding: .utf8)
         #expect(written.contains("agent-processes = false"))
 
-        sidebar.toggleAgentFilter(at: 1)
+        sidebar.toggleAgentFilter(at: 4)
 
         #expect(listedAgents == [1, 2])
         #expect(GeneralConfig.current.agentProcesses)
@@ -212,14 +275,15 @@ final class SidebarFiltersTests {
             let view = sidebar.view
             view.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
             window.contentView?.addSubview(view)
-            sidebar.renderAgents([agent(1, .working), agent(2, .blocked)])
+            renderTwoMachines()
+            sidebar.renderAgents([agent(1, .working), agent(2, .blocked), agent(3, .blocked, on: "id-air")])
             window.layoutIfNeeded()
 
             try sendClick(to: view.agentFilter.button)
-            let working = try #require(view.agentFilter.rowsForTesting.first)
-            try sendClick(to: working)
-
-            #expect(listedAgents == [2])
+            let rows = view.agentFilter.rowsForTesting
+            #expect(rows.map(\.title) == ["Waiting", "Done", "Working", "Idle", "Agent Processes"])
+            try sendClick(to: rows[2])
+            #expect(listedAgents == [2, 3])
             view.agentFilter.close()
         }
     }

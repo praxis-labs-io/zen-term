@@ -47,16 +47,40 @@ struct AgentGroupsTests {
         #expect(groups[0].items.map(\.id.raw) == [1, 2])
     }
 
-    @Test func quietMode_keepsOnlyWaitingRows_andAWaitingHelperStandsAlone() {
+    @Test func hidingStates_keepsTheOthers_andAHelperWhoseAgentHidesStandsAlone() {
         let items = [
             item(1, in: "Term", order: 0),
             item(2, .blocked, in: "Term", order: 0, level: 1),
-            item(3, in: "Server", order: 1),
+            item(3, .idle, in: "Server", order: 1),
             item(4, .done, in: "Notes", order: 0, on: "air"),
         ]
-        let waiting = AgentGroups.waiting(items)
-        #expect(waiting.map(\.id.raw) == [2, 4])
-        #expect(waiting.map(\.level) == [0, 0])
-        #expect(waiting.map(\.role) == [.agent, .agent])
+        let shown = AgentGroups.filtered(items, states: [.blocked, .done, .idle], processes: true)
+        #expect(shown.map(\.id.raw) == [2, 3, 4])
+        #expect(shown.map(\.level) == [0, 0, 0])
+        #expect(shown.map(\.role) == [.agent, .agent, .agent])
+    }
+
+    @Test func aHelperWhoseStarterHides_movesUnderTheNearestShownStarter() {
+        var deep = item(3, .done, in: "Term", order: 0, level: 2)
+        deep.startedBy = "2"
+        let items = [item(1, .blocked, in: "Term", order: 0), item(2, in: "Term", order: 0, level: 1), deep]
+        let shown = AgentGroups.filtered(items, states: [.blocked, .done], processes: true)
+        #expect(shown.map(\.id.raw) == [1, 3])
+        #expect(shown.map(\.level) == [0, 1])
+        #expect(shown.map(\.role) == [.agent, .helper])
+        #expect(shown[1].startedBy == nil, "its indent already shows its starter")
+    }
+
+    @Test func aProcess_showsUnderAShownStarter_andHidesWithAHiddenOne() {
+        var process = item(2, in: "Term", order: 0, level: 1)
+        process.role = .process
+        var other = item(4, in: "Server", order: 1, level: 1)
+        other.role = .process
+        let items = [item(1, .blocked, in: "Term", order: 0), process, item(3, in: "Server", order: 1), other]
+        let all = Set(AttentionTone.allCases)
+        #expect(AgentGroups.filtered(items, states: [.blocked], processes: true).map(\.id.raw) == [1, 2])
+        #expect(AgentGroups.filtered(items, states: all, processes: false).map(\.id.raw) == [1, 3])
+        let kept = AgentGroups.filtered(items, states: all, processes: true)
+        #expect(kept.map(\.role) == [.agent, .process, .agent, .process])
     }
 }

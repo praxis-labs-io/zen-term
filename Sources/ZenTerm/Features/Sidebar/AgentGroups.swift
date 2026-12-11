@@ -34,15 +34,24 @@ enum AgentGroups {
         }
     }
 
-    // The list with Working Agents unchecked: only the agents and helpers waiting on you. A helper stands alone as an agent row, so its second
-    // line names where it runs.
-    static func waiting(_ items: [SidebarAgentItem]) -> [SidebarAgentItem] {
-        items.filter { $0.role != .process && $0.state.isWaiting }.map { item in
-            var item = item
-            item.level = 0
-            item.role = .agent
-            return item
+    // A helper standing alone becomes an agent row, so its second line names where it runs.
+    static func filtered(
+        _ items: [SidebarAgentItem], states: Set<AttentionTone>, processes: Bool
+    ) -> [SidebarAgentItem] {
+        var starters: [(level: Int, item: SidebarAgentItem)] = []
+        var kept: [SidebarAgentItem] = []
+        for item in items {
+            while let last = starters.last, last.level >= item.level { starters.removeLast() }
+            let isProcess = item.role == .process
+            guard isProcess ? processes && !starters.isEmpty : states.contains(item.state) else { continue }
+            var shown = item
+            shown.level = starters.last.map { $0.item.level + 1 } ?? 0
+            if !isProcess { shown.role = shown.level == 0 ? .agent : .helper }
+            shown.startedBy = shown.level > 1 ? starters.last?.item.summary : nil
+            kept.append(shown)
+            if !isProcess { starters.append((item.level, shown)) }
         }
+        return kept
     }
 
     private static func families(_ items: [SidebarAgentItem]) -> [[SidebarAgentItem]] {

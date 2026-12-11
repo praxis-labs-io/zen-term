@@ -1,5 +1,5 @@
 // One agent's state, shown by its Agents row and its tab.
-enum AttentionTone {
+enum AttentionTone: CaseIterable {
     case blocked, done, working, idle
 
     init(wait: AttentionStore.AgentWait?, working: Bool) {
