@@ -605,7 +605,7 @@ final class SidebarController {
         #if DEBUG
             shown += SidebarFakeMachines.agents
         #endif
-        view.renderAgents(AgentGroups.make(shown, machines: heads.map { ($0.machine, $0.title) }))
+        view.renderAgents(AgentGroups.make(shown, machines: heads.map(\.machine)))
     }
 
     private func fakeRows(on machine: String?) -> [SidebarRowItem] {

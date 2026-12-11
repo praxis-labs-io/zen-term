@@ -4,15 +4,12 @@ import Foundation
 enum AgentGroups {
     struct Group: Equatable {
         let place: SidebarAgentItem.Place
-        // Named only while there is more than one machine.
-        let machine: String?
         let items: [SidebarAgentItem]
     }
 
     // A family keeps its urgency order within its workspace, and its helpers follow it wherever they run.
-    static func make(_ items: [SidebarAgentItem], machines: [(id: String?, name: String)]) -> [Group] {
-        let rank = { (machine: String?) in machines.firstIndex { $0.id == machine } ?? machines.count }
-        let names = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
+    static func make(_ items: [SidebarAgentItem], machines: [String?]) -> [Group] {
+        let rank = { (machine: String?) in machines.firstIndex(of: machine) ?? machines.count }
         var groups: [(place: SidebarAgentItem.Place, items: [SidebarAgentItem])] = []
         for family in families(items) {
             let place = family[0].place
@@ -32,9 +29,7 @@ enum AgentGroups {
                 < (rank(b.element.place.machine), b.element.place.order, b.offset)
         }
         return ordered.map { entry in
-            let place = entry.element.place
-            return Group(
-                place: place, machine: machines.count > 1 ? names[place.machine] : nil, items: entry.element.items)
+            Group(place: entry.element.place, items: entry.element.items)
         }
     }
 

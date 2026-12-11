@@ -26,15 +26,9 @@ struct AgentGroupsTests {
             item(3, in: "Term", order: 0),
             item(4, in: "Server", order: 1),
         ]
-        let groups = AgentGroups.make(items, machines: [(nil, "pro"), ("air", "omakase-air")])
+        let groups = AgentGroups.make(items, machines: [nil, "air"])
         #expect(groups.map(\.place.name) == ["Term", "Server", "Notes"])
-        #expect(groups.map(\.machine) == ["pro", "pro", "omakase-air"])
         #expect(groups[1].items.map(\.id.raw) == [2, 4])
-    }
-
-    @Test func oneMachine_namesNoMachine() {
-        let groups = AgentGroups.make([item(1, in: "Term", order: 0)], machines: [(nil, "pro")])
-        #expect(groups.map(\.machine) == [nil])
     }
 
     @Test func aHelper_staysUnderItsAgent_andAnAgentRowDropsItsWorkspace() {
