@@ -70,15 +70,20 @@ public final class ServerAttachment: @unchecked Sendable {
         }
     }
 
-    /// Sends keystrokes now, behind any held, or drops them: for typing the server holds itself while a pane's
-    /// machine is not connected, which must never be held here and sent past the server's cap.
+    /// Sends keystrokes on the stream open when they were typed, behind any held, or drops them: for typing the server
+    /// holds itself while a pane's machine is not connected, which must never be held here and sent past its cap.
     public func sendOrDrop(_ bytes: Data) {
-        let writtenFor: Int?? = lock.withLock { isOver ? nil : .some(programID) }
-        guard let writtenFor else { return }
+        let typed: (channel: UInt32, program: Int?)? = lock.withLock {
+            guard !isOver, let boundChannel else { return nil }
+            return (boundChannel, programID)
+        }
+        guard let typed else { return }
         writes.async { [self] in
-            if let writtenFor, lock.withLock({ programID }) != writtenFor { return }
-            guard heldInput.isEmpty, let channel, let connection else { return }
-            _ = send(bytes, on: channel, via: connection)
+            let current = lock.withLock { (channel: boundChannel, program: programID) }
+            guard heldInput.isEmpty, current.channel == typed.channel, current.program == typed.program,
+                let connection
+            else { return }
+            _ = send(bytes, on: typed.channel, via: connection)
         }
     }
 
