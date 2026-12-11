@@ -294,7 +294,7 @@ A boxed input (a text field, a text area, a picker) takes its rest fill and bord
 
 A picker that reads as a label at rest takes the plain anchor (`PickerAnchor.Style.plain`), as the collapsed sidebar's workspace name does: no box or chevron, the mono caption face, clear at rest, `fill(.hover)` under the pointer and `fill(.active)` while its list is open. Its fill bleeds `PopoverPicker.plainBleed` past the text, so the text holds still. A list that names rows of different widths can widen its card to its widest row, capped (`ListPopover`'s `fitsRowsUpTo`).
 
-A multi-select list is `CheckboxDropdown` rows, or `ListRow.Leading.checkbox` in a list of its own. The box leads the row, inset by the gap above and below it. Checked, it fills with the Solid chip's deepened accent under the white check; unchecked, it is an empty border in `ink(.muted)`. A `ListPopover` card pads its rows evenly on all four sides.
+A multi-select list is `CheckboxDropdown` rows, or `ListRow.Leading.checkbox` in a list of its own. The box leads the row, inset by the gap above and below it. Checked, it fills with the Solid chip's deepened accent under the white check; unchecked, it is an empty border in `ink(.muted)`. A `ListPopover` card pads its rows evenly on all four sides. A list in sections splits them with `ListPopover.Row.sectionDivider`, a `divider` rule that crosses the padding to the card's edges; `separator` is the inset hairline between a menu's groups.
 
 A boolean setting is a `ToggleSwitch`, never On/Off segments: off is a `fill(.active)` track with its knob in the control's ink, on is the accent track. A choice among named values is a `SegmentedControl`.
 

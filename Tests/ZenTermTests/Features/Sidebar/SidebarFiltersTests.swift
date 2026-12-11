@@ -66,6 +66,7 @@ final class SidebarFiltersTests {
     }
 
     private static let nothingShown = "No agents match the filter."
+    private static let airAgentRow = AttentionTone.allCases.count + 2
 
     private var notes: [String] {
         func labels(in view: NSView) -> [EmptyStateLabel] {
@@ -77,22 +78,39 @@ final class SidebarFiltersTests {
     private var sections: [SidebarMachineSection] { sidebar.view.sectionsForTesting }
     private var listedAgents: [Int] { sidebar.view.agentRowsForTesting.compactMap { $0.itemForTesting?.id.raw } }
 
-    @Test func uncheckingAMachine_hidesItsSection_andItsAgents() {
+    @Test func uncheckingAWorkspacesMachine_hidesItsSection_butNotItsAgents() {
         renderTwoMachines()
         sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])
 
         sidebar.toggleMachine(at: 1)
 
         #expect(sections.map(\.machine) == [nil])
-        #expect(listedAgents == [1])
+        #expect(listedAgents == [1, 2])
         #expect(sidebar.view.machineFilter.button.isActive)
+        #expect(!sidebar.view.agentFilter.button.isActive)
         #expect(!sidebar.view.machineFilter.button.isHidden, "the filter stays to show the machine again")
 
         sidebar.toggleMachine(at: 1)
 
         #expect(sections.map(\.machine) == [nil, "id-air"])
-        #expect(listedAgents == [1, 2])
         #expect(!sidebar.view.machineFilter.button.isActive)
+    }
+
+    @Test func uncheckingAnAgentsMachine_hidesItsAgents_butNotItsSection() {
+        renderTwoMachines()
+        sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])
+
+        sidebar.toggleAgentFilter(at: Self.airAgentRow)
+
+        #expect(listedAgents == [1])
+        #expect(sections.map(\.machine) == [nil, "id-air"])
+        #expect(sidebar.view.agentFilter.button.isActive)
+        #expect(!sidebar.view.machineFilter.button.isActive)
+
+        sidebar.toggleAgentFilter(at: Self.airAgentRow)
+
+        #expect(listedAgents == [1, 2])
+        #expect(!sidebar.view.agentFilter.button.isActive)
     }
 
     @Test func aHelperOnAnotherMachine_hidesWithItsAgentsMachine() {
@@ -101,9 +119,33 @@ final class SidebarFiltersTests {
             agent(1, .working, on: "id-air"), agent(2, .working, role: .helper), agent(3, .working, order: 1),
         ])
 
-        sidebar.toggleMachine(at: 1)
+        sidebar.toggleAgentFilter(at: Self.airAgentRow)
 
         #expect(listedAgents == [3])
+    }
+
+    @Test func theLastAgentsMachineShown_cannotBeUnchecked() {
+        renderTwoMachines()
+        sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])
+
+        sidebar.toggleAgentFilter(at: Self.airAgentRow)
+        sidebar.toggleAgentFilter(at: Self.airAgentRow - 1)
+
+        #expect(listedAgents == [1])
+    }
+
+    @Test func anAgentsMachineThatLeaves_takesItsCheckWithIt() {
+        let book = TerminalKit.Machine(id: "id-book", name: "book", state: .connected)
+        let three = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "book")]
+        render(three, machines: [air, book])
+        sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])
+        sidebar.toggleAgentFilter(at: Self.airAgentRow)
+        #expect(listedAgents == [1])
+
+        render([Self.workspace(1, on: nil), Self.workspace(3, on: "book")], machines: [book])
+        render(three, machines: [air, book])
+
+        #expect(listedAgents == [1, 2])
     }
 
     @Test func aMachineListLeftWithEveryMachineUnchecked_showsThemAll() {
@@ -238,14 +280,20 @@ final class SidebarFiltersTests {
             let view = sidebar.view
             view.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
             window.contentView?.addSubview(view)
-            sidebar.renderAgents([agent(1, .working), agent(2, .blocked)])
+            renderTwoMachines()
+            sidebar.renderAgents([agent(1, .working), agent(2, .blocked), agent(3, .blocked, on: "id-air")])
             window.layoutIfNeeded()
 
             try sendClick(to: view.agentFilter.button)
             let rows = view.agentFilter.rowsForTesting
-            #expect(rows.map(\.title) == ["Waiting", "Done", "Working", "Idle", "Agent Processes"])
+            #expect(
+                rows.map(\.title) == [
+                    "Waiting", "Done", "Working", "Idle", "Agent Processes", SidebarSectionItem.thisMacName, "air",
+                ])
             try sendClick(to: rows[2])
+            #expect(listedAgents == [2, 3])
 
+            try sendClick(to: rows[Self.airAgentRow])
             #expect(listedAgents == [2])
             view.agentFilter.close()
         }
