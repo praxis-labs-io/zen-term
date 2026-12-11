@@ -561,7 +561,7 @@ final class FloatPaneTests: WindowTestCase {
             unclosable.canClose = false
             return unclosable
         }
-        view.renderAgents(AgentGroups.make(unclosable, machines: [], activeMachine: nil))
+        view.renderAgents(AgentGroups.make(unclosable, machines: []))
 
         try sendClick(to: row, flags: .control)
 
