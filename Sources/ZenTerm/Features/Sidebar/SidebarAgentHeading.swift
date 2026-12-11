@@ -1,6 +1,7 @@
 import AppKit
 
-// A faint heading over one workspace's agents.
+// A faint heading over one workspace's agents, followed by its machine when there are several, as the collapsed
+// sidebar writes a worktree after its workspace.
 final class SidebarAgentHeading: NSView {
     private let workspace = SectionCaption("")
 
@@ -22,5 +23,7 @@ final class SidebarAgentHeading: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func render(_ group: AgentGroups.Group) { workspace.text = group.place.name }
+    func render(_ group: AgentGroups.Group) {
+        workspace.text = group.machine.map { "\(group.place.name) / \($0)" } ?? group.place.name
+    }
 }
