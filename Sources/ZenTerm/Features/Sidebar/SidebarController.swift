@@ -598,7 +598,7 @@ final class SidebarController {
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             }, machineCount: heads.count)
         view.machineFilter.refresh(machineFilterSections)
-        lead.setItems(renderedRows.filter { !$0.isLabel })
+        lead.setItems((renderedRows + heads.flatMap { fakeRows(on: $0.machine) }).filter { !$0.isLabel })
         renderLead()
     }
 
