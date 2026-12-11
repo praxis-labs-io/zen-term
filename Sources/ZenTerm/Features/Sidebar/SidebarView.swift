@@ -43,7 +43,6 @@ final class SidebarView: NSView, ThemeReapplying {
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
-    private static let agentGroupGap: CGFloat = ChromeMetrics.Spacing.s8
     private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
 
     private var scrollTop: NSLayoutConstraint?
@@ -236,7 +235,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
         for group in groups.dropLast() {
             guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
-            agentStack.setCustomSpacing(Self.agentGroupGap, after: last)
+            agentStack.setCustomSpacing(Self.sectionGap, after: last)
         }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
