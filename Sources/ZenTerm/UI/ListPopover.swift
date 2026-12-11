@@ -64,7 +64,7 @@ final class ListPopover {
     var absorbsEscape: (() -> Bool)?
 
     private static let minWidth: CGFloat = 180
-    private static let maxHeight: CGFloat = 600
+    private static let maxHeight: CGFloat = 500
     // A short window still gives a list this much, where the card may overlap the window's edge.
     private static let minRoom: CGFloat = 260
     private static let inset: CGFloat = ChromeMetrics.Spacing.s6
