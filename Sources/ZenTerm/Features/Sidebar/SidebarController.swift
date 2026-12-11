@@ -598,7 +598,15 @@ final class SidebarController {
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             }, machineCount: heads.count)
         view.machineFilter.refresh(machineFilterSections)
-        lead.setItems(renderedRows.filter { !$0.isLabel } + heads.flatMap { fakeRows(on: $0.machine) })
+        var leadRows: [SidebarRowItem] = []
+        var headings: [Int: String] = [:]
+        for head in heads {
+            let rows =
+                rowsByMachine[head.machine].map { $0.map(\.1).filter { !$0.isLabel } } ?? fakeRows(on: head.machine)
+            if heads.count > 1, !rows.isEmpty { headings[leadRows.count] = head.title }
+            leadRows += rows
+        }
+        lead.setItems(leadRows, headings: headings)
         renderLead()
     }
 
