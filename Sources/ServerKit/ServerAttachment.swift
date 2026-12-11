@@ -7,6 +7,12 @@ public final class ServerAttachment: @unchecked Sendable {
         /// Program output, at the connection's `streamPosition` when it arrived. The server gets credit for it once the
         /// handler returns.
         case output(Data, at: UInt64)
+        /// The terminal's grid changed, or this is its grid before the first paint. The repaint at this size follows
+        /// in later `output`.
+        case sized(columns: Int, rows: Int)
+        /// The viewer that sets the terminal's size changed: `machine` is its server's core id, or nil when it is this
+        /// viewer.
+        case sizedBy(machine: String?)
         /// The stream went down: the connection dropped, or the server cannot reach the terminal for now. Input is
         /// held until `reattached`.
         case detached
@@ -211,6 +217,16 @@ public final class ServerAttachment: @unchecked Sendable {
                 onEvent(.output(frame.payload, at: position))
                 link.send(.credit(frame.channel, bytes: frame.payload.count))
             }
+        case .resize:
+            guard frame.payload.count == 4 else { return }
+            let bytes = [UInt8](frame.payload)
+            let columns = Int(bytes[0]) | Int(bytes[1]) << 8
+            let rows = Int(bytes[2]) | Int(bytes[3]) << 8
+            deliver(.sized(columns: columns, rows: rows))
+        case .sizedBy:
+            let owner = (try? JSONSerialization.jsonObject(with: frame.payload)) as? [String: Any]
+            guard let owner else { return }
+            deliver(.sizedBy(machine: owner["machine"] as? String))
         case .close:
             let ending =
                 (try? JSONDecoder().decode(TerminalEnding.self, from: frame.payload))

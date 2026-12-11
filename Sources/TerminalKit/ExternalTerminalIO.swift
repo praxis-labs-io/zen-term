@@ -10,6 +10,8 @@ public protocol ExternalTerminalIO: AnyObject {
     func surfaceAnswered(_ bytes: Data)
     /// The grid's new size, and its cell size in pixels.
     func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int)
+    /// Called on the main thread with the grid the surface's view holds, while it draws a grid of another size.
+    func surfaceFits(columns: Int, rows: Int)
     func surfaceFocused(_ focused: Bool)
     /// Called on the main thread when the surface comes on screen or leaves it: a hidden tab, float, drawer or
     /// workspace is off screen.
@@ -25,5 +27,6 @@ public protocol ExternalTerminalIO: AnyObject {
 
 extension ExternalTerminalIO {
     public func surfaceShown(_ shown: Bool) {}
+    public func surfaceFits(columns: Int, rows: Int) {}
     public func surfaceInterrupted(_ done: @escaping (Bool) -> Void) { done(false) }
 }

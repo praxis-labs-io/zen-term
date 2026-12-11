@@ -32,7 +32,7 @@ final class PaneHeaderLinkStateTests: WindowTestCase {
             XCTAssertNotEqual(header.chipForTesting, .shell, "\(state)")
             XCTAssertNotEqual(header.nameForTesting, "zsh", "\(state)")
             XCTAssertEqual(header.pathForTesting, "~/Dev/zen-term", "\(state)")
-            XCTAssertNotNil(header.linkTooltipForTesting, "\(state)")
+            XCTAssertNotNil(header.noticeTooltipForTesting, "\(state)")
             notices.append(header.nameForTesting)
         }
         XCTAssertEqual(Set(notices).count, 3, "two link states read the same")
@@ -42,14 +42,14 @@ final class PaneHeaderLinkStateTests: WindowTestCase {
         let header = header()
         XCTAssertEqual(header.chipForTesting, .shell)
         XCTAssertEqual(header.nameForTesting, "zsh")
-        XCTAssertNil(header.linkTooltipForTesting)
+        XCTAssertNil(header.noticeTooltipForTesting)
 
         header.linkState = .reconnecting
         header.linkState = .connected
 
         XCTAssertEqual(header.chipForTesting, .shell)
         XCTAssertEqual(header.nameForTesting, "zsh")
-        XCTAssertNil(header.linkTooltipForTesting)
+        XCTAssertNil(header.noticeTooltipForTesting)
     }
 
     private func mountedPanel() -> PanelHostView {

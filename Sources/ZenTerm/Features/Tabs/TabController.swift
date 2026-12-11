@@ -763,7 +763,7 @@ final class TabController: NSObject {
                 }
                 control.chord.map { self.onHeaderControl?($0) }
             })
-        header.linkState = surface.linkState
+        header.showNotices(of: surface)
         let panel = PanelHostView(
             content: surface.view,
             header: header,
@@ -1476,6 +1476,13 @@ extension TabController: TerminalSurfaceDelegate {
             bottomDrawerPanel?.header?.linkState = state
         } else if s === rightDrawerSurface {
             rightDrawerPanel?.header?.linkState = state
+        }
+    }
+    func surface(_ s: TerminalSurface, sizeOwnerDidChange owner: TerminalSizeOwner?) {
+        if s === bottomDrawerSurface {
+            bottomDrawerPanel?.header?.sizeOwner = owner
+        } else if s === rightDrawerSurface {
+            rightDrawerPanel?.header?.sizeOwner = owner
         }
     }
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {

@@ -121,14 +121,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             .sorted()
     }
 
-    /// A float id is a slug, so the `/` in `tab/id` can never collide with a user float's id.
-    private func registryKey(_ id: String, in tab: TabID?) -> String {
-        guard let tab else { return id }
-        return "\(tab.raw)/\(id)"
-    }
-
     private func registryKey(for spec: ToolFloat) -> String {
-        registryKey(spec.id, in: scopedTab(for: spec))
+        ToolFloat.registryKey(spec.id, in: scopedTab(for: spec))
     }
 
     private func scopedTab(for spec: ToolFloat) -> TabID? {
@@ -139,16 +133,16 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func isLiveInBackground(_ id: String) -> Bool {
         guard activeID != id else { return false }
         if liveFloats[id] != nil { return true }
-        return liveFloats[registryKey(id, in: currentTabID())] != nil
+        return liveFloats[ToolFloat.registryKey(id, in: currentTabID())] != nil
     }
 
     func isBusy(_ id: String) -> Bool {
         if let live = liveFloats[id] { return live.surface.isBusy }
-        return liveFloats[registryKey(id, in: currentTabID())]?.surface.isBusy == true
+        return liveFloats[ToolFloat.registryKey(id, in: currentTabID())]?.surface.isBusy == true
     }
 
     func surfaceID(_ id: String) -> SurfaceID? {
-        let live = liveFloats[id] ?? liveFloats[registryKey(id, in: currentTabID())]
+        let live = liveFloats[id] ?? liveFloats[ToolFloat.registryKey(id, in: currentTabID())]
         guard let surface = live?.surface ?? (activeID == id ? activeFloat?.surface : nil) else {
             return nil
         }
@@ -306,7 +300,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
                 if control == .end { self?.onHeaderClose?() } else { self?.close() }
             })
         header.isActive = true
-        if pane != nil { header.linkState = surface.linkState }
+        if pane != nil { header.showNotices(of: surface) }
         let overlay = SurfaceFloatOverlay(card: card, content: surface.view, header: header) { [weak self] in
             self?.close()
         }
@@ -389,7 +383,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func adoptScratch(
         in tab: TabID, cwd: URL?, on machine: ShellMachine, backingScale: CGFloat, start: @escaping SurfaceStart
     ) -> Bool {
-        let key = registryKey(ToolFloat.scratch.id, in: tab)
+        let key = ToolFloat.registryKey(ToolFloat.scratch.id, in: tab)
         let opened = liveFloats[key]?.surface
         if opened?.hasTakenInput == true { return false }
         let wasShown = opened != nil && activeFloat?.surface === opened
@@ -559,10 +553,16 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         active.overlay.backgroundOverride = color
     }
 
-    // Scratch and a configured tool name their kind in the chip, so only a float pane shows its link.
     func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
-        guard let active = activeFloat, s === active.surface, shownPane != nil else { return }
-        active.overlay.header?.linkState = state
+        paneHeader(of: s)?.linkState = state
+    }
+    func surface(_ s: TerminalSurface, sizeOwnerDidChange owner: TerminalSizeOwner?) {
+        paneHeader(of: s)?.sizeOwner = owner
+    }
+
+    // Scratch and a configured tool name their kind in the chip, so only a float pane shows its link or size owner.
+    private func paneHeader(of s: TerminalSurface) -> PaneHeader? {
+        activeFloat.flatMap { s === $0.surface && shownPane != nil ? $0.overlay.header : nil }
     }
 
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {

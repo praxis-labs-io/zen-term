@@ -151,20 +151,25 @@ public struct TerminalCellMetrics: Equatable {
     public var cellHeight: CGFloat
     /// Space before the first cell. Leftover space that fits no whole cell sits at the far edge instead.
     public var gridInset: CGFloat
+    /// How far the grid sits above the view's top: a grid taller than the view shifts up to keep the cursor in view.
+    public var hiddenTop: CGFloat
 
-    public init(columns: Int, rows: Int, cellWidth: CGFloat, cellHeight: CGFloat, gridInset: CGFloat) {
+    public init(
+        columns: Int, rows: Int, cellWidth: CGFloat, cellHeight: CGFloat, gridInset: CGFloat, hiddenTop: CGFloat = 0
+    ) {
         self.columns = columns
         self.rows = rows
         self.cellWidth = cellWidth
         self.cellHeight = cellHeight
         self.gridInset = gridInset
+        self.hiddenTop = hiddenTop
     }
 
     /// The frame of one viewport row, origin at the top. Clamps `row` to the grid.
     public func rowFrame(_ row: Int, width: CGFloat) -> CGRect {
         let clamped = min(max(row, 0), max(rows - 1, 0))
         return CGRect(
-            x: 0, y: gridInset + CGFloat(clamped) * cellHeight, width: width, height: cellHeight)
+            x: 0, y: gridInset + CGFloat(clamped) * cellHeight - hiddenTop, width: width, height: cellHeight)
     }
 
     /// The frame of an inclusive run of cells on one row, clamped to the grid's last column.
@@ -293,6 +298,8 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String)
     /// The surface's link to its server terminal changed, as `linkState` now reads. May repeat the current state.
     func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState)
+    /// Who sets the size of the terminal changed, as `sizeOwner` now reads.
+    func surface(_ s: TerminalSurface, sizeOwnerDidChange owner: TerminalSizeOwner?)
     /// The surface reattached to a server terminal that carries `labels`, as the server holds them, before its attach
     /// when a relaunch listing had them and again after it. Returns the labels the terminal is to take after the attach.
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String]
@@ -320,6 +327,7 @@ extension TerminalSurfaceDelegate {
     public func surfaceDidEndSearch(_ s: TerminalSurface) {}
     public func surface(_ s: TerminalSurface, wantsSearchWithNeedle needle: String) {}
     public func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {}
+    public func surface(_ s: TerminalSurface, sizeOwnerDidChange owner: TerminalSizeOwner?) {}
     public func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         [:]
     }
@@ -356,6 +364,10 @@ public protocol TerminalSurface: AnyObject {
 
     /// How the surface stands with its server terminal. `connected` for a surface the server never served.
     var linkState: TerminalLinkState { get }
+
+    /// Who sets the terminal's size while the pane draws it at a size other than its own; nil while the pane's own
+    /// size is the terminal's.
+    var sizeOwner: TerminalSizeOwner? { get }
 
     /// Does nothing once `terminate()` has run.
     func start(_ config: TerminalSurfaceConfig)
@@ -454,6 +466,8 @@ extension TerminalSurface {
     public var backgroundOverride: TerminalColor? { nil }
 
     public var linkState: TerminalLinkState { .connected }
+
+    public var sizeOwner: TerminalSizeOwner? { nil }
 
     public var cellMetrics: TerminalCellMetrics? { nil }
 

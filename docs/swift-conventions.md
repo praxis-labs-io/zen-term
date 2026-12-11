@@ -226,7 +226,7 @@ at creation, never nil, and write its color changes inside a `CATransaction` wit
 or the ring fades in on its implicit animation.
 
 **A layer-hosting view owns its own `contentsScale`.** AppKit syncs scale only for layer-backed views,
-and `GhosttyHostView` is layer-hosting. Set it in `viewDidChangeBackingProperties` inside a
+and `GhosttyCanvasView`, the view libghostty draws into, is layer-hosting. Set it in `viewDidChangeBackingProperties` inside a
 `CATransaction` with actions disabled, and also observe `NSWindow.didChangeScreenNotification`,
 re-running on the next turn because `backingScaleFactor` is not updated when it lands.
 

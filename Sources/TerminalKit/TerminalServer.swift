@@ -832,6 +832,20 @@ public final class TerminalServer {
         report(state, to: surface)
     }
 
+    func sizeOwnerChanged(_ link: ServerTerminalLink, machine id: String?) {
+        guard links[link.key] === link, let surface = link.surface else { return }
+        let owner: TerminalSizeOwner? = id.map { id in
+            switch machineName(ofServer: id) {
+            case .some(.some(let name)): .machine(name)
+            case .some(.none): .anotherWindow
+            case .none: .anotherMachine
+            }
+        }
+        guard surface.sizeOwner != owner else { return }
+        surface.sizeOwner = owner
+        surface.delegate?.surface(surface, sizeOwnerDidChange: owner)
+    }
+
     private func report(_ state: TerminalLinkState, to surface: GhosttySurface) {
         surface.linkState = state
         surface.delegate?.surface(surface, linkStateDidChange: state)
