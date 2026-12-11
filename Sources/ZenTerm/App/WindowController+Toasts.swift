@@ -1,6 +1,5 @@
 import Foundation
 import PaneKit
-import WorktreeKit
 
 // The window's toast copy, built here so the Component Gallery shows what the app shows.
 extension WindowController {

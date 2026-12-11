@@ -241,9 +241,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
         let preflight: (GitRepo.Probe) -> Void = { [weak self] repo in
             let anchor = ToolFloatLaunch.anchor(spec, cwd: cwd, repoRoot: repo.facts?.root)
-            guard checks, self?.reusable(spec, anchor: anchor, on: machine) == nil else {
-                return settle(repo, true)
-            }
+            guard checks, self?.reusable(spec, anchor: anchor, on: machine) == nil else { return settle(repo, true) }
             ToolFloatLaunch.isInstalled(spec.command, in: cwd, on: machine) { settle(repo, $0) }
         }
         guard resolves else { return preflight(.notARepo) }

@@ -2318,10 +2318,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id
     }
 
-    func worktreeParentFolder(of id: WorkspaceID) -> URL? {
-        workspaces.first { $0.id == id }.map { $0.origin?.parent.path ?? $0.folder }
-    }
-
     func openUnconfiguredWorkspace(at folder: URL, named name: String? = nil) -> WorkspaceID {
         appendWorkspace(named: name, at: folder, config: nil).id
     }
