@@ -27,9 +27,6 @@ struct ChromeTheme: Equatable {
     // Every ANSI slot by its index, deepened for a line-solid chip's tile (`ChromeThemeDeriver.deepened`).
     let deepenedHues: [TerminalColor]
     let deepenedWarning: TerminalColor
-    // Every ANSI slot by its index, lifted for a line-graphite chip's icon (`ChromeThemeDeriver.lifted`).
-    let liftedHues: [TerminalColor]
-    let liftedWarning: TerminalColor
     // Lifts fills and tints only; above `1 / inkBoost` a level clamps to opaque.
     static let inkBoost: CGFloat = 1.15
 
@@ -51,10 +48,6 @@ struct ChromeTheme: Equatable {
 
     func deepened(_ slot: AccentSlot) -> TerminalColor {
         deepenedHues[slot.ansiIndex]
-    }
-
-    func lifted(_ slot: AccentSlot) -> TerminalColor {
-        liftedHues[slot.ansiIndex]
     }
 
     func ink(_ level: InkLevel) -> NSColor {

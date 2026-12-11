@@ -387,28 +387,6 @@ final class ChromeThemeDeriverTests: XCTestCase {
         XCTAssertEqual(ChromeThemeDeriver.deepened(navy), navy)
     }
 
-    func test_everyBundledTheme_holdsEveryColoredGraphiteIcon_onTheGraphiteTile() throws {
-        let graphite = ChromeThemeDeriver.graphiteChip
-        for (token, terminal) in try bundledTerminals() {
-            let chrome = ChromeThemeDeriver.derive(from: terminal)
-            let icons =
-                [("warning", chrome.liftedWarning)] + AccentSlot.allCases.map { ($0.rawValue, chrome.lifted($0)) }
-            for (slot, icon) in icons {
-                let ratio = ChromeThemeDeriver.contrastRatio(icon, graphite)
-                XCTAssertGreaterThanOrEqual(
-                    ratio, ChromeThemeDeriver.graphiteIconContrast, "\(token) paints \(slot) on graphite at \(ratio)")
-            }
-        }
-    }
-
-    func test_aHueThatAlreadyHoldsOnGraphite_isUsedAsIs() {
-        let gold = TerminalColor(red: 240, green: 200, blue: 120)
-        XCTAssertGreaterThanOrEqual(
-            ChromeThemeDeriver.contrastRatio(gold, ChromeThemeDeriver.graphiteChip),
-            ChromeThemeDeriver.graphiteIconContrast)
-        XCTAssertEqual(ChromeThemeDeriver.lifted(gold), gold)
-    }
-
     func test_aPaleHue_deepensTowardBlack_onlyUntilAWhiteGlyphHolds() {
         let pale = TerminalColor(red: 240, green: 200, blue: 120)
         let tile = ChromeThemeDeriver.deepened(pale)

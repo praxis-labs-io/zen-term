@@ -85,9 +85,7 @@ follow the macOS appearance, not the theme.
   editor; a field calls `applyThemedEditor()` on a theme change.
 - The exceptions are the shadow's black in `FloatShadow`, whose strength is solved per
   theme, the white a light theme's raised fill lifts toward, a process chip's brand
-  colors (below), the graphite chip style's tile, glyph alpha and muted glyph alpha, and
-  the white glyph of the graphite and solid chip styles (`ChromeThemeDeriver.graphiteChip`,
-  `graphiteGlyph`, `graphiteMutedGlyph`, `whiteGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
+  colors (below), and the white glyph of the solid chip style (`ChromeThemeDeriver.whiteGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
 
 ### Process chips
 
@@ -114,13 +112,9 @@ palette row. A sidebar worktree's chip starts under its workspace's title (`List
 
 The colors above are the `line` chip style. `chip-style` picks the style, and
 `IconBadge.reapplyTheme()` reads it, so a change redraws every chip through
-`ConfigChange.chipStyle`. In `line-graphite` every chip but a brand, artwork or catalog
-chip takes the `graphiteChip` tile and the `whiteGlyph` glyph at `graphiteGlyph`. A warning chip and a
-running mode's accent chip keep their hue on the glyph, lifted (`ChromeTheme.lifted(_:)`,
-`liftedWarning`): `ChromeThemeDeriver.lifted` blends each theme hue toward white in 1% steps
-until it reaches `graphiteIconContrast` (3:1) on the flat `graphiteChip`, before the sheen, and a hue that already does
-is used as is. A muted chip's glyph takes
-`graphiteMutedGlyph`, and a faint chip is the neutral chip of the style at faint opacity.
+`ConfigChange.chipStyle`. `line-graphite` is `line` with every hue tint removed: every chip
+but a brand, artwork or catalog chip takes `chipRaised` and the neutral chip's ink. A warning
+chip and a running mode's accent chip keep their hue on the glyph, with no tint behind it.
 
 In `line-solid` a hued chip sits on a deepened hue behind a `whiteGlyph` glyph: a purpose
 chip on its purpose hue, a running mode on the accent, a link chip on `warning`, and a

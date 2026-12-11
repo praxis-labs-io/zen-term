@@ -35,21 +35,23 @@ final class ChipStyleLiveRedrawTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    func test_switchingTheStyle_redrawsAnOpenPaneHeaderChip() throws {
-        // swiftlint:disable:next window_controller_in_tests - a config reload reaching an open pane header's chip through the window's own observer
+    func test_switchingTheStyle_redrawsAnOpenWorkspaceChip() throws {
+        // swiftlint:disable:next window_controller_in_tests - a config reload reaching an open workspace chip through the window's own observer
         let controller = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)
         self.controller = controller
         controller.mountAndStart()
-        let header = try XCTUnwrap(descendants(of: controller.window.contentView!).first { $0 is PaneHeader })
-        let chip = try XCTUnwrap(descendants(of: header).compactMap { $0 as? IconBadge }.first)
-        XCTAssertEqual(chip.fillForTesting, Theme.current.chrome.chipRaised.nsColor.cgColor)
+        let chip = try XCTUnwrap(
+            descendants(of: controller.window.contentView!).compactMap { $0 as? IconBadge }
+                .first { $0.process.look == .purpose(.workspace) })
+        let raised = Theme.current.chrome.chipRaised.nsColor.cgColor
+        XCTAssertNotEqual(chip.fillForTesting, raised)
 
         try "chip-style = line-graphite\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
         drainMainQueue()
 
-        XCTAssertEqual(chip.fillForTesting, ChromeThemeDeriver.graphiteChip.nsColor.cgColor)
+        XCTAssertEqual(chip.fillForTesting, raised)
     }
 }

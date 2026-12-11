@@ -110,9 +110,9 @@
 # pane-headers = true                 # true | false
 
 # How the chips that lead tabs, pane headers and rows are drawn. `line` draws each
-# chip on a lifted tile in the theme's colors. `line-graphite` draws it on a dark
-# graphite tile with a white icon, on every theme; a link warning and a running
-# mode keep their color on the icon. `line-solid` sets a colored chip on its theme
+# chip on a lifted tile in the theme's colors. `line-graphite` draws every chip as a
+# neutral one, with no color behind it; a link warning and a running mode keep
+# their color on the icon. `line-solid` sets a colored chip on its theme
 # color, darkened until its white icon stands out, and draws the rest as `line`.
 # A brand's chip, and a tool's own icon, keep their look in every style.
 # In-app Settings edit: applies live.

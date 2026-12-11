@@ -25,16 +25,17 @@ process alone, so a style change never swaps it.
 
 | Look | line | line-graphite | line-solid |
 | --- | --- | --- | --- |
-| Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | graphite, white icon at 90% | as in line |
-| Process kind with a hue | chipRaised, icon in ink(.normal) | graphite, white icon at 90% | the kind's deepened hue, white icon |
-| Purpose | hue at badgeTint, icon in the hue | graphite, white icon at 90% | the deepened purpose hue, white icon |
-| Warning | warning at badgeTint, icon in warning | graphite, icon in lifted warning | deepened warning, white icon |
-| Accent (running mode) | accent at badgeTint, icon in accent | graphite, icon in lifted accent | deepened accent, white icon |
-| Muted (closed) | chipRaised, icon in ink(.muted) | graphite, white icon at 45% | as in line |
-| Faint | the line chip at the faint alpha | the graphite chip at the faint alpha | the line chip at the faint alpha |
+| Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | as in line | as in line |
+| Process kind with a hue | chipRaised, icon in ink(.normal) | as in line | the kind's deepened hue, white icon |
+| Purpose | hue at badgeTint, icon in the hue | chipRaised, icon in ink(.normal) | the deepened purpose hue, white icon |
+| Warning | warning at badgeTint, icon in warning | chipRaised, icon in warning | deepened warning, white icon |
+| Accent (running mode) | accent at badgeTint, icon in accent | chipRaised, icon in accent | deepened accent, white icon |
+| Muted (closed) | chipRaised, icon in ink(.muted) | as in line | as in line |
+| Faint | the line chip at the faint alpha | as in line | the line chip at the faint alpha |
 
-A black or white accent falls back to neutral in every style. Graphite stays dark on
-light themes.
+`line-graphite` is `line` with every hue tint removed, so a graphite chip uses the same
+tokens as a neutral chip on every theme. A black or white accent falls back to neutral in
+every style.
 
 ### Process kind hues
 
@@ -68,22 +69,15 @@ fallback hue.
 
 ## Derived colors
 
-- **Graphite** `#3A3A3C`, the white icon of the graphite and solid styles, the graphite
-  icon's 90% alpha and the 45% muted alpha are theme-independent, named once in
-  `ChromeThemeDeriver` beside `lightCeiling` (`graphiteChip`, `whiteGlyph`,
-  `graphiteGlyph`, `graphiteMutedGlyph`), and listed as
-  exceptions in `docs/design-system.md`.
+- **White icon.** The solid style's white icon is theme-independent, named once in
+  `ChromeThemeDeriver` beside `lightCeiling` (`whiteGlyph`), and listed as an exception
+  in `docs/design-system.md`.
 - **Deepened hues.** `ChromeThemeDeriver` darkens every ANSI slot, which covers the six
   hues and any accent, and `warning`, toward black in 1% steps until white reaches 4.5:1,
   once per theme, and stores them on `ChromeTheme` (`deepened(_:)`, `deepenedWarning`).
   The 4.5:1 is measured on the flat tile, before the shared chip sheen. A hue that
   already passes is used as is. A test checks every hue a chip can take on every
   bundled theme and accent.
-- **Lifted hues.** For the graphite style's colored icons, `ChromeThemeDeriver` blends
-  every ANSI slot and `warning` toward white in 1% steps until the hue reaches 3:1 on
-  the flat graphite tile, before the shared chip sheen, the WCAG floor for icons, once per theme, and stores them on `ChromeTheme`
-  (`lifted(_:)`, `liftedWarning`). A hue that already passes is used as is. A test
-  checks every slot and warning on every bundled theme.
 
 ## Tickets
 
@@ -92,8 +86,6 @@ fallback hue.
 
 ## Decided without a board
 
-Drew can overrule each of these after testing: warning and accent keep their color on
-the graphite icon, lifted only as far as 3:1 needs; kind hues step aside for the accent; graphite stays dark on light
-themes; no kind takes red, so Build is yellow and Secrets magenta; graphite is a named
-theme-independent exception; Terminal, Find and Scroll Mode at rest, Tool, App and the
+Drew can overrule each of these after testing: kind hues step aside for the accent; no
+kind takes red, so Build is yellow and Secrets magenta; Terminal, Find and Scroll Mode at rest, Tool, App and the
 tab-bar Worktree are neutral; catalog chips never change.

@@ -44,11 +44,10 @@ final class IconBadgeChipStyleTests {
         .purpose(.window), .accent, .catalog, .warning,
     ]
 
-    private func use(style: GeneralConfig.ChipStyle, accent: AccentSlot? = nil, theme: String? = nil) {
+    private func use(style: GeneralConfig.ChipStyle, accent: AccentSlot? = nil) {
         var config = GeneralConfig.builtIn
         config.chipStyle = style
         config.accentColor = accent
-        config.themeName = theme
         GeneralConfig.setCurrentForTesting(config)
         Theme.setCurrentForTesting(
             ConfigLoader.loadAppTheme(configRoot: FileManager.default.temporaryDirectory, general: config))
@@ -87,19 +86,13 @@ final class IconBadgeChipStyleTests {
     }
 
     private func graphiteLook(_ look: ProcessIcon.Look) -> Drawn {
-        let graphite = ChromeThemeDeriver.graphiteChip.nsColor
-        let white = ChromeThemeDeriver.whiteGlyph.nsColor
-        let icon = white.withAlphaComponent(0.9)
+        let chrome = Theme.current.chrome
+        let raised = chrome.chipRaised.nsColor
         switch look {
-        case .brand, .artwork, .catalog: return lineLook(look)
-        case .faint: return Drawn(fill: graphite, glyph: icon, alpha: ChromeTheme.InkLevel.faint.alpha)
-        case .muted: return Drawn(fill: graphite, glyph: white.withAlphaComponent(0.45))
-        case .warning: return Drawn(fill: graphite, glyph: Theme.current.chrome.liftedWarning.nsColor)
-        case .accent:
-            let chrome = Theme.current.chrome
-            let slot = look.hue(beside: chrome.accentSlot)
-            return Drawn(fill: graphite, glyph: slot.map { chrome.lifted($0).nsColor } ?? icon)
-        default: return Drawn(fill: graphite, glyph: icon)
+        case .brand, .artwork, .catalog, .faint, .muted: return lineLook(look)
+        case .warning, .accent:
+            return Drawn(fill: raised, glyph: hue(look)?.nsColor ?? chrome.ink(.normal))
+        default: return Drawn(fill: raised, glyph: chrome.ink(.normal))
         }
     }
 
@@ -164,27 +157,20 @@ final class IconBadgeChipStyleTests {
     }
 
     @Test(arguments: [nil, AccentSlot.white, .black, .cyan])
-    func lineGraphite_drawsEveryThemedLookOnGraphite_andLeavesBrandArtworkAndCatalog(_ accent: AccentSlot?) {
+    func lineGraphite_drawsEveryThemedLookAsANeutralChip_keepingOnlyWarningAndAccentHues(_ accent: AccentSlot?) {
         use(style: .lineGraphite, accent: accent)
         for look in Self.looks {
             #expect(drawn(badge(look)) == graphiteLook(look), "\(look)")
         }
     }
 
-    @Test func lineGraphite_liftsAHueTooDarkForTheTile_onALightTheme() {
-        use(style: .lineGraphite, accent: .yellow, theme: "github-light-default")
-        let chrome = Theme.current.chrome
-        #expect(chrome.liftedWarning != chrome.warning)
-        #expect(chrome.lifted(.yellow) != AccentSlot.yellow.color(in: Theme.current.terminal))
-        #expect(drawn(badge(.warning)) == graphiteLook(.warning))
-        #expect(drawn(badge(.accent)) == graphiteLook(.accent))
-    }
-
     @Test func aStyleChange_redrawsABuiltChipOnReapply() {
         use(style: .line)
-        let chip = badge(.neutral)
+        let chip = badge(.purpose(.tab))
+        let line = drawn(chip)
         use(style: .lineGraphite)
         chip.reapplyTheme()
-        #expect(drawn(chip) == graphiteLook(.neutral))
+        #expect(drawn(chip) == graphiteLook(.purpose(.tab)))
+        #expect(drawn(chip) != line)
     }
 }

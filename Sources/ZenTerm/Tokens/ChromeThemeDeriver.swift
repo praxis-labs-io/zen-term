@@ -30,10 +30,7 @@ enum ChromeThemeDeriver {
             chipRaised: raisedFill(for: terminal, lifting: chipLightening),
             deepenedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
                 .map { deepened($0.color(in: terminal)) },
-            deepenedWarning: deepened(warning),
-            liftedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
-                .map { lifted($0.color(in: terminal)) },
-            liftedWarning: lifted(warning))
+            deepenedWarning: deepened(warning))
     }
 
     private static func onAccent(for accent: TerminalColor, in terminal: TerminalTheme) -> TerminalColor {
@@ -85,11 +82,7 @@ enum ChromeThemeDeriver {
     /// A light theme's foreground is darker than its window, so it lifts toward white instead.
     private static let lightCeiling = TerminalColor(red: 255, green: 255, blue: 255)
 
-    // The graphite chip style is one dark tile on every theme, so it stays dark on a light one.
-    static let graphiteChip = TerminalColor(red: 58, green: 58, blue: 60)
     static let whiteGlyph = TerminalColor(red: 255, green: 255, blue: 255)
-    static let graphiteGlyph: CGFloat = 0.9
-    static let graphiteMutedGlyph: CGFloat = 0.45
 
     // WCAG AA's floor for body text: a line-solid chip's white icon holds it against its tile.
     static let solidGlyphContrast = 4.5
@@ -101,17 +94,6 @@ enum ChromeThemeDeriver {
             if contrastRatio(whiteGlyph, tile) >= solidGlyphContrast { return tile }
         }
         return black
-    }
-
-    // WCAG's floor for icons: a line-graphite chip's colored icon holds it against the graphite tile.
-    static let graphiteIconContrast = 3.0
-
-    static func lifted(_ hue: TerminalColor) -> TerminalColor {
-        for step in 0..<100 {
-            let icon = blend(whiteGlyph, hue, Double(step) / 100)
-            if contrastRatio(icon, graphiteChip) >= graphiteIconContrast { return icon }
-        }
-        return whiteGlyph
     }
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
