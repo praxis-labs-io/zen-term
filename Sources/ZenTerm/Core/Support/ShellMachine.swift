@@ -38,14 +38,14 @@ enum ShellMachine: Equatable {
         }
     }
 
-    // The `shell` config key is this Mac's: a path like /opt/homebrew/bin/fish does not exist on another machine.
+    // Each machine's `shell` config key, read by its own server: a path like /opt/homebrew/bin/fish may exist only there.
     var shellArgv: [String] {
         switch self {
         case .thisMac:
             return ConfiguredShell(program: GeneralConfig.current.shell, arguments: GeneralConfig.current.shellArgs)
                 .argv(accountShell: ShellLaunch.userShell)
         case .machine(_, let facts):
-            return facts.loginShell
+            return facts.shellArgv
         }
     }
 

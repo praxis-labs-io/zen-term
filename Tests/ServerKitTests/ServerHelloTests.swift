@@ -36,13 +36,14 @@ final class ServerHelloTests: XCTestCase {
         let hello = try XCTUnwrap(
             JSONSerialization.jsonObject(
                 with: Data(
-                    #"{"generation":1,"home":"/home/deploy","shell":["/usr/bin/zsh"],"os":"linux","integration":null,"bin":"/A/Contents/MacOS"}"#
+                    #"{"generation":1,"home":"/home/deploy","shell":["/usr/bin/zsh"],"configured_shell":["fish","-i"],"os":"linux","integration":null,"bin":"/A/Contents/MacOS"}"#
                         .utf8)) as? [String: Any])
 
         XCTAssertEqual(
             ServerMachineFacts(json: hello),
             ServerMachineFacts(
-                home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: nil, bin: "/A/Contents/MacOS"))
+                home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: nil, bin: "/A/Contents/MacOS",
+                configuredShell: ["fish", "-i"]))
         XCTAssertEqual(
             ServerMachineFacts(json: ["generation": 1]), ServerMachineFacts(home: nil, shell: nil, integration: nil))
     }

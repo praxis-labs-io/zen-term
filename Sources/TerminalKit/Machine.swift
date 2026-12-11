@@ -43,6 +43,6 @@ public struct Machine: Equatable, Sendable {
             target: server.target, build: server.build,
             facts: MachineFacts(
                 home: server.facts.home, shell: server.facts.shell, integration: server.facts.integration,
-                bin: server.facts.bin))
+                bin: server.facts.bin, configuredShell: server.facts.configuredShell))
     }
 }

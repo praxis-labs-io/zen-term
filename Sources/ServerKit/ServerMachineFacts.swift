@@ -6,21 +6,28 @@ public struct ServerMachineFacts: Sendable, Equatable {
     public let home: String?
     /// Its own shell's argv, as a terminal run with no argv starts it.
     public let shell: [String]?
+    /// Its ZenTerm config's `shell` key followed by its `shell-args`. Nil when that config names no shell.
+    public let configuredShell: [String]?
     /// The folder holding ghostty's `shell-integration/`. Nil until it is installed there.
     public let integration: String?
     /// The folder holding its app's binaries, `zen` among them. Nil when its server is not inside the app.
     public let bin: String?
 
-    public init(home: String?, shell: [String]?, integration: String?, bin: String? = nil) {
+    public init(
+        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil
+    ) {
         self.home = home
         self.shell = shell
+        self.configuredShell = configuredShell
         self.integration = integration
         self.bin = bin
     }
 
     init(json fields: [String: Any]) {
         func text(_ key: String) -> String? { (fields[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
-        let shell = (fields["shell"] as? [String]).flatMap { $0.isEmpty ? nil : $0 }
-        self.init(home: text("home"), shell: shell, integration: text("integration"), bin: text("bin"))
+        func argv(_ key: String) -> [String]? { (fields[key] as? [String]).flatMap { $0.isEmpty ? nil : $0 } }
+        self.init(
+            home: text("home"), shell: argv("shell"), integration: text("integration"), bin: text("bin"),
+            configuredShell: argv("configured_shell"))
     }
 }
