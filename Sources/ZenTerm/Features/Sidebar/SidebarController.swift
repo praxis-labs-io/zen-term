@@ -422,6 +422,9 @@ final class SidebarController {
     ) {
         let named = heads.map(\.title)
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
+        #if DEBUG
+            heads = SidebarFakeMachines.adding(to: heads)
+        #endif
         if heads.map(\.title) != named { renderAgents(agents) }
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
@@ -572,7 +575,7 @@ final class SidebarController {
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
                     isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
-                    rows: rowsByMachine[head.machine]?.map(\.1) ?? [])
+                    rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             })
         lead.setItems(renderedRows.filter { !$0.isLabel })
         renderLead()
@@ -598,7 +601,19 @@ final class SidebarController {
 
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
-        view.renderAgents(AgentGroups.make(items, machines: heads.map { ($0.machine, $0.title) }))
+        var shown = items
+        #if DEBUG
+            shown += SidebarFakeMachines.agents
+        #endif
+        view.renderAgents(AgentGroups.make(shown, machines: heads.map { ($0.machine, $0.title) }))
+    }
+
+    private func fakeRows(on machine: String?) -> [SidebarRowItem] {
+        #if DEBUG
+            SidebarFakeMachines.rows(on: machine) ?? []
+        #else
+            []
+        #endif
     }
 
     func markShownAgent(_ shown: SurfaceID?) { view.markShownAgent(shown) }
