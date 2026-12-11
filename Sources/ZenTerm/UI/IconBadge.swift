@@ -16,7 +16,7 @@ final class IconBadge: NSView, ThemeReapplying {
 
         var imageSide: CGFloat {
             switch self {
-            case .small: return 11
+            case .small: return 10
             case .regular: return 16
             }
         }
