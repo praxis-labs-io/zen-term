@@ -240,9 +240,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    // With more than one machine, each machine's agents sit in a section under its name that folds them away, and a gap
-    // ends each section. `folded` holds the fold keys folded. `note` stands in for the rows when a filter leaves none,
-    // so the caption and its button stay.
+    // `note` stands in for the rows when a filter leaves none, so the caption and its filter stay to undo it.
     func renderAgents(_ groups: [AgentGroups.Group], folded: Set<String> = [], note: String? = nil) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
@@ -586,7 +584,7 @@ final class SidebarView: NSView, ThemeReapplying {
         switch stop {
         case .row(let id): return focusRow(id)
         case .agent(let id):
-            guard let row = agentRows[id] else { return false }
+            guard let row = agentRows[id], orderedAgentRows.contains(row) else { return false }
             row.takeKeyboardFocus()
             scroll.reveal(row)
             return true

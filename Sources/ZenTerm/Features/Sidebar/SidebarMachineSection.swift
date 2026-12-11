@@ -23,7 +23,7 @@ final class SidebarMachineSection: NSView {
     private var foldGeneration = 0
     private var item: SidebarSectionItem?
     private(set) var isFolded = false
-    // Under the sidebar's Workspaces caption, the machine's name reads faint, like a machine heading under Agents.
+    // Under a Workspaces or Agents caption, the machine's name reads faint and sits low, with its rows.
     var isSubheading = false {
         didSet { captionCenter.constant = isSubheading ? SidebarView.subheadingCenterY : SidebarView.captionHeight / 2 }
     }

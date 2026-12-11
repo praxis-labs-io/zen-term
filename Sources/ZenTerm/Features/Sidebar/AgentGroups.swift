@@ -34,8 +34,7 @@ enum AgentGroups {
         }
     }
 
-    // The rows the Agents filter keeps. A row whose starter is hidden moves under its nearest shown starter, or stands
-    // alone as an agent row, so its second line names where it runs. A process with no shown starter hides with it.
+    // A helper standing alone becomes an agent row, so its second line names where it runs.
     static func filtered(
         _ items: [SidebarAgentItem], states: Set<AttentionTone>, processes: Bool
     ) -> [SidebarAgentItem] {

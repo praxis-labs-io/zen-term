@@ -90,4 +90,12 @@ final class SidebarAgentFoldsTests {
         #expect(agentSections.map(\.isFolded) == [true, false])
         #expect(walkedAgents == [2, 3])
     }
+
+    @Test func aFoldedAgent_isNoFocusStop() throws {
+        renderTwoMachines()
+        agentSections[1].chevronForTesting.onClick()
+
+        #expect(!sidebar.view.focusStop(.agent(SurfaceID(raw: 2))))
+        #expect(sidebar.view.focusStop(.agent(SurfaceID(raw: 1))))
+    }
 }

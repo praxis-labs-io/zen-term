@@ -124,6 +124,28 @@ final class SidebarFiltersTests {
         #expect(listedAgents == [3])
     }
 
+    @Test func aHelperWhoseAgentAStateHides_staysInItsAgentsMachine_whenItsOwnMachineIsHidden() {
+        renderTwoMachines()
+        sidebar.renderAgents([agent(1, .done), agent(2, .working, on: "id-air", role: .helper)])
+
+        sidebar.toggleAgentFilter(at: Self.airAgentRow)
+        sidebar.toggleAgentFilter(at: 1)
+
+        #expect(listedAgents == [2])
+        #expect(sidebar.view.agentMachineSectionsForTesting.map(\.machine) == [nil])
+    }
+
+    @Test func anAgentsMachineThatHidesEveryAgent_saysSo_andKeepsItsFilter() {
+        renderTwoMachines()
+        sidebar.renderAgents([agent(1, .working, on: "id-air")])
+
+        sidebar.toggleAgentFilter(at: Self.airAgentRow)
+
+        #expect(listedAgents.isEmpty)
+        #expect(notes.contains(Self.nothingShown))
+        #expect(!sidebar.view.agentFilter.button.isHidden)
+    }
+
     @Test func theLastAgentsMachineShown_cannotBeUnchecked() {
         renderTwoMachines()
         sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])

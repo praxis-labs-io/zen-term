@@ -112,7 +112,7 @@ final class SidebarController {
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         view.machineFilter.onPress = { [weak self] in
             guard let self else { return }
-            view.machineFilter.toggle([machineFilterItems]) { [weak self] in self?.toggleMachine(at: $0) }
+            view.machineFilter.toggle(machineFilterSections) { [weak self] in self?.toggleMachine(at: $0) }
         }
         view.agentFilter.onPress = { [weak self] in
             guard let self else { return }
@@ -598,7 +598,7 @@ final class SidebarController {
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             }, machineCount: heads.count)
-        view.machineFilter.refresh([machineFilterItems])
+        view.machineFilter.refresh(machineFilterSections)
         lead.setItems(renderedRows.filter { !$0.isLabel })
         renderLead()
     }
@@ -630,16 +630,20 @@ final class SidebarController {
         #endif
         hiddenAgentMachines = Self.reconciled(hiddenAgentMachines, machines: heads)
         let machines = heads.map { (id: $0.machine, name: $0.title) }
-        let visible = AgentGroups.make(shown, machines: machines)
-            .filter { !hiddenAgentMachines.contains($0.machine) }.flatMap(\.items)
-        let listed = AgentGroups.filtered(
-            visible, states: Set(AttentionTone.allCases).subtracting(hiddenStates),
-            processes: GeneralConfig.current.agentProcesses)
-        let groups = AgentGroups.make(listed, machines: machines)
+        let states = Set(AttentionTone.allCases).subtracting(hiddenStates)
+        let groups = AgentGroups.make(shown, machines: machines)
+            .filter { !hiddenAgentMachines.contains($0.machine) }
+            .map { group in
+                AgentGroups.Group(
+                    machine: group.machine, heading: group.heading,
+                    items: AgentGroups.filtered(
+                        group.items, states: states, processes: GeneralConfig.current.agentProcesses))
+            }
+            .filter { !$0.items.isEmpty }
         view.renderAgents(
             groups,
             folded: Set(groups.map { $0.machine ?? SidebarFolds.thisMac }.filter { SidebarFolds.agents.isFolded($0) }),
-            note: listed.isEmpty && !visible.isEmpty ? Self.nothingShown : nil)
+            note: groups.isEmpty && !shown.isEmpty ? Self.nothingShown : nil)
         view.agentFilter.refresh(agentFilterSections())
     }
 
@@ -650,16 +654,23 @@ final class SidebarController {
     }
 
     // The machine section shows once a second machine exists, as the Workspaces filter does.
-    private func agentFilterSections() -> [[CheckboxDropdownItem]] {
-        let kinds =
-            AttentionTone.allCases.map { state in
-                CheckboxDropdownItem(title: state.accessibilityName, isChecked: !hiddenStates.contains(state))
-            } + [CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses)]
-        guard heads.count > 1 else { return [kinds] }
-        return [
-            kinds,
-            heads.map { CheckboxDropdownItem(title: $0.title, isChecked: !hiddenAgentMachines.contains($0.machine)) },
+    // `toggleAgentFilter` counts rows across these sections in this order.
+    private func agentFilterSections() -> [SidebarFilterMenu.Section] {
+        let states = AttentionTone.allCases.map { state in
+            CheckboxDropdownItem(title: state.accessibilityName, isChecked: !hiddenStates.contains(state))
+        }
+        let processes = [
+            CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses)
         ]
+        let kinds = [
+            SidebarFilterMenu.Section(title: "Status", items: states),
+            SidebarFilterMenu.Section(title: "Processes", items: processes),
+        ]
+        guard heads.count > 1 else { return kinds }
+        let machines = heads.map {
+            CheckboxDropdownItem(title: $0.title, isChecked: !hiddenAgentMachines.contains($0.machine))
+        }
+        return kinds + [SidebarFilterMenu.Section(title: Self.machinesTitle, items: machines)]
     }
 
     // Agent Processes is the `agent-processes` setting, so Settings and this list agree. The reload renders every window's
@@ -686,8 +697,13 @@ final class SidebarController {
         renderAgents(agents)
     }
 
-    private var machineFilterItems: [CheckboxDropdownItem] {
-        heads.map { CheckboxDropdownItem(title: $0.title, isChecked: !hiddenMachines.contains($0.machine)) }
+    private static let machinesTitle = "Machines"
+
+    private var machineFilterSections: [SidebarFilterMenu.Section] {
+        let machines = heads.map {
+            CheckboxDropdownItem(title: $0.title, isChecked: !hiddenMachines.contains($0.machine))
+        }
+        return [SidebarFilterMenu.Section(title: Self.machinesTitle, items: machines)]
     }
 
     func toggleMachine(at index: Int) {

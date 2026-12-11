@@ -1236,6 +1236,31 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertTrue(SidebarFolds.shared.isFolded(SidebarFolds.thisMac))
     }
 
+    func test_clickingAnAgentsMachineChevron_foldsItsAgents_andRemembersIt() throws {
+        let suite = "zenterm-sidebar-agent-folds-\(UUID().uuidString)"
+        let originalFolds = SidebarFolds.agents
+        SidebarFolds.agents = SidebarFolds(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        defer {
+            SidebarFolds.agents = originalFolds
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let controller = makeController()
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        var item = SidebarAgentItem(
+            id: SurfaceID(raw: 900), state: .working, summary: "on air", detail: "repo", message: nil)
+        item.place = SidebarAgentItem.Place(name: "repo", order: 0, machine: "id-air")
+        controller.sidebarForTesting.renderAgents([item])
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        let air = try XCTUnwrap(controller.sidebarForTesting.view.agentMachineSectionsForTesting.last)
+        XCTAssertEqual(air.machine, "id-air")
+
+        try click(air.chevronForTesting)
+
+        XCTAssertTrue(air.isFolded)
+        XCTAssertTrue(SidebarFolds.agents.isFolded("id-air"))
+    }
+
     func test_aFoldedChevron_restsTurned_afterLayoutMovesItMidSpin() throws {
         let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
         let originalFolds = SidebarFolds.shared
