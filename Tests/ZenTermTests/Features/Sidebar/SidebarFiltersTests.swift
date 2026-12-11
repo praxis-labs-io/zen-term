@@ -65,6 +65,15 @@ final class SidebarFiltersTests {
         return item
     }
 
+    private static let nothingShown = "No agents match the filter."
+
+    private var notes: [String] {
+        func labels(in view: NSView) -> [EmptyStateLabel] {
+            view.subviews.flatMap { [$0 as? EmptyStateLabel].compactMap(\.self) + labels(in: $0) }
+        }
+        return labels(in: sidebar.view).map(\.stringValue).filter { !$0.isEmpty }
+    }
+
     private var sections: [SidebarMachineSection] { sidebar.view.sectionsForTesting }
     private var listedAgents: [Int] { sidebar.view.agentRowsForTesting.compactMap { $0.itemForTesting?.id.raw } }
 
@@ -145,7 +154,7 @@ final class SidebarFiltersTests {
             sidebar.renderAgents([agent(1, .working)])
             window.layoutIfNeeded()
             try sendClick(to: view.agentFilter.button)
-            #expect(view.agentFilter.rowsForTesting.count == 2)
+            #expect(view.agentFilter.rowsForTesting.count == 5)
 
             sidebar.renderAgents([])
 
@@ -162,27 +171,44 @@ final class SidebarFiltersTests {
         #expect(sections.map(\.machine) == [nil])
     }
 
-    @Test func uncheckingWorkingAgents_listsOnlyTheAgentsWaitingOnYou() {
-        sidebar.renderAgents([agent(1, .working), agent(2, .blocked), agent(3, .done)])
+    @Test func uncheckingAState_hidesItsAgents() {
+        sidebar.renderAgents([agent(1, .working), agent(2, .blocked), agent(3, .done), agent(4, .idle)])
+
+        sidebar.toggleAgentFilter(at: 2)
+        #expect(listedAgents == [2, 3, 4])
+        #expect(sidebar.view.agentFilter.button.isActive)
 
         sidebar.toggleAgentFilter(at: 0)
+        sidebar.toggleAgentFilter(at: 3)
+        #expect(listedAgents == [3])
 
-        #expect(listedAgents == [2, 3])
-        #expect(sidebar.view.agentFilter.button.isActive)
+        sidebar.toggleAgentFilter(at: 2)
+        #expect(listedAgents == [1, 3])
+    }
+
+    @Test func aFilterThatHidesEveryAgent_saysSo() {
+        sidebar.renderAgents([agent(1, .working), agent(2, .blocked)])
+        #expect(!notes.contains(Self.nothingShown))
+
+        sidebar.toggleAgentFilter(at: 0)
+        sidebar.toggleAgentFilter(at: 2)
+
+        #expect(listedAgents.isEmpty)
+        #expect(notes.contains(Self.nothingShown))
     }
 
     @Test func agentProcesses_writesTheSettingAndReloadsIt_soEachClickFlipsIt() throws {
         sidebar.renderAgents([agent(1, .working), agent(2, .working, role: .process)])
         #expect(listedAgents == [1, 2])
 
-        sidebar.toggleAgentFilter(at: 1)
+        sidebar.toggleAgentFilter(at: 4)
 
         #expect(listedAgents == [1])
         #expect(!GeneralConfig.current.agentProcesses)
         let written = try String(contentsOf: configRoot.appendingPathComponent("config"), encoding: .utf8)
         #expect(written.contains("agent-processes = false"))
 
-        sidebar.toggleAgentFilter(at: 1)
+        sidebar.toggleAgentFilter(at: 4)
 
         #expect(listedAgents == [1, 2])
         #expect(GeneralConfig.current.agentProcesses)
@@ -216,8 +242,9 @@ final class SidebarFiltersTests {
             window.layoutIfNeeded()
 
             try sendClick(to: view.agentFilter.button)
-            let working = try #require(view.agentFilter.rowsForTesting.first)
-            try sendClick(to: working)
+            let rows = view.agentFilter.rowsForTesting
+            #expect(rows.map(\.title) == ["Waiting", "Done", "Working", "Idle", "Agent Processes"])
+            try sendClick(to: rows[2])
 
             #expect(listedAgents == [2])
             view.agentFilter.close()

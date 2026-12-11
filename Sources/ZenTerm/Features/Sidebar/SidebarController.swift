@@ -47,8 +47,8 @@ final class SidebarController {
     private var foldObserver: NSObjectProtocol?
     private var renderedRows: [SidebarRowItem] = []
     private var agents: [SidebarAgentItem] = []
-    // Off, the Agents list shows only the agents waiting on you.
-    private var showsWorkingAgents = true
+    // States the Agents filter hides, with their rows.
+    private var hiddenStates: Set<AttentionTone> = []
     // Machines the Workspaces filter hides, with their agents.
     private var hiddenMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
@@ -616,19 +616,21 @@ final class SidebarController {
 
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
-        var shown = items
         #if DEBUG
-            shown += SidebarFakeMachines.agents
+            let shown = items + SidebarFakeMachines.agents
+        #else
+            let shown = items
         #endif
-        if !GeneralConfig.current.agentProcesses { shown = shown.filter { $0.role != .process } }
         reconcileHiddenMachines()
         let machines = heads.map { (id: $0.machine, name: $0.title) }
         let visible = AgentGroups.make(shown, machines: machines)
             .filter { !hiddenMachines.contains($0.machine) }.flatMap(\.items)
-        let listed = showsWorkingAgents ? visible : AgentGroups.waiting(visible)
+        let listed = AgentGroups.filtered(
+            visible, states: Set(AttentionTone.allCases).subtracting(hiddenStates),
+            processes: GeneralConfig.current.agentProcesses)
         view.renderAgents(
             AgentGroups.make(listed, machines: machines),
-            note: !showsWorkingAgents && listed.isEmpty && !visible.isEmpty ? Self.nothingWaiting : nil)
+            note: listed.isEmpty && !visible.isEmpty ? Self.nothingShown : nil)
         view.agentFilter.refresh(agentFilterItems())
     }
 
@@ -639,17 +641,17 @@ final class SidebarController {
     }
 
     private func agentFilterItems() -> [CheckboxDropdownItem] {
-        [
-            CheckboxDropdownItem(title: "Working Agents", isChecked: showsWorkingAgents),
-            CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses),
-        ]
+        AttentionTone.allCases.map { state in
+            CheckboxDropdownItem(title: state.accessibilityName, isChecked: !hiddenStates.contains(state))
+        } + [CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses)]
     }
 
     // Agent Processes is the `agent-processes` setting, so Settings and this list agree. The reload renders every window's
     // list before the click returns, so the next click reads the value this one wrote.
     func toggleAgentFilter(at index: Int) {
-        guard index == 1 else {
-            showsWorkingAgents.toggle()
+        if AttentionTone.allCases.indices.contains(index) {
+            let state = AttentionTone.allCases[index]
+            if hiddenStates.remove(state) == nil { hiddenStates.insert(state) }
             return renderAgents(agents)
         }
         do {
@@ -680,7 +682,7 @@ final class SidebarController {
         renderAgents(agents)
     }
 
-    private static let nothingWaiting = "No agents are waiting on you."
+    private static let nothingShown = "No agents match the filter."
 
     private func fakeRows(on machine: String?) -> [SidebarRowItem] {
         #if DEBUG
