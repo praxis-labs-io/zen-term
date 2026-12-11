@@ -620,6 +620,8 @@ final class SidebarController {
         leadWidth?.constant = lead.contentWidth
     }
 
+    var machineNames: [(id: String?, name: String)] { heads.map { (id: $0.machine, name: $0.title) } }
+
     func renderAgents(_ items: [SidebarAgentItem]) {
         agents = items
         #if DEBUG
@@ -628,7 +630,7 @@ final class SidebarController {
             let shown = items
         #endif
         hiddenMachines = Self.reconciled(hiddenMachines, machines: heads)
-        let machines = heads.map { (id: $0.machine, name: $0.title) }
+        let machines = machineNames
         let states = Set(AttentionTone.allCases).subtracting(hiddenStates)
         let processes = GeneralConfig.current.agentProcesses
         let groups: [AgentGroups.Group]

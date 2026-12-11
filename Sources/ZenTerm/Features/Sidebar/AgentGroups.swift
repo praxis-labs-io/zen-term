@@ -47,9 +47,14 @@ enum AgentGroups {
         return ordered.map { item in
             guard item.role == .agent else { return item }
             var named = item
-            named.detail = [item.place.name, names[item.place.machine]].compactMap { $0 }.joined(separator: " · ")
+            named.detail = placeTitle(item.place, names: names)
             return named
         }
+    }
+
+    // A place named with its machine, where more than one machine shares the list.
+    static func placeTitle(_ place: SidebarAgentItem.Place, names: [String?: String]) -> String {
+        [place.name, names[place.machine]].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func hiding(_ machines: Set<String?>, in items: [SidebarAgentItem]) -> [SidebarAgentItem] {
