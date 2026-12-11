@@ -81,6 +81,7 @@ enum ChromeThemeDeriver {
     // The graphite chip style is one dark tile on every theme, so it stays dark on a light one.
     static let graphiteChip = TerminalColor(red: 58, green: 58, blue: 60)
     static let whiteGlyph = TerminalColor(red: 255, green: 255, blue: 255)
+    static let graphiteGlyph: CGFloat = 0.9
     static let graphiteMutedGlyph: CGFloat = 0.45
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.

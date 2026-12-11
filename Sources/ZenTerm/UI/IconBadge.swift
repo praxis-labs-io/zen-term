@@ -122,12 +122,14 @@ final class IconBadge: NSView, ThemeReapplying {
             return Paint(fill: raised, glyph: chrome.ink(look == .muted ? .muted : .normal), alpha: alpha)
         case .lineGraphite:
             let white = ChromeThemeDeriver.whiteGlyph.nsColor
+            // swiftlint:disable:next raw_alpha - graphite is one tile on every theme, so its glyph alpha is too
+            let icon = white.withAlphaComponent(ChromeThemeDeriver.graphiteGlyph)
             let glyph: NSColor =
                 switch look {
-                case .warning, .accent: hue?.nsColor ?? white
+                case .warning, .accent: hue?.nsColor ?? icon
                 // swiftlint:disable:next raw_alpha - graphite is one tile on every theme, so its muted alpha is too
                 case .muted: white.withAlphaComponent(ChromeThemeDeriver.graphiteMutedGlyph)
-                default: white
+                default: icon
                 }
             return Paint(fill: ChromeThemeDeriver.graphiteChip.nsColor, glyph: glyph, alpha: alpha)
         }

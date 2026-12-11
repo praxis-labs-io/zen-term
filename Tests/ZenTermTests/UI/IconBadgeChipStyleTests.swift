@@ -88,12 +88,13 @@ final class IconBadgeChipStyleTests {
     private func graphiteLook(_ look: ProcessIcon.Look) -> Drawn {
         let graphite = ChromeThemeDeriver.graphiteChip.nsColor
         let white = ChromeThemeDeriver.whiteGlyph.nsColor
+        let icon = white.withAlphaComponent(0.9)
         switch look {
         case .brand, .artwork, .catalog: return lineLook(look)
-        case .faint: return Drawn(fill: graphite, glyph: white, alpha: ChromeTheme.InkLevel.faint.alpha)
+        case .faint: return Drawn(fill: graphite, glyph: icon, alpha: ChromeTheme.InkLevel.faint.alpha)
         case .muted: return Drawn(fill: graphite, glyph: white.withAlphaComponent(0.45))
-        case .warning, .accent: return Drawn(fill: graphite, glyph: hue(look)?.nsColor ?? white)
-        default: return Drawn(fill: graphite, glyph: white)
+        case .warning, .accent: return Drawn(fill: graphite, glyph: hue(look)?.nsColor ?? icon)
+        default: return Drawn(fill: graphite, glyph: icon)
         }
     }
 

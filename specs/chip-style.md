@@ -25,9 +25,9 @@ process alone, so a style change never swaps it.
 
 | Look | line | line-graphite | line-solid |
 | --- | --- | --- | --- |
-| Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | graphite, white icon | as in line |
-| Process kind with a hue | chipRaised, icon in ink(.normal) | graphite, white icon | the kind's deepened hue, white icon |
-| Purpose | hue at badgeTint, icon in the hue | graphite, white icon | the deepened purpose hue, white icon |
+| Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | graphite, white icon at 90% | as in line |
+| Process kind with a hue | chipRaised, icon in ink(.normal) | graphite, white icon at 90% | the kind's deepened hue, white icon |
+| Purpose | hue at badgeTint, icon in the hue | graphite, white icon at 90% | the deepened purpose hue, white icon |
 | Warning | warning at badgeTint, icon in warning | graphite, icon in warning | deepened warning, white icon |
 | Accent (running mode) | accent at badgeTint, icon in accent | graphite, icon in accent | deepened accent, white icon |
 | Muted (closed) | chipRaised, icon in ink(.muted) | graphite, white icon at 45% | as in line |
@@ -68,9 +68,10 @@ fallback hue.
 
 ## Derived colors
 
-- **Graphite** `#3A3A3C`, the white icon of the graphite and solid styles and the 45%
-  muted alpha are theme-independent, named once in `ChromeThemeDeriver` beside
-  `lightCeiling` (`graphiteChip`, `whiteGlyph`, `graphiteMutedGlyph`), and listed as
+- **Graphite** `#3A3A3C`, the white icon of the graphite and solid styles, the graphite
+  icon's 90% alpha and the 45% muted alpha are theme-independent, named once in
+  `ChromeThemeDeriver` beside `lightCeiling` (`graphiteChip`, `whiteGlyph`,
+  `graphiteGlyph`, `graphiteMutedGlyph`), and listed as
   exceptions in `docs/design-system.md`.
 - **Deepened hues.** `ChromeThemeDeriver` darkens every ANSI slot, which covers the six
   hues and any accent, and `warning`, toward black in 1% steps until white reaches 3:1,

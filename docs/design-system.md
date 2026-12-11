@@ -85,8 +85,9 @@ follow the macOS appearance, not the theme.
   editor; a field calls `applyThemedEditor()` on a theme change.
 - The exceptions are the shadow's black in `FloatShadow`, whose strength is solved per
   theme, the white a light theme's raised fill lifts toward, a process chip's brand
-  colors (below), and the graphite chip style's tile, white glyph and muted glyph alpha
-  (`ChromeThemeDeriver.graphiteChip`, `whiteGlyph`, `graphiteMutedGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
+  colors (below), and the graphite chip style's tile, white glyph, glyph alpha and muted
+  glyph alpha (`ChromeThemeDeriver.graphiteChip`, `whiteGlyph`, `graphiteGlyph`,
+  `graphiteMutedGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
 
 ### Process chips
 
@@ -114,7 +115,7 @@ palette row. A sidebar worktree's chip starts under its workspace's title (`List
 The colors above are the `line` chip style. `chip-style` picks the style, and
 `IconBadge.reapplyTheme()` reads it, so a change redraws every chip through
 `ConfigChange.chipStyle`. In `line-graphite` every chip but a brand, artwork or catalog
-chip takes the `graphiteChip` tile and the `whiteGlyph` glyph. A warning chip and a
+chip takes the `graphiteChip` tile and the `whiteGlyph` glyph at `graphiteGlyph`. A warning chip and a
 running mode's accent chip keep their hue on the glyph, a muted chip's glyph takes
 `graphiteMutedGlyph`, and a faint chip is the neutral chip of the style at faint opacity.
 
