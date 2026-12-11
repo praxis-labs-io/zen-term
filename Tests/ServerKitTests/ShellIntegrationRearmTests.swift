@@ -20,7 +20,7 @@ final class ShellIntegrationRearmTests: XCTestCase {
 
     func test_nuAndElvishRestageTheirIntegrationsDataDirectory_andNuLoadsItsModule() {
         let restage =
-            "if [ -d \"$GHOSTTY_RESOURCES_DIR/shell-integration\" ]; then "
+            "if [ -n \"${GHOSTTY_RESOURCES_DIR-}\" ] && [ -d \"$GHOSTTY_RESOURCES_DIR/shell-integration\" ]; then "
             + "export GHOSTTY_SHELL_INTEGRATION_XDG_DIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration\"; "
             + "export XDG_DATA_DIRS=\"$GHOSTTY_SHELL_INTEGRATION_XDG_DIR${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}\"; "
         XCTAssertEqual(

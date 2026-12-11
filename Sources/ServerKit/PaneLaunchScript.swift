@@ -10,9 +10,9 @@ public enum PaneLaunchScript {
         return csh ? [shell, "-f", "-c", cshLogin + script] : [shell, "-l", "-i", "-c", script]
     }
 
-    /// The argv that runs `script(shell)` in a login shell of `shell`, the program that reads the script: `shellArgv[0]`
-    /// when it reads sh, fish or csh syntax, else /bin/sh. For `unreportedLoginShell`, a script for csh, one for fish
-    /// and one for sh, picked by `$SHELL` there.
+    /// The argv that runs `script(shell)` in a login shell of `shell`, the program that reads the script: /bin/sh when
+    /// `shellArgv[0]` is a shell that rejects sh syntax, such as nu or elvish, else `shellArgv[0]`. For
+    /// `unreportedLoginShell`, a script for csh, one for fish and one for sh, picked by `$SHELL` there.
     public static func loginArgv(in shellArgv: [String], running script: (_ shell: String) -> String) -> [String] {
         guard shellArgv == unreportedLoginShell else {
             let reader = scriptReader(for: shellArgv[0])
@@ -26,19 +26,17 @@ public enum PaneLaunchScript {
         ]
     }
 
-    // Any other shell, such as nu or elvish, may reject a script in these syntaxes, so /bin/sh reads its script.
-    private static let posixShells = ["bash", "zsh", "sh", "dash", "ksh"]
-    private static let scriptShells = Set(posixShells + ["fish", "csh", "tcsh"])
+    // A shell named nowhere here reads its own script, so a POSIX shell such as mksh keeps its own login files.
+    private static let unscriptedShells = ["nu", "elvish", "xonsh", "pwsh", "ion"]
 
     private static func scriptReader(for shell: String) -> String {
-        scriptShells.contains(URL(fileURLWithPath: shell).lastPathComponent) ? shell : "/bin/sh"
+        unscriptedShells.contains(URL(fileURLWithPath: shell).lastPathComponent) ? "/bin/sh" : shell
     }
 
-    // A script for sh goes to `$SHELL` only when that shell reads sh, else to /bin/sh, as `scriptReader` picks.
     private static func byAccountShell(csh: String, fish: String, other: String) -> String {
         #"case "${SHELL##*/}" in csh|tcsh) exec "$SHELL" "# + csh + #";; fish) exec "$SHELL" "# + fish + ";; "
-            + posixShells.joined(separator: "|") + #") __zen_sh=$SHELL;; *) __zen_sh=/bin/sh;; esac; exec "$__zen_sh" "#
-            + other
+            + unscriptedShells.joined(separator: "|")
+            + #") __zen_sh=/bin/sh;; *) __zen_sh=${SHELL:-/bin/sh};; esac; exec "$__zen_sh" "# + other
     }
 
     private static func arguments(_ argv: [String]) -> String {
