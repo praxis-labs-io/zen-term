@@ -513,7 +513,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   Ownership passes through any open pane, so a process under a helper whose agent left still
   lists under the agent above that helper. A helper whose agent is gone lists top-level as an agent. A family sorts by its most
   urgent member. The agent picker (⌘⇧O) shows these same items, re-read on every render while it is open, grouped
-  under each family head's place in sidebar order; ↵ is the row's jump, except it never hides a shown float.
+  under each family head's place in sidebar order. Once a second machine exists, each place's header and search
+  name carry its machine, joined as `AgentGroups.placeTitle` joins the ungrouped Agents rows. ↵ is the row's jump,
+  except it never hides a shown float.
   A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **The Agents list groups families by machine, in sidebar order.** `AgentGroups` buckets each
   family by its head's machine and keeps urgency order inside a bucket. Once a second machine
@@ -653,8 +655,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and
   update button beside it keep their clicks. Its list is the sidebar's own rows, from the
-  `SidebarRowItem`s the sidebar renders; the current row
-  carries ⌘P's Current suffix. A choice goes through the sidebar's `onActivate`, and closing the
+  `SidebarRowItem`s the sidebar renders, with another machine's closed rows left out since they are labels. Once a
+  second machine exists, each machine's rows sit under its caption in sidebar order, and a query drops the caption
+  of a machine with no match. The current row carries ⌘P's Current suffix. A choice goes through the sidebar's `onActivate`, and closing the
   list hands focus back to the pane. While the list is open
   the pane reports unfocused, as it does while the sidebar holds focus. Docking or a reveal
   closes it.
@@ -730,7 +733,8 @@ New modal surfaces compose the existing primitives.
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
 - **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionField`, the sidebar
-  row menu, the icon grid) and owns its dismissal: a local event monitor closes it on Esc
+  row menu, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
+  below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen
   the list. Esc during input-method composition is left to the marked text. Owners only hear
