@@ -1,7 +1,7 @@
 import AppKit
 import TerminalKit
 
-// A symbol or mark on a rounded chip: tinted by one chrome role, or a process's app-icon chip.
+// A process's chip: a small app icon in its brand's colors, or the theme's in its icon style.
 final class IconBadge: NSView, ThemeReapplying {
     enum Size {
         case small
@@ -16,156 +16,128 @@ final class IconBadge: NSView, ThemeReapplying {
 
         var imageSide: CGFloat {
             switch self {
-            case .small: return 11
+            case .small: return 10
             case .regular: return 16
-            }
-        }
-
-        var pointSize: CGFloat {
-            switch self {
-            case .small: return 11
-            case .regular: return ChromeMetrics.Icon.md
             }
         }
     }
 
-    private enum Fill {
-        case role((ChromeTheme) -> TerminalColor)
-        case process(ProcessIcon)
+    private struct Paint {
+        let fill: NSColor
+        let glyph: NSColor?
+        var alpha: CGFloat = 1
     }
 
     private let icon = NSImageView()
     private let size: Size
-    private var fill: Fill
-    private var shown: ProcessIcon?
+    private(set) var process: ProcessIcon
+    // Nil follows the configured style; a picker previewing each style sets its own.
+    var style: GeneralConfig.IconStyle?
     private let sheen = NSView()
     private let sheenLayer = CAGradientLayer()
     private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: size.imageSide)
     private lazy var iconHeight = icon.heightAnchor.constraint(equalToConstant: size.imageSide)
 
-    convenience init(
-        symbol: String, accessibilityDescription: String?, size: Size, role: @escaping (ChromeTheme) -> TerminalColor
-    ) {
-        self.init(size: size, fill: .role(role))
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: accessibilityDescription)
-        icon.symbolConfiguration = .init(pointSize: size.pointSize, weight: .semibold)
-    }
-
-    convenience init(
-        image: NSImage?, accessibilityDescription: String?, size: Size, role: @escaping (ChromeTheme) -> TerminalColor
-    ) {
-        self.init(size: size, fill: .role(role))
-        icon.image = image
-        icon.setAccessibilityLabel(accessibilityDescription)
-        sizeIcon(scale: 1)
-    }
-
-    convenience init(process: ProcessIcon, size: Size) {
-        self.init(size: size, fill: .process(process))
+    init(process: ProcessIcon, size: Size, style: GeneralConfig.IconStyle? = nil) {
+        self.size = size
+        self.process = process
+        self.style = style
+        super.init(frame: NSRect(x: 0, y: 0, width: size.side, height: size.side))
+        wantsLayer = true
         layer?.cornerRadius = ChromeMetrics.Radius.icon(size.side)
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
+        translatesAutoresizingMaskIntoConstraints = false
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        addSubview(icon)
         ChipSheen.shape(sheenLayer, .chip)
         sheen.layer = sheenLayer
         sheen.wantsLayer = true
         sheen.frame = bounds
         sheen.autoresizingMask = [.width, .height]
         addSubview(sheen)
-        show(process, animated: false)
-    }
-
-    private init(size: Size, fill: Fill) {
-        self.size = size
-        self.fill = fill
-        super.init(frame: NSRect(x: 0, y: 0, width: size.side, height: size.side))
-        wantsLayer = true
-        layer?.cornerRadius = ChromeMetrics.Radius.control
-        translatesAutoresizingMaskIntoConstraints = false
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        addSubview(icon)
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: size.side),
             heightAnchor.constraint(equalToConstant: size.side),
             icon.centerXAnchor.constraint(equalTo: centerXAnchor),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        reapplyTheme()
+        present(process)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    var process: ProcessIcon? {
-        if case .process(let process) = fill { return process }
-        return nil
+    func show(_ process: ProcessIcon, animated: Bool = true) {
+        guard process != self.process else { return }
+        if animated, window != nil, let layer { Motion.crossfade(layer) }
+        present(process)
     }
 
-    func show(_ process: ProcessIcon, animated: Bool = true) {
-        guard case .process = fill, process != shown else { return }
-        shown = process
-        if animated, window != nil, let layer { Motion.crossfade(layer) }
-        fill = .process(process)
+    private func present(_ process: ProcessIcon) {
+        self.process = process
         icon.image = process.image
         icon.setAccessibilityLabel(process.name)
-        sizeIcon(scale: process.scale)
+        iconWidth.constant = size.imageSide * process.scale
+        iconHeight.constant = size.imageSide * process.scale
+        NSLayoutConstraint.activate([iconWidth, iconHeight])
         reapplyTheme()
     }
 
-    private func sizeIcon(scale: CGFloat) {
-        iconWidth.constant = size.imageSide * scale
-        iconHeight.constant = size.imageSide * scale
-        NSLayoutConstraint.activate([iconWidth, iconHeight])
+    func reapplyTheme() {
+        let paint = Self.paint(process, style: style ?? GeneralConfig.current.iconStyle)
+        icon.contentTintColor = paint.glyph
+        alphaValue = paint.alpha
+        layer?.backgroundColor = paint.fill.cgColor
+        layer?.borderColor = Theme.current.chrome.fill(alpha: ChromeTheme.border).cgColor
+        layer?.borderWidth = ChromeMetrics.Border.width
+        sheenLayer.colors = ChipSheen.colors(.chip)
     }
 
-    func reapplyTheme() {
+    private static func paint(_ process: ProcessIcon, style: GeneralConfig.IconStyle) -> Paint {
+        let look = process.look
         let chrome = Theme.current.chrome
-        alphaValue = 1
-        switch fill {
-        case .role(let role):
-            let color = role(chrome)
-            layer?.backgroundColor = chrome.tint(color, alpha: ChromeTheme.badgeTint).cgColor
-            icon.contentTintColor = color.nsColor
-        case .process(let process):
-            layer?.borderColor = chrome.fill(alpha: ChromeTheme.border).cgColor
-            layer?.borderWidth = ChromeMetrics.Border.width
-            let fill: NSColor
-            switch process.look {
-            case .brand(let brandFill, let glyph):
-                fill = brandFill.nsColor
-                icon.contentTintColor = glyph.nsColor
-            case .artwork(let artworkFill):
-                fill = artworkFill.nsColor
-                icon.contentTintColor = nil
-            case .purpose, .accent:
-                if let slot = process.look.hue(beside: chrome.accentSlot) {
-                    let hue = slot.color(in: Theme.current.terminal)
-                    fill = ChromeTheme.surface(
-                        tint: chrome.tint(hue, alpha: ChromeTheme.badgeTint), over: chrome.chipRaised.nsColor)
-                    icon.contentTintColor = hue.nsColor
-                    break
-                }
-                fallthrough
-            case .neutral, .catalog:
-                fill = chrome.chipRaised.nsColor
-                icon.contentTintColor = chrome.ink(.normal)
-            case .warning:
-                fill = ChromeTheme.surface(
-                    tint: chrome.tint(chrome.warning, alpha: ChromeTheme.badgeTint), over: chrome.chipRaised.nsColor)
-                icon.contentTintColor = chrome.warning.nsColor
-            case .muted:
-                fill = chrome.chipRaised.nsColor
-                icon.contentTintColor = chrome.ink(.muted)
-            case .faint:
-                fill = chrome.chipRaised.nsColor
-                icon.contentTintColor = chrome.ink(.normal)
-                alphaValue = ChromeTheme.InkLevel.faint.alpha
-            }
-            layer?.backgroundColor = fill.cgColor
-            sheenLayer.colors = ChipSheen.colors(.chip)
+        let raised = chrome.chipRaised.nsColor
+        switch look {
+        case .brand(let fill, let glyph):
+            return Paint(fill: fill.nsColor, glyph: glyph.nsColor)
+        case .artwork(let fill):
+            return Paint(fill: fill.nsColor, glyph: nil)
+        case .catalog:
+            return Paint(fill: raised, glyph: chrome.ink(.normal))
+        case .neutral, .muted, .faint, .purpose, .accent, .warning:
+            break
         }
+        let alpha = look == .faint ? ChromeTheme.InkLevel.faint.alpha : 1
+        let white = ChromeThemeDeriver.whiteGlyph.nsColor
+        let hue: TerminalColor? =
+            switch look {
+            case .warning: chrome.warning
+            case .purpose, .accent:
+                look.hue(beside: chrome.accentSlot).map { $0.color(in: Theme.current.terminal) }
+            default: nil
+            }
+        switch style {
+        case .neutral:
+            let glyph = look == .warning || look == .accent ? hue?.nsColor : nil
+            return Paint(fill: raised, glyph: glyph ?? chrome.ink(look == .muted ? .muted : .normal), alpha: alpha)
+        case .solid:
+            let tile =
+                look == .warning
+                ? chrome.deepenedWarning : process.solidHue(beside: chrome.accentSlot).map(chrome.deepened)
+            if let tile { return Paint(fill: tile.nsColor, glyph: white, alpha: alpha) }
+        case .tinted:
+            break
+        }
+        if let hue {
+            return Paint(
+                fill: ChromeTheme.surface(tint: chrome.tint(hue, alpha: ChromeTheme.badgeTint), over: raised),
+                glyph: hue.nsColor, alpha: alpha)
+        }
+        return Paint(fill: raised, glyph: chrome.ink(look == .muted ? .muted : .normal), alpha: alpha)
     }
 
     var fillForTesting: CGColor? { layer?.backgroundColor }
-    var shownProcessForTesting: ProcessIcon? { shown }
     var iconImageForTesting: NSImage? { icon.image }
+    var iconTintForTesting: NSColor? { icon.contentTintColor }
 }

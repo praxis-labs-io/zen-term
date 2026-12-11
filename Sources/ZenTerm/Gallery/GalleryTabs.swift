@@ -65,12 +65,25 @@
                 ProcessIcon.forAgent("claude"), ProcessIcon.forAgent("codex"), ProcessIcon.forAgent("gemini"),
                 ProcessIcon.forAgent("pi"), ProcessIcon.forProgram("docker"), .shell, .unknownAgent, .worktree,
             ]
+            let kinds = [
+                "ssh", "sleep", "make", "pip", "pytest", "yazi", "rg", "less", "tail", "top", "curl", "zellij",
+                "gpg", "duckdb", "nano",
+            ].map { ProcessIcon.forProgram($0) }
+            let looks: [ProcessIcon] =
+                [
+                    .terminal, .closedWorkspace, .closedWorkspace.faded, .workspace, .tab, .pane, .window,
+                    ProcessIcon.find.active, .disconnected,
+                ] + [ProcessIcon.toolFloat(.scratch)].compactMap { $0 }
+            let groups: [(String, [ProcessIcon])] = [
+                ("Brand, artwork, generic, worktree", icons), ("Process kinds", kinds),
+                ("Neutral, muted, faint, purposes, accent, warning, catalog", looks),
+            ]
             return GallerySection(
                 title: "IconBadge: process chips",
-                rows: [IconBadge.Size.small, .regular].map { size in
-                    GallerySection.Row(
-                        label: "Brand, artwork, generic, worktree",
-                        samples: icons.map { IconBadge(process: $0, size: size) })
+                rows: [IconBadge.Size.small, .regular].flatMap { size in
+                    groups.map { label, group in
+                        GallerySection.Row(label: label, samples: group.map { IconBadge(process: $0, size: size) })
+                    }
                 })
         }
 

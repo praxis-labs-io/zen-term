@@ -7,6 +7,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     private var themeEntries: [ThemeEntry] = []
     private weak var themeDropdown: Dropdown?
     private weak var accentDropdown: Dropdown?
+    private weak var iconStyleDropdown: Dropdown?
 
     private static let accentSlots: [AccentSlot?] = [nil] + AccentSlot.allCases
 
@@ -14,6 +15,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addGroup("Theme") {
             self.addThemeRow()
             self.addAccentRow()
+            self.addIconStyleRow()
         }
         addGroup("Window") {
             self.addToggleRow(key: "window-chrome", caption: "Window buttons", blurb: nil, read: { $0.windowChrome })
@@ -160,7 +162,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
                 group: slot.map { $0.isBright ? "Bright" : "Normal" },
                 note: resolved.hex,
                 isSelected: index == selected,
-                swatch: resolved.nsColor)
+                leading: .swatch(resolved.nsColor))
         }
     }
 
@@ -179,9 +181,47 @@ final class SettingsAppearanceSection: SettingsFormSection {
         accentDropdown?.setItems(accentItems(selected: selected), selectedIndex: selected)
     }
 
+    private func addIconStyleRow() {
+        registerScalarKey("icon-style")
+        let selected = Self.currentIconStyleIndex()
+        let dropdown = Dropdown(items: Self.iconStyleItems(selected: selected), selectedIndex: selected) {
+            [weak self] index in self?.selectIconStyle(index)
+        }
+        iconStyleDropdown = dropdown
+
+        addCustomRow(
+            key: "icon-style", caption: "Icon style", description: nil,
+            control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
+            refresh: { [weak self] in self?.refreshIconStyleRow() })
+    }
+
+    static func iconStyleItems(selected: Int) -> [DropdownItem] {
+        GeneralConfig.IconStyle.allCases.enumerated().map { index, style in
+            DropdownItem(
+                title: style.displayName, group: nil, note: nil, isSelected: index == selected,
+                leading: .process(.workspace, style: style))
+        }
+    }
+
+    private static func currentIconStyleIndex() -> Int {
+        GeneralConfig.IconStyle.allCases.firstIndex(of: GeneralConfig.current.iconStyle) ?? 0
+    }
+
+    private func selectIconStyle(_ index: Int) {
+        let styles = GeneralConfig.IconStyle.allCases
+        guard styles.indices.contains(index) else { return }
+        write("icon-style", styles[index].rawValue, row: "icon-style")
+    }
+
+    private func refreshIconStyleRow() {
+        let selected = Self.currentIconStyleIndex()
+        iconStyleDropdown?.setItems(Self.iconStyleItems(selected: selected), selectedIndex: selected)
+    }
+
     override func reapplyTheme() {
         super.reapplyTheme()
         refreshAccentRow()
+        refreshIconStyleRow()
     }
 
     /// Static so the stored read closure doesn't retain the section.

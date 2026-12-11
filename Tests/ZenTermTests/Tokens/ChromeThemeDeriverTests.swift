@@ -354,6 +354,54 @@ final class ChromeThemeDeriverTests: XCTestCase {
             separation * ChromeThemeDeriver.inkClearance + 0.5)
     }
 
+    func test_everyBundledTheme_holdsAWhiteGlyphOnEverySolidTile_onEveryAccent() throws {
+        let purposes: [ProcessIcon.Look] = [
+            .purpose(.workspace), .purpose(.tab), .purpose(.pane), .purpose(.window), .accent,
+        ]
+        let white = ChromeThemeDeriver.whiteGlyph
+        var checked = 0
+        for (token, terminal) in try bundledTerminals() {
+            for accent in AccentSlot.allCases {
+                let chrome = ChromeThemeDeriver.derive(from: terminal, accent: accent)
+                let slots =
+                    ProcessIcon.allForTesting.compactMap { $0.solidHue(beside: accent) }
+                    + purposes.compactMap { $0.hue(beside: accent) }
+                let tiles = [("warning", chrome.deepenedWarning)] + slots.map { ($0.rawValue, chrome.deepened($0)) }
+                for (slot, tile) in tiles {
+                    let ratio = ChromeThemeDeriver.contrastRatio(white, tile)
+                    XCTAssertGreaterThanOrEqual(
+                        ratio, ChromeThemeDeriver.solidGlyphContrast,
+                        "\(token) with a \(accent) accent puts white on \(slot) at \(ratio)")
+                    checked += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, ThemeCatalog.bundled.count * AccentSlot.allCases.count)
+    }
+
+    func test_aHueThatAlreadyHoldsAWhiteGlyph_isUsedAsIs() {
+        let navy = TerminalColor(red: 20, green: 40, blue: 120)
+        XCTAssertGreaterThanOrEqual(
+            ChromeThemeDeriver.contrastRatio(ChromeThemeDeriver.whiteGlyph, navy),
+            ChromeThemeDeriver.solidGlyphContrast)
+        XCTAssertEqual(ChromeThemeDeriver.deepened(navy), navy)
+    }
+
+    func test_aPaleHue_deepensTowardBlack_onlyUntilAWhiteGlyphHolds() {
+        let pale = TerminalColor(red: 240, green: 200, blue: 120)
+        let tile = ChromeThemeDeriver.deepened(pale)
+        let white = ChromeThemeDeriver.whiteGlyph
+        XCTAssertGreaterThanOrEqual(
+            ChromeThemeDeriver.contrastRatio(white, tile), ChromeThemeDeriver.solidGlyphContrast)
+        let darkening = ((1 - Double(tile.red) / Double(pale.red)) * 100).rounded() / 100
+        func scaled(_ channel: UInt8) -> UInt8 { UInt8((Double(channel) * (1 - darkening + 0.01)).rounded()) }
+        let lighter = TerminalColor(red: scaled(pale.red), green: scaled(pale.green), blue: scaled(pale.blue))
+        XCTAssertLessThan(
+            ChromeThemeDeriver.contrastRatio(white, lighter), ChromeThemeDeriver.solidGlyphContrast,
+            "one step lighter than the tile still fails, so the hue darkened no further than it had to")
+        XCTAssertLessThan(tile.red, pale.red)
+    }
+
     private func rgb(_ color: NSColor) -> TerminalColor? {
         guard let srgb = color.usingColorSpace(.sRGB) else { return nil }
         func byte(_ component: CGFloat) -> UInt8 { UInt8((component * 255).rounded()) }

@@ -32,6 +32,7 @@ struct GeneralConfigFieldCoverageTests {
         "paneHeaders": (.live(.chromeLayout), { $0.paneHeaders.toggle() }),
         "agentProcesses": (.live(.chromeLayout), { $0.agentProcesses.toggle() }),
         "reduceMotion": (.live(.motion), { $0.reduceMotion = .on }),
+        "iconStyle": (.live(.iconStyle), { $0.iconStyle = .neutral }),
         "toastDuration": (.live(.toasts), { $0.toastDuration += 1 }),
         "automaticUpdateChecks": (.live(.updates), { $0.automaticUpdateChecks.toggle() }),
         "keepAwakeDisplay": (.live(.keepAwake), { $0.keepAwakeDisplay.toggle() }),

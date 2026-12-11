@@ -18,8 +18,9 @@ struct PaneCommands: ParsableCommand {
                 + "opens. A float closes when that agent exits. Otherwise, or with --outlive-parent, it opens in a "
                 + "tab behind this one. The pane closes when the program exits, unless --keep. With --task, zen "
                 + "answers once the task is sent, or says why it was not. With ZenTerm closed, the program runs, "
-                + "and its pane opens when ZenTerm next opens. With --machine, it runs on that machine, in a new "
-                + "tab of the workspace there that holds its folder, else that machine's first workspace.")
+                + "and its pane opens when ZenTerm next opens. With --machine, it runs on that machine. A float "
+                + "opens in this pane's tab, and a tab opens in the workspace there that holds its folder, else in a "
+                + "new workspace at that folder.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -154,7 +155,7 @@ struct PaneCommands: ParsableCommand {
                 print("zen: ZenTerm is not running on this Mac, so nothing was focused.", to: &standardError)
             }
             if let machine = ran.unplacedOn {
-                print("zen: \(machine) has no workspace, so the pane runs there unshown.", to: &standardError)
+                print("zen: \(machine) reports no home folder, so the pane runs there unshown.", to: &standardError)
             }
             if let answer = ran.wait {
                 try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))

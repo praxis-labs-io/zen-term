@@ -142,7 +142,7 @@ final class AgentNestingTests: WindowTestCase {
         let helperRow = try row(of: helper, in: c)
         XCTAssertEqual(helperRow.nestingLevelForTesting, 1)
         XCTAssertEqual(helperRow.leadingProcessForTesting?.name, "Claude Code", "a helper leads with its agent's chip")
-        XCTAssertEqual(helperRow.processBadgeForTesting?.process?.name, "Claude Code")
+        XCTAssertEqual(helperRow.processBadgeForTesting?.process.name, "Claude Code")
         XCTAssertTrue(helperRow.showsStateForTesting, "a helper agent shows its own state")
         let processRow = try row(of: process, in: c)
         XCTAssertEqual(processRow.nestingLevelForTesting, 1)
@@ -185,7 +185,7 @@ final class AgentNestingTests: WindowTestCase {
         process.surface.foreground = .job("htop", "30")
         c.pollTitlesForTesting()
 
-        XCTAssertEqual(try row(of: process, in: c).processBadgeForTesting?.process?.name, "htop")
+        XCTAssertEqual(try row(of: process, in: c).processBadgeForTesting?.process.name, "htop")
 
         process.surface.foreground = ForegroundProgram(pid: 1, name: "launchd")
         c.pollTitlesForTesting()

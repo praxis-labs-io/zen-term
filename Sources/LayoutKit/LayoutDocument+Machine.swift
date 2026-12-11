@@ -1,33 +1,59 @@
 import Foundation
 
-// Another machine's document holds addresses as that machine's server names them, and this Mac's server prefixes them
-// with the machine's name: the Air's `t7` is `air/t7` here.
+// A machine's document holds its own terminals bare and another machine's by that machine's server id, as `zen.parent`
+// labels do, since each Mac names a machine its own way. This Mac names the Air's `t7` as `air/t7`.
 extension LayoutDocument {
-    /// `address` as this Mac's server names another machine's terminal.
-    public static func qualified(_ address: String, by machine: String) -> String { "\(machine)/\(address)" }
+    /// The server ids this Mac knows: its own, and each added machine's under this Mac's name for it.
+    public struct ServerIDs: Equatable, Sendable {
+        public var core: String?
+        public var byName: [String: String]
 
-    /// `address` as `machine`'s own server names it, nil when it is not one of that machine's.
-    public static func bare(_ address: String, on machine: String) -> String? {
-        let prefix = "\(machine)/"
-        guard address.hasPrefix(prefix) else { return nil }
-        return String(address.dropFirst(prefix.count))
+        public init(core: String?, byName: [String: String] = [:]) {
+            self.core = core
+            self.byName = byName
+        }
+
+        /// The server id of `machine`, this Mac's own for nil. Nil when this Mac does not know it.
+        public func id(of machine: String?) -> String? { machine.map { byName[$0] } ?? core }
+
+        func name(ofServer id: String) -> String? { byName.first { $0.value == id }?.key }
     }
 
-    /// The document as this Mac sees `machine`'s, which carries no core: the core is the owning machine's.
-    public func qualified(by machine: String) -> LayoutDocument {
-        mappingTerminals(core: nil) { terminal in
+    /// `address`, as `owner`'s document stores it, as this Mac's server names it. A nil `owner` is this Mac's own
+    /// document. A server id `ids` lacks stays as it is, so writing the document back keeps it.
+    public static func seen(_ address: String, from owner: String?, ids: ServerIDs) -> String {
+        guard let slash = address.firstIndex(of: "/") else { return owner.map { "\($0)/\(address)" } ?? address }
+        let (id, terminal) = (String(address[..<slash]), address[address.index(after: slash)...])
+        if id == ids.core { return String(terminal) }
+        return ids.name(ofServer: id).map { "\($0)/\(terminal)" } ?? address
+    }
+
+    /// `address`, as this Mac's server names it, as `owner`'s document stores it. A machine `ids` lacks stays as it
+    /// is. Nil for this Mac's own terminal while its server id is unknown.
+    public static func stored(_ address: String, on owner: String?, ids: ServerIDs) -> String? {
+        let slash = address.firstIndex(of: "/")
+        let machine = slash.map { String(address[..<$0]) }
+        let terminal = slash.map { String(address[address.index(after: $0)...]) } ?? address
+        if machine == owner { return terminal }
+        guard let id = ids.id(of: machine) else { return machine == nil ? nil : address }
+        return "\(id)/\(terminal)"
+    }
+
+    /// The document `owner` stores as this Mac sees it, with no core when `owner` is another machine.
+    public func seen(from owner: String?, ids: ServerIDs) -> LayoutDocument {
+        mappingTerminals(core: owner == nil ? core : nil) { terminal in
             var terminal = terminal
-            terminal.terminal = terminal.terminal.map { Self.qualified($0, by: machine) }
+            terminal.terminal = terminal.terminal.map { Self.seen($0, from: owner, ids: ids) }
             return terminal
         }
     }
 
-    /// The document as `machine` stores it, with `core`. A pane token is this Mac's, so it never goes in.
-    public func bare(on machine: String, core: String?) -> LayoutDocument {
+    /// The document as `owner` stores it, with `core`. A pane token is this Mac's, so none goes in another machine's.
+    public func stored(on owner: String?, core: String?, ids: ServerIDs) -> LayoutDocument {
         mappingTerminals(core: core) { terminal in
             var terminal = terminal
-            terminal.terminal = terminal.terminal.flatMap { Self.bare($0, on: machine) }
-            terminal.pane = nil
+            terminal.terminal = terminal.terminal.flatMap { Self.stored($0, on: owner, ids: ids) }
+            if owner != nil { terminal.pane = nil }
             return terminal
         }
     }

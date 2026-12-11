@@ -32,15 +32,11 @@ struct ProcessIcon: Equatable {
 
         func hue(beside accent: AccentSlot) -> AccentSlot? {
             switch self {
-            case .workspace: return [.black, .white].contains(Self.family(of: accent)) ? nil : accent
-            case .tab: return Self.family(of: accent) == .cyan ? .magenta : .cyan
-            case .pane: return Self.family(of: accent) == .yellow ? .green : .yellow
-            case .window: return Self.family(of: accent) == .blue ? .magenta : .blue
+            case .workspace: return [.black, .white].contains(accent.family) ? nil : accent
+            case .tab: return accent.family == .cyan ? .magenta : .cyan
+            case .pane: return accent.family == .yellow ? .green : .yellow
+            case .window: return accent.family == .blue ? .magenta : .blue
             }
-        }
-
-        private static func family(of slot: AccentSlot) -> AccentSlot {
-            AccentSlot.allCases.first { $0.ansiIndex == slot.ansiIndex % 8 } ?? slot
         }
     }
 
@@ -49,6 +45,8 @@ struct ProcessIcon: Equatable {
     let look: Look
     // A mark drawn with its own margin, or wider than tall, reads the wrong size in the shared glyph box.
     let scale: CGFloat
+    // A process kind's color in the solid style; nil keeps it neutral there. Tool and Build share hammer.
+    var hue: AccentSlot?
 
     var image: NSImage? {
         switch look {
@@ -58,16 +56,22 @@ struct ProcessIcon: Equatable {
         }
     }
 
+    // A kind steps aside for the accent as a purpose tint does, so it never reads as the accent's group.
+    func solidHue(beside accent: AccentSlot) -> AccentSlot? {
+        guard look == .neutral, let hue else { return look.hue(beside: accent) }
+        return hue.family == accent.family ? nil : hue
+    }
+
     // A mode's chip in a pane header while the mode runs; in the palette it stays neutral like its group.
-    var active: ProcessIcon { ProcessIcon(name: name, mark: mark, look: .accent, scale: scale) }
+    var active: ProcessIcon { ProcessIcon(name: name, mark: mark, look: .accent, scale: scale, hue: hue) }
 
     // A muted chip on a row whose title is faint steps down with it.
     var faded: ProcessIcon {
-        look == .muted ? ProcessIcon(name: name, mark: mark, look: .faint, scale: scale) : self
+        look == .muted ? ProcessIcon(name: name, mark: mark, look: .faint, scale: scale, hue: hue) : self
     }
 
     static let shell = neutral("Shell", "terminal")
-    static let unknownAgent = neutral("Agent", "bot")
+    static let unknownAgent = kind("Agent", "bot", .magenta)
     static let worktree = neutral("Worktree", "git-branch")
 
     static let workspace = purpose("Workspace", "folder", .workspace)
@@ -143,6 +147,10 @@ struct ProcessIcon: Equatable {
         ProcessIcon(name: name, mark: mark, look: .neutral, scale: lucideScale)
     }
 
+    private static func kind(_ name: String, _ mark: String, _ hue: AccentSlot) -> ProcessIcon {
+        ProcessIcon(name: name, mark: mark, look: .neutral, scale: lucideScale, hue: hue)
+    }
+
     private static func warning(_ name: String, _ mark: String) -> ProcessIcon {
         ProcessIcon(name: name, mark: mark, look: .warning, scale: lucideScale)
     }
@@ -210,21 +218,24 @@ struct ProcessIcon: Equatable {
         (["slack"], brand("Slack", "slack", 0x4A154B, 0xFFFFFF)),
         (["zsh", "bash", "sh", "fish", "nu", "dash", "ksh", "tcsh", "csh", "elvish", "xonsh", "pwsh"], shell),
         (["aider", "amp", "goose", "crush", "cursor-agent", "llm", "aichat", "mods", "qwen"], unknownAgent),
-        (["ssh", "mosh", "et", "autossh"], neutral("Remote", "server")),
-        (["sleep", "wait", "watch"], neutral("Timer", "hourglass")),
-        (["make", "cmake", "ninja", "xcodebuild", "gradle", "mvn", "bazel"], neutral("Build", "hammer")),
-        (["pip", "pip3", "pipx", "uv", "poetry", "apt", "apt-get", "gem", "conda"], neutral("Package", "package")),
-        (["pytest", "jest", "vitest", "mocha"], neutral("Tests", "flask-conical")),
-        (["yazi", "lf", "ranger", "nnn", "broot", "mc"], neutral("Files", "folder")),
-        (["fzf", "rg", "fd", "grep", "ag"], neutral("Search", "search")),
-        (["less", "more", "man", "bat", "glow"], neutral("Reader", "file-text")),
-        (["tail", "journalctl", "lnav"], neutral("Logs", "scroll-text")),
-        (["top", "btop", "btm", "glances", "iotop"], neutral("Monitor", "gauge")),
-        (["curl", "wget", "http", "https", "xh"], neutral("HTTP", "send")),
-        (["zellij", "screen"], neutral("Multiplexer", "columns-2")),
-        (["gpg", "pass", "age", "op"], neutral("Secrets", "key-round")),
-        (["usql", "duckdb"], neutral("Database", "database")),
-        (["nano", "micro", "kak", "pico"], neutral("Editor", "text-cursor-input")),
+        (["ssh", "mosh", "et", "autossh"], kind("Remote", "server", .blue)),
+        (["sleep", "wait", "watch"], kind("Timer", "hourglass", .yellow)),
+        (["make", "cmake", "ninja", "xcodebuild", "gradle", "mvn", "bazel"], kind("Build", "hammer", .yellow)),
+        (
+            ["pip", "pip3", "pipx", "uv", "poetry", "apt", "apt-get", "gem", "conda"],
+            kind("Package", "package", .yellow)
+        ),
+        (["pytest", "jest", "vitest", "mocha"], kind("Tests", "flask-conical", .green)),
+        (["yazi", "lf", "ranger", "nnn", "broot", "mc"], kind("Files", "folder", .blue)),
+        (["fzf", "rg", "fd", "grep", "ag"], kind("Search", "search", .cyan)),
+        (["less", "more", "man", "bat", "glow"], kind("Reader", "file-text", .cyan)),
+        (["tail", "journalctl", "lnav"], kind("Logs", "scroll-text", .yellow)),
+        (["top", "btop", "btm", "glances", "iotop"], kind("Monitor", "gauge", .green)),
+        (["curl", "wget", "http", "https", "xh"], kind("HTTP", "send", .blue)),
+        (["zellij", "screen"], kind("Multiplexer", "columns-2", .magenta)),
+        (["gpg", "pass", "age", "op"], kind("Secrets", "key-round", .magenta)),
+        (["usql", "duckdb"], kind("Database", "database", .cyan)),
+        (["nano", "micro", "kak", "pico"], kind("Editor", "text-cursor-input", .green)),
     ]
 
     private static let byProgram: [String: ProcessIcon] = Dictionary(

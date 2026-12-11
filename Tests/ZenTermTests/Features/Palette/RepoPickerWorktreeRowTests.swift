@@ -228,7 +228,7 @@ final class RepoPickerWorktreeRowTests {
             ], "an action leads in the Workspaces tint, and a row nothing has opened leads muted")
         for row in rows {
             let badge = try #require(row.processBadgeForTesting, "\(row.title) leads with no chip")
-            #expect(badge.process?.image != nil, "\(row.title)'s Lucide mark is not in the bundle")
+            #expect(badge.process.image != nil, "\(row.title)'s Lucide mark is not in the bundle")
         }
     }
 

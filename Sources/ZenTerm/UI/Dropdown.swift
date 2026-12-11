@@ -5,14 +5,14 @@ struct DropdownItem: Equatable {
     let group: String?
     let note: String?
     let isSelected: Bool
-    let swatch: NSColor?
+    let leading: ListRow.Leading?
 
-    init(title: String, group: String?, note: String?, isSelected: Bool, swatch: NSColor? = nil) {
+    init(title: String, group: String?, note: String?, isSelected: Bool, leading: ListRow.Leading? = nil) {
         self.title = title
         self.group = group
         self.note = note
         self.isSelected = isSelected
-        self.swatch = swatch
+        self.leading = leading
     }
 }
 
@@ -21,8 +21,7 @@ final class Dropdown: PopoverPicker {
     private var items: [DropdownItem]
     private let onChange: (Int) -> Void
 
-    private let swatch = NSView()
-    private var titleAfterSwatch = NSLayoutConstraint()
+    private var leadingGlyph: NSView?
     private var rowViews: [(index: Int, row: ListRow)] = []
 
     var itemsForTesting: [DropdownItem] { items }
@@ -33,23 +32,6 @@ final class Dropdown: PopoverPicker {
         self.selectedIndex = selectedIndex
         self.onChange = onChange
         super.init()
-
-        swatch.wantsLayer = true
-        swatch.layer?.cornerRadius = ChromeMetrics.Radius.capsule(ListRow.swatchSize)
-        swatch.layer?.borderWidth = ChromeMetrics.Border.width
-        swatch.layer?.borderColor = Theme.current.chrome.fill(alpha: ChromeTheme.swatchRing).cgColor
-        swatch.isHidden = true
-        swatch.translatesAutoresizingMaskIntoConstraints = false
-
-        addSubview(swatch)
-        titleAfterSwatch = titleLabel.leadingAnchor.constraint(
-            equalTo: swatch.trailingAnchor, constant: ChromeMetrics.Spacing.s6)
-        NSLayoutConstraint.activate([
-            swatch.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
-            swatch.centerYAnchor.constraint(equalTo: centerYAnchor),
-            swatch.widthAnchor.constraint(equalToConstant: ListRow.swatchSize),
-            swatch.heightAnchor.constraint(equalToConstant: ListRow.swatchSize),
-        ])
         renderSelection()
     }
 
@@ -64,15 +46,27 @@ final class Dropdown: PopoverPicker {
     private func renderSelection() {
         let item = items.indices.contains(selectedIndex) ? items[selectedIndex] : nil
         title = item?.title ?? ""
-        swatch.layer?.backgroundColor = item?.swatch?.cgColor
-        swatch.isHidden = item?.swatch == nil
-        titleAfterSwatch.isActive = false
+        leadingGlyph?.removeFromSuperview()
+        leadingGlyph = item?.leading.map { ListRow.leadingGlyph($0, Theme.current.chrome) }
+        guard let leadingGlyph else {
+            titleLeading.isActive = true
+            return
+        }
         titleLeading.isActive = false
-        (swatch.isHidden ? titleLeading : titleAfterSwatch).isActive = true
+        leadingGlyph.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(leadingGlyph)
+        NSLayoutConstraint.activate([
+            leadingGlyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.controlInset),
+            leadingGlyph.centerYAnchor.constraint(equalTo: centerYAnchor),
+            titleLabel.leadingAnchor.constraint(
+                equalTo: leadingGlyph.trailingAnchor, constant: ChromeMetrics.Spacing.s6),
+        ])
     }
 
+    var leadingGlyphForTesting: NSView? { leadingGlyph }
+
     override func reapplyTheme() {
-        swatch.layer?.borderColor = Theme.current.chrome.fill(alpha: ChromeTheme.swatchRing).cgColor
+        renderSelection()
         super.reapplyTheme()
     }
 
@@ -107,7 +101,7 @@ final class Dropdown: PopoverPicker {
             }
             previousGroup = item.group
             let content = ListRow.Content(
-                title: item.title, note: item.note, leading: item.swatch.map { .swatch($0) },
+                title: item.title, note: item.note, leading: item.leading,
                 trailing: item.isSelected ? .check : nil)
             let row = ListRow(content) { [weak self] in self?.pick(index) }
             row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }

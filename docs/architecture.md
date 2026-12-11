@@ -1488,9 +1488,12 @@ reports none.
   one. A document of a newer schema is never written, so the recorder skips every write that
   launch. An older or missing schema, or a damaged document, reads as unreadable and logs why.
 - **This Mac reads and writes every added machine's document.** The local server relays it with
-  `on: <machine>`. Its addresses are stored as that machine's server names them, `t7`, and the
-  app qualifies them as `air/t7` on read and strips them on write. A pane this Mac runs in the
-  Air's workspace is written with no address. `WorkspaceController.machineID` is the id of the
+  `on: <machine>`. A document stores its own machine's terminals as that machine's server names
+  them, `t7`, and another machine's as `<server id>/<terminal>`, as `zen.parent` does, since each
+  Mac names a machine its own way. The app reads them as its server names them, `air/t7`, and
+  writes them back in the stored form (`LayoutDocument.seen` and `stored`), its own document
+  included. A server id this Mac does not know keeps its stored form both ways, so a write never
+  erases it. `WorkspaceController.machineID` is the id of the
   machine whose document holds a workspace, which a rename keeps. `LayoutSync` keeps one
   `LayoutSyncSlot` and `LayoutRecorder` per machine id, each capturing only that machine's
   workspaces, so an edit writes only its machine's document. The server takes an id wherever it
@@ -1587,7 +1590,8 @@ reports none.
   window through `OrphanAdopter`. The listing
   covers every machine, and another machine's terminal is adopted only when it carries a
   `zen.place` label, only into that machine's workspaces, and never into Recovered or the active
-  workspace. While another instance of the flavor runs, whose
+  workspace. A `float` is the exception. It joins the tab its `zen.tab` names on any machine
+  (`OrphanPlacement.admits`), so a helper a `--machine` run starts opens under its parent. While another instance of the flavor runs, whose
   panes share the session, the listing places nothing, and the launch takes only the terminals
   and Scratch labeled with a tab it restored and ends no Scratch. A terminal is
   skipped while a pane shows it or waits to reattach to it, while a live pane holds its
@@ -1604,7 +1608,9 @@ reports none.
   opened in it before an app attached joins it. Only the Mac the
   terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
   its own layout document is current and holds no change this Mac has not written
-  (`LayoutSync.settling`), that document lacks the tab, and `LayoutRecorder.longestWait` has
+  (`LayoutSync.settling`), no current document holds the tab, the one holding its `zen.workspace`
+  lacks it or, with none holding that workspace, every added machine's document is current
+  (`OrphanPlacer.fate`), and `LayoutRecorder.longestWait` has
   passed since the terminal was first seen, since another Mac's write of a new tab lands that
   late. It then opens as a new tab in its `zen.workspace` when the document holds it and a window
   here has it open, else in the document's first workspace open here, else in Recovered. A missing document holds no tabs. A version heard

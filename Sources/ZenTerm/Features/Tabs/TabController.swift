@@ -325,6 +325,8 @@ final class TabController: NSObject {
     }
 
     let machine: () -> ShellMachine
+    // A helper float another machine runs sits in its parent's tab, so its terminal's address names its machine.
+    private let floatMachine: (String) -> ShellMachine?
 
     private let makeSurface: () -> TerminalSurface
 
@@ -341,12 +343,14 @@ final class TabController: NSObject {
         backingScale: CGFloat? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
+        floatMachine: @escaping (String) -> ShellMachine? = { _ in nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
     ) {
         self.key = key
         workspaceEnv = env
         self.machine = machine
+        self.floatMachine = floatMachine
         self.startSurface = startSurface
         openedCWD = initialCWD
         self.backingScale = backingScale
@@ -467,7 +471,7 @@ final class TabController: NSObject {
         for float in floats {
             let token = openFloatPane(
                 running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: area,
-                restoring: float.pane.pane)
+                restoring: float.pane.pane, terminal: float.pane.terminal)
             guard let record = float.pane.record else { continue }
             updateRecord(pane: token) { record.apply(to: &$0) }
         }
@@ -526,9 +530,13 @@ final class TabController: NSObject {
     func isFloatPane(token: Int) -> Bool { paneFloats.contains(token: token) }
 
     // Starts hidden, sized to the card the window will show it in, so showing it does not reflow it.
-    func openFloatPane(running program: PaneProgram?, cwd: URL?, in area: NSSize, restoring token: Int? = nil) -> Int {
+    func openFloatPane(
+        running program: PaneProgram?, cwd: URL?, in area: NSSize, restoring token: Int? = nil,
+        terminal address: String? = nil
+    ) -> Int {
         let size = area.width > 0 && area.height > 0 ? ToolFloat.paneContentSize(in: area) : nil
-        return paneFloats.open(running: program, cwd: cwd ?? sessionCWD, size: size, restoring: token)
+        return paneFloats.open(
+            running: program, cwd: cwd ?? sessionCWD, size: size, restoring: token, on: address.flatMap(floatMachine))
     }
 
     @discardableResult func closeFocused() -> Bool {

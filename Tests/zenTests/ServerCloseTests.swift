@@ -32,7 +32,7 @@ final class ServerCloseTests: XCTestCase {
         async throws -> Effects
     {
         let held = layout.documents.map { held in
-            (held.machine ?? "mac", held.machine.map { held.document.bare(on: $0, core: nil) } ?? held.document)
+            (held.machine ?? "mac", held.document.stored(on: held.machine, core: held.document.core, ids: layout.ids))
         }
         let effects = Effects(stored ?? Dictionary(held) { first, _ in first })
         try await close.run(
@@ -342,7 +342,8 @@ final class ServerCloseTests: XCTestCase {
         let fresh = layout(terminals)
         let copied = LayoutDocument(workspaces: fresh.documents[0].document.workspaces, core: "old-core")
         let layout = ServerLayout(
-            terminals: terminals, machines: [], documents: [ServerLayout.held(copied, on: nil, core: "mac-core")],
+            terminals: terminals, machines: [],
+            documents: [ServerLayout.held(copied, on: nil, ids: LayoutDocument.ServerIDs(core: "mac-core"))],
             caller: nil, core: "mac-core")
 
         XCTAssertEqual(ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout).ending.map(\.address), [])

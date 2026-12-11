@@ -211,7 +211,7 @@ final class AgentPickerOverlay: PaletteOverlay {
         }
 
         var leadingProcessForTesting: ProcessIcon? {
-            guard case .process(let process) = content.leading else { return nil }
+            guard case .process(let process, _) = content.leading else { return nil }
             return process
         }
 
