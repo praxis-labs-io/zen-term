@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import TabKit
 import TerminalKit
+import WorktreeKit
 
 @MainActor
 struct ControlResponder {

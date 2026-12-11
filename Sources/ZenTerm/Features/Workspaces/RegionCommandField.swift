@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 // One region of a tab drawing: its label, its command, and whether the workspace opens focused there.
 final class RegionCommandField: ControlView, NSTextFieldDelegate, ThemeReapplying {

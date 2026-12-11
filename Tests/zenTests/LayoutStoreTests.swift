@@ -1,6 +1,7 @@
 import ControlProtocol
 import LayoutKit
 import ServerKit
+import WorktreeKit
 import XCTest
 
 @testable import zen

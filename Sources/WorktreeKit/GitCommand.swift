@@ -2,12 +2,17 @@ import Foundation
 import os
 
 // Blocking by design: callers own the hop off the main thread.
-nonisolated enum GitCommand {
-    struct Failure: Error, LocalizedError, Equatable {
-        let status: Int32
-        let stderr: String
+public nonisolated enum GitCommand {
+    public struct Failure: Error, LocalizedError, Equatable, Sendable {
+        public let status: Int32
+        public let stderr: String
 
-        var errorDescription: String? {
+        public init(status: Int32, stderr: String) {
+            self.status = status
+            self.stderr = stderr
+        }
+
+        public var errorDescription: String? {
             let reason = Self.reason(in: stderr)
             return reason.isEmpty ? "git exited with \(status)." : reason
         }
@@ -27,11 +32,11 @@ nonisolated enum GitCommand {
     }
 
     // A change gets minutes because checkout runs the repo's hooks and LFS downloads.
-    enum Bound {
+    public enum Bound: Sendable {
         case read
         case change
 
-        var seconds: TimeInterval {
+        public var seconds: TimeInterval {
             #if DEBUG
                 if let override = Self.secondsOverrideForTesting { return override }
             #endif
@@ -46,10 +51,14 @@ nonisolated enum GitCommand {
         #endif
     }
 
-    struct TimedOut: Error, LocalizedError, Equatable {
-        let after: TimeInterval
+    public struct TimedOut: Error, LocalizedError, Equatable, Sendable {
+        public let after: TimeInterval
 
-        var errorDescription: String? {
+        public init(after: TimeInterval) {
+            self.after = after
+        }
+
+        public var errorDescription: String? {
             let formatter = DateComponentsFormatter()
             formatter.unitsStyle = .full
             formatter.allowedUnits = [.minute, .second]
@@ -67,7 +76,7 @@ nonisolated enum GitCommand {
     private static let noRecheckInterval: TimeInterval = 30
 
     // `xcode-select -p`, not the `/usr/bin/git` shim that prompts to install CLT; a no is rechecked every 30 s.
-    static var isAvailable: Bool {
+    public static var isAvailable: Bool {
         let known: Bool? = availability.withLock { state in
             if state.isKnown { return true }
             guard let lastNo = state.lastNo, Date().timeIntervalSince(lastNo) < noRecheckInterval else { return nil }
@@ -85,10 +94,10 @@ nonisolated enum GitCommand {
     }
 
     #if DEBUG
-        static func forgetAvailabilityForTesting() { availability.withLock { $0 = Availability() } }
+        public static func forgetAvailabilityForTesting() { availability.withLock { $0 = Availability() } }
     #endif
 
-    static func run(
+    public static func run(
         _ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read, gate: Subprocess.LaunchGate? = nil
     ) -> Result<String, Error> {
         output(args, in: dir, on: machine, bound: bound, gate: gate).flatMap { output in
@@ -100,10 +109,10 @@ nonisolated enum GitCommand {
     }
 
     // Callers read git's diagnostics, which a translated locale rewords.
-    static let inCLocale = ["env", "LC_ALL=C"]
+    public static let inCLocale = ["env", "LC_ALL=C"]
 
     // The Xcode check is this Mac's: another machine answers a missing git as a failed run.
-    static func output(
+    public static func output(
         _ args: [String], in dir: URL?, on machine: Machine, bound: Bound = .read, gate: Subprocess.LaunchGate? = nil
     ) -> Result<Subprocess.Output, Error> {
         guard machine != .thisMac || isAvailable else {

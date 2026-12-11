@@ -3,6 +3,7 @@ import Foundation
 import ServerKit
 import Synchronization
 import TerminalKit
+import WorktreeKit
 
 enum ConfigLoader {
     #if DEBUG

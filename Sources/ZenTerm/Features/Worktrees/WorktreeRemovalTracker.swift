@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 // App-wide, so no window opens a tab into a worktree still being deleted. Main-thread only.
 final class WorktreeRemovalTracker {

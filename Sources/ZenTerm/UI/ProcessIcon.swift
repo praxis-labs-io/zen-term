@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import TerminalKit
+import WorktreeKit
 
 // The chip a pane's program shows, in its brand's colors or the theme's; a palette group's, in its purpose tint.
 struct ProcessIcon: Equatable {

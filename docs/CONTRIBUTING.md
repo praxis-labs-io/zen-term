@@ -100,6 +100,7 @@ Sources/
   PaneKit/       the pane tree and spatial navigation
   TabKit/        the tab list
   LayoutKit/     the layout document's schema
+  WorktreeKit/   git, worktrees and their carry, shared by the chrome and zen
   AppLog/        the logging facade
   ControlProtocol/  the control socket's wire types
   ServerKit/     the zen-server client and the pane launch script

@@ -96,6 +96,11 @@ let package = Package(
             swiftSettings: swift6
         ),
         .target(
+            name: "WorktreeKit",
+            dependencies: ["AppLog", "ServerKit"],
+            swiftSettings: warningsAsErrors
+        ),
+        .target(
             name: "ControlProtocol",
             swiftSettings: swift6
         ),
@@ -108,6 +113,7 @@ let package = Package(
             name: "ZenTerm",
             dependencies: [
                 "TerminalKit", "ServerKit", "PaneKit", "TabKit", "LayoutKit", "AppLog", "ControlProtocol", "AgentSetup",
+                "WorktreeKit",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             resources: [
@@ -123,7 +129,7 @@ let package = Package(
         .executableTarget(
             name: "zen",
             dependencies: [
-                "ControlProtocol", "AgentSetup", "ServerKit", "LayoutKit",
+                "ControlProtocol", "AgentSetup", "ServerKit", "LayoutKit", "WorktreeKit",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
             swiftSettings: warningsAsErrors
@@ -177,7 +183,7 @@ let package = Package(
         ),
         .testTarget(
             name: "zenTests",
-            dependencies: ["zen", "ControlProtocol", "TestProcessDefaults"],
+            dependencies: ["zen", "ControlProtocol", "TestProcessDefaults", "WorktreeKit"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -189,6 +195,7 @@ let package = Package(
             name: "ZenTermTests",
             dependencies: [
                 "ZenTerm", "TabKit", "LayoutKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport",
+                "WorktreeKit",
                 "ZenTermTestSupport",
             ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]

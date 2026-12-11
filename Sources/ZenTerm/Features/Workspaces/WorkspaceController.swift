@@ -2,6 +2,7 @@ import Foundation
 import LayoutKit
 import TabKit
 import TerminalKit
+import WorktreeKit
 
 /// One workspace's tabs, their controllers and their titles. It has no view: the window mounts a tab's own.
 final class WorkspaceController {

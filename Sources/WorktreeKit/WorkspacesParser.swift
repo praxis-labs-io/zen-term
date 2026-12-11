@@ -3,9 +3,9 @@ import Foundation
 import ServerKit
 
 // Best-effort: unknown keys are ignored, bad entries logged and skipped, and nothing throws.
-nonisolated enum WorkspacesParser {
+public nonisolated enum WorkspacesParser {
     // Another machine's file spells `~` for that machine's home, never this Mac's.
-    static func parse(_ text: String, home: URL? = nil) -> [Workspace] {
+    public static func parse(_ text: String, home: URL? = nil) -> [Workspace] {
         var workspaces: [Workspace] = []
         var current: Section?
 

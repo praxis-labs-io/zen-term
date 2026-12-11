@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 

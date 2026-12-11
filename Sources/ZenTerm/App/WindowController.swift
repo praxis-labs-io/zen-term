@@ -8,6 +8,7 @@ import ServerKit
 import TabKit
 import TerminalKit
 import UniformTypeIdentifiers
+import WorktreeKit
 
 @MainActor
 final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay {

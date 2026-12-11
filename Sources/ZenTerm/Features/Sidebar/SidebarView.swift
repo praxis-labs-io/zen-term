@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 enum SidebarRowID: Hashable {
     case workspace(WorkspaceID)

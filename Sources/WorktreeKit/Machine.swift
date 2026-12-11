@@ -1,10 +1,10 @@
 import Foundation
 
-nonisolated enum Machine: Hashable, Sendable {
+public nonisolated enum Machine: Hashable, Sendable {
     case thisMac
     case remote(String)
 
-    var name: String {
+    public var name: String {
         switch self {
         case .thisMac: "this Mac"
         case .remote(let name): name

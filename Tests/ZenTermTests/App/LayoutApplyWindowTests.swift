@@ -2,6 +2,7 @@ import AppKit
 import LayoutKit
 import TabKit
 import TerminalKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 

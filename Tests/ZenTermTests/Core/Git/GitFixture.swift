@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 
+@testable import WorktreeKit
 @testable import ZenTerm
 
 enum GitFixture {

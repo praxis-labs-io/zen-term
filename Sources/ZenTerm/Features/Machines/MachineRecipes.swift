@@ -1,6 +1,7 @@
 import Foundation
 import LayoutKit
 import TerminalKit
+import WorktreeKit
 
 // Another machine's configured workspace restores before that machine connects, so its tabs take their recipes later.
 enum MachineRecipes {

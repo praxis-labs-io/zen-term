@@ -2,6 +2,7 @@ import AppKit
 import AppLog
 import Network
 import TerminalKit
+import WorktreeKit
 import os
 
 // Asks the server to dial its machines when one is likely back, ahead of the server's backoff of up to 30 s.

@@ -2,6 +2,7 @@ import Foundation
 import LayoutKit
 import ServerKit
 import TerminalKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 import os

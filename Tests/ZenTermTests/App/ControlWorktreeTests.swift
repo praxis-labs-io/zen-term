@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import TerminalKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 

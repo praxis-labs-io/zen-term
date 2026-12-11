@@ -1,5 +1,6 @@
 import AppKit
 import TerminalKit
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 

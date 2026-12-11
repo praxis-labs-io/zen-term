@@ -1,3 +1,5 @@
+import WorktreeKit
+
 #if DEBUG
     import Foundation
     import TerminalKit

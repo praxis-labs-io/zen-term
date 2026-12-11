@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 // A tab drawn as its main pane and two drawers, not to scale: the region being edited grows to fit its command.
 final class WorkspaceTabDrawing: NSView, ThemeReapplying {

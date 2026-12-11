@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 // The branch fills in later: reading `HEAD` is filesystem I/O and can't run on the main thread.
 final class WorkspacePickerRowView: SelectableRowView {

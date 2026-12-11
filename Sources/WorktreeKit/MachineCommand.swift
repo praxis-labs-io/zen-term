@@ -1,29 +1,45 @@
 import Foundation
-import TerminalKit
 import os
 
 // Blocking by design: callers own the hop off the main thread.
-nonisolated enum MachineCommand {
-    struct Invocation: Equatable, Sendable {
-        let machine: Machine
-        let argv: [String]
-        let folder: URL?
-        let timeout: TimeInterval
+public nonisolated enum MachineCommand {
+    public struct Invocation: Equatable, Sendable {
+        public let machine: Machine
+        public let argv: [String]
+        public let folder: URL?
+        public let timeout: TimeInterval
+
+        public init(machine: Machine, argv: [String], folder: URL?, timeout: TimeInterval) {
+            self.machine = machine
+            self.argv = argv
+            self.folder = folder
+            self.timeout = timeout
+        }
     }
 
-    typealias RemoteTransport = @Sendable (Invocation) async throws -> Subprocess.Output
-    typealias Runner = @Sendable (Invocation) -> Result<Subprocess.Output, Error>
+    public typealias RemoteTransport = @Sendable (Invocation) async throws -> Subprocess.Output
+    public typealias Runner = @Sendable (Invocation) -> Result<Subprocess.Output, Error>
 
-    struct NoServer: Error, LocalizedError, Equatable {
-        let machine: String
+    public struct NoServer: Error, LocalizedError, Equatable, Sendable {
+        public let machine: String
 
-        var errorDescription: String? { "ZenTerm Server is not running, so \(machine) cannot be reached." }
+        public init(machine: String) {
+            self.machine = machine
+        }
+
+        public var errorDescription: String? { "ZenTerm Server is not running, so \(machine) cannot be reached." }
     }
 
-    struct Truncated: Error, LocalizedError, Equatable {
-        let program: String
+    public struct Truncated: Error, LocalizedError, Equatable, Sendable {
+        public let program: String
 
-        var errorDescription: String? { "\(program) wrote more than ZenTerm Server keeps, so its output was cut." }
+        public init(program: String) {
+            self.program = program
+        }
+
+        public var errorDescription: String? {
+            "\(program) wrote more than ZenTerm Server keeps, so its output was cut."
+        }
     }
 
     private struct State {
@@ -40,39 +56,25 @@ nonisolated enum MachineCommand {
     private static let wedgedServerGuard: TimeInterval = 300
 
     #if DEBUG
-        static var runOverrideForTesting: Runner? {
+        public static var runOverrideForTesting: Runner? {
             get { state.withLock { $0.runOverride } }
             set { state.withLock { $0.runOverride = newValue } }
         }
 
-        static var homeOverrideForTesting: URL? {
+        public static var homeOverrideForTesting: URL? {
             get { state.withLock { $0.homeOverride } }
             set { state.withLock { $0.homeOverride = newValue } }
         }
     #endif
 
-    static func useRemoteTransport(_ transport: RemoteTransport?) {
+    public static func useRemoteTransport(_ transport: RemoteTransport?) {
         state.withLock {
             $0.remoteTransport = transport
             $0.remoteHomes = [:]
         }
     }
 
-    static func remoteTransport(through server: TerminalServer) -> RemoteTransport {
-        { invocation in
-            let machine: String? = if case .remote(let name) = invocation.machine { name } else { nil }
-            let result = try await server.exec(
-                invocation.argv, in: invocation.folder?.path, on: machine, timeout: invocation.timeout)
-            guard !result.timedOut else { throw Subprocess.TimedOut() }
-            guard !result.truncated else { throw Truncated(program: invocation.argv.first ?? "") }
-            return Subprocess.Output(
-                status: result.code ?? -1,
-                stdout: String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-                stderr: String(decoding: result.stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-    }
-
-    static func run(
+    public static func run(
         _ argv: [String], in folder: URL?, on machine: Machine, timeout: TimeInterval,
         gate: Subprocess.LaunchGate? = nil
     ) -> Result<Subprocess.Output, Error> {
@@ -93,7 +95,7 @@ nonisolated enum MachineCommand {
     }
 
     // The server runs a command with no folder in that machine's home; asked once per transport.
-    static func home(of machine: Machine) -> URL? {
+    public static func home(of machine: Machine) -> URL? {
         guard case .remote(let name) = machine else {
             #if DEBUG
                 if let homeOverride = homeOverrideForTesting { return homeOverride }
@@ -110,12 +112,12 @@ nonisolated enum MachineCommand {
     }
 
     // Never blocks: nil until `home(of:)` has asked the machine.
-    static func knownHome(of name: String) -> URL? {
+    public static func knownHome(of name: String) -> URL? {
         state.withLock { $0.remoteHomes[name] }
     }
 
     // Nil when the check itself could not run, which a caller must not read as missing.
-    static func fileExists(_ path: URL, on machine: Machine) -> Bool? {
+    public static func fileExists(_ path: URL, on machine: Machine) -> Bool? {
         guard machine != .thisMac else { return FileManager.default.fileExists(atPath: path.path) }
         guard
             case .success(let output) = run(["test", "-e", path.path], in: nil, on: machine, timeout: fileCheckTimeout)

@@ -1,5 +1,6 @@
 import Darwin
 import TerminalKit
+import WorktreeKit
 
 // A machine's part of the sidebar before it renders: its caption, whether it folds, and its rows.
 struct SidebarSectionItem: Equatable {

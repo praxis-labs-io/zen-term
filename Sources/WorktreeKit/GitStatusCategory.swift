@@ -1,6 +1,4 @@
-import TerminalKit
-
-nonisolated enum GitStatusCategory: CaseIterable {
+public nonisolated enum GitStatusCategory: CaseIterable, Sendable {
     case staged
     case modified
     case untracked
@@ -8,7 +6,7 @@ nonisolated enum GitStatusCategory: CaseIterable {
     case deleted
     case conflicted
 
-    static func categories(index: Character, worktree: Character, isRename: Bool) -> [GitStatusCategory] {
+    public static func categories(index: Character, worktree: Character, isRename: Bool) -> [GitStatusCategory] {
         var categories: [GitStatusCategory] = []
         if index == "D" {
             categories.append(.deleted)
@@ -25,14 +23,16 @@ nonisolated enum GitStatusCategory: CaseIterable {
         return categories
     }
 
-    static func tokens(counting count: (GitStatusCategory) -> Int) -> [(category: GitStatusCategory, text: String)] {
+    public static func tokens(counting count: (GitStatusCategory) -> Int) -> [(
+        category: GitStatusCategory, text: String
+    )] {
         allCases.compactMap { category in
             let found = count(category)
             return found > 0 ? (category, "\(category.glyph)\(found)") : nil
         }
     }
 
-    var glyph: String {
+    public var glyph: String {
         switch self {
         case .staged: return "+"
         case .modified: return "~"
@@ -40,17 +40,6 @@ nonisolated enum GitStatusCategory: CaseIterable {
         case .renamed: return "»"
         case .deleted: return "-"
         case .conflicted: return "≠"
-        }
-    }
-
-    var tone: ConfirmCardList.Tone {
-        switch self {
-        case .staged: return .role(\.positive)
-        case .modified: return .role(\.warning)
-        case .untracked: return .ink(.muted)
-        case .renamed: return .role(\.info)
-        case .deleted: return .role(\.destructive)
-        case .conflicted: return .role(\.destructive)
         }
     }
 }

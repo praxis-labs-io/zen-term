@@ -4,6 +4,7 @@ import Foundation
 import LayoutKit
 import ServerKit
 import TerminalKit
+import WorktreeKit
 
 // The windows a launch opens from the layout document, this Mac's view state and the workspaces file.
 nonisolated struct LayoutRestore {

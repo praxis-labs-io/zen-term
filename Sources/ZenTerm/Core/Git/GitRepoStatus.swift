@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import WorktreeKit
 import os
 
 enum GitRepoStatus {

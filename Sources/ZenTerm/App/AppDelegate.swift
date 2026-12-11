@@ -4,6 +4,7 @@ import LayoutKit
 import ServerKit
 import TabKit
 import TerminalKit
+import WorktreeKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {

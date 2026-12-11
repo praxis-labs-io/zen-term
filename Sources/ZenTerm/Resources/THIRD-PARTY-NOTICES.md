@@ -1,3 +1,4 @@
+import WorktreeKit
 # Third-party notices
 
 ZenTerm is built on [Ghostty](https://ghostty.org) and ships the libraries,

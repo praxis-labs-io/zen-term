@@ -1,6 +1,7 @@
 import ControlProtocol
 import Foundation
 import ServerKit
+import WorktreeKit
 
 extension ViewResult {
     @MainActor static func answer(_ pane: ControlAddress.Pane?, in windows: [WindowController]) -> ControlReply {

@@ -1,4 +1,5 @@
 import Foundation
+import WorktreeKit
 
 enum WorktreeRemovalMessage {
     typealias Item = ConfirmCardChecklist.Item

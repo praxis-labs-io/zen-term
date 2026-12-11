@@ -3,6 +3,7 @@ import Foundation
 import LayoutKit
 import ServerKit
 import TerminalKit
+import WorktreeKit
 
 // What the menu bar menu lists: agents by what they need, and the workspaces still running.
 struct MenuBarContents: Equatable {

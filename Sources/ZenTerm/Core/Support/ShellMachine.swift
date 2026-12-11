@@ -1,6 +1,7 @@
 import Foundation
 import ServerKit
 import TerminalKit
+import WorktreeKit
 
 // The machine a shell launch runs on: this Mac, or another by what its server calls it and the facts it reports.
 enum ShellMachine: Equatable {

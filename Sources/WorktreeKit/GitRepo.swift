@@ -1,11 +1,17 @@
 import Foundation
 
-nonisolated enum GitRepo {
-    struct Facts: Equatable {
-        let root: URL
-        let branch: String?
+public nonisolated enum GitRepo {
+    public struct Facts: Equatable, Sendable {
+        public let root: URL
+        public let branch: String?
         // The file whose change can change this answer: a checkout rewrites it, a commit on a branch does not.
-        let head: URL
+        public let head: URL
+
+        public init(root: URL, branch: String?, head: URL) {
+            self.root = root
+            self.branch = branch
+            self.head = head
+        }
     }
 
     private struct Location {
@@ -16,13 +22,13 @@ nonisolated enum GitRepo {
 
     private static let located = ["rev-parse", "--absolute-git-dir", "--show-cdup", "--show-toplevel"]
 
-    enum Probe {
+    public enum Probe: Sendable {
         case repo(Facts)
         case notARepo
         // Git could not answer, such as a timeout or a machine out of reach, so the folder may still be a repo.
         case failed(Error)
 
-        var facts: Facts? {
+        public var facts: Facts? {
             guard case .repo(let facts) = self else { return nil }
             return facts
         }
@@ -30,7 +36,7 @@ nonisolated enum GitRepo {
 
     // `-C`, so git answers a folder that is gone on any machine; a run started in it fails before git does.
     // An unborn HEAD fails the call after printing where the repo is, so only it asks again.
-    static func probe(at dir: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> Probe {
+    public static func probe(at dir: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> Probe {
         let dir = dir.standardizedFileURL
         let asked = ["-C", dir.path] + located + ["HEAD", "--abbrev-ref", "HEAD"]
         let output: Subprocess.Output
@@ -103,17 +109,17 @@ nonisolated enum GitRepo {
     }
 
     // Nil when git could not answer too, for a caller that treats an unknown folder as no repo.
-    static func repoRoot(for cwd: URL?, on machine: Machine) -> URL? {
+    public static func repoRoot(for cwd: URL?, on machine: Machine) -> URL? {
         cwd.flatMap { probe(at: $0, on: machine).facts?.root }
     }
 
-    static func currentBranch(_ dir: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> String? {
+    public static func currentBranch(_ dir: URL, on machine: Machine, gate: Subprocess.LaunchGate? = nil) -> String? {
         probe(at: dir, on: machine, gate: gate).facts?.branch
     }
 
     /// Where `path` sits inside `checkout`: the same spot under `repoRoot`, or `checkout` for the root itself.
     /// Nil when `path` is below `repoRoot` and that folder is not in `checkout`.
-    static func mirrored(_ path: URL, from repoRoot: URL?, into checkout: URL) -> URL? {
+    public static func mirrored(_ path: URL, from repoRoot: URL?, into checkout: URL) -> URL? {
         let mirrored = mirrorPath(path, from: repoRoot, into: checkout)
         guard mirrored.path != checkout.standardizedFileURL.path else { return mirrored }
         var isDirectory: ObjCBool = false
@@ -123,13 +129,13 @@ nonisolated enum GitRepo {
         return mirrored
     }
 
-    static func isInside(_ path: URL?, _ root: URL) -> Bool {
+    public static func isInside(_ path: URL?, _ root: URL) -> Bool {
         guard let path = path?.standardizedFileURL.path else { return false }
         let target = root.standardizedFileURL.path
         return path == target || path.hasPrefix(target.hasSuffix("/") ? target : target + "/")
     }
 
-    static func mirrorPath(_ path: URL, from repoRoot: URL?, into checkout: URL) -> URL {
+    public static func mirrorPath(_ path: URL, from repoRoot: URL?, into checkout: URL) -> URL {
         let checkout = checkout.standardizedFileURL
         guard let base = repoRoot?.standardizedFileURL.path else { return checkout }
         let inside = path.standardizedFileURL.path

@@ -1,6 +1,7 @@
 import XCTest
 import ZenTermTestSupport
 
+@testable import WorktreeKit
 @testable import ZenTerm
 
 final class WorktreeCreationTests: XCTestCase {

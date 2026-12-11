@@ -1,3 +1,4 @@
+import WorktreeKit
 import XCTest
 import ZenTermTestSupport
 

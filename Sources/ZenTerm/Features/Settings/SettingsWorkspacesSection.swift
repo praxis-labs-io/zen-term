@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 final class SettingsWorkspacesSection: SettingsSection {
     var navTitle: String { "Workspaces" }

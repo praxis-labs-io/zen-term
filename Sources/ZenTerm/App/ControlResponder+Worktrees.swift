@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import WorktreeKit
 
 extension ControlResponder {
     func listWorktrees(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {

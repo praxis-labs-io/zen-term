@@ -1,4 +1,5 @@
 import AppKit
+import WorktreeKit
 
 // One machine's caption, fold chevron and trailing button over its workspace or agent rows, which fold to the current one.
 final class SidebarMachineSection: NSView {

@@ -1,10 +1,15 @@
 import Foundation
 
-nonisolated struct WorktreeFileChange: Equatable {
-    let path: String
-    let categories: [GitStatusCategory]
+public nonisolated struct WorktreeFileChange: Equatable, Sendable {
+    public let path: String
+    public let categories: [GitStatusCategory]
 
-    static func parse(_ output: String) -> [WorktreeFileChange] {
+    public init(path: String, categories: [GitStatusCategory]) {
+        self.path = path
+        self.categories = categories
+    }
+
+    public static func parse(_ output: String) -> [WorktreeFileChange] {
         let fields = output.split(separator: "\0")
         var changes: [WorktreeFileChange] = []
         var index = fields.startIndex

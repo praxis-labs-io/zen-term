@@ -1,3 +1,5 @@
+import WorktreeKit
+
 #if DEBUG
     import AppKit
     import TabKit

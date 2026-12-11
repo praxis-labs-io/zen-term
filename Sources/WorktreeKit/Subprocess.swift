@@ -2,28 +2,40 @@ import Foundation
 import os
 
 // Blocking by design: callers own the hop off the main thread.
-nonisolated enum Subprocess {
-    struct Output: Equatable {
-        let status: Int32
-        let stdout: String
-        let stderr: String
+public nonisolated enum Subprocess {
+    public struct Output: Equatable, Sendable {
+        public let status: Int32
+        public let stdout: String
+        public let stderr: String
+
+        public init(status: Int32, stdout: String, stderr: String) {
+            self.status = status
+            self.stdout = stdout
+            self.stderr = stderr
+        }
     }
 
-    struct TimedOut: Error {}
+    public struct TimedOut: Error {
+        public init() {}
+    }
 
-    struct Cancelled: Error {}
+    public struct Cancelled: Error {
+        public init() {}
+    }
 
     private static let killGrace: TimeInterval = 1
 
     // `close()` runs on the main thread, so it never waits on a spawn: a launch it overtakes stops its own child.
-    final class LaunchGate: Sendable {
+    public final class LaunchGate: Sendable {
         private let isOpen = OSAllocatedUnfairLock(initialState: true)
 
-        var isClosed: Bool { !isOpen.withLock { $0 } }
+        public init() {}
 
-        func close() { isOpen.withLock { $0 = false } }
+        public var isClosed: Bool { !isOpen.withLock { $0 } }
 
-        func launch(_ start: () throws -> Void, stop: () -> Void) throws -> Bool {
+        public func close() { isOpen.withLock { $0 = false } }
+
+        public func launch(_ start: () throws -> Void, stop: () -> Void) throws -> Bool {
             guard !isClosed else { return false }
             try start()
             guard isClosed else { return true }
@@ -33,7 +45,7 @@ nonisolated enum Subprocess {
     }
 
     // Drains both pipes before waiting, or a child filling the 64K stderr buffer deadlocks.
-    static func run(
+    public static func run(
         _ executable: URL, _ args: [String], in dir: URL? = nil, timeout: TimeInterval? = nil,
         gate: LaunchGate? = nil
     ) -> Result<Output, Error> {
