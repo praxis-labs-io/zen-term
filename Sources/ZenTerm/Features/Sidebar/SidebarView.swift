@@ -43,6 +43,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private static let chromelessTop = ModeChrome.headerCenterY - captionHeight / 2
     private static let newWorktreeSize = NSSize(width: ChromeMetrics.Height.xs, height: ChromeMetrics.Height.xs)
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
+    private static let agentGroupGap: CGFloat = ChromeMetrics.Spacing.s8
     private static let contentBottomGap: CGFloat = ChromeMetrics.Spacing.s8
 
     private var scrollTop: NSLayoutConstraint?
@@ -68,7 +69,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var contentEndsAtRows: NSLayoutConstraint?
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
-    private var agentHeadings: [SidebarAgentItem.Place: NSView] = [:]
+    private var agentHeadings: [SidebarAgentItem.Place: SidebarAgentHeading] = [:]
     private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
@@ -204,7 +205,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it.
+    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it, and a gap ends each group.
     func renderAgents(_ groups: [AgentGroups.Group]) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
@@ -221,7 +222,7 @@ final class SidebarView: NSView, ThemeReapplying {
             agentHeadings[place] = nil
         }
         agentViews = groups.flatMap { group in
-            [agentHeading(for: group.place, titled: group.heading)]
+            [agentHeading(for: group)]
                 + group.items.map { item in
                     let row = agentRow(for: item.id)
                     row.render(item)
@@ -230,29 +231,21 @@ final class SidebarView: NSView, ThemeReapplying {
                 }
         }
         refreshAgentsSection()
+        for view in agentStack.arrangedSubviews {
+            agentStack.setCustomSpacing(NSStackView.useDefaultSpacing, after: view)
+        }
+        for group in groups.dropLast() {
+            guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
+            agentStack.setCustomSpacing(Self.agentGroupGap, after: last)
+        }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
 
-    private func agentHeading(for place: SidebarAgentItem.Place, titled title: String) -> NSView {
-        if let heading = agentHeadings[place] {
-            (heading.subviews.first as? SectionCaption)?.text = title
-            return heading
-        }
-        let heading = NSView()
-        heading.translatesAutoresizingMaskIntoConstraints = false
-        let caption = SectionCaption(title)
-        caption.isFaint = true
-        caption.lineBreakMode = .byTruncatingTail
-        caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        heading.addSubview(caption)
-        NSLayoutConstraint.activate([
-            heading.heightAnchor.constraint(equalToConstant: Self.captionHeight),
-            caption.leadingAnchor.constraint(equalTo: heading.leadingAnchor, constant: Self.captionInset),
-            caption.trailingAnchor.constraint(lessThanOrEqualTo: heading.trailingAnchor, constant: -Self.captionInset),
-            caption.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
-        ])
-        agentHeadings[place] = heading
+    private func agentHeading(for group: AgentGroups.Group) -> SidebarAgentHeading {
+        let heading = agentHeadings[group.place] ?? SidebarAgentHeading()
+        heading.render(group)
+        agentHeadings[group.place] = heading
         return heading
     }
 
