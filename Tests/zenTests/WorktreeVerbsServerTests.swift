@@ -116,7 +116,9 @@ final class WorktreeVerbsServerTests {
             try await verbs.remove(
                 .name("feat-x"), workspace: nil, cwd: repo.path, force: false, through: .server(server))
         }
-        #expect(refused?.message.hasPrefix("Removing feat-x would lose 1 uncommitted file. (refused)") == true)
+        #expect(refused?.exitCode == ZenFailure.appErrorCode)
+        #expect(refused?.message.hasPrefix("Removing feat-x would") == true)
+        #expect(refused?.message.contains("lose 1 uncommitted file.") == true)
         #expect(FileManager.default.fileExists(atPath: made.worktree.path.path))
 
         try await verbs.remove(.name("feat-x"), workspace: nil, cwd: repo.path, force: true, through: .server(server))
