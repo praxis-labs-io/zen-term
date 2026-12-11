@@ -47,4 +47,10 @@ final class ServerHelloTests: XCTestCase {
         XCTAssertEqual(
             ServerMachineFacts(json: ["generation": 1]), ServerMachineFacts(home: nil, shell: nil, integration: nil))
     }
+
+    func test_onlyAHelloNamingHeldInputHoldsKeysAcrossAMachineDrop() {
+        XCTAssertTrue(ServerConnection.holdsInput(hello: ["features": ["quiet_loss", "held_input"]]))
+        XCTAssertFalse(ServerConnection.holdsInput(hello: ["features": ["quiet_loss"]]))
+        XCTAssertFalse(ServerConnection.holdsInput(hello: ["generation": 1]))
+    }
 }

@@ -1369,7 +1369,9 @@ reports none.
   `unreachable` while it is unreachable, needs login or needs update. A pane leaves it once its
   machine is connected and its repaint has arrived, since the server lists the machine connected
   before it reattaches each viewer. Output and machine events reach the pane on different queues, so
-  each carries the `streamPosition` it was read at, and a repaint is output after the offline event. Connecting changes nothing. An unreachable pane drops keystrokes. A stream that closes while its
+  each carries the `streamPosition` it was read at, and a repaint is output after the offline event. Connecting changes nothing. An unreachable pane sends keystrokes, never holding them itself, only
+  over an open stream to a server whose `hello` names `held_input`: that server holds them under its own cap.
+  It drops them otherwise. A stream that closes while its
   machine is down finds `terminal.get` answering `unavailable`, and waits as a detached attachment.
 - **Close ends a terminal; quit and closing the last window detach it.** A terminated surface
   tells its `ServerTerminalLink` through `ExternalTerminalIO.surfaceTerminated`, which kills the

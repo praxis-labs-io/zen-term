@@ -45,6 +45,7 @@ public final class ServerConnection: @unchecked Sendable {
     private var core: String?
     private var coreName: String?
     private var machineFacts: ServerMachineFacts?
+    private var holdsInput = false
     private let machinePoll: MachinePoll
     private let callTimer: CallTimer
 
@@ -98,6 +99,20 @@ public final class ServerConnection: @unchecked Sendable {
     /// This machine's facts from the server's last hello. Nil before the first connect.
     public var facts: ServerMachineFacts? {
         lock.withLock { machineFacts }
+    }
+
+    /// Whether the server's last hello says it holds keys typed into a pane on another machine while that machine's
+    /// line is down, and sends them when the pane reattaches. False before the first connect.
+    public var holdsInputAcrossMachineDrops: Bool {
+        lock.withLock { holdsInput }
+    }
+
+    func setHoldsInputForTesting(_ holds: Bool) {
+        lock.withLock { holdsInput = holds }
+    }
+
+    static func holdsInput(hello: [String: Any]) -> Bool {
+        (hello["features"] as? [String])?.contains("held_input") ?? false
     }
 
     /// Says hello, starting the session's server if none runs; does nothing while connected. Unless `restartsServer` is
@@ -670,7 +685,8 @@ public final class ServerConnection: @unchecked Sendable {
                                 core: (hello["core"] as? [String: Any])?["id"] as? String,
                                 name: (hello["core"] as? [String: Any])?["name"] as? String,
                                 facts: ServerMachineFacts(json: hello),
-                                pollsMachines: MachinePoll.isNeeded(hello: hello)))
+                                pollsMachines: MachinePoll.isNeeded(hello: hello),
+                                holdsInput: Self.holdsInput(hello: hello)))
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -694,6 +710,7 @@ public final class ServerConnection: @unchecked Sendable {
         let name: String?
         let facts: ServerMachineFacts
         let pollsMachines: Bool
+        let holdsInput: Bool
     }
 
     private struct Opened {
@@ -710,6 +727,7 @@ public final class ServerConnection: @unchecked Sendable {
             core = opened.reached.core
             coreName = opened.reached.name
             machineFacts = opened.reached.facts
+            holdsInput = opened.reached.holdsInput
             hasConnected = true
             return nil
         }

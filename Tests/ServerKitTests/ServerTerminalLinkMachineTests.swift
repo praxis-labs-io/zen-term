@@ -43,6 +43,22 @@ final class ServerTerminalLinkMachineTests {
         #expect(link.state == .connected)
     }
 
+    @Test func aPaneWhoseMachineIsOffline_keepsNoTypingItself_whenItsStreamIsDown() {
+        let link = cutoffLink()
+        let connection = ServerConnection(endpoint: ServerEndpoint(executable: noServer))
+        connection.setHoldsInputForTesting(true)
+        let unbound = ServerAttachment(
+            connection: connection, address: "t1", columns: 80, rows: 24, display: nil, shown: true,
+            onEvent: { _ in })
+        _ = link.bind(unbound, attachedAt: (80, 24), attempt: link.beginAttempt())
+        link.machineWentOffline("air", at: 10)
+
+        link.surfaceWrote(Data("ls\r".utf8))
+
+        #expect(unbound.heldInputForTesting.isEmpty)
+        #expect(link.unsentForTesting.isEmpty)
+    }
+
     @Test func aRepaintBeforeTheMachineIsListedBack_connectsWhenItIsListed() {
         let link = cutoffLink()
         let bound = attachment(80, 24)

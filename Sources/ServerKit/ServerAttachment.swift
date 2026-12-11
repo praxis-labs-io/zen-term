@@ -70,6 +70,23 @@ public final class ServerAttachment: @unchecked Sendable {
         }
     }
 
+    /// Sends keystrokes on the stream open when they were typed, behind any held, or drops them: for typing the server
+    /// holds itself while a pane's machine is not connected, which must never be held here and sent past its cap.
+    public func sendOrDrop(_ bytes: Data) {
+        let typed: (channel: UInt32, program: Int?)? = lock.withLock {
+            guard !isOver, let boundChannel else { return nil }
+            return (boundChannel, programID)
+        }
+        guard let typed else { return }
+        writes.async { [self] in
+            let current = lock.withLock { (channel: boundChannel, program: programID) }
+            guard heldInput.isEmpty, current.channel == typed.channel, current.program == typed.program,
+                let connection
+            else { return }
+            _ = send(bytes, on: typed.channel, via: connection)
+        }
+    }
+
     public func resize(columns: Int, rows: Int) {
         lock.withLock { grid = (columns, rows) }
         writes.async { [self] in
@@ -139,6 +156,9 @@ public final class ServerAttachment: @unchecked Sendable {
 
     /// False from a dropped stream until it reattaches.
     public var isStreamUp: Bool { channel != nil }
+    /// Whether this attachment's server holds keys typed while the pane's machine is not connected.
+    public var holdsInputAcrossMachineDrops: Bool { connection?.holdsInputAcrossMachineDrops ?? false }
+    var heldInputForTesting: Data { writes.sync { heldInput } }
     var size: (columns: Int, rows: Int) { lock.withLock { grid } }
     var display: ViewerDisplay? { lock.withLock { facts } }
     var isShown: Bool { lock.withLock { shownWanted } }
@@ -214,12 +234,18 @@ public final class ServerAttachment: @unchecked Sendable {
 
     private func sendHeldInput(on channel: UInt32?) {
         guard let channel, let connection else { return }
-        while !heldInput.isEmpty {
-            let chunk = Data(heldInput.prefix(ServerFrame.maxPayload))
-            guard connection.send(ServerFrame(channel: channel, kind: .data, payload: chunk)) else { return }
-            heldInput = Data(heldInput.dropFirst(chunk.count))
+        heldInput = Data(heldInput.dropFirst(send(heldInput, on: channel, via: connection)))
+        if heldInput.isEmpty { droppedHeldInput = false }
+    }
+
+    private func send(_ bytes: Data, on channel: UInt32, via connection: ServerConnection) -> Int {
+        var sent = 0
+        while sent < bytes.count {
+            let chunk = Data(bytes.dropFirst(sent).prefix(ServerFrame.maxPayload))
+            guard connection.send(ServerFrame(channel: channel, kind: .data, payload: chunk)) else { break }
+            sent += chunk.count
         }
-        droppedHeldInput = false
+        return sent
     }
 
     private func sendFacts(_ display: ViewerDisplay) {
