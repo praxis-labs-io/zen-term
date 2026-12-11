@@ -26,6 +26,16 @@ final class SidebarAgentRowTests: WindowTestCase {
         XCTAssertFalse(row.isAccessibilitySelected())
     }
 
+    func test_aRobotChipAgent_isNamedToVoiceOver_thoughItsSecondLineIsTheWorkspace() {
+        let row = SidebarAgentRow {}
+        var item = SidebarAgentItem(
+            id: SurfaceID(raw: 5), state: .working, summary: "Fix login", detail: "zen-term", message: nil)
+        item.agentLabel = "aider"
+        row.render(item)
+
+        XCTAssertEqual(row.accessibilityValue() as? String, "aider, Working, zen-term")
+    }
+
     func test_markingARowShown_keepsItsMessageInTheSpokenLabel() {
         let row = SidebarAgentRow {}
         row.render(

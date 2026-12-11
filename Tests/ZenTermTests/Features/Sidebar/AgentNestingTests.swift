@@ -226,9 +226,6 @@ final class AgentNestingTests: WindowTestCase {
         XCTAssertEqual(
             lines(of: try row(of: unmarked, in: c)), ["Fix login", workspace],
             "the second line is the workspace alone, never the agent's name")
-        XCTAssertTrue(
-            (try row(of: unmarked, in: c).accessibilityValue() as? String)?.hasPrefix("aider, ") == true,
-            "VoiceOver names an agent its robot chip cannot")
     }
 
     func test_aRowSpeaksTheProgramItsChipShows_unlessTheTitleAlreadyIsIt() throws {
