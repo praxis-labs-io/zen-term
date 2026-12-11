@@ -76,7 +76,7 @@ extension ControlResponder {
             return .failure(ControlError(.failed, removing))
         }
         guard request.args.dryRun == true else {
-            for window in windows() { window.closeTabs(atPath: folder) }
+            worktreeRemovals.removedElsewhere(folder)
             return .success(NoPayload())
         }
         let stakes = windows().map { $0.closeStakes(atPath: folder) }

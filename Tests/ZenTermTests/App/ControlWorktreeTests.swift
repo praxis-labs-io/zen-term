@@ -66,6 +66,9 @@ final class ControlWorktreeTests: WindowTestCase {
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             initialCWD: FileManager.default.temporaryDirectory)
         c.worktreeRemovals = removals
+        removals.onChanged = { [unowned self] change in
+            for window in controllers { window.worktreeRemovalsChanged(change) }
+        }
         c.mountAndStart()
         controllers.append(c)
         return c

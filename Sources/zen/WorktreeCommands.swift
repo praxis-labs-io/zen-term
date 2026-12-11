@@ -78,10 +78,18 @@ struct WorktreeCommands: ParsableCommand {
             let cwd = FileManager.default.currentDirectoryPath
             let (entry, made) = try await WorktreeVerbs.here().create(
                 request, workspace: workspace.map { CommandPath.workspace($0, in: cwd) }, cwd: cwd)
-            let shown = try app.map { app in
-                try app.send(
-                    .worktreeOpen, ControlArgs(workspace: entry.path.path, path: made.worktree.path.path, focus: focus),
-                    expecting: WorkspaceResult.self)
+            let shown = try app.map { app throws(ZenFailure) in
+                do throws(ZenFailure) {
+                    return try app.send(
+                        .worktreeOpen,
+                        ControlArgs(workspace: entry.path.path, path: made.worktree.path.path, focus: focus),
+                        expecting: WorkspaceResult.self)
+                } catch {
+                    let path = made.worktree.path.path
+                    throw ZenFailure(
+                        exitCode: error.exitCode,
+                        message: "Made the worktree at \(path), but couldn't open it: \(error.message)")
+                }
             }
             print(try JSONOutput.text(WorktreeCommands.result(made, shown: shown)))
         }

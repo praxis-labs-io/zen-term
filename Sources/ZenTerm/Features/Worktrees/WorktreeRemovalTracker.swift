@@ -49,6 +49,11 @@ final class WorktreeRemovalTracker {
         }
     }
 
+    // `zen worktree remove` deletes the folder in its own process, so every window hears of it as of its own removal.
+    func removedElsewhere(_ path: URL) {
+        onChanged?(.removed(path))
+    }
+
     // Quit waits on this: exiting mid-delete leaves a half-removed folder and git's entry for it.
     func whenIdle(within budget: TimeInterval = quitBudget, then completion: @escaping () -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))

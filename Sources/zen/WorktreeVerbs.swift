@@ -58,7 +58,9 @@ struct WorktreeVerbs {
             let removal = WorktreeRemoval(worktree: worktree, state: state, closing: closing)
             if !force, let refusal = removal.refusal { throw ServerLayout.failure(refusal) }
             try Self.git { try WorktreeStore.remove(worktree, in: entry.path, on: .thisMac) }
-            _ = try app.send(.worktreeClose, ControlArgs(path: worktree.path.path), expecting: NoPayload.self)
+            try Self.closingTabs(of: worktree) { () throws(ZenFailure) in
+                _ = try app.send(.worktreeClose, ControlArgs(path: worktree.path.path), expecting: NoPayload.self)
+            }
         case .server(let server):
             try await server.call { connection in
                 let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
@@ -68,9 +70,23 @@ struct WorktreeVerbs {
                     worktree: worktree, state: state, closing: WorktreeRemoval.closing(close))
                 if !force, let refusal = removal.refusal { throw ServerLayout.failure(refusal) }
                 try Self.git { try WorktreeStore.remove(worktree, in: entry.path, on: .thisMac) }
-                try await close.run(on: connection, in: layout, force: true)
+                do {
+                    try await close.run(on: connection, in: layout, force: true)
+                } catch {
+                    throw Self.tabsLeftOpen(of: worktree, MachineServer.failure(error))
+                }
             }
         }
+    }
+
+    private static func closingTabs(of worktree: Worktree, _ close: () throws(ZenFailure) -> Void) throws(ZenFailure) {
+        do { try close() } catch { throw tabsLeftOpen(of: worktree, error) }
+    }
+
+    private static func tabsLeftOpen(of worktree: Worktree, _ failure: ZenFailure) -> ZenFailure {
+        ZenFailure(
+            exitCode: failure.exitCode,
+            message: "Removed the worktree at \(worktree.path.path), but its tabs are still open: \(failure.message)")
     }
 
     // The app's dry run answers a refusal carrying what closing the tabs would stop, or nothing when it stops nothing.
