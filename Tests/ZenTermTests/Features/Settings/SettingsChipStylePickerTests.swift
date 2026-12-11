@@ -42,7 +42,8 @@ final class SettingsChipStylePickerTests: WindowTestCase {
         detail.frame = window.contentView!.bounds
         hostWindow = window
         let dropdowns = descendants(of: detail).compactMap { $0 as? Dropdown }
-        return try XCTUnwrap(dropdowns.first { $0.itemsForTesting.map(\.title) == ["Line", "Line on Graphite"] })
+        return try XCTUnwrap(
+            dropdowns.first { $0.itemsForTesting.map(\.title) == ["Line", "Line on Graphite", "Line on Solid"] })
     }
 
     private func configText() -> String {

@@ -82,7 +82,7 @@ final class IconBadge: NSView, ThemeReapplying {
     }
 
     func reapplyTheme() {
-        let paint = Self.paint(process.look, style: GeneralConfig.current.chipStyle)
+        let paint = Self.paint(process, style: GeneralConfig.current.chipStyle)
         icon.contentTintColor = paint.glyph
         alphaValue = paint.alpha
         layer?.backgroundColor = paint.fill.cgColor
@@ -91,7 +91,8 @@ final class IconBadge: NSView, ThemeReapplying {
         sheenLayer.colors = ChipSheen.colors(.chip)
     }
 
-    private static func paint(_ look: ProcessIcon.Look, style: GeneralConfig.ChipStyle) -> Paint {
+    private static func paint(_ process: ProcessIcon, style: GeneralConfig.ChipStyle) -> Paint {
+        let look = process.look
         let chrome = Theme.current.chrome
         let raised = chrome.chipRaised.nsColor
         switch look {
@@ -105,6 +106,7 @@ final class IconBadge: NSView, ThemeReapplying {
             break
         }
         let alpha = look == .faint ? ChromeTheme.InkLevel.faint.alpha : 1
+        let white = ChromeThemeDeriver.whiteGlyph.nsColor
         let hue: TerminalColor? =
             switch look {
             case .warning: chrome.warning
@@ -113,15 +115,7 @@ final class IconBadge: NSView, ThemeReapplying {
             default: nil
             }
         switch style {
-        case .line:
-            if let hue {
-                return Paint(
-                    fill: ChromeTheme.surface(tint: chrome.tint(hue, alpha: ChromeTheme.badgeTint), over: raised),
-                    glyph: hue.nsColor, alpha: alpha)
-            }
-            return Paint(fill: raised, glyph: chrome.ink(look == .muted ? .muted : .normal), alpha: alpha)
         case .lineGraphite:
-            let white = ChromeThemeDeriver.whiteGlyph.nsColor
             // swiftlint:disable:next raw_alpha - graphite is one tile on every theme, so its glyph alpha is too
             let icon = white.withAlphaComponent(ChromeThemeDeriver.graphiteGlyph)
             let glyph: NSColor =
@@ -132,7 +126,20 @@ final class IconBadge: NSView, ThemeReapplying {
                 default: icon
                 }
             return Paint(fill: ChromeThemeDeriver.graphiteChip.nsColor, glyph: glyph, alpha: alpha)
+        case .lineSolid:
+            let tile =
+                look == .warning
+                ? chrome.deepenedWarning : process.solidHue(beside: chrome.accentSlot).map(chrome.deepened)
+            if let tile { return Paint(fill: tile.nsColor, glyph: white, alpha: alpha) }
+        case .line:
+            break
         }
+        if let hue {
+            return Paint(
+                fill: ChromeTheme.surface(tint: chrome.tint(hue, alpha: ChromeTheme.badgeTint), over: raised),
+                glyph: hue.nsColor, alpha: alpha)
+        }
+        return Paint(fill: raised, glyph: chrome.ink(look == .muted ? .muted : .normal), alpha: alpha)
     }
 
     var fillForTesting: CGColor? { layer?.backgroundColor }

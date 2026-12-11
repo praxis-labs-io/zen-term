@@ -139,4 +139,20 @@ final class ProcessIconTests: XCTestCase {
             widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
             toggle: Chord(command: true, control: true, key: "p"))
     }
+
+    func test_aKindsHue_stepsAsideForAnAccentOfItsFamily_andShellAndToolHaveNone() {
+        let build = ProcessIcon.forProgram("make")
+        XCTAssertEqual(build.solidHue(beside: .blue), .yellow)
+        XCTAssertNil(build.solidHue(beside: .yellow))
+        XCTAssertNil(build.solidHue(beside: .brightYellow))
+        XCTAssertEqual(ProcessIcon.forProgram("gpg").solidHue(beside: .blue), .magenta)
+        XCTAssertNil(ProcessIcon.shell.solidHue(beside: .blue))
+        XCTAssertNil(ProcessIcon.tool.solidHue(beside: .blue), "Tool shares Build's hammer and stays neutral")
+        XCTAssertEqual(ProcessIcon.tab.solidHue(beside: .cyan), .magenta, "a purpose chip keeps its purpose hue")
+        for accent in AccentSlot.allCases {
+            for icon in ProcessIcon.allForTesting {
+                XCTAssertNotEqual(icon.solidHue(beside: accent)?.family, .red, "\(icon.name) takes blocked's red")
+            }
+        }
+    }
 }

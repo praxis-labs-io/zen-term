@@ -53,9 +53,9 @@ final class IconBadgeChipStyleTests {
             ConfigLoader.loadAppTheme(configRoot: FileManager.default.temporaryDirectory, general: config))
     }
 
-    private func badge(_ look: ProcessIcon.Look) -> IconBadge {
+    private func badge(_ look: ProcessIcon.Look, hue: AccentSlot? = nil) -> IconBadge {
         IconBadge(
-            process: ProcessIcon(name: "Chip", mark: "folder", look: look, scale: 1), size: .small)
+            process: ProcessIcon(name: "Chip", mark: "folder", look: look, scale: 1, hue: hue), size: .small)
     }
 
     private func drawn(_ badge: IconBadge) -> Drawn {
@@ -95,6 +95,58 @@ final class IconBadgeChipStyleTests {
         case .muted: return Drawn(fill: graphite, glyph: white.withAlphaComponent(0.45))
         case .warning, .accent: return Drawn(fill: graphite, glyph: hue(look)?.nsColor ?? icon)
         default: return Drawn(fill: graphite, glyph: icon)
+        }
+    }
+
+    private func solidLook(_ look: ProcessIcon.Look, hue kindHue: AccentSlot? = nil) -> Drawn {
+        let chrome = Theme.current.chrome
+        let white = ChromeThemeDeriver.whiteGlyph.nsColor
+        switch look {
+        case .brand, .artwork, .catalog, .faint, .muted: return lineLook(look)
+        case .warning: return Drawn(fill: chrome.deepenedWarning.nsColor, glyph: white)
+        default: break
+        }
+        let slot =
+            kindHue.flatMap { $0.family == chrome.accentSlot.family ? nil : $0 } ?? look.hue(beside: chrome.accentSlot)
+        guard let slot else { return lineLook(look) }
+        return Drawn(fill: chrome.deepened(slot).nsColor, glyph: white)
+    }
+
+    @Test(arguments: [nil, AccentSlot.white, .black, .cyan])
+    func lineSolid_putsEveryHuedLookOnItsDeepenedHue_andTheRestAsInLine(_ accent: AccentSlot?) {
+        use(style: .lineSolid, accent: accent)
+        for look in Self.looks {
+            #expect(drawn(badge(look)) == solidLook(look), "\(look)")
+        }
+    }
+
+    @Test(arguments: [AccentSlot.blue, .yellow, .brightYellow])
+    func lineSolid_putsAKindOnItsDeepenedHue_unlessTheAccentSharesIt(_ accent: AccentSlot) {
+        use(style: .lineSolid, accent: accent)
+        let chrome = Theme.current.chrome
+        let drawnKind = drawn(badge(.neutral, hue: .yellow))
+        if accent.family == .yellow {
+            #expect(drawnKind == lineLook(.neutral))
+        } else {
+            #expect(
+                drawnKind == Drawn(fill: chrome.deepened(.yellow).nsColor, glyph: ChromeThemeDeriver.whiteGlyph.nsColor)
+            )
+        }
+    }
+
+    @Test func lineSolid_leavesAKindsMutedAndFaintChipsAsInLine() {
+        use(style: .lineSolid)
+        #expect(drawn(badge(.muted, hue: .yellow)) == lineLook(.muted))
+        #expect(drawn(badge(.faint, hue: .yellow)) == lineLook(.faint))
+    }
+
+    @Test(arguments: [AccentSlot.black, .white, .brightBlack, .brightWhite])
+    func aBlackOrWhiteAccent_drawsTheAccentAndWorkspaceChipsNeutral_inEveryStyle(_ accent: AccentSlot) {
+        for style in GeneralConfig.ChipStyle.allCases {
+            use(style: style, accent: accent)
+            let neutral = drawn(badge(.neutral))
+            #expect(drawn(badge(.accent)) == neutral, "\(style)")
+            #expect(drawn(badge(.purpose(.workspace))) == neutral, "\(style)")
         }
     }
 

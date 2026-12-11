@@ -26,7 +26,10 @@ enum ChromeThemeDeriver {
             overlayRaised: raisedFill(for: terminal, tier: .overlay),
             floatRaised: raisedFill(for: terminal, tier: .float),
             modalRaised: raisedFill(for: terminal, tier: .modal),
-            chipRaised: raisedFill(for: terminal, lifting: chipLightening))
+            chipRaised: raisedFill(for: terminal, lifting: chipLightening),
+            deepenedHues: AccentSlot.allCases.sorted { $0.ansiIndex < $1.ansiIndex }
+                .map { deepened($0.color(in: terminal)) },
+            deepenedWarning: deepened(AccentSlot.yellow.color(in: terminal)))
     }
 
     private static func onAccent(for accent: TerminalColor, in terminal: TerminalTheme) -> TerminalColor {
@@ -83,6 +86,18 @@ enum ChromeThemeDeriver {
     static let whiteGlyph = TerminalColor(red: 255, green: 255, blue: 255)
     static let graphiteGlyph: CGFloat = 0.9
     static let graphiteMutedGlyph: CGFloat = 0.45
+
+    // WCAG's floor for a graphic: a line-solid chip's white icon holds it against its tile.
+    static let solidGlyphContrast = 3.0
+    private static let black = TerminalColor(red: 0, green: 0, blue: 0)
+
+    static func deepened(_ hue: TerminalColor) -> TerminalColor {
+        for step in 0..<100 {
+            let tile = blend(black, hue, Double(step) / 100)
+            if contrastRatio(whiteGlyph, tile) >= solidGlyphContrast { return tile }
+        }
+        return black
+    }
 
     // Ink is the foreground at an alpha, so a dark float lifts at most this share of the way toward it.
     static let inkClearance = 0.5

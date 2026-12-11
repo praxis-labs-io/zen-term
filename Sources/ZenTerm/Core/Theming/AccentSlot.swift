@@ -48,6 +48,10 @@ enum AccentSlot: String, CaseIterable {
 
     var isBright: Bool { ansiIndex >= 8 }
 
+    var family: AccentSlot {
+        Self.allCases.first { $0.ansiIndex == ansiIndex % 8 } ?? self
+    }
+
     func color(in terminal: TerminalTheme) -> TerminalColor {
         terminal.ansi.indices.contains(ansiIndex) ? terminal.ansi[ansiIndex] : terminal.foreground
     }

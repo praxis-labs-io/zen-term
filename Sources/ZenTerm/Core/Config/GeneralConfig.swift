@@ -10,11 +10,13 @@ struct GeneralConfig: Equatable {
     enum ChipStyle: String, CaseIterable {
         case line
         case lineGraphite = "line-graphite"
+        case lineSolid = "line-solid"
 
         var displayName: String {
             switch self {
             case .line: return "Line"
             case .lineGraphite: return "Line on Graphite"
+            case .lineSolid: return "Line on Solid"
             }
         }
     }

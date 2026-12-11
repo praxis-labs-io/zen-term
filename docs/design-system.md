@@ -85,9 +85,9 @@ follow the macOS appearance, not the theme.
   editor; a field calls `applyThemedEditor()` on a theme change.
 - The exceptions are the shadow's black in `FloatShadow`, whose strength is solved per
   theme, the white a light theme's raised fill lifts toward, a process chip's brand
-  colors (below), and the graphite chip style's tile, white glyph, glyph alpha and muted
-  glyph alpha (`ChromeThemeDeriver.graphiteChip`, `whiteGlyph`, `graphiteGlyph`,
-  `graphiteMutedGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
+  colors (below), the graphite chip style's tile, glyph alpha and muted glyph alpha, and
+  the white glyph of the graphite and solid chip styles (`ChromeThemeDeriver.graphiteChip`,
+  `graphiteGlyph`, `graphiteMutedGlyph`, `whiteGlyph`). Any other theme-independent value (an alpha mask) carries a one-line why.
 
 ### Process chips
 
@@ -118,6 +118,18 @@ The colors above are the `line` chip style. `chip-style` picks the style, and
 chip takes the `graphiteChip` tile and the `whiteGlyph` glyph at `graphiteGlyph`. A warning chip and a
 running mode's accent chip keep their hue on the glyph, a muted chip's glyph takes
 `graphiteMutedGlyph`, and a faint chip is the neutral chip of the style at faint opacity.
+
+In `line-solid` a hued chip sits on a deepened hue behind a `whiteGlyph` glyph: a purpose
+chip on its purpose hue, a running mode on the accent, a link chip on `warning`, and a
+process kind on its own hue (`ProcessIcon.hue`). Agent, Multiplexer and Secrets take
+magenta, Remote, Files and HTTP blue, Timer, Build, Package and Logs yellow, Tests, Monitor
+and Editor green, and Search, Reader and Database cyan. Shell and Tool have none, and no
+kind takes red. A kind steps aside to neutral when the accent shares its hue family
+(`ProcessIcon.solidHue(beside:)`). Every other chip, muted and faint included, draws as in
+`line`. The deepened hues are tokens on `ChromeTheme` (`deepened(_:)` for each ANSI slot,
+`deepenedWarning`): `ChromeThemeDeriver.deepened` blends each theme hue toward black in 1%
+steps until `whiteGlyph` reaches `solidGlyphContrast` (3:1) on it, and a hue that already
+does is used as is.
 
 ## State
 
