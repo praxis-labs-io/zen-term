@@ -204,7 +204,7 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it, and a gap ends each group.
+    // Each workspace's agents follow a faint heading with its name, so no row has to repeat it.
     func renderAgents(_ groups: [AgentGroups.Group]) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
@@ -230,13 +230,6 @@ final class SidebarView: NSView, ThemeReapplying {
                 }
         }
         refreshAgentsSection()
-        for view in agentStack.arrangedSubviews {
-            agentStack.setCustomSpacing(NSStackView.useDefaultSpacing, after: view)
-        }
-        for group in groups.dropLast() {
-            guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
-            agentStack.setCustomSpacing(Self.sectionGap, after: last)
-        }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
