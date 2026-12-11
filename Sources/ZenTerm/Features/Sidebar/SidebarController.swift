@@ -1,4 +1,5 @@
 import AppKit
+import AppLog
 import TerminalKit
 
 // Docks and collapses one window's sidebar, and owns the edges the canvas, tool floats and tab bar start from.
@@ -48,10 +49,6 @@ final class SidebarController {
     private var agents: [SidebarAgentItem] = []
     // Off, the Agents list shows only the agents waiting on you.
     private var showsWorkingAgents = true
-    // The Agents filter's last write to `agent-processes`, held until the config reload carries it, so a render
-    // before then does not show the old value.
-    private var pendingAgentProcesses: Bool?
-    private var showsAgentProcesses: Bool { pendingAgentProcesses ?? GeneralConfig.current.agentProcesses }
     // Machines the Workspaces filter hides, with their agents.
     private var hiddenMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
@@ -585,7 +582,7 @@ final class SidebarController {
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
-        hiddenMachines.formIntersection(heads.map(\.machine))
+        reconcileHiddenMachines()
         view.render(
             heads.filter { !hiddenMachines.contains($0.machine) }.map { head in
                 SidebarSectionItem(
@@ -623,33 +620,46 @@ final class SidebarController {
         #if DEBUG
             shown += SidebarFakeMachines.agents
         #endif
-        shown = shown.filter { !hiddenMachines.contains($0.place.machine) }
-        if pendingAgentProcesses == GeneralConfig.current.agentProcesses { pendingAgentProcesses = nil }
-        if !showsAgentProcesses { shown = shown.filter { $0.role != .process } }
-        let listed = showsWorkingAgents ? shown : AgentGroups.waiting(shown)
+        if !GeneralConfig.current.agentProcesses { shown = shown.filter { $0.role != .process } }
+        reconcileHiddenMachines()
+        let machines = heads.map { (id: $0.machine, name: $0.title) }
+        let visible = AgentGroups.make(shown, machines: machines)
+            .filter { !hiddenMachines.contains($0.machine) }.flatMap(\.items)
+        let listed = showsWorkingAgents ? visible : AgentGroups.waiting(visible)
         view.renderAgents(
-            AgentGroups.make(listed, machines: heads.map { ($0.machine, $0.title) }),
-            note: !showsWorkingAgents && listed.isEmpty && !shown.isEmpty ? Self.nothingWaiting : nil)
+            AgentGroups.make(listed, machines: machines),
+            note: !showsWorkingAgents && listed.isEmpty && !visible.isEmpty ? Self.nothingWaiting : nil)
         view.agentFilter.refresh(agentFilterItems())
+    }
+
+    // A machine that left takes its check with it, and a machine list left with every machine unchecked shows them all.
+    private func reconcileHiddenMachines() {
+        hiddenMachines.formIntersection(heads.map(\.machine))
+        if heads.allSatisfy({ hiddenMachines.contains($0.machine) }) { hiddenMachines.removeAll() }
     }
 
     private func agentFilterItems() -> [CheckboxDropdownItem] {
         [
             CheckboxDropdownItem(title: "Working Agents", isChecked: showsWorkingAgents),
-            CheckboxDropdownItem(title: "Agent Processes", isChecked: showsAgentProcesses),
+            CheckboxDropdownItem(title: "Agent Processes", isChecked: GeneralConfig.current.agentProcesses),
         ]
     }
 
-    // Agent Processes is the `agent-processes` setting, so Settings and this list agree.
+    // Agent Processes is the `agent-processes` setting, so Settings and this list agree. The reload renders every window's
+    // list before the click returns, so the next click reads the value this one wrote.
     func toggleAgentFilter(at index: Int) {
-        if index == 0 {
+        guard index == 1 else {
             showsWorkingAgents.toggle()
-        } else {
-            let processes = !showsAgentProcesses
-            if (try? ConfigWriter.apply(scalars: ["agent-processes": processes ? "true" : "false"])) != nil {
-                pendingAgentProcesses = processes
-            }
+            return renderAgents(agents)
         }
+        do {
+            try ConfigWriter.apply(scalars: ["agent-processes": GeneralConfig.current.agentProcesses ? "false" : "true"]
+            )
+        } catch {
+            Log.warning("Sidebar: couldn't write agent-processes: \(error.localizedDescription)", category: .config)
+            return
+        }
+        AppConfig.reload()
         renderAgents(agents)
     }
 

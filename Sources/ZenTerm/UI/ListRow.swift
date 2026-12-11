@@ -205,7 +205,7 @@ class ListRow: ControlView, ThemeReapplying {
     }
 
     private func refreshAccessibilitySelected() {
-        setAccessibilitySelected(isCurrent || content.trailing == .check)
+        setAccessibilitySelected(isCurrent || content.trailing == .check || content.leading == .checkbox(true))
     }
 
     private(set) var buildsForTesting = 0

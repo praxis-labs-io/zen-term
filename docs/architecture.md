@@ -507,8 +507,9 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   family by its head's machine and keeps urgency order inside a bucket. A faint machine heading
   shows only once a second machine exists. The Agents caption's filter (`SidebarFilterMenu`) has
   two checks. Working Agents is the sidebar's own state: off, the list keeps only waiting rows,
-  each top-level. Agent Processes is the `agent-processes` setting: the controller holds the value
-  it wrote until the config reload carries it, so a render in between does not show the old one.
+  each top-level. Agent Processes writes the `agent-processes` setting and reloads the config at
+  once, so the next click reads what this one wrote. An unchecked machine hides its families whole,
+  by their head's machine.
 - **Only an agent's OSC 777 can ask.** A notification from a surface that is not in the
   roster, and whose title names no known or listed agent, lands like a finished
   command: `completed`, no banner, no row, and never over a tab that is already waiting.
@@ -625,7 +626,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
   Once a second machine exists, a Workspaces caption heads the sections, whose captions turn faint
   under it. Its filter unchecks machines for this window: an unchecked machine's section and its
-  Agents rows hide, and the last machine shown cannot be unchecked. A workspace row shows no
+  Agents rows hide. The last machine shown cannot be unchecked, and a machine list left with every
+  machine unchecked shows them all. A workspace row shows no
   branch; a worktree row is named for its branch.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
   `CollapsedSidebarLead` is a `PopoverPicker` whose frame is the name's box, so the toggle and

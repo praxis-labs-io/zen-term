@@ -29,12 +29,12 @@ enum AgentGroups {
         return ordered.map { entry in
             Group(
                 machine: entry.element.machine,
-                heading: machines.count > 1 ? names[entry.element.machine] ?? nil : nil,
+                heading: machines.count > 1 ? names[entry.element.machine] : nil,
                 items: entry.element.items)
         }
     }
 
-    // Quiet mode's list: only the agents and helpers waiting on you. A helper stands alone as an agent row, so its second
+    // The list with Working Agents unchecked: only the agents and helpers waiting on you. A helper stands alone as an agent row, so its second
     // line names where it runs.
     static func waiting(_ items: [SidebarAgentItem]) -> [SidebarAgentItem] {
         items.filter { $0.role != .process && $0.state.isWaiting }.map { item in

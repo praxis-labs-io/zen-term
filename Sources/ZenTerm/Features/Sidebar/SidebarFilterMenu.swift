@@ -26,8 +26,10 @@ final class SidebarFilterMenu {
         self.popover = popover
     }
 
+    // An open list whose options changed under it closes, so no row acts on an option it no longer shows.
     func refresh(_ items: [CheckboxDropdownItem]) {
         button.isActive = items.contains { !$0.isChecked }
+        guard rows.map(\.title) == items.map(\.title) else { return close() }
         for (row, item) in zip(rows, items) { row.render(CheckboxDropdown.content(item)) }
     }
 
