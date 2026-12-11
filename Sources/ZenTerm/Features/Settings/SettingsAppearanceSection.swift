@@ -182,6 +182,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     }
 
     private func addChipStyleRow() {
+        registerScalarKey("chip-style")
         let selected = Self.currentChipStyleIndex()
         let dropdown = Dropdown(items: Self.chipStyleItems(selected: selected), selectedIndex: selected) {
             [weak self] index in self?.selectChipStyle(index)

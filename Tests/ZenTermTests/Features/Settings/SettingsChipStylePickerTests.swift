@@ -71,4 +71,20 @@ final class SettingsChipStylePickerTests: WindowTestCase {
 
         XCTAssertEqual(dropdown.buttonTitleForTesting, "Line")
     }
+
+    func test_resetAll_removesTheChipStyleKey() throws {
+        try "chip-style = line-solid\n".write(
+            to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+        AppConfig.reload()
+        _ = try mountChipStyleDropdown()
+        let detail = try XCTUnwrap(hostWindow?.contentView)
+        let reset = try XCTUnwrap(
+            descendants(of: detail).compactMap { $0 as? AppButton }
+                .first { $0.attributedTitle.string == "Reset All to Defaults" })
+
+        reset.performClick(nil)
+
+        XCTAssertFalse(configText().contains("chip-style"), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.chipStyle, .line)
+    }
 }
