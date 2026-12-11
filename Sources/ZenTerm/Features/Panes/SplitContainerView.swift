@@ -33,10 +33,8 @@ final class SplitContainerView: NSView {
         secondFollowsFirst?.constant = next
         ratioConstraint?.constant = -next / 2
         dividerCenter?.constant = next / 2
-        dividerBand?.constant = Self.dividerBand(gutter: next)
+        dividerBand?.constant = next
     }
-
-    private static func dividerBand(gutter: CGFloat) -> CGFloat { max(gutter, ChromeMetrics.Spacing.s8) }
 
     func setRatio(_ ratio: Double) {
         settleSplitIn()
@@ -200,19 +198,18 @@ final class SplitContainerView: NSView {
     ) {
         let divider = SplitDivider(splitID: id, axis: axis, onDrag: onDrag)
         addSubview(divider)
-        let band = Self.dividerBand(gutter: gutter)
         let center: NSLayoutConstraint
         let extent: NSLayoutConstraint
         if axis == .vertical {
             center = divider.centerXAnchor.constraint(equalTo: first.trailingAnchor, constant: gutter / 2)
-            extent = divider.widthAnchor.constraint(equalToConstant: band)
+            extent = divider.widthAnchor.constraint(equalToConstant: gutter)
             NSLayoutConstraint.activate([
                 divider.topAnchor.constraint(equalTo: topAnchor),
                 divider.bottomAnchor.constraint(equalTo: bottomAnchor),
             ])
         } else {
             center = divider.centerYAnchor.constraint(equalTo: first.bottomAnchor, constant: gutter / 2)
-            extent = divider.heightAnchor.constraint(equalToConstant: band)
+            extent = divider.heightAnchor.constraint(equalToConstant: gutter)
             NSLayoutConstraint.activate([
                 divider.leadingAnchor.constraint(equalTo: leadingAnchor),
                 divider.trailingAnchor.constraint(equalTo: trailingAnchor),

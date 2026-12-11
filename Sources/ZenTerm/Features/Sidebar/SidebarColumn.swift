@@ -132,12 +132,6 @@ final class SidebarColumn: ShadowCardView, ThemeReapplying {
 
     var floatingContentTop: CGFloat { isFloating ? ChromeMetrics.windowGutter : 0 }
 
-    func reapplyCorners() {
-        guard isFloating else { return }
-        contentTop?.constant = floatingContentTop
-        needsLayout = true
-    }
-
     func setContentHidden(_ hidden: Bool) {
         rows.isHidden = hidden
         footer.isHidden = hidden

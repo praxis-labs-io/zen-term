@@ -5,8 +5,6 @@ final class ToastPresenter {
     private let viewport = Viewport()
     /// A `var` so a `toast-duration` edit reaches a presenter built before it.
     private var dismissAfter: TimeInterval
-    private let topConstraint: NSLayoutConstraint
-    private let trailingConstraint: NSLayoutConstraint
 
     private static let shadowRoom = FloatShadow.Tier.float.reach
     private static let shadowFall = shadowRoom - FloatShadow.Tier.float.offset.height
@@ -33,10 +31,9 @@ final class ToastPresenter {
         self.isPresent = isPresent
         host.addSubview(viewport, positioned: below == nil ? .above : .below, relativeTo: below)
         let document = viewport.mount(pile)
-        topConstraint = pile.topAnchor.constraint(equalTo: document.topAnchor, constant: topInset)
-        trailingConstraint = pile.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -trailingInset)
         NSLayoutConstraint.activate([
-            topConstraint, trailingConstraint,
+            pile.topAnchor.constraint(equalTo: document.topAnchor, constant: topInset),
+            pile.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -trailingInset),
             viewport.topAnchor.constraint(equalTo: host.topAnchor),
             viewport.bottomAnchor.constraint(equalTo: floor ?? host.bottomAnchor),
             viewport.trailingAnchor.constraint(equalTo: host.trailingAnchor),
@@ -64,11 +61,6 @@ final class ToastPresenter {
 
     isolated deinit {
         presenceObservers.forEach(NotificationCenter.default.removeObserver)
-    }
-
-    func reapplyInsets(topInset: CGFloat, trailingInset: CGFloat) {
-        topConstraint.constant = topInset
-        trailingConstraint.constant = -trailingInset
     }
 
     func reapplyDuration(_ seconds: TimeInterval) { dismissAfter = seconds }

@@ -27,13 +27,10 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addGroup("Layout") {
             self.addNumericRow(
                 key: "backdrop-alpha", caption: "Backdrop alpha", blurb: "Tint strength over the window blur",
-                range: 0...1, read: { $0.backdropAlpha }, width: ChromeMetrics.ControlWidth.number)
-            self.addNumericRow(
-                key: "window-gutter", caption: "Window gutter", blurb: "Space at the window top and sides",
-                range: 0...64, read: { $0.windowGutter }, width: ChromeMetrics.ControlWidth.number)
+                range: 0.82...1, read: { $0.backdropAlpha }, width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "pane-gap", caption: "Pane gap", blurb: nil,
-                range: 0...64, read: { $0.panelGap }, width: ChromeMetrics.ControlWidth.number)
+                range: 8...24, read: { $0.panelGap }, width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "bottom-drawer-fraction", caption: "Default bottom drawer height",
                 blurb: "Applies to new tabs", range: 0.1...0.9, read: { $0.bottomDrawerFraction },

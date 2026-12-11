@@ -62,7 +62,6 @@ final class ConfigChangeTests: XCTestCase {
         XCTAssertEqual(change(from: { $0.paneHeaders.toggle() }), .chromeLayout)
         XCTAssertEqual(change(from: { $0.agentProcesses.toggle() }), .chromeLayout)
         XCTAssertEqual(change(from: { $0.backdropAlpha += 0.1 }), .chromeLayout)
-        XCTAssertEqual(change(from: { $0.windowGutter += 4 }), .chromeLayout)
         XCTAssertEqual(change(from: { $0.panelGap += 4 }), .chromeLayout)
     }
 
@@ -111,7 +110,7 @@ final class ConfigChangeTests: XCTestCase {
 
     func test_severalFieldsAtOnce_yieldTheUnion() {
         let result = change(from: {
-            $0.windowGutter += 4
+            $0.panelGap += 4
             $0.reduceMotion = .off
             $0.cursorBlink.toggle()
         })

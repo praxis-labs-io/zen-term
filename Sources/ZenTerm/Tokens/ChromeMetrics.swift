@@ -2,9 +2,7 @@ import AppKit
 
 enum ChromeMetrics {
     static var panelGap: CGFloat { GeneralConfig.current.panelGap }
-    static var windowGutter: CGFloat { GeneralConfig.current.windowGutter }
-
-    // Fixed, not the gutter: the dock's buttons overhang the tab bar, so a gutter of 0 would collide.
+    static let windowGutter = Spacing.s8
     static let footerGap = Spacing.s8
 
     enum Spacing {

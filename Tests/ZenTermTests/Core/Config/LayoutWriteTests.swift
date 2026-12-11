@@ -9,10 +9,10 @@ final class LayoutWriteTests: XCTestCase {
         let dir = try makeTempDir()
         try ConfigWriter.apply(
             scalars: [
-                "backdrop-alpha": LayoutFormat.number(0.5), "reduce-motion": "on",
+                "backdrop-alpha": LayoutFormat.number(0.9), "reduce-motion": "on",
             ], configRoot: dir)
         var loaded = ConfigLoader.loadGeneralConfig(configRoot: dir)
-        XCTAssertEqual(loaded.backdropAlpha, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(loaded.backdropAlpha, 0.9, accuracy: 0.0001)
         XCTAssertEqual(loaded.reduceMotion, .on)
 
         try ConfigWriter.apply(removals: ["backdrop-alpha", "reduce-motion"], configRoot: dir)

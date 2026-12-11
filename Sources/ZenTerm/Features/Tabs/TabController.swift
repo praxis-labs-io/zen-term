@@ -121,8 +121,6 @@ final class TabController: NSObject {
     // Counted so a bottom and a right slide cannot unclip each other early.
     private var activeDrawerSlides = 0
 
-    private var gutterConstraints: [NSLayoutConstraint] = []
-
     var onTitleChanged: (() -> Void)? {
         get { paneCanvas.onTitleChanged }
         set { paneCanvas.onTitleChanged = newValue }
@@ -370,13 +368,12 @@ final class TabController: NSObject {
         content.translatesAutoresizingMaskIntoConstraints = false
         content.wantsLayer = true
         view.addSubview(content)
-        gutterConstraints = [
+        NSLayoutConstraint.activate([
             content.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: ChromeMetrics.windowGutter),
             content.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -ChromeMetrics.windowGutter),
             content.topAnchor.constraint(equalTo: view.topAnchor, constant: ChromeMetrics.windowGutter),
-        ]
-        NSLayoutConstraint.activate(gutterConstraints)
-        content.bottomAnchor.constraint(equalTo: view.bottomAnchor).isActive = true
+            content.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
         content.addSubview(canvas)
         relayoutPanels()
 
@@ -1162,16 +1159,7 @@ final class TabController: NSObject {
         }
     }
 
-    // Sign comes from constraint order, not the constant: a `-0.0` gutter is not `< 0`.
     func reapplyChromeLayout() {
-        let gutter = ChromeMetrics.windowGutter
-        for (index, constraint) in gutterConstraints.enumerated() {
-            switch index {
-            case 1: constraint.constant = -gutter
-            case 2: constraint.constant = ChromeMetrics.windowGutter
-            default: constraint.constant = gutter
-            }
-        }
         paneCanvas.reapplyChromeLayout()
         bottomDrawerPanel?.reapplyChromeLayout()
         rightDrawerPanel?.reapplyChromeLayout()

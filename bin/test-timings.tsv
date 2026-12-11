@@ -338,7 +338,6 @@ ZenTermTests.ThemeCatalogTests	0.05
 ZenTermTests.ThemePublisherTests	0.02
 ZenTermTests.ThemeResolutionTests	0.01
 ZenTermTests.TimerClockTests	0.00
-ZenTermTests.ToastInsetLiveApplyTests	0.07
 ZenTermTests.ToastKeyboardTests	0.52
 ZenTermTests.ToastPresenterTests	0.10
 ZenTermTests.ToastStackTests	0.41

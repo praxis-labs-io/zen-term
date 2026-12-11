@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 @MainActor
 final class SidebarEdgeRevealTests: XCTestCase {
-    private static let gutter: CGFloat = 20
+    private static let gutter = ChromeMetrics.windowGutter
     private static let timing = SidebarEdgeReveal.Timing(holdDelay: 3, exitGrace: 5)
     private static let card = NSRect(x: 20, y: 20, width: SidebarView.width, height: 700)
 
@@ -22,9 +22,7 @@ final class SidebarEdgeRevealTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         originalConfig = GeneralConfig.current
-        var config = GeneralConfig.builtIn
-        config.windowGutter = Self.gutter
-        GeneralConfig.setCurrentForTesting(config)
+        GeneralConfig.setCurrentForTesting(.builtIn)
         container = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800))
         reveal = SidebarEdgeReveal(timing: Self.timing, clock: clock)
         reveal.pointerIsInside = { [unowned self] in pointerIsInside }
@@ -292,7 +290,7 @@ final class SidebarEdgeRevealTests: XCTestCase {
         XCTAssertFalse(reveal.isRevealed, "a pin holds the card against the pointer leaving, not against a click")
     }
 
-    func test_theTrackedRegion_growsOverTheGutterAndTheCard_andFollowsALiveGutterChange() {
+    func test_theTrackedRegion_growsOverTheGutterAndTheCard() {
         reveal.setRevealed(true)
 
         XCTAssertEqual(strip.frame.minX, 0)
@@ -300,14 +298,6 @@ final class SidebarEdgeRevealTests: XCTestCase {
         XCTAssertEqual(
             strip.trackingAreas.map(\.rect), [strip.bounds],
             "the area has to follow the resize, or the grown region is tracked at its old width")
-
-        var config = GeneralConfig.builtIn
-        config.windowGutter = Self.gutter * 2
-        GeneralConfig.setCurrentForTesting(config)
-        reveal.reapplyLiveRegion()
-
-        XCTAssertEqual(strip.frame.width, Self.gutter * 2 + SidebarView.width)
-        XCTAssertEqual(strip.trackingAreas.map(\.rect), [strip.bounds])
     }
 
     func test_hidingTheCard_cancelsAHoldAndAnExitStillQueued() throws {

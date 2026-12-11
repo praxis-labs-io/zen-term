@@ -52,7 +52,6 @@
 {"file":"Tests/ZenTermTests/Features/Settings/SettingsNavFooterTests.swift","text":"            \"the footer shows the bare version — \\(SettingsOverlay.versionText)\")","character":48},
 {"file":"Tests/ZenTermTests/Features/Settings/SettingsTabTraversalTests.swift","text":"            entered, 1, \"Shift-Tab must not enter the detail pane — the shift payload was discarded\")","character":67},
 {"file":"Tests/ZenTermTests/Features/Settings/SettingsTabTraversalTests.swift","text":"        XCTAssertEqual(uped, 0, \"Shift-Tab is no longer aliased to Up — Up clamps, Shift-Tab wraps\")","character":71},
-{"file":"Tests/ZenTermTests/Features/Toasts/ToastInsetLiveApplyTests.swift","text":"            \"the config observer constructed the toast presenter — it must only re-point an existing one\")","character":66},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatControllerTests.swift","text":"            \"a deleted float's hidden process has no control left that can reach it — it must die now\")","character":85},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatControllerTests.swift","text":"            \"a synchronously-completed dismiss must drop every strong ref to the card — a stray \"","character":87},
 {"file":"Tests/ZenTermTests/Features/ToolFloats/ToolFloatControllerTests.swift","text":"            \"the displaced parked card must be snapped away — while attached it still holds Auto \"","character":61},

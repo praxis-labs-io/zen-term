@@ -237,11 +237,7 @@ final class ConfigFanOutDifferentialTests: WindowTestCase {
     }
 
     func test_paneGap() throws {
-        try assertGateSkipsNothing(Scenario(name: "pane-gap") { $0.panelGap += 32 })
-    }
-
-    func test_windowGutter() throws {
-        try assertGateSkipsNothing(Scenario(name: "window-gutter") { $0.windowGutter += 40 })
+        try assertGateSkipsNothing(Scenario(name: "pane-gap") { $0.panelGap += 16 })
     }
 
     func test_windowChrome() throws {
@@ -257,7 +253,7 @@ final class ConfigFanOutDifferentialTests: WindowTestCase {
     }
 
     func test_backdropAlpha() throws {
-        try assertGateSkipsNothing(Scenario(name: "backdrop-alpha") { $0.backdropAlpha = 0.3 })
+        try assertGateSkipsNothing(Scenario(name: "backdrop-alpha") { $0.backdropAlpha = 0.9 })
     }
 
     func test_backgroundAlpha() throws {

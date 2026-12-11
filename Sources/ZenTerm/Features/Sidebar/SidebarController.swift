@@ -36,7 +36,6 @@ final class SidebarController {
     private var leadLeading: NSLayoutConstraint?
     private var leadWidth: NSLayoutConstraint?
     private var tabBarLeading: NSLayoutConstraint?
-    private var sidebarTop: NSLayoutConstraint?
     private var columnLeading: NSLayoutConstraint?
     private var columnBottom: NSLayoutConstraint?
     private var slideID = 0
@@ -163,7 +162,6 @@ final class SidebarController {
         self.leadLeading = leadLeading
         self.leadWidth = leadWidth
         self.tabBarLeading = tabBarLeading
-        self.sidebarTop = sidebarTop
         NSLayoutConstraint.activate([
             edgeLeading,
             edge.widthAnchor.constraint(equalToConstant: 0),
@@ -202,7 +200,7 @@ final class SidebarController {
             ? canvasGap + ChromeMetrics.windowGutter - TabBarView.leadingInset
             : CollapsedSidebarLead.tabGap - TabBarView.leadingInset
     }
-    // The canvas insets itself by window-gutter; docked, it sits one pane-gap from the rows' fill, as from a drawer.
+    // The canvas insets itself by the window gutter; docked, it sits one pane-gap from the rows' fill, as from a drawer.
     private var canvasGap: CGFloat {
         isDocked ? ChromeMetrics.panelGap - ChromeMetrics.windowGutter - SidebarView.padding : 0
     }
@@ -763,13 +761,9 @@ final class SidebarController {
     }
 
     func reapplyChromeLayout() {
-        sidebarTop?.constant = ChromeMetrics.windowGutter
         applyLeadWidth()
         if !isSliding { tabBarLeading?.constant = tabBarPull }
         canvasOffset?.constant = canvasGap
-        if isRevealed { applyRevealInsets() }
-        edgeReveal.reapplyLiveRegion()
-        column.reapplyCorners()
         view.reapplyWindowButtonStrip()
         moveWindowButtons(animated: false)
     }

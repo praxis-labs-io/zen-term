@@ -35,8 +35,7 @@ final class GeneralConfigParserTests: XCTestCase {
             window-chrome = false
             pane-headers = false
             agent-processes = false
-            backdrop-alpha = 0.5
-            window-gutter = 16
+            backdrop-alpha = 0.9
             pane-gap = 12
             bottom-drawer-fraction = 0.4
             right-drawer-fraction = 0.45
@@ -59,8 +58,7 @@ final class GeneralConfigParserTests: XCTestCase {
         XCTAssertFalse(config.windowChrome)
         XCTAssertFalse(config.paneHeaders)
         XCTAssertFalse(config.agentProcesses)
-        XCTAssertEqual(config.backdropAlpha, 0.5)
-        XCTAssertEqual(config.windowGutter, 16)
+        XCTAssertEqual(config.backdropAlpha, 0.9)
         XCTAssertEqual(config.panelGap, 12)
         XCTAssertEqual(config.bottomDrawerFraction, 0.4)
         XCTAssertEqual(config.rightDrawerFraction, 0.45)
@@ -152,22 +150,29 @@ final class GeneralConfigParserTests: XCTestCase {
             cursor-style = wiggle
             macos-option-as-alt = maybe
             window-chrome = sometimes
-            backdrop-alpha = 0.3
+            backdrop-alpha = 0.9
             """)
         XCTAssertEqual(config.fontSize, GeneralConfig.builtIn.fontSize)
         XCTAssertEqual(config.cursorStyle, GeneralConfig.builtIn.cursorStyle)
         XCTAssertEqual(config.optionAsAlt, GeneralConfig.builtIn.optionAsAlt)
         XCTAssertEqual(config.windowChrome, GeneralConfig.builtIn.windowChrome)
-        XCTAssertEqual(config.backdropAlpha, 0.3)
+        XCTAssertEqual(config.backdropAlpha, 0.9)
     }
 
     func test_outOfRange_clamps() {
         let config = parse(
-            "backdrop-alpha = 2.5\nbackground-alpha = -0.5\nfont-size = 2\nmax-drawer-fraction = 0.99\n")
+            "backdrop-alpha = 2.5\nbackground-alpha = -0.5\nfont-size = 2\nmax-drawer-fraction = 0.99\npane-gap = 40\n")
         XCTAssertEqual(config.backdropAlpha, 1.0)
+        XCTAssertEqual(config.panelGap, 24)
         XCTAssertEqual(config.backgroundAlpha, 0)
         XCTAssertEqual(config.fontSize, 6)
         XCTAssertEqual(config.maxDrawerFraction, 0.95)
+    }
+
+    func test_belowRange_clampsBackdropAlphaAndPaneGap() {
+        let config = parse("backdrop-alpha = 0.3\npane-gap = 0\n")
+        XCTAssertEqual(config.backdropAlpha, 0.82, accuracy: 0.0001)
+        XCTAssertEqual(config.panelGap, 8)
     }
 
     func test_fontSize_clampsToTheSteppingCeiling() {

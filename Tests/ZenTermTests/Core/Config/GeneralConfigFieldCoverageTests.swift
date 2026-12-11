@@ -26,7 +26,6 @@ struct GeneralConfigFieldCoverageTests {
         "backgroundAlpha": (.live(.terminalBehavior), { $0.backgroundAlpha -= 0.1 }),
         "windowChrome": (.live(.chromeLayout), { $0.windowChrome.toggle() }),
         "backdropAlpha": (.live(.chromeLayout), { $0.backdropAlpha -= 0.1 }),
-        "windowGutter": (.live(.chromeLayout), { $0.windowGutter += 1 }),
         "panelGap": (.live(.chromeLayout), { $0.panelGap += 1 }),
         "hiddenToolbarButtons": (.live(.toolbarButtons), { $0.hiddenToolbarButtons = [ToolbarButton.allCases[0]] }),
         "paneHeaders": (.live(.chromeLayout), { $0.paneHeaders.toggle() }),
