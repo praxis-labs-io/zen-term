@@ -70,7 +70,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var contentEndsAtAgents: NSLayoutConstraint?
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
     private var agentHeadings: [SidebarAgentItem.Place: SidebarAgentHeading] = [:]
-    private var agentGroups: [AgentGroups.Group] = []
+    private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
     var onFocusChanged: (() -> Void)?
@@ -182,7 +182,7 @@ final class SidebarView: NSView, ThemeReapplying {
 
     // A hidden section takes its gap with it, so the content ends at the last visible one.
     private func refreshSections() {
-        let showsAgents = !agentStack.arrangedSubviews.isEmpty
+        let showsAgents = !agentViews.isEmpty
         agentsCaption.isHidden = !showsAgents
         agentStack.isHidden = !showsAgents
         contentEndsAtRows?.isActive = !showsAgents
@@ -195,39 +195,14 @@ final class SidebarView: NSView, ThemeReapplying {
         return CommandCatalog.spec(for: .selectWorkspace(number)).shortcut
     }
 
-    // With more than one machine, each machine's groups sit in its own section, and the Agents section stays empty.
     private func arrangeAgents() {
-        let nested = sections.count > 1
-        var placements: [(stack: NSStackView, groups: [AgentGroups.Group])] = [
-            (
-                agentStack,
-                nested
-                    ? agentGroups.filter { group in !sections.contains { $0.machine == group.place.machine } }
-                    : agentGroups
-            )
-        ]
-        for section in sections {
-            placements.append(
-                (section.agentStack, nested ? agentGroups.filter { $0.place.machine == section.machine } : []))
+        for (index, view) in agentViews.enumerated()
+        where agentStack.arrangedSubviews.firstIndex(of: view) != index {
+            let isNew = view.superview == nil
+            if !isNew { agentStack.removeArrangedSubview(view) }
+            agentStack.insertArrangedSubview(view, at: index)
+            if isNew { view.widthAnchor.constraint(equalTo: agentStack.widthAnchor).isActive = true }
         }
-        for (stack, groups) in placements {
-            let views = groups.flatMap { group in
-                [agentHeadings[group.place] as NSView?] + group.items.map { agentRows[$0.id] as NSView? }
-            }.compactMap { $0 }
-            for view in stack.arrangedSubviews where !views.contains(view) { stack.removeArrangedSubview(view) }
-            for (index, view) in views.enumerated() where stack.arrangedSubviews.firstIndex(of: view) != index {
-                let moves = view.superview !== stack
-                if !moves { stack.removeArrangedSubview(view) }
-                stack.insertArrangedSubview(view, at: index)
-                if moves { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
-            }
-            for view in stack.arrangedSubviews { stack.setCustomSpacing(NSStackView.useDefaultSpacing, after: view) }
-            for group in groups.dropLast() {
-                guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
-                stack.setCustomSpacing(Self.agentGroupGap, after: last)
-            }
-        }
-        for section in sections { section.refreshAgentGap() }
     }
 
     // Each workspace's agents follow a faint heading with its name, so no row has to repeat it, and a gap ends each group.
@@ -246,22 +221,30 @@ final class SidebarView: NSView, ThemeReapplying {
             heading.removeFromSuperview()
             agentHeadings[place] = nil
         }
-        agentGroups = groups
-        for group in groups {
-            agentHeading(for: group).render(group)
-            for item in group.items {
-                let row = agentRow(for: item.id)
-                row.render(item)
-                wireMenu(of: row, for: item.id)
-            }
+        agentViews = groups.flatMap { group in
+            [agentHeading(for: group)]
+                + group.items.map { item in
+                    let row = agentRow(for: item.id)
+                    row.render(item)
+                    wireMenu(of: row, for: item.id)
+                    return row
+                }
         }
         refreshAgentsSection()
+        for view in agentStack.arrangedSubviews {
+            agentStack.setCustomSpacing(NSStackView.useDefaultSpacing, after: view)
+        }
+        for group in groups.dropLast() {
+            guard let last = group.items.last.flatMap({ agentRows[$0.id] }) else { continue }
+            agentStack.setCustomSpacing(Self.agentGroupGap, after: last)
+        }
         refreshRowHover()
         if removedFocusedRow { onLeave?() }
     }
 
     private func agentHeading(for group: AgentGroups.Group) -> SidebarAgentHeading {
         let heading = agentHeadings[group.place] ?? SidebarAgentHeading()
+        heading.render(group)
         agentHeadings[group.place] = heading
         return heading
     }
@@ -352,7 +335,6 @@ final class SidebarView: NSView, ThemeReapplying {
             }
         }
         if crossesAFold { fillSlide.placeInPlace(apply) } else { apply() }
-        refreshAgentsSection()
         if activeRow != previouslyActive { revealActiveRow() }
         let foldedFocus = sections.contains { section in
             section.rows.contains { !section.shows($0) && KeyboardFocus.isFocused($0, in: window) }
@@ -510,7 +492,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var hasFocus: Bool { focusStops.contains { KeyboardFocus.isFocused($0, in: window) } }
 
     var agentsSectionHasFocus: Bool {
-        orderedAgentRows.contains { KeyboardFocus.isFocused($0, in: window) }
+        agentStack.arrangedSubviews.contains { KeyboardFocus.isFocused($0, in: window) }
     }
 
     func isShown(_ id: SidebarRowID) -> Bool {
@@ -559,9 +541,7 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     private var orderedAgentRows: [SidebarAgentRow] {
-        (sections.flatMap(\.agentStack.arrangedSubviews) + agentStack.arrangedSubviews).compactMap {
-            $0 as? SidebarAgentRow
-        }
+        agentStack.arrangedSubviews.compactMap { $0 as? SidebarAgentRow }
     }
 
     override func keyDown(with event: NSEvent) {

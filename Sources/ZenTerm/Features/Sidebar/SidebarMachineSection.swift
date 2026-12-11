@@ -4,10 +4,6 @@ import AppKit
 final class SidebarMachineSection: NSView {
     let machine: String?
     let rowStack = NSStackView()
-    // This machine's agents, below its workspaces, while the sidebar lists more than one machine. They fold with them.
-    let agentStack = NSStackView()
-    private let body = NSView()
-    private var agentGap: NSLayoutConstraint?
     private let caption = SectionCaption(SidebarSectionItem.workspacesTitle)
     // The state word sits outside the name's field, so a long name truncates and the state still shows.
     private let stateCaption = SectionCaption("")
@@ -43,10 +39,6 @@ final class SidebarMachineSection: NSView {
         rowStack.alignment = .leading
         rowStack.spacing = 0
         rowStack.translatesAutoresizingMaskIntoConstraints = false
-        agentStack.orientation = .vertical
-        agentStack.alignment = .leading
-        agentStack.spacing = 0
-        agentStack.translatesAutoresizingMaskIntoConstraints = false
         clip.translatesAutoresizingMaskIntoConstraints = false
         clip.wantsLayer = true
         clip.layer?.masksToBounds = true
@@ -61,10 +53,7 @@ final class SidebarMachineSection: NSView {
         captionRow.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.addSubview(notice)
-        body.translatesAutoresizingMaskIntoConstraints = false
-        body.addSubview(rowStack)
-        body.addSubview(agentStack)
-        clip.addSubview(body)
+        clip.addSubview(rowStack)
         for view in [captionRow, chevron, clip, actionButton] + (addButton.map { [$0] } ?? []) {
             addSubview(view)
         }
@@ -74,15 +63,13 @@ final class SidebarMachineSection: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     private func installConstraints() {
-        let openHeight = clip.heightAnchor.constraint(equalTo: body.heightAnchor)
+        let openHeight = clip.heightAnchor.constraint(equalTo: rowStack.heightAnchor)
         let foldHeight = clip.heightAnchor.constraint(equalToConstant: 0)
         foldHeight.priority = .defaultHigh + 249
-        let lift = body.topAnchor.constraint(equalTo: clip.topAnchor)
+        let lift = rowStack.topAnchor.constraint(equalTo: clip.topAnchor)
         self.openHeight = openHeight
         self.foldHeight = foldHeight
         self.lift = lift
-        let agentGap = agentStack.topAnchor.constraint(equalTo: rowStack.bottomAnchor)
-        self.agentGap = agentGap
         let captionCenter = SidebarView.captionHeight / 2
         let trailingInset = SidebarView.trailingColumnInset + ChromeMetrics.Height.xs / 2
         NSLayoutConstraint.activate([
@@ -98,18 +85,11 @@ final class SidebarMachineSection: NSView {
             clip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.padding),
             clip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
             clip.bottomAnchor.constraint(equalTo: bottomAnchor),
-            body.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
-            body.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
-            rowStack.topAnchor.constraint(equalTo: body.topAnchor),
-            agentGap,
-            agentStack.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-            agentStack.trailingAnchor.constraint(equalTo: body.trailingAnchor),
-            agentStack.bottomAnchor.constraint(equalTo: body.bottomAnchor),
             clip.heightAnchor.constraint(greaterThanOrEqualToConstant: 0),
             openHeight,
             lift,
-            rowStack.leadingAnchor.constraint(equalTo: body.leadingAnchor),
-            rowStack.trailingAnchor.constraint(equalTo: body.trailingAnchor),
+            rowStack.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            rowStack.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             noticeRow.heightAnchor.constraint(greaterThanOrEqualToConstant: ChromeMetrics.Height.control),
             notice.topAnchor.constraint(greaterThanOrEqualTo: noticeRow.topAnchor, constant: ChromeMetrics.Spacing.s6),
             noticeRow.bottomAnchor.constraint(
@@ -163,10 +143,6 @@ final class SidebarMachineSection: NSView {
         CATransaction.commit()
     }
 
-    func refreshAgentGap() {
-        agentGap?.constant = agentStack.arrangedSubviews.isEmpty || isFolded ? 0 : ChromeMetrics.Spacing.s8
-    }
-
     var rows: [NavRow] { rowStack.arrangedSubviews.compactMap { $0 as? NavRow } }
 
     private func toggleFold(animated: Bool) {
@@ -196,7 +172,7 @@ final class SidebarMachineSection: NSView {
             layoutSubtreeIfNeeded()
             if atRest { lift.constant = -offset(of: active) }
         }
-        let target = folded ? active?.frame.height ?? 0 : body.fittingSize.height
+        let target = folded ? active?.frame.height ?? 0 : rowStack.fittingSize.height
         Motion.fold(
             foldHeight, to: target, lifting: lift, by: folded ? -offset(of: active) : 0, turning: chevron,
             folded: folded, animated: animated
@@ -217,10 +193,8 @@ final class SidebarMachineSection: NSView {
     func shows(_ row: NavRow) -> Bool { !isFolded || row.isCurrent }
 
     private func showRows() {
-        refreshAgentGap()
         for row in rows { row.isHidden = !shows(row) }
         noticeRow.isHidden = isFolded
-        agentStack.isHidden = isFolded
     }
 
     private static func logsIn(_ action: MachineAction?) -> Bool {
