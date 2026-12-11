@@ -2,9 +2,10 @@ import AppKit
 
 // A machine's emblem: its signature as a dot matrix on a rounded tile, raining while it connects.
 final class MachineEmblemView: NSView, ThemeReapplying {
-    // The grid scales with the tile, so one emblem draws from a sidebar tile up to a full screen's.
-    private static let cellShare: CGFloat = 0.11
-    private static let gapShare: CGFloat = 0.05
+    static let tileSide: CGFloat = 84
+    private static let cellSide: CGFloat = 7
+    private static let cellRadius = ChromeMetrics.Radius.icon(cellSide)
+    private static let cellGap = ChromeMetrics.Spacing.s4
     private static let levelKey = "emblem.level"
     private static let colorKey = "emblem.color"
 
@@ -30,62 +31,42 @@ final class MachineEmblemView: NSView, ThemeReapplying {
     private var runs = 0
     private var segmentsPlayed = 0
 
-    convenience init(key: String, side: CGFloat) {
-        self.init(lit: MachineSignature.cells(of: key), side: side)
-    }
-
-    init(lit: [Bool], side: CGFloat) {
-        self.lit = lit
+    init(key: String) {
+        lit = MachineSignature.cells(of: key)
         cells = lit.map { _ in CALayer() }
         lights = lit.map { _ in CALayer() }
-        super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.tileSide, height: Self.tileSide))
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
+        layer?.cornerRadius = ChromeMetrics.Radius.icon(Self.tileSide)
         layer?.cornerCurve = .continuous
         layer?.borderWidth = ChromeMetrics.Border.width
         layer?.masksToBounds = true
+        sheen.frame = bounds
         ChipSheen.shape(sheen, .tile)
         layer?.addSublayer(sheen)
-        for (cell, light) in zip(cells, lights) {
+        let grid = CGFloat(MachineSignature.side) * Self.cellSide + CGFloat(MachineSignature.side - 1) * Self.cellGap
+        let origin = (Self.tileSide - grid) / 2
+        for (index, (cell, light)) in zip(cells, lights).enumerated() {
+            let row = index / MachineSignature.side
+            let column = index % MachineSignature.side
+            cell.frame = NSRect(
+                x: origin + CGFloat(column) * (Self.cellSide + Self.cellGap),
+                y: origin + CGFloat(MachineSignature.side - 1 - row) * (Self.cellSide + Self.cellGap),
+                width: Self.cellSide, height: Self.cellSide)
+            cell.cornerRadius = Self.cellRadius
+            light.frame = cell.bounds
+            light.cornerRadius = Self.cellRadius
             cell.addSublayer(light)
             layer?.addSublayer(cell)
         }
         setAccessibilityElement(false)
-        layOutCells()
         reapplyTheme()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override func layout() {
-        super.layout()
-        layOutCells()
-    }
-
-    private func layOutCells() {
-        let side = min(bounds.width, bounds.height)
-        let cellSide = side * Self.cellShare
-        let cellGap = side * Self.gapShare
-        let cellRadius = ChromeMetrics.Radius.icon(cellSide)
-        let grid = CGFloat(MachineSignature.side) * cellSide + CGFloat(MachineSignature.side - 1) * cellGap
-        let origin = (side - grid) / 2
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.cornerRadius = ChromeMetrics.Radius.icon(side)
-        sheen.frame = bounds
-        for (index, (cell, light)) in zip(cells, lights).enumerated() {
-            let row = index / MachineSignature.side
-            let column = index % MachineSignature.side
-            cell.frame = NSRect(
-                x: origin + CGFloat(column) * (cellSide + cellGap),
-                y: origin + CGFloat(MachineSignature.side - 1 - row) * (cellSide + cellGap),
-                width: cellSide, height: cellSide)
-            cell.cornerRadius = cellRadius
-            light.frame = cell.bounds
-            light.cornerRadius = cellRadius
-        }
-        CATransaction.commit()
-    }
+    override var intrinsicContentSize: NSSize { NSSize(width: Self.tileSide, height: Self.tileSide) }
 
     func setDimmed(_ dimmed: Bool) {
         guard dimmed != isDimmed else { return }

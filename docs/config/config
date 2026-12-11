@@ -427,7 +427,7 @@
 #                        the exception is the built-in `toggle_float:scratch`,
 #                        which has no `key:` field: it rebinds and unbinds like
 #                        any other action)
-#   new_workspace  prev_workspace  next_workspace  prev_machine  next_machine
+#   new_workspace  prev_workspace  next_workspace
 #   select_workspace_1 … select_workspace_9  close_workspace
 #   rename_workspace    (no default binding; right-click a workspace, or use the palette)
 #   next_waiting_agent  toggle_agent_picker
@@ -456,8 +456,8 @@
 # keybind = close_window=cmd+shift+w            # closes the window outright, without asking twice
 # keybind = prev_tab=cmd+[
 # keybind = next_tab=cmd+]
-# keybind = move_tab_left=cmd+ctrl+opt+[        # shift the active tab one slot along the bar
-# keybind = move_tab_right=cmd+ctrl+opt+]
+# keybind = move_tab_left=cmd+opt+[             # shift the active tab one slot along the bar
+# keybind = move_tab_right=cmd+opt+]
 # keybind = select_tab_1=cmd+1                    # … through select_tab_9=cmd+9
 # keybind = toggle_sidebar=cmd+ctrl+s            # dock or collapse the workspace sidebar
 # keybind = peek_sidebar=cmd+s                   # show a collapsed sidebar without docking it
@@ -495,8 +495,6 @@
 # keybind = reset_font_size=cmd+0                # back to font-size above
 # keybind = prev_workspace=cmd+ctrl+[            # in sidebar order, wrapping
 # keybind = next_workspace=cmd+ctrl+]
-# keybind = prev_machine=cmd+opt+[              # the sidebar's machine tiles, wrapping
-# keybind = next_machine=cmd+opt+]
 # keybind = select_workspace_1=cmd+ctrl+1         # … through select_workspace_9=cmd+ctrl+9
 # keybind = close_workspace=cmd+ctrl+w           # asks first if something runs, or if it is the last
 #                                                # one

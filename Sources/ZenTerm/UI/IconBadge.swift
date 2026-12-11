@@ -5,14 +5,11 @@ import TerminalKit
 final class IconBadge: NSView, ThemeReapplying {
     enum Size {
         case small
-        // A machine tile once its row is too narrow for regular chips.
-        case medium
         case regular
 
         var side: CGFloat {
             switch self {
             case .small: return 16
-            case .medium: return ChromeMetrics.Height.sm
             case .regular: return 28
             }
         }
@@ -20,7 +17,6 @@ final class IconBadge: NSView, ThemeReapplying {
         var imageSide: CGFloat {
             switch self {
             case .small: return 11
-            case .medium: return ChromeMetrics.Icon.md
             case .regular: return 16
             }
         }
@@ -28,7 +24,7 @@ final class IconBadge: NSView, ThemeReapplying {
         var pointSize: CGFloat {
             switch self {
             case .small: return 11
-            case .medium, .regular: return ChromeMetrics.Icon.md
+            case .regular: return ChromeMetrics.Icon.md
             }
         }
     }

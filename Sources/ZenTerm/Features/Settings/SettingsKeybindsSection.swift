@@ -25,10 +25,7 @@ final class SettingsKeybindsSection: SettingsSection {
         ("Resize", [.resizeLeft, .resizeDown, .resizeUp, .resizeRight]),
         (
             "Workspaces",
-            [
-                .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .prevWorkspace, .nextWorkspace,
-                .prevMachine, .nextMachine,
-            ]
+            [.toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .prevWorkspace, .nextWorkspace]
                 + (1...9).map { .selectWorkspace($0) } + [
                     .renameWorkspace, .closeWorkspace, .nextWaitingAgent, .toggleAgentPicker,
                 ]

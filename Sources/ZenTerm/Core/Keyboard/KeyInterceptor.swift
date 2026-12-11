@@ -54,7 +54,6 @@ final class KeyInterceptor {
         case dismissToast, dismissAllToasts
         case selectWorkspace(Int)
         case prevWorkspace, nextWorkspace
-        case prevMachine, nextMachine
         case closeWorkspace, renameWorkspace
         case nextWaitingAgent
         case toggleAgentPicker

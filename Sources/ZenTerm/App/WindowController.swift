@@ -2942,8 +2942,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection, .clearScreen,
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
-                .selectWorkspace, .prevWorkspace, .nextWorkspace, .prevMachine, .nextMachine, .closeWorkspace,
-                .newWorkspace, .nextWaitingAgent:
+                .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
+                .nextWaitingAgent:
                 break
             default:
                 return
@@ -3055,8 +3055,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if stops.indices.contains(n - 1) { activate(stops[n - 1]) }
         case .prevWorkspace: cycleWorkspace(-1)
         case .nextWorkspace: cycleWorkspace(1)
-        case .prevMachine: sidebar.stepMachine(-1)
-        case .nextMachine: sidebar.stepMachine(1)
         case .nextWaitingAgent: jumpToNextWaitingAgent()
         case .toggleAgentPicker: toggleAgentPicker()
         case .closeWorkspace:

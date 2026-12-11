@@ -67,7 +67,7 @@
             ]
             return GallerySection(
                 title: "IconBadge: process chips",
-                rows: [IconBadge.Size.small, .medium, .regular].map { size in
+                rows: [IconBadge.Size.small, .regular].map { size in
                     GallerySection.Row(
                         label: "Brand, artwork, generic, worktree",
                         samples: icons.map { IconBadge(process: $0, size: size) })

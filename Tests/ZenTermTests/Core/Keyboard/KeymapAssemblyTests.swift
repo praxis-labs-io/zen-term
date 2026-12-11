@@ -120,12 +120,10 @@ final class KeymapAssemblyTests: XCTestCase {
         XCTAssertEqual(map[Chord(command: true, option: true, key: "←")], .navLeft)
     }
 
-    func test_machineStepAndTabCloseChords_takeOption_andTabMoveAddsControl() {
+    func test_tabMoveAndCloseChords_takeOption() {
         let map = assemble()
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "[")], .prevMachine)
-        XCTAssertEqual(map[Chord(command: true, option: true, key: "]")], .nextMachine)
-        XCTAssertEqual(map[Chord(command: true, option: true, control: true, key: "[")], .moveTabLeft)
-        XCTAssertEqual(map[Chord(command: true, option: true, control: true, key: "]")], .moveTabRight)
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "[")], .moveTabLeft)
+        XCTAssertEqual(map[Chord(command: true, option: true, key: "]")], .moveTabRight)
         XCTAssertEqual(map[Chord(command: true, option: true, key: "w")], .closeTab)
     }
 

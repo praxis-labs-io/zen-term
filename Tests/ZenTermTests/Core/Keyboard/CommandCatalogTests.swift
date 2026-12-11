@@ -41,7 +41,7 @@ final class CommandCatalogTests: XCTestCase {
             names,
             [
                 "Open Workspace Picker", "New Workspace", "Previous Workspace", "Next Workspace",
-                "Previous Machine", "Next Machine", "Rename Workspace…",
+                "Rename Workspace…",
                 "Jump to Waiting Agent",
                 "Open Agent Picker",
                 "Close Workspace",

@@ -70,7 +70,6 @@ final class SidebarView: NSView, ThemeReapplying {
     private var agentRows: [SurfaceID: SidebarAgentRow] = [:]
     private var agentHeadings: [SidebarAgentItem.Place: NSView] = [:]
     private var agentViews: [NSView] = []
-    let machineTiles = MachineTileRow()
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
     var onFocusChanged: (() -> Void)?
@@ -136,14 +135,10 @@ final class SidebarView: NSView, ThemeReapplying {
         clip.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(refreshRowHover), name: NSView.boundsDidChangeNotification, object: clip)
-        addSubview(machineTiles)
-        let scrollTop = machineTiles.topAnchor.constraint(equalTo: topAnchor)
+        let scrollTop = scroll.topAnchor.constraint(equalTo: topAnchor)
         self.scrollTop = scrollTop
         NSLayoutConstraint.activate([
             scrollTop,
-            machineTiles.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.padding),
-            machineTiles.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.padding),
-            scroll.topAnchor.constraint(equalTo: machineTiles.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
             content.topAnchor.constraint(equalTo: clip.topAnchor),
@@ -210,7 +205,7 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     // Each workspace's agents follow a faint heading with its name, so no row has to repeat it.
-    func renderAgents(_ groups: [MachineAgents.Group]) {
+    func renderAgents(_ groups: [AgentGroups.Group]) {
         let items = groups.flatMap(\.items)
         let ids = Set(items.map(\.id))
         var removedFocusedRow = false
