@@ -78,7 +78,7 @@ final class SidebarView: NSView, ThemeReapplying {
     var onLeave: (() -> Void)?
     var onQuietToggle: () -> Void = {}
     private lazy var quietButton = IconButton(
-        symbol: "bell.badge", size: SidebarFooter.buttonSize, accessibilityLabel: Self.quietOffLabel
+        symbol: "line.3.horizontal.decrease", size: SidebarFooter.buttonSize, accessibilityLabel: Self.quietOffLabel
     ) { [weak self] in self?.onQuietToggle() }
     private static let quietOffLabel = "Show only agents waiting on you"
     private static let quietOnLabel = "Show all agents"
