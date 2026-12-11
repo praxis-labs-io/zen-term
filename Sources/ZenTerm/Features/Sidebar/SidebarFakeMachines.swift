@@ -99,6 +99,10 @@
 
         private static var active: ArraySlice<Fake> { fakes.prefix(requested) }
 
+        // Past every real workspace's position, so the agent picker lists fake places after the real ones.
+        private static let placeOrderBase = Int.max / 2
+        private static let workspaceStride = fakes.map(\.workspaces.count).max() ?? 1
+
         private static func id(_ fake: Fake) -> String { "fake-\(fake.name)" }
 
         static func adding(to heads: [SidebarSectionItem]) -> [SidebarSectionItem] {
@@ -120,12 +124,16 @@
                 }
         }
 
-        static var machines: [TerminalKit.Machine] {
-            active.map { TerminalKit.Machine(id: id($0), name: $0.name, state: .connected) }
+        // A fake named like a real machine is left out, so the pickers never mistake one for the other.
+        static func machines(besides real: [TerminalKit.Machine]) -> [TerminalKit.Machine] {
+            active.filter { fake in !real.contains { $0.name == fake.name } }
+                .map { TerminalKit.Machine(id: id($0), name: $0.name, state: .connected) }
         }
 
-        static func workspaces(on name: String) -> [Workspace]? {
-            guard let fake = active.first(where: { $0.name == name }) else { return nil }
+        static func isFake(machine: String?) -> Bool { active.contains { id($0) == machine } }
+
+        static func workspaces(on machine: String) -> [Workspace]? {
+            guard let fake = active.first(where: { id($0) == machine }) else { return nil }
             return fake.workspaces.map {
                 Workspace(title: $0, path: URL(fileURLWithPath: "/fake/\(fake.name)/\($0)"), tabs: [], env: [:])
             }
@@ -162,12 +170,14 @@
                 items.append(item)
                 for child in pane.children { add(child, level: level + 1, place: place) }
             }
-            for fake in active {
+            for (rank, fake) in active.enumerated() {
                 for (workspace, pane) in fake.agents {
                     add(
                         pane, level: 0,
                         place: SidebarAgentItem.Place(
-                            name: fake.workspaces[workspace], order: workspace, machine: id(fake)))
+                            name: fake.workspaces[workspace],
+                            order: placeOrderBase + rank * workspaceStride + workspace,
+                            machine: id(fake)))
                 }
             }
             return items

@@ -67,7 +67,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.onNewWorkspace = onNewWorkspace
         self.onOpenOnMachine = onOpenOnMachine
         #if DEBUG
-            let machines = machines + SidebarFakeMachines.machines
+            let machines = machines + SidebarFakeMachines.machines(besides: machines)
         #endif
         machineEntries = machines.map { WorkspacePickerList.MachineEntries(machine: $0.name, workspaces: []) }
         machineIDs = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
@@ -85,7 +85,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         rebuild(animated: false)
         for machine in machines.map(\.name) {
             #if DEBUG
-                if let fakes = SidebarFakeMachines.workspaces(on: machine) {
+                if let fakes = machineIDs[machine].flatMap(SidebarFakeMachines.workspaces(on:)) {
                     setWorkspaces(fakes, on: machine)
                     continue
                 }
@@ -96,7 +96,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     private func openOnMachine(_ machine: String, _ workspace: Workspace?) {
         #if DEBUG
-            if SidebarFakeMachines.workspaces(on: machine) != nil { return }
+            if SidebarFakeMachines.isFake(machine: machineIDs[machine]) { return }
         #endif
         onOpenOnMachine(machineIDs[machine] ?? machine, workspace)
     }

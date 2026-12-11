@@ -11,7 +11,6 @@ final class CollapsedSidebarLead: PopoverPicker {
     private var workspaceName = ""
     private var worktreeName: String?
     private var items: [SidebarRowItem] = []
-    // Each machine's caption, by the index of its first row. Empty while there is one machine.
     private var headings: [Int: String] = [:]
     private var rowViews: [(index: Int, row: ListRow)] = []
     private let tooltip = TooltipHost(label: "Switch workspace")
@@ -168,7 +167,6 @@ final class CollapsedSidebarLead: PopoverPicker {
         return lines
     }
 
-    // A machine's caption goes above its first visible row, so a query that empties a machine drops its caption.
     func captions(visible: [Int]) -> [Int: String] {
         var captions: [Int: String] = [:]
         var captioned: Int?

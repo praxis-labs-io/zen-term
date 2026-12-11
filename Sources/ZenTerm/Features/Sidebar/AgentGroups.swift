@@ -52,7 +52,6 @@ enum AgentGroups {
         }
     }
 
-    // A place named with its machine, where more than one machine shares the list.
     static func placeTitle(_ place: SidebarAgentItem.Place, names: [String?: String]) -> String {
         [place.name, names[place.machine]].compactMap { $0 }.joined(separator: " · ")
     }

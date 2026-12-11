@@ -120,6 +120,9 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     override func activate(index: Int, modifiers: NSEvent.ModifierFlags) {
         guard rows.indices.contains(index), case .agent(let item) = rows[index] else { return }
+        #if DEBUG
+            if SidebarFakeMachines.isFake(machine: item.place.machine) { return }
+        #endif
         onFocus(item.id)
     }
 
