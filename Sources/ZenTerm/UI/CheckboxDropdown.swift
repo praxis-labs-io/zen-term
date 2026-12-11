@@ -87,10 +87,11 @@ final class CheckboxDropdown: PopoverPicker {
         return rowViews.map { ListPopover.Row(view: $0, height: Self.rowHeight) }
     }
 
-    // The box leads the row, so a column of them reads down the left edge like any checklist.
+    // The box leads the row as a process chip, so it matches the chips beside it in every list.
     static func content(_ item: CheckboxDropdownItem) -> ListRow.Content {
         ListRow.Content(
-            title: item.title, note: item.note, leading: .symbol(item.isChecked ? "checkmark.square.fill" : "square"),
+            title: item.title, note: item.note,
+            leading: .process(item.isChecked ? .checked : .unchecked, style: .solid),
             ink: item.isChecked ? .normal : .muted)
     }
 }
