@@ -428,6 +428,9 @@ final class SidebarController {
         machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
     ) {
         heads = Self.heads(of: order, machines: machines, newerLayout: newerLayout)
+        #if DEBUG
+            heads = SidebarFakeMachines.adding(to: heads)
+        #endif
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
         let offline = Set(machines.filter(\.state.isOffline).map(\.id))
@@ -621,8 +624,16 @@ final class SidebarController {
             heads.map { head in
                 MachineTileRow.Tile(
                     machine: head.machine, name: head.title, signature: head.machine ?? head.title,
-                    badge: badges[head.machine], isOffline: head.isOffline)
+                    badge: badges[head.machine] ?? fakeBadge(head.machine), isOffline: head.isOffline)
             }, current: selectedMachine)
+    }
+
+    private func fakeBadge(_ machine: String?) -> StateDot.State? {
+        #if DEBUG
+            SidebarFakeMachines.badge(of: machine)
+        #else
+            nil
+        #endif
     }
 
     // Goes to the machine's last active workspace, else its first. A machine with none shows its empty list.
