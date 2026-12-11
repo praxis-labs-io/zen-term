@@ -4,7 +4,7 @@ import ServerKit
 import WorktreeKit
 
 // The configured workspace a worktree verb works from: an entry of the workspaces file on the machine zen runs on,
-// found as the app found it. The layout is read only when the address or folder names no entry by itself.
+// found as the app found it. An address names an open workspace first; with no layout to read, an entry.
 struct WorktreeParent {
     let entries: [Workspace]
     let layout: () async throws(ZenFailure) -> ServerLayout
@@ -33,7 +33,6 @@ struct WorktreeParent {
                     .ambiguous, "\(folder.path) is in \(holders.count) configured workspaces.")
             }
         }
-        if let named = try? pick(address) { return named }
         let open: [ServerLayout.Place]
         do {
             open = try await layout().workspaces(named: address)

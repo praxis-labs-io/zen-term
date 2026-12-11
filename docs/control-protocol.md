@@ -432,7 +432,8 @@ file, and reaches the layout through that machine's server. `--open` and `--focu
 this Mac, and without one exit 3 before anything is made.
 
 - **The workspace** resolves to its entry in the workspaces file. `--workspace` names it by folder
-  or title. Without it, the folder `zen` runs in decides, or for `remove` a folder argument: a
+  or title, an open workspace of that name first, then an entry when none is open or the layout
+  can't be read. Without it, the folder `zen` runs in decides, or for `remove` a folder argument: a
   folder in a linked worktree counts as the same folder in its repo's main checkout, and the
   deepest entry inside the main checkout that holds it wins, however case or a symlink spells
   either. Two entries at that depth are `ambiguous`. With no such entry it is the caller's
@@ -456,7 +457,8 @@ this Mac, and without one exit 3 before anything is made.
   close a window. With an app answering, the app counts and closes those tabs through
   `worktree.close`, as `workspace close` goes through the app. With none, `zen` closes this
   machine's tabs whose workspace is the worktree's, or whose first pane opened in it, in the layout
-  document, and ends their terminals. The branch stays.
+  document, and ends their terminals. A layout document `zen` can't read refuses the remove. The
+  branch stays.
 
 ### Pane verbs on the server
 

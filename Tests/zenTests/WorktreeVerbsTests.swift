@@ -141,12 +141,23 @@ final class WorktreeVerbsTests {
             ])
     }
 
-    @Test func aConfiguredTitleResolvesWithoutReadingTheLayout() async throws {
+    @Test func aConfiguredTitleResolvesWhenNoLayoutCanBeRead() async throws {
         worktrees([])
 
         _ = try await verbs().list(workspace: "Repo", cwd: "/")
 
-        #expect(layoutReads.taken == 0)
+        #expect(layoutReads.taken == 1)
+    }
+
+    @Test func anAddressNamingAnotherMachinesOpenWorkspace_isRefused_evenWhenAnEntryHereHasIt() async throws {
+        let open = workspace("/src/repo", name: "Repo", terminal: "air/t1")
+
+        let refused = await failure {
+            _ = try await verbs(layout: try layout(open, on: "air", caller: "air/t1")).list(workspace: "Repo", cwd: "/")
+        }
+
+        #expect(refused == ServerLayout.failure(.refused, "Repo is on air. Run zen worktree in a pane there."))
+        #expect(!git.ran.contains { $0.argv == WorktreePorcelain.argv })
     }
 
     @Test func theFolderThisRunsInReachesItsEntryWithoutReadingTheLayout() async throws {

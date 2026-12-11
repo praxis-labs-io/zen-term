@@ -62,7 +62,7 @@ struct WorktreeVerbs {
         case .server(let server):
             try await server.call { connection in
                 let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
-                let close = WorktreeRemoval.close(worktree, in: layout)
+                let close = try WorktreeRemoval.close(worktree, in: layout)
                 try close.check(in: layout, force: true)
                 let removal = WorktreeRemoval(
                     worktree: worktree, state: state, closing: WorktreeRemoval.closing(close))

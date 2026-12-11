@@ -12,14 +12,25 @@ struct WorktreeRemoval {
     let closing: ControlError.Details
 
     // The tabs of this machine's layout that sit in the worktree, as the app closes them: its own workspace, and any
-    // tab that opened in its folder.
-    static func close(_ worktree: Worktree, in layout: ServerLayout) -> ServerClose {
+    // tab that opened in its folder. A document this zen can't read would hide them, so it refuses.
+    static func close(_ worktree: Worktree, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
+        if let unread = layout.unreadable[nil] { throw unread }
         let tabs = layout.documents.filter { $0.machine == nil }.flatMap { held in
             held.document.workspaces.flatMap { workspace in
-                workspace.tabs.filter { sits(workspace, $0, in: worktree.path) }
+                workspace.tabs.filter {
+                    sits(workspace, $0, in: worktree.path, opened: openedFolder(of: $0, in: layout))
+                }
             }
         }
         return ServerClose.tabs(tabs, on: nil, named: worktree.name, in: layout)
+    }
+
+    // The folder the tab's first pane started in, as its terminal records it; the document's folder only when the
+    // server keeps no record of the terminal.
+    private static func openedFolder(of tab: LayoutDocument.Tab, in layout: ServerLayout) -> String? {
+        let first = tab.panes.terminals.first
+        let started = first?.terminal.flatMap { address in layout.terminals.first { $0.address == address }?.cwd }
+        return started ?? first?.cwd
     }
 
     static func closing(_ close: ServerClose) -> ControlError.Details {
@@ -28,9 +39,10 @@ struct WorktreeRemoval {
             panes: panes, floats: floats, closesWindow: close.closesWindow, files: nil, lostCommits: nil)
     }
 
-    private static func sits(_ workspace: LayoutDocument.Workspace, _ tab: LayoutDocument.Tab, in folder: URL) -> Bool {
-        let opened = tab.panes.terminals.first?.cwd
-        return (workspace.worktree != nil && GitRepo.isInside(URL(fileURLWithPath: workspace.folder), folder))
+    private static func sits(
+        _ workspace: LayoutDocument.Workspace, _ tab: LayoutDocument.Tab, in folder: URL, opened: String?
+    ) -> Bool {
+        (workspace.worktree != nil && GitRepo.isInside(URL(fileURLWithPath: workspace.folder), folder))
             || GitRepo.isInside(opened.map { URL(fileURLWithPath: $0) }, folder)
     }
 

@@ -12,9 +12,11 @@ final class WorktreeRemovalTests: XCTestCase {
         isLocked: false)
     private let clean = WorktreeState(files: [], lostCommits: 0)
 
-    private func pane(_ address: String, cwd: String, busy: Bool = false) throws -> ServerTerminal {
+    private func pane(_ address: String, cwd: String, startedIn started: String? = nil, busy: Bool = false) throws
+        -> ServerTerminal
+    {
         try ServerTerminal.fixture([
-            "address": address, "title": busy ? "npm run dev" : "",
+            "address": address, "title": busy ? "npm run dev" : "", "cwd": started ?? cwd,
             "foreground": ["pid": 50, "name": busy ? "npm" : "zsh", "argv": [], "cwd": cwd, "shell": !busy],
         ])
     }
@@ -49,31 +51,43 @@ final class WorktreeRemovalTests: XCTestCase {
             caller: nil)
     }
 
-    private func removal(_ state: WorktreeState?, in layout: ServerLayout) -> WorktreeRemoval {
+    private func removal(_ state: WorktreeState?, in layout: ServerLayout) throws -> WorktreeRemoval {
         WorktreeRemoval(
             worktree: worktree, state: state,
-            closing: WorktreeRemoval.closing(WorktreeRemoval.close(worktree, in: layout)))
+            closing: WorktreeRemoval.closing(try WorktreeRemoval.close(worktree, in: layout)))
     }
 
-    func test_itClosesTheWorktreesWorkspace_andATabOpenedInItsFolder_andLeavesTheRest() throws {
+    func test_itClosesTheWorktreesWorkspace_andATabThatStartedInItsFolder_andLeavesTheRest() throws {
         let worktreeTab = tab("t1", cwd: "/wt/feat-x/app")
-        let visiting = tab("t2", cwd: "/wt/feat-x/docs")
-        let elsewhere = tab("t3", cwd: "/app")
+        let movedAway = tab("t2", cwd: "/app/docs")
+        let movedIn = tab("t3", cwd: "/wt/feat-x")
         let onAir = tab("air/t4", cwd: "/wt/feat-x")
         let layout = layout(
-            [try pane("t1", cwd: "/wt/feat-x/app"), try pane("t2", cwd: "/wt/feat-x"), try pane("t3", cwd: "/app")],
+            [
+                try pane("t1", cwd: "/wt/feat-x/app"), try pane("t2", cwd: "/app/docs", startedIn: "/wt/feat-x/docs"),
+                try pane("t3", cwd: "/wt/feat-x", startedIn: "/app"),
+            ],
             here: [
                 workspace("/wt/feat-x/app", worktree: true, tabs: [worktreeTab]),
-                workspace("/app", tabs: [visiting, elsewhere]),
+                workspace("/app", tabs: [movedAway, movedIn]),
             ],
             air: [workspace("/wt/feat-x", worktree: true, tabs: [onAir])])
 
-        let close = WorktreeRemoval.close(worktree, in: layout)
+        let close = try WorktreeRemoval.close(worktree, in: layout)
 
         XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "t2"])
-        XCTAssertEqual(close.keyed?.key, .tabs([worktreeTab.key, visiting.key]))
+        XCTAssertEqual(close.keyed?.key, .tabs([worktreeTab.key, movedAway.key]))
         XCTAssertNil(close.keyed?.machine)
-        XCTAssertNil(removal(clean, in: layout).refusal)
+        XCTAssertNil(try removal(clean, in: layout).refusal)
+    }
+
+    func test_aLayoutThisZenCannotRead_isRefused() throws {
+        var layout = layout([], here: [])
+        layout.unreadable[nil] = ServerLayout.failure(.refused, "A newer ZenTerm wrote this layout.")
+
+        XCTAssertThrowsError(try WorktreeRemoval.close(worktree, in: layout)) { error in
+            XCTAssertEqual(error as? ZenFailure, ServerLayout.failure(.refused, "A newer ZenTerm wrote this layout."))
+        }
     }
 
     func test_aCleanIdleWorktreeThatIsAllTheLayoutHolds_isRefusedForClosingTheWindow() throws {
@@ -81,7 +95,7 @@ final class WorktreeRemovalTests: XCTestCase {
             [try pane("t1", cwd: "/wt/feat-x")],
             here: [workspace("/wt/feat-x", worktree: true, tabs: [tab("t1", cwd: "/wt/feat-x")])])
 
-        let refusal = removal(clean, in: layout).refusal
+        let refusal = try removal(clean, in: layout).refusal
 
         XCTAssertEqual(refusal?.message, "Removing feat/x would close the window.")
         XCTAssertEqual(refusal?.details?.closesWindow, true)
@@ -96,7 +110,7 @@ final class WorktreeRemovalTests: XCTestCase {
             ])
         let dirty = WorktreeState(files: [WorktreeFileChange(path: "notes.txt", categories: [])], lostCommits: 0)
 
-        let refusal = removal(dirty, in: layout).refusal
+        let refusal = try removal(dirty, in: layout).refusal
 
         XCTAssertEqual(refusal?.code, .refused)
         XCTAssertEqual(refusal?.message, "Removing feat/x would stop npm run dev and lose 1 uncommitted file.")
@@ -104,8 +118,8 @@ final class WorktreeRemovalTests: XCTestCase {
         XCTAssertEqual(refusal?.details?.panes.map(\.title), ["npm run dev"])
     }
 
-    func test_aWorktreeGitCouldNotRead_isRefused() {
-        let refusal = removal(nil, in: layout([], here: [])).refusal
+    func test_aWorktreeGitCouldNotRead_isRefused() throws {
+        let refusal = try removal(nil, in: layout([], here: [])).refusal
 
         XCTAssertEqual(refusal?.message, "Couldn't read feat/x to check for uncommitted files or commits.")
     }
