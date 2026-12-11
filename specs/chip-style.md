@@ -81,7 +81,7 @@ fallback hue.
   bundled theme and accent.
 - **Lifted hues.** For the graphite style's colored icons, `ChromeThemeDeriver` blends
   every ANSI slot and `warning` toward white in 1% steps until the hue reaches 3:1 on
-  graphite, the WCAG floor for icons, once per theme, and stores them on `ChromeTheme`
+  the flat graphite tile, before the shared chip sheen, the WCAG floor for icons, once per theme, and stores them on `ChromeTheme`
   (`lifted(_:)`, `liftedWarning`). A hue that already passes is used as is. A test
   checks every slot and warning on every bundled theme.
 

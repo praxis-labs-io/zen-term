@@ -118,7 +118,7 @@ The colors above are the `line` chip style. `chip-style` picks the style, and
 chip takes the `graphiteChip` tile and the `whiteGlyph` glyph at `graphiteGlyph`. A warning chip and a
 running mode's accent chip keep their hue on the glyph, lifted (`ChromeTheme.lifted(_:)`,
 `liftedWarning`): `ChromeThemeDeriver.lifted` blends each theme hue toward white in 1% steps
-until it reaches `graphiteIconContrast` (3:1) on `graphiteChip`, and a hue that already does
+until it reaches `graphiteIconContrast` (3:1) on the flat `graphiteChip`, before the sheen, and a hue that already does
 is used as is. A muted chip's glyph takes
 `graphiteMutedGlyph`, and a faint chip is the neutral chip of the style at faint opacity.
 
