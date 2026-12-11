@@ -154,7 +154,7 @@ herdr-app is the map. It keeps one versioned layout document per machine, in tha
 
 - **Each machine's `zenterm` document holds only that machine's workspaces.** This Mac's workspaces are in the local server's document. The Air's are in the Air's, read and written through the local server with `on: air`.
 - **Any Mac writes any machine's document.** Editing an Air workspace on this Mac writes the Air's document. There is no owner per workspace.
-- **Addresses are stored as the owning machine sees them:** `t7`, never `air/t7`. The app qualifies them with the machine's name on read and strips it on write. A machine's name is the local core's name for it, so two Macs may name the Air differently. `doc.get` and `doc.set` pass the value through unlocalized, so this has to happen in the app.
+- **Addresses are stored as the owning machine sees them:** `t7`, never `air/t7`, and a terminal on another machine as `<server id>/t7`. The app qualifies them with the machine's name on read and strips it on write. A machine's name is the local core's name for it, so two Macs may name the Air differently. `doc.get` and `doc.set` pass the value through unlocalized, so this has to happen in the app.
 - **The window a workspace sits in stays per Mac,** in `LayoutViewMemory`, as today. The document is a flat list of workspaces. Its order is that machine's shared workspace order.
 
 ### Schema 2

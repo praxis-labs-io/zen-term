@@ -258,4 +258,44 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(
             LayoutDocument.read(try LayoutDocument(workspaces: [workspace, workspace]).encoded()), .unreadable)
     }
+
+    private func airDocument(_ addresses: [String]) -> LayoutDocument {
+        let tab = LayoutDocument.Tab(
+            key: UUID(), name: nil, panes: .leaf(terminal("/air", addresses[0])),
+            drawers: .init(bottom: nil, right: nil),
+            floats: addresses.dropFirst().map { LayoutDocument.Float(pane: terminal("/air", $0)) })
+        return LayoutDocument(
+            workspaces: [
+                LayoutDocument.Workspace(
+                    key: UUID(), folder: "/air", configured: false, name: nil, pinnedName: nil, worktree: nil,
+                    tabs: [tab])
+            ],
+            core: "air-core")
+    }
+
+    private func addresses(_ document: LayoutDocument) -> [String?] {
+        document.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.map(\.terminal)
+    }
+
+    func test_aFloatOnAnotherMachine_isStoredByItsServerID_andEachMacSeesItByItsOwnName() {
+        let onAir = LayoutDocument.ServerIDs(core: "air-core", byName: ["work": "work-core"])
+        let onWork = LayoutDocument.ServerIDs(core: "work-core", byName: ["air": "air-core"])
+        let stored = airDocument(["t1", "work-core/t17"])
+
+        let seenOnAir = stored.seen(from: nil, ids: onAir)
+        let seenOnWork = stored.seen(from: "air", ids: onWork)
+
+        XCTAssertEqual(addresses(seenOnAir), ["t1", "work/t17"])
+        XCTAssertEqual(addresses(seenOnWork), ["air/t1", "t17"])
+        XCTAssertEqual(addresses(seenOnAir.stored(on: nil, core: "air-core", ids: onAir)), ["t1", "work-core/t17"])
+        XCTAssertEqual(addresses(seenOnWork.stored(on: "air", core: "air-core", ids: onWork)), ["t1", "work-core/t17"])
+    }
+
+    func test_aServerIDThisMacDoesNotKnow_dropsItsAddress_inEitherDirection() {
+        let ids = LayoutDocument.ServerIDs(core: "work-core", byName: ["air": "air-core"])
+
+        XCTAssertEqual(addresses(airDocument(["t1", "pi-core/t4"]).seen(from: "air", ids: ids)), ["air/t1", nil])
+        XCTAssertEqual(
+            addresses(airDocument(["air/t1", "pi/t4"]).stored(on: "air", core: nil, ids: ids)), ["t1", nil])
+    }
 }
