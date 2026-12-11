@@ -482,8 +482,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   else, for Claude and Codex until they exit, the task in their pane title (`AgentRules.taskTitle`:
   Claude's without its status glyph, Codex's between its prompt and its folder; any other pane
   title is the shell's), else its name. Never its message, which stays in the tooltip and follows
-  the title in the accessibility label, and never a state word. Its second line is its place, after
-  the agent's name only when its chip is the robot, which cannot say which agent it is. It leads
+  the title in the accessibility label, and never a state word. Its second line is its workspace
+  alone. It leads
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.
   Its state reaches VoiceOver through the accessibility value.
@@ -514,7 +514,8 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
   (`SidebarFilterMenu`) has a Status section with a check per `AttentionTone` and a Processes
   section with Agent Processes, each under its header and split by a `ListPopover.Row.sectionDivider`, and
   once a second machine exists, a View section with Group by Machine. Unchecked, the list drops its machine
-  sections for one urgency-ordered list, and each agent row's second line names its machine. The
+  sections for one urgency-ordered list. An agent row's second line is its workspace, then its machine
+  in that list, and nothing else. The
   state checks are the sidebar's own state (`AgentGroups.filtered`): a row shows when its state is
   checked, a shown row whose starter is hidden moves under its nearest shown starter or stands alone
   as an agent, and a process with no shown starter hides. A filter that hides every row shows a note

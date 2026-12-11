@@ -42,8 +42,7 @@ enum AgentGroups {
         return items.map { item in
             guard item.role == .agent else { return item }
             var named = item
-            named.detail = SidebarAgentItem.detail(
-                label: item.agentLabel, machine: names[item.place.machine], workspace: item.place.name)
+            named.detail = [item.place.name, names[item.place.machine]].compactMap { $0 }.joined(separator: " · ")
             return named
         }
     }

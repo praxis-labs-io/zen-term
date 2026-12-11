@@ -158,7 +158,7 @@ final class SidebarFiltersTests {
 
         #expect(listedAgents == [1, 2, 3])
         #expect(sidebar.view.agentMachineSectionsForTesting.isEmpty)
-        #expect(agentDetails == ["air · repo", "repo", "\(SidebarSectionItem.thisMacName) · repo"])
+        #expect(agentDetails == ["repo · air", "repo", "repo · \(SidebarSectionItem.thisMacName)"])
 
         sidebar.toggleAgentFilter(at: Self.groupByMachineRow)
 

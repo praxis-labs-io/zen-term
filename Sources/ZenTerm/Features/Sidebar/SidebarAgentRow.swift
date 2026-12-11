@@ -56,10 +56,6 @@ extension AttentionTone {
 extension SidebarAgentItem {
     static let unnamedProcess = "process"
 
-    static func detail(label: String?, machine: String? = nil, workspace: String) -> String {
-        [label, machine, workspace].compactMap { $0 }.joined(separator: " · ")
-    }
-
     var showsState: Bool {
         if case .process = role { return false }
         return true
