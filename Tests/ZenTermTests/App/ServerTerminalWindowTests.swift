@@ -328,7 +328,9 @@ final class ServerTerminalWindowTests {
         await waitUntil("the hidden Scratch's attached screen", timeout: Self.serverTimeout) {
             hidden.text(lastLines: 20)?.contains("zen-42") == true
         }
-        let hiddenSize = [hidden.cellMetrics?.columns, hidden.cellMetrics?.rows]
+        let hiddenLinkSize = relaunched.linkForTesting(of: hidden)?.size
+        let hiddenOwn = try #require(hiddenLinkSize, "the hidden Scratch reported no size of its own")
+        let hiddenSize = [hiddenOwn.columns, hiddenOwn.rows]
         let whileHidden = try await probe.terminal(address)
         #expect([whileHidden.columns, whileHidden.rows] != hiddenSize, "the hidden Scratch set its terminal's size")
 
@@ -346,11 +348,15 @@ final class ServerTerminalWindowTests {
         await waitUntil("the shown Scratch to push its card's frame", timeout: Self.serverTimeout) {
             host.bounds.size != .zero && host.lastPushedFrameForTesting == host.bounds.size
         }
-        let shownSize = [shown.cellMetrics?.columns, shown.cellMetrics?.rows]
+        let shownOwn = relaunched.linkForTesting(of: shown)?.size
+        let shownSize = [shownOwn?.columns, shownOwn?.rows]
         #expect(shownSize == hiddenSize, "the hidden Scratch held a size other than its card's")
         await waitUntil("the shown Scratch to set its terminal's size", timeout: Self.serverTimeout) {
             let terminal = try await self.probe.terminal(address)
             return [terminal.columns, terminal.rows] == shownSize
+        }
+        await waitUntil("the shown Scratch to draw its own grid", timeout: Self.serverTimeout) {
+            [shown.cellMetrics?.columns, shown.cellMetrics?.rows] == shownSize
         }
 
         let firstTab = restored.tabOrderForTesting.first
