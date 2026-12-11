@@ -34,6 +34,70 @@ final class ServerTerminalLinkTests: XCTestCase {
         XCTAssertEqual(link.bind(attachment(90, 30), attachedAt: (90, 30), attempt: fresh), .bound)
     }
 
+    private func drawnBy(_ machine: String, columns: Int, rows: Int) -> (ServerTerminalLink, Int) {
+        let link = link()
+        link.surfaceResized(columns: 80, rows: 24, cellWidth: 8, cellHeight: 16)
+        let attempt = link.beginAttempt()
+        XCTAssertEqual(link.bind(attachment(80, 24), attachedAt: (80, 24), attempt: attempt), .bound)
+        link.receive(.sizedBy(.machine(machine)), from: attempt)
+        link.receive(.sized(columns: columns, rows: rows), from: attempt)
+        return (link, attempt)
+    }
+
+    func test_aSizeNotice_staysWhenThePanesRefitMatchesTheDrawnGrid_untilTheOwnerChanges() {
+        let (link, attempt) = drawnBy("core-b", columns: 100, rows: 30)
+        XCTAssertEqual(link.sizeOwner, .machine("core-b"))
+
+        link.surfaceFits(columns: 100, rows: 30)
+        XCTAssertEqual(link.sizeOwner, .machine("core-b"), "hiding the header it opened would refit the pane back")
+
+        link.receive(.sizedBy(.thisViewer), from: attempt)
+        XCTAssertNil(link.sizeOwner)
+    }
+
+    func test_aNewAttempt_forgetsWhoSetTheSize() {
+        let (link, _) = drawnBy("core-b", columns: 100, rows: 30)
+
+        _ = link.beginAttempt()
+
+        XCTAssertNil(link.sizeOwner)
+    }
+
+    func test_aLateResizeForTheGridItDrew_isNeverReportedAsThePanesOwnSize() {
+        let (link, attempt) = drawnBy("core-b", columns: 100, rows: 30)
+        link.surfaceResized(columns: 100, rows: 30, cellWidth: 8, cellHeight: 16)
+        link.receive(.sizedBy(.thisViewer), from: attempt)
+
+        link.surfaceResized(columns: 100, rows: 30, cellWidth: 8, cellHeight: 16)
+        XCTAssertEqual(link.size?.columns, 80)
+        link.surfaceResized(columns: 82, rows: 25, cellWidth: 8, cellHeight: 16)
+        XCTAssertEqual(link.size?.columns, 82)
+    }
+
+    func test_whenNobodySetsTheSize_thePaneKeepsTheGridItDrew_andNamesNoOwner() {
+        let (link, attempt) = drawnBy("core-b", columns: 100, rows: 30)
+        link.surfaceResized(columns: 100, rows: 30, cellWidth: 8, cellHeight: 16)
+
+        link.receive(.sizedBy(.nobody), from: attempt)
+        link.surfaceResized(columns: 100, rows: 30, cellWidth: 8, cellHeight: 16)
+
+        XCTAssertNil(link.sizeOwner)
+        XCTAssertEqual(link.size?.columns, 80, "a grid it still draws is never reported as its own")
+        link.receive(.sized(columns: 120, rows: 40), from: attempt)
+        XCTAssertTrue(link.awaitsSurfaceGridForTesting, "it still draws the server grid, so it waits")
+    }
+
+    func test_aResizeBackToTheGridLibghosttyHolds_releasesHeldOutput() {
+        let (link, attempt) = drawnBy("core-b", columns: 100, rows: 30)
+        link.surfaceResized(columns: 100, rows: 30, cellWidth: 8, cellHeight: 16)
+        link.receive(.sized(columns: 120, rows: 40), from: attempt)
+        XCTAssertTrue(link.awaitsSurfaceGridForTesting)
+
+        link.receive(.sized(columns: 100, rows: 30), from: attempt)
+
+        XCTAssertFalse(link.awaitsSurfaceGridForTesting, "libghostty already holds that grid, so no resize will come")
+    }
+
     func test_anAttachAtThePanesSize_bindsOnItsFirstAttempt() {
         let link = link()
         link.surfaceResized(columns: 73, rows: 24, cellWidth: 8, cellHeight: 16)

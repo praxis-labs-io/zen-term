@@ -112,6 +112,14 @@ reattach paints. `bin/build-stamp` stamps it with the zen-server pin, the ghostt
 script, `mise.toml`, the patches and `bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
 missing or stale one as they do GhosttyKit.
 
+**A pane draws its terminal's grid, not its own, while another viewer sets the size.** Each
+attach asks for `resize_notifications` and `size_owner`, so the server sends the terminal's size
+and the core id of the machine whose viewer sets it, or that none does, on the stream. `ServerTerminalLink` gives that grid to
+`GhosttyHostView.drawnGrid`, which sizes libghostty from it, and holds output until libghostty
+takes it. libghostty draws into `GhosttyCanvasView`, a child the host view clips and routes events
+through: at least the pane's size, anchored top-left, and shifted up to keep the cursor's row in
+the pane. The link still reports the pane's own fitted grid, so typing into it takes the size back.
+
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
 and `bin/build-zenterm-server` apply each to their pinned source before the build and reverse it
 after (`bin/lib/ghostty-patches.sh`), so the checkout stays at its pin, and stop on a patch that

@@ -11,6 +11,7 @@ struct ServerFrame: Equatable {
         case facts = 5
         case automaticInput = 6
         case shown = 7
+        case sizedBy = 8
     }
 
     static let headerLength = 9

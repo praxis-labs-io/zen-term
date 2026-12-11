@@ -94,6 +94,14 @@ struct ProcessIcon: Equatable {
     static let waiting = warning("Waiting", "hourglass")
     static let notConnected = warning("Not Connected", "server-off")
 
+    static func sizedBy(_ owner: TerminalSizeOwner) -> ProcessIcon {
+        switch owner {
+        case .machine(let name): neutral("Sized by \(name)", "server")
+        case .anotherMachine: neutral("Sized by Another Mac", "server")
+        case .anotherWindow: neutral("Sized by Another Window", "server")
+        }
+    }
+
     // Nil for an icon name nothing draws, such as a typo in config, so the row falls back to its group's chip.
     static func toolFloat(_ float: ToolFloat) -> ProcessIcon? {
         if let brand = brandChip(picked: float.icon) {

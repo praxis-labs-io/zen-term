@@ -596,7 +596,7 @@ public final class ServerConnection: @unchecked Sendable {
         let shown = attachment.isShown
         var params: [String: Any] = [
             "terminal": attachment.address, "cols": size.columns, "rows": size.rows, "history": history,
-            "shown": shown,
+            "shown": shown, "resize_notifications": true, "size_owner": true,
         ]
         params["display"] = display?.json
         _ = try await call("terminal.attach", params, on: expected) { [weak self] result in

@@ -3,7 +3,7 @@ import AppLog
 internal import GhosttyKit
 
 final class GhosttySurface: NSObject, TerminalSurface {
-    private let hostView = GhosttyHostView()
+    let hostView = GhosttyHostView()
     var surfacePtr: ghostty_surface_t?
     private var lastTitle = ""
     private var lastCwd: URL?
@@ -25,6 +25,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     private(set) var backgroundOverride: TerminalColor?
     var linkState = TerminalLinkState.connected
+    var sizeOwner: TerminalSizeOwner?
 
     // Every per-surface config push carries it, or libghostty resets an unadjusted surface to the config's size.
     private var lastFontSize: CGFloat?
@@ -128,7 +129,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         var cfg = ghostty_surface_config_new()
         cfg.platform_tag = GHOSTTY_PLATFORM_MACOS
         cfg.platform = ghostty_platform_u(
-            macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(hostView).toOpaque()))
+            macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(hostView.canvas).toOpaque()))
         cfg.userdata = Unmanaged.passUnretained(handle).toOpaque()
         hostView.detachedScale = config.backingScale
         cfg.scale_factor = Double(hostView.backingScale)
@@ -141,8 +142,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
         let ghosttyApp = GhosttyApp.shared(theme: config.theme, behavior: config.behavior)
         ghosttyApp.adoptColorScheme(for: config.theme)
-        surfacePtr = Self.withConfigStrings(
-            &cfg,
+        surfacePtr = cfg.withStrings(
             workingDirectory: config.workingDirectory?.path,
             command: command,
             environment: config.environment
@@ -155,6 +155,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         }
 
         hostView.surfacePtr = surfacePtr
+        hostView.externalIO = externalIO
         if let surfacePtr { externalIO?.attach(surfacePtr) }
         hostView.visibility = external.map { io in
             MainActor.assumeIsolated { SurfaceVisibility(of: hostView, report: io.shown) }
@@ -196,35 +197,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         hostView.syncDisplayID()
         hostView.syncSizeAndScale()
         GhosttyApp.shared.tick()
-    }
-
-    private static func withConfigStrings<T>(
-        _ config: inout ghostty_surface_config_s,
-        workingDirectory: String?,
-        command: String?,
-        environment: [String: String],
-        _ body: (inout ghostty_surface_config_s) -> T
-    ) -> T {
-        withOptionalCString(workingDirectory) { cwd in
-            config.working_directory = cwd
-            return withOptionalCString(command) { cmd in
-                config.command = cmd
-                let keys = Array(environment.keys)
-                let values = Array(environment.values)
-                return keys.withCStrings { keyPtrs in
-                    values.withCStrings { valuePtrs in
-                        var envVars = (0..<keys.count).map {
-                            ghostty_env_var_s(key: keyPtrs[$0], value: valuePtrs[$0])
-                        }
-                        return envVars.withUnsafeMutableBufferPointer { buf in
-                            config.env_vars = buf.baseAddress
-                            config.env_var_count = keys.count
-                            return body(&config)
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // Samples because libghostty forks the shell after `ghostty_surface_new` returns.
@@ -312,7 +284,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     // Opaque when solid so the compositor never blends against the vibrancy backdrop; translucent needs both off.
     private func applyLayerBacking(theme: TerminalTheme?, behavior: TerminalBehavior) {
-        guard let layer = hostView.layer else { return }
+        guard let layer = hostView.canvas.layer else { return }
         let isSolid = behavior.isBackgroundSolid
         let fill = backgroundOverride ?? theme?.background
         layer.isOpaque = isSolid
@@ -529,7 +501,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
             rows: Int(size.rows),
             cellWidth: CGFloat(size.cell_width_px) / scale,
             cellHeight: CGFloat(size.cell_height_px) / scale,
-            gridInset: GhosttyConfigWriter.gridInset)
+            gridInset: GhosttyConfigWriter.gridInset, hiddenTop: hostView.canvas.frame.maxY - hostView.bounds.height)
     }
 
     // One row per call: libghostty unwraps soft wraps, so a multi-row read loses row alignment.

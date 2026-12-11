@@ -48,6 +48,8 @@
                         GallerySection.Row(label: "Waiting, headers off", samples: [linked(.waiting, controls: false)]),
                         GallerySection.Row(
                             label: "Machine not connected", samples: [linked(.unreachable(machine: "air"))]),
+                        GallerySection.Row(label: "Sized by another Mac", samples: [sized(.machine("air"))]),
+                        GallerySection.Row(label: "Sized by another window", samples: [sized(.anotherWindow)]),
                         GallerySection.Row(label: "Drawer", samples: [drawer(active: true)]),
                         GallerySection.Row(label: "Drawer, at rest", samples: [drawer(active: false)]),
                         GallerySection.Row(
@@ -76,6 +78,12 @@
             linked.linkState = state
             linked.showsControls = controls
             return linked
+        }
+
+        private static func sized(_ owner: TerminalSizeOwner) -> PaneHeader {
+            let sized = header(shell, active: true)
+            sized.sizeOwner = owner
+            return sized
         }
 
         private static func drawer(active: Bool) -> PaneHeader {

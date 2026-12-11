@@ -31,6 +31,16 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var resume = (listed: false, repainted: false)
     private var offlineAt: UInt64 = 0
     private var lastOutputAt: UInt64 = 0
+    // The terminal's grid as the server last announced it, and whose viewer set it.
+    private var terminalGrid: GridPlacement.Size?
+    private var sizedBy: SizeSetter?
+    // The grid drawn before this pane took its own size back: libghostty may still report it once.
+    private var staleDrawnGrid: GridPlacement.Size?
+    // The grid libghostty last took, and whether output waits for it to take the next one.
+    private var surfaceGrid: GridPlacement.Size?
+    private var awaitsSurfaceGrid = false
+    private var followsCursor = false
+    private var shownOwner: SizeSetter?? = .some(nil)
 
     @MainActor var address: String?
     // A detached link's surface closing leaves its terminal running.
@@ -166,11 +176,19 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     // Each attach is an attempt, and only the current attempt's output reaches the surface.
     func beginAttempt() -> Int {
-        lock.withLock {
-            attempt += 1
+        let (current, drawn): (Int, GridPlacement.Size??) = lock.withLock {
+            self.attempt += 1
             heldOutput = Data()
-            return attempt
+            let drawn = settingDrawnGrid {
+                terminalGrid = nil
+                sizedBy = nil
+                awaitsSurfaceGrid = false
+            }
+            return (self.attempt, drawn)
         }
+        if let drawn { draw(drawn) }
+        reportSizeOwner()
+        return current
     }
 
     // A pane resized while its attach was in flight was painted at the old size: that attempt's output is dropped.
@@ -190,12 +208,12 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             if !unsent.isEmpty { attachment.write(unsent) }
             unsent = Data()
             lastFocus = nil
-            isDraining = true
+            isDraining = !awaitsSurfaceGrid
             restored = attachment.isStreamUp && restoreLink()
             return .bound
         }
         if restored { reportState() }
-        if binding == .bound { draining.async { [self] in feedHeldOutput() } }
+        if binding == .bound, lock.withLock({ isDraining }) { draining.async { [self] in feedHeldOutput() } }
         return binding
     }
 
@@ -215,13 +233,14 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         feeding.lock()
         defer { feeding.unlock() }
         let (held, target): (Data, GhosttyExternalIO?) = lock.withLock {
-            defer {
-                heldOutput = Data()
-                isDraining = false
-            }
+            defer { isDraining = false }
+            guard !awaitsSurfaceGrid else { return (Data(), nil) }
+            defer { heldOutput = Data() }
             return (heldOutput, output)
         }
-        if !held.isEmpty { target?.feed(held) }
+        guard !held.isEmpty, let target else { return }
+        target.feed(held)
+        followCursor()
     }
 
     @discardableResult
@@ -248,7 +267,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
                     resume.repainted = true
                     repainted = resumed()
                 }
-                guard attachment != nil, !isDraining else {
+                guard attachment != nil, !isDraining, !awaitsSurfaceGrid else {
                     heldOutput.append(bytes)
                     return nil
                 }
@@ -256,6 +275,36 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
             }
             target?.feed(bytes)
             if repainted { reportState() }
+            if target != nil { followCursor() }
+        case .sized(let columns, let rows):
+            let grid = GridPlacement.Size(columns: columns, rows: rows)
+            let (drawn, released): (GridPlacement.Size??, Bool) = lock.withLock {
+                guard attempt == self.attempt, !isEnded else { return (nil, false) }
+                var released = false
+                let drawn = settingDrawnGrid {
+                    terminalGrid = grid
+                    let expected = drawnGrid ?? lastSize.map { GridPlacement.Size(columns: $0.columns, rows: $0.rows) }
+                    guard let surfaceGrid, expected == grid else { return }
+                    if surfaceGrid != grid {
+                        awaitsSurfaceGrid = true
+                    } else if awaitsSurfaceGrid {
+                        awaitsSurfaceGrid = false
+                        released = attachment != nil && !isDraining
+                        if released { isDraining = true }
+                    }
+                }
+                return (drawn, released)
+            }
+            if released { draining.async { [self] in feedHeldOutput() } }
+            if let drawn { draw(drawn) }
+            reportSizeOwner()
+        case .sizedBy(let setter):
+            let drawn: GridPlacement.Size?? = lock.withLock {
+                guard attempt == self.attempt, !isEnded else { return nil }
+                return settingDrawnGrid { sizedBy = setter }
+            }
+            if let drawn { draw(drawn) }
+            reportSizeOwner()
         case .detached:
             guard lock.withLock({ attempt == self.attempt }) else { return }
             linkDropped()
@@ -291,6 +340,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     var attemptsForTesting: Int { lock.withLock { attempt } }
 
+    var awaitsSurfaceGridForTesting: Bool { lock.withLock { awaitsSurfaceGrid } }
+
     // Input typed for a terminal that turned out gone was never meant for the one started in its place.
     func dropUnsentInput() {
         lock.withLock { unsent = Data() }
@@ -301,17 +352,103 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         target?.answer(bytes)
     }
 
+    // On libghostty's IO thread, under the lock its output parse takes: held output goes in once this returns.
     func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {
+        let grid = GridPlacement.Size(columns: columns, rows: rows)
+        let (target, released, redraw): (ServerAttachment?, Bool, Bool) = lock.withLock {
+            guard !isEnded else { return (nil, false, false) }
+            surfaceGrid = grid
+            if drawnGrid == nil, grid == staleDrawnGrid { return (nil, false, false) }
+            staleDrawnGrid = nil
+            let taken = drawnGrid.map { $0 == grid } ?? true
+            let released = taken && awaitsSurfaceGrid && attachment != nil && !isDraining
+            if taken { awaitsSurfaceGrid = false }
+            if released { isDraining = true }
+            if let drawnGrid { return (nil, released, drawnGrid != grid) }
+            lastSize = (columns, rows)
+            return (attachment, released, false)
+        }
+        if released { draining.async { [self] in feedHeldOutput() } }
+        if redraw { draw(lock.withLock { drawnGrid }) }
+        releaseSizeWaiters()
+        target?.resize(columns: columns, rows: rows)
+        reportSizeOwner()
+        updateDisplay {
+            $0.cellWidth = cellWidth
+            $0.cellHeight = cellHeight
+        }
+    }
+
+    func surfaceFits(columns: Int, rows: Int) {
         let target: ServerAttachment? = lock.withLock {
-            guard !isEnded else { return nil }
+            guard !isEnded, drawnGrid != nil, lastSize.map({ $0 != (columns, rows) }) ?? true else { return nil }
             lastSize = (columns, rows)
             return attachment
         }
         releaseSizeWaiters()
         target?.resize(columns: columns, rows: rows)
-        updateDisplay {
-            $0.cellWidth = cellWidth
-            $0.cellHeight = cellHeight
+        reportSizeOwner()
+    }
+
+    // The terminal's grid unless this viewer sets it: a grid nobody sets is the last one set, still in use.
+    private var drawnGrid: GridPlacement.Size? {
+        switch sizedBy {
+        case .machine, .unknownMachine, .nobody: terminalGrid
+        case .thisViewer, nil: nil
+        }
+    }
+
+    // Under `lock`: the drawn grid after `change` when it moved, remembering one this pane stops drawing.
+    private func settingDrawnGrid(_ change: () -> Void) -> GridPlacement.Size?? {
+        let before = drawnGrid
+        change()
+        guard before != drawnGrid else { return nil }
+        if drawnGrid == nil { staleDrawnGrid = before }
+        return .some(drawnGrid)
+    }
+
+    // A grid libghostty takes on main, so a font change while drawing another's grid pushes it again.
+    private func draw(_ grid: GridPlacement.Size?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let view = self?.surface?.hostView else { return }
+            if view.drawnGrid == grid { view.syncSizeAndScale() } else { view.drawnGrid = grid }
+        }
+    }
+
+    private func followCursor() {
+        let follows = lock.withLock {
+            guard drawnGrid != nil, !followsCursor else { return false }
+            followsCursor = true
+            return true
+        }
+        guard follows else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            lock.withLock { self.followsCursor = false }
+            surface?.hostView.layoutCanvas()
+        }
+    }
+
+    // Another machine's viewer that sets the size, only while this pane draws a size other than its own.
+    var sizeOwner: SizeSetter? { lock.withLock { visibleOwner } }
+
+    // Once shown, it stays until the owner changes: hiding a header it opened would refit the pane to match again.
+    private var visibleOwner: SizeSetter? {
+        guard let drawnGrid, let lastSize, let owner = sizedBy, owner != .nobody else { return nil }
+        if shownOwner == .some(owner) { return owner }
+        return drawnGrid != GridPlacement.Size(columns: lastSize.columns, rows: lastSize.rows) ? owner : nil
+    }
+
+    // Reports the owner current on arrival, as `reportState` does.
+    private func reportSizeOwner() {
+        let changed = lock.withLock {
+            defer { shownOwner = .some(visibleOwner) }
+            return shownOwner != .some(visibleOwner)
+        }
+        guard changed else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            MainActor.assumeIsolated { self.server?.sizeOwnerChanged(self, to: self.sizeOwner) }
         }
     }
 

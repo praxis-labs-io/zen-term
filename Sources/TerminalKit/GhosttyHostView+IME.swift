@@ -63,8 +63,8 @@ extension GhosttyHostView: NSTextInputClient {
         var height = 0.0
         ghostty_surface_ime_point(surfacePtr, &x, &y, &width, &height)
         if range.length == 0 { width = 0 }
-        let viewRect = NSRect(x: x, y: frame.size.height - y, width: width, height: height)
-        let windowRect = convert(viewRect, to: nil)
+        let canvasRect = NSRect(x: x, y: canvas.bounds.height - y, width: width, height: height)
+        let windowRect = canvas.convert(canvasRect, to: nil)
         guard let window else { return windowRect }
         return window.convertToScreen(windowRect)
     }

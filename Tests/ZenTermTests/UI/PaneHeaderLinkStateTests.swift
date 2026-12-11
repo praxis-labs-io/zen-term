@@ -32,7 +32,7 @@ final class PaneHeaderLinkStateTests: WindowTestCase {
             XCTAssertNotEqual(header.chipForTesting, .shell, "\(state)")
             XCTAssertNotEqual(header.nameForTesting, "zsh", "\(state)")
             XCTAssertEqual(header.pathForTesting, "~/Dev/zen-term", "\(state)")
-            XCTAssertNotNil(header.linkTooltipForTesting, "\(state)")
+            XCTAssertNotNil(header.noticeTooltipForTesting, "\(state)")
             notices.append(header.nameForTesting)
         }
         XCTAssertEqual(Set(notices).count, 3, "two link states read the same")
@@ -42,14 +42,48 @@ final class PaneHeaderLinkStateTests: WindowTestCase {
         let header = header()
         XCTAssertEqual(header.chipForTesting, .shell)
         XCTAssertEqual(header.nameForTesting, "zsh")
-        XCTAssertNil(header.linkTooltipForTesting)
+        XCTAssertNil(header.noticeTooltipForTesting)
 
         header.linkState = .reconnecting
         header.linkState = .connected
 
         XCTAssertEqual(header.chipForTesting, .shell)
         XCTAssertEqual(header.nameForTesting, "zsh")
-        XCTAssertNil(header.linkTooltipForTesting)
+        XCTAssertNil(header.noticeTooltipForTesting)
+    }
+
+    func test_aPaneSizedByAnotherMac_namesIt_untilItSizesItself_andALinkNoticeComesFirst() {
+        let header = header()
+        header.sizeOwner = .machine("air")
+        XCTAssertEqual(header.nameForTesting, "Sized by air")
+        XCTAssertEqual(header.pathForTesting, "~/Dev/zen-term")
+        XCTAssertEqual(header.noticeTooltipForTesting, "Type here to fit this pane.")
+
+        header.linkState = .reconnecting
+        XCTAssertEqual(header.nameForTesting, "Reconnecting")
+        header.linkState = .connected
+        XCTAssertEqual(header.nameForTesting, "Sized by air")
+
+        header.sizeOwner = .anotherWindow
+        XCTAssertEqual(header.nameForTesting, "Sized by Another Window")
+        header.sizeOwner = nil
+        XCTAssertEqual(header.chipForTesting, .shell)
+        XCTAssertEqual(header.nameForTesting, "zsh")
+        XCTAssertNil(header.noticeTooltipForTesting)
+    }
+
+    func test_withHeadersOff_aSizeNotice_showsTheHeader_untilThePaneSizesItself() throws {
+        var config = GeneralConfig.builtIn
+        config.paneHeaders = false
+        GeneralConfig.setCurrentForTesting(config)
+        let panel = mountedPanel()
+        let header = try XCTUnwrap(panel.header)
+
+        header.sizeOwner = .machine("air")
+        XCTAssertTrue(panel.shownHeaderForTesting === header)
+
+        header.sizeOwner = nil
+        XCTAssertNil(panel.shownHeaderForTesting)
     }
 
     private func mountedPanel() -> PanelHostView {

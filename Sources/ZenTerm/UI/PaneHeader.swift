@@ -102,20 +102,35 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     // A pane that will not survive a relaunch, or whose terminal is out of reach, says so in place of its program.
     var linkState: TerminalLinkState = .connected {
-        didSet {
-            guard linkState != oldValue else { return }
-            chip.show(shownProcess)
-            if window != nil, let layer = nameField.layer { Motion.crossfade(layer) }
-            linkTip.label = Self.linkNotice(for: linkState)?.tooltip ?? ""
-            applyText()
-            if !showsLinkNotice { linkTip.hide(from: self) }
-            onLinkNoticeChanged?()
-        }
+        didSet { if linkState != oldValue { noticeChanged() } }
     }
 
-    var showsLinkNotice: Bool { Self.linkNotice(for: linkState) != nil }
+    // A pane drawn at a size another Mac set names that Mac in place of its program, after any link notice.
+    var sizeOwner: TerminalSizeOwner? {
+        didSet { if sizeOwner != oldValue { noticeChanged() } }
+    }
 
-    var onLinkNoticeChanged: (() -> Void)?
+    private func noticeChanged() {
+        chip.show(shownProcess)
+        if window != nil, let layer = nameField.layer { Motion.crossfade(layer) }
+        noticeTip.label = notice?.tooltip ?? ""
+        applyText()
+        if !showsNotice { noticeTip.hide(from: self) }
+        onNoticeChanged?()
+    }
+
+    var showsNotice: Bool { notice != nil }
+
+    func showNotices(of surface: TerminalSurface) {
+        linkState = surface.linkState
+        sizeOwner = surface.sizeOwner
+    }
+
+    var onNoticeChanged: (() -> Void)?
+
+    private var notice: (process: ProcessIcon, tooltip: String)? {
+        Self.linkNotice(for: linkState) ?? sizeOwner.map { (.sizedBy($0), "Type here to fit this pane.") }
+    }
 
     // A header shown only for its link notice, while pane headers are off, has no controls.
     var showsControls = true {
@@ -159,12 +174,12 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private var shownProcess: ProcessIcon {
         if isFinding { return ProcessIcon.find.active }
         if isScrolling { return ProcessIcon.scrollMode.active }
-        return Self.linkNotice(for: linkState)?.process ?? content.process
+        return notice?.process ?? content.process
     }
 
     private var shownName: String {
         if isScrolling && !isFinding { return "Scroll mode" }
-        return Self.linkNotice(for: linkState)?.process.name ?? content.name
+        return notice?.process.name ?? content.name
     }
 
     var chipTrailingAnchor: NSLayoutXAxisAnchor { chip.trailingAnchor }
@@ -187,7 +202,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let pathField = NSTextField(labelWithString: "")
     private let controlStack = NSStackView()
     private var buttons: [Control: IconButton] = [:]
-    private let linkTip = TooltipHost(label: "")
+    private let noticeTip = TooltipHost(label: "")
     private var isCollapsed = false
     private var controlsShown = false
 
@@ -267,11 +282,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     override func hoverDidChange() {
         applyControlsShown(animated: true)
-        if !showsHover { linkTip.hide(from: self) }
+        if !showsHover { noticeTip.hide(from: self) }
     }
 
     override func pointerDidArrive() {
-        if showsLinkNotice { linkTip.show(from: self) }
+        if showsNotice { noticeTip.show(from: self) }
     }
 
     func reapplyTheme() { applyText() }
@@ -283,7 +298,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var chipForTesting: ProcessIcon { chip.process }
     var showsTitleAndControlsForTesting: Bool { !nameField.isHidden && !controlStack.isHidden }
     var showsControlsForTesting: Bool { !controlStack.isHidden }
-    var linkTooltipForTesting: String? { showsLinkNotice ? linkTip.label : nil }
+    var noticeTooltipForTesting: String? { showsNotice ? noticeTip.label : nil }
     var controlsForTesting: [Control] { controls }
     var visibleControlsForTesting: [Control] {
         controls.filter { buttons[$0]?.isHidden == false }

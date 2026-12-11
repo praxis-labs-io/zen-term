@@ -71,10 +71,10 @@ final class ModeChrome {
         setHeaderShown(showsHeader)
         header?.showsControls = GeneralConfig.current.paneHeaders
         linkVeil.setRaised(header?.linkState == .waiting, animated: false)
-        header?.onLinkNoticeChanged = { [weak self] in self?.linkNoticeChanged() }
+        header?.onNoticeChanged = { [weak self] in self?.noticeChanged() }
     }
 
-    private func linkNoticeChanged() {
+    private func noticeChanged() {
         applyHeaderShown()
         linkVeil.setRaised(header?.linkState == .waiting, animated: container.window != nil)
     }
@@ -88,10 +88,10 @@ final class ModeChrome {
         onStripsChanged()
     }
 
-    /// Find and a link notice live in the header, so a pane with headers off shows its header for either.
+    // Find and a link or size notice live in the header, so a pane with headers off shows its header for any.
     private var showsHeader: Bool {
         guard let header else { return false }
-        return GeneralConfig.current.paneHeaders || isFindFieldShown || header.showsLinkNotice
+        return GeneralConfig.current.paneHeaders || isFindFieldShown || header.showsNotice
     }
 
     private func setHeaderShown(_ shown: Bool) {

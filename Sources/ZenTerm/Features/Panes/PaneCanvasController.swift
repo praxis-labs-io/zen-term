@@ -325,7 +325,7 @@ final class PaneCanvasController: NSObject {
             guard let self, let host else { return }
             self.refreshHeaderControls(of: id, host)
         }
-        header.linkState = surface.linkState
+        header.showNotices(of: surface)
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
         return host
@@ -770,6 +770,10 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
         guard let id = leafID(of: s) else { return }
         hostByLeaf[id]?.header?.linkState = state
+    }
+    func surface(_ s: TerminalSurface, sizeOwnerDidChange owner: TerminalSizeOwner?) {
+        guard let id = leafID(of: s) else { return }
+        hostByLeaf[id]?.header?.sizeOwner = owner
     }
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {
         guard let id = leafID(of: s), let host = hostByLeaf[id] else { return }

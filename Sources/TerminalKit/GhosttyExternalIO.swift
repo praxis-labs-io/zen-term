@@ -89,6 +89,10 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         liveHost?.surfaceThemed(theme)
     }
 
+    func fits(columns: Int, rows: Int) {
+        liveHost?.surfaceFits(columns: columns, rows: rows)
+    }
+
     func withCallbacks<T>(_ body: (UnsafePointer<ghostty_external_io_s>) -> T) -> T {
         var callbacks = ghostty_external_io_s(
             userdata: Unmanaged.passUnretained(self).toOpaque(),

@@ -1,0 +1,61 @@
+import AppKit
+import Testing
+import ZenTermTestSupport
+
+@testable import TerminalKit
+
+// libghostty's grid against the placement's arithmetic, in a real surface.
+@MainActor
+@Suite(.serialized, .leakChecked)
+final class GhosttyDrawnGridTests: SurfaceHostSuite {
+    private func started() throws -> (GhosttySurface, TerminalGrid) {
+        let surface = mount(GhosttySurface())
+        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "seq 200; sleep 100"]))
+        try requireStarted(surface)
+        let grid = surface.grid
+        return (surface, try #require(grid))
+    }
+
+    private func size(_ grid: TerminalGrid) -> GridPlacement.Size? {
+        (grid as? GhosttyGrid)?.size.map { GridPlacement.Size(columns: $0.columns, rows: $0.rows) }
+    }
+
+    @Test func thePanesOwnGridIsTheOnePlacementFits() async throws {
+        let (surface, grid) = try started()
+        let fitted = surface.hostView.placement.fitted
+
+        await waitUntil("libghostty to take the pane's grid", timeout: .seconds(5)) { self.size(grid) == fitted }
+        #expect(size(grid) == fitted)
+    }
+
+    @Test func aDrawnGridLargerOrSmallerThanThePaneIsTheGridLibghosttyTakes() async throws {
+        let (surface, grid) = try started()
+        let fitted = surface.hostView.placement.fitted
+        await waitUntil("libghostty to take the pane's grid", timeout: .seconds(5)) { self.size(grid) == fitted }
+
+        for drawn in [
+            GridPlacement.Size(columns: fitted.columns + 7, rows: fitted.rows + 5),
+            GridPlacement.Size(columns: fitted.columns - 9, rows: fitted.rows - 4),
+        ] {
+            surface.hostView.drawnGrid = drawn
+            await waitUntil("libghostty to take \(drawn)", timeout: .seconds(5)) { self.size(grid) == drawn }
+        }
+        surface.hostView.drawnGrid = nil
+        await waitUntil("libghostty to take the pane's grid back", timeout: .seconds(5)) { self.size(grid) == fitted }
+    }
+
+    @Test func aTallerGridKeepsItsCursorRowInsideThePane() async throws {
+        let (surface, grid) = try started()
+        let fitted = surface.hostView.placement.fitted
+        let drawn = GridPlacement.Size(columns: fitted.columns, rows: fitted.rows + 10)
+        surface.hostView.drawnGrid = drawn
+        await waitUntil("libghostty to take \(drawn)", timeout: .seconds(5)) { self.size(grid) == drawn }
+
+        surface.hostView.layoutCanvas()
+        let host = surface.hostView
+        let cursorBottom = try #require(host.placement.cursorBottom)
+        let rowBottom = host.canvas.frame.maxY - cursorBottom
+        #expect(host.canvas.frame.maxY > host.bounds.height, "the grid never shifted up")
+        #expect(rowBottom >= 0, "the cursor's row sits below the pane")
+    }
+}
