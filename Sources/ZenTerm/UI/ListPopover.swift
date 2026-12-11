@@ -6,13 +6,17 @@ final class ListPopover {
         let view: NSView
         let height: CGFloat
 
-        static func separator() -> Row {
+        static func separator() -> Row { rule(Divider(), outset: 0) }
+
+        // Crosses the card's padding to both edges, so the sections read as separate lists.
+        static func sectionDivider() -> Row { rule(Divider(strength: .divider), outset: ListPopover.inset) }
+
+        private static func rule(_ line: Divider, outset: CGFloat) -> Row {
             let host = NSView()
-            let line = Divider()
             host.addSubview(line)
             NSLayoutConstraint.activate([
-                line.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-                line.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+                line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: -outset),
+                line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: outset),
                 line.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             ])
             return Row(view: host, height: ChromeMetrics.Spacing.s6)
