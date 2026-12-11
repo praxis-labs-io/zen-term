@@ -7,7 +7,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
     private var themeEntries: [ThemeEntry] = []
     private weak var themeDropdown: Dropdown?
     private weak var accentDropdown: Dropdown?
-    private weak var chipStyleDropdown: Dropdown?
+    private weak var iconStyleDropdown: Dropdown?
 
     private static let accentSlots: [AccentSlot?] = [nil] + AccentSlot.allCases
 
@@ -15,7 +15,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         addGroup("Theme") {
             self.addThemeRow()
             self.addAccentRow()
-            self.addChipStyleRow()
+            self.addIconStyleRow()
         }
         addGroup("Window") {
             self.addToggleRow(key: "window-chrome", caption: "Window buttons", blurb: nil, read: { $0.windowChrome })
@@ -181,45 +181,45 @@ final class SettingsAppearanceSection: SettingsFormSection {
         accentDropdown?.setItems(accentItems(selected: selected), selectedIndex: selected)
     }
 
-    private func addChipStyleRow() {
-        registerScalarKey("chip-style")
-        let selected = Self.currentChipStyleIndex()
-        let dropdown = Dropdown(items: Self.chipStyleItems(selected: selected), selectedIndex: selected) {
-            [weak self] index in self?.selectChipStyle(index)
+    private func addIconStyleRow() {
+        registerScalarKey("icon-style")
+        let selected = Self.currentIconStyleIndex()
+        let dropdown = Dropdown(items: Self.iconStyleItems(selected: selected), selectedIndex: selected) {
+            [weak self] index in self?.selectIconStyle(index)
         }
-        chipStyleDropdown = dropdown
+        iconStyleDropdown = dropdown
 
         addCustomRow(
-            key: "chip-style", caption: "Chip style", description: nil,
+            key: "icon-style", caption: "Chip style", description: nil,
             control: dropdown, focusStop: dropdown, width: ChromeMetrics.ControlWidth.list,
-            refresh: { [weak self] in self?.refreshChipStyleRow() })
+            refresh: { [weak self] in self?.refreshIconStyleRow() })
     }
 
-    private static func chipStyleItems(selected: Int) -> [DropdownItem] {
-        GeneralConfig.ChipStyle.allCases.enumerated().map { index, style in
+    private static func iconStyleItems(selected: Int) -> [DropdownItem] {
+        GeneralConfig.IconStyle.allCases.enumerated().map { index, style in
             DropdownItem(title: style.displayName, group: nil, note: nil, isSelected: index == selected)
         }
     }
 
-    private static func currentChipStyleIndex() -> Int {
-        GeneralConfig.ChipStyle.allCases.firstIndex(of: GeneralConfig.current.chipStyle) ?? 0
+    private static func currentIconStyleIndex() -> Int {
+        GeneralConfig.IconStyle.allCases.firstIndex(of: GeneralConfig.current.iconStyle) ?? 0
     }
 
-    private func selectChipStyle(_ index: Int) {
-        let styles = GeneralConfig.ChipStyle.allCases
+    private func selectIconStyle(_ index: Int) {
+        let styles = GeneralConfig.IconStyle.allCases
         guard styles.indices.contains(index) else { return }
-        write("chip-style", styles[index].rawValue, row: "chip-style")
+        write("icon-style", styles[index].rawValue, row: "icon-style")
     }
 
-    private func refreshChipStyleRow() {
-        let selected = Self.currentChipStyleIndex()
-        chipStyleDropdown?.setItems(Self.chipStyleItems(selected: selected), selectedIndex: selected)
+    private func refreshIconStyleRow() {
+        let selected = Self.currentIconStyleIndex()
+        iconStyleDropdown?.setItems(Self.iconStyleItems(selected: selected), selectedIndex: selected)
     }
 
     override func reapplyTheme() {
         super.reapplyTheme()
         refreshAccentRow()
-        refreshChipStyleRow()
+        refreshIconStyleRow()
     }
 
     /// Static so the stored read closure doesn't retain the section.

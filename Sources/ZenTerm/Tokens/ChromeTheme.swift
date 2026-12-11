@@ -24,7 +24,7 @@ struct ChromeTheme: Equatable {
     let floatRaised: TerminalColor
     let modalRaised: TerminalColor
     let chipRaised: TerminalColor
-    // Every ANSI slot by its index, deepened for a line-solid chip's tile (`ChromeThemeDeriver.deepened`).
+    // Every ANSI slot by its index, deepened for a solid chip's tile (`ChromeThemeDeriver.deepened`).
     let deepenedHues: [TerminalColor]
     let deepenedWarning: TerminalColor
     // Lifts fills and tints only; above `1 / inkBoost` a level clamps to opaque.

@@ -143,7 +143,7 @@ final class ConfigChangeTests: XCTestCase {
     func test_allContainsEveryKind() {
         for kind: ConfigChange in [
             .theme, .chromeLayout, .terminalBehavior, .floats, .keymap, .motion, .diagnostics, .updates,
-            .toolbarButtons, .toasts, .chipStyle,
+            .toolbarButtons, .toasts, .iconStyle,
         ] {
             XCTAssertTrue(ConfigChange.all.contains(kind), "\(kind.rawValue) missing from .all")
         }
@@ -155,7 +155,7 @@ final class ConfigChangeTests: XCTestCase {
         XCTAssertEqual(change(from: { $0.keepAwakeGrace = 5 }), .keepAwake)
     }
 
-    func test_chipStyle_yieldsChipStyleOnly() {
-        XCTAssertEqual(change(from: { $0.chipStyle = .neutral }), .chipStyle)
+    func test_iconStyle_yieldsIconStyleOnly() {
+        XCTAssertEqual(change(from: { $0.iconStyle = .neutral }), .iconStyle)
     }
 }

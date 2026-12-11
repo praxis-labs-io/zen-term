@@ -7,16 +7,16 @@ struct GeneralConfig: Equatable {
     enum ReduceMotion: Equatable { case system, on, off }
     enum ToastDismissal: Equatable { case off, sticky, auto }
 
-    enum ChipStyle: String, CaseIterable {
-        case line
+    enum IconStyle: String, CaseIterable {
+        case tinted
         case neutral
-        case lineSolid = "line-solid"
+        case solid
 
         var displayName: String {
             switch self {
-            case .line: return "Line"
+            case .tinted: return "Tinted"
             case .neutral: return "Neutral"
-            case .lineSolid: return "Line on Solid"
+            case .solid: return "Solid"
             }
         }
     }
@@ -50,7 +50,7 @@ struct GeneralConfig: Equatable {
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
     var paneHeaders = true
-    var chipStyle: ChipStyle = .line
+    var iconStyle: IconStyle = .tinted
 
     var reduceMotion: ReduceMotion
 

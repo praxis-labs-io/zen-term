@@ -6,7 +6,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-final class ChipStyleLiveRedrawTests: WindowTestCase {
+final class IconStyleLiveRedrawTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
     private var controller: WindowController?
     private var tempRoot: URL!
@@ -16,7 +16,7 @@ final class ChipStyleLiveRedrawTests: WindowTestCase {
         originalOverride = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-chip-style-redraw-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("zenterm-icon-style-redraw-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         ConfigLoader.defaultRootOverrideForTesting = tempRoot
         AppConfig.reload()
@@ -47,7 +47,7 @@ final class ChipStyleLiveRedrawTests: WindowTestCase {
         let raised = Theme.current.chrome.chipRaised.nsColor.cgColor
         XCTAssertNotEqual(chip.fillForTesting, raised)
 
-        try "chip-style = neutral\n".write(
+        try "icon-style = neutral\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
         drainMainQueue()

@@ -87,8 +87,8 @@ enum GeneralConfigParser {
                 config.hiddenToolbarButtons = parseHiddenToolbarButtons(value, &diagnostics)
             case "reduce-motion":
                 if let r = parseReduceMotion(value, &diagnostics) { config.reduceMotion = r }
-            case "chip-style":
-                if let style = parseChipStyle(value, &diagnostics) { config.chipStyle = style }
+            case "icon-style":
+                if let style = parseIconStyle(value, &diagnostics) { config.iconStyle = style }
             case "agent-notifications":
                 if let b = parseBool(value, key, &diagnostics) { config.agentNotifications = b }
             case "attention-toast":
@@ -305,14 +305,14 @@ enum GeneralConfigParser {
         }
     }
 
-    private static func parseChipStyle(
+    private static func parseIconStyle(
         _ value: String, _ diagnostics: inout [ConfigDiagnostic]
-    ) -> GeneralConfig.ChipStyle? {
-        if let style = GeneralConfig.ChipStyle(rawValue: value.lowercased()) { return style }
+    ) -> GeneralConfig.IconStyle? {
+        if let style = GeneralConfig.IconStyle(rawValue: value.lowercased()) { return style }
         Log.warning(
-            "GeneralConfig: `chip-style` expected line/neutral/line-solid, got `\(value)`, using default",
+            "GeneralConfig: `icon-style` expected tinted/neutral/solid, got `\(value)`, using default",
             category: .config)
-        diagnostics.append(invalid("chip-style", got: value, expected: "line, neutral, or line-solid"))
+        diagnostics.append(invalid("icon-style", got: value, expected: "tinted, neutral, or solid"))
         return nil
     }
 

@@ -1,7 +1,7 @@
 import AppKit
 import TerminalKit
 
-// A process's chip: a small app icon in its brand's colors, or the theme's in the chip style the config names.
+// A process's chip: a small app icon in its brand's colors, or the theme's in the icon style the config names.
 final class IconBadge: NSView, ThemeReapplying {
     enum Size {
         case small
@@ -82,7 +82,7 @@ final class IconBadge: NSView, ThemeReapplying {
     }
 
     func reapplyTheme() {
-        let paint = Self.paint(process, style: GeneralConfig.current.chipStyle)
+        let paint = Self.paint(process, style: GeneralConfig.current.iconStyle)
         icon.contentTintColor = paint.glyph
         alphaValue = paint.alpha
         layer?.backgroundColor = paint.fill.cgColor
@@ -91,7 +91,7 @@ final class IconBadge: NSView, ThemeReapplying {
         sheenLayer.colors = ChipSheen.colors(.chip)
     }
 
-    private static func paint(_ process: ProcessIcon, style: GeneralConfig.ChipStyle) -> Paint {
+    private static func paint(_ process: ProcessIcon, style: GeneralConfig.IconStyle) -> Paint {
         let look = process.look
         let chrome = Theme.current.chrome
         let raised = chrome.chipRaised.nsColor
@@ -118,12 +118,12 @@ final class IconBadge: NSView, ThemeReapplying {
         case .neutral:
             let glyph = look == .warning || look == .accent ? hue?.nsColor : nil
             return Paint(fill: raised, glyph: glyph ?? chrome.ink(look == .muted ? .muted : .normal), alpha: alpha)
-        case .lineSolid:
+        case .solid:
             let tile =
                 look == .warning
                 ? chrome.deepenedWarning : process.solidHue(beside: chrome.accentSlot).map(chrome.deepened)
             if let tile { return Paint(fill: tile.nsColor, glyph: white, alpha: alpha) }
-        case .line:
+        case .tinted:
             break
         }
         if let hue {

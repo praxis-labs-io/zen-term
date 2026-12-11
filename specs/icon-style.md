@@ -1,4 +1,4 @@
-# Chip style
+# Icon style
 
 A setting switches every chip that is not a brand between three styles. Only the chip
 fill and the icon color change. Icons, size, shape, radius, sheen, edge, crossfade,
@@ -10,12 +10,12 @@ the tokens and primitives are the truth.
 
 ## The setting
 
-`chip-style` under Chrome in `docs/config/config`: `line` (default), `neutral`,
-`line-solid`. A bad value is diagnosed and falls back to `line`. Settings > Appearance >
-Chip Style, in the Theme group, is a Dropdown: Line, Neutral, Line on Solid. It
-writes the key, `line` included, and applies live. A change to the theme or the accent
+`icon-style` under Chrome in `docs/config/config`: `tinted` (default), `neutral`,
+`solid`. A bad value is diagnosed and falls back to `tinted`. Settings > Appearance >
+Icon style, in the Theme group, is a Dropdown: Tinted, Neutral, Solid. It
+writes the key, `tinted` included, and applies live. A change to the theme or the accent
 redraws every open chip through `ConfigChange.theme`, and a change to the style through
-`ConfigChange.chipStyle`; both call `reapplyThemeTrees`, which also refreshes an open
+`ConfigChange.iconStyle`; both call `reapplyThemeTrees`, which also refreshes an open
 Settings row after a hand edit.
 
 `IconBadge.reapplyTheme()` picks the colors from the style. The icon comes from the
@@ -23,17 +23,17 @@ process alone, so a style change never swaps it.
 
 ## What each style draws
 
-| Look | line | neutral | line-solid |
+| Look | tinted | neutral | solid |
 | --- | --- | --- | --- |
-| Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | as in line | as in line |
-| Process kind with a hue | chipRaised, icon in ink(.normal) | as in line | the kind's deepened hue, white icon |
+| Shell, neutral chrome, unmapped | chipRaised, icon in ink(.normal) | as in tinted | as in tinted |
+| Process kind with a hue | chipRaised, icon in ink(.normal) | as in tinted | the kind's deepened hue, white icon |
 | Purpose | hue at badgeTint, icon in the hue | chipRaised, icon in ink(.normal) | the deepened purpose hue, white icon |
 | Warning | warning at badgeTint, icon in warning | chipRaised, icon in warning | deepened warning, white icon |
 | Accent (running mode) | accent at badgeTint, icon in accent | chipRaised, icon in accent | deepened accent, white icon |
-| Muted (closed) | chipRaised, icon in ink(.muted) | as in line | as in line |
-| Faint | the line chip at the faint alpha | as in line | the line chip at the faint alpha |
+| Muted (closed) | chipRaised, icon in ink(.muted) | as in tinted | as in tinted |
+| Faint | the tinted chip at the faint alpha | as in tinted | the tinted chip at the faint alpha |
 
-`neutral` is `line` with every hue tint removed, so a chip in it uses the same
+`neutral` is `tinted` with every hue tint removed, so a chip in it uses the same
 tokens as a neutral chip on every theme. A black or white accent falls back to neutral in
 every style.
 
@@ -42,7 +42,7 @@ every style.
 A kind's hue is a field on `ProcessIcon`, not on its icon: Tool and Build share hammer,
 and only Build has a hue.
 
-| Kind | Hue in `line-solid` |
+| Kind | Hue in `solid` |
 | --- | --- |
 | Shell | none, neutral |
 | Agent | magenta |
@@ -81,7 +81,7 @@ fallback hue.
 
 ## Tickets
 
-1. **ZEN-1223** Add the setting with `line`, `neutral` and `line-solid`, the
+1. **ZEN-1223** Add the setting with `tinted`, `neutral` and `solid`, the
    deepened hues, the kind hues and the contrast test.
 
 ## Decided without a board

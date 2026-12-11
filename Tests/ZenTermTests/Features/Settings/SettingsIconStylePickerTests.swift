@@ -5,7 +5,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class SettingsChipStylePickerTests: WindowTestCase {
+final class SettingsIconStylePickerTests: WindowTestCase {
     private var tempRoot: URL!
     private var section: SettingsAppearanceSection?
     private var hostWindow: NSWindow?
@@ -13,7 +13,7 @@ final class SettingsChipStylePickerTests: WindowTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         tempRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-chip-style-picker-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("zenterm-icon-style-picker-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         ConfigLoader.defaultRootOverrideForTesting = tempRoot
         AppConfig.reload()
@@ -31,7 +31,7 @@ final class SettingsChipStylePickerTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func mountChipStyleDropdown() throws -> Dropdown {
+    private func mountIconStyleDropdown() throws -> Dropdown {
         let section = SettingsAppearanceSection()
         self.section = section
         let detail = section.makeDetailView()
@@ -43,7 +43,7 @@ final class SettingsChipStylePickerTests: WindowTestCase {
         hostWindow = window
         let dropdowns = descendants(of: detail).compactMap { $0 as? Dropdown }
         return try XCTUnwrap(
-            dropdowns.first { $0.itemsForTesting.map(\.title) == ["Line", "Neutral", "Line on Solid"] })
+            dropdowns.first { $0.itemsForTesting.map(\.title) == ["Tinted", "Neutral", "Solid"] })
     }
 
     private func configText() -> String {
@@ -51,8 +51,8 @@ final class SettingsChipStylePickerTests: WindowTestCase {
     }
 
     func test_pickingAStyle_writesTheKey_andAHandEditShowsAfterAReload() throws {
-        let dropdown = try mountChipStyleDropdown()
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Line")
+        let dropdown = try mountIconStyleDropdown()
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Tinted")
         hostWindow?.makeFirstResponder(dropdown)
 
         let window = try XCTUnwrap(hostWindow)
@@ -60,23 +60,23 @@ final class SettingsChipStylePickerTests: WindowTestCase {
         dropdown.keyDown(with: try TypedKey.arrowDown.event(in: window))
         dropdown.keyDown(with: try TypedKey.returnKey.event(in: window))
 
-        XCTAssertTrue(configText().contains("chip-style = neutral"), "got: \(configText())")
-        XCTAssertEqual(GeneralConfig.current.chipStyle, .neutral)
+        XCTAssertTrue(configText().contains("icon-style = neutral"), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.iconStyle, .neutral)
         XCTAssertEqual(dropdown.buttonTitleForTesting, "Neutral")
 
-        try "chip-style = line\n".write(
+        try "icon-style = tinted\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
         section?.reapplyTheme()
 
-        XCTAssertEqual(dropdown.buttonTitleForTesting, "Line")
+        XCTAssertEqual(dropdown.buttonTitleForTesting, "Tinted")
     }
 
-    func test_resetAll_removesTheChipStyleKey() throws {
-        try "chip-style = line-solid\n".write(
+    func test_resetAll_removesTheIconStyleKey() throws {
+        try "icon-style = solid\n".write(
             to: tempRoot.appendingPathComponent("config"), atomically: true, encoding: .utf8)
         AppConfig.reload()
-        _ = try mountChipStyleDropdown()
+        _ = try mountIconStyleDropdown()
         let detail = try XCTUnwrap(hostWindow?.contentView)
         let reset = try XCTUnwrap(
             descendants(of: detail).compactMap { $0 as? AppButton }
@@ -84,7 +84,7 @@ final class SettingsChipStylePickerTests: WindowTestCase {
 
         reset.performClick(nil)
 
-        XCTAssertFalse(configText().contains("chip-style"), "got: \(configText())")
-        XCTAssertEqual(GeneralConfig.current.chipStyle, .line)
+        XCTAssertFalse(configText().contains("icon-style"), "got: \(configText())")
+        XCTAssertEqual(GeneralConfig.current.iconStyle, .tinted)
     }
 }

@@ -45,7 +45,7 @@ struct ProcessIcon: Equatable {
     let look: Look
     // A mark drawn with its own margin, or wider than tall, reads the wrong size in the shared glyph box.
     let scale: CGFloat
-    // A process kind's color in the line-solid style; nil keeps it neutral there. Tool and Build share hammer.
+    // A process kind's color in the solid style; nil keeps it neutral there. Tool and Build share hammer.
     var hue: AccentSlot?
 
     var image: NSImage? {

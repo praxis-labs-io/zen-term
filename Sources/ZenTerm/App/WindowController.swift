@@ -623,7 +623,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     for host in self.panelHosts { host.reapplyTerminalBehavior() }
                     self.floats.reapplyTerminalBehavior()
                 }
-                if change.contains(.theme) || change.contains(.chipStyle) { self.reapplyThemeTrees() }
+                if change.contains(.theme) || change.contains(.iconStyle) { self.reapplyThemeTrees() }
             }
         }
     }

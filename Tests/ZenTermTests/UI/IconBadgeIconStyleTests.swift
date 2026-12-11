@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked, .serialized)
 @MainActor
-final class IconBadgeChipStyleTests {
+final class IconBadgeIconStyleTests {
     private let originalTheme = Theme.current
     private let originalConfig = GeneralConfig.current
 
@@ -44,9 +44,9 @@ final class IconBadgeChipStyleTests {
         .purpose(.window), .accent, .catalog, .warning,
     ]
 
-    private func use(style: GeneralConfig.ChipStyle, accent: AccentSlot? = nil) {
+    private func use(style: GeneralConfig.IconStyle, accent: AccentSlot? = nil) {
         var config = GeneralConfig.builtIn
-        config.chipStyle = style
+        config.iconStyle = style
         config.accentColor = accent
         GeneralConfig.setCurrentForTesting(config)
         Theme.setCurrentForTesting(
@@ -69,7 +69,7 @@ final class IconBadgeChipStyleTests {
         return look.hue(beside: chrome.accentSlot).map { $0.color(in: Theme.current.terminal) }
     }
 
-    private func lineLook(_ look: ProcessIcon.Look) -> Drawn {
+    private func tintedLook(_ look: ProcessIcon.Look) -> Drawn {
         let chrome = Theme.current.chrome
         let raised = chrome.chipRaised.nsColor
         switch look {
@@ -89,7 +89,7 @@ final class IconBadgeChipStyleTests {
         let chrome = Theme.current.chrome
         let raised = chrome.chipRaised.nsColor
         switch look {
-        case .brand, .artwork, .catalog, .faint, .muted: return lineLook(look)
+        case .brand, .artwork, .catalog, .faint, .muted: return tintedLook(look)
         case .warning, .accent:
             return Drawn(fill: raised, glyph: hue(look)?.nsColor ?? chrome.ink(.normal))
         default: return Drawn(fill: raised, glyph: chrome.ink(.normal))
@@ -100,31 +100,31 @@ final class IconBadgeChipStyleTests {
         let chrome = Theme.current.chrome
         let white = ChromeThemeDeriver.whiteGlyph.nsColor
         switch look {
-        case .brand, .artwork, .catalog, .faint, .muted: return lineLook(look)
+        case .brand, .artwork, .catalog, .faint, .muted: return tintedLook(look)
         case .warning: return Drawn(fill: chrome.deepenedWarning.nsColor, glyph: white)
         default: break
         }
         let slot =
             kindHue.flatMap { $0.family == chrome.accentSlot.family ? nil : $0 } ?? look.hue(beside: chrome.accentSlot)
-        guard let slot else { return lineLook(look) }
+        guard let slot else { return tintedLook(look) }
         return Drawn(fill: chrome.deepened(slot).nsColor, glyph: white)
     }
 
     @Test(arguments: [nil, AccentSlot.white, .black, .cyan])
-    func lineSolid_putsEveryHuedLookOnItsDeepenedHue_andTheRestAsInLine(_ accent: AccentSlot?) {
-        use(style: .lineSolid, accent: accent)
+    func solid_putsEveryHuedLookOnItsDeepenedHue_andTheRestAsInTinted(_ accent: AccentSlot?) {
+        use(style: .solid, accent: accent)
         for look in Self.looks {
             #expect(drawn(badge(look)) == solidLook(look), "\(look)")
         }
     }
 
     @Test(arguments: [AccentSlot.blue, .yellow, .brightYellow])
-    func lineSolid_putsAKindOnItsDeepenedHue_unlessTheAccentSharesIt(_ accent: AccentSlot) {
-        use(style: .lineSolid, accent: accent)
+    func solid_putsAKindOnItsDeepenedHue_unlessTheAccentSharesIt(_ accent: AccentSlot) {
+        use(style: .solid, accent: accent)
         let chrome = Theme.current.chrome
         let drawnKind = drawn(badge(.neutral, hue: .yellow))
         if accent.family == .yellow {
-            #expect(drawnKind == lineLook(.neutral))
+            #expect(drawnKind == tintedLook(.neutral))
         } else {
             #expect(
                 drawnKind == Drawn(fill: chrome.deepened(.yellow).nsColor, glyph: ChromeThemeDeriver.whiteGlyph.nsColor)
@@ -132,15 +132,15 @@ final class IconBadgeChipStyleTests {
         }
     }
 
-    @Test func lineSolid_leavesAKindsMutedAndFaintChipsAsInLine() {
-        use(style: .lineSolid)
-        #expect(drawn(badge(.muted, hue: .yellow)) == lineLook(.muted))
-        #expect(drawn(badge(.faint, hue: .yellow)) == lineLook(.faint))
+    @Test func solid_leavesAKindsMutedAndFaintChipsAsInTinted() {
+        use(style: .solid)
+        #expect(drawn(badge(.muted, hue: .yellow)) == tintedLook(.muted))
+        #expect(drawn(badge(.faint, hue: .yellow)) == tintedLook(.faint))
     }
 
     @Test(arguments: [AccentSlot.black, .white, .brightBlack, .brightWhite])
     func aBlackOrWhiteAccent_drawsTheAccentAndWorkspaceChipsNeutral_inEveryStyle(_ accent: AccentSlot) {
-        for style in GeneralConfig.ChipStyle.allCases {
+        for style in GeneralConfig.IconStyle.allCases {
             use(style: style, accent: accent)
             let neutral = drawn(badge(.neutral))
             #expect(drawn(badge(.accent)) == neutral, "\(style)")
@@ -149,10 +149,10 @@ final class IconBadgeChipStyleTests {
     }
 
     @Test(arguments: [nil, AccentSlot.white, .cyan])
-    func line_drawsEachLookFromTheThemeTokens(_ accent: AccentSlot?) {
-        use(style: .line, accent: accent)
+    func tinted_drawsEachLookFromTheThemeTokens(_ accent: AccentSlot?) {
+        use(style: .tinted, accent: accent)
         for look in Self.looks {
-            #expect(drawn(badge(look)) == lineLook(look), "\(look)")
+            #expect(drawn(badge(look)) == tintedLook(look), "\(look)")
         }
     }
 
@@ -165,12 +165,12 @@ final class IconBadgeChipStyleTests {
     }
 
     @Test func aStyleChange_redrawsABuiltChipOnReapply() {
-        use(style: .line)
+        use(style: .tinted)
         let chip = badge(.purpose(.tab))
-        let line = drawn(chip)
+        let tinted = drawn(chip)
         use(style: .neutral)
         chip.reapplyTheme()
         #expect(drawn(chip) == neutralLook(.purpose(.tab)))
-        #expect(drawn(chip) != line)
+        #expect(drawn(chip) != tinted)
     }
 }

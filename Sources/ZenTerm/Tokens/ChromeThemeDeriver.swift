@@ -84,7 +84,7 @@ enum ChromeThemeDeriver {
 
     static let whiteGlyph = TerminalColor(red: 255, green: 255, blue: 255)
 
-    // WCAG AA's floor for body text: a line-solid chip's white icon holds it against its tile.
+    // WCAG AA's floor for body text: a solid chip's white icon holds it against its tile.
     static let solidGlyphContrast = 4.5
     private static let black = TerminalColor(red: 0, green: 0, blue: 0)
 
