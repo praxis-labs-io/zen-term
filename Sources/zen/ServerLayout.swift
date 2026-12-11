@@ -24,11 +24,16 @@ struct ServerLayout {
     var core: String?
     // Why each machine's document can't be read here, by machine, nil for this server's own.
     var unreadable: [String?: ZenFailure] = [:]
+    // The live terminals of each machine that is not connected, as this server last saw them, which `terminals` leaves
+    // out. Only a close reads them, to count and end the helpers there with their parent.
+    var offline: [ServerTerminal] = []
 
-    // Without `documents`, only the terminals and machines, for a caller that has the app's view.
-    static func read(_ connection: ServerConnection, caller: String?, documents reads: Bool = true) async throws
-        -> ServerLayout
-    {
+    // Without `documents`, only the terminals and machines, for a caller that has the app's view. With `offline`, also
+    // the terminals of each machine that is not connected, for a close.
+    static func read(
+        _ connection: ServerConnection, caller: String?, documents reads: Bool = true,
+        offline readsOffline: Bool = false
+    ) async throws -> ServerLayout {
         let terminals = try await connection.terminals()
         let machines = try await connection.machines()
         var documents: [Held] = []
@@ -43,9 +48,17 @@ struct ServerLayout {
                 unreadable[machine] = error
             }
         }
+        let away = readsOffline ? machines.filter { $0.state != "connected" }.map(\.name) : []
+        let offline = away.isEmpty ? [] : offline(in: try await connection.watchedTerminals(), on: away)
         return ServerLayout(
             terminals: terminals, machines: machines, documents: documents, caller: caller, core: connection.coreID,
-            unreadable: unreadable)
+            unreadable: unreadable, offline: offline)
+    }
+
+    static func offline(in snapshot: [ServerTerminal], on machines: [String]) -> [ServerTerminal] {
+        snapshot.filter { terminal in
+            terminal.isLive && TerminalAddress.machine(of: terminal.address).map(machines.contains) == true
+        }
     }
 
     // `machine`'s layout document, nil for this server's own machine, or nil when none is written yet.

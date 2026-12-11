@@ -234,7 +234,7 @@ struct PaneCommands: ParsableCommand {
             let server = verbs.server
             guard let app = verbs.app else {
                 return try await server.call { connection in
-                    let layout = try await ServerLayout.read(connection, caller: server.caller)
+                    let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
                     let close = try ServerClose.pane(try layout.pane(pane), in: layout)
                     try await close.run(on: connection, in: layout, force: force)
                 }

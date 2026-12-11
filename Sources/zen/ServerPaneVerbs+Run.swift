@@ -124,7 +124,7 @@ extension ServerPaneVerbs {
     // machine may run unshown here, so the server closes it.
     private func close(_ pane: ServerTerminal, on connection: ServerConnection) async throws {
         guard let app, TerminalAddress.machine(of: pane.address) == nil else {
-            let layout = try await ServerLayout.read(connection, caller: server.caller)
+            let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
             return try await ServerClose.pane(pane, in: layout).run(on: connection, in: layout, force: false)
         }
         let layout = try? await ServerLayout.read(connection, caller: server.caller, documents: false)

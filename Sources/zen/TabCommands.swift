@@ -92,7 +92,7 @@ struct TabCommands: ParsableCommand {
                 _ = try client.send(.tabClose, ControlArgs(tab: tab, force: force), expecting: NoPayload.self)
             case .server(let server):
                 try await server.call { connection in
-                    let layout = try await ServerLayout.read(connection, caller: server.caller)
+                    let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
                     try await ServerClose.tab(try layout.tab(tab), in: layout).run(
                         on: connection, in: layout, force: force)
                 }

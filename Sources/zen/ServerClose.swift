@@ -20,6 +20,9 @@ struct ServerClose {
     var core: String?
 
     static func pane(_ pane: ServerTerminal, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
+        if let machine = layout.offlineMachine(holding: pane.address) {
+            throw .app(OfflineRefusal.message(machine.name))
+        }
         let argument = PaneListing.pane(of: pane, startedOn: layout.core).argument
         if let drawers = layout.place(of: pane.address)?.tab.drawers,
             [drawers.bottom, drawers.right].contains(where: { $0?.terminal == pane.address })
@@ -98,9 +101,6 @@ struct ServerClose {
     }
 
     func check(in layout: ServerLayout, force: Bool) throws(ZenFailure) {
-        if let machine = ending.lazy.compactMap({ layout.offlineMachine(holding: $0.address) }).first {
-            throw .app(OfflineRefusal.message(machine.name))
-        }
         if let unread = ending.lazy.compactMap({ layout.unreadable[TerminalAddress.machine(of: $0.address)] }).first {
             throw unread
         }
@@ -148,6 +148,7 @@ struct ServerClose {
         try await end(in: layout, kill: kill)
     }
 
+    // A machine that is not connected answers `unavailable`, and its terminal runs on there, as when the app closes it.
     private func end(in layout: ServerLayout, kill: (_ address: String, _ caller: String?) async throws -> Void)
         async throws
     {
@@ -155,7 +156,7 @@ struct ServerClose {
         for address in addresses.filter({ $0 != layout.caller }) + addresses.filter({ $0 == layout.caller }) {
             do {
                 try await kill(address, layout.caller)
-            } catch ServerError.refused(kind: "not_found", _, _) {
+            } catch ServerError.refused(kind: "not_found", _, _), ServerError.refused(kind: "unavailable", _, _) {
                 continue
             }
         }
@@ -192,7 +193,7 @@ struct ServerClose {
     {
         let addresses = Set(tabs.flatMap(\.terminals).compactMap(\.terminal))
         let keys = Set(tabs.map(\.key.uuidString))
-        return layout.terminals.filter { terminal in
+        return (layout.terminals + layout.offline).filter { terminal in
             addresses.contains(terminal.address) || terminal.labels[ServerLabel.tab].map(keys.contains) == true
                 || (workspace != nil && terminal.labels[ServerLabel.workspace] == workspace?.uuidString)
         }
@@ -204,7 +205,7 @@ struct ServerClose {
         var found: [ServerTerminal] = []
         var parents = closing
         while !parents.isEmpty {
-            let children = layout.terminals.filter { terminal in
+            let children = (layout.terminals + layout.offline).filter { terminal in
                 !ending.contains(terminal.address) && terminal.labels[ServerLabel.outlivesParent] != "true"
                     && parents.contains { layout.isChild(terminal, of: $0) }
             }
