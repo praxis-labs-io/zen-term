@@ -506,8 +506,10 @@ the user touched and survives a crash. A filled window records the frame Fill Sc
 - **The Agents list groups families by machine, in sidebar order.** `AgentGroups` buckets each
   family by its head's machine and keeps urgency order inside a bucket. A faint machine heading
   shows only once a second machine exists. The Agents caption's filter (`SidebarFilterMenu`) has
-  two checks. Working Agents is the sidebar's own state: off, the list keeps only waiting rows,
-  each top-level. Agent Processes writes the `agent-processes` setting and reloads the config at
+  a check per `AttentionTone`, then Agent Processes. The state checks are the sidebar's own state
+  (`AgentGroups.filtered`): a row shows when its state is checked, a shown row whose starter is
+  hidden moves under its nearest shown starter or stands alone as an agent, and a process with no
+  shown starter hides. A filter that hides every row shows a note in their place. Agent Processes writes the `agent-processes` setting and reloads the config at
   once, so the next click reads what this one wrote. An unchecked machine hides its families whole,
   by their head's machine.
 - **Only an agent's OSC 777 can ask.** A notification from a surface that is not in the
