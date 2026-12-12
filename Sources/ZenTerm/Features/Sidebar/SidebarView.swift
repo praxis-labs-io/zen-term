@@ -68,7 +68,6 @@ final class SidebarView: NSView, ThemeReapplying {
     // Over the machine sections once there is more than one, so the top of the sidebar reads like the Agents section.
     private let workspacesCaption = SectionCaption(SidebarSectionItem.workspacesTitle)
     private var sectionsTop: NSLayoutConstraint?
-    let machineFilter = SidebarFilterMenu(accessibilityLabel: "Choose which machines to show")
     let agentFilter = SidebarFilterMenu(accessibilityLabel: "Choose which agents to show")
     private let agentStack = NSStackView()
     private let scroll = FadingScrollView()
@@ -126,8 +125,6 @@ final class SidebarView: NSView, ThemeReapplying {
         content.addSubview(workspacesCaption)
         workspacesCaption.ink = .subtle
         agentsCaption.ink = .subtle
-        machineFilter.button.isHidden = true
-        content.addSubview(machineFilter.button)
         installAgents()
         let sectionsTop = sectionStack.topAnchor.constraint(equalTo: content.topAnchor)
         self.sectionsTop = sectionsTop
@@ -137,9 +134,6 @@ final class SidebarView: NSView, ThemeReapplying {
             sectionsTop,
             workspacesCaption.centerYAnchor.constraint(equalTo: content.topAnchor, constant: Self.captionHeight / 2),
             workspacesCaption.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.captionLeading),
-            machineFilter.button.centerXAnchor.constraint(
-                equalTo: content.trailingAnchor, constant: -Self.trailingColumnInset),
-            machineFilter.button.centerYAnchor.constraint(equalTo: workspacesCaption.centerYAnchor),
             sectionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             sectionStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             settingsButton.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Self.trailingColumnInset),
@@ -368,8 +362,7 @@ final class SidebarView: NSView, ThemeReapplying {
         row.onFocusChanged = { [weak self] in self?.onFocusChanged?() }
     }
 
-    // `machineCount` counts the machines a filter hid too, so the Workspaces caption and its filter stay to undo it.
-    func render(_ sectionItems: [SidebarSectionItem], machineCount: Int? = nil) {
+    func render(_ sectionItems: [SidebarSectionItem]) {
         rendersForTesting += 1
         let items = sectionItems.flatMap(\.rows)
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -390,10 +383,8 @@ final class SidebarView: NSView, ThemeReapplying {
             $0.map { foldedRows.contains($0) || !isShown($0) } ?? false
         }
         arrangeSections(sectionItems)
-        let nested = (machineCount ?? sectionItems.count) > 1
+        let nested = sectionItems.count > 1
         workspacesCaption.isHidden = !nested
-        machineFilter.button.isHidden = !nested
-        if !nested { machineFilter.close() }
         sectionsTop?.constant = nested ? Self.captionHeight : 0
         for section in sections { section.isSubheading = nested }
         let apply = { [self] in

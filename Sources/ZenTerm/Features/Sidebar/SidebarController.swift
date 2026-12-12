@@ -48,8 +48,6 @@ final class SidebarController {
     // States the Agents filter hides, with their rows.
     private var hiddenStates: Set<AttentionTone> = []
     private var groupsAgentsByMachine = true
-    // Machines the Workspaces filter hides, with their agents.
-    private var hiddenMachines: Set<String?> = []
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
@@ -107,10 +105,6 @@ final class SidebarController {
         view.onAgentFold = { key, folded in SidebarFolds.agents.setFolded(folded, key) }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
-        view.machineFilter.onPress = { [weak self] in
-            guard let self else { return }
-            view.machineFilter.toggle(machineFilterSections) { [weak self] in self?.toggleMachine(at: $0) }
-        }
         view.agentFilter.onPress = { [weak self] in
             guard let self else { return }
             view.agentFilter.toggle(agentFilterSections()) { [weak self] in self?.toggleAgentFilter(at: $0) }
@@ -585,16 +579,14 @@ final class SidebarController {
     private func renderRows() {
         renderedRows = entries.map { $0.rowItem() }
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
-        hiddenMachines = Self.reconciled(hiddenMachines, machines: heads)
         view.render(
-            heads.filter { !hiddenMachines.contains($0.machine) }.map { head in
+            heads.map { head in
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
                     isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
-            }, machineCount: heads.count)
-        view.machineFilter.refresh(machineFilterSections)
+            })
         var leadRows: [SidebarRowItem] = []
         var headings: [Int: String] = [:]
         for head in heads {
@@ -634,14 +626,12 @@ final class SidebarController {
         #else
             let shown = items
         #endif
-        hiddenMachines = Self.reconciled(hiddenMachines, machines: heads)
         let machines = machineNames
         let states = Set(AttentionTone.allCases).subtracting(hiddenStates)
         let processes = GeneralConfig.current.agentProcesses
         let groups: [AgentGroups.Group]
         if groupsAgentsByMachine || heads.count < 2 {
             groups = AgentGroups.make(shown, machines: machines)
-                .filter { !hiddenMachines.contains($0.machine) }
                 .map { group in
                     AgentGroups.Group(
                         machine: group.machine, heading: group.heading,
@@ -649,8 +639,7 @@ final class SidebarController {
                 }
                 .filter { !$0.items.isEmpty }
         } else {
-            let listed = AgentGroups.filtered(
-                AgentGroups.hiding(hiddenMachines, in: shown), states: states, processes: processes)
+            let listed = AgentGroups.filtered(shown, states: states, processes: processes)
             let named = AgentGroups.prioritized(listed, machines: machines)
             groups = named.isEmpty ? [] : [AgentGroups.Group(machine: nil, heading: nil, items: named)]
         }
@@ -659,12 +648,6 @@ final class SidebarController {
             folded: Set(groups.map { $0.machine ?? SidebarFolds.thisMac }.filter { SidebarFolds.agents.isFolded($0) }),
             note: groups.isEmpty && !shown.isEmpty ? Self.nothingShown : nil)
         view.agentFilter.refresh(agentFilterSections())
-    }
-
-    // A machine that left takes its check with it, and a machine list left with every machine unchecked shows them all.
-    private static func reconciled(_ hidden: Set<String?>, machines: [SidebarSectionItem]) -> Set<String?> {
-        let kept = hidden.intersection(machines.map(\.machine))
-        return machines.allSatisfy { kept.contains($0.machine) } ? [] : kept
     }
 
     // `toggleAgentFilter` counts rows across these sections in this order. Group by Machine shows once a second machine
@@ -705,24 +688,6 @@ final class SidebarController {
             return
         }
         AppConfig.reload()
-        renderAgents(agents)
-    }
-
-    private var machineFilterSections: [SidebarFilterMenu.Section] {
-        let machines = heads.map {
-            CheckboxDropdownItem(title: $0.title, isChecked: !hiddenMachines.contains($0.machine))
-        }
-        return [SidebarFilterMenu.Section(title: "Machines", items: machines)]
-    }
-
-    // The last machine shown stays, so the sidebar never lists no workspaces at all.
-    func toggleMachine(at index: Int) {
-        guard heads.indices.contains(index) else { return }
-        let machine = heads[index].machine
-        if hiddenMachines.remove(machine) == nil, hiddenMachines.count < heads.count - 1 {
-            hiddenMachines.insert(machine)
-        }
-        renderRows()
         renderAgents(agents)
     }
 

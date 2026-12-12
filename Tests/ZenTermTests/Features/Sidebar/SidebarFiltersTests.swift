@@ -74,74 +74,7 @@ final class SidebarFiltersTests {
         return labels(in: sidebar.view).map(\.stringValue).filter { !$0.isEmpty }
     }
 
-    private var sections: [SidebarMachineSection] { sidebar.view.sectionsForTesting }
     private var listedAgents: [Int] { sidebar.view.agentRowsForTesting.compactMap { $0.itemForTesting?.id.raw } }
-
-    @Test func uncheckingAMachine_hidesItsSection_andItsAgents() {
-        renderTwoMachines()
-        sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])
-
-        sidebar.toggleMachine(at: 1)
-
-        #expect(sections.map(\.machine) == [nil])
-        #expect(listedAgents == [1])
-        #expect(sidebar.view.machineFilter.button.isActive)
-        #expect(!sidebar.view.agentFilter.button.isActive)
-        #expect(!sidebar.view.machineFilter.button.isHidden, "the filter stays to show the machine again")
-
-        sidebar.toggleMachine(at: 1)
-
-        #expect(sections.map(\.machine) == [nil, "id-air"])
-        #expect(listedAgents == [1, 2])
-        #expect(!sidebar.view.machineFilter.button.isActive)
-    }
-
-    @Test func aHelperOnAnotherMachine_hidesWithItsAgentsMachine() {
-        renderTwoMachines()
-        sidebar.renderAgents([
-            agent(1, .working, on: "id-air"), agent(2, .working, role: .helper), agent(3, .working, order: 1),
-        ])
-
-        sidebar.toggleMachine(at: 1)
-
-        #expect(listedAgents == [3])
-    }
-
-    @Test func aHelperWhoseAgentAStateHides_staysInItsAgentsMachine_whenItsOwnMachineIsHidden() {
-        renderTwoMachines()
-        sidebar.renderAgents([agent(1, .done), agent(2, .working, on: "id-air", role: .helper)])
-
-        sidebar.toggleMachine(at: 1)
-        sidebar.toggleAgentFilter(at: 1)
-
-        #expect(listedAgents == [2])
-        #expect(sidebar.view.agentMachineSectionsForTesting.map(\.machine) == [nil])
-    }
-
-    @Test func aMachineThatHidesEveryAgent_saysSo_andKeepsTheAgentsFilter() {
-        renderTwoMachines()
-        sidebar.renderAgents([agent(1, .working, on: "id-air")])
-
-        sidebar.toggleMachine(at: 1)
-
-        #expect(listedAgents.isEmpty)
-        #expect(notes.contains(Self.nothingShown))
-        #expect(!sidebar.view.agentFilter.button.isHidden)
-    }
-
-    @Test func aMachineThatLeaves_takesItsCheckWithIt() {
-        let book = TerminalKit.Machine(id: "id-book", name: "book", state: .connected)
-        let three = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "book")]
-        render(three, machines: [air, book])
-        sidebar.renderAgents([agent(1, .working), agent(2, .working, on: "id-air")])
-        sidebar.toggleMachine(at: 1)
-        #expect(listedAgents == [1])
-
-        render([Self.workspace(1, on: nil), Self.workspace(3, on: "book")], machines: [book])
-        render(three, machines: [air, book])
-
-        #expect(listedAgents == [1, 2])
-    }
 
     private static let groupByMachineRow = AttentionTone.allCases.count + 1
 
@@ -164,45 +97,6 @@ final class SidebarFiltersTests {
 
         #expect(listedAgents == [3, 1, 2])
         #expect(agentDetails == ["repo", "repo", "repo"])
-    }
-
-    @Test func groupByMachineOff_stillHidesAMachineTheWorkspacesFilterHides() {
-        renderTwoMachines()
-        sidebar.renderAgents([agent(1, .blocked, on: "id-air"), agent(2, .working)])
-
-        sidebar.toggleAgentFilter(at: Self.groupByMachineRow)
-        sidebar.toggleMachine(at: 1)
-
-        #expect(listedAgents == [2])
-    }
-
-    @Test func aMachineListLeftWithEveryMachineUnchecked_showsThemAll() {
-        renderTwoMachines()
-        sidebar.toggleMachine(at: 0)
-
-        render([Self.workspace(1, on: nil)], machines: [])
-
-        #expect(sections.map(\.machine) == [nil])
-        #expect(sections.first?.rows.count == 1)
-    }
-
-    @Test func anOpenMachineList_closesWhenItsMachinesChange() async throws {
-        try await withBareWindow { window in
-            let view = sidebar.view
-            view.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
-            window.contentView?.addSubview(view)
-            renderTwoMachines()
-            window.layoutIfNeeded()
-            try sendClick(to: view.machineFilter.button)
-            #expect(view.machineFilter.rowsForTesting.count == 2)
-
-            let book = TerminalKit.Machine(id: "id-book", name: "book", state: .connected)
-            render(
-                [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "book")],
-                machines: [air, book])
-
-            #expect(view.machineFilter.rowsForTesting.isEmpty)
-        }
     }
 
     @Test func anAgentAFilterBringsBack_isStillMarkedShown() throws {
@@ -230,15 +124,6 @@ final class SidebarFiltersTests {
 
             #expect(view.agentFilter.rowsForTesting.isEmpty)
         }
-    }
-
-    @Test func theLastMachineShown_cannotBeUnchecked() {
-        renderTwoMachines()
-
-        sidebar.toggleMachine(at: 1)
-        sidebar.toggleMachine(at: 0)
-
-        #expect(sections.map(\.machine) == [nil])
     }
 
     @Test func uncheckingAState_hidesItsAgents() {
@@ -282,25 +167,6 @@ final class SidebarFiltersTests {
 
         #expect(listedAgents == [1, 2])
         #expect(GeneralConfig.current.agentProcesses)
-    }
-
-    @Test func pressingTheMachineFilter_opensItsList_andARowHidesItsMachine() async throws {
-        try await withBareWindow { window in
-            let view = sidebar.view
-            view.frame = NSRect(x: 0, y: 0, width: 240, height: 600)
-            window.contentView?.addSubview(view)
-            renderTwoMachines()
-            window.layoutIfNeeded()
-
-            try sendClick(to: view.machineFilter.button)
-            let air = try #require(view.machineFilter.rowsForTesting.last)
-            #expect(air.isAccessibilitySelected(), "a checked row reads as selected")
-            try sendClick(to: air)
-
-            #expect(sections.map(\.machine) == [nil])
-            #expect(!air.isAccessibilitySelected())
-            view.machineFilter.close()
-        }
     }
 
     @Test func pressingTheAgentFilter_opensItsList_andARowFiltersTheAgents() async throws {
