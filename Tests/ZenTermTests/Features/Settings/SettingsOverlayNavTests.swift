@@ -134,6 +134,47 @@ final class SettingsOverlayNavTests: WindowTestCase {
         XCTAssertEqual(probe.rowMarkedWhenBuilt, true, "the highlight commits before a slow detail builds")
     }
 
+    private final class CountingSection: SettingsSection {
+        let navTitle = "Counted"
+        var onExitToNav: (() -> Void)?
+        var builds = 0
+        var hides = 0
+        func makeDetailView() -> NSView {
+            builds += 1
+            return NSView()
+        }
+        func detailStops() -> [NSView] { [] }
+        func sectionWillHide() { hides += 1 }
+        func reapplyTheme() {}
+    }
+
+    func test_aRepeatingArrow_movesTheMark_andBuildsTheDetailOnceWhenTheKeyLifts() {
+        let first = CountingSection()
+        let second = CountingSection()
+        let overlay = SettingsOverlay(sections: [first, second], capturer: nil, onClose: {})
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView?.addSubview(overlay)
+        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
+        window = win
+        let rows = descendants(of: overlay).compactMap { $0 as? NavRow }
+        win.makeFirstResponder(rows[0])
+
+        rows[0].onArrowRepeat?(1)
+
+        XCTAssertTrue(rows[1].isCurrent)
+        XCTAssertIdentical(win.firstResponder, rows[1])
+        XCTAssertEqual(second.builds, 0, "a held arrow waits on no detail")
+        XCTAssertEqual(first.hides, 0, "the shown section stays until another replaces it")
+
+        rows[1].onArrowRelease?()
+        rows[1].onArrowRelease?()
+
+        XCTAssertEqual(second.builds, 1)
+        XCTAssertEqual(first.hides, 1)
+    }
+
     func test_dismissing_endsAnArmedCaptureOnce() {
         let capturer = FakeKeybindCapturer()
         let overlay = SettingsOverlay(sections: [BareSection()], capturer: capturer, onClose: {})

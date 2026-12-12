@@ -11,6 +11,9 @@ final class NavRow: ListRow {
 
     var onArrowUp: (() -> Void)?
     var onArrowDown: (() -> Void)?
+    // An auto-repeated Up or Down goes here when set, as -1 or 1, in place of `onArrowUp` and `onArrowDown`.
+    var onArrowRepeat: ((Int) -> Void)?
+    var onArrowRelease: (() -> Void)?
     var onBacktab: (() -> Void)?
     var onEnterDetail: (() -> Void)?
     var onReturn: (() -> Void)?
@@ -106,8 +109,17 @@ final class NavRow: ListRow {
         layoutSubtreeIfNeeded()
     }
 
+    override func keyUp(with event: NSEvent) {
+        switch KeyboardFocus.key(for: event) {
+        case .up, .down: onArrowRelease?()
+        default: super.keyUp(with: event)
+        }
+    }
+
     override func keyDown(with event: NSEvent) {
         switch KeyboardFocus.key(for: event) {
+        case .up where event.isARepeat && onArrowRepeat != nil: onArrowRepeat?(-1)
+        case .down where event.isARepeat && onArrowRepeat != nil: onArrowRepeat?(1)
         case .up: onArrowUp?()
         case .tab(shift: true): onBacktab?()
         case .down: onArrowDown?()

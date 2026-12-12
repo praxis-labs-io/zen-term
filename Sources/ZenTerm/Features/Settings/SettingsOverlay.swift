@@ -12,6 +12,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private lazy var navFillSlide = RowFillSlide(host: navStack)
     private let detailContainer = NSView()
     private var selectedIndex = 0
+    private var mountedIndex: Int?
     private let heading = SectionCaption("Settings")
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
@@ -51,7 +52,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     override func windowWillTearDown() { hideSelectedSection() }
 
     private func hideSelectedSection() {
-        if sections.indices.contains(selectedIndex) { sections[selectedIndex].sectionWillHide() }
+        if let mountedIndex, sections.indices.contains(mountedIndex) { sections[mountedIndex].sectionWillHide() }
     }
 
     // In place, not via `selectSection`, which would cancel another window's armed keybind capture.
@@ -89,6 +90,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             row.onArrowDown = { [weak self] in self?.moveNav(1) }
             row.onBacktab = { [weak self] in self?.moveNav(-1, wrap: true) }
             row.onEnterDetail = { [weak self] in self?.enterDetail() }
+            row.onArrowRepeat = { [weak self] delta in self?.repeatNav(delta) }
+            row.onArrowRelease = { [weak self] in self?.mountPendingDetail() }
             row.focusStrengthensCurrent = true
             navRows.append(row)
             navStack.addArrangedSubview(row)
@@ -201,13 +204,22 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     // The row's mark commits before the detail builds, so a slow detail never holds the highlight back.
     private func selectSection(_ index: Int) {
         guard sections.indices.contains(index) else { return }
-        hideSelectedSection()
+        markSection(index)
+        window?.displayIfNeeded()
+        CATransaction.flush()
+        mountDetail(index)
+    }
+
+    private func markSection(_ index: Int) {
         selectedIndex = index
         for (rowIndex, row) in navRows.enumerated() { row.isCurrent = rowIndex == index }
         window?.makeFirstResponder(navRows[index])
         navScroll.reveal(navRows[index])
-        window?.displayIfNeeded()
-        CATransaction.flush()
+    }
+
+    private func mountDetail(_ index: Int) {
+        hideSelectedSection()
+        mountedIndex = index
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let detail = sections[index].makeDetailView()
         detail.translatesAutoresizingMaskIntoConstraints = false
@@ -227,7 +239,21 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         selectSection(next)
     }
 
+    // A held arrow outpaces both a slide and a detail build, so the mark moves in place and the detail waits for the key to lift.
+    private func repeatNav(_ delta: Int) {
+        let current = navRows.firstIndex { KeyboardFocus.isFocused($0, in: window) }
+        guard let next = KeyboardFocus.step(from: current, delta: delta, count: navRows.count, wrap: false)
+        else { return }
+        navFillSlide.placeInPlace { markSection(next) }
+    }
+
+    private func mountPendingDetail() {
+        guard !isDismissing, selectedIndex != mountedIndex else { return }
+        mountDetail(selectedIndex)
+    }
+
     private func enterDetail() {
+        mountPendingDetail()
         guard let first = sections[selectedIndex].detailStops().first else { return }
         window?.makeFirstResponder(first)
     }
