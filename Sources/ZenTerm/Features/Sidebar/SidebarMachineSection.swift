@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 import WorktreeKit
 
 // One machine's caption, fold chevron and trailing slot over its workspace or agent rows, which fold to the current one.
@@ -40,6 +41,9 @@ final class SidebarMachineSection: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         chevron.onClick = { [weak self] in self?.toggleFold(animated: self?.window != nil) }
         connecting.isHidden = true
+        connecting.setAccessibilityElement(true)
+        connecting.setAccessibilityRole(.progressIndicator)
+        connecting.setAccessibilityLabel(TerminalKit.Machine.State.connecting.word)
         rowStack.orientation = .vertical
         rowStack.alignment = .leading
         rowStack.spacing = 0

@@ -90,8 +90,13 @@ struct MachineCardsTests {
         #expect(shown.settings == [nil])
     }
 
+    private static func air(_ state: TerminalKit.Machine.State) -> TerminalKit.Machine {
+        TerminalKit.Machine(id: "c1", name: "air", state: state, target: "drew@air.local")
+    }
+
     @Test func thePalettesReconnect_closesTheCard_dialsTheMachine_andOpensNoCard() {
         let shown = Shown()
+        shown.listed = [Self.air(.unreachable)]
 
         MachineCards.run(.reconnect(machine: "air"), host: host(shown))
 
@@ -101,8 +106,21 @@ struct MachineCardsTests {
         #expect(shown.toasts.isEmpty)
     }
 
+    @Test func aReconnectFromAPaletteOpenedBeforeTheMachineChanged_dialsNothing() {
+        for state in [TerminalKit.Machine.State.connecting, .connected, .needsLogin] {
+            let shown = Shown()
+            shown.listed = [Self.air(state)]
+
+            MachineCards.run(.reconnect(machine: "air"), host: host(shown))
+
+            #expect(shown.reconnects.isEmpty, "\(state)")
+            #expect(shown.closes == 1)
+        }
+    }
+
     @Test func aReconnectThatFails_saysWhyInAToast() {
         let shown = Shown()
+        shown.listed = [Self.air(.unreachable)]
         shown.reconnectFailure = MachineSetup.ServerGone()
 
         MachineCards.run(.reconnect(machine: "air"), host: host(shown))

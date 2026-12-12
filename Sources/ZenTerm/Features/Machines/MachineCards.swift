@@ -33,12 +33,13 @@ enum MachineCards {
         MachineSetupOverlay(actions: host.actions, machines: host.machines(), running: job, onClose: host.close)
     }
 
-    // The palette's machine actions: Add Machine with none. A reconnect dials as the Edit Machine form's does.
+    // A palette opened earlier can offer Reconnect after a dial has started, so only an unreachable machine dials.
     static func run(_ action: MachineAction?, host: Host) {
         guard case .reconnect(let machine) = action else {
             return host.present(setup(running: action?.job, host: host))
         }
         host.close()
+        guard host.machines().first(where: { $0.name == machine })?.state == .unreachable else { return }
         host.actions.reconnect(machine) { failure in
             guard let failure else { return }
             host.showToast(reconnectFailedToast(machine: machine, reason: failure.localizedDescription))
