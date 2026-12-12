@@ -386,6 +386,10 @@ final class PaneCanvasController: NSObject {
         }
         header.onAddressBegin = { [weak self] in self?.markFocused(id) }
         header.onAddressEnd = { [weak page] in page?.focus() }
+        page.view.wantsLayer = true
+        page.view.layer?.cornerRadius = ChromeMetrics.Radius.control
+        page.view.layer?.cornerCurve = .continuous
+        page.view.layer?.masksToBounds = true
         let host = PanelHostView(
             content: page.view, header: header,
             onFocusRequest: { [weak self] in self?.focus(id) })

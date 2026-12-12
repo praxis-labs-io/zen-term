@@ -39,9 +39,19 @@ public final class PageSurface: NSObject {
     private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
 
+    // A pane scrolls like a terminal, with no scroller; the page still scrolls by trackpad, wheel and keys.
+    private static let hidesScrollbars = WKUserScript(
+        source: """
+            const style = document.createElement('style');
+            style.textContent = '::-webkit-scrollbar { display: none !important; }';
+            document.documentElement.appendChild(style);
+            """,
+        injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient)
+
     public override init() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
+        configuration.userContentController.addUserScript(Self.hidesScrollbars)
         webView = PageWebView(frame: .zero, configuration: configuration)
         super.init()
         #if DEBUG
