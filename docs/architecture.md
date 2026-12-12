@@ -121,6 +121,15 @@ and the core id of the machine whose viewer sets it, or that none does, on the s
 takes it. libghostty draws into `GhosttyCanvasView`, a child the host view clips and routes events
 through: at least the pane's size, anchored top-left, and shifted up to keep the cursor's row in
 the pane. The link still reports the pane's own fitted grid, so typing into it takes the size back.
+Among the viewers showing a terminal, the server gives the size to the one typed or pasted into
+last, else the one that showed it last; resizing or focusing never takes it. A pane that is not
+shown never sets its terminal's size: a background tab, a hidden float or drawer, a workspace not
+shown, a minimized window or the hidden app. The link tells the server with `shown` on the attach
+and a `SHOWN` frame after it, which `SurfaceVisibility` settles once per main-thread turn, so a
+canvas rebuild that takes every pane out of its window sends nothing. Once another viewer sets
+the size and the two grids differ, the pane's header names that viewer (`TerminalSizeOwner`). It
+stays while a refit makes the grids match, until the owner changes, since hiding a header it
+opened would refit the pane.
 
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
 and `bin/build-zenterm-server` apply each to their pinned source before the build and reverse it
@@ -1264,6 +1273,18 @@ reports none.
   (`u32le channel | u8 kind | u32le length | payload`). Channel 0 carries JSON-RPC both
   ways. `terminal.attach` answers with a channel for that terminal's stream. `hc connect`
   starts the session's server when none is running.
+- **Each machine runs its own server, and the app talks only to this Mac's.** This Mac's server
+  dials each machine added to it over ssh, mirrors that machine's terminals and relays their
+  events, each address prefixed with the machine's name: `air/t7`. A call that names a terminal
+  goes by its address. One that names none takes `on: <machine>`: `terminal.run`, `machine.exec`,
+  `file.*`, `doc.get` and `doc.set`. A relayed attach rides the app's own connection. A server
+  answers the server that dialed it as it answers a local client. Calls the other way reach only
+  `terminal.send`, `get`, `read` and `wait`, on a terminal that started work on the calling
+  machine, so a helper there reaches its parent here. A server asked over a machine line lists and
+  streams only its own terminals, so two Macs that added each other never echo, and a Mac shows
+  another's workspaces only once it has added that Mac. The server redials a lost line with
+  backoff up to 30 s. `MachineRedial` asks it to dial each unreachable machine at once
+  (`machine.connect`) when the Mac wakes and when the network path comes back up.
 - **A server of another generation fails `connect()`** with
   `ServerError.unsupportedGeneration`, whether the server refuses the hello or answers
   with another generation. One that comes back on another generation after a drop ends
@@ -1345,9 +1366,8 @@ reports none.
   first runs `hc server status` and compares the running core with `ServerEndpoint.executable`:
   its version against `hc --version`, and the file it runs against the bundled file, by device
   and inode. `RunningExecutable` reads the core's file from its lowest file-backed memory
-  region (`proc_pidinfo`), because `proc_pidpath` names whatever file is at the path now. The
-  server reports no build id, and two app releases can bundle one server version, so the file
-  is what tells an updated app's server from the one still running the replaced binary, at
+  region (`proc_pidinfo`), because `proc_pidpath` names whatever file is at the path now. Two
+  app releases can bundle one server version, so the file is what tells an updated app's server from the one still running the replaced binary, at
   another path or the same one. A file rewritten in place keeps its inode and reads as
   unchanged. On a difference it runs
   `hc server restart`, which starts a core from the bundled executable while each holder
@@ -1372,6 +1392,22 @@ reports none.
   the detach, and quit waits up to 1.5 seconds for those ends and any run still starting. A machine whose server reports no shell runs `$SHELL -l -i`, or `-l` alone for csh and tcsh, else `/bin/sh`, and a new
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
+- **A file link in a pane on another machine opens a copy from that machine.** libghostty
+  resolves a path against this Mac's files, so `GhosttySurface` opens only a link with a scheme
+  other than `file` itself, and hands a path or `file://` link in a pane with a machine to the
+  chrome as a `RemoteFileLink`, left as clicked: a relative one joins the pane's `foreground`
+  folder. `RemoteFileOpener` fetches a regular file with one `sh` script through `machine.exec`,
+  capped at the 8 MB of output `machine.exec` keeps, writes a read-only, quarantined copy under
+  `ZenTerm/Remote Files/<machine>/` in this Mac's temp folder, and opens it. Anything else, or an
+  unreachable machine, opens nothing and shows a toast.
+- **`zen` talks to its machine's server, and to the app for the screen.** A verb both can answer
+  goes to the app while one answers, so `zen` behaves as it does with a window open, else to the
+  server, and the two answers differ as `docs/control-protocol.md` says. A pane that found the
+  app by search, not through its own socket, keeps its own server when several apps answer or the
+  one found runs another session. `VerbRoute` is the one
+  place `zen` picks that side. `MachineServer`
+  finds the pane's own session, else the session of the build `zen` ships in, and connects with
+  `restartsServer: false`, so a `zen` call never restarts a server and ends an app's panes.
 - **Local panes start through it, local tool floats never do.**
   `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats,
   Scratch and another machine's tool floats to `TerminalServer.start` with `ServerLabel`s:
