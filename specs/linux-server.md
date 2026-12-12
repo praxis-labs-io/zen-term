@@ -36,12 +36,24 @@ The likely fix: one attached Mac owns each such machine's document for this deci
 
 ## Tickets
 
-| Ticket | Repo | Size | Needs |
-| --- | --- | --- | --- |
-| ZEN-1124 Install Linux from the app's bundled payload: binary, terminfo and shell integration | zen-server | M | |
-| ZEN-1125 Build the Linux payloads and ship them in the app | zen-term | M | ZEN-1124 |
-| ZEN-1126 Build `zen` for Linux and install it beside the server | zen-term | M | |
-| ZEN-1201 Show a waiting float or split whose tab is gone on a machine no Mac runs on | zen-term | M | |
+1. **ZEN-1124: Install a Linux machine from the app's bundled payload, with terminfo and shell integration.** zen-server, M. Its tests use a fake payload folder.
+   - `machine add --install` and `machine update` against `linux aarch64` or `linux x86_64` copy the matching payload folder from beside the bundled server, with no download.
+   - The install puts shell integration in `~/.local/share/zenterm-server/`, compiles the terminfo with `tic -x -o ~/.terminfo` when `tic` exists, and the machine facts report both.
+   - A target with no payload fails with kind `install_failed` and names the platform.
+2. **ZEN-1125: Build the Linux server payloads and ship them inside ZenTerm.app.** zen-term, M. Needs ZEN-1124 for the payload folder layout.
+   - `bin/build-zenterm-server` builds both static musl targets, aarch64 and x86_64, and their payload folders.
+   - `mise.toml` pins the musl targets, so a fresh Mac builds them.
+   - `bin/build-stamp` covers the payloads.
+   - `bin/release` puts them in `Contents/Resources/linux/`.
+3. **ZEN-1126: Build `zen` for Linux and install it beside the Linux server.** zen-term, M. Coordinate the payload layout with ZEN-1124 and ZEN-1125.
+   - `bin/release` builds a static `zen` for x86_64 and arm64 Linux, and it runs `zen hello` against a Linux server.
+   - The Linux install copies it beside `zenterm-server`.
+   - After installing on a Linux machine, the install runs `zen setup claude` and `zen setup pi` there.
+4. **ZEN-1201: Show a waiting float or split whose tab is gone on a machine no Mac runs on.** zen-term, M. Reachable in practice once ZEN-1126 lands.
+   - A float or split on a machine with no ZenTerm of its own, whose labeled tab is gone, opens as a tab on the attached Macs exactly once. The document holds it once.
+   - With two Macs attached to that machine, they never both reopen it.
+   - A tab another Mac saves more than `LayoutRecorder.longestWait` after its terminal started gets no duplicate.
+   - Tested below the window, including two Macs racing.
 
 <details>
 <summary>Evidence</summary>

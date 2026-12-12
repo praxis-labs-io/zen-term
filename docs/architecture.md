@@ -1402,7 +1402,9 @@ reports none.
   unreachable machine, opens nothing and shows a toast.
 - **`zen` talks to its machine's server, and to the app for the screen.** A verb both can answer
   goes to the app while one answers, so `zen` behaves as it does with a window open, else to the
-  server, and the two answers differ as `docs/control-protocol.md` says. `VerbRoute` is the one
+  server, and the two answers differ as `docs/control-protocol.md` says. A pane that found the
+  app by search, not through its own socket, keeps its own server when several apps answer or the
+  one found runs another session. `VerbRoute` is the one
   place `zen` picks that side. `MachineServer`
   finds the pane's own session, else the session of the build `zen` ships in, and connects with
   `restartsServer: false`, so a `zen` call never restarts a server and ends an app's panes.
