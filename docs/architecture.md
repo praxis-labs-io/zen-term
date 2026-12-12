@@ -275,6 +275,14 @@ so a terminal-only call site reads no surface for them. A web pane has a nav tok
 reload, and its path slot is the address, editable on click. The control socket reaches it through
 `page.open`, `page.navigate` and `page.read`.
 
+**`pane.snapshot` captures the app's own window with ScreenCaptureKit.** `PaneSnapshot` asks
+`SCShareableContent.currentProcess` for the window, which lists only this process's windows and
+needs no Screen Recording permission, captures the whole frame, and crops it to the pane's chrome:
+its `PanelHostView`, or a float's card. The other paths fail: `cacheDisplay` draws the terminal's
+Metal layer black, `WKWebView.takeSnapshot` has no header or clip, and `CGWindowListCreateImage` is
+unavailable to Swift. A pane must be in the listing's active tab and drawn in the window, because a
+tab that slid out of an occluded window stays in it until the slide's completion runs.
+
 ## Windows, workspaces and tabs
 
 `TabList` (TabKit) holds `order` and `activeIndex` for one workspace and always holds at

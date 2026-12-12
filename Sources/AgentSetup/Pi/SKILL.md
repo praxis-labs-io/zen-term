@@ -165,6 +165,7 @@ zen pane open "swift structured concurrency"   # words that name no page search 
 zen pane read app --lines 80                   # the page's text
 zen pane navigate app localhost:3000/settings  # load another page in it
 zen pane navigate app --reload                 # or --back, --forward
+zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
 zen pane close app                             # once you have what you need
 ```
 
@@ -179,6 +180,10 @@ zen pane close app                             # once you have what you need
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
   `zen wait` refuse it. `zen pane get` and `zen list` show it as `web`, with
   its `url`.
+- `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
+  web, header and corners included, and prints its `path`, `width`, `height`
+  and `scale`. Read the PNG to check how a page looks. A pane in a tab behind
+  the one showing exits 1.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 
@@ -249,7 +254,7 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 
 These change what the user sees, so they need ZenTerm running on this Mac,
 and exit 3 without it: `zen pane focus`, `zen pane open`,
-`zen pane navigate`, `zen tab select`, `zen workspace switch`,
+`zen pane navigate`, `zen pane snapshot`, `zen tab select`, `zen workspace switch`,
 `zen workspace open` and `zen action`. A web pane lives only in the app, so
 `read`, `get` and `close` on one need it too.
 
