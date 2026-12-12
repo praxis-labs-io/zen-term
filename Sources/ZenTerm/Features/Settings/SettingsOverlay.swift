@@ -13,6 +13,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private let detailContainer = NSView()
     private var selectedIndex = 0
     private var mountedIndex: Int?
+    private var isMarking = false
+    private var resignKeyObserver: NSObjectProtocol?
     private let heading = SectionCaption("Settings")
     private let divider = Divider(.vertical)
     private let brandMark = NSImageView()
@@ -92,6 +94,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             row.onEnterDetail = { [weak self] in self?.enterDetail() }
             row.onArrowRepeat = { [weak self] delta in self?.repeatNav(delta) }
             row.onArrowRelease = { [weak self] in self?.mountPendingDetail() }
+            row.onFocusChanged = { [weak self] in self?.navFocusChanged() }
             row.focusStrengthensCurrent = true
             navRows.append(row)
             navStack.addArrangedSubview(row)
@@ -213,7 +216,9 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private func markSection(_ index: Int) {
         selectedIndex = index
         for (rowIndex, row) in navRows.enumerated() { row.isCurrent = rowIndex == index }
+        isMarking = true
         window?.makeFirstResponder(navRows[index])
+        isMarking = false
         navScroll.reveal(navRows[index])
     }
 
@@ -245,6 +250,22 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         guard let next = KeyboardFocus.step(from: current, delta: delta, count: navRows.count, wrap: false)
         else { return }
         navFillSlide.placeInPlace { markSection(next) }
+    }
+
+    // A hold's key-up never arrives once focus or the key window moves away, so the pending section shows then.
+    private func navFocusChanged() {
+        guard !isMarking, !navFillSlide.holdsKeyboardFocus else { return }
+        mountPendingDetail()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        resignKeyObserver.map(NotificationCenter.default.removeObserver)
+        resignKeyObserver = window.map { window in
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification, object: window, queue: nil
+            ) { [weak self] _ in MainActor.assumeIsolated { self?.mountPendingDetail() } }
+        }
     }
 
     private func mountPendingDetail() {

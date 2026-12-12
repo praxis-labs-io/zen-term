@@ -149,17 +149,7 @@ final class SettingsOverlayNavTests: WindowTestCase {
     }
 
     func test_aRepeatingArrow_movesTheMark_andBuildsTheDetailOnceWhenTheKeyLifts() {
-        let first = CountingSection()
-        let second = CountingSection()
-        let overlay = SettingsOverlay(sections: [first, second], capturer: nil, onClose: {})
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        win.contentView?.addSubview(overlay)
-        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
-        window = win
-        let rows = descendants(of: overlay).compactMap { $0 as? NavRow }
-        win.makeFirstResponder(rows[0])
+        let (first, second, rows, win) = mountCounting()
 
         rows[0].onArrowRepeat?(1)
 
@@ -173,6 +163,40 @@ final class SettingsOverlayNavTests: WindowTestCase {
 
         XCTAssertEqual(second.builds, 1)
         XCTAssertEqual(first.hides, 1)
+    }
+
+    private func mountCounting() -> (CountingSection, CountingSection, [NavRow], NSWindow) {
+        let first = CountingSection()
+        let second = CountingSection()
+        let overlay = SettingsOverlay(sections: [first, second], capturer: nil, onClose: {})
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView?.addSubview(overlay)
+        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
+        window = win
+        let rows = descendants(of: overlay).compactMap { $0 as? NavRow }
+        win.makeFirstResponder(rows[0])
+        return (first, second, rows, win)
+    }
+
+    func test_focusLeavingTheNavDuringAHold_showsThePendingSection() {
+        let (_, second, rows, win) = mountCounting()
+        rows[0].onArrowRepeat?(1)
+        XCTAssertEqual(second.builds, 0, "premise: the hold left the section pending")
+
+        win.makeFirstResponder(nil)
+
+        XCTAssertEqual(second.builds, 1, "the nav and the section agree once the hold's key-up can no longer arrive")
+    }
+
+    func test_theWindowResigningKeyDuringAHold_showsThePendingSection() {
+        let (_, second, rows, win) = mountCounting()
+        rows[0].onArrowRepeat?(1)
+
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: win)
+
+        XCTAssertEqual(second.builds, 1)
     }
 
     func test_dismissing_endsAnArmedCaptureOnce() {
