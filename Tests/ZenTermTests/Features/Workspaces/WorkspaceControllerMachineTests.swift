@@ -44,4 +44,17 @@ struct WorkspaceControllerMachineTests {
         #expect(worktreeWorkspace(on: "air").worktreeOnThisMac == nil)
         #expect(workspace(on: nil).worktreeOnThisMac == nil)
     }
+
+    @Test func aWorktreeMissingHereMarksOnlyThisMacsWorkspaceAtThatPath() {
+        let here = worktreeWorkspace(on: nil)
+        let air = worktreeWorkspace(on: "air")
+
+        #expect(here.markWorktreeRemoved(among: [worktree]))
+        #expect(!air.markWorktreeRemoved(among: [worktree]))
+        #expect(here.isWorktreeRemoved)
+        #expect(!air.isWorktreeRemoved)
+
+        #expect(here.markWorktreeRemoved(among: []))
+        #expect(!here.isWorktreeRemoved)
+    }
 }

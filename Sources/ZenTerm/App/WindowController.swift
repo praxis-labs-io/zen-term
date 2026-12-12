@@ -850,12 +850,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func markRemovedWorktrees(_ removed: Set<URL>) {
         var changed = false
         for workspace in workspaces {
-            guard let origin = workspace.worktreeOnThisMac, !worktreeRemovals.isRemoving(origin.path) else { continue }
-            let isRemoved = removed.contains(origin.path)
-            guard workspace.isWorktreeRemoved != isRemoved else { continue }
-            workspace.isWorktreeRemoved = isRemoved
+            guard let origin = workspace.origin, !worktreeRemovals.isRemoving(origin.path) else { continue }
+            guard workspace.markWorktreeRemoved(among: removed) else { continue }
             changed = true
-            if isRemoved {
+            if workspace.isWorktreeRemoved {
                 presentWorktreeRemovedToast(for: workspace.id, named: origin.name)
             } else if let toast = worktreeRemovedToasts[workspace.id] {
                 toasts.dismiss(toast)
