@@ -722,9 +722,6 @@ final class SidebarController {
         onMachineFilterChanged()
     }
 
-    // The next render draws it: every caller renders the sidebar right after.
-    func showMachine(_ machine: String?) { hiddenMachines.remove(machine) }
-
     private static let nothingShown = "No agents match the filter."
 
     private func fakeRows(on machine: String?) -> [SidebarRowItem] {

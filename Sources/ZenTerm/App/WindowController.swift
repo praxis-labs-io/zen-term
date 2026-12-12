@@ -15,8 +15,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     let window: HostWindow
 
     private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
-    // Every path that activates a workspace sets this, so the active workspace always has a sidebar row.
-    private var activeWorkspace: WorkspaceController { didSet { sidebar.showMachine(activeWorkspace.machineID) } }
+    private var activeWorkspace: WorkspaceController
     private var nextWorkspaceID = 2
     private var attentionCards: [TabID: ToastView] = [:]
     // A tab's notice answers one surface, which may be a drawer or a float, and stands whether or not its card shows.
