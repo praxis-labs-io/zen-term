@@ -1137,7 +1137,8 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   the tracker holds it, and the finish rebuilds Open from `runningWorkspaces()` and drops
   Open elsewhere rows inside the path, with a closed parent's ghost once it has none.
 - **A worktree removed outside ZenTerm stays open, marked `removed`.** The title poll checks
-  `<worktree>/.git` off-main, skipping a path the tracker is removing and an unmounted volume.
+  `<worktree>/.git` off-main, skipping a path the tracker is removing and an unmounted volume. It
+  checks only this Mac's worktrees: another machine's folder exists only there, so its own app marks it.
   The sidebar and picker read `WorkspaceController.isWorktreeRemoved`, and an open picker in
   any window refreshes when it flips. A toast says so once and offers Close Workspace, ⌘⇧⌫
   on its picker row does the same, and the mark clears if `.git` comes back. It never auto-closes, because
