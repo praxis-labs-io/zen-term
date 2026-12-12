@@ -475,8 +475,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     // Scratch is kept for its tab, but a tool float ends with the app, and a detach would leave a served one running.
     func endToolFloats() {
-        for (key, live) in liveFloats where live.spec.id != ToolFloat.scratch.id { discard(key, by: .user) }
-        if let active = activeFloat, active.spec?.persist == .ephemeral { release(active.surface, by: .user) }
+        for (key, live) in liveFloats where live.spec.id != ToolFloat.scratch.id { discard(key, by: .agent) }
+        if let active = activeFloat, active.spec?.persist == .ephemeral { release(active.surface, by: .agent) }
     }
 
     func shutdown(by closer: TerminalCloser) {

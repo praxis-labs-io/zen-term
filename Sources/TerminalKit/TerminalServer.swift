@@ -129,7 +129,7 @@ public final class TerminalServer {
                 forget(link)
                 ghostty.start(config)
                 if ghostty.isStarted { report(.direct, to: ghostty) }
-                if let sentRun { await endStrandedRun(of: sentRun, by: closer(of: link, ghostty)) }
+                if let sentRun { await endStrandedRun(of: sentRun, for: link, ghostty) }
             }
         }
     }
@@ -445,7 +445,7 @@ public final class TerminalServer {
             } catch {
                 let name = listed(machine)?.name ?? machine
                 Log.error("\(link.pane): no terminal started on \(name): \(error)", category: .surface)
-                if let request { await endStrandedRun(of: request, by: closer(of: link, surface)) }
+                if let request { await endStrandedRun(of: request, for: link, surface) }
                 settle(link, .failed, detail: "no terminal started on \(name)")
                 await unstarted(link, on: name, error)
                 return settled()
@@ -500,13 +500,15 @@ public final class TerminalServer {
     }
 
     // A kept run the server gave up waiting on still starts once its holder answers, and no pane would show it.
-    private func endStrandedRun(of request: TerminalRunRequest, by closer: TerminalCloser) async {
+    private func endStrandedRun(of request: TerminalRunRequest, for link: ServerTerminalLink, _ surface: GhosttySurface)
+        async
+    {
         guard !request.labels.isEmpty, (try? await connection.connect()) != nil,
             let running = try? await connection.terminals(labels: request.labels)
         else { return }
         for terminal in running where !isShowing(terminal.address) {
             Log.info("ending \(terminal.address), which started after its pane ran directly", category: .surface)
-            end(terminal.address, by: closer)
+            end(terminal.address, by: closer(of: link, surface))
         }
     }
 
