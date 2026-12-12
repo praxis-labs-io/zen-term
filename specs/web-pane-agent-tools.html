@@ -40,7 +40,7 @@
 <tr><th>Gap</th><th>Workaround in the demo</th></tr>
 <tr><td>No image of a pane</td><td>The person checked the rounded corners by eye. <code>screencapture</code> fails without Screen Recording access.</td></tr>
 <tr><td>No way to run code in a page</td><td>Four probe pages whose script printed a number for <code>zen pane read</code>.</td></tr>
-<tr><td>No pane sizes in <code>zen list</code></td><td>Widths read from a probe page's <code>innerWidth</code>. An unseen third pane threw off one reading.</td></tr>
+<tr><td>No window or pane sizes in <code>zen list</code></td><td>Widths read from a probe page's <code>innerWidth</code>. An unseen third pane threw off one reading.</td></tr>
 <tr><td>Resizing only by focused pane, in 4% steps</td><td>"A quarter" came out at 26%. Resizing another pane would have needed a focus change.</td></tr>
 <tr><td>The wrong <code>zen</code> on PATH in a nested build</td><td>Calling <code>.build/out/Products/Debug/zen</code> by its path.</td></tr>
 </table>
@@ -50,7 +50,7 @@
   <li><b>Snapshots cover any pane, chrome included.</b> A terminal pane's header, padding and corners need checking as much as a page's. <code>PageSurface.snapshot()</code> captures page content only, without the layer that clips it, so it does not answer the corner question.</li>
   <li><b>Snapshots need no Screen Recording permission.</b> The app captures its own window. If no capture path works without that permission, the snapshot ticket stops and reports back before building anything.</li>
   <li><b>Script runs in the page's own world.</b> Running there lets an agent call the page's own functions and read its globals, which a dev server check needs. The scroll bar style keeps its separate client world.</li>
-  <li><b>Sizes are points plus the tab's canvas size.</b> <code>view</code> reports each pane's bounds in points within its tab, and the tab's canvas size. A caller computes fractions from those. One unit avoids a second, rounded one.</li>
+  <li><b>Sizes are points, at every level.</b> <code>view</code> reports the window's frame on its screen and its backing scale, the screen's visible frame, each tab's canvas size, and each pane's bounds within its canvas. A caller computes fractions and pixels from those. One unit avoids a second, rounded one.</li>
   <li><b>Resize sets a size directly.</b> <code>pane.resize</code> takes a fraction of the canvas along one axis and sets the nearest enclosing split's ratio to reach it. It never moves focus. The 4% keyboard step stays as it is.</li>
   <li><b>A nested ZenTerm puts only its own binaries on PATH.</b> When the inherited environment names another ZenTerm's binaries folder in <code>GHOSTTY_BIN_DIR</code>, the launch removes that folder from <code>PATH</code> before appending its own. Appending stays, so a user's own PATH order still wins over the app's.</li>
 </ul>
@@ -93,12 +93,16 @@
 </section>
 
 <section class="card">
-<h3><code>view</code>: pane bounds</h3>
-<p>Each tab gains <code>size</code>, its canvas in points. Each pane gains <code>bounds</code>, its frame within that canvas in points, origin top left. A float or drawer has bounds within the window instead, as <code>bounds_in: "window"</code>.</p>
-<pre>{"id":"w1.t2","size":{"width":2072,"height":1180},"panes":[
+<h3><code>view</code>: window, canvas and pane sizes</h3>
+<p>Each window gains <code>frame</code>, its frame on its screen in points, origin top left of the main screen. It also gains <code>scale</code>, its backing scale factor, which turns a snapshot's pixels into points. And it gains <code>screen</code>, the visible frame of the screen it is on, without the menu bar and Dock, so a caller knows the room the window has to grow.</p>
+<p>Each tab gains <code>size</code>, its canvas in points. The window's width minus the canvas width is what the sidebar and chrome take. Each pane gains <code>bounds</code>, its frame within that canvas in points, origin top left. A float or drawer has bounds within the window instead, as <code>bounds_in: "window"</code>.</p>
+<pre>{"id":"w1","frame":{"x":0,"y":38,"width":2560,"height":1360},"scale":2,
+ "screen":{"x":0,"y":38,"width":2560,"height":1362}, "workspaces":[ … ]}
+
+{"id":"w1.t2","size":{"width":2072,"height":1180},"panes":[
   {"token":34,"bounds":{"x":0,"y":0,"width":1512,"height":1180}},
   {"token":55,"bounds":{"x":1522,"y":0,"width":550,"height":1180}}]}</pre>
-<p><code>zen pane get</code> and <code>zen list</code> print them. <code>zen list --pretty</code> prints <code>550×1180</code> on each pane's line.</p>
+<p><code>zen pane get</code> prints the pane's bounds with its tab's size. <code>zen list</code> prints all of them. <code>zen list --pretty</code> prints the window's size and scale on its line, and <code>550×1180</code> on each pane's line.</p>
 </section>
 
 <section class="card">
@@ -165,10 +169,13 @@
 </section>
 
 <section class="card">
-<h3>4. Pane bounds in the view</h3>
-<p>Add tab <code>size</code> and pane <code>bounds</code> to <code>view</code>, and print them in <code>zen pane get</code> and <code>zen list</code>.</p>
+<h3>4. Window, canvas and pane sizes in the view</h3>
+<p>Add window <code>frame</code>, <code>scale</code> and <code>screen</code>, tab <code>size</code> and pane <code>bounds</code> to <code>view</code>, and print them in <code>zen pane get</code> and <code>zen list</code>.</p>
 <div class="dw">Done when</div>
 <ul>
+  <li>A window's frame and screen match the window's frame and its screen's <code>visibleFrame</code> in AppKit, converted to a top-left origin.</li>
+  <li>A window moved to a screen with another backing scale reports the new <code>scale</code>.</li>
+  <li>The sidebar shown and hidden changes the canvas width by the sidebar's width, and leaves the window frame alone.</li>
   <li>For two panes split side by side, the two widths plus the gap equal the canvas width.</li>
   <li>Floats and drawers report window bounds and say so.</li>
   <li>With no app running, <code>zen list</code> omits bounds and still succeeds.</li>
