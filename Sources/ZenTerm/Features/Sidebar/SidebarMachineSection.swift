@@ -229,7 +229,7 @@ final class SidebarMachineSection: NSView {
         switch action {
         case .reconnect: ("arrow.clockwise", "Reconnect")
         case .logIn: ("lock", "Log in")
-        case .update: ("origami", "Update")
+        case .update: ("square.and.arrow.down", "Update")
         }
     }
 
