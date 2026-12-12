@@ -167,6 +167,23 @@ final class LayoutDocumentTests: XCTestCase {
             "a labeled terminal's record stayed")
     }
 
+    func test_aWebPaneStoresItsURLAndToken_andALeafFromABuildWithoutWebPanesDecodesWithNone() throws {
+        let page = LayoutDocument.Terminal(
+            cwd: "/repo", record: PaneRecord(name: "spec", parent: 4),
+            page: LayoutDocument.Page(url: "http://localhost:3000/a", token: 12))
+        let pane = LayoutDocument.Pane.split(
+            axis: .vertical, ratio: 0.6, a: .leaf(terminal("/repo", "t1")), b: .leaf(page))
+
+        XCTAssertEqual(try JSONDecoder().decode(LayoutDocument.Pane.self, from: JSONEncoder().encode(pane)), pane)
+
+        let older = try JSONDecoder().decode(
+            LayoutDocument.Terminal.self,
+            from: json(#"{"cwd":"/repo","record":{"name":"spec","outlivesParent":false}}"#))
+        XCTAssertNil(older.page)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(older)) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), ["cwd", "record"])
+    }
+
     func test_aPaneWithNoServerTerminal_keepsItsRecord() {
         let record = PaneRecord(name: "review", parent: 1)
 

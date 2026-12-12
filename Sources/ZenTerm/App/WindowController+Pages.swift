@@ -6,7 +6,7 @@ extension WindowController {
         let parents = Set(parents)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            let children = self.pages().filter { $0.page.record.parent.map(parents.contains) == true }
+            let children = self.pages().filter { $0.page.record.closes(with: parents) }
             for child in children { self.removePane(child.page.token, in: child.tab) }
         }
     }

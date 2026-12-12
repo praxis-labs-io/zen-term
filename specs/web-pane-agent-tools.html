@@ -133,7 +133,7 @@
 
 <section class="card">
 <h3>0. Restore web panes <span class="tag p1">first</span></h3>
-<p>After a relaunch, each web pane comes back as an idle shell in its slot, with no URL. Every tool below assumes a page survives a relaunch. The layout saves a web pane's URL, and restore loads it in a web pane.</p>
+<p>After a relaunch, each web pane comes back as an idle shell in its slot, with no URL. Every tool below assumes a page survives a relaunch. The layout saves a web pane's URL and token, and restore loads it in a web pane. Another Mac's change to the tab matches the page by its token, so a remote split no longer turns it into a shell. The schema stays 2: an older build reads a page leaf as a shell. A page in another machine's workspace loads its URL on the Mac that shows it.</p>
 <div class="dw">Done when</div>
 <ul>
   <li>After a relaunch, each web pane is a web pane in its old slot and size, showing its last URL.</li>

@@ -114,20 +114,34 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         public init(pane: Terminal) { self.pane = pane }
     }
 
-    /// One pane: its folder, its server terminal's address, and the pane's `$ZEN_PANE` token, which is never stored.
+    /// One pane: its folder, its server terminal's address or the web page it shows, and the pane's `$ZEN_PANE` token,
+    /// which is never stored for a terminal.
     public struct Terminal: Codable, Equatable, Sendable {
         public let cwd: String?
         public var terminal: String?
         public var pane: Int?
         public var record: Record?
+        public var page: Page?
 
-        private enum CodingKeys: String, CodingKey { case cwd, terminal, record }
+        private enum CodingKeys: String, CodingKey { case cwd, terminal, record, page }
 
-        public init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: Record? = nil) {
+        public init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: Record? = nil, page: Page? = nil) {
             self.cwd = cwd
             self.terminal = terminal
             self.pane = pane
             self.record = record
+            self.page = page
+        }
+    }
+
+    /// A web pane's last URL and its token, which only the document holds, since a page has no terminal to label.
+    public struct Page: Codable, Equatable, Sendable {
+        public let url: String
+        public let token: Int?
+
+        public init(url: String, token: Int?) {
+            self.url = url
+            self.token = token
         }
     }
 

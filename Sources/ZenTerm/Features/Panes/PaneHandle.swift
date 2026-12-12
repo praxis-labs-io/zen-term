@@ -20,8 +20,5 @@ struct PaneHandle {
         return edge
     }
 
-    func closes(with closing: Set<Int>) -> Bool {
-        guard let parent = record.parent, !record.outlivesParent else { return false }
-        return closing.contains(parent)
-    }
+    func closes(with closing: Set<Int>) -> Bool { record.closes(with: closing) }
 }

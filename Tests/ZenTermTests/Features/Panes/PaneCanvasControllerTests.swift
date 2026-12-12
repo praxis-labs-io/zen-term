@@ -86,6 +86,47 @@ final class PaneCanvasControllerTests {
         #expect(!second.terminated)
     }
 
+    private static func pageLeaf(_ url: String, token: Int) -> LayoutDocument.Pane {
+        .leaf(
+            LayoutDocument.Terminal(
+                cwd: "/tmp", record: LayoutDocument.Record(name: "spec", parent: 3, outlivesParent: false),
+                page: LayoutDocument.Page(url: url, token: token)))
+    }
+
+    @Test func aRestoredWebPaneShowsItsPageWithItsTokenAndRecord_andAnotherWritersSplitKeepsIt() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("restored-page-\(UUID()).html")
+        try Data("<p>spec</p>".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let token = 70_000 + Int.random(in: 0..<10_000)
+        let saved = LayoutDocument.Pane.split(
+            axis: .vertical, ratio: 0.4, a: Self.leaf("t1"), b: Self.pageLeaf(file.absoluteString, token: token))
+        let restored = PaneCanvasController(
+            restoring: saved, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        mount(restored)
+        defer { restored.shutdown() }
+        let terminal = try #require(restored.surface(for: restored.orderedLeafIDs[0]))
+        addresses[ObjectIdentifier(terminal)] = "t1"
+
+        let page = try #require(restored.pageHandles.first, "the web pane came back as a shell")
+        #expect(page.token == token)
+        #expect(page.record.name == "spec" && page.record.parent == 3)
+        #expect(restored.layout(address: address) == saved, "the layout did not store the page as it was restored")
+
+        restored.apply(
+            .split(
+                axis: .vertical, ratio: 0.4,
+                a: .split(axis: .horizontal, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")),
+                b: Self.pageLeaf("http://localhost:1/elsewhere", token: token)),
+            address: address, detach: { _ in })
+
+        #expect(restored.pageHandles.first?.page === page.page, "another writer's split replaced the page")
+        #expect(restored.pageHandles.first?.page.url == file, "another writer's URL replaced the one shown here")
+
+        restored.apply(Self.leaf("t1"), address: address, detach: { _ in })
+
+        #expect(restored.pageHandles.isEmpty, "a page another writer closed stayed open")
+    }
+
     @Test func aSplitTakesItsTerminalsLabelsOnReattach() throws {
         let labeled = PaneCanvasController(makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
         mount(labeled)
