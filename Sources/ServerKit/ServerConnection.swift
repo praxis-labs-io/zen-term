@@ -335,10 +335,17 @@ public final class ServerConnection: @unchecked Sendable {
 
     /// Ends the terminal's program (hangup, then terminate, then kill) and returns its final record. When `caller` is
     /// its parent, the server counts the exit as seen, so the parent's `--children any` wait does not answer with it.
-    public func kill(_ address: String, caller: String?) async throws -> ServerTerminal {
-        var params: [String: Any] = ["terminal": address]
+    /// `byUser`: a person closed its pane, so the record and the parent's note say the user ended it.
+    public func kill(_ address: String, caller: String?, byUser: Bool) async throws -> ServerTerminal {
+        var params: [String: Any] = ["terminal": address, "by_user": byUser]
         params["caller"] = caller
         return try await call("terminal.kill", params, as: ServerTerminal.self)
+    }
+
+    /// Tells the server a person quit the app the terminal's program launched, so an exit within its window records
+    /// `quit`. Returns the terminal's record. Throws `finished` when the program already ended.
+    public func userQuit(_ address: String) async throws -> ServerTerminal {
+        try await call("terminal.user_quit", ["terminal": address], as: ServerTerminal.self)
     }
 
     /// Holds the terminal's machine from idle sleep while it runs, for `seconds` when given, and answers what holds

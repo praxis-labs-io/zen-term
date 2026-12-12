@@ -13,7 +13,8 @@ enum ServerWaitAnswer {
         let exited = reason == .exited
         return WaitResult(
             reason: reason, exitCode: exited ? wait.exitCode.map(Int.init) : nil,
-            text: exited ? try await read(wait.terminal, exitText) : nil, pane: panes.listing(terminal))
+            text: exited ? try await read(wait.terminal, exitText) : nil,
+            endedByUser: exited ? wait.endedByUser?.rawValue : nil, pane: panes.listing(terminal))
     }
 
     static func children(
@@ -27,7 +28,8 @@ enum ServerWaitAnswer {
             children.append(
                 WaitResult.Child(
                     reason: reason, exitCode: exited ? child.exitCode.map(Int.init) : nil,
-                    text: exited ? try await read(child.terminal, exitText) : nil, pane: panes.listing(terminal)))
+                    text: exited ? try await read(child.terminal, exitText) : nil,
+                    endedByUser: exited ? child.endedByUser?.rawValue : nil, pane: panes.listing(terminal)))
         }
         return WaitResult(reason: childrenReason(wait.reason, mode, children), children: children)
     }

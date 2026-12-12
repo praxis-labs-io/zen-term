@@ -41,7 +41,7 @@ extension ServerPaneVerbs {
                 if let replacing = plan.replacing { try await close(replacing, on: connection) }
             } catch {
                 waiting?.cancel()
-                _ = try? await connection.kill(address, caller: server.caller)
+                _ = try? await connection.kill(address, caller: server.caller, byUser: false)
                 throw error
             }
             let firstTask = started.firstTask.map(Self.firstTask)
@@ -60,6 +60,7 @@ extension ServerPaneVerbs {
                     .flatMap { RunOutput.save($0, token: token) } : nil
             let carried = WaitResult(
                 reason: answer.reason, exitCode: answer.exitCode, text: answer.text, outputFile: saved?.path,
+                endedByUser: answer.endedByUser,
                 pane: answer.pane?.carrying(firstTask: firstTask) ?? after.listing(started.terminal))
             return Ran(pane: ran, wait: carried, unshown: unshown, unplacedOn: unplacedOn)
         }
@@ -133,7 +134,7 @@ extension ServerPaneVerbs {
                 let args = ControlArgs(pane: pane, dryRun: dryRun ? true : nil)
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
             },
-            kill: { _ = try await connection.kill($0, caller: server.caller) },
+            kill: { _ = try await connection.kill($0, caller: server.caller, byUser: false) },
             shows: { try app.send(.view, expecting: ViewResult.self).pane(address: $0) != nil })
     }
 

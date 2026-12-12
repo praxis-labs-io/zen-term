@@ -101,7 +101,7 @@ final class ServerTerminalBudgetTests: ServedSurfaceSuite {
             keptLines.append(Double(try serverLines(of: address)))
 
             attach.append(try await attachTime(address))
-            _ = try await connection.kill(address, caller: nil)
+            _ = try await connection.kill(address, caller: nil, byUser: false)
         }
 
         report("attach: reattach to last line shown, seconds", attach)
