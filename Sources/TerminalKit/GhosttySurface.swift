@@ -387,9 +387,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
         shaderSettleWorkItem = nil
     }
 
-    func terminate() {
+    func terminate(by closer: TerminalCloser) {
         isTerminated = true
-        defer { externalIO?.end() }
+        defer { externalIO?.end(by: closer) }
         SecureInput.shared.removeScoped(secureInputID)
         cancelShaderSettle()
         removeAppActiveObservers()
@@ -408,9 +408,9 @@ final class GhosttySurface: NSObject, TerminalSurface {
         handle.free(surfacePtr, drawingInto: hostView, after: externalIO)
     }
 
-    // Backstop for a release that skips `terminate()`.
+    // Backstop for a release that skips `terminate(by:)`, which no person asked for.
     deinit {
-        defer { externalIO?.end() }
+        defer { externalIO?.end(by: .agent) }
         SecureInput.shared.removeScoped(secureInputID)
         removeAppActiveObservers()
         if let surfacePtr { release(surfacePtr) }

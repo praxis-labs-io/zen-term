@@ -438,7 +438,7 @@ final class TabController: NSObject {
             first, _ in first
         }
         if !moving.isEmpty { detach(moving.map(\.surface)) }
-        for float in moving { paneFloats.close(token: float.token) }
+        for float in moving { paneFloats.close(token: float.token, by: .agent) }
         let attached = Set(paneCanvas.allSurfaces.compactMap(address))
         let panes = tab.panes.mapTerminals { terminal in
             guard terminal.terminal.map(attached.contains) != true else { return terminal }
@@ -515,9 +515,9 @@ final class TabController: NSObject {
         paneCanvas.paneHandles.first { addressOf($0.surface) == address }
     }
 
-    func close(pane token: Int) {
-        if paneFloats.contains(token: token) { return paneFloats.close(token: token) }
-        paneCanvas.close(token: token)
+    func close(pane token: Int, by closer: TerminalCloser) {
+        if paneFloats.contains(token: token) { return paneFloats.close(token: token, by: closer) }
+        paneCanvas.close(token: token, by: closer)
     }
 
     func updateRecord(pane token: Int, _ change: (inout PaneRecord) -> Void) {
@@ -545,8 +545,8 @@ final class TabController: NSObject {
     func closeFocusedDrawer() {
         switch focusedPanel {
         case .pane: return
-        case .bottomDrawer: closeDrawer(.bottom)
-        case .rightDrawer: closeDrawer(.right)
+        case .bottomDrawer: closeDrawer(.bottom, by: .user)
+        case .rightDrawer: closeDrawer(.right, by: .user)
         }
     }
     func focusActivePane() { paneCanvas.focusActivePane() }
@@ -598,13 +598,13 @@ final class TabController: NSObject {
         syncDrawerFocus()
     }
 
-    func shutdown() {
-        paneFloats.shutdown()
-        paneCanvas.shutdown()
-        bottomDrawerSurface?.terminate()
+    func shutdown(by closer: TerminalCloser) {
+        paneFloats.shutdown(by: closer)
+        paneCanvas.shutdown(by: closer)
+        bottomDrawerSurface?.terminate(by: closer)
         bottomDrawerSurface = nil
         unregisterDrawerToken(.bottomDrawer)
-        rightDrawerSurface?.terminate()
+        rightDrawerSurface?.terminate(by: closer)
         rightDrawerSurface = nil
         unregisterDrawerToken(.rightDrawer)
     }
@@ -1492,20 +1492,20 @@ extension TabController: TerminalSurfaceDelegate {
         guard s === bottomDrawerSurface || s === rightDrawerSurface else { return }
         onSurfaceExited?(s)
         if s === bottomDrawerSurface {
-            closeDrawer(.bottom)
+            closeDrawer(.bottom, by: .agent)
         } else if s === rightDrawerSurface {
-            closeDrawer(.right)
+            closeDrawer(.right, by: .agent)
         }
     }
 
-    private func closeDrawer(_ edge: DrawerEdge) {
+    private func closeDrawer(_ edge: DrawerEdge, by closer: TerminalCloser) {
         let ref: PanelRef
         switch edge {
         case .bottom:
             ref = .bottomDrawer
             if zoomedPanel == .bottomDrawer { zoomedPanel = nil }
             bottomDrawerPanel?.removeFromSuperview()
-            bottomDrawerSurface?.terminate()
+            bottomDrawerSurface?.terminate(by: closer)
             bottomDrawerSurface = nil
             bottomDrawerPanel = nil
             unregisterDrawerToken(.bottomDrawer)
@@ -1514,7 +1514,7 @@ extension TabController: TerminalSurfaceDelegate {
             ref = .rightDrawer
             if zoomedPanel == .rightDrawer { zoomedPanel = nil }
             rightDrawerPanel?.removeFromSuperview()
-            rightDrawerSurface?.terminate()
+            rightDrawerSurface?.terminate(by: closer)
             rightDrawerSurface = nil
             rightDrawerPanel = nil
             unregisterDrawerToken(.rightDrawer)

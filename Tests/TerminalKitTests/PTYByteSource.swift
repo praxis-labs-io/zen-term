@@ -33,7 +33,7 @@ final class PTYByteSource: ExternalTerminalIO, @unchecked Sendable {
         }
     }
 
-    func surfaceTerminated() { terminations += 1 }
+    func surfaceTerminated(by closer: TerminalCloser) { terminations += 1 }
 
     init(script: String) throws {
         master = posix_openpt(O_RDWR | O_NOCTTY)

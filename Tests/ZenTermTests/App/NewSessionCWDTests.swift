@@ -45,7 +45,7 @@ final class NewSessionCWDTests {
                 return surface
             },
             startSurface: startSurfaceNow)
-        defer { tab.shutdown() }
+        defer { tab.shutdown(by: .agent) }
         tab.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
         tab.start()
         tab.view.layoutSubtreeIfNeeded()

@@ -250,6 +250,7 @@ final class ControlPaneTests: WindowTestCase {
 
         XCTAssertEqual(panes(c).map(\.token), [try token(of: caller)])
         XCTAssertTrue(c.window.firstResponder === caller.view)
+        XCTAssertEqual(try surface(opened.pane).closer, .agent, "an agent's close never reads as the user's")
     }
 
     func test_closingTheLastPaneClosesItsTabUnderTheTabRule() throws {

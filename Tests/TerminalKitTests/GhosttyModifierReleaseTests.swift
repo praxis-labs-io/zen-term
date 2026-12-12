@@ -17,7 +17,7 @@ struct GhosttyModifierReleaseTests {
 
     @Test func theFanOutPairsItsOwnRelease() throws {
         let surface = GhosttySurface()
-        defer { surface.terminate() }
+        defer { surface.terminate(by: .agent) }
         let host = try host(of: surface)
         #expect(host.modifierActionToForward(for: try TypedKey.commandDown.event()) == GHOSTTY_ACTION_PRESS)
 
@@ -32,7 +32,7 @@ struct GhosttyModifierReleaseTests {
         let surface = GhosttySurface()
         defer {
             NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
-            surface.terminate()
+            surface.terminate(by: .agent)
         }
         let host = try host(of: surface)
         surface.setFocused(false)

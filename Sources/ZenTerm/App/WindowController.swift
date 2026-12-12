@@ -336,7 +336,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func closeTabs(atPath path: URL) {
         let card = modal?.overlay
         for id in allTabIDs where isClosedByRemoval(id, atPath: path) {
-            closeTab(id, dismissingModal: false)
+            closeTab(id, dismissingModal: false, by: .agent)
         }
         if let card, modal?.overlay === card { card.focusInitialResponder() }
     }
@@ -1381,19 +1381,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return true
     }
 
-    private func closeTab(_ id: TabID, dismissingModal: Bool = true) {
+    private func closeTab(_ id: TabID, dismissingModal: Bool = true, by closer: TerminalCloser) {
         guard let workspace = workspace(of: id) else { return }
         let isShowing = id == activeWorkspace.activeID
         dismissOverlays(closing: id, isShowing: isShowing, dismissingModal: dismissingModal)
-        removeTab(id, from: workspace, remounting: isShowing)
+        removeTab(id, from: workspace, remounting: isShowing, by: closer)
     }
 
-    func removeTab(_ id: TabID) {
-        guard let workspace = workspace(of: id) else { return }
-        let isShowing = id == activeWorkspace.activeID
-        dismissOverlays(closing: id, isShowing: isShowing, dismissingModal: false)
-        removeTab(id, from: workspace, remounting: isShowing)
-    }
+    func removeTab(_ id: TabID, by closer: TerminalCloser) { closeTab(id, dismissingModal: false, by: closer) }
 
     // The showing tab takes what answers whatever tab is showing; any tab takes the card or confirm aimed at it.
     private func dismissOverlays(closing id: TabID, isShowing: Bool, dismissingModal: Bool) {
@@ -1406,7 +1401,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if confirmScope == .tab(id) { cancelConfirm() }
     }
 
-    private func removeTab(_ id: TabID, from workspace: WorkspaceController, remounting: Bool) {
+    private func removeTab(
+        _ id: TabID, from workspace: WorkspaceController, remounting: Bool, by closer: TerminalCloser
+    ) {
         Log.info("tab closed", category: .tabs)
         let tabController = workspace.controller(id)
         if mountedCanvas === tabController?.view {
@@ -1417,8 +1414,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             agents.drop(surfaceID)
             agentStates.drop(surfaceID)
         }
-        tabController?.shutdown()
-        floats.shutdownScope(id)
+        tabController?.shutdown(by: closer)
+        floats.shutdownScope(id, by: closer)
         clearAttention(id)
         attention.dropTab(id)
         guard workspace.close(id) else { return closeWorkspace(workspace) }
@@ -2514,7 +2511,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             for window in self.familyWindows {
                 for (tab, pane) in window.floatPanes()
                 where pane.record.parent.map({ !window.hasAgent(atOrAbove: $0) }) ?? false {
-                    window.removePane(pane.token, in: tab)
+                    window.removePane(pane.token, in: tab, by: .agent)
                 }
             }
         }
@@ -2541,15 +2538,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             }
             for token in children {
                 guard let (tab, _) = self.pane(token: token) else { continue }
-                self.removePane(token, in: tab)
+                self.removePane(token, in: tab, by: .agent)
             }
         }
     }
 
-    func removePane(_ token: Int, in tab: TabID) {
+    func removePane(_ token: Int, in tab: TabID, by closer: TerminalCloser) {
         guard let c = controller(tab) else { return }
-        if c.isSinglePane, !c.isFloatPane(token: token) { return removeTab(tab) }
-        c.close(pane: token)
+        if c.isSinglePane, !c.isFloatPane(token: token) { return removeTab(tab, by: closer) }
+        c.close(pane: token, by: closer)
     }
 
     func closeStakes(atPath path: URL) -> CloseStakes {
@@ -2632,7 +2629,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let opened = restored.map(restoreWorkspace)
         guard !opened.isEmpty else { return }
         workspaces.removeAll { workspace in blank.contains { $0 === workspace } }
-        for workspace in blank { workspace.shutdown() }
+        for workspace in blank { workspace.shutdown(by: .agent) }
         activeWorkspace = opened[min(max(active, 0), opened.count - 1)]
         machinesChanged()
     }
@@ -2770,7 +2767,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         where workspace.machineID == machine && workspace.isRecordedInLayout && !opened.contains(workspace.key) {
             guard let layout = byKey[workspace.key] else {
                 detach(workspace.allSurfaces + workspace.tabIDs.flatMap(floats.surfaces(in:)))
-                removeWorkspace(workspace.id)
+                removeWorkspace(workspace.id, by: .agent)
                 continue
             }
             workspace.pinnedName = layout.pinnedName
@@ -2803,7 +2800,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         for (id, c) in shown {
             guard let tab = byKey[c.key] else {
                 detach(c.allSurfaces + floats.surfaces(in: id))
-                removeTab(id)
+                removeTab(id, by: .agent)
                 continue
             }
             c.apply(
@@ -3115,7 +3112,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let pane = focusedPane(of: tab)
         confirmClosing(pane, in: tab, lastPane: active.isSinglePane, refusing: .closing(pane)) { [weak self] in
             guard let self, let active = self.activeController else { return }
-            if active.closeFocused() == false { self.activeWorkspace.activeID.map { self.closeTab($0) } }
+            if active.closeFocused() == false { self.activeWorkspace.activeID.map { self.closeTab($0, by: .user) } }
         }
     }
 
@@ -3127,7 +3124,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         confirmClosing(found.pane, in: found.tab, lastPane: lastPane, refusing: action) { [weak self] in
             guard let self, let live = self.pane(where: { $0.surfaceID == surface }), live.tab == found.tab
             else { return }
-            self.removePane(live.pane.token, in: live.tab)
+            self.removePane(live.pane.token, in: live.tab, by: .user)
         }
     }
 
@@ -3167,7 +3164,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let children = childStakes(closing: [id])
         let closesWindow = workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
         guard closesWindow || isRunning(tab: id) || children.isRunning || !children.otherWindows.isEmpty else {
-            closeTab(id)
+            closeTab(id, by: .user)
             return
         }
         let subject: CloseWarning.Subject =
@@ -3177,7 +3174,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             ? runningNamesInWindow() + children.names(outside: self) : hiddenRunningNames(inTab: id) + children.names
         presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            scope: .tab(id), onConfirm: offline.rechecking(workspace, .close) { [weak self] in self?.closeTab(id) })
+            scope: .tab(id),
+            onConfirm: offline.rechecking(workspace, .close) { [weak self] in self?.closeTab(id, by: .user) })
     }
 
     func requestCloseWorkspace(id: WorkspaceID) {
@@ -3191,7 +3189,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let closesWindow = holdsOneWorkspace || children.closesWindow
         guard closesWindow || isRunning(workspace: workspace) || children.isRunning || !children.otherWindows.isEmpty
         else {
-            closeTabs(of: workspace) { closeTab($0) }
+            closeTabs(of: workspace) { closeTab($0, by: .user) }
             return
         }
         let subject: CloseWarning.Subject =
@@ -3201,7 +3199,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             ? runningNamesInWindow() + children.names(outside: self)
             : runningTabNames(in: workspace) + children.names
         let close = offline.rechecking(workspace, .close) { [weak self] in
-            self?.closeTabs(of: workspace) { self?.closeTab($0) }
+            self?.closeTabs(of: workspace) { self?.closeTab($0, by: .user) }
         }
         presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
@@ -3210,9 +3208,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private var holdsOneWorkspace: Bool { workspaces.count == 1 }
 
-    func removeWorkspace(_ id: WorkspaceID) {
+    func removeWorkspace(_ id: WorkspaceID, by closer: TerminalCloser) {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
-        closeTabs(of: workspace) { removeTab($0) }
+        closeTabs(of: workspace) { removeTab($0, by: closer) }
     }
 
     private func closeTabs(of workspace: WorkspaceController, closing close: (TabID) -> Void) {
@@ -3303,7 +3301,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.refreshWorkspaceNames()
             self.renderAttention()
         }
-        c.onLastPaneClosed = { [weak self] in self?.closeTab(id) }
+        c.onLastPaneClosed = { [weak self] in self?.closeTab(id, by: .agent) }
         c.onPaneTokensReleased = { [weak self] tokens in
             self?.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
             guard let self, !self.appliesElsewhere else { return }
@@ -4212,7 +4210,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func newTabForTesting() { handle(.newTab) }
     func closeTabForTesting(index: Int) {
         guard activeTabIDs.indices.contains(index) else { return }
-        closeTab(activeTabIDs[index])
+        closeTab(activeTabIDs[index], by: .user)
     }
 
     func selectTabForTesting(index: Int) {
@@ -4304,7 +4302,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         commandFinished(surface: controller(id)?.focusedSurfaceID, id: id, result: result)
     }
 
-    func closeTabForTesting(tab id: TabID) { closeTab(id) }
+    func closeTabForTesting(tab id: TabID) { closeTab(id, by: .user) }
 
     func workspaceAttentionForTesting(_ id: WorkspaceID) -> SurfaceAttention {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return .idle }
@@ -4459,10 +4457,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         stopTitlePoll = nil
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         configObserver = nil
-        floats.shutdown()
+        floats.shutdown(by: .user)
         keepAwakeMenu?.shutdown()
         sidebar.shutdown()
-        for workspace in workspaces { workspace.shutdown() }
+        for workspace in workspaces { workspace.shutdown(by: .user) }
         onClosed?()
     }
 }

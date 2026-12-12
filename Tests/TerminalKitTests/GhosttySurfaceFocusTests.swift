@@ -102,7 +102,7 @@ final class GhosttySurfaceFocusTests: XCTestCase {
     func test_terminateStopsTrackingAppActivation() {
         let surface = GhosttySurface()
         surface.setFocused(true)
-        surface.terminate()
+        surface.terminate(by: .agent)
 
         postAppActive(false)
         XCTAssertTrue(surface.lastFocused, "a terminated surface no longer follows activation")

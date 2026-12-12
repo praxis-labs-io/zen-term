@@ -32,7 +32,7 @@ final class SteppedFontSizeTests {
 
     @Test func aPaneSplitAfterAStep_opensAtTheSteppedSize() throws {
         let tab = TabController(initialCWD: nil, makeSurface: makeSurface, startSurface: startSurfaceNow)
-        defer { tab.shutdown() }
+        defer { tab.shutdown(by: .agent) }
         tab.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
         tab.start()
         tab.view.layoutSubtreeIfNeeded()
@@ -51,7 +51,7 @@ final class SteppedFontSizeTests {
                 $2(.notARepo)
                 return .init()
             })
-        defer { floats.shutdown() }
+        defer { floats.shutdown(by: .agent) }
         let btop = ToolFloat(
             id: "btop", order: 0, title: "btop", icon: ToolFloatParser.defaultIcon, command: "btop", dir: nil,
             widthFraction: 0.85, heightFraction: 0.85, requiresGitRepo: false, persist: .window,

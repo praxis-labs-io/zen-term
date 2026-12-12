@@ -9,7 +9,7 @@ final class GhosttyDeferredStartTests: SurfaceHostSuite {
     @Test func aSurfaceTerminatedBeforeItStarts_neverStarts() {
         let surface = hold(GhosttySurface())
 
-        surface.terminate()
+        surface.terminate(by: .agent)
         surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "sleep 100"]))
 
         let started = surface.isStarted

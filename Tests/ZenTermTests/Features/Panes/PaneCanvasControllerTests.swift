@@ -18,7 +18,7 @@ final class PaneCanvasControllerTests {
     }
 
     isolated deinit {
-        controller.shutdown()
+        controller.shutdown(by: .agent)
     }
 
     private func mount(_ controller: PaneCanvasController) {
@@ -89,7 +89,7 @@ final class PaneCanvasControllerTests {
     @Test func aSplitTakesItsTerminalsLabelsOnReattach() throws {
         let labeled = PaneCanvasController(makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
         mount(labeled)
-        defer { labeled.shutdown() }
+        defer { labeled.shutdown(by: .agent) }
         let program = PaneProgram(command: "claude")
 
         let first = try #require(labeled.paneHandles.first?.token)
@@ -257,7 +257,7 @@ final class PaneCanvasControllerTests {
         let surface = RecordingSurface()
         surface.failOnStart = true
         let failing = PaneCanvasController(makeSurface: { surface })
-        defer { failing.shutdown() }
+        defer { failing.shutdown(by: .agent) }
         var failureCount = 0
         var captured: (retry: () -> Void, close: () -> Void)?
         failing.onSurfaceStartFailed = { retry, close in
@@ -284,7 +284,7 @@ final class PaneCanvasControllerTests {
         let surface = RecordingSurface()
         surface.failOnStart = true
         let failing = PaneCanvasController(makeSurface: { surface })
-        defer { failing.shutdown() }
+        defer { failing.shutdown(by: .agent) }
         var captured: (() -> Void)?
         failing.onSurfaceStartFailed = { _, close in captured = close }
         var lastPaneClosed = false

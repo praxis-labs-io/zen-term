@@ -148,7 +148,7 @@ struct OrphanPlacerTests {
         session.adopters = [window]
         let stubborn = try await session.sleeper(["/bin/sh", "-c", "trap '' HUP TERM; exec /bin/sleep 300"])
 
-        session.server.end(stubborn.address)
+        session.server.end(stubborn.address, by: .agent)
         #expect(session.server.isWithheld(stubborn.address))
         let next = try await session.sleeper()
         await session.placeAppeared()

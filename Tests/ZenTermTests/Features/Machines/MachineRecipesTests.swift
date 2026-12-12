@@ -41,7 +41,7 @@ final class MachineRecipesTests {
     private var launches: [[String: String]] = []
 
     isolated deinit {
-        for tab in tabs { tab.shutdown() }
+        for tab in tabs { tab.shutdown(by: .agent) }
     }
 
     private func tab(recipe: Int?) -> Doc.Tab {

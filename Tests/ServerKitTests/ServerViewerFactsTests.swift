@@ -26,7 +26,7 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
         surface.applyAppearance(theme: light, behavior: .default)
         server?.detachAll()
         server = nil
-        surface.terminate()
+        surface.terminate(by: .agent)
         FileManager.default.createFile(atPath: root.scratch.appendingPathComponent("go").path, contents: nil)
 
         let out = root.scratch.appendingPathComponent("out")
@@ -154,7 +154,7 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
         let terminal = try #require(terminals.first)
         server?.detachAll()
         server = nil
-        surface.terminate()
+        surface.terminate(by: .agent)
 
         let second = StatusSpy()
         _ = try await reattached(to: terminal, delegate: second)

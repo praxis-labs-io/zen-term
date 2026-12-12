@@ -42,8 +42,8 @@ final class GhosttyModifierFanOutTests: XCTestCase {
 
     override func tearDown() {
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
-        focused.terminate()
-        unfocused.terminate()
+        focused.terminate(by: .agent)
+        unfocused.terminate(by: .agent)
         window.close()
         for extraWindow in extraWindows { extraWindow.close() }
         extraWindows = []

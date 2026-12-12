@@ -159,7 +159,7 @@ final class BackgroundTabTests: WindowTestCase {
             ConfirmPrompt(title: "Close Tab", body: .message(""), confirmLabel: "Close")
         ) {}
 
-        c.removeTab(id)
+        c.removeTab(id, by: .agent)
 
         XCTAssertEqual(c.tabOrderForTesting.count, 1)
         XCTAssertTrue(c.isConfirmOpen)
@@ -171,7 +171,7 @@ final class BackgroundTabTests: WindowTestCase {
         let neighbour = try openBackgroundTab(in: c)
         c.handle(.openSettings)
 
-        c.removeTab(showing)
+        c.removeTab(showing, by: .agent)
 
         XCTAssertEqual(c.activeTabIDForTesting, neighbour)
         XCTAssertNotNil(spawned.last?.view.window)

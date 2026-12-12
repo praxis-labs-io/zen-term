@@ -10,7 +10,7 @@ final class WorkspaceControllerTests: WindowTestCase {
     private var built: [TabController] = []
 
     override func tearDown() {
-        for controller in built { controller.shutdown() }
+        for controller in built { controller.shutdown(by: .agent) }
         built = []
         super.tearDown()
     }
@@ -136,7 +136,7 @@ final class WorkspaceControllerTests: WindowTestCase {
         let surfaces = workspace.allSurfaces.compactMap { $0 as? RecordingSurface }
         XCTAssertEqual(surfaces.count, 2)
 
-        workspace.shutdown()
+        workspace.shutdown(by: .agent)
 
         XCTAssertTrue(surfaces.allSatisfy(\.terminated))
         XCTAssertNil(workspace.controller(TabID(1)))

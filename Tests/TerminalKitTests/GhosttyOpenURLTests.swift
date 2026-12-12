@@ -19,7 +19,7 @@ final class GhosttyOpenURLTests: SurfaceHostSuite {
         func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {}
         func surfaceFocused(_ focused: Bool) {}
         func surfaceThemed(_ theme: TerminalTheme) {}
-        func surfaceTerminated() {}
+        func surfaceTerminated(by closer: TerminalCloser) {}
     }
 
     private func open(_ link: String, in surface: GhosttySurface) -> Bool {

@@ -14,7 +14,7 @@ private final class UnservedSurface: NSObject, TerminalSurface, TerminalSurfaceD
     var hasTakenInput = false
     func start(_ config: TerminalSurfaceConfig) { isStarted = true }
     func focus() {}
-    func terminate() {}
+    func terminate(by closer: TerminalCloser) {}
     func paste(_ text: String) {}
     func submit() {}
     func press(_ key: TerminalKey) {}

@@ -21,8 +21,9 @@ public protocol ExternalTerminalIO: AnyObject {
     func surfaceInterrupted(_ done: @escaping (Bool) -> Void)
     /// Called on the main thread with the theme the surface starts with, and again with each one it is given.
     func surfaceThemed(_ theme: TerminalTheme)
-    /// Called on the main thread once, when the surface is terminated or released. No call follows.
-    func surfaceTerminated()
+    /// Called on the main thread once, when the surface is terminated or released, with who closed its pane. No call
+    /// follows.
+    func surfaceTerminated(by closer: TerminalCloser)
 }
 
 extension ExternalTerminalIO {

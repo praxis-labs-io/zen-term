@@ -274,7 +274,7 @@ re-attaches it, or build it fresh each time.
 ## Process-global state
 
 **Release process-global macOS state on focus and app-active changes, not surface teardown.** Hidden
-surfaces are detached without `terminate()`, so secure keyboard entry tied to teardown stays engaged
+surfaces are detached without `terminate(by:)`, so secure keyboard entry tied to teardown stays engaged
 and blocks input system-wide. Scope it to the focused surface and `didResignActive`/`didBecomeActive`.
 
 **A `DispatchGroup` drain reports done before work has started.** Empty means nothing in flight, not

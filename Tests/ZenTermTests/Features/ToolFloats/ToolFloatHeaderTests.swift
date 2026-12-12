@@ -35,7 +35,7 @@ final class ToolFloatHeaderTests {
     }
 
     isolated deinit {
-        floats.shutdown()
+        floats.shutdown(by: .agent)
     }
 
     private func probe(command: String = "true", icon: String = "hammer", persist: ToolFloat.Persistence = .window)

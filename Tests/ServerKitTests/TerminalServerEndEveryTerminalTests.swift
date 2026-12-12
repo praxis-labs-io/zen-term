@@ -21,7 +21,7 @@ struct TerminalServerEndEveryTerminalTests {
         let server = root.terminalServer()
         server.detachAll()
 
-        await server.endEveryTerminal(within: 10)
+        await server.endEveryTerminal(by: .user, within: 10)
 
         let listed = try await server.relaunchTerminals()
         #expect(listed.live.isEmpty, "still running: \(listed.live.map(\.address))")
@@ -37,7 +37,7 @@ struct TerminalServerEndEveryTerminalTests {
         defer { server.close() }
         let started = ContinuousClock.now
 
-        await server.endEveryTerminal(within: 0)
+        await server.endEveryTerminal(by: .user, within: 0)
 
         #expect(ContinuousClock.now - started < .seconds(5), "the end waited out the server's hello deadline")
     }

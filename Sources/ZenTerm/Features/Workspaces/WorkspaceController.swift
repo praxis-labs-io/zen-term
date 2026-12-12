@@ -162,9 +162,9 @@ final class WorkspaceController {
         for waiting in ending { waiting.reader.resume() }
     }
 
-    func shutdown() {
+    func shutdown(by closer: TerminalCloser) {
         recipeReadEnded()
-        for controller in controllerByTab.values { controller.shutdown() }
+        for controller in controllerByTab.values { controller.shutdown(by: closer) }
         controllerByTab.removeAll()
         titleByTab.removeAll()
     }

@@ -55,7 +55,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
             probe.start(TerminalSurfaceConfig(command: "/bin/cat"))
             let metrics = try await settledMetrics(probe)
             probe.view.removeFromSuperview()
-            probe.terminate()
+            probe.terminate(by: .agent)
             paneWidth = 2 * metrics.gridInset + CGFloat(Self.columns) * metrics.cellWidth + 1
             paneRows = metrics.rows
         }
@@ -94,7 +94,7 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         server?.detachAll()
         server?.close()
         surface.view.removeFromSuperview()
-        surface.terminate()
+        surface.terminate(by: .agent)
         let server = terminalServer()
         server.labelReadsToDropForTesting = droppingLabelReads
         let shown = try await pane(delegate: delegate)

@@ -25,7 +25,7 @@ final class SplitDividerTests {
     }
 
     isolated deinit {
-        controller.shutdown()
+        controller.shutdown(by: .agent)
         GeneralConfig.setCurrentForTesting(originalConfig)
         Motion.isReduceMotionEnabled = originalReduceMotion
     }

@@ -1069,7 +1069,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func quitEndingPrograms(keptBy server: TerminalServer?) -> NSApplication.TerminateReply {
         tearDownAllWindows {
             Task {
-                await server?.endEveryTerminal(within: Self.endProgramsBudget)
+                await server?.endEveryTerminal(by: .user, within: Self.endProgramsBudget)
                 self.worktreeRemovals.whenIdle { self.replyToQuit(mayEndSession: server == nil) }
             }
         }

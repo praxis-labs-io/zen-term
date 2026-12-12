@@ -24,7 +24,7 @@ final class SplitDividerDragTests: WindowTestCase {
     }
 
     override func tearDown() {
-        controller.shutdown()
+        controller.shutdown(by: .agent)
         controller = nil
         window = nil
         super.tearDown()
