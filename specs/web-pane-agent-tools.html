@@ -64,14 +64,13 @@
 <p><b>Recommendation:</b> allow <code>page.eval</code> on every web pane, and say so in the control protocol's security section. The same process can already drive the user's terminals with <code>pane send</code>, which is a larger reach. The alternative is a separate data store for pages that <code>zen pane open</code> opens, with <code>page.eval</code> refused on others. That alternative splits sign-ins between pages a person opened and pages an agent opened.</p>
 </section>
 <section class="card">
-<h3>How the app captures its own window <span class="tag open">unknown</span></h3>
-<p>The candidates, in the order to try:</p>
+<h3>How the app captures its own window <span class="tag">settled</span></h3>
+<p>ScreenCaptureKit on the app's own window: <code>SCShareableContent.currentProcess</code>, a <code>desktopIndependentWindow</code> filter and <code>SCScreenshotManager.captureImage</code>, cropped to the pane's chrome. The current process's own content needs no Screen Recording permission. A prototype launched as its own ad-hoc signed app captured the header, a <code>WKWebView</code>, a Metal layer and rounded corners with <code>CGPreflightScreenCaptureAccess()</code> false, in 65 ms, and an overlapping window did not appear in the capture.</p>
 <ul>
-  <li><code>CGWindowListCreateImage</code> on the app's own window ID. It is deprecated, and whether macOS 15 and later allow it on one's own window without permission is <b>unknown</b>.</li>
-  <li>ScreenCaptureKit with a filter on the app's own window. It is <b>inferred</b> to need the permission.</li>
-  <li>Compositing in the app: the chrome from <code>cacheDisplay</code>, the page from <code>takeSnapshot</code>, the terminal from its last Metal frame. This needs no permission, but it costs one path per content type.</li>
+  <li><code>CGWindowListCreateImage</code> also worked, but Swift marks it unavailable on this SDK.</li>
+  <li>Compositing was unneeded. <code>cacheDisplay</code> draws a Metal layer black.</li>
 </ul>
-<p>The snapshot ticket settles this with a prototype first.</p>
+<p>Unknown: a window on another Space, a minimized window (the command refuses it), an app hidden with Cmd-H, a notarized build, and macOS 15.</p>
 </section>
 
 <h2>Protocol</h2>
@@ -80,9 +79,9 @@
 <section class="card">
 <h3><code>pane.snapshot</code></h3>
 <p><code>args</code>: <code>pane</code> (required), <code>path</code>.</p>
-<p>Writes a PNG of the pane as it shows, header and corners included, at the window's backing scale. It writes to <code>path</code>, or else to a new file in the app's caches folder. Answers with the file and its size in pixels. A pane in a tab that is not showing gets <code>error</code>, since nothing draws it.</p>
+<p>Writes a PNG of the pane as it shows, header and corners included, at the window's backing scale. It writes to <code>path</code>, which must be absolute, or else to a new file in the app's caches folder, which keeps the newest 64. Answers with the file and its size in pixels. A pane in a tab that is not showing gets <code>error</code>, since nothing draws it.</p>
 <p><code>scale</code> is the window's backing scale, so pixels divided by it are points.</p>
-<pre>{"pane":55,"path":"/Users/…/Caches/ZenTerm/snapshots/55-1797057879.png","width":1100,"height":2200,"scale":2}</pre>
+<pre>{"pane":55,"path":"/Users/…/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}</pre>
 <p><code>zen pane snapshot &lt;pane&gt; [--out &lt;file&gt;]</code> sends it and prints the answer.</p>
 </section>
 

@@ -144,15 +144,6 @@ public final class PageSurface: NSObject {
         return value as? String ?? ""
     }
 
-    /// A PNG of the page as it shows.
-    public func snapshot() async throws -> Data {
-        let image = try await webView.takeSnapshot(configuration: nil)
-        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
-            let png = bitmap.representation(using: .png, properties: [:])
-        else { throw CocoaError(.fileWriteUnknown) }
-        return png
-    }
-
     private func resumeWaiters() {
         isNavigating = false
         let waiters = loadWaiters.values

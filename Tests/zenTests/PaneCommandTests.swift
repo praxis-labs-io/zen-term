@@ -57,6 +57,16 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(try Zen.parseAsRoot(["pane", "get"]) as? PaneCommands.Get).pane)
     }
 
+    func test_snapshotSendsItsPane_andOutResolvedAgainstThisFolder() throws {
+        let snapshot = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "snapshot", "demo", "--out", "shots/a.png"]) as? PaneCommands.Snapshot)
+        XCTAssertEqual(
+            snapshot.args(folder: "/work/app"), ControlArgs(path: "/work/app/shots/a.png", pane: .name("demo")))
+        let bare = try XCTUnwrap(try Zen.parseAsRoot(["pane", "snapshot", "--pane", "31"]) as? PaneCommands.Snapshot)
+        XCTAssertEqual(bare.args(folder: "/work"), ControlArgs(pane: 31))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "snapshot"]))
+    }
+
     func test_aPaneArgumentTakesAName() throws {
         let focus = try XCTUnwrap(try Zen.parseAsRoot(["pane", "focus", "review"]) as? PaneCommands.Focus)
         XCTAssertEqual(focus.pane, .name("review"))

@@ -37,6 +37,7 @@ struct ControlResponder {
         case .paneFocus: reply(focusPageIfAddressed(request) ?? focusPane(request))
         case .paneClose: reply(closePageIfAddressed(request) ?? closePane(request))
         case .panePlace: placePane(request, reply: reply)
+        case .paneSnapshot: snapshotPane(request, reply: reply)
         case .pageOpen: openPage(request, reply: reply)
         case .pageNavigate: navigatePage(request, reply: reply)
         case .pageRead: readPage(request, reply: reply)

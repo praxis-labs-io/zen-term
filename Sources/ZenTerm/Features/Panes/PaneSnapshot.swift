@@ -1,0 +1,138 @@
+import AppKit
+import ControlProtocol
+import ScreenCaptureKit
+import UniformTypeIdentifiers
+
+// ScreenCaptureKit on the app's own window: it needs no Screen Recording permission and keeps the terminal's Metal
+// layer, which `cacheDisplay` draws black.
+enum PaneSnapshot {
+    nonisolated static let kept = 64
+
+    nonisolated static var folder: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ZenTerm/snapshots", isDirectory: true)
+    }
+
+    static func notShowing(_ token: Int) -> ControlError {
+        ControlError(.refused, "Pane \(token) is not showing, so nothing draws it.")
+    }
+
+    // The view that draws a pane's header and corners: its panel host, or a float's card.
+    static func chrome(of content: NSView) -> NSView? {
+        var view: NSView? = content
+        while let current = view {
+            if current is PanelHostView { return current }
+            if let overlay = current as? SurfaceFloatOverlay { return overlay.cardView }
+            view = current.superview
+        }
+        return nil
+    }
+
+    // A tab slid out of an occluded window stays in it, moved only by its layer, until the slide's completion runs.
+    static func isInShownTab(_ token: Int, of window: ViewResult.Window) -> Bool {
+        let tab = window.workspaces.first(where: \.active)?.tabs.first(where: \.active)
+        return tab?.panes.contains { $0.token == token } ?? false
+    }
+
+    static func isShowing(_ chrome: NSView, in window: NSWindow) -> Bool {
+        chrome.window === window && !chrome.isHiddenOrHasHiddenAncestor && !chrome.visibleRect.isEmpty
+            && window.isVisible && !window.isMiniaturized
+    }
+
+    // `rect` is in window coordinates, whose origin is the frame's bottom left; the image's origin is its top left.
+    static func crop(_ rect: CGRect, windowHeight: CGFloat, scale: CGFloat, imageWidth: Int, imageHeight: Int)
+        -> CGRect
+    {
+        let minX = (rect.minX * scale).rounded(.down)
+        let minY = ((windowHeight - rect.maxY) * scale).rounded(.down)
+        let maxX = (rect.maxX * scale).rounded(.up)
+        let maxY = ((windowHeight - rect.minY) * scale).rounded(.up)
+        let image = CGRect(x: 0, y: 0, width: imageWidth, height: imageHeight)
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY).intersection(image)
+    }
+
+    static func take(token: Int, content: NSView, window: NSWindow, path: String?) async throws -> SnapshotResult {
+        guard let chrome = chrome(of: content), isShowing(chrome, in: window) else { throw notShowing(token) }
+        let rect = chrome.convert(chrome.bounds, to: nil)
+        let (image, scale) = try await capture(window)
+        let cropRect = crop(
+            rect, windowHeight: window.frame.height, scale: scale, imageWidth: image.width, imageHeight: image.height)
+        guard let cropped = image.cropping(to: cropRect) else {
+            throw ControlError(.failed, "Pane \(token) lies outside its window's image.")
+        }
+        let destination = try await write(cropped, token: token, to: path)
+        return SnapshotResult(
+            pane: token, path: destination.path, width: cropped.width, height: cropped.height, scale: Double(scale))
+    }
+
+    private static func capture(_ window: NSWindow) async throws -> (CGImage, CGFloat) {
+        let content = try await SCShareableContent.currentProcess
+        guard let number = CGWindowID(exactly: window.windowNumber),
+            let shared = content.windows.first(where: { $0.windowID == number })
+        else {
+            throw ControlError(.failed, "The window could not be captured.")
+        }
+        let filter = SCContentFilter(desktopIndependentWindow: shared)
+        guard filter.contentRect.size == window.frame.size else {
+            throw ControlError(.failed, "The window moved while it was captured.")
+        }
+        let scale = CGFloat(filter.pointPixelScale)
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int(filter.contentRect.width * scale)
+        configuration.height = Int(filter.contentRect.height * scale)
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = true
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+        return (image, scale)
+    }
+
+    @concurrent nonisolated static func write(
+        _ image: CGImage, token: Int, to path: String?, in folder: URL = folder, now: Date = Date()
+    ) async throws -> URL {
+        let data = NSMutableData()
+        guard let encoder = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            throw ControlError(.failed, "The snapshot could not be encoded.")
+        }
+        CGImageDestinationAddImage(encoder, image, nil)
+        guard CGImageDestinationFinalize(encoder) else {
+            throw ControlError(.failed, "The snapshot could not be encoded.")
+        }
+        guard let path else { return try save(data as Data, token: token, in: folder, now: now) }
+        let file = URL(fileURLWithPath: path)
+        do {
+            try (data as Data).write(to: file, options: .atomic)
+        } catch {
+            throw ControlError(.failed, "The snapshot could not be written to \(path): \(error.localizedDescription)")
+        }
+        return file
+    }
+
+    // Names end in the save's milliseconds, so the smallest are the oldest.
+    private nonisolated static func save(_ data: Data, token: Int, in folder: URL, now: Date) throws -> URL {
+        let file = folder.appendingPathComponent("\(token)-\(Int(now.timeIntervalSince1970 * 1000)).png")
+        do {
+            try FileManager.default.createDirectory(
+                at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            try handle.write(contentsOf: data)
+            try handle.close()
+        } catch {
+            throw ControlError(.failed, "The snapshot could not be saved: \(error.localizedDescription)")
+        }
+        prune(folder)
+        return file
+    }
+
+    private nonisolated static func prune(_ folder: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let saved = names.compactMap { name -> (String, Int)? in
+            guard name.hasSuffix(".png"), let stamp = name.dropLast(4).split(separator: "-").last else { return nil }
+            return Int(stamp).map { (name, $0) }
+        }
+        for (name, _) in saved.sorted(by: { $0.1 < $1.1 }).dropLast(kept) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+}
