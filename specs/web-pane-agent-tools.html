@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spec: web pane agent tools</title>
+<style>
+  :root { color-scheme: light dark; --bg:#14161a; --fg:#e6e6e6; --muted:#9aa0a6; --card:#1d2026; --line:#2c3038; --accent:#7aa2f7; --warn:#e0b46a; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f7f7f5; --fg:#1d1d1f; --muted:#5f6368; --card:#fff; --line:#e2e2de; --accent:#3559c7; --warn:#9a6a12; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 -apple-system, system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 36px 24px 80px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 36px 0 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 0 0 6px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:0 0 12px; }
+  .tag { font-size:12px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); font-weight: 500; }
+  .tag.p1 { color:var(--accent); border-color:currentColor; }
+  .tag.open { color:var(--warn); border-color:currentColor; }
+  p { margin: 4px 0 10px; }
+  ul { margin: 4px 0 10px; padding-left: 22px; }
+  li { margin: 3px 0; }
+  code { font: 13px ui-monospace, Menlo, monospace; }
+  pre { margin:6px 0 10px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:10px 12px; font:12.5px/1.5 ui-monospace, Menlo, monospace; overflow-x:auto; white-space:pre-wrap; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  .dw { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 2px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Spec: web pane agent tools</h1>
+<p class="sub">Epic spec for <code>spike/web-pane</code>. It lives here while the epic is in flight and is deleted when it ships, after anything architectural moves to <code>docs/architecture.md</code>.</p>
+
+<h2>Goal</h2>
+<p>An agent working in ZenTerm can check its own visual and layout work without a person. Today it can open, navigate and read a web page. It cannot see a pane, measure a page, know a pane's size or set it. Each gap below came up in one demo session on this branch, and each had a workaround that cost time or needed a person.</p>
+
+<table>
+<tr><th>Gap</th><th>Workaround in the demo</th></tr>
+<tr><td>No image of a pane</td><td>The person checked the rounded corners by eye. <code>screencapture</code> fails without Screen Recording access.</td></tr>
+<tr><td>No way to run code in a page</td><td>Four probe pages whose script printed a number for <code>zen pane read</code>.</td></tr>
+<tr><td>No pane sizes in <code>zen list</code></td><td>Widths read from a probe page's <code>innerWidth</code>. An unseen third pane threw off one reading.</td></tr>
+<tr><td>Resizing only by focused pane, in 4% steps</td><td>"A quarter" came out at 26%. Resizing another pane would have needed a focus change.</td></tr>
+<tr><td>The wrong <code>zen</code> on PATH in a nested build</td><td>Calling <code>.build/out/Products/Debug/zen</code> by its path.</td></tr>
+</table>
+
+<h2>Decisions</h2>
+<ul>
+  <li><b>Snapshots cover any pane, chrome included.</b> A terminal pane's header, padding and corners need checking as much as a page's. <code>PageSurface.snapshot()</code> captures page content only, without the layer that clips it, so it does not answer the corner question.</li>
+  <li><b>Snapshots need no Screen Recording permission.</b> The app captures its own window. If no capture path works without that permission, the snapshot ticket stops and reports back before building anything.</li>
+  <li><b>Script runs in the page's own world.</b> Running there lets an agent call the page's own functions and read its globals, which a dev server check needs. The scroll bar style keeps its separate client world.</li>
+  <li><b>Sizes are points plus the tab's canvas size.</b> <code>view</code> reports each pane's bounds in points within its tab, and the tab's canvas size. A caller computes fractions from those. One unit avoids a second, rounded one.</li>
+  <li><b>Resize sets a size directly.</b> <code>pane.resize</code> takes a fraction of the canvas along one axis and sets the nearest enclosing split's ratio to reach it. It never moves focus. The 4% keyboard step stays as it is.</li>
+  <li><b>A nested ZenTerm puts only its own binaries on PATH.</b> When the inherited environment names another ZenTerm's binaries folder in <code>GHOSTTY_BIN_DIR</code>, the launch removes that folder from <code>PATH</code> before appending its own. Appending stays, so a user's own PATH order still wins over the app's.</li>
+</ul>
+
+<h2>Open decisions</h2>
+<section class="card">
+<h3>Who may run script in a page <span class="tag open">needs Drew</span></h3>
+<p>Web panes share ZenTerm's own website data store, <code>WKWebsiteDataStore.default()</code>. It holds the sessions for any site someone signed in to inside a ZenTerm web pane, not Safari's. The control socket accepts any process of the user, and any such process may claim any caller pane. So <code>page.eval</code> lets any local process of the user run script in those sessions.</p>
+<p><b>Recommendation:</b> allow <code>page.eval</code> on every web pane, and say so in the control protocol's security section. The same process can already drive the user's terminals with <code>pane send</code>, which is a larger reach. The alternative is a separate data store for pages that <code>zen pane open</code> opens, with <code>page.eval</code> refused on others. That alternative splits sign-ins between pages a person opened and pages an agent opened.</p>
+</section>
+<section class="card">
+<h3>How the app captures its own window <span class="tag open">unknown</span></h3>
+<p>The candidates, in the order to try:</p>
+<ul>
+  <li><code>CGWindowListCreateImage</code> on the app's own window ID. It is deprecated, and whether macOS 15 and later allow it on one's own window without permission is <b>unknown</b>.</li>
+  <li>ScreenCaptureKit with a filter on the app's own window. It is <b>inferred</b> to need the permission.</li>
+  <li>Compositing in the app: the chrome from <code>cacheDisplay</code>, the page from <code>takeSnapshot</code>, the terminal from its last Metal frame. This needs no permission, but it costs one path per content type.</li>
+</ul>
+<p>The snapshot ticket settles this with a prototype first.</p>
+</section>
+
+<h2>Protocol</h2>
+<p>New and changed commands, in the shape of <code>docs/control-protocol.md</code>. Each ticket moves its part into that doc.</p>
+
+<section class="card">
+<h3><code>pane.snapshot</code></h3>
+<p><code>args</code>: <code>pane</code> (required), <code>path</code>.</p>
+<p>Writes a PNG of the pane as it shows, header and corners included, at the window's backing scale. It writes to <code>path</code>, or else to a new file in the app's caches folder. Answers with the file and its size in pixels. A pane in a tab that is not showing gets <code>error</code>, since nothing draws it.</p>
+<pre>{"pane":55,"path":"/Users/…/Caches/ZenTerm/snapshots/55-1797057879.png","width":1100,"height":2200}</pre>
+<p><code>zen pane snapshot &lt;pane&gt; [--out &lt;file&gt;]</code> sends it and prints the answer.</p>
+</section>
+
+<section class="card">
+<h3><code>page.eval</code></h3>
+<p><code>args</code>: <code>pane</code> (required), <code>script</code> (required).</p>
+<p>Runs <code>script</code> as the body of an async function in the page's own world, through <code>callAsyncJavaScript</code>, and answers with its return value as JSON. A value that does not encode as JSON answers <code>error</code>. A thrown exception answers <code>error</code> with its message. The answer waits 10 seconds at most.</p>
+<pre>$ zen pane eval demo 'return innerWidth - document.documentElement.clientWidth'
+{"pane":55,"value":0}</pre>
+<p><code>zen pane eval &lt;pane&gt; &lt;script&gt;</code> sends it, prints the answer, and exits 1 on <code>error</code>.</p>
+</section>
+
+<section class="card">
+<h3><code>view</code>: pane bounds</h3>
+<p>Each tab gains <code>size</code>, its canvas in points. Each pane gains <code>bounds</code>, its frame within that canvas in points, origin top left. A float or drawer has bounds within the window instead, as <code>bounds_in: "window"</code>.</p>
+<pre>{"id":"w1.t2","size":{"width":2072,"height":1180},"panes":[
+  {"token":34,"bounds":{"x":0,"y":0,"width":1512,"height":1180}},
+  {"token":55,"bounds":{"x":1522,"y":0,"width":550,"height":1180}}]}</pre>
+<p><code>zen pane get</code> and <code>zen list</code> print them. <code>zen list --pretty</code> prints <code>550×1180</code> on each pane's line.</p>
+</section>
+
+<section class="card">
+<h3><code>pane.resize</code></h3>
+<p><code>args</code>: <code>pane</code> (required), and <code>width</code> or <code>height</code>, a fraction from 0 to 1 of the tab's canvas.</p>
+<p>Sets the ratio of the nearest enclosing split along that axis, so the pane's extent comes as close to the fraction as the split's minimum sizes allow. Focus stays where it is. Answers with the pane's new <code>bounds</code>. A pane with no enclosing split along that axis gets <code>error</code>.</p>
+<pre>$ zen pane resize demo --width 0.25
+{"pane":55,"bounds":{"x":1554,"y":0,"width":518,"height":1180}}</pre>
+</section>
+
+<section class="card">
+<h3><code>page.read</code>: links</h3>
+<p><code>args</code> gains <code>links</code>. With it, the answer gains <code>links</code>, each visible anchor's text and resolved URL in document order. <code>zen pane read --links</code> prints them after the text, one per line.</p>
+</section>
+
+<section class="card">
+<h3><code>page.console</code></h3>
+<p><code>args</code>: <code>pane</code> (required), <code>since</code>.</p>
+<p>Answers with the page's console messages at warning level and above, uncaught errors, and failed subresource loads, oldest first. Each entry has a sequence number, and <code>since</code> returns only the later ones. A user script at document start forwards them through a script message handler. The app keeps the last 200 per pane, and a navigation keeps them.</p>
+<p><code>zen pane console &lt;pane&gt; [--since &lt;n&gt;]</code> prints them.</p>
+</section>
+
+<section class="card">
+<h3><code>page.open</code> and <code>page.navigate</code>: wait for text</h3>
+<p><code>args</code> gains <code>wait_for</code>. After the load settles, the answer waits until the page's visible text contains it, 15 seconds at most, else answers <code>error</code>. <code>zen pane open</code> and <code>navigate</code> take <code>--wait-for &lt;text&gt;</code>, as <code>zen pane run --output</code> does.</p>
+</section>
+
+<h2>Tickets</h2>
+<p>One ticket is one branch and one pull request. Ordered by what unblocks the most checks.</p>
+
+<section class="card">
+<h3>1. Snapshot a pane <span class="tag p1">first</span></h3>
+<p>Prototype the capture paths under Open decisions, pick the first that needs no permission, then add <code>pane.snapshot</code> and <code>zen pane snapshot</code>.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>A snapshot of a web pane shows its header and its rounded page corners, from a process without Screen Recording access.</li>
+  <li>A snapshot of a terminal pane shows its text, not a blank frame.</li>
+  <li>A pane in a hidden tab answers <code>error</code>, and writes no file.</li>
+  <li>The capture path, and why, is in <code>docs/architecture.md</code>.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>2. Run script in a page <span class="tag p1">first</span></h3>
+<p>Add <code>page.eval</code> and <code>zen pane eval</code>, after the open decision on who may run it.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li><code>zen pane eval</code> returns a number, a string, an object and an awaited promise's value as JSON.</li>
+  <li>A thrown exception and a value that does not encode both exit 1 with the reason.</li>
+  <li>A script that never resolves answers <code>error</code> after 10 seconds, and the pane still answers <code>page.read</code>.</li>
+  <li>The control protocol's security section says what <code>page.eval</code> reaches.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>3. A nested ZenTerm's <code>zen</code> on PATH</h3>
+<p>In <code>ShellIntegrationLaunch</code>, drop the inherited <code>GHOSTTY_BIN_DIR</code> folder from <code>PATH</code> when it differs from <code>appBin</code>.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>A pane in a <code>bin/run</code> build launched from a pane of another ZenTerm resolves <code>zen</code> to the build's own binary.</li>
+  <li>A folder the user put on PATH that holds a <code>zen</code> keeps its place.</li>
+  <li>A unit test covers the inherited and the plain case, and fails with the fix reverted.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>4. Pane bounds in the view</h3>
+<p>Add tab <code>size</code> and pane <code>bounds</code> to <code>view</code>, and print them in <code>zen pane get</code> and <code>zen list</code>.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>For two panes split side by side, the two widths plus the gap equal the canvas width.</li>
+  <li>Floats and drawers report window bounds and say so.</li>
+  <li>With no app running, <code>zen list</code> omits bounds and still succeeds.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>5. Resize a named pane</h3>
+<p>Add <code>pane.resize</code> and <code>zen pane resize</code>. It depends on ticket 4 for its answer.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li><code>zen pane resize &lt;pane&gt; --width 0.25</code> leaves the pane within one point of a quarter of the canvas, in a two-pane and a three-pane tab.</li>
+  <li>Focus, and the keyboard's first responder, stay where they were.</li>
+  <li>A fraction past a split's minimum stops at the minimum and answers the bounds it reached.</li>
+  <li>The 4% keyboard resize behaves as before.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>6. Links in a page read</h3>
+<div class="dw">Done when</div>
+<ul>
+  <li><code>zen pane read --links</code> lists each visible link's text and absolute URL, and skips hidden ones.</li>
+  <li>An agent can follow a link by passing its URL to <code>zen pane navigate</code>, with no other step.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>7. A page's console</h3>
+<div class="dw">Done when</div>
+<ul>
+  <li>A <code>console.error</code>, an uncaught exception and a 404 image on a local page each show in <code>zen pane console</code>.</li>
+  <li><code>--since</code> returns only newer entries.</li>
+  <li>The 201st entry drops the oldest.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>8. Wait for text after a load</h3>
+<div class="dw">Done when</div>
+<ul>
+  <li><code>zen pane open &lt;page&gt; --wait-for "Ready"</code> answers only after a script writes "Ready" a second after load.</li>
+  <li>Text that never appears answers <code>error</code> after 15 seconds and still prints the pane.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>
