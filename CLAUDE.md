@@ -105,8 +105,8 @@ screen goes in the runbook.
 - **Older window tests break that rule, and they move when something warrants it.**
   A change to code they cover moves their logic below the window in the same PR,
   keeping the one wiring test. A window test that fails CI gets its whole suite moved
-  in a PR of its own, taken from Linear's "On demand: window tests" milestone. Never
-  file a ticket for the flake, and never move a suite nothing warrants.
+  in a PR of its own, taken from Linear's "On demand: window tests" milestone. Its
+  flake is tracked like any other. Never move a suite nothing warrants.
 - **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
   every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
   macOS never sends. Match modifiers against the reservable set (`[.command,
@@ -233,7 +233,8 @@ In Progress, In Review, Done.
   four durable projects are by kind of work: **Polish & Bugs** (rough edge while
   using it), **Feature Backlog** (want a new capability), **Performance and
   Code-Quality** (no user sees a difference), **Release & Distribution** (shipping a
-  build). Labels slice across them.
+  build). Labels slice across them. CI flakes go in **CI**, as "How a PR gets to
+  main" says.
 
 ### Epics
 
@@ -295,11 +296,14 @@ global rules for this repo:
   once on a conflict, which starts no CI. `bin/wait-ci <pr> <sha>` names both.
 - **Merge main into a PR only when GitHub reports a conflict.**
 - **Two reruns at most.** A failed CI run may be rerun twice. Name each failing test
-  and its failing line in the report, even when a rerun passes. A test that fails a
-  third time, on code the PR does not touch, goes to the parent with that line. The
-  parent files a ticket, and the PR skips the test with
-  `.disabled("ZEN-n: <failing line>")`. The hook refuses a third rerun unless the
-  command names a ticket.
+  and its failing line in the report, even when a rerun passes.
+- **Every flake is tracked in Linear's CI project.** A flake is a test that fails on
+  code its PR does not touch. The parent records each one from the helper's report:
+  a ticket for a test that has none, else a comment on its ticket, naming the PR,
+  the run and the failing line. A test that fails a third time on one PR goes to the
+  parent with that line, and the PR skips it with `.disabled("ZEN-n: <failing
+  line>")`, naming its CI ticket. The hook refuses a third rerun unless the command
+  names a ticket.
 - **The parent merges by turning on auto-merge,** after it reads the helper's final
   report: `gh pr merge <pr> --auto --squash --match-head-commit <sha it read>`. A helper
   never turns it on. The hook refuses a push to a branch whose PR has auto-merge on:
