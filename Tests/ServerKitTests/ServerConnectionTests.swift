@@ -111,11 +111,46 @@ final class ServerConnectionTests: ServerSuite {
         let (_, log) = try await attach(terminal)
         await waitUntil("READY", timeout: Self.serverTimeout) { log.text.contains("READY ") }
 
-        let closed = try await connection.kill(terminal.address, caller: nil)
+        let closed = try await connection.kill(terminal.address, caller: nil, byUser: false)
         #expect(!closed.isLive)
         #expect(closed.reason == "killed")
         await waitUntil("the stream to end", timeout: Self.serverTimeout) { log.ending != nil }
         #expect(log.ending?.reason == "killed")
+        #expect(closed.endedByUser == nil, "a kill no person asked for reads as the user's close")
+    }
+
+    @Test func aKillByThePersonRecordsTheirClose() async throws {
+        let terminal = try await runProgram()
+
+        let closed = try await connection.kill(terminal.address, caller: nil, byUser: true)
+
+        #expect(closed.reason == "killed")
+        #expect(closed.endedByUser == .close)
+        #expect(try await connection.terminal(terminal.address).endedByUser == .close)
+    }
+
+    @Test func anExitAfterThePersonQuitRecordsTheirQuit() async throws {
+        let terminal = try await runProgram()
+        let (attachment, log) = try await attach(terminal)
+        await waitUntil("READY", timeout: Self.serverTimeout) { log.text.contains("READY ") }
+
+        let quitting = try await connection.userQuit(terminal.address)
+        #expect(quitting.isLive)
+        #expect(quitting.endedByUser == nil, "a quit recorded before the program ended")
+        attachment.write(Data("quit\n".utf8))
+        await waitUntil("the stream to end", timeout: Self.serverTimeout) { log.ending != nil }
+
+        let ended = try await connection.terminal(terminal.address)
+        #expect(ended.exitCode == 3)
+        #expect(ended.endedByUser == .quit)
+        let refusal = await #expect(throws: ServerError.self, "a quit of a finished program") {
+            try await self.connection.userQuit(terminal.address)
+        }
+        guard case .refused(let kind, _, _) = refusal else {
+            Issue.record("not a refusal: \(String(describing: refusal))")
+            return
+        }
+        #expect(kind == "finished")
     }
 
     @Test func theEventSnapshotListsEachTerminalWithItsLabels_andTheConnectionAnswersOn() async throws {

@@ -98,13 +98,13 @@ extension ServerPaneVerbs {
         do {
             if let placed = try await placed(address, focus: focus, on: connection) { token = placed }
         } catch {
-            _ = try? await connection.kill(address, caller: server.caller)
+            _ = try? await connection.kill(address, caller: server.caller, byUser: false)
             throw error
         }
         do {
             return try await listed(address, plan, token: token, focus: focus, on: connection)
         } catch  where app == nil {
-            _ = try? await connection.kill(address, caller: server.caller)
+            _ = try? await connection.kill(address, caller: server.caller, byUser: false)
             throw error
         }
     }

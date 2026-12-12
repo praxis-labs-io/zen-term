@@ -19,6 +19,9 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     public let reason: String?
     public let exitCode: Int32?
     public let signal: Int32?
+    /// How a person ended the program, nil while it runs, when no person ended it, or for a value this build
+    /// does not know.
+    public let endedByUser: ServerUserEnd?
     /// The program's own OSC 7501 report, nil when it never sent one or once it ended.
     public let status: ServerProgramStatus.Report?
     /// How many times the report has left `working`.
@@ -43,6 +46,7 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         case address, name, state, pid, argv, cwd, labels, parent, rows, title, reason, signal, status, turn, foreground
         case columns = "cols"
         case exitCode = "exit_code"
+        case endedByUser = "ended_by_user"
     }
 
     public init(from decoder: Decoder) throws {
@@ -61,6 +65,7 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         reason = try c.decodeIfPresent(String.self, forKey: .reason)
         exitCode = try c.decodeIfPresent(Int32.self, forKey: .exitCode)
         signal = try c.decodeIfPresent(Int32.self, forKey: .signal)
+        endedByUser = try c.decodeIfPresent(String.self, forKey: .endedByUser).flatMap(ServerUserEnd.init(rawValue:))
         status = try c.decodeIfPresent(ServerProgramStatus.Report.self, forKey: .status)
         turn = try c.decodeIfPresent(UInt64.self, forKey: .turn) ?? 0
         foreground = try c.decodeIfPresent(TerminalForeground.self, forKey: .foreground)

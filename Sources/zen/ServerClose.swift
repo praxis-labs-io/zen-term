@@ -128,7 +128,7 @@ struct ServerClose {
     func run(on connection: ServerConnection, in layout: ServerLayout, force: Bool) async throws {
         try await run(
             in: layout, force: force, store: { LayoutStore.on($0, connection) },
-            kill: { _ = try await connection.kill($0, caller: $1) })
+            kill: { _ = try await connection.kill($0, caller: $1, byUser: false) })
     }
 
     // The document changes before any kill, and the caller's own terminal ends last: ending it hangs up this zen.

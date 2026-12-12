@@ -254,7 +254,9 @@ struct PaneCommands: ParsableCommand {
                     let args = ControlArgs(force: force, pane: pane, dryRun: dryRun ? true : nil)
                     _ = try app.send(.paneClose, args, expecting: NoPayload.self)
                 },
-                kill: { helper in try await server.call { _ = try await $0.kill(helper, caller: server.caller) } },
+                kill: { helper in
+                    try await server.call { _ = try await $0.kill(helper, caller: server.caller, byUser: false) }
+                },
                 shows: { try app.send(.view, expecting: ViewResult.self).pane(address: $0) != nil })
         }
     }

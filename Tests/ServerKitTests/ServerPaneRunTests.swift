@@ -110,7 +110,7 @@ final class ServerPaneRunTests: ServerSuite {
             TerminalRunRequest(argv: ["/bin/cat"], cwd: "/tmp", labels: ["owner": "zen-1208-tests"]))
         let helper = try await helper(of: lead, running: "exec cat")
 
-        _ = try await connection.kill(helper.terminal.address, caller: lead.address)
+        _ = try await connection.kill(helper.terminal.address, caller: lead.address, byUser: false)
 
         let wait = try await connection.wait(
             on: nil, children: "any", seconds: Self.waitSeconds, caller: lead.address)

@@ -513,7 +513,12 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   it is a `bad_request`. `--output` takes a pane, not `--children`. A pane that runs no agent
   answers when its program exits, not when a command at its shell prompt finishes.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,
-  wrapped in the child's envelope. The app sends no notes.
+  wrapped in the child's envelope. The app sends no notes. An exit note says when a person
+  ended the child: `ended when the user closed its pane` after a `terminal.kill` with
+  `by_user: true`, and `exited with code N after the user quit it` for an exit within 10 seconds
+  of a `terminal.user_quit`. The finished terminal's record and a wait on it carry
+  `ended_by_user`, `close` or `quit`. Every kill `zen` sends has `by_user: false`: an agent's
+  close is not the user's.
 
 ### `zen pane run`
 
