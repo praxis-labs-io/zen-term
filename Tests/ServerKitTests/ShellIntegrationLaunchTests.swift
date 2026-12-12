@@ -17,6 +17,27 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         XCTAssertEqual(launch.environment["PATH"], "/usr/bin:/bin:" + bin)
     }
 
+    func test_aZenTermStartedFromAnotherZenTermsPane_dropsThatAppsBinariesFromPath() {
+        let outer = "/Applications/ZenTerm.app/Contents/MacOS"
+        let environment = ["PATH": "/usr/bin:\(outer):/bin", "GHOSTTY_BIN_DIR": outer]
+
+        XCTAssertEqual(
+            ShellIntegrationLaunch.pathWithoutLaunchingApp(in: environment, own: "/repo/.build/out/Products/Debug"),
+            "/usr/bin:/bin")
+    }
+
+    func test_aZenTermStartedOutsideZenTerm_orFromItsOwnPane_keepsItsPath() {
+        let own = "/Applications/ZenTerm.app/Contents/MacOS"
+        let path = "/usr/bin:/opt/zen/bin:\(own)"
+
+        XCTAssertNil(ShellIntegrationLaunch.pathWithoutLaunchingApp(in: ["PATH": path], own: own))
+        XCTAssertNil(
+            ShellIntegrationLaunch.pathWithoutLaunchingApp(in: ["PATH": path, "GHOSTTY_BIN_DIR": own], own: own))
+        XCTAssertNil(
+            ShellIntegrationLaunch.pathWithoutLaunchingApp(
+                in: ["PATH": path, "GHOSTTY_BIN_DIR": "/gone"], own: own))
+    }
+
     func test_aShellOnAnotherMachineGetsNoPathAndNoAppBinaries() {
         let launch = ShellIntegrationLaunch(argv: ["/usr/bin/zsh", "-l"], on: remote, thisMac: nil, appBin: nil)
 

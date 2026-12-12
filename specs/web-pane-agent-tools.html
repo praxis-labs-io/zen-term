@@ -54,7 +54,7 @@
   <li><b>Sizes are points: the tab's canvas and each pane's bounds.</b> <code>view</code> reports each pane's bounds within its tab's canvas, and the canvas size. A caller computes fractions from those. One unit avoids a second, rounded one.</li>
   <li><b>No window or screen sizes yet.</b> No verb moves or sizes a window, so nothing would act on them. They come with a window resize verb, if one ships. The backing scale goes on the snapshot answer, its only use.</li>
   <li><b>Resize sets a size directly.</b> <code>pane.resize</code> takes a fraction of the canvas along one axis and sets the nearest enclosing split's ratio to reach it. It never moves focus. The 4% keyboard step stays as it is.</li>
-  <li><b>A nested ZenTerm puts only its own binaries on PATH.</b> When the inherited environment names another ZenTerm's binaries folder in <code>GHOSTTY_BIN_DIR</code>, the launch removes that folder from <code>PATH</code> before appending its own. Appending stays, so a user's own PATH order still wins over the app's.</li>
+  <li><b>A nested ZenTerm puts only its own binaries on PATH.</b> At launch, before anything reads the environment, the app removes the folder an inherited <code>GHOSTTY_BIN_DIR</code> names from its own <code>PATH</code>, when that folder is another ZenTerm's. The server and libghostty both inherit the app's environment, so both launch paths get the clean <code>PATH</code> and stay in parity. Each still appends its own folder, so a user's own PATH order still wins over the app's.</li>
 </ul>
 
 <h2>Open decisions</h2>
@@ -170,13 +170,14 @@
 </section>
 
 <section class="card">
-<h3>3. A nested ZenTerm's <code>zen</code> on PATH</h3>
-<p>In <code>ShellIntegrationLaunch</code>, drop the inherited <code>GHOSTTY_BIN_DIR</code> folder from <code>PATH</code> when it differs from <code>appBin</code>.</p>
+<h3>3. A nested ZenTerm's <code>zen</code> on PATH <span class="tag">on the spike</span></h3>
+<p><code>main.swift</code> sets <code>PATH</code> from <code>ShellIntegrationLaunch.pathWithoutLaunchingApp</code> before the app starts. Fixing it in <code>ShellIntegrationLaunch</code> instead breaks parity with the shells libghostty starts itself.</p>
 <div class="dw">Done when</div>
 <ul>
   <li>A pane in a <code>bin/run</code> build launched from a pane of another ZenTerm resolves <code>zen</code> to the build's own binary.</li>
   <li>A folder the user put on PATH that holds a <code>zen</code> keeps its place.</li>
   <li>A unit test covers the inherited and the plain case, and fails with the fix reverted.</li>
+  <li><code>ShellIntegrationParityTests</code> pass when run inside a ZenTerm pane.</li>
 </ul>
 </section>
 

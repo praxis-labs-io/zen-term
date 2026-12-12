@@ -128,6 +128,17 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         return (String(cString: real) as NSString).deletingLastPathComponent
     }
 
+    /// `environment`'s `PATH` without the binaries folder of the ZenTerm whose pane started this one, so `own` comes
+    /// first among ZenTerm's binaries. Nil when there is nothing to remove.
+    public static func pathWithoutLaunchingApp(in environment: [String: String], own: String?) -> String? {
+        guard let path = environment["PATH"], let outer = environment["GHOSTTY_BIN_DIR"], outer != own else {
+            return nil
+        }
+        let folders = path.split(separator: ":", omittingEmptySubsequences: false)
+        let kept = folders.filter { $0 != outer }
+        return kept.count == folders.count ? nil : kept.joined(separator: ":")
+    }
+
     private static func appending(_ value: String, to current: String) -> String {
         current.isEmpty ? value : current + ":" + value
     }
