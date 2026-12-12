@@ -952,6 +952,8 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         }
     }
 
+    var focusesPage: Bool { pageByLeaf[tree.focusedLeaf] != nil }
+
     var pageHandles: [PageHandle] {
         tree.leafIDs.compactMap { id in
             guard let token = tokenByLeaf[id], let page = pageByLeaf[id] else { return nil }

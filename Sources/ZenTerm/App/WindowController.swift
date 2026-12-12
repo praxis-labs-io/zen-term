@@ -4417,7 +4417,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func processIcon(of id: TabID) -> ProcessIcon? {
-        guard let controller = workspace(of: id)?.controller(id), let surfaceID = controller.focusedPaneSurfaceID,
+        guard let controller = workspace(of: id)?.controller(id) else { return nil }
+        if controller.focusesPage { return .web }
+        guard let surfaceID = controller.focusedPaneSurfaceID,
             let surface = controller.surface(surfaceID)
         else { return nil }
         return program(surfaceID, surface).process
