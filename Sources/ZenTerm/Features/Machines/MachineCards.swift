@@ -9,6 +9,7 @@ enum MachineCards {
         // Closes whatever card is showing first.
         let present: (ModalOverlay) -> Void
         let close: () -> Void
+        let showToast: (ToastContent) -> Void
         let openSettings: (_ focusing: String?) -> Void
     }
 
@@ -30,6 +31,23 @@ enum MachineCards {
 
     static func setup(running job: MachineSetup.Job?, host: Host) -> MachineSetupOverlay {
         MachineSetupOverlay(actions: host.actions, machines: host.machines(), running: job, onClose: host.close)
+    }
+
+    // The palette's machine actions: Add Machine with none. A reconnect dials as the Edit Machine form's does.
+    static func run(_ action: MachineAction?, host: Host) {
+        guard case .reconnect(let machine) = action else {
+            return host.present(setup(running: action?.job, host: host))
+        }
+        host.close()
+        host.actions.reconnect(machine) { failure in
+            guard let failure else { return }
+            host.showToast(reconnectFailedToast(machine: machine, reason: failure.localizedDescription))
+        }
+    }
+
+    static func reconnectFailedToast(machine: String, reason: String) -> ToastContent {
+        ToastContent(
+            variant: .warning, title: "Reconnect Failed", message: "Couldn't reconnect to \(machine): \(reason)")
     }
 
     // Settings opens it, so closing it either way returns to Settings, as the form does.

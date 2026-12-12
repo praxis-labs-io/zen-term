@@ -14,11 +14,6 @@ extension WindowController {
             variant: .warning, title: "Export Failed", message: "Couldn't write the diagnostics file: \(reason)")
     }
 
-    static func reconnectFailedToast(machine: String, reason: String) -> ToastContent {
-        ToastContent(
-            variant: .warning, title: "Reconnect Failed", message: "Couldn't reconnect to \(machine): \(reason)")
-    }
-
     static func floatBlockedToast(isPane: Bool, name: String?) -> ToastContent {
         isPane
             ? ToastContent(

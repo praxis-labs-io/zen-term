@@ -14,6 +14,10 @@ struct MachineCardsTests {
         var cards: [ModalOverlay] = []
         var settings: [String?] = []
         var listed: [TerminalKit.Machine] = []
+        var toasts: [ToastContent] = []
+        var closes = 0
+        var reconnects: [String] = []
+        var reconnectFailure: Error?
     }
 
     private let cli = FakeMachineCLI()
@@ -23,14 +27,19 @@ struct MachineCardsTests {
     private func host(_ shown: Shown) -> MachineCards.Host {
         MachineCards.Host(
             actions: MachineFormOverlay.Actions(
-                change: { _, _ in }, reconnect: { _, _ in }, bundledBuild: { nil },
+                change: { _, _ in },
+                reconnect: { name, ended in
+                    shown.reconnects.append(name)
+                    ended(shown.reconnectFailure)
+                },
+                bundledBuild: { nil },
                 setup: { [cli, logins] job in
                     MachineSetup(job: job, runner: cli.runner, logins: logins) {
                         MachineLogins.loginAskpass(for: $0, program: Self.zen, socketPath: "/tmp/c.sock")
                     }
                 }),
-            machines: { shown.listed }, present: { shown.cards.append($0) }, close: {},
-            openSettings: { shown.settings.append($0) })
+            machines: { shown.listed }, present: { shown.cards.append($0) }, close: { shown.closes += 1 },
+            showToast: { shown.toasts.append($0) }, openSettings: { shown.settings.append($0) })
     }
 
     @Test func theFormsLogIn_runsInTheSetupCard_thenTheFormComesBackWithTheNewState() async throws {
@@ -79,5 +88,36 @@ struct MachineCardsTests {
         card.cancel()
 
         #expect(shown.settings == [nil])
+    }
+
+    @Test func thePalettesReconnect_closesTheCard_dialsTheMachine_andOpensNoCard() {
+        let shown = Shown()
+
+        MachineCards.run(.reconnect(machine: "air"), host: host(shown))
+
+        #expect(shown.reconnects == ["air"])
+        #expect(shown.closes == 1)
+        #expect(shown.cards.isEmpty)
+        #expect(shown.toasts.isEmpty)
+    }
+
+    @Test func aReconnectThatFails_saysWhyInAToast() {
+        let shown = Shown()
+        shown.reconnectFailure = MachineSetup.ServerGone()
+
+        MachineCards.run(.reconnect(machine: "air"), host: host(shown))
+
+        #expect(shown.toasts.map(\.title) == ["Reconnect Failed"])
+        #expect(shown.toasts.first?.message?.hasPrefix("Couldn't reconnect to air: ") == true)
+    }
+
+    @Test func thePalettesLogIn_opensTheSetupCard_andDialsNothing() {
+        let shown = Shown()
+
+        MachineCards.run(.logIn(machine: "air"), host: host(shown))
+
+        #expect(shown.cards.count == 1 && shown.cards.first is MachineSetupOverlay)
+        #expect(shown.reconnects.isEmpty)
+        (shown.cards.first as? MachineSetupOverlay)?.cancelButtonForTesting.onTap()
     }
 }

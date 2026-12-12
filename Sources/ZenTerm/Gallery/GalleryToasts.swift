@@ -30,7 +30,7 @@ import WorktreeKit
                 ),
                 (
                     "Machines",
-                    [Window.reconnectFailedToast(machine: "air", reason: "The host is not answering.")]
+                    [MachineCards.reconnectFailedToast(machine: "air", reason: "The host is not answering.")]
                 ),
                 (
                     "New worktree refused",

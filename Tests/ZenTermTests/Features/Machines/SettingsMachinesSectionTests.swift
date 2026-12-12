@@ -21,7 +21,8 @@ struct SettingsMachinesSectionTests {
         MachineCards.Host(
             actions: MachineFormOverlay.Actions(
                 change: { _, _ in }, reconnect: { _, _ in }, bundledBuild: { nil }, setup: MachineSetup.neverRuns),
-            machines: { machines }, present: { shown.cards.append($0) }, close: {}, openSettings: { _ in })
+            machines: { machines }, present: { shown.cards.append($0) }, close: {}, showToast: { _ in },
+            openSettings: { _ in })
     }
 
     private func addButton(in view: NSView) -> AppButton? {

@@ -71,7 +71,7 @@ final class SidebarMachineSection: NSView {
         self.openHeight = openHeight
         self.foldHeight = foldHeight
         self.lift = lift
-        let trailingInset = SidebarView.trailingColumnInset + ChromeMetrics.Height.xs / 2
+        let trailingInset = SidebarView.trailingColumnInset + SidebarFooter.buttonSize.width / 2
         NSLayoutConstraint.activate([
             caption.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.captionLeading),
             captionCenter,

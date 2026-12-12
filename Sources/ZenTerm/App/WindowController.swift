@@ -1997,7 +1997,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 self?.closeModal()
                 self?.presentModal(card, kind: .machineForm)
             },
-            close: { [weak self] in self?.closeModal() },
+            close: { [weak self] in self?.closeModal() }, showToast: { [weak self] in self?.showToast($0) },
             openSettings: { [weak self] focus in self?.reopenSettingsOnMachines(focusing: focus) })
     }
 
@@ -2099,19 +2099,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func runPaletteAction(_ action: PaletteCommand.Action) {
         switch action {
         case .chord(let chord): runCommand(chord)
-        case .machine(.reconnect(let machine)): reconnect(machine)
         case .addMachine, .machine:
             guard let host = machineCardHost() else { return }
-            host.present(MachineCards.setup(running: action.machine?.job, host: host))
-        }
-    }
-
-    private func reconnect(_ machine: String) {
-        guard let actions = machineActions?() ?? nil else { return }
-        closeModal()
-        actions.reconnect(machine) { [weak self] failure in
-            guard let failure else { return }
-            self?.toasts.show(Self.reconnectFailedToast(machine: machine, reason: failure.localizedDescription))
+            MachineCards.run(action.machine, host: host)
         }
     }
 
