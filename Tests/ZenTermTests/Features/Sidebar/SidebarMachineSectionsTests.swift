@@ -242,6 +242,24 @@ final class SidebarMachineSectionsTests {
         #expect(sections.map(\.machine) == [nil])
     }
 
+    @Test func unfoldingAHiddenMachinesActiveSection_checksTheMachineAgain_andSavesNoFold() throws {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "air")]
+        render(workspaces, machines: [air(.connected)], active: workspaces[0])
+        sidebar.toggleMachine(at: 1)
+        render(workspaces, machines: [air(.connected)], active: workspaces[1])
+        var filterChanges = 0
+        sidebar.onMachineFilterChanged = { filterChanges += 1 }
+
+        sections[1].chevronForTesting.onClick()
+
+        #expect(sidebar.hiddenMachines.isEmpty)
+        #expect(filterChanges == 1)
+        try #require(sections.map(\.machine) == [nil, "id-air"])
+        #expect(!sections[1].isFolded)
+        #expect(Self.shown(sections[1]) == ["repo 2", "repo 3"])
+        #expect(!SidebarFolds.shared.isFolded("id-air"), "an expand leaves the machine unfolded, as before the hide")
+    }
+
     @Test func switchingWorkspacesMidFold_landsTheFoldOnTheNewActiveRow() throws {
         let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "air")]
         render(workspaces, machines: [air], active: workspaces[1])

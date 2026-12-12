@@ -103,7 +103,10 @@ final class SidebarController {
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
         view.onFold = { [weak self] key, folded in
-            SidebarFolds.shared.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
+            guard let self else { return }
+            let head = heads.first { $0.foldKey == key }
+            if !folded, let head, hiddenMachines.contains(head.machine) { toggleMachine(head.machine) }
+            SidebarFolds.shared.setFolded(folded, key, state: head?.state)
         }
         view.onAgentFold = { key, folded in SidebarFolds.agents.setFolded(folded, key) }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
@@ -716,7 +719,11 @@ final class SidebarController {
     // The last machine shown stays, so the sidebar never lists no workspaces at all.
     func toggleMachine(at index: Int) {
         guard heads.indices.contains(index) else { return }
-        let machine = heads[index].machine
+        toggleMachine(heads[index].machine)
+    }
+
+    // Unfolding a hidden machine's active section checks the machine again through here, as its filter row does.
+    private func toggleMachine(_ machine: String?) {
         if hiddenMachines.remove(machine) == nil, hiddenMachines.count < heads.count - 1 {
             hiddenMachines.insert(machine)
         }
