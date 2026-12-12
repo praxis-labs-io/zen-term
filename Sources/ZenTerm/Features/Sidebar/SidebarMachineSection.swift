@@ -1,22 +1,21 @@
 import AppKit
 import WorktreeKit
 
-// One machine's caption, fold chevron and trailing button over its workspace or agent rows, which fold to the current one.
+// One machine's caption, fold chevron and trailing slot over its workspace or agent rows, which fold to the current one.
 final class SidebarMachineSection: NSView {
     let machine: String?
     let rowStack = NSStackView()
     private let caption = SectionCaption(SidebarSectionItem.workspacesTitle)
-    // The state word sits outside the name's field, so a long name truncates and the state still shows.
-    private let stateCaption = SectionCaption("")
-    private lazy var captionRow = NSStackView(views: [caption, stateCaption])
     private let chevron: IconButton
     private let addButton: IconButton?
-    private let actionButton = AppButton(variant: .quietLink)
+    private var stateButton: IconButton?
+    private var stateAction: MachineAction?
+    private let connecting = Spinner()
     private let clip = NSView()
     private let notice = EmptyStateLabel("")
     private let noticeRow = NSView()
     private var openHeight: NSLayoutConstraint?
-    private lazy var captionCenter = captionRow.centerYAnchor.constraint(
+    private lazy var captionCenter = caption.centerYAnchor.constraint(
         equalTo: topAnchor, constant: SidebarView.captionHeight / 2)
     private var foldHeight: NSLayoutConstraint?
     private var lift: NSLayoutConstraint?
@@ -40,8 +39,7 @@ final class SidebarMachineSection: NSView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         chevron.onClick = { [weak self] in self?.toggleFold(animated: self?.window != nil) }
-        actionButton.onTap = { [weak self] in self?.item?.action.map { self?.onAction($0) } }
-        actionButton.isHidden = true
+        connecting.isHidden = true
         rowStack.orientation = .vertical
         rowStack.alignment = .leading
         rowStack.spacing = 0
@@ -53,15 +51,11 @@ final class SidebarMachineSection: NSView {
         caption.maximumNumberOfLines = 1
         caption.cell?.truncatesLastVisibleLine = true
         caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        stateCaption.ink = .faint
-        stateCaption.isHidden = true
-        stateCaption.setContentCompressionResistancePriority(.required, for: .horizontal)
-        captionRow.spacing = ChromeMetrics.Spacing.s4
-        captionRow.translatesAutoresizingMaskIntoConstraints = false
+        caption.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.translatesAutoresizingMaskIntoConstraints = false
         noticeRow.addSubview(notice)
         clip.addSubview(rowStack)
-        for view in [captionRow, chevron, clip, actionButton] + (addButton.map { [$0] } ?? []) {
+        for view in [caption, chevron, clip, connecting] + (addButton.map { [$0] } ?? []) {
             addSubview(view)
         }
         installConstraints()
@@ -79,14 +73,13 @@ final class SidebarMachineSection: NSView {
         self.lift = lift
         let trailingInset = SidebarView.trailingColumnInset + ChromeMetrics.Height.xs / 2
         NSLayoutConstraint.activate([
-            captionRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.captionLeading),
+            caption.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.captionLeading),
             captionCenter,
-            chevron.leadingAnchor.constraint(equalTo: captionRow.trailingAnchor),
+            chevron.leadingAnchor.constraint(equalTo: caption.trailingAnchor),
             chevron.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
             chevron.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -trailingInset),
-            actionButton.leadingAnchor.constraint(greaterThanOrEqualTo: chevron.trailingAnchor),
-            actionButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
-            actionButton.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
+            connecting.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.trailingColumnInset),
+            connecting.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
             clip.topAnchor.constraint(equalTo: topAnchor, constant: SidebarView.captionHeight),
             clip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SidebarView.padding),
             clip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.padding),
@@ -118,13 +111,13 @@ final class SidebarMachineSection: NSView {
         self.item = item
         caption.text = item.title
         caption.ink = item.isOffline || isSubheading ? .faint : .subtle
-        stateCaption.text = item.state?.word ?? ""
-        stateCaption.isHidden = !item.isOffline || Self.logsIn(item.action)
         chevron.isHidden = item.foldKey == nil
         chevron.setLabel(item.isFolded ? "Unfold \(item.title)" : "Fold \(item.title)")
-        addButton?.isHidden = !item.addsWorkspace
-        actionButton.isHidden = item.action == nil
-        actionButton.setTitle(Self.label(of: item.action))
+        let trailing = item.trailing
+        addButton?.isHidden = trailing != .add
+        connecting.isHidden = trailing != .connecting
+        connecting.isSpinning = trailing == .connecting
+        if case .action(let action) = trailing { showState(action) } else { showState(nil) }
         notice.stringValue = item.notice ?? ""
         if item.notice == nil {
             if noticeRow.superview != nil { rowStack.removeArrangedSubview(noticeRow) }
@@ -203,26 +196,40 @@ final class SidebarMachineSection: NSView {
         noticeRow.isHidden = isFolded
     }
 
-    private static func logsIn(_ action: MachineAction?) -> Bool {
-        if case .logIn = action { return true }
-        return false
+    // A button's glyph is fixed when it is made, so a new action takes a new button.
+    private func showState(_ action: MachineAction?) {
+        guard action != stateAction else { return }
+        stateAction = action
+        stateButton?.removeFromSuperview()
+        stateButton = action.map { action in
+            let look = Self.look(of: action)
+            let button = IconButton(
+                symbol: look.symbol, size: SidebarFooter.buttonSize, accessibilityLabel: look.tooltip
+            ) { [weak self] in self?.onAction(action) }
+            addSubview(button)
+            NSLayoutConstraint.activate([
+                button.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -SidebarView.trailingColumnInset),
+                button.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
+            ])
+            return button
+        }
     }
 
-    // The caption names the machine, so the action drops it.
-    private static func label(of action: MachineAction?) -> String {
+    // The caption names the machine, so the tooltip is the action alone.
+    static func look(of action: MachineAction) -> (symbol: String, tooltip: String) {
         switch action {
-        case .logIn: MachineConnection.Action.logIn.title
-        case .update: MachineConnection.Action.update.title
-        case nil: ""
+        case .reconnect: ("arrow.clockwise", "Reconnect")
+        case .logIn: ("lock", "Log in")
+        case .update: ("origami", "Update")
         }
     }
 
     var chevronForTesting: IconButton { chevron }
     var navRowsForTesting: [NavRow] { rows.compactMap { $0 as? NavRow } }
-    var actionForTesting: AppButton { actionButton }
+    var stateButtonForTesting: IconButton? { stateButton }
+    var isConnectingForTesting: Bool { !connecting.isHidden && connecting.isSpinning }
     var addButtonForTesting: IconButton? { addButton }
     var captionForTesting: String { caption.text }
-    var stateWordForTesting: String? { stateCaption.isHidden ? nil : stateCaption.text }
     var noticeForTesting: String? { noticeRow.superview == nil ? nil : notice.stringValue }
     var clipHeightForTesting: CGFloat { clip.frame.height }
     var foldIsInFlightForTesting: Bool { foldHeight?.isActive == true }

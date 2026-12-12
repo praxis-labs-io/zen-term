@@ -2099,9 +2099,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func runPaletteAction(_ action: PaletteCommand.Action) {
         switch action {
         case .chord(let chord): runCommand(chord)
+        case .machine(.reconnect(let machine)): reconnect(machine)
         case .addMachine, .machine:
             guard let host = machineCardHost() else { return }
-            host.present(MachineCards.setup(running: action.machine, host: host))
+            host.present(MachineCards.setup(running: action.machine?.job, host: host))
+        }
+    }
+
+    private func reconnect(_ machine: String) {
+        guard let actions = machineActions?() ?? nil else { return }
+        closeModal()
+        actions.reconnect(machine) { [weak self] failure in
+            guard let failure else { return }
+            self?.toasts.show(Self.reconnectFailedToast(machine: machine, reason: failure.localizedDescription))
         }
     }
 

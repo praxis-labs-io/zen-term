@@ -28,6 +28,20 @@ struct SidebarSectionItem: Equatable {
 
     var isOffline: Bool { state?.isOffline == true }
 
+    // What the caption's trailing slot holds: the add button while connected, else the machine's state.
+    enum Trailing: Equatable {
+        case add
+        case action(MachineAction)
+        case connecting
+        case empty
+    }
+
+    var trailing: Trailing {
+        if let action { return .action(action) }
+        if state == .connecting { return .connecting }
+        return addsWorkspace ? .add : .empty
+    }
+
     static func newerLayoutNotice(_ machine: String) -> String { "Update ZenTerm to show \(machine)'s workspaces" }
 
     // The name zen-server gives this Mac's core: the host name up to its first dot.

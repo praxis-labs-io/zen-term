@@ -12,6 +12,7 @@ final class AddMachineWindowTests: WindowTestCase {
 
     private func withWindow(
         machines: [TerminalKit.Machine] = [],
+        reconnect: @escaping (String) -> Void = { _ in },
         _ body: (_ c: WindowController, _ content: NSView, _ cli: FakeMachineCLI) throws -> Void
     ) throws {
         let originalSurface = TerminalSurfaceFactory.makeOverride
@@ -30,7 +31,7 @@ final class AddMachineWindowTests: WindowTestCase {
         c.listMachines = { machines }
         c.machineActions = {
             MachineFormOverlay.Actions(
-                change: { _, _ in }, reconnect: { _, _ in }, bundledBuild: { nil },
+                change: { _, _ in }, reconnect: { name, _ in reconnect(name) }, bundledBuild: { nil },
                 setup: { MachineSetup(job: $0, runner: cli.runner, logins: logins, loginAskpass: { _ in nil }) })
         }
         c.mountAndStart()
@@ -51,18 +52,21 @@ final class AddMachineWindowTests: WindowTestCase {
         }
     }
 
-    func test_aClickOnAMachinesHeaderLogIn_runsThePalettesLogInInTheSetupCard() throws {
+    private func clickStateIcon(of machine: String, in c: WindowController, content: NSView) throws {
+        c.machinesChanged()
+        content.layoutSubtreeIfNeeded()
+        let header = try XCTUnwrap(c.sidebarForTesting.view.sectionsForTesting.first { $0.machine == machine })
+        let icon = try XCTUnwrap(header.stateButtonForTesting)
+        let center = icon.convert(NSPoint(x: icon.bounds.midX, y: icon.bounds.midY), to: nil)
+        let hit = try XCTUnwrap(content.hitTest(content.convert(center, from: nil)))
+        XCTAssertTrue(hit.isDescendant(of: icon), "the click lands on the state icon, not \(hit)")
+        try sendClick(to: hit)
+    }
+
+    func test_aClickOnAMachinesLockIcon_runsThePalettesLogInInTheSetupCard() throws {
         let air = TerminalKit.Machine(id: "id-air", name: "air", state: .needsLogin, target: "drew@air.local")
         try withWindow(machines: [air]) { c, content, cli in
-            c.machinesChanged()
-            content.layoutSubtreeIfNeeded()
-            let header = try XCTUnwrap(c.sidebarForTesting.view.sectionsForTesting.first { $0.machine == "id-air" })
-            let logIn = header.actionForTesting
-            let center = logIn.convert(NSPoint(x: logIn.bounds.midX, y: logIn.bounds.midY), to: nil)
-            let hit = content.hitTest(content.convert(center, from: nil))
-            XCTAssertTrue(hit === logIn, "the click lands on Log In, not \(String(describing: hit))")
-
-            (hit as? NSButton)?.performClick(nil)
+            try clickStateIcon(of: "id-air", in: c, content: content)
 
             let card = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineSetupOverlay }.first)
             waitUntil(cli.isWaiting, "the login to run")
@@ -70,6 +74,19 @@ final class AddMachineWindowTests: WindowTestCase {
             card.cancelButtonForTesting.onTap()
             cli.finish(.failure(CancellationError()))
         }
+    }
+
+    func test_aClickOnAnUnreachableMachinesRefreshIcon_reconnectsIt_withNoCard() throws {
+        let air = TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable, target: "drew@air.local")
+        var reconnected: [String] = []
+        let body: (WindowController, NSView, FakeMachineCLI) throws -> Void = { c, content, cli in
+            try self.clickStateIcon(of: "id-air", in: c, content: content)
+
+            XCTAssertEqual(reconnected, ["air"])
+            XCTAssertTrue(self.descendants(of: content).allSatisfy { !($0 is MachineSetupOverlay) })
+            XCTAssertTrue(cli.calls.isEmpty)
+        }
+        try withWindow(machines: [air], reconnect: { reconnected.append($0) }, body)
     }
 
     func test_thePalettesAddMachine_opensTheCardOnTheTarget_andAClickOnAddRunsIt() throws {

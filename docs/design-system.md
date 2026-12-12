@@ -167,7 +167,7 @@ Weights are `.regular`, `.medium` and `.semibold`; each role has a default. Face
 `.text`, `.mono` (code, commands, paths, keycaps) and `.digits` (numbers that change in
 place). A section heading or field caption is a `SectionCaption`: a heading in Title Case, a field
 caption in sentence case, in `ink(.muted)` unless its `ink` says otherwise: an offline machine's
-heading and the state word beside it take `.faint`, and the sidebar's top Workspaces and Agents
+heading takes `.faint`, and the sidebar's top Workspaces and Agents
 captions take `.subtle`, the footer buttons' ink.
 
 ## Space and shape

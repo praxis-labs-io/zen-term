@@ -193,14 +193,18 @@ final class CommandCatalogTests: XCTestCase {
             TerminalKit.Machine(id: "c1", name: "air", state: .needsLogin),
             TerminalKit.Machine(id: "c2", name: "box", state: .needsUpdate),
             TerminalKit.Machine(id: "c3", name: "pro", state: .connected),
+            TerminalKit.Machine(id: "c4", name: "lab", state: .unreachable),
         ]
         let listed = CommandCatalog.commands(tabCount: 1, workspaceCount: 1, machines: machines)
             .filter { $0.chord == nil }
 
-        XCTAssertEqual(listed.map(\.title), ["Add Machine…", "Log In to air", "Update box"])
+        XCTAssertEqual(listed.map(\.title), ["Add Machine…", "Log In to air", "Update box", "Reconnect lab"])
         XCTAssertEqual(
             listed.map(\.action),
-            [.addMachine, .machine(.logIn(machine: "air")), .machine(.update(machine: "box"))])
+            [
+                .addMachine, .machine(.logIn(machine: "air")), .machine(.update(machine: "box")),
+                .machine(.reconnect(machine: "lab")),
+            ])
         XCTAssertTrue(
             CommandCatalog.commands(tabCount: 1, workspaceCount: 1).allSatisfy { $0.chord != nil },
             "with no server, nothing can add a machine")

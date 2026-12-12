@@ -100,30 +100,49 @@ final class SidebarMachineSectionsTests {
         #expect(tooltips.map(\.shortcutForTesting) == ["⌘⌃1", "⌘⌃2"])
     }
 
-    @Test func aMachinesHeader_offersWhatItNeeds_andRunsThePalettesAction() throws {
+    @Test func aMachinesHeader_showsItsStateInTheAddSlot_andRunsThePalettesAction() throws {
         var ran: [MachineAction] = []
         sidebar.onMachineAction = { ran.append($0) }
         let machines = [
-            TerminalKit.Machine(id: "id-air", name: "air", state: .needsLogin),
-            TerminalKit.Machine(id: "id-pro", name: "pro", state: .needsUpdate),
+            TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable),
+            TerminalKit.Machine(id: "id-pro", name: "pro", state: .needsLogin),
+            TerminalKit.Machine(id: "id-max", name: "max", state: .needsUpdate),
+            TerminalKit.Machine(id: "id-lab", name: "lab", state: .connecting),
             TerminalKit.Machine(id: "id-mini", name: "mini", state: .connected),
         ]
         render(
-            [
-                Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "pro"),
-                Self.workspace(4, on: "mini"),
-            ], machines: machines)
-        try #require(sections.map(\.machine) == [nil, "id-air", "id-pro", "id-mini"])
+            [Self.workspace(1, on: nil)] + machines.enumerated().map { Self.workspace($0 + 2, on: $1.name) },
+            machines: machines)
+        try #require(sections.map(\.machine) == [nil, "id-air", "id-pro", "id-max", "id-lab", "id-mini"])
 
-        #expect(sections.map(\.actionForTesting.isHidden) == [true, false, false, true])
-        #expect(sections.map { $0.addButtonForTesting?.isHidden } == [false, true, true, false], "one per slot")
-        #expect(sections[1].actionForTesting.title == "Log In")
-        #expect(sections[2].actionForTesting.title == "Update")
+        #expect(
+            sections.map { $0.stateButtonForTesting?.tooltipLabelForTesting }
+                == [nil, "Reconnect", "Log in", "Update", nil, nil])
+        #expect(sections.map(\.isConnectingForTesting) == [false, false, false, false, true, false])
+        #expect(
+            sections.map { $0.addButtonForTesting?.isHidden } == [false, true, true, true, true, false], "one per slot")
 
-        sections[1].actionForTesting.performClick(nil)
-        sections[2].actionForTesting.performClick(nil)
+        for section in sections { section.stateButtonForTesting?.onClick() }
 
-        #expect(ran == [.logIn(machine: "air"), .update(machine: "pro")])
+        #expect(ran == [.reconnect(machine: "air"), .logIn(machine: "pro"), .update(machine: "max")])
+    }
+
+    @Test func aMachinesStateIcon_followsItsState_andGivesWayToTheAddButtonOnceConnected() throws {
+        renderBoth(air: .unreachable)
+        try #require(sections.count == 2)
+        #expect(sections[1].stateButtonForTesting?.tooltipLabelForTesting == "Reconnect")
+
+        renderBoth(air: .connecting)
+        #expect(sections[1].stateButtonForTesting == nil)
+        #expect(sections[1].isConnectingForTesting)
+
+        renderBoth(air: .needsLogin)
+        #expect(sections[1].stateButtonForTesting?.tooltipLabelForTesting == "Log in")
+        #expect(!sections[1].isConnectingForTesting)
+
+        renderBoth(air: .connected)
+        #expect(sections[1].stateButtonForTesting == nil)
+        #expect(sections[1].addButtonForTesting?.isHidden == false)
     }
 
     @Test func aMachineTheServerHasNotListed_hasNoChevron() throws {
@@ -167,24 +186,16 @@ final class SidebarMachineSectionsTests {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: machines)
     }
 
-    @Test func anOfflineMachine_dimsItsRows_andItsCaptionSaysItsState_withNoAddButton() throws {
+    @Test func anOfflineMachine_dimsItsRows_withNoAddButton() throws {
         renderBoth(air: .unreachable)
 
         try #require(sections.count == 2)
-        #expect(sections[1].stateWordForTesting == "Not Connected")
-        #expect(sections[0].stateWordForTesting == nil)
         #expect(sections[1].addButtonForTesting?.isHidden == true)
         SidebarFolds.shared.setFolded(false, "id-air", state: .unreachable)
         #expect(sections[1].navRowsForTesting.map(\.variant) == [.faint(.workspace)])
         #expect(sections[0].navRowsForTesting.map(\.variant) == [.leading(.workspace)])
 
-        renderBoth(air: .needsLogin)
-        #expect(sections[1].stateWordForTesting == nil, "the Log In button says it")
-        #expect(!sections[1].actionForTesting.isHidden)
-        renderBoth(air: .needsUpdate)
-        #expect(sections[1].stateWordForTesting == "Needs Update")
         renderBoth(air: .connected)
-        #expect(sections[1].stateWordForTesting == nil)
         #expect(sections[1].addButtonForTesting?.isHidden == false)
         #expect(sections[1].navRowsForTesting.map(\.variant) == [.leading(.workspace)])
     }

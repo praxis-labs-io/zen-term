@@ -15,11 +15,11 @@ struct MachineSetupOverlayTests {
     private static let zen = URL(fileURLWithPath: "/Applications/ZenTerm.app/Contents/MacOS/zen")
 
     private func card(
-        taken: Set<String> = [], suggestions: [String] = [], running action: MachineAction? = nil,
+        taken: Set<String> = [], suggestions: [String] = [], running job: MachineSetup.Job? = nil,
         onAdded: @escaping (AddedMachine) -> Void = { _ in }, onCancel: @escaping () -> Void = {}
     ) -> MachineSetupOverlay {
         MachineSetupOverlay(
-            purpose: action.map { .run($0) } ?? .add(taken: taken) { suggestions },
+            purpose: job.map { .run($0) } ?? .add(taken: taken) { suggestions },
             makeSetup: { [cli, logins] job in
                 MachineSetup(job: job, runner: cli.runner, logins: logins) {
                     MachineLogins.loginAskpass(for: $0, program: Self.zen, socketPath: "/tmp/c.sock")

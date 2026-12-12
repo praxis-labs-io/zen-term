@@ -28,8 +28,8 @@ enum MachineCards {
             onDismiss: host.close)
     }
 
-    static func setup(running action: MachineAction?, host: Host) -> MachineSetupOverlay {
-        MachineSetupOverlay(actions: host.actions, machines: host.machines(), running: action, onClose: host.close)
+    static func setup(running job: MachineSetup.Job?, host: Host) -> MachineSetupOverlay {
+        MachineSetupOverlay(actions: host.actions, machines: host.machines(), running: job, onClose: host.close)
     }
 
     // Settings opens it, so closing it either way returns to Settings, as the form does.

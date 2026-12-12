@@ -6,7 +6,7 @@ import TerminalKit
 final class MachineSetupOverlay: ModalShell, ModalOverlay {
     enum Purpose {
         case add(taken: Set<String>, suggestions: () async -> [String])
-        case run(MachineAction)
+        case run(MachineSetup.Job)
     }
 
     private let purpose: Purpose
@@ -57,13 +57,13 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     }
 
     convenience init(
-        actions: MachineFormOverlay.Actions, machines: [TerminalKit.Machine], running action: MachineAction? = nil,
+        actions: MachineFormOverlay.Actions, machines: [TerminalKit.Machine], running job: MachineSetup.Job? = nil,
         onClose: @escaping () -> Void
     ) {
         let added = Set(machines.map(\.target))
         let configRoot = ConfigLoader.defaultRoot
         let purpose =
-            action.map(Purpose.run)
+            job.map(Purpose.run)
             ?? .add(taken: added) { await MachineTargets.load(added: added, configRoot: configRoot) }
         self.init(purpose: purpose, makeSetup: actions.setup, onAdded: { _ in onClose() }, onCancel: onClose)
     }
@@ -116,7 +116,7 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
     private static func job(for purpose: Purpose, target: String, name: String = "") -> MachineSetup.Job {
         switch purpose {
         case .add: .add(target: target, name: name.isEmpty ? nil : name)
-        case .run(let action): action.job
+        case .run(let job): job
         }
     }
 
@@ -127,10 +127,10 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
 
     // An add always reads the fields, so a retry after an edit asks for what the fields now say.
     private var job: MachineSetup.Job {
-        guard case .run(let action) = purpose else {
+        guard case .run(let job) = purpose else {
             return Self.job(for: purpose, target: enteredTarget, name: enteredName)
         }
-        return action.job
+        return job
     }
 
     private var enteredTarget: String { targetField.text.trimmingCharacters(in: .whitespacesAndNewlines) }

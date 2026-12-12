@@ -29,6 +29,10 @@ import WorktreeKit
                     ]
                 ),
                 (
+                    "Machines",
+                    [Window.reconnectFailedToast(machine: "air", reason: "The host is not answering.")]
+                ),
+                (
                     "New worktree refused",
                     SidebarController.NewWorktreeRefusal.allCases.map(Window.newWorktreeRefusedToast)
                 ),
