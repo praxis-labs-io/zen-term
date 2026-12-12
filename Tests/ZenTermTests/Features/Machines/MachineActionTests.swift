@@ -5,6 +5,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @Suite(.leakChecked)
+@MainActor
 struct MachineActionTests {
     private func offered(_ state: TerminalKit.Machine.State) -> MachineAction? {
         MachineAction.offered(for: TerminalKit.Machine(id: "c1", name: "air", state: state, build: "old"))
@@ -29,7 +30,7 @@ struct MachineActionTests {
 
     @Test func eachActionsSidebarIcon_isItsSymbol_andItsTooltipIsTheActionAlone() {
         let looks = [MachineAction.reconnect(machine: "air"), .logIn(machine: "air"), .update(machine: "air")]
-            .map(SidebarMachineSection.look(of:))
+            .map { SidebarMachineSection.look(of: $0) }
         #expect(looks.map(\.symbol) == ["arrow.clockwise", "lock", "origami"])
         #expect(looks.map(\.tooltip) == ["Reconnect", "Log in", "Update"])
     }
