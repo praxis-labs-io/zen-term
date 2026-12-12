@@ -19,7 +19,7 @@ final class ToolFloatControllerTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        for floatController in floatControllers { floatController.shutdown() }
+        for floatController in floatControllers { floatController.shutdown(by: .agent) }
         floatControllers = []
         windows = []
         try? FileManager.default.removeItem(at: root)
@@ -208,7 +208,7 @@ final class ToolFloatControllerTests: WindowTestCase {
         floats.close()
         XCTAssertFalse(surface.terminated)
 
-        floats.shutdown()
+        floats.shutdown(by: .agent)
         XCTAssertTrue(surface.terminated, "a hidden persistent float must not outlive its tab")
     }
 
@@ -407,7 +407,7 @@ final class ToolFloatControllerTests: WindowTestCase {
         let (floats, spawned, _, deliver) = makeHeldProbeFloats(cwd: repo)
 
         floats.toggle(spec("lazygit", persist: .directory))
-        floats.shutdown()
+        floats.shutdown(by: .agent)
         deliver()
 
         XCTAssertTrue(

@@ -55,7 +55,7 @@ struct TerminalServerDetachTests {
             root.end()
             throw error
         }
-        for surface in surfaces { surface.terminate() }
+        for surface in surfaces { surface.terminate(by: .agent) }
         connection.close()
         root.end()
     }
@@ -73,8 +73,8 @@ struct TerminalServerDetachTests {
             let link = try #require(session.server.linkForTesting(of: detached))
 
             session.server.detach([detached])
-            detached.terminate()
-            sentinel.terminate()
+            detached.terminate(by: .agent)
+            sentinel.terminate(by: .agent)
             withExtendedLifetime(link) {}
 
             await session.awaitEnded(closed.address)
@@ -91,10 +91,10 @@ struct TerminalServerDetachTests {
             let closed = try await session.sleeper()
             let detached = session.reattached(to: kept)
             session.server.detach([detached])
-            detached.terminate()
+            detached.terminate(by: .agent)
 
             let sentinel = session.reattached(to: closed)
-            sentinel.terminate()
+            sentinel.terminate(by: .agent)
 
             await session.awaitEnded(closed.address)
             #expect(!session.server.isWithheld(kept.address), "the detached surface's late reattach ended its terminal")

@@ -122,7 +122,7 @@ final class ServerTerminalLinkTests: XCTestCase {
         link.feed = surface.startExternal(TerminalSurfaceConfig(command: "/bin/sh"), host: link)
         defer {
             surface.view.removeFromSuperview()
-            surface.terminate()
+            surface.terminate(by: .agent)
         }
         let grid = try XCTUnwrap(surface.grid)
 

@@ -19,5 +19,5 @@ final class SurfaceLink: ExternalTerminalIO, @unchecked Sendable {
     }
     func surfaceFocused(_ focused: Bool) { attachment?.focus(focused) }
     func surfaceThemed(_ theme: TerminalTheme) {}
-    func surfaceTerminated() {}
+    func surfaceTerminated(by closer: TerminalCloser) {}
 }

@@ -75,8 +75,10 @@ public final class RecordingSurface: NSObject, TerminalSurface {
         focusCount += 1
         if moved { focusRenders.append(true) }
     }
-    public func terminate() {
+    public private(set) var closer: TerminalCloser?
+    public func terminate(by closer: TerminalCloser) {
         terminated = true
+        self.closer = closer
         isStarted = false
     }
     public private(set) var focusRenders: [Bool] = []

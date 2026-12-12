@@ -27,7 +27,7 @@ extension GitProbeCancelTests {
         }
 
         isolated deinit {
-            floats.shutdown()
+            floats.shutdown(by: .agent)
             MachineCommand.runOverrideForTesting = nil
             GitCommand.forgetAvailabilityForTesting()
         }
@@ -45,7 +45,7 @@ extension GitProbeCancelTests {
             floats.toggle(Self.float("lazygit", requiresGitRepo: true))
             await waitUntil("the probe to wait on the git availability check") { availability.isWaiting }
 
-            floats.shutdown()
+            floats.shutdown(by: .agent)
             availability.release()
             await waitUntil("the cancelled probe to finish") { self.probes.allSatisfy(\.isSettledForTesting) }
 

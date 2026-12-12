@@ -306,7 +306,7 @@ final class SidebarWorktreeRowTests: WindowTestCase {
         let path = alpha.appendingPathComponent("feature/one", isDirectory: true)
 
         XCTAssertEqual(c.closedByRemoval(atPath: path), ClosedByRemoval(workspaces: ["Alpha: feature/one"]))
-        c.worktreeRemovalsChanged(.removed(path))
+        c.worktreeRemovalsChanged(.removed(path, by: .user))
         WorktreeStore.isRemovedOverrideForTesting = { _ in true }
         c.checkForRemovedWorktreesForTesting()
         drainMainQueue()

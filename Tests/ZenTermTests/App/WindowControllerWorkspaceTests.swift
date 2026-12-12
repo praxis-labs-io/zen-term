@@ -146,7 +146,7 @@ final class WindowControllerWorkspaceTests: WindowTestCase {
         var closed = false
         c.onClosed = { closed = true }
 
-        c.closeTabs(atPath: root)
+        c.closeTabs(atPath: root, by: .agent)
 
         XCTAssertFalse(closed)
         XCTAssertEqual(c.workspaceIDsForTesting, [first])
@@ -181,7 +181,7 @@ final class WindowControllerWorkspaceTests: WindowTestCase {
         var closed = false
         c.onClosed = { closed = true }
 
-        c.closeTabs(atPath: root)
+        c.closeTabs(atPath: root, by: .agent)
 
         XCTAssertEqual(c.workspaceIDsForTesting, [first])
         XCTAssertEqual(c.activeWorkspaceIDForTesting, first)

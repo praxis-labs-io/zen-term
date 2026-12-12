@@ -26,7 +26,7 @@ final class LinkPreviewTests: WindowTestCase {
     }
 
     override func tearDown() {
-        controller.shutdown()
+        controller.shutdown(by: .agent)
         controller = nil
         window = nil
         GeneralConfig.setCurrentForTesting(originalConfig)

@@ -75,7 +75,7 @@ struct TerminalServerProgramStatusTests {
             pane.text.contains("\u{1b}]7501;state=working:app=claude-code")
         }
 
-        server.end(here.address)
+        server.end(here.address, by: .agent)
         await waitUntil("the ended terminal's status to clear", timeout: .seconds(15)) {
             server.programStatuses[here.address] == nil
         }

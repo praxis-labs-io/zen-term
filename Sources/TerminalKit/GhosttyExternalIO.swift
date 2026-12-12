@@ -63,15 +63,15 @@ public final class GhosttyExternalIO: @unchecked Sendable {
         if freesNow { free() }
     }
 
-    func end() {
+    func end(by closer: TerminalCloser) {
         let ending: ExternalTerminalIO? = lock.withLock {
             surfacePtr = nil
             defer { isEnded = true }
             return isEnded ? nil : host
         }
         guard let ending else { return }
-        if Thread.isMainThread { return ending.surfaceTerminated() }
-        DispatchQueue.main.async { ending.surfaceTerminated() }
+        if Thread.isMainThread { return ending.surfaceTerminated(by: closer) }
+        DispatchQueue.main.async { ending.surfaceTerminated(by: closer) }
     }
 
     private var liveHost: ExternalTerminalIO? { lock.withLock { isEnded ? nil : host } }

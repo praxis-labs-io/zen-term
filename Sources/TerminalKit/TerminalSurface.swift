@@ -349,7 +349,7 @@ public protocol TerminalSurface: AnyObject {
     /// whichever machine it runs. Nil while `isStarted` is false or when the backend cannot say.
     var foreground: ForegroundProgram? { get }
 
-    /// False until `start(_:)` brings the terminal up, after a failed start, and after `terminate()`.
+    /// False until `start(_:)` brings the terminal up, after a failed start, and after `terminate(by:)`.
     var isStarted: Bool { get }
 
     /// Whether any input was sent to the program, whatever its source: a key, a paste, a click. A modifier alone,
@@ -369,7 +369,7 @@ public protocol TerminalSurface: AnyObject {
     /// size is the terminal's.
     var sizeOwner: TerminalSizeOwner? { get }
 
-    /// Does nothing once `terminate()` has run.
+    /// Does nothing once `terminate(by:)` has run.
     func start(_ config: TerminalSurfaceConfig)
     func focus()
 
@@ -383,7 +383,8 @@ public protocol TerminalSurface: AnyObject {
     /// the first responder alone.
     func setFocused(_ focused: Bool)
 
-    func terminate()
+    /// Ends the program for good. `closer` says whether a person or an agent closed the pane.
+    func terminate(by closer: TerminalCloser)
 
     /// Holds the grid size while the chrome animates the frame, reconciling when the last hold releases.
     /// Calls nest; an unmatched release is ignored.

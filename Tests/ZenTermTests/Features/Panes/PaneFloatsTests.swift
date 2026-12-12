@@ -23,7 +23,7 @@ final class PaneFloatsTests {
     }()
 
     isolated deinit {
-        floats.shutdown()
+        floats.shutdown(by: .agent)
     }
 
     @Test func aFloatPaneHasItsOwnTokenAndControlSocket_andIsHandledAsAFloat() throws {

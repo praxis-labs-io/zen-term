@@ -330,7 +330,7 @@ final class RepoPickerPresentationTests: WindowTestCase {
         let card = try XCTUnwrap(picker.presentedConfirmForTesting)
 
         try XCTUnwrap(button(in: card, title: "Remove")).onTap()
-        c.worktreeRemovalsChanged(.removed(alpha.appendingPathComponent("feature/one", isDirectory: true)))
+        c.worktreeRemovalsChanged(.removed(alpha.appendingPathComponent("feature/one", isDirectory: true), by: .user))
         landings.land()
         XCTAssertNil(card.superview, "the confirm has finished leaving")
 
@@ -353,7 +353,7 @@ final class RepoPickerPresentationTests: WindowTestCase {
         let picker = try XCTUnwrap(pickers(in: c).first)
         XCTAssertEqual(c.tabCount(atPath: removed), 1)
 
-        c.worktreeRemovalsChanged(.removed(removed))
+        c.worktreeRemovalsChanged(.removed(removed, by: .user))
 
         XCTAssertEqual(c.tabCount(atPath: removed), 0, "the tab goes with the folder")
         XCTAssertTrue(pickers(in: c).contains { $0 === picker }, "the picker does not")

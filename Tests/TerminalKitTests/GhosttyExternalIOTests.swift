@@ -55,9 +55,9 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
             "the feed never reached ghostty")
 
         let returned = Self.abortUnlessSignaled(within: 5, "terminate deadlocked against a feed parked on the mailbox")
-        surface.terminate()
+        surface.terminate(by: .agent)
         returned.signal()
-        surface.terminate()
+        surface.terminate(by: .agent)
         let freeWaitsOnTheFeed = io.hasFreeAfterFeed
         #expect(freeWaitsOnTheFeed, "terminate freed the surface under the feed in flight")
 
@@ -137,7 +137,7 @@ final class GhosttyExternalIOTests: SurfaceHostSuite {
         func surfaceResized(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {}
         func surfaceFocused(_ focused: Bool) {}
         func surfaceThemed(_ theme: TerminalTheme) {}
-        func surfaceTerminated() { terminations += 1 }
+        func surfaceTerminated(by closer: TerminalCloser) { terminations += 1 }
         func surfaceShown(_ shown: Bool) { self.shown.append(shown) }
     }
 }

@@ -59,7 +59,7 @@ final class OrphanPlacer {
         let server = server()
         for address in restore.closedWithTab where server?.isShowing(address) == false {
             Log.info("ending terminal \(address), whose tab closed with its last pane", category: .workspace)
-            server?.end(address)
+            server?.end(address, by: .agent)
         }
     }
 
@@ -344,7 +344,7 @@ final class OrphanPlacer {
         let server = server()
         for address in ending where server?.isShowing(address) == false {
             Log.info("ending scratch terminal \(address), which no tab took", category: .workspace)
-            server?.end(address)
+            server?.end(address, by: .agent)
         }
     }
 }

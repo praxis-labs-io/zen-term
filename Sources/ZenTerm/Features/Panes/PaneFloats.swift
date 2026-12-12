@@ -104,18 +104,18 @@ final class PaneFloats: NSObject {
         change(&entries[index].record)
     }
 
-    func close(token: Int) {
+    func close(token: Int, by closer: TerminalCloser) {
         guard let index = entries.firstIndex(where: { $0.token == token }) else { return }
         let entry = entries.remove(at: index)
-        entry.surface.terminate()
+        entry.surface.terminate(by: closer)
         NavRegistry.shared.unregister(token: token)
         Log.info("surface stopped (float pane)", category: .surface)
         onSurfacesReleased?([entry.surfaceID])
         onPaneTokensReleased?([token])
     }
 
-    func shutdown() {
-        for token in entries.map(\.token) { close(token: token) }
+    func shutdown(by closer: TerminalCloser) {
+        for token in entries.map(\.token) { close(token: token, by: closer) }
     }
 
     private func entry(of s: TerminalSurface) -> Entry? { entries.first { $0.surface === s } }
@@ -157,13 +157,13 @@ extension PaneFloats: TerminalSurfaceDelegate {
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let token = entry(of: s)?.token else { return }
         onSurfaceExited?(s)
-        close(token: token)
+        close(token: token, by: .agent)
     }
     func surfaceDidFailToStart(_ s: TerminalSurface) {
         guard let token = entry(of: s)?.token else { return }
         onSurfaceStartFailed?(
             { [weak self] in self?.retryStart(token) },
-            { [weak self] in self?.close(token: token) })
+            { [weak self] in self?.close(token: token, by: .user) })
     }
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
         presenter?.surface(s, backgroundDidChange: color)

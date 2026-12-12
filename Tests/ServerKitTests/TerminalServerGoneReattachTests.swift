@@ -43,7 +43,7 @@ struct TerminalServerGoneReattachTests {
 
         let surface = reattaching(
             server, in: folder, labels: [ServerLabel.pane: "41"], startingFreshWhenGone: true)
-        defer { surface.terminate() }
+        defer { surface.terminate(by: .agent) }
 
         await waitUntil("a fresh terminal", timeout: Self.serverTimeout) {
             let count = try await live(connection).count
@@ -65,7 +65,7 @@ struct TerminalServerGoneReattachTests {
         let server = root.terminalServer()
 
         let surface = reattaching(server, in: root.scratch, labels: [:], startingFreshWhenGone: false)
-        defer { surface.terminate() }
+        defer { surface.terminate(by: .agent) }
         #expect(server.serves(surface))
 
         await waitUntil("the adoption to give up on the gone terminal", timeout: Self.serverTimeout) {

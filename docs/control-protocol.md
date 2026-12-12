@@ -518,7 +518,10 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `by_user: true`, and `exited with code N after the user quit it` for an exit within 10 seconds
   of a `terminal.user_quit`. The finished terminal's record and a wait on it carry
   `ended_by_user`, `close` or `quit`, which `zen wait` prints as `endedByUser`. Every kill `zen`
-  sends has `by_user: false`: an agent's close is not the user's.
+  sends has `by_user: false`: an agent's close is not the user's. The app sends `by_user: true`
+  when a person closed the pane: the close shortcut, a menu item or close button, a person's tab,
+  workspace or window close, and Quit and End Programs. Its `pane.close`, `tab.close` and
+  `workspace.close` send `by_user: false`.
 
 ### `zen pane run`
 

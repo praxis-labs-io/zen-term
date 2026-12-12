@@ -33,7 +33,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
     override func tearDown() async throws {
         server.close()
         surface.view.removeFromSuperview()
-        surface.terminate()
+        surface.terminate(by: .agent)
         window.close()
         try await super.tearDown()
     }
@@ -112,7 +112,7 @@ final class TerminalServerLinkStateTests: XCTestCase {
         waitUntil(recorder.states.last == .reconnecting, "the pane to reconnect", timeout: 10)
         let link = try XCTUnwrap(server.linkForTesting(of: surface))
 
-        server.terminated(link)
+        server.terminated(link, by: .agent)
 
         let logged = { () -> String in
             Log.fileSink?.flush()

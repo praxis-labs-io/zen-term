@@ -46,7 +46,7 @@ final class PaneCanvasController: NSObject {
     private static let minSplitRatio: Double = 0.12
 
     /// Fires only when the last shell exits on its own; a ⌘W goes through `closeFocused()`.
-    var onLastPaneClosed: (() -> Void)?
+    var onLastPaneClosed: ((TerminalCloser) -> Void)?
 
     var onPanesRemoved: (([PaneID]) -> Void)?
 
@@ -212,13 +212,13 @@ final class PaneCanvasController: NSObject {
     }
 
     func start() {
-        reconcileAndRender()
+        reconcileAndRender(endingRemovedBy: .agent)
         focusFrontmost()
     }
 
-    private func reconcileAndRender() {
+    private func reconcileAndRender(endingRemovedBy closer: TerminalCloser) {
         let diff = paneDiff(from: Array(registry.ids), to: tree.leafIDs)
-        let created = registry.apply(diff)
+        let created = registry.apply(diff, endingRemovedBy: closer)
         var registered: [(SurfaceID, PaneID)] = []
         for (id, surface) in created {
             surface.delegate = self
@@ -423,7 +423,7 @@ final class PaneCanvasController: NSObject {
     }
 
     private func rebuildIfCollapsing() {
-        if tree.leafIDs.count > 1 { reconcileAndRender() }
+        if tree.leafIDs.count > 1 { reconcileAndRender(endingRemovedBy: .agent) }
     }
 
     private func popZoomTransition(resizesCanvas: Bool, growing: Bool) {
@@ -514,7 +514,7 @@ final class PaneCanvasController: NSObject {
         tree = PaneTree(
             root: root, focusedLeaf: stays.contains(closed.focusedLeaf) ? closed.focusedLeaf : root.leafIDs[0])
         clearZoomIfLeafGone()
-        reconcileAndRender()
+        reconcileAndRender(endingRemovedBy: .agent)
         if keepsKeyFocus { focusActivePane() }
     }
 
@@ -578,7 +578,7 @@ final class PaneCanvasController: NSObject {
         restoredTokenByLeaf[newLeaf] = restoring
         tree = tree.splitting(source, axis: axis, newLeaf: newLeaf, newSplit: newSplit)
         if !focusing { tree.focusedLeaf = focused }
-        reconcileAndRender()
+        reconcileAndRender(endingRemovedBy: .agent)
         canvasView.layoutSubtreeIfNeeded()
         if focusing { focusActivePane() }
         if !Motion.isReduceMotionEnabled(), let split = splitViewByID[newSplit] {
@@ -646,7 +646,7 @@ final class PaneCanvasController: NSObject {
         if let container = splitViewByID[split] {
             container.setRatio(next)
         } else {
-            reconcileAndRender()
+            reconcileAndRender(endingRemovedBy: .agent)
             focusActivePane()
         }
         return true
@@ -661,20 +661,20 @@ final class PaneCanvasController: NSObject {
     }
 
     @discardableResult
-    func closeFocused() -> Bool { close(tree.focusedLeaf, refocusing: true) }
+    func closeFocused() -> Bool { close(tree.focusedLeaf, refocusing: true, by: .user) }
 
     @discardableResult
-    func close(token: Int) -> Bool {
+    func close(token: Int, by closer: TerminalCloser) -> Bool {
         guard let leaf = leafID(token: token) else { return false }
-        return close(leaf, refocusing: holdsKeyFocusInCanvas)
+        return close(leaf, refocusing: holdsKeyFocusInCanvas, by: closer)
     }
 
-    private func close(_ leaf: PaneID, refocusing: Bool) -> Bool {
+    private func close(_ leaf: PaneID, refocusing: Bool, by closer: TerminalCloser) -> Bool {
         guard let next = tree.closing(leaf) else { return false }
         let closing = captureDyingPane(leaf)
         tree = next
         clearZoomIfLeafGone()
-        reconcileAndRender()
+        reconcileAndRender(endingRemovedBy: closer)
         dissolveClosedPane(closing)
         if refocusing { focusActivePane() }
         return true
@@ -700,8 +700,8 @@ final class PaneCanvasController: NSObject {
         }
     }
 
-    func shutdown() {
-        registry.terminateAll()
+    func shutdown(by closer: TerminalCloser) {
+        registry.terminateAll(by: closer)
         if !surfaceIDByLeaf.isEmpty { onSurfacesReleased?(Array(surfaceIDByLeaf.values)) }
         surfaceIDByLeaf.removeAll()
         let releasedTokens = Array(tokenByLeaf.values)
@@ -794,25 +794,25 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         guard let id = leafID(of: s) else { return }
         onSurfaceExited?(s)
-        closePane(id)
+        closePane(id, by: .agent)
     }
 
     func surfaceDidFailToStart(_ s: TerminalSurface) {
         guard let id = leafID(of: s) else { return }
         onSurfaceStartFailed?(
             { [weak self] in self?.retryStart(id) },
-            { [weak self] in self?.closePane(id) })
+            { [weak self] in self?.closePane(id, by: .user) })
     }
 
-    private func closePane(_ id: PaneID) {
+    private func closePane(_ id: PaneID, by closer: TerminalCloser) {
         guard let next = tree.closing(id) else {
-            onLastPaneClosed?()
+            onLastPaneClosed?(closer)
             return
         }
         let closing = captureDyingPane(id)
         tree = next
         clearZoomIfLeafGone()
-        reconcileAndRender()
+        reconcileAndRender(endingRemovedBy: closer)
         dissolveClosedPane(closing)
         if !isToolFloatOpen() { registry.surface(for: tree.focusedLeaf)?.focus() }
     }

@@ -51,7 +51,7 @@ final class GhosttyGridTests: SurfaceHostSuite {
         let placed = grid.mark(TerminalGridPoint(row: try await awaitRow(grid, "MARKHERE"), column: 0))
         let mark = try #require(placed)
 
-        surface.terminate()
+        surface.terminate(by: .agent)
 
         #expect(mark.place == .gone)
         let gridAfter = surface.grid
@@ -63,7 +63,7 @@ final class GhosttyGridTests: SurfaceHostSuite {
         _ = try await awaitRow(grid, "xx NEEDLE")
         let mark = try await selectedMark(surface, needle: "NEEDLE")
 
-        surface.terminate()
+        surface.terminate(by: .agent)
 
         #expect(mark.place == .gone)
     }

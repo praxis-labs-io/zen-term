@@ -40,7 +40,7 @@ struct TerminalServerMachineDropInputTests {
         }
         let shown = await screen()
         #expect(!shown.contains("got-dropped"), "\(shown)")
-        surface.terminate()
+        surface.terminate(by: .agent)
         connection.close()
         root.end()
     }

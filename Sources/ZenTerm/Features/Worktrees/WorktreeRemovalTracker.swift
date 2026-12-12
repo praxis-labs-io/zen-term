@@ -1,4 +1,5 @@
 import Foundation
+import TerminalKit
 import WorktreeKit
 
 // App-wide, so no window opens a tab into a worktree still being deleted. Main-thread only.
@@ -10,7 +11,7 @@ final class WorktreeRemovalTracker {
 
     enum Change {
         case began(URL)
-        case removed(URL)
+        case removed(URL, by: TerminalCloser)
         case failed(URL)
     }
 
@@ -39,7 +40,7 @@ final class WorktreeRemovalTracker {
                 self.finish(worktree.path)
                 switch result {
                 case .success:
-                    self.onChanged?(.removed(worktree.path))
+                    self.onChanged?(.removed(worktree.path, by: .user))
                     completion(nil)
                 case .failure(let error):
                     self.onChanged?(.failed(worktree.path))
@@ -51,7 +52,7 @@ final class WorktreeRemovalTracker {
 
     // `zen worktree remove` deletes the folder in its own process, so every window hears of it as of its own removal.
     func removedElsewhere(_ path: URL) {
-        onChanged?(.removed(path))
+        onChanged?(.removed(path, by: .agent))
     }
 
     // Quit waits on this: exiting mid-delete leaves a half-removed folder and git's entry for it.

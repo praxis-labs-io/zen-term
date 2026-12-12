@@ -12,7 +12,7 @@ struct PaneFloatsRecordTests {
     @Test func aFloatTakesItsTerminalsLabelsOnReattach() throws {
         let labeled = PaneFloats(
             env: [:], backingScale: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
-        defer { labeled.shutdown() }
+        defer { labeled.shutdown(by: .agent) }
 
         _ = labeled.open(running: PaneProgram(command: "claude"), cwd: nil, size: nil)
 
@@ -29,7 +29,7 @@ struct PaneFloatsRecordTests {
     @Test func anOlderAppsRecord_staysInTheLayoutWhileItsMachineIsOffline_andLabelsItsTerminalWhenItConnects() throws {
         let floats = PaneFloats(
             env: [:], backingScale: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
-        defer { floats.shutdown() }
+        defer { floats.shutdown(by: .agent) }
         let token = floats.open(running: nil, cwd: nil, size: nil)
         let legacy = try #require(
             LayoutDocument.Record(PaneRecord(name: "review", parent: 7, outlivesParent: true, labelsPending: true)))

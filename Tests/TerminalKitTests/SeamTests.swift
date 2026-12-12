@@ -17,7 +17,7 @@ private final class SpySurface: TerminalSurface {
         delegate?.surface(self, titleDidChange: "spy-started")
     }
     func focus() { isFocused = true }
-    func terminate() {}
+    func terminate(by closer: TerminalCloser) {}
     func paste(_ text: String) {}
     func submit() {}
     func press(_ key: TerminalKey) {}

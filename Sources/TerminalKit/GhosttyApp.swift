@@ -284,7 +284,8 @@ final class GhosttyApp {
         _ content: UnsafePointer<ghostty_clipboard_content_s>?,
         _ len: Int
     ) {
-        guard GhosttySurfaceHandle.surface(from: userdata)?.isTerminated == false, let content, len > 0 else { return }
+        guard let surface = GhosttySurfaceHandle.surface(from: userdata), surface.closer == nil, let content, len > 0
+        else { return }
         for i in 0..<len {
             let item = content[i]
             guard let mime = item.mime, String(cString: mime) == plainTextMime, let data = item.data

@@ -341,7 +341,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let persists = active.spec?.persist != .ephemeral
         close()
         guard persists, removeEntry(forSurface: active.surface) else { return }
-        release(active.surface)
+        release(active.surface, by: .user)
         onStateChanged?()
     }
 
@@ -350,7 +350,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     {
         let key = registryKey(for: spec)
         if let live = reusable(spec, anchor: anchor, on: machine) { return live }
-        discard(key)
+        discard(key, by: .agent)
         let surface = spawn(
             spec, cwd: cwd, tab: scopedTab(for: spec), on: machine, start: { self.startShell(spec.id, $0, $1, $2) })
         if spec.persist != .ephemeral {
@@ -374,7 +374,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if let pending = pendingOpen, !ids.contains(pending.id) { cancelPendingOpen() }
         if let active = activeFloat, let spec = active.spec, !ids.contains(spec.id) { close() }
         for key in Array(liveFloats.keys) where !ids.contains(liveFloats[key]?.spec.id ?? key) {
-            discard(key)
+            discard(key, by: .agent)
         }
     }
 
@@ -387,7 +387,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if opened?.hasTakenInput == true { return false }
         let wasShown = opened != nil && activeFloat?.surface === opened
         if wasShown { close() }
-        discard(key)
+        discard(key, by: .agent)
         let size = SurfaceFloatOverlay.contentSize(of: .scratch, presentedBy: presentOverlay)
         let surface = spawn(
             .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
@@ -421,16 +421,16 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     /// Clears the entry before terminate so a synchronous `surfaceDidExit` cannot resurrect it.
-    private func discard(_ key: String) {
+    private func discard(_ key: String, by closer: TerminalCloser) {
         guard let live = liveFloats.removeValue(forKey: key) else { return }
-        release(live.surface)
+        release(live.surface, by: closer)
         onStateChanged?()
     }
 
     /// Terminates `surface` and drops its `SurfaceID`, so attention for a gone float cannot outlive it.
-    private func release(_ surface: TerminalSurface) {
+    private func release(_ surface: TerminalSurface, by closer: TerminalCloser) {
         if let id = idBySurface.removeValue(forKey: ObjectIdentifier(surface)) { onSurfaceReleased?(id) }
-        surface.terminate()
+        surface.terminate(by: closer)
     }
 
     /// By surface: a key rebuilt from a spec can disagree with the key the entry was filed under.
@@ -455,38 +455,38 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             overlay.removeFromSuperview()
             if self?.dismissingOverlay === overlay { self?.dismissingOverlay = nil }
         }
-        if active.spec?.persist == .ephemeral { release(active.surface) }
+        if active.spec?.persist == .ephemeral { release(active.surface, by: .user) }
         restoreFocus()
         onStateChanged?()
     }
 
-    func shutdownScope(_ tab: TabID) {
+    func shutdownScope(_ tab: TabID, by closer: TerminalCloser) {
         if let active = activeFloat, active.tab == tab {
             cancelPendingOpen()
             activeFloat = nil
             active.overlay.removeFromSuperview()
-            if active.spec != nil { release(active.surface) }
+            if active.spec != nil { release(active.surface, by: closer) }
         }
         for key in Array(liveFloats.keys) where liveFloats[key]?.tab == tab {
-            liveFloats.removeValue(forKey: key).map { release($0.surface) }
+            liveFloats.removeValue(forKey: key).map { release($0.surface, by: closer) }
         }
         onStateChanged?()
     }
 
     // Scratch is kept for its tab, but a tool float ends with the app, and a detach would leave a served one running.
     func endToolFloats() {
-        for key in Array(liveFloats.keys) where liveFloats[key]?.spec.id != ToolFloat.scratch.id { discard(key) }
-        if let active = activeFloat, active.spec?.persist == .ephemeral { release(active.surface) }
+        for (key, live) in liveFloats where live.spec.id != ToolFloat.scratch.id { discard(key, by: .agent) }
+        if let active = activeFloat, active.spec?.persist == .ephemeral { release(active.surface, by: .agent) }
     }
 
-    func shutdown() {
+    func shutdown(by closer: TerminalCloser) {
         cancelPendingOpen()
         activeFloat?.overlay.removeFromSuperview()
-        if let active = activeFloat, active.spec != nil { release(active.surface) }
+        if let active = activeFloat, active.spec != nil { release(active.surface, by: closer) }
         activeFloat = nil
         dismissingOverlay?.removeFromSuperview()
         dismissingOverlay = nil
-        for id in Array(liveFloats.keys) { discard(id) }
+        for id in Array(liveFloats.keys) { discard(id, by: closer) }
     }
 
     var shownTarget: (surface: TerminalSurface, host: TerminalModeHost)? {
@@ -581,13 +581,13 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             activeFloat = nil
             removeEntry(forSurface: s)
             active.overlay.animateOut { active.overlay.removeFromSuperview() }
-            release(active.surface)
+            release(active.surface, by: .agent)
             restoreFocus()
             onStateChanged?()
             return
         }
         if removeEntry(forSurface: s) {
-            release(s)
+            release(s, by: .agent)
             onStateChanged?()
         }
     }

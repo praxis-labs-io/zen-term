@@ -45,6 +45,8 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     @MainActor var address: String?
     // A detached link's surface closing leaves its terminal running.
     @MainActor var isDetached = false
+    // Nil until the pane closes; a run that lands after the close ends as that closer asked.
+    @MainActor var closer: TerminalCloser?
     let pane: String
     // The pane's token, which a child's run names as its parent.
     let token: String?
@@ -500,7 +502,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
         }
     }
 
-    func surfaceTerminated() {
-        MainActor.assumeIsolated { server?.terminated(self) }
+    func surfaceTerminated(by closer: TerminalCloser) {
+        MainActor.assumeIsolated { server?.terminated(self, by: closer) }
     }
 }

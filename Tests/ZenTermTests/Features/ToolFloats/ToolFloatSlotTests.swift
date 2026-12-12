@@ -35,7 +35,7 @@ struct ToolFloatSlotTests {
             spawned.filter { $0.lastConfig?.args == ["-l", "-i", "-c", command] }
         }
 
-        isolated deinit { floats.shutdown() }
+        isolated deinit { floats.shutdown(by: .agent) }
     }
 
     private static let btop = ToolFloat(
@@ -64,7 +64,7 @@ struct ToolFloatSlotTests {
         slot.floats.toggle(Self.btop)
         slot.floats.toggle(Self.btop)
 
-        slot.floats.shutdownScope(TabID(2))
+        slot.floats.shutdownScope(TabID(2), by: .agent)
 
         let all = slot.surfaces(running: "btop")
         #expect(all.count == 1)

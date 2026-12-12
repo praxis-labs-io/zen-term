@@ -14,7 +14,7 @@ final class TabControllerLayoutApplyTests {
     private var controller: TabController?
 
     isolated deinit {
-        controller?.shutdown()
+        controller?.shutdown(by: .agent)
     }
 
     private static func leaf(_ address: String) -> LayoutDocument.Pane {

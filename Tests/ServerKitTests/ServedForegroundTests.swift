@@ -18,7 +18,7 @@ final class ServedForegroundTests: XCTestCase {
             done(true)
         }
         func surfaceThemed(_ theme: TerminalTheme) {}
-        func surfaceTerminated() {}
+        func surfaceTerminated(by closer: TerminalCloser) {}
     }
 
     private static let remoteEvent = #"""
@@ -69,7 +69,7 @@ final class ServedForegroundTests: XCTestCase {
         var sent: [Bool] = []
 
         io.interrupt { sent.append($0) }
-        io.end()
+        io.end(by: .agent)
         io.interrupt { sent.append($0) }
 
         XCTAssertEqual(sent, [true, false])

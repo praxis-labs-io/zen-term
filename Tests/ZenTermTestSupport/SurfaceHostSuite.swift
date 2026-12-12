@@ -19,7 +19,7 @@ open class SurfaceHostSuite {
     isolated deinit {
         for surface in surfaces {
             surface.view.removeFromSuperview()
-            surface.terminate()
+            surface.terminate(by: .agent)
         }
         openedWindow?.close()
     }
@@ -57,7 +57,7 @@ open class SurfaceHostSuite {
 
     public func dispose(_ surface: TerminalSurface) {
         surface.view.removeFromSuperview()
-        surface.terminate()
+        surface.terminate(by: .agent)
         surfaces.removeAll { $0 === surface }
     }
 }

@@ -1,3 +1,4 @@
+import TerminalKit
 import WorktreeKit
 import XCTest
 import ZenTermTestSupport
@@ -46,7 +47,7 @@ final class WorktreeRemovalTrackerTests: XCTestCase {
         tracker.onChanged = { change in
             switch change {
             case .began: changes.append("began")
-            case .removed: changes.append("removed")
+            case .removed(_, let closer): changes.append("removed by \(closer)")
             case .failed: changes.append("failed")
             }
         }
@@ -61,8 +62,17 @@ final class WorktreeRemovalTrackerTests: XCTestCase {
 
         XCTAssertNil(failure)
         XCTAssertFalse(tracker.isRemoving(treePath))
-        XCTAssertEqual(changes, ["began", "removed"], "removed is what closes the tabs")
+        XCTAssertEqual(changes, ["began", "removed by user"], "removed is what closes the tabs, as the person's close")
         XCTAssertFalse(FileManager.default.fileExists(atPath: treePath.path))
+    }
+
+    func test_aRemovalElsewhere_closesTheTabsAsAnAgentsClose() {
+        var closers: [TerminalCloser] = []
+        tracker.onChanged = { if case .removed(_, let closer) = $0 { closers.append(closer) } }
+
+        tracker.removedElsewhere(path)
+
+        XCTAssertEqual(closers, [.agent])
     }
 
     func test_removeRefusesAPathAlreadyInFlight() {

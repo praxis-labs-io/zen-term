@@ -13,16 +13,19 @@ public final class PaneSurfaceRegistry {
     public var ids: Set<PaneID> { Set(surfaces.keys) }
     public var allSurfaces: [TerminalSurface] { Array(surfaces.values) }
 
-    public func terminateAll() {
-        for surface in surfaces.values { surface.terminate() }
+    public func terminateAll(by closer: TerminalCloser) {
+        for surface in surfaces.values { surface.terminate(by: closer) }
         surfaces.removeAll()
     }
 
-    /// Terminates removed leaves' surfaces and returns new ones for the caller to configure and start.
+    /// Terminates removed leaves' surfaces, closed by `closer`, and returns new ones for the caller to configure and
+    /// start.
     @discardableResult
-    public func apply(_ diff: PaneDiff) -> [(id: PaneID, surface: TerminalSurface)] {
+    public func apply(_ diff: PaneDiff, endingRemovedBy closer: TerminalCloser) -> [(
+        id: PaneID, surface: TerminalSurface
+    )] {
         for id in diff.removed {
-            surfaces[id]?.terminate()
+            surfaces[id]?.terminate(by: closer)
             surfaces[id] = nil
         }
         var created: [(id: PaneID, surface: TerminalSurface)] = []

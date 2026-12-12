@@ -61,7 +61,7 @@ final class ToolFloatMachineTests {
     }
 
     isolated deinit {
-        floats.shutdown()
+        floats.shutdown(by: .agent)
         MachineCommand.runOverrideForTesting = nil
     }
 

@@ -11,7 +11,7 @@ final class TabControllerSurfaceFailureTests {
     private var controller: TabController?
 
     isolated deinit {
-        controller?.shutdown()
+        controller?.shutdown(by: .agent)
     }
 
     @Test func commandCompletionRelaysFromDrawerToWindowOwner() throws {

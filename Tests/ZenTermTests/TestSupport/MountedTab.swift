@@ -40,7 +40,7 @@ final class MountedTab {
     var spawned: [RecordingSurface] { spawns.all }
 
     func shutdown() {
-        tab.shutdown()
+        tab.shutdown(by: .agent)
         Motion.isReduceMotionEnabled = originalReduceMotion
     }
 

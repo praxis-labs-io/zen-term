@@ -20,7 +20,7 @@ final class TabControllerSurfaceStartTests {
     }
 
     isolated deinit {
-        controller?.shutdown()
+        controller?.shutdown(by: .agent)
         GeneralConfig.setCurrentForTesting(originalConfig)
     }
 
@@ -189,7 +189,7 @@ final class TabControllerSurfaceStartTests {
         let named = makeController()
         named.start()
         let other = TabController(initialCWD: nil, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
-        defer { other.shutdown() }
+        defer { other.shutdown(by: .agent) }
         other.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
         other.start()
         let namedPane = try #require(named.paneHandles.first)

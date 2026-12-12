@@ -146,7 +146,7 @@ struct ControlResponder {
             if stakes.needsForce, request.args.force != true {
                 return .failure(stakes.refusal(closing: "workspace \(name)"))
             }
-            place.window.removeWorkspace(place.id)
+            place.window.removeWorkspace(place.id, by: .agent)
             return .success(NoPayload())
         }
     }
@@ -178,7 +178,7 @@ struct ControlResponder {
                 let address = ControlAddress.tab(window: place.window.windowID, tab: place.id.raw)
                 return .failure(stakes.refusal(closing: "tab \(address)"))
             }
-            place.window.removeTab(place.id)
+            place.window.removeTab(place.id, by: .agent)
             return .success(NoPayload())
         }
     }

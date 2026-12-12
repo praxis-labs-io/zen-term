@@ -463,7 +463,7 @@ final class CloseCommandTests: WindowTestCase {
         let c = onScreen()
         try firstPane().isBusy = true
 
-        c.closeTabs(atPath: root)
+        c.closeTabs(atPath: root, by: .agent)
 
         XCTAssertFalse(c.isConfirmOpen, "worktree removal already asked, upstream of this")
         XCTAssertFalse(c.window.isVisible)
@@ -681,6 +681,21 @@ final class CloseCommandTests: WindowTestCase {
         XCTAssertEqual(c.workspaceIDsForTesting.count, 1)
     }
 
+    func test_cmdW_throughTheInterceptor_endsThePaneAsAPersonsClose() throws {
+        let c = onScreen()
+        let kept = try firstPane()
+        split(c, 1)
+        let closing = try XCTUnwrap(spawned.last, "the split focuses its new pane")
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.onReservedChord = { c.handle($0) }
+        let event = try TypedKey.chord("w", .command, keyCode: 13).event(in: c.window)
+
+        XCTAssertNil(keys.route(event), "⌘W is claimed, not passed to the pane")
+        XCTAssertEqual(closing.closer, .user)
+        XCTAssertNil(kept.closer)
+    }
+
     func test_closingTheWindowEndsEveryTabsShells() throws {
         let c = onScreen()
         let first = try activePane(c)
@@ -689,8 +704,8 @@ final class CloseCommandTests: WindowTestCase {
 
         c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
 
-        XCTAssertTrue(first.terminated)
-        XCTAssertTrue(second.terminated)
+        XCTAssertEqual(first.closer, .user)
+        XCTAssertEqual(second.closer, .user)
     }
 
     func test_withNoServerKeptByQuit_aBusyPaneIsWorkAQuitWouldStop_andAnIdleOneIsNot() throws {

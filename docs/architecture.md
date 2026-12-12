@@ -1462,7 +1462,8 @@ reports none.
   terminals. A server shell is not the app's child, so `ShellSessionLedger` never records it.
 - **Quit and End Programs kills every terminal, then quits.** It confirms in a window, opening
   the last layout first when none is open. Quit then detaches as usual and ends each live terminal
-  of the session through `TerminalServer.endEveryTerminal(within:)`, another instance's included.
+  of the session through `TerminalServer.endEveryTerminal(by: .user, within:)`, another instance's
+  included, as the user's close.
   It kills rather than stopping the server, because a kept terminal the server stops restarts at
   its next start. The next launch closes the killed panes, except a workspace tab's main pane,
   which reruns its command.

@@ -58,13 +58,13 @@ struct MachineRenamesTests {
         server.machinesChanged([ServerMachine(id: "1", name: "air", state: "connected")], at: 0)
         var killed: [String] = []
         var release: CheckedContinuation<Void, Never>?
-        server.killForTesting = { key in
+        server.killForTesting = { key, _ in
             killed.append(key)
             await withCheckedContinuation { release = $0 }
             return true
         }
 
-        server.end("air/t7")
+        server.end("air/t7", by: .agent)
         await waitUntil("the kill to start") { release != nil }
         server.machinesChanged([ServerMachine(id: "1", name: "laptop", state: "connected")], at: 0)
         #expect(server.isWithheld("laptop/t7"))
