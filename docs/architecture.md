@@ -126,9 +126,10 @@ last, else the one that showed it last; resizing or focusing never takes it. A p
 shown never sets its terminal's size: a background tab, a hidden float or drawer, a workspace not
 shown, a minimized window or the hidden app. The link tells the server with `shown` on the attach
 and a `SHOWN` frame after it, which `SurfaceVisibility` settles once per main-thread turn, so a
-canvas rebuild that takes every pane out of its window sends nothing. While another viewer sets
-the size, the pane's header names it (`TerminalSizeOwner`), and stays until the owner changes,
-since hiding a header it opened would refit the pane.
+canvas rebuild that takes every pane out of its window sends nothing. Once another viewer sets
+the size and the two grids differ, the pane's header names that viewer (`TerminalSizeOwner`). It
+stays while a refit makes the grids match, until the owner changes, since hiding a header it
+opened would refit the pane.
 
 **ZenTerm builds ghostty with the patches in `patches/ghostty-*.patch`.** `bin/build-ghosttykit`
 and `bin/build-zenterm-server` apply each to their pinned source before the build and reverse it
@@ -1399,8 +1400,10 @@ reports none.
   capped at the 8 MB of output `machine.exec` keeps, writes a read-only, quarantined copy under
   `ZenTerm/Remote Files/<machine>/` in this Mac's temp folder, and opens it. Anything else, or an
   unreachable machine, opens nothing and shows a toast.
-- **`zen` talks to its machine's server, and to the app only for what the app alone can do.**
-  `VerbRoute` is the one place `zen` picks a side for a verb both can answer. `MachineServer`
+- **`zen` talks to its machine's server, and to the app for the screen.** A verb both can answer
+  goes to the app while one answers, so `zen` behaves as it does with a window open, else to the
+  server, and the two answers differ as `docs/control-protocol.md` says. `VerbRoute` is the one
+  place `zen` picks that side. `MachineServer`
   finds the pane's own session, else the session of the build `zen` ships in, and connects with
   `restartsServer: false`, so a `zen` call never restarts a server and ends an app's panes.
 - **Local panes start through it, local tool floats never do.**

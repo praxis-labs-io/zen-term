@@ -32,7 +32,7 @@ The likely fix: one attached Mac owns each such machine's document for this deci
 ## Risks
 
 - **The Linux cross build needs two rustup targets and one flag.** The first link failed with a duplicate `_start` until `-C link-self-contained=no` let Zig supply musl's start files. `mise.toml` must pin the musl targets, or a fresh Mac fails the build.
-- **Unknown: whether the Swift static Linux SDK builds `zen` and its `ServerKit` dependency.** Settle it with a build first. `WorktreeKit` imports CryptoKit for the SHA256 worktree folder suffix, so a Linux `zen` needs a replacement that gives the same output.
+- **Unknown: whether the Swift static Linux SDK builds `zen` and its `ServerKit` dependency.** Settle it with a build first. Three targets `zen` imports use Apple-only frameworks. CryptoKit: `ServerKit`'s `SocketFlavor`, which hashes the executable's path into the session name; `AgentSetup`'s Claude and Pi setup files; and `WorktreeKit`'s worktree folder suffix. Each needs a replacement that gives the same SHA256 output, or a Linux `zen` names another session and another folder. `proc_pidinfo` and Darwin calls: `ServerKit`'s `RunningExecutable`, `FileIdentity` and `ServerSkew`, and `WorktreeKit`'s `WorktreeServerSessions`.
 
 ## Tickets
 
