@@ -539,6 +539,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onJump = { [weak self] in self?.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onMachineAction = { [weak self] in self?.runPaletteAction(.machine($0)) }
+        sidebar.onMachineFilterChanged = { [weak self] in self?.renderTabBar() }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
         onNewWorkspace = { [weak self] in self?.handle(.newWorkspace) }
         sidebar.onAddOnMachine = { [weak self] in self?.openWorkspace(on: $0, config: nil) }
@@ -1266,7 +1267,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func slide(to new: WorkspaceID) -> MountTransition {
-        let line = order.navigableWorkspaces
+        let line = order.openWorkspaces
         guard let from = line.firstIndex(of: activeWorkspace.id), let to = line.firstIndex(of: new),
             from != to
         else { return .instant }
@@ -1307,7 +1308,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private var order: WorkspaceOrder {
         WorkspaceOrder(
-            workspaces, machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
+            workspaces, machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [],
+            hiding: sidebar.hiddenMachines)
     }
 
     private func cycleWorkspace(_ delta: Int) {
@@ -1431,7 +1433,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func closeWorkspace(_ workspace: WorkspaceController) {
         Log.info("workspace closed", category: .workspace)
-        guard let place = order.navigableWorkspaces.firstIndex(of: workspace.id) else { return }
+        guard order.openWorkspaces.contains(workspace.id) else { return }
+        let landing = order.landing(closing: workspace.id)
+        let transition = landing.map(slide(to:)) ?? .instant
         workspaces.removeAll { $0 === workspace }
         workspace.recipeReadEnded()
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
@@ -1443,15 +1447,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             renderAttention()
             return
         }
-        land(at: place)
-    }
-
-    private func land(at place: Int) {
-        let remaining = order.navigableWorkspaces
-        let landing = remaining.isEmpty ? workspaces.first?.id : remaining[min(place, remaining.count - 1)]
-        guard let next = workspaces.first(where: { $0.id == landing }) else { return }
+        guard let next = workspaces.first(where: { $0.id == landing }) ?? workspaces.first else { return }
         activeWorkspace = next
-        mount(.slide(from: place < remaining.count ? .fromBottom : .fromTop))
+        mount(transition)
         if let tab = next.activeID { visit(tab) }
         renderAttention()
     }
@@ -2186,7 +2184,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
         return ViewResult.Window(
             id: ControlAddress.window(windowID), key: window.isKeyWindow,
-            workspaces: order.navigableWorkspaces.compactMap { byID[$0] }.map(listing(of:)))
+            workspaces: order.openWorkspaces.compactMap { byID[$0] }.map(listing(of:)))
     }
 
     private func listing(of workspace: WorkspaceController) -> ViewResult.Workspace {
@@ -4049,7 +4047,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func place(of tab: TabID, in workspace: WorkspaceController) -> [Int] {
-        [order.position(of: workspace.id) ?? 0, workspace.tabIDs.firstIndex(of: tab) ?? 0]
+        [order.openWorkspaces.firstIndex(of: workspace.id) ?? 0, workspace.tabIDs.firstIndex(of: tab) ?? 0]
     }
 
     // Steps from where you are rather than tracking a cursor, so answering or a new wait cannot strand the cycle.

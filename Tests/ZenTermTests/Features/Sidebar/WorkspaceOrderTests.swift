@@ -106,6 +106,67 @@ final class WorkspaceOrderTests: XCTestCase {
         XCTAssertEqual(order.navigableWorkspaces, [id(1), id(2)])
     }
 
+    private func threeMachines(hiding hidden: Set<String?>) -> WorkspaceOrder {
+        WorkspaceOrder(
+            [
+                repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b"), repo(3, on: "air", at: "/c"),
+                repo(4, on: "mini", at: "/d"),
+            ],
+            machines: listed("air", "mini"), hiding: hidden)
+    }
+
+    func test_aHiddenMachinesWorkspaces_leaveTheNumbers_butStayOpen() {
+        let order = threeMachines(hiding: ["air"])
+
+        XCTAssertEqual(order.navigableWorkspaces, [id(1), id(4)])
+        XCTAssertEqual(order.position(of: id(4)), 1, "a row's number counts the shown workspaces only")
+        XCTAssertNil(order.position(of: id(2)))
+        XCTAssertEqual(order.openWorkspaces, [id(1), id(2), id(3), id(4)])
+        XCTAssertEqual(order.sections.map(\.machine), [nil, "air", "mini"])
+    }
+
+    func test_nextAndPrevious_stepOverAHiddenMachine() {
+        let order = threeMachines(hiding: ["air"])
+
+        XCTAssertEqual(order.stop(after: id(1), 1), id(4))
+        XCTAssertEqual(order.stop(after: id(4), -1), id(1))
+        XCTAssertEqual(order.stop(after: id(4), 1), id(1), "the wrap skips it too")
+    }
+
+    func test_anActiveWorkspaceOnAMachineHiddenSince_stepsToTheNearestShownOne() {
+        let order = threeMachines(hiding: ["air"])
+
+        XCTAssertEqual(order.stop(after: id(2), 1), id(4))
+        XCTAssertEqual(order.stop(after: id(3), -1), id(1))
+    }
+
+    func test_aHiddenWorkspaceWithNoShownWorkspace_hasNoStop() {
+        let order = WorkspaceOrder(
+            [repo(1, on: "air", at: "/a"), repo(2, on: "air", at: "/b")], machines: listed("air"), hiding: ["air"])
+
+        XCTAssertNil(order.stop(after: id(1), 1), "this Mac's empty section is the one shown")
+    }
+
+    func test_hidingEveryMachine_hidesNone_andAMachineThatLeft_hidesNothing() {
+        XCTAssertEqual(threeMachines(hiding: [nil, "air", "mini"]).navigableWorkspaces.count, 4)
+        XCTAssertEqual(threeMachines(hiding: ["studio"]).hidden, [])
+    }
+
+    func test_closingAWorkspace_landsOnTheNextShownOne_elseTheOneBefore() {
+        let order = threeMachines(hiding: ["air"])
+
+        XCTAssertEqual(order.landing(closing: id(1)), id(4))
+        XCTAssertEqual(order.landing(closing: id(4)), id(1))
+        XCTAssertEqual(order.landing(closing: id(2)), id(4), "a hidden workspace closing lands on a shown one")
+    }
+
+    func test_closingTheLastShownWorkspace_landsOnAHiddenOne() {
+        let order = WorkspaceOrder(
+            [repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b")], machines: listed("air"), hiding: ["air"])
+
+        XCTAssertEqual(order.landing(closing: id(1)), id(2))
+    }
+
     func test_aWorkspaceOpeningAtAFolder_takesTheSeatOfThatFolderOnItsOwnMachineOnly() {
         let remote = repo(1, on: "air", at: "/repo")
         let other = repo(2, on: nil, at: "/other")

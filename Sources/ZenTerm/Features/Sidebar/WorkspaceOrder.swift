@@ -24,6 +24,8 @@ struct WorkspaceOrder {
     }
 
     let sections: [Section]
+    // Machines the Workspaces filter hides. Navigation skips their workspaces.
+    let hidden: Set<String?>
 
     var entries: [Entry] { sections.flatMap(\.entries) }
 
@@ -39,7 +41,8 @@ struct WorkspaceOrder {
 
     // A machine only a workspace or a newer document names comes after the listed ones, under its last known name.
     init(
-        _ workspaces: [WorkspaceController], machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = []
+        _ workspaces: [WorkspaceController], machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = [],
+        hiding: Set<String?> = []
     ) {
         let listed = Dictionary(machines.map { ($0.id, $0.name) }) { first, _ in first }
         var ids: [String] = machines.map(\.id)
@@ -53,6 +56,13 @@ struct WorkspaceOrder {
                     machine: id, machineName: listed[id] ?? MachineNames.name(id),
                     entries: Self.grouped(workspaces.filter { $0.machineID == id }))
             }
+        hidden = Self.reconciled(hiding, machines: sections.map(\.machine))
+    }
+
+    // A machine that left takes its check with it, and a machine list left with every machine unchecked shows them all.
+    static func reconciled(_ hidden: Set<String?>, machines: [String?]) -> Set<String?> {
+        let kept = hidden.intersection(machines)
+        return machines.allSatisfy(kept.contains) ? [] : kept
     }
 
     private static func grouped(_ workspaces: [WorkspaceController]) -> [Entry] {
@@ -81,13 +91,35 @@ struct WorkspaceOrder {
 
     func position(of id: WorkspaceID) -> Int? { navigableWorkspaces.firstIndex(of: id) }
 
+    // Steps over a hidden machine's workspaces, so an active one on a machine hidden since still has a next stop.
     func stop(after current: WorkspaceID, _ delta: Int) -> WorkspaceID? {
-        let line = navigableWorkspaces
-        guard delta != 0, line.count > 1, let start = line.firstIndex(of: current) else { return nil }
-        return line[(start + (delta > 0 ? 1 : -1) + line.count) % line.count]
+        let line = openWorkspaces
+        guard delta != 0, let start = line.firstIndex(of: current) else { return nil }
+        let shown = Set(navigableWorkspaces)
+        let step = delta > 0 ? 1 : line.count - 1
+        return (1..<line.count).lazy.map { line[(start + $0 * step) % line.count] }.first(where: shown.contains)
     }
 
+    // Where closing a workspace lands: the next shown one, else the one before it, else any other still open.
+    func landing(closing closed: WorkspaceID) -> WorkspaceID? {
+        let line = openWorkspaces
+        guard let place = line.firstIndex(of: closed) else { return nil }
+        let shown = Set(navigableWorkspaces)
+        let after = line[(place + 1)...]
+        let before = line[..<place].reversed()
+        return after.first(where: shown.contains) ?? before.first(where: shown.contains) ?? after.first
+            ?? before.first
+    }
+
+    // Every open workspace in sidebar order, a hidden machine's too.
+    var openWorkspaces: [WorkspaceID] { Self.ids(in: entries) }
+
+    // The workspaces the sidebar shows, which the numbered shortcuts count.
     var navigableWorkspaces: [WorkspaceID] {
+        Self.ids(in: sections.filter { !hidden.contains($0.machine) }.flatMap(\.entries))
+    }
+
+    private static func ids(in entries: [Entry]) -> [WorkspaceID] {
         entries.compactMap {
             switch $0 {
             case .workspace(let id), .worktree(let id): return id

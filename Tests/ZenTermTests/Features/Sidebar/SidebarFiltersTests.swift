@@ -96,6 +96,17 @@ final class SidebarFiltersTests {
         #expect(!sidebar.view.machineFilter.button.isActive)
     }
 
+    @Test func togglingAMachine_tellsTheWindowToRebuildItsOrder() {
+        renderTwoMachines()
+        var changes = 0
+        sidebar.onMachineFilterChanged = { changes += 1 }
+
+        sidebar.toggleMachine(at: 1)
+
+        #expect(changes == 1)
+        #expect(sidebar.hiddenMachines == ["id-air"])
+    }
+
     @Test func aHelperOnAnotherMachine_hidesWithItsAgentsMachine() {
         renderTwoMachines()
         sidebar.renderAgents([
