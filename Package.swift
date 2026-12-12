@@ -83,7 +83,7 @@ let package = Package(
         ),
         .target(
             name: "ServerKit",
-            dependencies: ["AppLog"],
+            dependencies: ["AppLog", "ControlProtocol"],
             swiftSettings: warningsAsErrors
         ),
         .target(

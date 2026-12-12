@@ -124,12 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var endsProgramsAtQuit = false
     // Quit and End Programs confirms in a window, so with none open it asks in the first one that opens.
     private var endProgramsAskOnOpen: QuitOrigin?
-    // Set by a Quit item's action and read by the quit it starts, so a quit from anywhere else is code's.
+    // Set by a Quit item's action and read by the quit it starts, so a quit from anywhere else is code's. A person's
+    // Cmd-Q while a quit's confirm is up makes that quit theirs.
     private var quitAsker: QuitOrigin?
     private var quitOrigin = QuitOrigin.code
-    var launchingPane = LaunchingPane(
-        environment: ProcessInfo.processInfo.environment,
-        serverExecutable: ServerIdentity.executable(bundleURL: Bundle.main.bundleURL, executable: ServerIdentity.build))
+    private let launchingPane = LaunchingPane(environment: ProcessInfo.processInfo.environment)
     private var isRestoringLayout = false
     // A menu bar choice waits for the first window a reopen shows: the restored layout, or the fresh one a failed load opens.
     private var pendingReveal: (() -> Void)?
@@ -1067,6 +1066,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let source = event?.cgEvent.map { "\($0.getIntegerValueField(.eventSourceUnixProcessID))" } ?? "none"
         Log.info("quit asked by \(origin): event type \(type), source pid \(source)", category: .app)
         terminate(sender)
+        quitAsker = nil
     }
 
     @objc func quitAndEndPrograms(_ sender: Any?) {
@@ -1083,6 +1083,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.endsProgramsAtQuit = true
             self?.quitAsker = origin
             self?.terminate(nil)
+            self?.quitAsker = nil
         }
     }
 
@@ -1114,7 +1115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isOnlyInstance: flavorInstances?.isOnlyInstance ?? false)
         let origin = quitAsker ?? QuitOrigin(of: NSAppleEventManager.shared().currentAppleEvent)
         quitAsker = nil
-        if !quitConfirmPending { quitOrigin = origin }
+        if !quitConfirmPending || origin == .person { quitOrigin = origin }
         if endsProgramsAtQuit { return quitEndingPrograms(keptBy: kept) }
         guard let key = controlTarget() else {
             let written = finishLayout()
@@ -1166,7 +1167,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let quitter = quitOrigin == .person ? launchingPane : nil
         guard endsSession != nil || quitter != nil else { return NSApp.reply(toApplicationShouldTerminate: true) }
         Task {
-            await quitter?.tellUserQuit(within: Self.userQuitBudget)
+            if let quitter {
+                await TerminalServer.tellUserQuit(quitter.terminal, socket: quitter.socket, within: Self.userQuitBudget)
+            }
             if let endsSession {
                 await WorktreeServerSessions.endIfWorktreeGone(
                     endsSession, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,

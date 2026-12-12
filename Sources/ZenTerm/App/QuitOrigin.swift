@@ -41,5 +41,7 @@ enum QuitOrigin: Equatable {
         self = .person
     }
 
-    private static let personalTypes: Set<NSEvent.EventType> = [.keyDown, .leftMouseUp, .leftMouseDown]
+    private static let personalTypes: Set<NSEvent.EventType> = [
+        .keyDown, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
+    ]
 }

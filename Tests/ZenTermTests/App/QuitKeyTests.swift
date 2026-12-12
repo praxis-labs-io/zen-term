@@ -40,4 +40,38 @@ final class QuitKeyTests: XCTestCase {
 
         XCTAssertEqual(askers, [.person, .code], "a hardware Cmd-Q, then one this process posted")
     }
+
+    func test_clickingQuitInEitherMenu_recordsWhetherAPersonClicked() throws {
+        let delegate = AppDelegate()
+        NSApplication.shared.delegate = delegate
+        MainMenu.install()
+        let presence = MenuBarPresence(showsWithWindows: true, load: { nil }, choose: { _ in })
+        var askers: [QuitOrigin?] = []
+        delegate.terminateForTesting = { _ in askers.append(delegate.quitAskerForTesting) }
+        let appMenu = try XCTUnwrap(NSApplication.shared.mainMenu?.items.first?.submenu)
+        let menus = [appMenu, presence.menu.menu]
+
+        for pid in [QuitOrigin.hardwareSourcePID, Int64(getpid())] {
+            for menu in menus {
+                try makeCurrent(click(postedBy: pid))
+                menu.performActionForItem(at: try XCTUnwrap(menu.items.firstIndex { $0.title == "Quit ZenTerm" }))
+            }
+        }
+
+        XCTAssertEqual(askers, [.person, .person, .code, .code], "hardware clicks, then clicks this process posted")
+        withExtendedLifetime(presence) {}
+    }
+
+    private func click(postedBy pid: Int64) throws -> NSEvent {
+        let click = try XCTUnwrap(
+            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: .zero, mouseButton: .left))
+        click.setIntegerValueField(.eventSourceUnixProcessID, value: pid)
+        return try XCTUnwrap(NSEvent(cgEvent: click))
+    }
+
+    private func makeCurrent(_ event: NSEvent) throws {
+        NSApplication.shared.postEvent(event, atStart: true)
+        let taken = NSApplication.shared.nextEvent(matching: .any, until: nil, inMode: .default, dequeue: true)
+        XCTAssertEqual(taken?.type, event.type)
+    }
 }

@@ -11,8 +11,9 @@ or Ctrl-C reads like the program ending on its own, and the agent may start it a
   1. `close`: the app ended the pane because a person closed it: the close chord, menu item, close button, a person's
      tab or window close, or Quit and End Programs.
   2. `quit`: the program is an app the pane launched, and a person quit it. The app calls `terminal.user_quit` on the
-     pane that launched it, named by `HC_TERMINAL_ID` and `HC_SESSION` in its environment, through `hc connect`, which
-     never restarts that server. A server older than the verb refuses it, and the app logs that. It counts only
+     pane that launched it, named by `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` in its environment, in one plain call
+     straight to that socket, so it never starts a server. A server older than the verb refuses it, and the app logs
+     that. It counts only
      for an exit the server observes within 10 seconds, on a monotonic clock: a kill, a lost holder or a server stop
      after the quit records nothing.
   3. `keys`: the program exited within 2 seconds of a person's input in the pane. Agent input (`terminal.keys`,

@@ -522,9 +522,10 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   when a person closed the pane: the close shortcut, a menu item or close button, a person's tab,
   workspace or window close, and Quit and End Programs. Its `pane.close`, `tab.close` and
   `workspace.close` send `by_user: false`. When a person quits an app a pane launched, by a
-  keyboard Cmd-Q, a mouse click on Quit ZenTerm or the Dock's Quit, the app sends
-  `terminal.user_quit` for `HC_TERMINAL_ID` in `HC_SESSION`, within 300 ms, before it exits. A
-  posted Cmd-Q, AppleScript, an updater and a logout send nothing.
+  keyboard Cmd-Q, a mouse click on Quit ZenTerm or Quit and End Programs, or the Dock's Quit,
+  the app sends `terminal.user_quit` for `HC_TERMINAL_ID` straight to the socket in
+  `HC_TERMINAL_SOCKET`, waiting up to 300 ms, before it exits. It never starts a server to send
+  it. A posted Cmd-Q, AppleScript, an updater and a logout send nothing.
 
 ### `zen pane run`
 
