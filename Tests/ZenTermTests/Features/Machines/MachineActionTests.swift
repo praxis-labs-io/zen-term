@@ -31,7 +31,7 @@ struct MachineActionTests {
     @Test func eachActionsSidebarIcon_isItsSymbol_andItsTooltipIsTheActionAlone() {
         let looks = [MachineAction.reconnect(machine: "air"), .logIn(machine: "air"), .update(machine: "air")]
             .map { SidebarMachineSection.look(of: $0) }
-        #expect(looks.map(\.symbol) == ["arrow.clockwise", "lock", "origami"])
+        #expect(looks.map(\.symbol) == ["arrow.clockwise", "lock", "square.and.arrow.down"])
         #expect(looks.map(\.tooltip) == ["Reconnect", "Log in", "Update"])
     }
 }
