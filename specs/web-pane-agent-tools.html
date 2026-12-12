@@ -42,6 +42,7 @@
 <tr><td>No way to run code in a page</td><td>Four probe pages whose script printed a number for <code>zen pane read</code>.</td></tr>
 <tr><td>No pane sizes in <code>zen list</code></td><td>Widths read from a probe page's <code>innerWidth</code>. An unseen third pane threw off one reading.</td></tr>
 <tr><td>Resizing only by focused pane, in 4% steps</td><td>"A quarter" came out at 26%. Resizing another pane would have needed a focus change.</td></tr>
+<tr><td>Web panes come back as shells after a relaunch</td><td>Each page reopened beside its shell, then the shell closed. The pane sizes came out wrong and were resized by hand.</td></tr>
 <tr><td>The wrong <code>zen</code> on PATH in a nested build</td><td>Calling <code>.build/out/Products/Debug/zen</code> by its path.</td></tr>
 </table>
 
@@ -130,6 +131,18 @@
 
 <h2>Tickets</h2>
 <p>One ticket is one branch and one pull request. Ordered by what unblocks the most checks.</p>
+
+<section class="card">
+<h3>0. Restore web panes <span class="tag p1">first</span></h3>
+<p>After a relaunch, each web pane comes back as an idle shell in its slot, with no URL. Every tool below assumes a page survives a relaunch. The layout saves a web pane's URL, and restore loads it in a web pane.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>After a relaunch, each web pane is a web pane in its old slot and size, showing its last URL.</li>
+  <li>Its name and parent survive, so <code>zen pane read &lt;name&gt;</code> reaches it.</li>
+  <li>A page whose parent pane did not survive the relaunch closes instead of coming back.</li>
+  <li>A layout saved by a build without web panes still loads.</li>
+</ul>
+</section>
 
 <section class="card">
 <h3>1. Snapshot a pane <span class="tag p1">first</span></h3>
