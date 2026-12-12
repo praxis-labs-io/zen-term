@@ -28,6 +28,12 @@ enum PaneSnapshot {
         return nil
     }
 
+    // A tab slid out of an occluded window stays in it, moved only by its layer, until the slide's completion runs.
+    static func isInShownTab(_ token: Int, of window: ViewResult.Window) -> Bool {
+        let tab = window.workspaces.first(where: \.active)?.tabs.first(where: \.active)
+        return tab?.panes.contains { $0.token == token } ?? false
+    }
+
     static func isShowing(_ chrome: NSView, in window: NSWindow) -> Bool {
         chrome.window === window && !chrome.isHiddenOrHasHiddenAncestor && !chrome.visibleRect.isEmpty
             && window.isVisible && !window.isMiniaturized

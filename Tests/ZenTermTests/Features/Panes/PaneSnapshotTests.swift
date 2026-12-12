@@ -83,6 +83,24 @@ struct PaneSnapshotTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
+    private func window(activeTab: Int, workspaceActive: Bool = true) -> ViewResult.Window {
+        let tabs = [7, 8].map { token in
+            ViewResult.Tab(
+                key: UUID(), id: "w1.t\(token)", title: "", active: token == activeTab,
+                panes: [ListResult.Pane(token: token, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)])
+        }
+        let workspace = ViewResult.Workspace(
+            key: UUID(), title: "", folder: "/", machine: nil, configured: false, worktree: nil,
+            active: workspaceActive, tabs: tabs)
+        return ViewResult.Window(id: "w1", key: true, workspaces: [workspace])
+    }
+
+    @Test func aPaneInTheActiveTab_isShown_andOneInAnotherTabIsNot() {
+        #expect(PaneSnapshot.isInShownTab(7, of: window(activeTab: 7)))
+        #expect(!PaneSnapshot.isInShownTab(7, of: window(activeTab: 8)))
+        #expect(!PaneSnapshot.isInShownTab(7, of: window(activeTab: 7, workspaceActive: false)))
+    }
+
     @Test func aSnapshotWithNoPath_isSavedReadableOnlyByTheUser() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = try await PaneSnapshot.write(try image(), token: 55, to: nil, in: folder)

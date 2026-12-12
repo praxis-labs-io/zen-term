@@ -18,6 +18,9 @@ extension ControlResponder {
             case .success(let place): target = (place.pane.token, place.pane.surface.view, place.window)
             }
         }
+        guard PaneSnapshot.isInShownTab(target.token, of: target.window.listing()) else {
+            return reply(.failure(PaneSnapshot.notShowing(target.token)))
+        }
         Task { @MainActor in
             do {
                 let result = try await PaneSnapshot.take(
