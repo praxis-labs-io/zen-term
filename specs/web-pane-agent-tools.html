@@ -44,6 +44,9 @@
 <tr><td>Resizing only by focused pane, in 4% steps</td><td>"A quarter" came out at 26%. Resizing another pane would have needed a focus change.</td></tr>
 <tr><td>Web panes come back as shells after a relaunch</td><td>Each page reopened beside its shell, then the shell closed. The pane sizes came out wrong and were resized by hand.</td></tr>
 <tr><td>The wrong <code>zen</code> on PATH in a nested build</td><td>Calling <code>.build/out/Products/Debug/zen</code> by its path.</td></tr>
+<tr><td>A page opened from a file cannot load its own data or modules</td><td>A <code>python3 -m http.server</code> pane per page. Under <code>loadFileURL</code>, <code>fetch</code> and <code>XMLHttpRequest</code> of a file beside the page fail, and a module script does not run.</td></tr>
+<tr><td>A page on another machine does not load</td><td>None. <code>localhost</code> and a file path both resolve on the Mac that shows the pane.</td></tr>
+<tr><td>A restored page is blank until its load finishes, and starts at the top</td><td>None. A terminal repaints from its server at once.</td></tr>
 </table>
 
 <h2>Decisions</h2>
@@ -55,6 +58,13 @@
   <li><b>No window or screen sizes yet.</b> No verb moves or sizes a window, so nothing would act on them. They come with a window resize verb, if one ships. The backing scale goes on the snapshot answer, its only use.</li>
   <li><b>Resize sets a size directly.</b> <code>pane.resize</code> takes a fraction of the canvas along one axis and sets the nearest enclosing split's ratio to reach it. It never moves focus. The 4% keyboard step stays as it is.</li>
   <li><b>A nested ZenTerm puts only its own binaries on PATH.</b> At launch, before anything reads the environment, the app removes the folder an inherited <code>GHOSTTY_BIN_DIR</code> names from its own <code>PATH</code>, when that folder is another ZenTerm's. The server and libghostty both inherit the app's environment, so both launch paths get the clean <code>PATH</code> and stay in parity. Each still appends its own folder, so a user's own PATH order still wins over the app's.</li>
+  <li><b>A restored page keeps its history and scroll.</b> The layout's <code>Page</code> record carries <code>WKWebView.interactionState</code>, captured with the layout, never on a scroll. It is opaque to us and tied to WebKit's version, so a page whose state does not restore loads its URL. A prototype restored a 750 B state to the scroll position it was captured at.</li>
+<li><b>A restored page shows its last image until it draws.</b> The app keeps each web pane's last snapshot in its caches folder and shows it in the pane at launch, until the page's first paint. The image never goes in a server document: it is 0.1 to 1.2 MB, and each document write rewrites every document. A web pane in a tab that is not showing makes no web view until the tab first shows.</li>
+<li><b>The server never runs a page.</b> A page that keeps running across a relaunch would need a browser engine in a server that also runs on Linux, and private API to show its layer in the app. The two decisions above come within a few hundred milliseconds of a terminal's repaint.</li>
+<li><b>Files load over http from a server ZenTerm Server runs, never as <code>file:</code> URLs.</b> The server of the page's machine serves the page's folder on <code>127.0.0.1</code>, so a page has a real origin. One path serves a file on this Mac and one on another machine.</li>
+<li><b>A page on another machine loads through a forward on the server's ssh login.</b> The server adds a forward to its <code>ControlMaster</code> connection with <code>ssh -O forward</code>, so no second login. It carries raw TCP, so websockets and a dev server's own hot reload work. It keeps the remote port on this Mac when that port is free, since a new port is a new origin. A machine added with <code>--via</code>, or a Windows Mac, has no shared login, so it gets no forward in this epic.</li>
+<li><b>A web pane records its machine.</b> The <code>Page</code> record holds the machine and the remote address, never this Mac's forwarded port, so restore, reload and <code>zen pane read</code> reach the same page.</li>
+<li><b>Reload on change comes from a file watcher, not a script in the page.</b> A web pane serving a folder reloads when a file in it changes. ZenTerm never injects a script into a page.</li>
 </ul>
 
 <h2>Open decisions</h2>
@@ -71,6 +81,16 @@
   <li>Compositing was unneeded. <code>cacheDisplay</code> draws a Metal layer black.</li>
 </ul>
 <p>Unknown: a window on another Space, a minimized window (the command refuses it), an app hidden with Cmd-H, a notarized build, and macOS 15.</p>
+</section>
+<section class="card">
+<h3>How ZenTerm Server speaks http <span class="tag open">needs Drew</span></h3>
+<p>The static file server needs HTTP/1.1 in zen-server, which already runs tokio with networking on.</p>
+<p><b>Recommendation:</b> write a static-only HTTP/1.1 responder on tokio: GET and HEAD, file types by extension, no keep-alive past one request. It adds no dependency. The alternative is hyper, a new dependency, which buys a parser that does not need to be hand-tested.</p>
+</section>
+<section class="card">
+<h3>Who may reach a served folder <span class="tag open">needs Drew</span></h3>
+<p>Any process of any user on the machine, and any page in any browser there, can connect to a loopback port.</p>
+<p><b>Recommendation:</b> the server binds <code>127.0.0.1</code> only, puts a random token as the first path segment, refuses a <code>Host</code> other than <code>localhost</code> or <code>127.0.0.1</code> with the port, which stops DNS rebinding, and serves nothing above the folder, symlinks out of it included. A forward reaches only a port a person or an agent named. The control protocol's security section says so.</p>
 </section>
 
 <h2>Protocol</h2>
@@ -229,6 +249,66 @@
 <ul>
   <li><code>zen pane open &lt;page&gt; --wait-for "Ready"</code> answers only after a script writes "Ready" a second after load.</li>
   <li>Text that never appears answers <code>error</code> after 15 seconds and still prints the pane.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>9. A restored page keeps its history and scroll</h3>
+<p>Depends on ticket 0.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>A page scrolled down, then relaunched, comes back at the same scroll position, with its back list.</li>
+  <li>A state WebKit refuses loads the page's URL instead, and logs why.</li>
+  <li>Scrolling a page writes no layout document.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>10. A restored page shows its last image until it draws</h3>
+<p>Depends on tickets 0 and 1.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>At launch, a web pane in the showing tab shows its last image before its page loads, and the page replaces it at its first paint.</li>
+  <li>An image from a different pane size is drawn at the top left, never stretched.</li>
+  <li>A web pane in a tab that is not showing makes no web view until its tab first shows.</li>
+  <li>Closing a web pane deletes its image.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>11. ZenTerm Server serves a page's folder</h3>
+<p>A zen-server change, then the app's. <code>zen pane open</code> of a file asks the server of the caller's machine to serve its folder, and loads the page over http.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>A page opened from a file loads a JSON file with <code>fetch</code> and runs a module script beside it.</li>
+  <li>A request without the token, with another <code>Host</code>, or for a path above the folder answers 404.</li>
+  <li>The served folder stops with its last web pane.</li>
+  <li>A file on another machine opens, once ticket 12 lands.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>12. A page on another machine loads through a forward</h3>
+<p>A zen-server change, then the app's. A server request adds a forward on a machine's ssh login and answers with this Mac's port. Another removes it.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li><code>zen pane open localhost:3000</code> from a pane on another machine shows that machine's server, with no login prompt.</li>
+  <li>A dev server's hot reload works through it.</li>
+  <li>Port 3000 on this Mac is used when free, and another port when not.</li>
+  <li>After the shared login ends, a reload adds the forward again.</li>
+  <li>A machine added with <code>--via</code> answers <code>error</code> and says why.</li>
+  <li>The forward is removed with its last web pane.</li>
+</ul>
+</section>
+
+<section class="card">
+<h3>13. A served page reloads when its files change</h3>
+<p>Depends on ticket 11.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>Writing a file in the served folder reloads the web pane within a second, on this Mac and on another machine.</li>
+  <li>The reload keeps the scroll position.</li>
+  <li>A burst of writes reloads once.</li>
 </ul>
 </section>
 </main>
