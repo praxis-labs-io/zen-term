@@ -15,7 +15,6 @@ public enum TypedKey {
     private static let leftCommandDown = NSEvent.ModifierFlags(
         rawValue: NSEvent.ModifierFlags.command.rawValue | UInt(NX_DEVICELCMDKEYMASK))
 
-    // The `keyUp` that ends a press of this key.
     public func release(in window: NSWindow) throws -> NSEvent {
         try event(windowNumber: window.windowNumber, releasing: true)
     }

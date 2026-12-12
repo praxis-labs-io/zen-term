@@ -199,6 +199,36 @@ final class SettingsOverlayNavTests: WindowTestCase {
         XCTAssertEqual(second.builds, 1)
     }
 
+    func test_upFromTheReportButton_selectsTheLastSection() {
+        let (_, second, rows, win) = mountCounting()
+        let report = descendants(of: win.contentView!).compactMap { $0 as? AppButton }
+            .first { $0.title == "Report an Issue" }
+        win.makeFirstResponder(report)
+
+        report?.onArrowUp?()
+
+        XCTAssertIdentical(win.firstResponder, rows[1])
+        XCTAssertTrue(rows[1].isCurrent, "focus and the one highlight stay on the same row")
+        XCTAssertEqual(second.builds, 1)
+
+        win.makeFirstResponder(report)
+        report?.onArrowUp?()
+
+        XCTAssertIdentical(win.firstResponder, rows[1])
+        XCTAssertEqual(second.builds, 1, "a section already shown keeps its scroll and its loaded state")
+    }
+
+    func test_aHoldPendingAtTeardown_neverMountsItsSection() {
+        let (_, second, rows, win) = mountCounting()
+        rows[0].onArrowRepeat?(1)
+        let overlay = descendants(of: win.contentView!).compactMap { $0 as? SettingsOverlay }.first
+        overlay?.windowWillTearDown()
+
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: win)
+
+        XCTAssertEqual(second.builds, 0, "a section built after teardown would never hear sectionWillHide")
+    }
+
     func test_dismissing_endsAnArmedCaptureOnce() {
         let capturer = FakeKeybindCapturer()
         let overlay = SettingsOverlay(sections: [BareSection()], capturer: capturer, onClose: {})

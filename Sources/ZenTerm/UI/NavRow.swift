@@ -11,7 +11,6 @@ final class NavRow: ListRow {
 
     var onArrowUp: (() -> Void)?
     var onArrowDown: (() -> Void)?
-    // An auto-repeated Up or Down goes here when set, as -1 or 1, in place of `onArrowUp` and `onArrowDown`.
     var onArrowRepeat: ((Int) -> Void)?
     var onArrowRelease: (() -> Void)?
     var onBacktab: (() -> Void)?
@@ -107,6 +106,12 @@ final class NavRow: ListRow {
         guard hoverAccessory != nil else { return }
         refreshContent()
         layoutSubtreeIfNeeded()
+    }
+
+    // macOS withholds an arrow's keyUp while Command is held, so Command going down may be all a hold's end sends.
+    override func flagsChanged(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) { onArrowRelease?() }
+        super.flagsChanged(with: event)
     }
 
     override func keyUp(with event: NSEvent) {

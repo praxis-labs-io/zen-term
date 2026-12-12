@@ -80,6 +80,9 @@ final class RowFillSlide {
     }
 
     func rowMark(_ mark: Mark, didChangeOn row: ListRow) {
+        if mark == .focus, row.focusStrengthensCurrent {
+            for other in rows.allObjects where other !== row && other.focusStrengthensCurrent { other.refreshFill() }
+        }
         guard let track = tracks[mark], Self.carries(mark, row) || track.marked === row else { return }
         resolve(mark)
     }

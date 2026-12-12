@@ -109,6 +109,32 @@ final class NavRowWindowTests: WindowTestCase {
         XCTAssertEqual(releases, 1)
     }
 
+    func test_commandPressedDuringAHold_endsIt() throws {
+        let (row, window) = mountedRow()
+        var releases = 0
+        row.onArrowRepeat = { _ in }
+        row.onArrowRelease = { releases += 1 }
+        window.makeFirstResponder(row)
+        window.sendEvent(try TypedKey.arrowDown.event(windowNumber: window.windowNumber, isARepeat: true))
+
+        window.sendEvent(try TypedKey.commandDown.event(in: window))
+
+        XCTAssertEqual(releases, 1, "macOS withholds the arrow's keyUp while Command is held")
+    }
+
+    func test_aFlagsChangeWithoutCommand_leavesAHoldRunning() throws {
+        let (row, window) = mountedRow()
+        var releases = 0
+        row.onArrowRepeat = { _ in }
+        row.onArrowRelease = { releases += 1 }
+        window.makeFirstResponder(row)
+        window.sendEvent(try TypedKey.arrowDown.event(windowNumber: window.windowNumber, isARepeat: true))
+
+        window.sendEvent(try TypedKey.commandUp.event(in: window))
+
+        XCTAssertEqual(releases, 0)
+    }
+
     private final class KeyRecorder: NSView {
         var keyCodes: [UInt16] = []
         override func keyDown(with event: NSEvent) { keyCodes.append(event.keyCode) }

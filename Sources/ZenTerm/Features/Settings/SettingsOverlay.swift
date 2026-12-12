@@ -14,6 +14,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     private var selectedIndex = 0
     private var mountedIndex: Int?
     private var isMarking = false
+    private var isTornDown = false
     private var resignKeyObserver: NSObjectProtocol?
     private let heading = SectionCaption("Settings")
     private let divider = Divider(.vertical)
@@ -51,7 +52,10 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         super.animateOut(completion: completion)
     }
 
-    override func windowWillTearDown() { hideSelectedSection() }
+    override func windowWillTearDown() {
+        hideSelectedSection()
+        isTornDown = true
+    }
 
     private func hideSelectedSection() {
         if let mountedIndex, sections.indices.contains(mountedIndex) { sections[mountedIndex].sectionWillHide() }
@@ -269,7 +273,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
     }
 
     private func mountPendingDetail() {
-        guard !isDismissing, selectedIndex != mountedIndex else { return }
+        guard !isDismissing, !isTornDown, selectedIndex != mountedIndex else { return }
         mountDetail(selectedIndex)
     }
 
@@ -286,5 +290,8 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
 
     private func focusReportButton() { window?.makeFirstResponder(reportButton) }
 
-    private func focusNavTail() { window?.makeFirstResponder(navRows.last) }
+    private func focusNavTail() {
+        guard mountedIndex == navRows.count - 1 else { return selectSection(navRows.count - 1) }
+        window?.makeFirstResponder(navRows.last)
+    }
 }
