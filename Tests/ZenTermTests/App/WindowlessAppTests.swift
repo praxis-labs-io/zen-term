@@ -99,6 +99,30 @@ struct WindowlessAppTests {
         withExtendedLifetime(presence) {}
     }
 
+    @Test func quitInBothMenusReachesTheAppDelegate() throws {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        let savedDelegate = app.delegate
+        let savedMenu = app.mainMenu
+        defer {
+            app.delegate = savedDelegate
+            app.mainMenu = savedMenu
+        }
+        app.delegate = delegate
+        MainMenu.install()
+        let presence = MenuBarPresence(showsWithWindows: true, load: { nil }, choose: { _ in })
+        let appMenuItem = try #require(
+            app.mainMenu?.items.first?.submenu?.items.first { $0.title == "Quit ZenTerm" })
+        let menuBarItem = try #require(presence.menu.menu.items.first { $0.title == "Quit ZenTerm" })
+
+        for item in [appMenuItem, menuBarItem] {
+            let action = try #require(item.action)
+            #expect(action == #selector(AppDelegate.quitZenTerm(_:)))
+            #expect(app.target(forAction: action, to: item.target, from: item) as AnyObject? === delegate)
+        }
+        withExtendedLifetime(presence) {}
+    }
+
     @Test func theMenuBarItemShowsWithAWindowOpen_andTheDockIconFollowsWindows() {
         var dock: [Bool] = []
         let presence = MenuBarPresence(

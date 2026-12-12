@@ -58,7 +58,7 @@ final class MenuBarMenu: NSObject, NSMenuDelegate {
         addRow("Settings…", .settings)
         menu.addItem(.separator())
         let quit = menu.addItem(
-            withTitle: "Quit ZenTerm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+            withTitle: "Quit ZenTerm", action: #selector(AppDelegate.quitZenTerm(_:)), keyEquivalent: "")
         if contents?.isRunning == true { quit.subtitle = Self.quitSubtitle }
         self.quit = quit
         menu.addItem(
