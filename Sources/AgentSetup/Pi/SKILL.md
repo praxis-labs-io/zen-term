@@ -179,8 +179,28 @@ zen pane close app                             # once you have what you need
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
   `zen wait` refuse it. `zen pane get` and `zen list` show it as `web`, with
   its `url`.
-- Name every page you open, and close it once you have its content, as you
-  close a helper.
+- Name every page you open. Close one you opened to read once you have its
+  content, as you close a helper. Leave one you showed the user open.
+
+## Show work that reads better formatted
+
+Show a spec, a diagram, worked examples, a comparison or a page you are
+building in a web pane beside you, when the user would scan it rather than
+read it top to bottom. Keep answers, short lists and status in chat.
+
+```sh
+zen pane open ./spec.html --split right --name spec   # write the page, then show it
+zen pane navigate spec --reload                       # reload it after each change
+```
+
+- Write it as one self-contained HTML file: in the repo when it belongs
+  there, such as a spec, else in a temporary folder.
+- The chat reply still states the conclusion in a line or two. The page adds
+  to it.
+- Show one page per piece of work and reload it as it changes, instead of
+  opening another.
+- Once a dev server you started for the user prints its ready line, open its
+  URL beside you the same way.
 
 ## Waiting
 
