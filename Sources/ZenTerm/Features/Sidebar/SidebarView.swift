@@ -36,6 +36,8 @@ final class SidebarView: NSView, ThemeReapplying {
     static let captionLeading = padding + captionInset
     // A machine's heading sits low in its slot, so it reads with the rows below it rather than the caption above.
     static let subheadingCenterY = captionHeight / 2 + ChromeMetrics.Spacing.s4
+    // The gap sits inside the fold's clip, so a folded machine's caption stays tight on its row.
+    static let subheadingGap = ChromeMetrics.Spacing.s4
     // The sidebar and the panes start one window gutter down, so the strip centers on the pane headers' line.
     static var windowButtonCenterY: CGFloat { ModeChrome.headerCenterY }
     static var windowButtonStripHeight: CGFloat { windowButtonCenterY * 2 }
