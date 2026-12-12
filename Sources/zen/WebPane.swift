@@ -1,7 +1,16 @@
 import ControlProtocol
+import Foundation
 
 // A pane that shows a web page lives only in the app, so zen finds it in the app's view, never on the server.
 enum WebPane {
+    // The app reads a path against its caller's folder, which a `--socket` call does not send, so zen sends it whole.
+    static func absolute(_ address: String, folder: String = FileManager.default.currentDirectoryPath) -> String {
+        let expanded = (address as NSString).expandingTildeInPath
+        guard !expanded.hasPrefix("/"), !address.contains("://") else { return address }
+        let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder)).standardizedFileURL.path
+        return FileManager.default.fileExists(atPath: path) ? path : address
+    }
+
     static let kind = "web"
 
     // A name reaches the caller's own pages before another pane's, as it does for terminals.

@@ -13,6 +13,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         // A float's `end` stops its program, where ⌘W only hides it: that is `minimize`'s shortcut.
         case splitHorizontal, splitVertical, focusMode, minimize, close, end
         case hideBottomDrawer, hideRightDrawer, hideScratch
+        case back, forward, reload
 
         var symbol: String {
             switch self {
@@ -24,6 +25,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .hideBottomDrawer: return DrawerEdge.bottom.symbol
             case .hideRightDrawer: return DrawerEdge.right.symbol
             case .hideScratch: return ToolFloat.scratch.icon
+            case .back: return "chevron.left"
+            case .forward: return "chevron.right"
+            case .reload: return "arrow.clockwise"
             }
         }
 
@@ -36,7 +40,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
             case .hideScratch: return .toggleToolFloat(ToolFloat.scratch.id)
-            case .minimize, .end: return nil
+            case .minimize, .end, .back, .forward, .reload: return nil
             }
         }
 
@@ -46,6 +50,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .end: return "Close"
             case .hideBottomDrawer, .hideRightDrawer: return "Hide Drawer"
             case .hideScratch: return "Hide \(ToolFloat.scratch.title)"
+            case .back: return "Back"
+            case .forward: return "Forward"
+            case .reload: return "Reload"
             default: return chord.map { CommandCatalog.title(for: $0) } ?? ""
             }
         }
@@ -53,7 +60,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         var shortcut: String? {
             switch self {
             case .minimize: return CommandCatalog.spec(for: .closePane).shortcut
-            case .end: return nil
+            case .end, .back, .forward, .reload: return nil
             default: return chord.map { CommandCatalog.spec(for: $0).shortcut }
             }
         }
@@ -127,6 +134,35 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
 
     var onNoticeChanged: (() -> Void)?
+
+    // A web pane's path slot is its address: a click edits it, and Return loads what it holds.
+    var onAddressSubmit: ((String) -> Void)? {
+        didSet {
+            let editable = onAddressSubmit != nil
+            pathField.isEditable = editable
+            pathField.isSelectable = editable
+            pathField.focusRingType = .none
+            pathField.target = editable ? self : nil
+            pathField.action = editable ? #selector(submitAddress) : nil
+            pathField.lineBreakMode = .byTruncatingTail
+        }
+    }
+
+    @objc private func submitAddress() {
+        onAddressSubmit?(pathField.stringValue)
+        window?.makeFirstResponder(nil)
+    }
+
+    func editAddress() {
+        guard onAddressSubmit != nil else { return }
+        window?.makeFirstResponder(pathField)
+        pathField.currentEditor()?.selectAll(nil)
+    }
+
+    // A web pane needs its address and its history controls, so its header shows with headers off.
+    var holdsAddress: Bool { onAddressSubmit != nil }
+
+    private var isEditingAddress: Bool { onAddressSubmit != nil && pathField.currentEditor() != nil }
 
     private var notice: (process: ProcessIcon, tooltip: String)? {
         Self.linkNotice(for: linkState) ?? sizeOwner.map { (.sizedBy($0), "Type here to fit this pane.") }
@@ -330,8 +366,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 readout, font: Self.readoutFont, ink: ink, truncation: .byTruncatingTail)
         } else {
             pathField.isHidden = isFinding || isScrolling || content.path == nil
-            pathField.attributedStringValue = Self.text(
-                content.path ?? "", font: Self.pathFont, ink: ink, truncation: .byTruncatingHead)
+            if !isEditingAddress {
+                pathField.attributedStringValue = Self.text(
+                    content.path ?? "", font: Self.pathFont, ink: ink,
+                    truncation: onAddressSubmit == nil ? .byTruncatingHead : .byTruncatingTail)
+            }
         }
         needsUpdateConstraints = true
     }

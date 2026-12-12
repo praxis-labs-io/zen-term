@@ -34,7 +34,9 @@ public final class PageSurface: NSObject {
 
     private let webView: PageWebView
     private var pendingURL: URL?
-    private var loadWaiters: [CheckedContinuation<Void, Never>] = []
+    // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
+    private var isNavigating = false
+    private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
 
     public override init() {
@@ -75,6 +77,7 @@ public final class PageSurface: NSObject {
     public func load(_ url: URL) {
         failure = nil
         pendingURL = url
+        isNavigating = true
         if url.isFileURL {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
@@ -82,10 +85,17 @@ public final class PageSurface: NSObject {
         }
     }
 
-    public func goBack() { webView.goBack() }
-    public func goForward() { webView.goForward() }
+    public func goBack() {
+        isNavigating = webView.goBack() != nil
+    }
+
+    public func goForward() {
+        isNavigating = webView.goForward() != nil
+    }
+
     public func reload() {
         failure = nil
+        isNavigating = true
         webView.reload()
     }
 
@@ -99,16 +109,21 @@ public final class PageSurface: NSObject {
 
     /// Waits for the page in flight to finish, at most `seconds`.
     public func settled(within seconds: Double) async -> PageLoad {
-        if webView.isLoading {
+        if isNavigating || webView.isLoading {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                loadWaiters.append(continuation)
+                let id = UUID()
+                loadWaiters[id] = continuation
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .seconds(seconds))
-                    self?.resumeWaiters()
+                    self?.loadWaiters.removeValue(forKey: id)?.resume()
                 }
             }
         }
-        let error = failure ?? (webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil)
+        let error =
+            failure
+            ?? (isNavigating || webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil)
+        let shown = try? await webView.evaluateJavaScript("document.title") as? String
+        let title = shown.flatMap { $0.isEmpty ? nil : $0 } ?? self.title
         return PageLoad(url: url?.absoluteString, title: title, error: error)
     }
 
@@ -128,7 +143,8 @@ public final class PageSurface: NSObject {
     }
 
     private func resumeWaiters() {
-        let waiters = loadWaiters
+        isNavigating = false
+        let waiters = loadWaiters.values
         loadWaiters.removeAll()
         for waiter in waiters { waiter.resume() }
     }

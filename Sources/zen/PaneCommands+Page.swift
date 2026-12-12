@@ -42,7 +42,7 @@ extension PaneCommands {
 
         func run() throws {
             let args = ControlArgs(
-                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: address,
+                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: WebPane.absolute(address),
                 newTab: split == nil ? true : nil)
             let client = WebPane.client(try WebPane.app(connection, verb: "open"))
             try WebPane.print(try client.send(.pageOpen, args, expecting: PageResult.self))
@@ -73,7 +73,7 @@ extension PaneCommands {
         }
 
         func run() throws {
-            let args = ControlArgs(pane: pane, address: address, navigation: navigation)
+            let args = ControlArgs(pane: pane, address: address.map { WebPane.absolute($0) }, navigation: navigation)
             let client = WebPane.client(try WebPane.app(connection, verb: "navigate"))
             try WebPane.print(try client.send(.pageNavigate, args, expecting: PageResult.self))
         }

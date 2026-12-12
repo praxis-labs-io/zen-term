@@ -2,6 +2,7 @@ import AppKit
 import AppLog
 import ControlProtocol
 import LayoutKit
+import PageKit
 import PaneKit
 import TerminalKit
 
@@ -21,6 +22,9 @@ final class PaneCanvasController: NSObject {
     private var startupCommandByLeaf: [PaneID: PaneProgram] = [:]
     private var mainLeaf: PaneID?
     private var recordByLeaf: [PaneID: PaneRecord] = [:]
+    private var pageByLeaf: [PaneID: PageSurface] = [:]
+    // A web pane's leaf before its page exists: what it loads, from the folder it opened in.
+    private var pageAddressByLeaf: [PaneID: String] = [:]
     var workspaceEnv: [String: String]
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
@@ -129,6 +133,7 @@ final class PaneCanvasController: NSObject {
     }
 
     var title: String {
+        if let page = pageByLeaf[tree.focusedLeaf] { return page.title }
         let surface = registry.surface(for: tree.focusedLeaf)
         return PaneIdentity.tabTitle(
             title: surface?.title, directory: surface?.currentDirectory ?? cwdByLeaf[tree.focusedLeaf])
@@ -152,7 +157,7 @@ final class PaneCanvasController: NSObject {
     init(
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
-        backingScale: CGFloat? = nil,
+        backingScale: CGFloat? = nil, initialPage: String? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
@@ -178,6 +183,7 @@ final class PaneCanvasController: NSObject {
         } else if let initialCWD {
             cwdByLeaf[firstLeaf] = initialCWD
         }
+        if layout == nil, let initialPage { pageAddressByLeaf[firstLeaf] = initialPage }
         let leaves = tree.leafIDs
         if let mainPane, leaves.indices.contains(mainPane), initialCommand != nil || layout != nil {
             mainLeaf = leaves[mainPane]
@@ -217,8 +223,10 @@ final class PaneCanvasController: NSObject {
     }
 
     private func reconcileAndRender() {
-        let diff = paneDiff(from: Array(registry.ids), to: tree.leafIDs)
+        let pageLeaves = Set(pageByLeaf.keys).union(pageAddressByLeaf.keys)
+        let diff = paneDiff(from: Array(registry.ids), to: tree.leafIDs.filter { !pageLeaves.contains($0) })
         let created = registry.apply(diff)
+        let (openedPages, closedPages) = reconcilePages()
         var registered: [(SurfaceID, PaneID)] = []
         for (id, surface) in created {
             surface.delegate = self
@@ -246,11 +254,39 @@ final class PaneCanvasController: NSObject {
                 releasedTokens.append(token)
             }
         }
+        for id in closedPages {
+            hostByLeaf[id] = nil
+            recordByLeaf[id] = nil
+            cwdByLeaf[id] = nil
+            if let token = tokenByLeaf.removeValue(forKey: id) {
+                NavRegistry.shared.unregister(token: token)
+                releasedTokens.append(token)
+            }
+        }
+        _ = openedPages
         if !registered.isEmpty { onSurfacesRegistered?(registered.map(\.0)) }
         if !released.isEmpty { onSurfacesReleased?(released) }
-        if !diff.removed.isEmpty { onPanesRemoved?(diff.removed) }
+        if !diff.removed.isEmpty || !closedPages.isEmpty { onPanesRemoved?(diff.removed + closedPages) }
         if !releasedTokens.isEmpty { onPaneTokensReleased?(releasedTokens) }
         rebuildViews()
+    }
+
+    private func reconcilePages() -> (opened: [PaneID], closed: [PaneID]) {
+        let leaves = Set(tree.leafIDs)
+        let closed = pageByLeaf.keys.filter { !leaves.contains($0) }
+        for id in closed { pageByLeaf.removeValue(forKey: id)?.end() }
+        for id in pageAddressByLeaf.keys where !leaves.contains(id) { pageAddressByLeaf[id] = nil }
+        var opened: [PaneID] = []
+        for (id, address) in pageAddressByLeaf {
+            let page = PageSurface()
+            page.delegate = self
+            pageByLeaf[id] = page
+            _ = registerNavToken(for: id)
+            page.load(address, folder: cwdByLeaf[id])
+            opened.append(id)
+        }
+        pageAddressByLeaf.removeAll()
+        return (opened, closed)
     }
 
     private func launching(_ id: PaneID, token: Int, command: String?) -> TerminalSurfaceConfig {
@@ -307,6 +343,7 @@ final class PaneCanvasController: NSObject {
 
     private func hostView(for id: PaneID) -> NSView {
         if let cached = hostByLeaf[id] { return cached }
+        if let page = pageByLeaf[id] { return pageHostView(for: id, page) }
         guard let surface = registry.surface(for: id) else { return NSView() }
         let header = PaneHeader(
             content: headerContent(of: id, surface),
@@ -331,6 +368,48 @@ final class PaneCanvasController: NSObject {
         return host
     }
 
+    private func pageHostView(for id: PaneID, _ page: PageSurface) -> NSView {
+        let header = PaneHeader(
+            content: pageHeaderContent(page),
+            controls: [.back, .forward, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
+            onControl: { [weak self, weak page] control in
+                self?.focus(id)
+                switch control {
+                case .back: page?.goBack()
+                case .forward: page?.goForward()
+                case .reload: page?.reload()
+                default: control.chord.map { self?.onHeaderControl?($0) }
+                }
+            })
+        header.onAddressSubmit = { [weak self, weak page] typed in
+            page?.load(typed, folder: self?.cwdByLeaf[id])
+        }
+        let host = PanelHostView(
+            content: page.view, header: header,
+            onFocusRequest: { [weak self] in self?.focus(id) })
+        host.onSizeChange = { [weak self, weak host] in
+            guard let self, let host else { return }
+            self.refreshHeaderControls(of: id, host)
+        }
+        hostByLeaf[id] = host
+        refreshHeaderControls(of: id, host)
+        return host
+    }
+
+    private func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
+        PaneHeader.Content(
+            process: .web, name: page.failure.map { _ in "Can't Load Page" } ?? page.title,
+            path: page.url?.absoluteString ?? "")
+    }
+
+    func editFocusedPageAddress() -> Bool {
+        guard pageByLeaf[tree.focusedLeaf] != nil, let header = hostByLeaf[tree.focusedLeaf]?.header else {
+            return false
+        }
+        header.editAddress()
+        return true
+    }
+
     private func headerContent(of id: PaneID, _ surface: TerminalSurface) -> PaneHeader.Content {
         let program = surfaceIDByLeaf[id].map { running($0, surface) } ?? PaneIdentity.running(in: surface)
         return PaneIdentity.header(
@@ -342,6 +421,12 @@ final class PaneCanvasController: NSObject {
     }
 
     private func refreshHeader(of id: PaneID) {
+        if let page = pageByLeaf[id], let header = hostByLeaf[id]?.header {
+            header.content = pageHeaderContent(page)
+            header.setEnabled(page.canGoBack, .back)
+            header.setEnabled(page.canGoForward, .forward)
+            return
+        }
         guard let header = hostByLeaf[id]?.header, let surface = registry.surface(for: id) else { return }
         header.content = headerContent(of: id, surface)
     }
@@ -446,6 +531,7 @@ final class PaneCanvasController: NSObject {
         onTitleChanged?()
         panesHoldFocus = true
         registry.surface(for: id)?.focus()
+        pageByLeaf[id]?.focus()
         updateFocusBorder()
         if announces { onFocusChanged?() }
     }
@@ -565,7 +651,7 @@ final class PaneCanvasController: NSObject {
 
     private func split(
         _ source: PaneID, axis: SplitAxis, command: PaneProgram?, cwd: URL? = nil, restoring: Int? = nil,
-        focusing: Bool
+        page: String? = nil, focusing: Bool
     ) -> PaneID? {
         guard let host = hostByLeaf[source], Self.hasRoomToSplit(host, axis) else { return nil }
 
@@ -575,6 +661,7 @@ final class PaneCanvasController: NSObject {
         let inherited = cwd ?? registry.surface(for: source)?.currentDirectory ?? cwdByLeaf[source]
         cwdByLeaf[newLeaf] = removedWorktree()?.relocating(inherited) ?? inherited
         if let command { startupCommandByLeaf[newLeaf] = command }
+        if let page { pageAddressByLeaf[newLeaf] = page }
         restoredTokenByLeaf[newLeaf] = restoring
         tree = tree.splitting(source, axis: axis, newLeaf: newLeaf, newSplit: newSplit)
         if !focusing { tree.focusedLeaf = focused }
@@ -702,6 +789,8 @@ final class PaneCanvasController: NSObject {
 
     func shutdown() {
         registry.terminateAll()
+        for page in pageByLeaf.values { page.end() }
+        pageByLeaf.removeAll()
         if !surfaceIDByLeaf.isEmpty { onSurfacesReleased?(Array(surfaceIDByLeaf.values)) }
         surfaceIDByLeaf.removeAll()
         let releasedTokens = Array(tokenByLeaf.values)
@@ -847,6 +936,31 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         }
     }
 
+    var pageHandles: [PageHandle] {
+        tree.leafIDs.compactMap { id in
+            guard let token = tokenByLeaf[id], let page = pageByLeaf[id] else { return nil }
+            return PageHandle(token: token, page: page, record: recordByLeaf[id] ?? PaneRecord())
+        }
+    }
+
+    func openPage(_ address: String, beside token: Int, axis: SplitAxis, cwd: URL?, record: PaneRecord) -> Int? {
+        guard let leaf = leafID(token: token) else { return nil }
+        let keepsKeyFocus = holdsKeyFocusInCanvas
+        guard let opened = split(leaf, axis: axis, command: nil, cwd: cwd, page: address, focusing: false) else {
+            return nil
+        }
+        recordByLeaf[opened] = record
+        if keepsKeyFocus { focusActivePane() }
+        return tokenByLeaf[opened]
+    }
+
+    func focus(token: Int) { leafID(token: token).map { focus($0) } }
+
+    func setFirstPageRecord(_ record: PaneRecord) {
+        guard let id = tree.leafIDs.first, pageByLeaf[id] != nil else { return }
+        recordByLeaf[id] = record
+    }
+
     private func leafID(of surface: SurfaceID) -> PaneID? {
         surfaceIDByLeaf.first { $0.value == surface }?.key
     }
@@ -857,5 +971,18 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
 
     func focus(surface id: SurfaceID) {
         leafID(of: id).map { focus($0) }
+    }
+}
+
+extension PaneCanvasController: PageSurfaceDelegate {
+    func pageDidChange(_ page: PageSurface) {
+        guard let id = pageByLeaf.first(where: { $0.value === page })?.key else { return }
+        refreshHeader(of: id)
+        if id == tree.focusedLeaf { onTitleChanged?() }
+    }
+
+    func pageWantsFocus(_ page: PageSurface) {
+        guard let id = pageByLeaf.first(where: { $0.value === page })?.key, id != tree.focusedLeaf else { return }
+        focus(id)
     }
 }

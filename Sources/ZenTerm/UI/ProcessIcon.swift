@@ -86,6 +86,7 @@ struct ProcessIcon: Equatable {
     static let pane = purpose("Pane", "columns-2", .pane)
     static let window = purpose("Window", "app-window", .window)
     static let terminal = neutral("Terminal", "terminal")
+    static let web = kind("Web", "globe", .blue)
     static let find = neutral("Find", "search")
     static let scrollMode = neutral("Scroll Mode", "arrow-up-down")
     static let tool = neutral("Tool", "hammer")

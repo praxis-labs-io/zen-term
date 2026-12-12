@@ -906,7 +906,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
         config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
-        focusedPane: Int = 0, mainPane: Int? = 0
+        focusedPane: Int = 0, mainPane: Int? = 0, page: String? = nil
     ) -> TabController {
         let tab = index.flatMap { index in ws.flatMap { $0.tabs.indices.contains(index) ? $0.tabs[index] : nil } }
         let mainCommand =
@@ -914,7 +914,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let (id, machines) = (workspace.machineID, { [weak self] in self?.listMachines?() ?? [] })
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
-            focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor,
+            focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor, initialPage: page,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
             machine: { ShellMachine.on(id, among: machines()) },
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
@@ -2191,7 +2191,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
-                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) },
+                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
+                    + tab.pageHandles.map(listing(of:)),
                 environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv)
         }
         return ViewResult.Workspace(
@@ -2306,6 +2307,51 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func openTab(in id: WorkspaceID, cwd: URL?, command: PaneProgram?) -> TabID? {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return nil }
         return openTab(in: workspace, cwd: cwd, command: command)
+    }
+
+    func openPageTab(in id: WorkspaceID, address: String, cwd: URL?, record: PaneRecord) -> (tab: TabID, pane: Int)? {
+        guard let workspace = workspaces.first(where: { $0.id == id }) else { return nil }
+        let tab = mintTabID()
+        workspace.append(tab)
+        let c = makeController(cwd: cwd, in: workspace, page: address)
+        workspace.setController(c, for: tab)
+        wire(c, id: tab)
+        c.start()
+        c.setFirstPageRecord(record)
+        layOutUnmounted(c)
+        renderTabBar()
+        return c.pageHandles.first.map { (tab, $0.token) }
+    }
+
+    func page(token: Int) -> (tab: TabID, page: PageHandle)? {
+        pages().first { $0.page.token == token }
+    }
+
+    func pages() -> [(tab: TabID, page: PageHandle)] {
+        workspaces.flatMap { workspace in
+            workspace.tabIDs.flatMap { id in (workspace.controller(id)?.pageHandles ?? []).map { (id, $0) } }
+        }
+    }
+
+    func openPage(
+        _ address: String, beside token: Int, in tab: TabID, axis: SplitAxis, cwd: URL?, record: PaneRecord
+    ) -> Int? {
+        controller(tab)?.openPage(address, beside: token, axis: axis, cwd: cwd, record: record)
+    }
+
+    func focusPage(_ token: Int, in tab: TabID) {
+        reveal(tab)
+        if floats.isOpen { closeFloatForTabChange() }
+        controller(tab)?.focusPane(token: token)
+    }
+
+    func listing(of page: PageHandle) -> ListResult.Pane {
+        let parent = page.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
+        return ListResult.Pane(
+            token: page.token, drawer: nil, title: page.page.title, cwd: nil, busy: page.page.isLoading, agent: nil,
+            name: page.record.name, parent: parent,
+            parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
+            kind: "web", url: page.page.url?.absoluteString)
     }
 
     func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {
