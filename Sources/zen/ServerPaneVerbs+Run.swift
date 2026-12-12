@@ -60,6 +60,7 @@ extension ServerPaneVerbs {
                     .flatMap { RunOutput.save($0, token: token) } : nil
             let carried = WaitResult(
                 reason: answer.reason, exitCode: answer.exitCode, text: answer.text, outputFile: saved?.path,
+                endedByUser: answer.endedByUser,
                 pane: answer.pane?.carrying(firstTask: firstTask) ?? after.listing(started.terminal))
             return Ran(pane: ran, wait: carried, unshown: unshown, unplacedOn: unplacedOn)
         }

@@ -6,6 +6,4 @@ public enum ServerUserEnd: String, Equatable, Sendable {
     case quit
     /// A person closed the program's pane: a `terminal.kill` with `by_user` ended it.
     case close
-    /// The program exited right after a person's input in its pane.
-    case keys
 }

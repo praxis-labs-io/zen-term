@@ -40,6 +40,30 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(WaitAnswer.exitCode(for: answer), ZenFailure.programFailedCode)
     }
 
+    func test_aProgramAPersonEnded_answersWhoEndedIt_asAPaneAndAsAChild() async throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
+        let closed = try ServerTerminal.fixture([
+            "address": "t7", "state": "finished", "reason": "killed", "parent": "t1", "ended_by_user": "close",
+            "labels": ["zen.pane": "34"],
+        ])
+        let all = panes([parent, closed], caller: "t1")
+
+        let pane = try await ServerWaitAnswer.pane(
+            wait(["reason": "exit", "ended_by_user": "close"]), in: all, exitText: { _ in "" })
+        let child = try await ServerWaitAnswer.children(
+            wait([
+                "terminal": "t1", "reason": "children",
+                "children": [
+                    ["terminal": "t7", "ended": true, "reason": "exit", "ended_by_user": "quit", "children": []]
+                ],
+            ]), .any, in: all, exitText: { _ in "" })
+        let plain = try await ServerWaitAnswer.pane(wait(["reason": "exit"]), in: all, exitText: { _ in "" })
+
+        XCTAssertEqual(pane.endedByUser, "close")
+        XCTAssertEqual(child.children?.first?.endedByUser, "quit")
+        XCTAssertNil(plain.endedByUser)
+    }
+
     func test_eachServerReasonAnswersInZensWord_withItsExitCode() async throws {
         let live = try ServerTerminal.fixture(["labels": ["zen.pane": "34"]])
         let cases: [(String, WaitReason, Int32)] = [

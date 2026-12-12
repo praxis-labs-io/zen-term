@@ -503,8 +503,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   not refused.
 - `zen wait` sends `terminal.wait` with its `timeout`, at least 1 and 600 at most; a longer one
   waits 600 and the answer carries `timeoutCapped: 600`. The server's `status` and `not_started`
-  print as `stopped`, `exit` as `exited` with `exitCode` and the last 40 lines as `text`, and
-  `output`, `timeout` and `message` as themselves. `--children any|all` waits on the caller's
+  print as `stopped`, `exit` as `exited` with `exitCode`, the last 40 lines as `text` and the
+  server's `ended_by_user` as `endedByUser`, and `output`, `timeout` and `message` as themselves. `--children any|all` waits on the caller's
   children, each listed with its `pane`; `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. A child the caller closed with
   `zen pane close` is no news, even to a wait already running: once a `dry_run` of `pane.close`
@@ -517,8 +517,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   ended the child: `ended when the user closed its pane` after a `terminal.kill` with
   `by_user: true`, and `exited with code N after the user quit it` for an exit within 10 seconds
   of a `terminal.user_quit`. The finished terminal's record and a wait on it carry
-  `ended_by_user`, `close` or `quit`. Every kill `zen` sends has `by_user: false`: an agent's
-  close is not the user's.
+  `ended_by_user`, `close` or `quit`, which `zen wait` prints as `endedByUser`. Every kill `zen`
+  sends has `by_user: false`: an agent's close is not the user's.
 
 ### `zen pane run`
 

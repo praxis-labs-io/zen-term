@@ -13,6 +13,8 @@ public struct ServerWait: Decodable, Equatable, Sendable {
     public let status: String?
     public let exitCode: Int32?
     public let signal: Int32?
+    /// How a person ended the program, nil when no person did or for a value this build does not know.
+    public let endedByUser: ServerUserEnd?
     /// For a children wait, one wait per child.
     public let children: [ServerWait]
     /// For a message, the sender's address, nil when a person typed it.
@@ -20,7 +22,7 @@ public struct ServerWait: Decodable, Equatable, Sendable {
 
     public init(
         terminal: String, ended: Bool, reason: String, status: String? = nil, exitCode: Int32? = nil,
-        signal: Int32? = nil, children: [ServerWait] = [], from: String? = nil
+        signal: Int32? = nil, endedByUser: ServerUserEnd? = nil, children: [ServerWait] = [], from: String? = nil
     ) {
         self.terminal = terminal
         self.ended = ended
@@ -28,6 +30,7 @@ public struct ServerWait: Decodable, Equatable, Sendable {
         self.status = status
         self.exitCode = exitCode
         self.signal = signal
+        self.endedByUser = endedByUser
         self.children = children
         self.from = from
     }
@@ -35,6 +38,7 @@ public struct ServerWait: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case terminal, ended, reason, status, signal, children, from
         case exitCode = "exit_code"
+        case endedByUser = "ended_by_user"
     }
 
     public init(from decoder: Decoder) throws {
@@ -45,6 +49,8 @@ public struct ServerWait: Decodable, Equatable, Sendable {
             status: try c.decodeIfPresent(String.self, forKey: .status),
             exitCode: try c.decodeIfPresent(Int32.self, forKey: .exitCode),
             signal: try c.decodeIfPresent(Int32.self, forKey: .signal),
+            endedByUser: try c.decodeIfPresent(String.self, forKey: .endedByUser).flatMap(
+                ServerUserEnd.init(rawValue:)),
             children: try c.decodeIfPresent([ServerWait].self, forKey: .children) ?? [],
             from: try c.decodeIfPresent(String.self, forKey: .from))
     }
