@@ -43,7 +43,8 @@ public final class PageSurface: NSObject {
     private static let hidesScrollbars = WKUserScript(
         source: """
             const style = document.createElement('style');
-            style.textContent = '::-webkit-scrollbar { display: none !important; }';
+            style.textContent = '* { scrollbar-width: none !important; }'
+                + '::-webkit-scrollbar { display: none !important; }';
             document.documentElement.appendChild(style);
             """,
         injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient)

@@ -57,14 +57,14 @@ extension ControlResponder {
                 return .success((context.window, tab, token))
             }
         } else {
-            opened = pane(request.args.pane, for: request).flatMap { place in
+            opened = splitAnchor(request).flatMap { anchor in
                 let axis: SplitAxis = request.args.dir == .down ? .horizontal : .vertical
                 guard
-                    let token = place.window.openPage(
-                        address, beside: place.pane.token, in: place.tab, axis: axis, cwd: folder ?? place.pane.cwd,
+                    let token = anchor.window.openPage(
+                        address, beside: anchor.token, in: anchor.tab, axis: axis, cwd: folder ?? anchor.cwd,
                         record: record)
-                else { return .failure(ControlError(.refused, "Pane \(place.pane.token) has no room to split.")) }
-                return .success((place.window, place.tab, token))
+                else { return .failure(ControlError(.refused, "Pane \(anchor.token) has no room to split.")) }
+                return .success((anchor.window, anchor.tab, token))
             }
         }
         switch opened {
@@ -75,6 +75,19 @@ extension ControlResponder {
                 raise(window)
             }
             answerSettled(token, reply: reply)
+        }
+    }
+
+    // A page splits beside a terminal pane or a web pane alike.
+    private func splitAnchor(
+        _ request: ControlRequest
+    ) -> Result<(window: WindowController, tab: TabID, token: Int, cwd: URL?), ControlError> {
+        switch pane(request.args.pane, for: request) {
+        case .success(let place):
+            return .success((place.window, place.tab, place.pane.token, place.pane.cwd))
+        case .failure(let error):
+            guard let place = page(request.args.pane, for: request) else { return .failure(error) }
+            return .success((place.window, place.tab, place.page.token, nil))
         }
     }
 
