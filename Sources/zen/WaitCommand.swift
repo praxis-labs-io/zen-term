@@ -50,6 +50,7 @@ struct WaitCommand: AsyncParsableCommand {
 
     func run() async throws {
         let verbs = try ServerPaneVerbs.showing(connection)
+        try verbs.refuseWebPane(pane, command: "zen wait")
         let seconds = WaitAnswer.seconds(timeout)
         let answer =
             if let children {

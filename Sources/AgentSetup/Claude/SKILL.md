@@ -152,6 +152,36 @@ zen pane close review           # once you have its result
   then end your turn: the answer arrives as your next message. Do not use
   AskUserQuestion: the parent set the task and answers first.
 
+## Look at a web page
+
+Open a web page in a pane instead of fetching it or starting a browser: a
+site, a local dev server, a local HTML file or a web search. The user sees
+the same page you read.
+
+```sh
+zen pane open localhost:3000 --name app        # a dev server; loopback hosts load over http
+zen pane open ./report.html --name report      # a file, read from your folder
+zen pane open "swift structured concurrency"   # words that name no page search the web
+zen pane read app --lines 80                   # the page's text
+zen pane navigate app localhost:3000/settings  # load another page in it
+zen pane navigate app --reload                 # or --back, --forward
+zen pane close app                             # once you have what you need
+```
+
+- `open` and `navigate` answer once the page has loaded, with its `pane`,
+  `url` and `title` as JSON. When the load fails they exit 1 and still print
+  the pane, so close it.
+- A page opens in a tab behind the one showing. Pass `--split right` or
+  `--split down` when the user should watch it beside you, such as a page you
+  change as you work. `--focus` shows it, only when the user asked to see it.
+- `zen pane read` prints the page's text, not its HTML. `--lines` keeps the
+  last lines; `--since-task` does not apply to a page.
+- A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
+  `zen wait` refuse it. `zen pane get` and `zen list` show it as `web`, with
+  its `url`.
+- Name every page you open, and close it once you have its content, as you
+  close a helper.
+
 ## Waiting
 
 - Run every `zen wait`, and every `zen pane run --wait`, in your shell tool's
@@ -200,8 +230,10 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 ## Verbs that need the app
 
 These change what the user sees, so they need ZenTerm running on this Mac,
-and exit 3 without it: `zen pane focus`, `zen tab select`,
-`zen workspace switch`, `zen workspace open` and `zen action`.
+and exit 3 without it: `zen pane focus`, `zen pane open`,
+`zen pane navigate`, `zen tab select`, `zen workspace switch`,
+`zen workspace open` and `zen action`. A web pane lives only in the app, so
+`read`, `get` and `close` on one need it too.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,

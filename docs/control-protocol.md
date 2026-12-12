@@ -214,6 +214,9 @@ or a server `zen` can't read, keeps the app's:
   `zen pane run --wait`, as the run's answer about its task.
 - `tab_named`: `true` when the pane's tab has a name someone gave it, with Rename Tab,
   `tab.rename` or `tab = <name>` in the workspaces file. Absent while the tab's title follows its panes.
+- `kind`: `web` for a web pane, a pane that shows a web page instead of a terminal. Absent for a
+  terminal. A web pane has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
+  page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
 
 ### `workspace.open`
 
@@ -309,6 +312,38 @@ has no `parent`. A float pane also closes once no agent runs in its parent or an
 so the agent above it exiting closes it even when that agent's pane stays open; that close is not
 refused over its work. An agent that quits while its pane stays open closes nothing else.
 
+### `page.open`
+
+`args`: `address` (required), `pane`, `dir`, `new_tab`, `name`, `focus`.
+
+Opens a web pane and loads `address` in it: a URL with a scheme, a file that exists, a host (a
+loopback host loads over http, any other over https), or else a web search for the text. A
+relative file is read against the caller's `cwd`. With `new_tab` it opens in a new tab behind
+the active one, in the workspace of `pane`; else it splits `pane` toward `dir`, `right` by
+default. `pane` defaults to the caller's. `name` names the pane, and the caller is its `parent`. `focus` shows
+it.
+
+The answer waits until the load settles, about 15 seconds at most:
+
+```json
+{"pane":41,"url":"http://localhost:3000/","title":"My app"}
+```
+
+`error` says why a load failed, with `pane` still set so the caller can close it.
+
+### `page.navigate`
+
+`args`: `pane` (required), and `address` or `navigation` (`back`, `forward` or `reload`).
+
+Loads `address` in the web pane, read as `page.open` reads it, or moves through its history.
+Answers as `page.open` does once the load settles.
+
+### `page.read`
+
+`args`: `pane` (required).
+
+Answers as `page.open` does, with `text`, the page's visible text.
+
 ### `worktree.open`
 
 `args`: `path` (the worktree, absolute), `workspace` (the folder of its entry in the
@@ -370,7 +405,7 @@ speaks is refused with exit 1, before its result is read, and the message names 
 versions.
 
 Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close`,
-`zen tab new|select|rename|close`, `zen pane run|split|focus|close|send|keys|interrupt|read|get` and
+`zen tab new|select|rename|close`, `zen pane run|split|open|navigate|focus|close|send|keys|interrupt|read|get` and
 `zen worktree list|create|remove`, with `--focus` and `--force` for those fields.
 `zen machine ls` prints this machine's server's `machine.list` answer as JSON: the machines it has
 added, each with its name, state and facts. Add Machine in the app adds and removes them.
@@ -514,6 +549,26 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   answers when its program exits, not when a command at its shell prompt finishes.
 - The server notes a parent agent when a child it ran stops, blocks, works again or exits,
   wrapped in the child's envelope. The app sends no notes.
+
+### Web pane verbs
+
+`zen pane open <address> [--split right|down | --tab] [--pane] [--name] [--focus]` sends
+`page.open`, with `new_tab: true` unless `--split` names a direction, and prints the answer.
+`zen pane navigate <pane> (<address> | --back | --forward | --reload)` sends `page.navigate`.
+Each needs the app, and exits 3 without it. An answer with `error` prints in full, then the
+error on stderr, and exits 1. Both wait 30 seconds for the app's answer.
+
+A web pane lives only in the app. When the app answers and its `view` lists a pane with
+`kind: "web"` at the address `zen` was given, by its token, else by its name among the
+caller's children first, then any pane's:
+
+- `zen pane read` sends `page.read` and prints its `text`, the last `--lines` lines with that
+  option. `--since-task` exits 1.
+- `zen pane get` prints the pane from the `view`.
+- `zen pane close` sends `pane.close` by its token, with `force`.
+- `zen pane send`, `keys` and `interrupt`, and `zen wait`, exit 1 and send nothing.
+
+`zen list --pretty` prints `web` and the `url` on a web pane's line.
 
 ### `zen pane run`
 
