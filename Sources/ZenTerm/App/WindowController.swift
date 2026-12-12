@@ -1784,9 +1784,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         workspacesSection.onReorder = { [weak self] moved, neighbour in
             self?.reorderWorkspaces(moved, with: neighbour) ?? false
         }
-        let machinesSection = SettingsMachinesSection { [weak self] in self?.listMachines?() ?? [] }
-        machinesSection.onEditMachine = { [weak self] machine in self?.openMachineForm(machine) }
-        machinesSection.onAddMachine = { [weak self] in self?.runPaletteAction(.addMachine) }
+        let machinesSection = SettingsMachinesSection(cards: machineCardHost()) { [weak self] in
+            self?.listMachines?() ?? []
+        }
         machinesSection.initialFocus = focus
         let sections: [SettingsSection] = [
             SettingsAppearanceSection(),
@@ -1987,11 +1987,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return
         }
         AppConfig.reload()
-    }
-
-    private func openMachineForm(_ machine: TerminalKit.Machine) {
-        guard let host = machineCardHost() else { return }
-        host.present(MachineCards.form(machine, host: host))
     }
 
     private func machineCardHost() -> MachineCards.Host? {

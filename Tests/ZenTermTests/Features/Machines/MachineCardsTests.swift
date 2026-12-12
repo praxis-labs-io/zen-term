@@ -71,4 +71,13 @@ struct MachineCardsTests {
         #expect(shown.settings == [nil])
         cli.finish(.failure(CancellationError()))
     }
+
+    @Test func theAddCardSettingsOpens_returnsToSettings_whenCancelled() {
+        let shown = Shown()
+        let card = MachineCards.add(host: host(shown))
+
+        card.cancel()
+
+        #expect(shown.settings == [nil])
+    }
 }

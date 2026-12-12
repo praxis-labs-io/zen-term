@@ -8,10 +8,9 @@ extension Notification.Name {
 final class SettingsMachinesSection: SettingsSection {
     var navTitle: String { "Machines" }
     var onExitToNav: (() -> Void)?
-    var onEditMachine: ((TerminalKit.Machine) -> Void)?
-    var onAddMachine: (() -> Void)?
     var initialFocus: String?
 
+    private let cards: MachineCards.Host?
     private let machines: () -> [TerminalKit.Machine]
     private var shown: [TerminalKit.Machine] = []
     private var observer: NSObjectProtocol?
@@ -20,7 +19,9 @@ final class SettingsMachinesSection: SettingsSection {
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
 
-    init(machines: @escaping () -> [TerminalKit.Machine]) {
+    // With no server to add or edit a machine, `cards` is nil: the rows still list, and Add Machine is not offered.
+    init(cards: MachineCards.Host?, machines: @escaping () -> [TerminalKit.Machine]) {
+        self.cards = cards
         self.machines = machines
     }
 
@@ -37,14 +38,7 @@ final class SettingsMachinesSection: SettingsSection {
         rowsStack = stack
         fillSlide = RowFillSlide(host: stack)
 
-        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .muted)
-        button.isKeyboardFocusable = true
-        button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
-        button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
-        button.onTab = { [weak self] in self?.moveTab(from: self?.addButton, delta: 1) }
-        button.onBacktab = { [weak self] in self?.moveTab(from: self?.addButton, delta: -1) }
-        button.onTap = { [weak self] in self?.onAddMachine?() }
-        addButton = button
+        addButton = cards.map(makeAddButton)
 
         observeMachines()
         populate()
@@ -53,6 +47,17 @@ final class SettingsMachinesSection: SettingsSection {
     }
 
     func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
+
+    private func makeAddButton(_ cards: MachineCards.Host) -> AppButton {
+        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .muted)
+        button.isKeyboardFocusable = true
+        button.onArrowUp = { [weak self, weak button] in self?.moveFocus(from: button, delta: -1) }
+        button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
+        button.onTab = { [weak self, weak button] in self?.moveTab(from: button, delta: 1) }
+        button.onBacktab = { [weak self, weak button] in self?.moveTab(from: button, delta: -1) }
+        button.onTap = { cards.present(MachineCards.add(host: cards)) }
+        return button
+    }
 
     func machinesChanged() {
         let listed = machines()
@@ -81,8 +86,9 @@ final class SettingsMachinesSection: SettingsSection {
     }
 
     private func populate() {
-        guard let stack = rowsStack, let addButton else { return }
+        guard let stack = rowsStack else { return }
         let restore = focusedMachine()
+        let addWasFocused = addButton.map { KeyboardFocus.isFocused($0, in: stack.window) } ?? false
         for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = []
 
@@ -93,7 +99,10 @@ final class SettingsMachinesSection: SettingsSection {
 
         shown = machines()
         if shown.isEmpty {
-            let note = EmptyStateLabel("No machines yet. Add one to open workspaces and run panes on it from this Mac.")
+            let note = EmptyStateLabel(
+                cards == nil
+                    ? "No machines yet."
+                    : "No machines yet. Add one to open workspaces and run panes on it from this Mac.")
             stack.addArrangedSubview(note)
             SettingsDetail.pinToListContent(note, in: stack)
         }
@@ -104,11 +113,14 @@ final class SettingsMachinesSection: SettingsSection {
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
 
-        let addRow = SettingsDetail.trailingRow(addButton)
-        stack.addArrangedSubview(addRow)
-        SettingsDetail.pinToListContent(addRow, in: stack)
-        stack.setCustomSpacing(
-            ChromeMetrics.Spacing.s16, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])
+        if let addButton {
+            let addRow = SettingsDetail.trailingRow(addButton)
+            stack.addArrangedSubview(addRow)
+            SettingsDetail.pinToListContent(addRow, in: stack)
+            stack.setCustomSpacing(
+                ChromeMetrics.Spacing.s16, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])
+            if addWasFocused { stack.window?.makeFirstResponder(addButton) }
+        }
         restore.map(focus)
     }
 
@@ -126,8 +138,8 @@ final class SettingsMachinesSection: SettingsSection {
     }
 
     private func edit(_ id: String) {
-        guard let machine = shown.first(where: { $0.id == id }) else { return }
-        onEditMachine?(machine)
+        guard let cards, let machine = shown.first(where: { $0.id == id }) else { return }
+        cards.present(MachineCards.form(machine, host: cards))
     }
 
     private func focusedMachine() -> String? {

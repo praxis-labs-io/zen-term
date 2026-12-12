@@ -13,6 +13,21 @@ struct SettingsMachinesSectionTests {
         init(_ machines: [TerminalKit.Machine]) { self.machines = machines }
     }
 
+    private final class Shown {
+        var cards: [ModalOverlay] = []
+    }
+
+    private func cards(_ shown: Shown = Shown(), listing machines: [TerminalKit.Machine] = []) -> MachineCards.Host {
+        MachineCards.Host(
+            actions: MachineFormOverlay.Actions(
+                change: { _, _ in }, reconnect: { _, _ in }, bundledBuild: { nil }, setup: MachineSetup.neverRuns),
+            machines: { machines }, present: { shown.cards.append($0) }, close: {}, openSettings: { _ in })
+    }
+
+    private func addButton(in view: NSView) -> AppButton? {
+        descendants(of: view).compactMap { $0 as? AppButton }.first
+    }
+
     private func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
@@ -29,7 +44,7 @@ struct SettingsMachinesSectionTests {
     private let box = TerminalKit.Machine(id: "c2", name: "box", state: .unreachable, target: "box")
 
     @Test func eachMachine_isARow_withItsNameTargetAndStateWord() {
-        let section = SettingsMachinesSection { [air, box] }
+        let section = SettingsMachinesSection(cards: cards()) { [air, box] }
         let detail = section.makeDetailView()
         let rows = rows(in: detail)
 
@@ -48,8 +63,8 @@ struct SettingsMachinesSectionTests {
         #expect(words == ["Connected", "Connecting", "Needs Login", "Needs Update", "Not Connected"])
     }
 
-    @Test func noMachines_showsTheEmptyState() {
-        let detail = SettingsMachinesSection { [] }.makeDetailView()
+    @Test func noMachines_showsTheEmptyState_thatSaysWhatAddingOneDoes() {
+        let detail = SettingsMachinesSection(cards: cards()) { [] }.makeDetailView()
 
         #expect(rows(in: detail).isEmpty)
         #expect(
@@ -57,9 +72,21 @@ struct SettingsMachinesSectionTests {
                 "No machines yet. Add one to open workspaces and run panes on it from this Mac."))
     }
 
+    @Test func withNoServer_theRowsStillList_butAddMachineIsNotOffered() {
+        let empty = SettingsMachinesSection(cards: nil) { [] }.makeDetailView()
+        let section = SettingsMachinesSection(cards: nil) { [air, box] }
+        let listed = section.makeDetailView()
+
+        #expect(texts(in: empty).contains("No machines yet."))
+        #expect(addButton(in: empty) == nil)
+        #expect(rows(in: listed).count == 2)
+        #expect(addButton(in: listed) == nil)
+        #expect(section.detailStops().map(ObjectIdentifier.init) == rows(in: listed).map(ObjectIdentifier.init))
+    }
+
     @Test func aStateChange_updatesTheRowInPlace_andARenameRebuildsIt() throws {
         let listed = Listed([air, box])
-        let section = SettingsMachinesSection { listed.machines }
+        let section = SettingsMachinesSection(cards: cards()) { listed.machines }
         let detail = section.makeDetailView()
         let first = try #require(rows(in: detail).first)
 
@@ -76,21 +103,38 @@ struct SettingsMachinesSectionTests {
         #expect(texts(in: try #require(rows(in: detail).first)).contains("laptop"))
     }
 
-    @Test func choosingARow_editsThatMachine_asTheServerListsItNow() throws {
-        let section = SettingsMachinesSection { [air, box] }
-        var edited: [TerminalKit.Machine] = []
-        section.onEditMachine = { edited.append($0) }
+    @Test func choosingARow_opensThatMachinesForm() throws {
+        let shown = Shown()
+        let section = SettingsMachinesSection(cards: cards(shown, listing: [air, box])) { [air, box] }
         let detail = section.makeDetailView()
 
         try #require(rows(in: detail).last).onChoose()
 
-        #expect(edited == [box])
+        let form = try #require(shown.cards.last as? MachineFormOverlay)
+        #expect(form.connectionForTesting.address == "box")
+    }
+
+    @Test func aRebuild_keepsFocusOnAddMachine() async throws {
+        let listed = Listed([air])
+        let section = SettingsMachinesSection(cards: cards()) { listed.machines }
+        try await withBareWindow { window in
+            let detail = section.makeDetailView()
+            window.contentView = detail
+            let add = try #require(addButton(in: detail))
+            window.makeFirstResponder(add)
+
+            listed.machines = [air, box]
+            section.machinesChanged()
+
+            #expect(rows(in: detail).count == 2)
+            #expect(window.firstResponder === add)
+        }
     }
 
     @Test func theStopsAreTheRows_thenTheAddButton() throws {
-        let section = SettingsMachinesSection { [air, box] }
+        let section = SettingsMachinesSection(cards: cards()) { [air, box] }
         let detail = section.makeDetailView()
-        let add = try #require(descendants(of: detail).compactMap { $0 as? AppButton }.first)
+        let add = try #require(addButton(in: detail))
 
         #expect(add.title == "＋ Add Machine")
         #expect(
