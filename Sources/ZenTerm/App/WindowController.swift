@@ -1558,7 +1558,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             commands: { [weak self] in
                 CommandCatalog.commands(
                     tabCount: self?.activeTabIDs.count ?? 0,
-                    workspaceCount: self?.workspaces.count ?? 0,
+                    workspaceCount: self?.order.navigableWorkspaces.count ?? 0,
                     keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
                     agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
                     machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
@@ -4249,10 +4249,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var activeWorkspaceIDForTesting: WorkspaceID { activeWorkspace.id }
 
-    func addWorkspaceForTesting(name: String, folder: URL) -> WorkspaceID {
+    func addWorkspaceForTesting(name: String, folder: URL, machine: String? = nil) -> WorkspaceID {
         let id = mintTabID()
         let workspace = WorkspaceController(
-            id: mintWorkspaceID(), isConfigured: true, name: name, folder: folder, firstTab: id)
+            id: mintWorkspaceID(), isConfigured: true, name: name, folder: folder, firstTab: id, machineID: machine)
         workspaces.append(workspace)
         let controller = makeController(cwd: folder, in: workspace)
         workspace.setController(controller, for: id)

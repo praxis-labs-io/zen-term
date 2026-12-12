@@ -280,6 +280,31 @@ final class SidebarInteractionTests: WindowTestCase {
         XCTAssertEqual(view.focusedRow, .workspace(first), "the fold keeps the active row")
     }
 
+    func test_hidingAMachine_renumbersTheShownRows_andNextWorkspaceSkipsItsWorkspaces() throws {
+        let controller = makeController()
+        let first = controller.activeWorkspaceIDForTesting
+        let api = controller.addWorkspaceForTesting(name: "api", folder: root, machine: "id-air")
+        let web = controller.addWorkspaceForTesting(name: "web", folder: root, machine: "id-air")
+        controller.listMachines = { [Machine(id: "id-air", name: "air", state: .connected)] }
+        controller.machinesChanged()
+        controller.activateWorkspaceForTesting(api)
+
+        controller.sidebarForTesting.toggleMachine(at: 0)
+
+        let shortcuts = controller.sidebarForTesting.view.rowsForTesting.map { $0.tooltip?.shortcutForTesting }
+        XCTAssertEqual(
+            shortcuts,
+            [
+                CommandCatalog.spec(for: .selectWorkspace(1)).shortcut,
+                CommandCatalog.spec(for: .selectWorkspace(2)).shortcut,
+            ])
+        controller.handle(.nextWorkspace)
+        XCTAssertEqual(controller.activeWorkspaceIDForTesting, web)
+        controller.handle(.nextWorkspace)
+        XCTAssertEqual(controller.activeWorkspaceIDForTesting, api, "this Mac's hidden workspace is skipped")
+        XCTAssertNotEqual(controller.activeWorkspaceIDForTesting, first)
+    }
+
     func test_aShortcutIntoAFoldedSection_movesTheCurrentFillWithoutASlide() throws {
         let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
         let originalFolds = SidebarFolds.shared
