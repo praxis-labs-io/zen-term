@@ -5,7 +5,7 @@ import Foundation
 /// starts, restarts or reaches any server but the one listening at the path.
 public enum ServerSocketCall {
     /// Sends `method` with `params` to the server listening at `socket` and returns its result as JSON. Blocks the
-    /// calling thread up to `timeout` for each of the write and the read. Throws `disconnected` when nothing listens or
+    /// calling thread up to `timeout` in all. Throws `disconnected` when nothing listens or
     /// the server hangs up, `timedOut` with no answer in time, `refused` with the server's error, and `malformedReply`.
     public static func call(
         _ method: String, _ params: [String: Any], socket: String, within timeout: TimeInterval
@@ -24,18 +24,21 @@ public enum ServerSocketCall {
             throw .disconnected
         }
         defer { close(fd) }
+        let deadline = Date(timeIntervalSinceNow: timeout)
         UnixSocket.setTimeout(SO_SNDTIMEO, to: timeout, on: fd)
-        UnixSocket.setTimeout(SO_RCVTIMEO, to: timeout, on: fd)
         guard UnixSocket.writeAll(request + Data("\n".utf8), to: fd) else { throw .disconnected }
-        return try reply(to: method, readingFrom: fd, within: timeout)
+        return try reply(to: method, readingFrom: fd, until: deadline, timeout: timeout)
     }
 
-    private static func reply(to method: String, readingFrom fd: Int32, within timeout: TimeInterval)
+    private static func reply(to method: String, readingFrom fd: Int32, until deadline: Date, timeout: TimeInterval)
         throws(ServerError) -> Data
     {
         var line = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
         while !line.contains(UInt8(ascii: "\n")) {
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else { throw .timedOut(method: method, seconds: timeout) }
+            UnixSocket.setTimeout(SO_RCVTIMEO, to: remaining, on: fd)
             let count = read(fd, &buffer, buffer.count)
             if count < 0, errno == EINTR { continue }
             if count < 0, errno == EAGAIN { throw .timedOut(method: method, seconds: timeout) }

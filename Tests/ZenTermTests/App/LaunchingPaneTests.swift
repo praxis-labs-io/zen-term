@@ -1,4 +1,5 @@
 import Testing
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
