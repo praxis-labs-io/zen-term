@@ -28,10 +28,13 @@ final class TerminalServerUserQuitTests: ServerSuite {
         await TerminalServer.tellUserQuit(terminal.address, socket: socket, within: 15)
         attachment.write(Data("\n".utf8))
 
+        var ended: ServerTerminal?
         await waitUntil("the program to exit", timeout: Self.serverTimeout) {
-            try await !self.connection.terminal(terminal.address).isLive
+            let record = try await self.connection.terminal(terminal.address)
+            ended = record.isLive ? nil : record
+            return ended != nil
         }
-        #expect(try await connection.terminal(terminal.address).endedByUser == .quit)
+        #expect(ended?.endedByUser == .quit)
     }
 
     @Test func aTerminalTheServerDoesNotKnow_isRefused() async throws {
