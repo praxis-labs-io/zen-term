@@ -40,8 +40,8 @@ struct WorkspaceControllerMachineTests {
     }
 
     @Test func onlyThisMacsWorktreeIsCheckedForRemoval() {
-        #expect(worktreeWorkspace(on: nil).worktreeRootOnThisMac == worktree)
-        #expect(worktreeWorkspace(on: "air").worktreeRootOnThisMac == nil)
-        #expect(workspace(on: nil).worktreeRootOnThisMac == nil)
+        #expect(worktreeWorkspace(on: nil).worktreeOnThisMac?.path == worktree)
+        #expect(worktreeWorkspace(on: "air").worktreeOnThisMac == nil)
+        #expect(workspace(on: nil).worktreeOnThisMac == nil)
     }
 }

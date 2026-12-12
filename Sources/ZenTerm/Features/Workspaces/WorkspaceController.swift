@@ -48,7 +48,7 @@ final class WorkspaceController {
 
     var removedWorktree: WorktreeOrigin? { isWorktreeRemoved ? origin : nil }
     // Another machine's worktree folder exists only there, so this Mac's missing copy never means it was removed.
-    var worktreeRootOnThisMac: URL? { isOnThisMac ? origin?.path : nil }
+    var worktreeOnThisMac: WorktreeOrigin? { isOnThisMac ? origin : nil }
     // Shared by a folder's workspace and its worktrees, so the group keeps its place as members close.
     let seat: Int
 
