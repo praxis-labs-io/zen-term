@@ -107,6 +107,17 @@ final class SidebarFiltersTests {
         #expect(sidebar.hiddenMachines == ["id-air"])
     }
 
+    @Test func aWorkspaceBecomingActiveOnAHiddenMachine_showsThatMachineAgain() {
+        renderTwoMachines()
+        sidebar.toggleMachine(at: 1)
+
+        sidebar.showMachine("id-air")
+        renderTwoMachines()
+
+        #expect(sidebar.hiddenMachines.isEmpty)
+        #expect(sections.map(\.machine) == [nil, "id-air"])
+    }
+
     @Test func aHelperOnAnotherMachine_hidesWithItsAgentsMachine() {
         renderTwoMachines()
         sidebar.renderAgents([
