@@ -1,6 +1,6 @@
 ---
 name: zen
-description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, run helpers on another machine, and create or remove worktrees. Use when a session runs inside ZenTerm ($HC_TERMINAL_ID is set), when handing work to helper agents the user can watch, or when asked to control ZenTerm panes, tabs, workspaces, machines or worktrees.
+description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, open, navigate and read web pages in web panes, run helpers on another machine, and create or remove worktrees. Use when a session runs inside ZenTerm ($HC_TERMINAL_ID is set), when handing work to helper agents the user can watch, when looking at a web page, a local dev server, a local HTML file or a web search, or when asked to control ZenTerm panes, tabs, workspaces, machines or worktrees.
 ---
 
 # zen (ZenTerm)
