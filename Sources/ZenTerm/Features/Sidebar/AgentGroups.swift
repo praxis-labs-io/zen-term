@@ -56,10 +56,6 @@ enum AgentGroups {
         [place.name, names[place.machine]].compactMap { $0 }.joined(separator: " · ")
     }
 
-    static func hiding(_ machines: Set<String?>, in items: [SidebarAgentItem]) -> [SidebarAgentItem] {
-        families(items).filter { !machines.contains($0[0].place.machine) }.flatMap(\.self)
-    }
-
     // A helper standing alone becomes an agent row, so its second line names where it runs.
     static func filtered(
         _ items: [SidebarAgentItem], states: Set<AttentionTone>, processes: Bool
