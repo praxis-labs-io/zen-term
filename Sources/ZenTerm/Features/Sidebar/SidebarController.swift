@@ -587,11 +587,14 @@ final class SidebarController {
         renderedRows = entries.map { $0.rowItem() }
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
         hiddenMachines = WorkspaceOrder.reconciled(hiddenMachines, machines: heads.map(\.machine))
+        let activeMachine = entries.first(where: \.isActive).map(\.machine)
         view.render(
-            heads.filter { !hiddenMachines.contains($0.machine) }.map { head in
-                SidebarSectionItem(
-                    machine: head.machine, title: head.title, foldKey: head.foldKey,
-                    isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
+            heads.filter { !hiddenMachines.contains($0.machine) || $0.machine == activeMachine }.map { head in
+                let isFolded =
+                    hiddenMachines.contains(head.machine)
+                    || head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false
+                return SidebarSectionItem(
+                    machine: head.machine, title: head.title, foldKey: head.foldKey, isFolded: isFolded,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             }, machineCount: heads.count)

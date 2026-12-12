@@ -225,6 +225,23 @@ final class SidebarMachineSectionsTests {
         #expect(Self.shown(sections[1]) == ["repo 2", "repo 3"])
     }
 
+    @Test func anActiveWorkspaceOnAHiddenMachine_showsItsHeaderAndItsRowAlone_whileItStaysActive() throws {
+        let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "air")]
+        render(workspaces, machines: [air(.connected)], active: workspaces[0])
+        sidebar.toggleMachine(at: 1)
+        try #require(sections.map(\.machine) == [nil])
+
+        render(workspaces, machines: [air(.connected)], active: workspaces[1])
+
+        try #require(sections.map(\.machine) == [nil, "id-air"])
+        #expect(Self.shown(sections[1]) == ["repo 2"])
+        #expect(sidebar.hiddenMachines == ["id-air"], "the filter keeps the machine hidden")
+
+        render(workspaces, machines: [air(.connected)], active: workspaces[0])
+
+        #expect(sections.map(\.machine) == [nil])
+    }
+
     @Test func switchingWorkspacesMidFold_landsTheFoldOnTheNewActiveRow() throws {
         let workspaces = [Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "air")]
         render(workspaces, machines: [air], active: workspaces[1])
