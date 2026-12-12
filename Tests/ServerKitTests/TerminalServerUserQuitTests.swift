@@ -25,6 +25,9 @@ final class TerminalServerUserQuitTests: ServerSuite {
     @Test func aQuitToldOverTheSocket_isRecordedWhenTheProgramExits() async throws {
         let (terminal, socket, attachment) = try await launcher()
 
+        #expect(throws: Never.self, "the socket \(socket) answers") {
+            try ServerSocketCall.call("terminal.get", ["terminal": terminal.address], socket: socket, within: 15)
+        }
         await TerminalServer.tellUserQuit(terminal.address, socket: socket, within: 15)
         attachment.write(Data("\n".utf8))
 
