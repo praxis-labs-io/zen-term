@@ -94,6 +94,10 @@ class ListRow: ControlView, ThemeReapplying {
         }
     }
     weak var fillSlide: RowFillSlide?
+    // A list that keeps one highlight shows its focus as a stronger current fill, never as a fill of its own.
+    var focusStrengthensCurrent = false {
+        didSet { fillSlide?.rowMarksDidChange(self) }
+    }
     private var accessoryViews: [NSView] = []
     var accessories: [NSView] {
         get { accessoryViews }
@@ -451,9 +455,14 @@ class ListRow: ControlView, ThemeReapplying {
 
     var restingFill: NSColor {
         let chrome = Theme.current.chrome
-        let focused = showsHover || fillSlide?.marks(self, with: .focus) ?? hasKeyboardFocus
         let highlighted = fillSlide?.marks(self, with: .highlight) ?? isHighlighted
-        let marked = highlighted || fillSlide?.marks(self, with: .current) ?? isCurrent
+        let current = fillSlide?.marks(self, with: .current) ?? isCurrent
+        let marked = highlighted || current
+        let focused =
+            showsHover
+            || (focusStrengthensCurrent
+                ? current && (fillSlide?.holdsKeyboardFocus ?? hasKeyboardFocus)
+                : fillSlide?.marks(self, with: .focus) ?? hasKeyboardFocus)
         switch (focused, marked) {
         case (true, true): return chrome.fill(.hover, over: .active)
         case (true, false): return chrome.fill(.hover)

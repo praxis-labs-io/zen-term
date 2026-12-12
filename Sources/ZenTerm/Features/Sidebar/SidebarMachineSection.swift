@@ -26,7 +26,11 @@ final class SidebarMachineSection: NSView {
     private(set) var isFolded = false
     // Under a Workspaces or Agents caption, the machine's name reads faint and sits low, with its rows.
     var isSubheading = false {
-        didSet { captionCenter.constant = isSubheading ? SidebarView.subheadingCenterY : SidebarView.captionHeight / 2 }
+        didSet {
+            guard isSubheading != oldValue else { return }
+            captionCenter.constant = isSubheading ? SidebarView.subheadingCenterY : SidebarView.captionHeight / 2
+            if foldHeight?.isActive != true { showRows() }
+        }
     }
     var onFold: (_ key: String, _ folded: Bool) -> Void = { _, _ in }
     var onAction: (MachineAction) -> Void = { _ in }
@@ -201,6 +205,7 @@ final class SidebarMachineSection: NSView {
     private func showRows() {
         for row in rows { row.isHidden = !shows(row) }
         noticeRow.isHidden = isFolded
+        rowStack.edgeInsets.top = isSubheading && !isFolded ? SidebarView.subheadingGap : 0
     }
 
     private static func logsIn(_ action: MachineAction?) -> Bool {

@@ -11,6 +11,8 @@ final class NavRow: ListRow {
 
     var onArrowUp: (() -> Void)?
     var onArrowDown: (() -> Void)?
+    var onArrowRepeat: ((Int) -> Void)?
+    var onArrowRelease: (() -> Void)?
     var onBacktab: (() -> Void)?
     var onEnterDetail: (() -> Void)?
     var onReturn: (() -> Void)?
@@ -106,8 +108,23 @@ final class NavRow: ListRow {
         layoutSubtreeIfNeeded()
     }
 
+    // macOS withholds an arrow's keyUp while Command is held, so Command going down may be all a hold's end sends.
+    override func flagsChanged(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) { onArrowRelease?() }
+        super.flagsChanged(with: event)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        switch KeyboardFocus.key(for: event) {
+        case .up, .down: onArrowRelease?()
+        default: super.keyUp(with: event)
+        }
+    }
+
     override func keyDown(with event: NSEvent) {
         switch KeyboardFocus.key(for: event) {
+        case .up where event.isARepeat && onArrowRepeat != nil: onArrowRepeat?(-1)
+        case .down where event.isARepeat && onArrowRepeat != nil: onArrowRepeat?(1)
         case .up: onArrowUp?()
         case .tab(shift: true): onBacktab?()
         case .down: onArrowDown?()

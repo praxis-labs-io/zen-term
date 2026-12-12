@@ -15,8 +15,12 @@ public enum TypedKey {
     private static let leftCommandDown = NSEvent.ModifierFlags(
         rawValue: NSEvent.ModifierFlags.command.rawValue | UInt(NX_DEVICELCMDKEYMASK))
 
-    public func event(windowNumber: Int = 0, isARepeat: Bool = false) throws -> NSEvent {
-        let (type, characters, bare, flags, keyCode):
+    public func release(in window: NSWindow) throws -> NSEvent {
+        try event(windowNumber: window.windowNumber, releasing: true)
+    }
+
+    public func event(windowNumber: Int = 0, isARepeat: Bool = false, releasing: Bool = false) throws -> NSEvent {
+        let (pressType, characters, bare, flags, keyCode):
             (NSEvent.EventType, String, String, NSEvent.ModifierFlags, UInt16) =
                 switch self {
                 case .character(let typed): (.keyDown, typed, typed, [], 12)
@@ -37,6 +41,7 @@ public enum TypedKey {
                 case .commandDown: (.flagsChanged, "", "", Self.leftCommandDown, 0x37)
                 case .commandUp: (.flagsChanged, "", "", [], 0x37)
                 }
+        let type: NSEvent.EventType = releasing && pressType == .keyDown ? .keyUp : pressType
         return try XCTUnwrap(
             NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: flags, timestamp: 0,
