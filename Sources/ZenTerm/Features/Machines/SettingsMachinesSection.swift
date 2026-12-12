@@ -9,12 +9,14 @@ final class SettingsMachinesSection: SettingsSection {
     var navTitle: String { "Machines" }
     var onExitToNav: (() -> Void)?
     var onEditMachine: ((TerminalKit.Machine) -> Void)?
+    var onAddMachine: (() -> Void)?
     var initialFocus: String?
 
     private let machines: () -> [TerminalKit.Machine]
     private var shown: [TerminalKit.Machine] = []
     private var observer: NSObjectProtocol?
     private var rows: [MachineRow] = []
+    private var addButton: AppButton?
     private var rowsStack: NSStackView?
     private var fillSlide: RowFillSlide?
 
@@ -35,13 +37,22 @@ final class SettingsMachinesSection: SettingsSection {
         rowsStack = stack
         fillSlide = RowFillSlide(host: stack)
 
+        let button = AppButton(title: "＋ \(MachineAction.addName)", variant: .muted)
+        button.isKeyboardFocusable = true
+        button.onArrowUp = { [weak self] in self?.moveFocus(from: self?.addButton, delta: -1) }
+        button.onArrowLeft = { [weak self] in self?.onExitToNav?() }
+        button.onTab = { [weak self] in self?.moveTab(from: self?.addButton, delta: 1) }
+        button.onBacktab = { [weak self] in self?.moveTab(from: self?.addButton, delta: -1) }
+        button.onTap = { [weak self] in self?.onAddMachine?() }
+        addButton = button
+
         observeMachines()
         populate()
         focusInitialStop()
         return SettingsDetail.scroll(for: stack, outset: SettingsDetail.listOutset)
     }
 
-    func detailStops() -> [NSView] { rows }
+    func detailStops() -> [NSView] { rows + [addButton].compactMap { $0 } }
 
     func machinesChanged() {
         let listed = machines()
@@ -70,7 +81,7 @@ final class SettingsMachinesSection: SettingsSection {
     }
 
     private func populate() {
-        guard let stack = rowsStack else { return }
+        guard let stack = rowsStack, let addButton else { return }
         let restore = focusedMachine()
         for arrangedSubview in stack.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         rows = []
@@ -82,7 +93,7 @@ final class SettingsMachinesSection: SettingsSection {
 
         shown = machines()
         if shown.isEmpty {
-            let note = EmptyStateLabel("No machines yet.")
+            let note = EmptyStateLabel("No machines yet. Add one to open workspaces and run panes on it from this Mac.")
             stack.addArrangedSubview(note)
             SettingsDetail.pinToListContent(note, in: stack)
         }
@@ -92,6 +103,12 @@ final class SettingsMachinesSection: SettingsSection {
             stack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
+
+        let addRow = SettingsDetail.trailingRow(addButton)
+        stack.addArrangedSubview(addRow)
+        SettingsDetail.pinToListContent(addRow, in: stack)
+        stack.setCustomSpacing(
+            ChromeMetrics.Spacing.s16, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])
         restore.map(focus)
     }
 

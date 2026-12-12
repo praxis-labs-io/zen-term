@@ -1786,6 +1786,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         let machinesSection = SettingsMachinesSection { [weak self] in self?.listMachines?() ?? [] }
         machinesSection.onEditMachine = { [weak self] machine in self?.openMachineForm(machine) }
+        machinesSection.onAddMachine = { [weak self] in self?.runPaletteAction(.addMachine) }
         machinesSection.initialFocus = focus
         let sections: [SettingsSection] = [
             SettingsAppearanceSection(),

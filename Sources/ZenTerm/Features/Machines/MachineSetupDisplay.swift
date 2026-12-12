@@ -94,7 +94,7 @@ struct MachineSetupDisplay: Equatable {
 
     static func title(of job: MachineSetup.Job) -> String {
         switch job {
-        case .add: MachineAction.addTitle.replacingOccurrences(of: "…", with: "")
+        case .add: MachineAction.addName
         case .logIn(let machine): MachineAction.logIn(machine: machine).title
         case .update(let machine): MachineAction.update(machine: machine).title
         }

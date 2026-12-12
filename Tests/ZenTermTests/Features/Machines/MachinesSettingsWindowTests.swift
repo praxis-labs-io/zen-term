@@ -10,9 +10,9 @@ final class MachinesSettingsWindowTests: WindowTestCase {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    private func withMachinesForm(
+    private func withMachinesSettings(
         reconnect: @escaping (String) -> Void = { _ in },
-        _ body: (_ content: NSView, _ form: MachineFormOverlay) throws -> Void
+        _ body: (_ content: NSView) throws -> Void
     ) throws {
         let originalSurface = TerminalSurfaceFactory.makeOverride
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
@@ -39,11 +39,38 @@ final class MachinesSettingsWindowTests: WindowTestCase {
         c.openSettings(landing: .machines)
         waitUntil(descendants(of: content).contains { $0 is MachineRow }, "Settings to land on Machines")
         content.layoutSubtreeIfNeeded()
-        let box = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineRow }.last)
-        try sendClick(to: box)
+        try body(content)
+    }
 
-        let form = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineFormOverlay }.first)
-        try body(content, form)
+    private func withMachinesForm(
+        reconnect: @escaping (String) -> Void = { _ in },
+        _ body: (_ content: NSView, _ form: MachineFormOverlay) throws -> Void
+    ) throws {
+        try withMachinesSettings(reconnect: reconnect) { content in
+            let box = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineRow }.last)
+            try sendClick(to: box)
+
+            let form = try XCTUnwrap(descendants(of: content).compactMap { $0 as? MachineFormOverlay }.first)
+            try body(content, form)
+        }
+    }
+
+    private func click(_ button: AppButton, in content: NSView) {
+        let center = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        let hit = content.hitTest(content.convert(center, from: nil))
+        XCTAssertTrue(hit === button, "the click lands on \(button.title), not \(String(describing: hit))")
+        (hit as? NSButton)?.performClick(nil)
+    }
+
+    func test_aClickOnAddMachine_opensTheAddMachineCard() throws {
+        try withMachinesSettings { content in
+            let add = try XCTUnwrap(
+                descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == "＋ Add Machine" })
+
+            click(add, in: content)
+
+            XCTAssertTrue(descendants(of: content).contains { $0 is MachineSetupOverlay })
+        }
     }
 
     func test_aClickOnAMachineRow_opensThatMachinesForm_whereAClickOnReconnectDialsIt() throws {
@@ -56,10 +83,7 @@ final class MachinesSettingsWindowTests: WindowTestCase {
                 content.layoutSubtreeIfNeeded()
                 let reconnect = try XCTUnwrap(
                     descendants(of: form).compactMap { $0 as? AppButton }.first { $0.title == "Reconnect" })
-                let center = reconnect.convert(NSPoint(x: reconnect.bounds.midX, y: reconnect.bounds.midY), to: nil)
-                let hit = content.hitTest(content.convert(center, from: nil))
-                XCTAssertTrue(hit === reconnect, "the click lands on Reconnect, not \(String(describing: hit))")
-                (hit as? NSButton)?.performClick(nil)
+                click(reconnect, in: content)
                 XCTAssertEqual(dialed, ["box"])
             })
     }

@@ -52,7 +52,9 @@ struct SettingsMachinesSectionTests {
         let detail = SettingsMachinesSection { [] }.makeDetailView()
 
         #expect(rows(in: detail).isEmpty)
-        #expect(texts(in: detail).contains("No machines yet."))
+        #expect(
+            texts(in: detail).contains(
+                "No machines yet. Add one to open workspaces and run panes on it from this Mac."))
     }
 
     @Test func aStateChange_updatesTheRowInPlace_andARenameRebuildsIt() throws {
@@ -85,10 +87,14 @@ struct SettingsMachinesSectionTests {
         #expect(edited == [box])
     }
 
-    @Test func theRowsAreTheSectionsOnlyStops() {
+    @Test func theStopsAreTheRows_thenTheAddButton() throws {
         let section = SettingsMachinesSection { [air, box] }
         let detail = section.makeDetailView()
+        let add = try #require(descendants(of: detail).compactMap { $0 as? AppButton }.first)
 
-        #expect(section.detailStops().map(ObjectIdentifier.init) == rows(in: detail).map(ObjectIdentifier.init))
+        #expect(add.title == "＋ Add Machine")
+        #expect(
+            section.detailStops().map(ObjectIdentifier.init)
+                == (rows(in: detail) + [add]).map(ObjectIdentifier.init))
     }
 }
