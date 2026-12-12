@@ -12,6 +12,7 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case paneFocus = "pane.focus"
     case paneClose = "pane.close"
     case panePlace = "pane.place"
+    case paneSnapshot = "pane.snapshot"
     case pageOpen = "page.open"
     case pageNavigate = "page.navigate"
     case pageRead = "page.read"

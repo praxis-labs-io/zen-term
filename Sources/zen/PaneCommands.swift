@@ -9,7 +9,7 @@ struct PaneCommands: ParsableCommand {
         abstract: "Run programs in, split, focus, close, type into, interrupt, read and inspect panes.",
         subcommands: [
             Run.self, Split.self, Open.self, Navigate.self, Focus.self, Close.self, Send.self, Keys.self,
-            Interrupt.self, Read.self, Get.self,
+            Interrupt.self, Read.self, Get.self, Snapshot.self,
         ])
 
     struct Run: AsyncParsableCommand {
@@ -212,6 +212,39 @@ struct PaneCommands: ParsableCommand {
         func run() throws {
             _ = try connection.client(for: .paneFocus).send(
                 .paneFocus, ControlArgs(pane: pane), expecting: NoPayload.self)
+        }
+    }
+
+    struct Snapshot: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
+            discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
+                + "width divided by scale is the pane's width in points. A pane that is not showing, such as one "
+                + "in another tab, answers an error and writes no file.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @OptionGroup var target: PaneTarget
+
+        @Option(help: ArgumentHelp("Write the PNG here instead.", valueName: "file"))
+        var out: String?
+
+        var pane: ControlAddress.Pane? { target.pane }
+
+        func validate() throws { _ = try target.required() }
+
+        func args(folder: String = FileManager.default.currentDirectoryPath) -> ControlArgs {
+            let path = out.map {
+                URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, relativeTo: URL(fileURLWithPath: folder))
+                    .standardizedFileURL.path
+            }
+            return ControlArgs(path: path, pane: pane)
+        }
+
+        func run() throws {
+            let result = try connection.client(for: .paneSnapshot).send(
+                .paneSnapshot, args(), expecting: SnapshotResult.self)
+            print(try JSONOutput.text(result))
         }
     }
 

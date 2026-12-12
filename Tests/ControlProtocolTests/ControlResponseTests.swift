@@ -169,4 +169,12 @@ final class ControlResponseTests: XCTestCase {
             text(try ControlWire.line(pane)), "{\"busy\":false,\"tab_named\":true,\"title\":\"\",\"token\":31}\n")
         XCTAssertEqual(try JSONDecoder().decode(ListResult.Pane.self, from: ControlWire.line(pane)), pane)
     }
+
+    func test_aSnapshotResultCarriesItsWireKeys() throws {
+        let result = SnapshotResult(pane: 55, path: "/tmp/55-1.png", width: 1100, height: 2200, scale: 2)
+        XCTAssertEqual(
+            text(try ControlWire.line(result)),
+            "{\"height\":2200,\"pane\":55,\"path\":\"/tmp/55-1.png\",\"scale\":2,\"width\":1100}\n")
+        XCTAssertEqual(try JSONDecoder().decode(SnapshotResult.self, from: ControlWire.line(result)), result)
+    }
 }
