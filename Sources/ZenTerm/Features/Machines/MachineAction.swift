@@ -5,7 +5,8 @@ enum MachineAction: Equatable {
     case logIn(machine: String)
     case update(machine: String)
 
-    static let addTitle = "Add Machine…"
+    static let addName = "Add Machine"
+    static let addTitle = "\(addName)…"
 
     // Update is offered only while the server is incompatible: a build that merely differs still connects.
     static func offered(for machine: TerminalKit.Machine) -> MachineAction? {

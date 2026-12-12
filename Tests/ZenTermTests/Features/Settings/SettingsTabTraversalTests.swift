@@ -157,7 +157,7 @@ final class SettingsTabTraversalTests: WindowTestCase {
     }
 
     func test_tab_fromMachineRow_advancesToTheNextRow_andShiftTabRetreats() throws {
-        let section = SettingsMachinesSection {
+        let section = SettingsMachinesSection(cards: nil) {
             [
                 TerminalKit.Machine(id: "c1", name: "air", state: .connected),
                 TerminalKit.Machine(id: "c2", name: "box", state: .unreachable),

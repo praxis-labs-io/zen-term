@@ -32,6 +32,11 @@ enum MachineCards {
         MachineSetupOverlay(actions: host.actions, machines: host.machines(), running: action, onClose: host.close)
     }
 
+    // Settings opens it, so closing it either way returns to Settings, as the form does.
+    static func add(host: Host) -> MachineSetupOverlay {
+        MachineSetupOverlay(actions: host.actions, machines: host.machines()) { host.openSettings(nil) }
+    }
+
     // ssh's questions need the setup card, and the form comes back after it with the state the server reports.
     static func logIn(_ machine: TerminalKit.Machine, host: Host) -> MachineSetupOverlay {
         MachineSetupOverlay(actions: host.actions, machines: host.machines(), running: .logIn(machine: machine.name)) {
