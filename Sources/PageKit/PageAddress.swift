@@ -12,7 +12,7 @@ public enum PageAddress {
         guard !typed.isEmpty else { return nil }
         if let file = existingFile(typed, folder: folder) { return file }
         if let url = URL(string: typed), let scheme = url.scheme?.lowercased(),
-            ["http", "https", "file", "about"].contains(scheme)
+            ["http", "https", "file"].contains(scheme)
         {
             return url
         }

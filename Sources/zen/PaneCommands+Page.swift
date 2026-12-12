@@ -20,7 +20,7 @@ extension PaneCommands {
             help: ArgumentHelp("Open it beside the pane instead of in a tab: right or down.", valueName: "direction"))
         var split: PaneDirection?
 
-        @Flag(help: "Open it in a tab behind this one. The default without --split.")
+        @Flag(help: "Open it in a tab behind this one.")
         var tab = false
 
         @Option(help: "The pane to open beside, or whose workspace gets the tab. This pane by default.")
@@ -42,7 +42,7 @@ extension PaneCommands {
 
         func run() throws {
             let args = ControlArgs(
-                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: WebPane.absolute(address),
+                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: try WebPane.absolute(address),
                 newTab: split == nil ? true : nil)
             let client = WebPane.client(try WebPane.app(connection, verb: "open"))
             try WebPane.print(try client.send(.pageOpen, args, expecting: PageResult.self))
@@ -73,7 +73,8 @@ extension PaneCommands {
         }
 
         func run() throws {
-            let args = ControlArgs(pane: pane, address: address.map { WebPane.absolute($0) }, navigation: navigation)
+            let args = ControlArgs(
+                pane: pane, address: try address.map { try WebPane.absolute($0) }, navigation: navigation)
             let client = WebPane.client(try WebPane.app(connection, verb: "navigate"))
             try WebPane.print(try client.send(.pageNavigate, args, expecting: PageResult.self))
         }

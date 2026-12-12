@@ -120,7 +120,7 @@ chip and a running mode's accent chip keep their hue on the glyph, with no tint 
 In `solid` a hued chip sits on a deepened hue behind a `whiteGlyph` glyph: a purpose
 chip on its purpose hue, a running mode on the accent, a link chip on `warning`, and a
 process kind on its own hue (`ProcessIcon.hue`). Agent, Multiplexer and Secrets take
-magenta, Remote, Files and HTTP blue, Timer, Build, Package and Logs yellow, Tests, Monitor
+magenta, Remote, Files, HTTP and Web blue, Timer, Build, Package and Logs yellow, Tests, Monitor
 and Editor green, and Search, Reader and Database cyan. Shell and Tool have none, and no
 kind takes red. A kind steps aside to neutral when the accent shares its hue family
 (`ProcessIcon.solidHue(beside:)`). Every other chip, muted and faint included, draws as in

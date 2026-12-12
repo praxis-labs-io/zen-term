@@ -267,6 +267,14 @@ Each split container owns the `SplitDivider` over its own gutter, stacked above 
 children, so a nested split needs nothing extra. `launchByLeaf` keeps the spawn config
 for `retryStart`.
 
+**A leaf can be a web pane.** `PageKit` holds `PageSurface`, a `WKWebView` with its history, and
+`PageAddress`, which reads typed text as a URL, an existing file, a host (loopback over http) or a
+search. `PaneCanvasController` keeps web pane leaves in `pageByLeaf`, beside the terminal registry,
+so a terminal-only call site reads no surface for them. A web pane has a nav token and a
+`PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back, forward and
+reload, and its path slot is the address, editable on click. The control socket reaches it through
+`page.open`, `page.navigate` and `page.read`.
+
 ## Windows, workspaces and tabs
 
 `TabList` (TabKit) holds `order` and `activeIndex` for one workspace and always holds at
@@ -1801,7 +1809,8 @@ reports none.
 
 ## What does not exist
 
-- No web panes, no built-in floats besides Scratch, no second backend
+- No web pane drawers or floats, and a web pane does not survive a relaunch. No built-in floats
+  besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
 - No smooth scroll, no drag-to-reorder in the tab bar.
 - `surfaceDidRingBell` is emitted with no consumers.

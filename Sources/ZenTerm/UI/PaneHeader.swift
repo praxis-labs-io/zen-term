@@ -135,28 +135,31 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     var onNoticeChanged: (() -> Void)?
 
-    // A web pane's path slot is its address: a click edits it, and Return loads what it holds.
+    // A web pane's path slot is its address: at rest it reads without its scheme, a click edits the whole URL, Return
+    // loads what it holds and Esc puts it back.
     var onAddressSubmit: ((String) -> Void)? {
         didSet {
             let editable = onAddressSubmit != nil
             pathField.isEditable = editable
             pathField.isSelectable = editable
             pathField.focusRingType = .none
-            pathField.target = editable ? self : nil
-            pathField.action = editable ? #selector(submitAddress) : nil
+            pathField.delegate = editable ? self : nil
             pathField.lineBreakMode = .byTruncatingTail
+            pathField.onFocus = editable ? { [weak self] in self?.beginAddressEdit() } : nil
         }
     }
 
-    @objc private func submitAddress() {
-        onAddressSubmit?(pathField.stringValue)
-        window?.makeFirstResponder(nil)
-    }
+    /// The full URL a web pane's address field edits.
+    var address: String?
 
-    func editAddress() {
-        guard onAddressSubmit != nil else { return }
-        window?.makeFirstResponder(pathField)
+    var onAddressBegin: (() -> Void)?
+    var onAddressEnd: (() -> Void)?
+
+    private func beginAddressEdit() {
+        pathField.applyThemedEditor()
+        pathField.stringValue = address ?? content.path ?? ""
         pathField.currentEditor()?.selectAll(nil)
+        onAddressBegin?()
     }
 
     // A web pane needs its address and its history controls, so its header shows with headers off.
@@ -235,7 +238,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let onControl: (Control) -> Void
     private let chip: IconBadge
     private let nameField = NSTextField(labelWithString: "")
-    private let pathField = NSTextField(labelWithString: "")
+    private let pathField = FocusReportingField(labelWithString: "")
     private let controlStack = NSStackView()
     private var buttons: [Control: IconButton] = [:]
     private let noticeTip = TooltipHost(label: "")
@@ -413,5 +416,26 @@ final class PaneHeader: ControlView, ThemeReapplying {
             for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
         }
         super.updateConstraints()
+    }
+}
+
+extension PaneHeader: NSTextFieldDelegate {
+    func controlTextDidEndEditing(_ obj: Notification) { applyText() }
+
+    /// An IME composition owns Return and Esc, as in Find.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        switch sel {
+        case #selector(NSResponder.insertNewline(_:)):
+            guard !textView.hasMarkedText() else { return false }
+            onAddressSubmit?(pathField.stringValue)
+            onAddressEnd?()
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            guard !textView.hasMarkedText() else { return false }
+            onAddressEnd?()
+            return true
+        default:
+            return false
+        }
     }
 }

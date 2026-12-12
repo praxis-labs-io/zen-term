@@ -4,11 +4,21 @@ import Foundation
 // A pane that shows a web page lives only in the app, so zen finds it in the app's view, never on the server.
 enum WebPane {
     // The app reads a path against its caller's folder, which a `--socket` call does not send, so zen sends it whole.
-    static func absolute(_ address: String, folder: String = FileManager.default.currentDirectoryPath) -> String {
+    // Text shaped like a path names a file, so a missing one is refused rather than searched for.
+    static func absolute(_ address: String, folder: String = FileManager.default.currentDirectoryPath)
+        throws(ZenFailure) -> String
+    {
+        guard !address.contains("://") else { return address }
         let expanded = (address as NSString).expandingTildeInPath
-        guard !expanded.hasPrefix("/"), !address.contains("://") else { return address }
         let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder)).standardizedFileURL.path
-        return FileManager.default.fileExists(atPath: path) ? path : address
+        if FileManager.default.fileExists(atPath: path) { return path }
+        let first = address.split(separator: "/", maxSplits: 1).first.map(String.init) ?? address
+        let namesHost = address.contains("/") && (first.contains(":") || first.contains("."))
+        let pathShaped =
+            ["/", "./", "../", "~"].contains { address.hasPrefix($0) }
+            || (!namesHost && [".html", ".htm"].contains { address.lowercased().hasSuffix($0) })
+        if pathShaped { throw .app("No file at \(path).") }
+        return address
     }
 
     static let kind = "web"
@@ -30,7 +40,7 @@ enum WebPane {
     static func refusal(_ page: ListResult.Pane, command: String) -> ZenFailure {
         .app(
             "Pane \(page.argument) shows a web page, so `\(command)` does not apply. "
-                + "Use zen pane navigate to load another page, or zen pane read to read it.")
+                + "Use `zen pane navigate` to load another page, or `zen pane read` to read it.")
     }
 
     // A load settles in the app within about 15 seconds, past the client's default wait.

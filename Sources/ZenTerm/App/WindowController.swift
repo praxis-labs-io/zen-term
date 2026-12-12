@@ -2348,7 +2348,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func listing(of page: PageHandle) -> ListResult.Pane {
         let parent = page.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
         return ListResult.Pane(
-            token: page.token, drawer: nil, title: page.page.title, cwd: nil, busy: page.page.isLoading, agent: nil,
+            token: page.token, drawer: nil, title: page.page.title, cwd: nil, busy: false, agent: nil,
             name: page.record.name, parent: parent,
             parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
             kind: "web", url: page.page.url?.absoluteString)
@@ -3352,7 +3352,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id) }
         c.onPaneTokensReleased = { [weak self] tokens in
             self?.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
-            guard let self, !self.appliesElsewhere else { return }
+            guard let self else { return }
+            for peer in self.familyWindows { peer.closePages(childOf: tokens) }
+            guard !self.appliesElsewhere else { return }
             for peer in self.familyWindows { peer.closeChildren(of: tokens) }
         }
         c.running = { [weak self] id, surface in self?.program(id, surface) ?? PaneIdentity.running(in: surface) }

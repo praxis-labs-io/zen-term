@@ -90,12 +90,14 @@ extension ControlResponder {
             }
         case (nil, .back?):
             guard page.canGoBack else {
-                return reply(.failure(ControlError(.refused, "This page has no page before it.")))
+                return reply(
+                    .failure(ControlError(.refused, "Web pane \(place.page.token) has no page to go back to.")))
             }
             page.goBack()
         case (nil, .forward?):
             guard page.canGoForward else {
-                return reply(.failure(ControlError(.refused, "This page has no page after it.")))
+                return reply(
+                    .failure(ControlError(.refused, "Web pane \(place.page.token) has no page to go forward to.")))
             }
             page.goForward()
         case (nil, .reload?):

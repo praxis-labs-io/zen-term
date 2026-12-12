@@ -215,7 +215,7 @@ extension FindField: NSTextFieldDelegate {
 }
 
 // `controlTextDidBeginEditing` waits for the first keystroke, so a click into the field reports here instead.
-private final class FocusReportingField: NSTextField {
+final class FocusReportingField: NSTextField {
     var onFocus: (() -> Void)?
     var onEditorDetached: (() -> Void)?
 

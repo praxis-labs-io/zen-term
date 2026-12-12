@@ -384,6 +384,8 @@ final class PaneCanvasController: NSObject {
         header.onAddressSubmit = { [weak self, weak page] typed in
             page?.load(typed, folder: self?.cwdByLeaf[id])
         }
+        header.onAddressBegin = { [weak self] in self?.markFocused(id) }
+        header.onAddressEnd = { [weak page] in page?.focus() }
         let host = PanelHostView(
             content: page.view, header: header,
             onFocusRequest: { [weak self] in self?.focus(id) })
@@ -393,21 +395,30 @@ final class PaneCanvasController: NSObject {
         }
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
+        refreshHeader(of: id)
         return host
     }
 
-    private func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
-        PaneHeader.Content(
-            process: .web, name: page.failure.map { _ in "Can't Load Page" } ?? page.title,
-            path: page.url?.absoluteString ?? "")
+    // The address field holds the keyboard, so the pane takes focus without handing it to the page.
+    private func markFocused(_ id: PaneID) {
+        guard tree.contains(id), tree.focusedLeaf != id else { return }
+        tree.focusedLeaf = id
+        onTitleChanged?()
+        panesHoldFocus = true
+        updateFocusBorder()
+        onFocusChanged?()
     }
 
-    func editFocusedPageAddress() -> Bool {
-        guard pageByLeaf[tree.focusedLeaf] != nil, let header = hostByLeaf[tree.focusedLeaf]?.header else {
-            return false
-        }
-        header.editAddress()
-        return true
+    private func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
+        PaneHeader.Content(process: .web, name: page.title, path: page.url.map(Self.shownAddress) ?? "")
+    }
+
+    // At rest an address reads without its scheme; a file reads as its path.
+    private static func shownAddress(_ url: URL) -> String {
+        if url.isFileURL { return url.path }
+        let text = url.absoluteString
+        guard let range = text.range(of: "://") else { return text }
+        return String(text[range.upperBound...])
     }
 
     private func headerContent(of id: PaneID, _ surface: TerminalSurface) -> PaneHeader.Content {
@@ -423,6 +434,7 @@ final class PaneCanvasController: NSObject {
     private func refreshHeader(of id: PaneID) {
         if let page = pageByLeaf[id], let header = hostByLeaf[id]?.header {
             header.content = pageHeaderContent(page)
+            header.address = page.url?.absoluteString
             header.setEnabled(page.canGoBack, .back)
             header.setEnabled(page.canGoForward, .forward)
             return

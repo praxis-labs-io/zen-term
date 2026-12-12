@@ -318,9 +318,9 @@ refused over its work. An agent that quits while its pane stays open closes noth
 
 Opens a web pane and loads `address` in it: a URL with a scheme, a file that exists, a host (a
 loopback host loads over http, any other over https), or else a web search for the text. A
-relative file is read against the caller's `cwd`. With `new_tab` it opens in a new tab behind
-the active one, in the workspace of `pane`; else it splits `pane` toward `dir`, `right` by
-default. `pane` defaults to the caller's. `name` names the pane, and the caller is its `parent`. `focus` shows
+relative file is read against the caller's `cwd`. With a `dir` it splits `pane` toward `dir`;
+with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in the caller's
+workspace. `pane` defaults to the caller's. `name` names the pane, and the caller is its `parent`. `focus` shows
 it.
 
 The answer waits until the load settles, about 15 seconds at most:
