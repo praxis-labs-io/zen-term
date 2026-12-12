@@ -227,8 +227,10 @@ final class SidebarView: NSView, ThemeReapplying {
         agentFilter.button.isHidden = !showsAgents
         if !showsAgents { agentFilter.close() }
         agentStack.isHidden = !showsAgents
-        contentEndsAtRows?.isActive = !showsAgents
-        contentEndsAtAgents?.isActive = showsAgents
+        let (ending, starting) =
+            showsAgents ? (contentEndsAtRows, contentEndsAtAgents) : (contentEndsAtAgents, contentEndsAtRows)
+        ending?.isActive = false
+        starting?.isActive = true
     }
 
     // Only ⌘⌃1…9 exist, so a row numbered past nine has no shortcut to show.
