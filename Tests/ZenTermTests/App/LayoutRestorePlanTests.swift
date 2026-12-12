@@ -287,6 +287,44 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual(restored.layout.tabs.map(restored.focusedPane(of:)), [1], "focus left the pane that reruns")
     }
 
+    private func page(_ name: String, parent: Int?, outlivesParent: Bool = false) -> Doc.Terminal {
+        Doc.Terminal(
+            cwd: "/", record: Doc.Record(name: name, parent: parent, outlivesParent: outlivesParent),
+            page: Doc.Page(url: "http://localhost:3000/\(name)", token: 40))
+    }
+
+    func test_aWebPaneWhoseParentEndedCloses_andEveryOtherKeepsItsURLAndRecord() throws {
+        let app = try folder("app")
+        var pages = tab(
+            .split(
+                axis: .vertical, ratio: 0.5, a: .leaf(at("t1")),
+                b: .split(
+                    axis: .horizontal, ratio: 0.5, a: .leaf(page("orphan", parent: 9)),
+                    b: .split(
+                        axis: .horizontal, ratio: 0.5, a: .leaf(page("child", parent: 3)),
+                        b: .split(
+                            axis: .horizontal, ratio: 0.5, a: .leaf(page("free", parent: nil)),
+                            b: .leaf(page("outlives", parent: 9, outlivesParent: true)))))))
+        pages.recipe = Doc.Recipe(tab: 0, mainPane: 4)
+        let alone = tab(.leaf(page("alone", parent: 9)))
+        let saved = workspace(app, tabs: [pages, alone])
+        let live = [LiveTerminal(address: "t1", cwd: "/", labels: [ServerLabel.pane: "3"])]
+
+        let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
+
+        let tabs = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs)
+        XCTAssertEqual(tabs.map(\.key), [pages.key], "a tab outlived its only web pane, whose parent ended")
+        let restored = try XCTUnwrap(tabs.first)
+        XCTAssertEqual(
+            restored.panes.terminals.map(\.record?.name), [nil, "child", "free", "outlives"],
+            "a web pane whose parent ended stayed, or one that should stay lost its record")
+        XCTAssertEqual(
+            restored.panes.terminals.compactMap(\.page?.url),
+            ["child", "free", "outlives"].map { "http://localhost:3000/\($0)" })
+        XCTAssertEqual(restored.panes.terminals.compactMap(\.page?.token), [40, 40, 40])
+        XCTAssertEqual(restored.recipe, Doc.Recipe(tab: 0, mainPane: 3), "the main pane's position was not remapped")
+    }
+
     func test_aLayoutWhoseEveryPaneEndedForGoodRestoresNoWindow() throws {
         let saved = workspace(try folder("app"), tabs: [tab(.leaf(at("t1"))), tab(.leaf(at("t2")))])
 

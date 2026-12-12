@@ -217,6 +217,8 @@ or a server `zen` can't read, keeps the app's:
 - `kind`: `web` for a web pane, a pane that shows a web page instead of a terminal. Absent for a
   terminal. A web pane has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
   page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
+  With no app, `zen list` lists a web pane from the layout document, with its `name` and the last
+  `url` the app saved, and no `token`.
 
 ### `workspace.open`
 

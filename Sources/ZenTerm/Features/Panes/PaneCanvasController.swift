@@ -177,7 +177,8 @@ final class PaneCanvasController: NSObject {
             nextID = 1
             cwdByLeaf = [:]
             var kept: [String: PaneID] = [:]
-            let root = restoredNode(layout, fallbackCWD: initialCWD, kept: &kept)
+            var keptPages: [Int: PaneID] = [:]
+            let root = restoredNode(layout, fallbackCWD: initialCWD, kept: &kept, keptPages: &keptPages)
             let leaves = root.leafIDs
             tree = PaneTree(root: root, focusedLeaf: leaves[min(max(focusedPane, 0), leaves.count - 1)])
         } else if let initialCWD {
@@ -589,7 +590,7 @@ final class PaneCanvasController: NSObject {
             return .leaf(
                 LayoutDocument.Terminal(
                     cwd: (surface?.currentDirectory ?? cwdByLeaf[id])?.path, terminal: surface.flatMap(address),
-                    record: recordByLeaf[id]))
+                    record: recordByLeaf[id], page: storedPage(of: id)))
         case .split(_, let axis, let ratio, let a, let b):
             return .split(
                 axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
@@ -597,7 +598,14 @@ final class PaneCanvasController: NSObject {
         }
     }
 
+    private func storedPage(of id: PaneID) -> LayoutDocument.Page? {
+        (pageByLeaf[id]?.url?.absoluteString ?? pageAddressByLeaf[id]).map {
+            LayoutDocument.Page(url: $0, token: tokenByLeaf[id])
+        }
+    }
+
     // Another writer's tree: a pane whose address stays keeps its surface, and one that left detaches before it goes.
+    // A web pane has no address, so its token matches it, and it keeps the page it shows here.
     func apply(
         _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
     ) {
@@ -607,7 +615,9 @@ final class PaneCanvasController: NSObject {
         for id in tree.leafIDs.reversed() {
             if let shown = registry.surface(for: id).flatMap(address) { kept[shown] = id }
         }
-        let root = restoredNode(layout, fallbackCWD: nil, kept: &kept)
+        var keptPages: [Int: PaneID] = [:]
+        for id in tree.leafIDs where pageByLeaf[id] != nil { tokenByLeaf[id].map { keptPages[$0] = id } }
+        let root = restoredNode(layout, fallbackCWD: nil, kept: &kept, keptPages: &keptPages)
         let stays = Set(root.leafIDs)
         let departed = tree.leafIDs.filter { !stays.contains($0) }
         detach(departed.compactMap(registry.surface(for:)))
@@ -620,27 +630,36 @@ final class PaneCanvasController: NSObject {
         if keepsKeyFocus { focusActivePane() }
     }
 
+    // A page's URL is left out, so a navigation alone never rebuilds the tree.
     private static func shape(of layout: LayoutDocument.Pane) -> LayoutDocument.Pane {
-        layout.mapTerminals { LayoutDocument.Terminal(cwd: nil, terminal: $0.terminal) }
+        layout.mapTerminals {
+            LayoutDocument.Terminal(
+                cwd: nil, terminal: $0.terminal, page: $0.page.map { LayoutDocument.Page(url: "", token: $0.token) })
+        }
     }
 
-    // A leaf whose address `kept` holds takes that pane, and any other leaf is a new pane.
+    // A leaf whose address `kept`, or whose page token `keptPages`, holds takes that pane, and any other is a new pane.
     private func restoredNode(
-        _ pane: LayoutDocument.Pane, fallbackCWD: URL?, kept: inout [String: PaneID]
+        _ pane: LayoutDocument.Pane, fallbackCWD: URL?, kept: inout [String: PaneID], keptPages: inout [Int: PaneID]
     ) -> PaneNode {
         switch pane {
         case .leaf(let terminal):
             if let id = terminal.terminal.flatMap({ kept.removeValue(forKey: $0) }) { return .leaf(id) }
+            if let id = terminal.page?.token.flatMap({ keptPages.removeValue(forKey: $0) }) { return .leaf(id) }
             let id = mintPaneID()
             cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
-            restoredTokenByLeaf[id] = terminal.pane
+            restoredTokenByLeaf[id] = terminal.page?.token ?? terminal.pane
+            if let page = terminal.page {
+                pageAddressByLeaf[id] = page.url
+                terminal.record.map { $0.apply(to: &recordByLeaf[id, default: PaneRecord()]) }
+            }
             return .leaf(id)
         case .split(let axis, let ratio, let a, let b):
             let id = mintSplitID()
             return .split(
                 id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
-                a: restoredNode(a, fallbackCWD: fallbackCWD, kept: &kept),
-                b: restoredNode(b, fallbackCWD: fallbackCWD, kept: &kept))
+                a: restoredNode(a, fallbackCWD: fallbackCWD, kept: &kept, keptPages: &keptPages),
+                b: restoredNode(b, fallbackCWD: fallbackCWD, kept: &kept, keptPages: &keptPages))
         }
     }
 
@@ -997,6 +1016,7 @@ extension PaneCanvasController: PageSurfaceDelegate {
         guard let id = pageByLeaf.first(where: { $0.value === page })?.key else { return }
         refreshHeader(of: id)
         if id == tree.focusedLeaf { onTitleChanged?() }
+        onLayoutChanged?()
     }
 
     func pageWantsFocus(_ page: PageSurface) {
