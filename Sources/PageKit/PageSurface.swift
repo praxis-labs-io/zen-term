@@ -1,0 +1,183 @@
+import AppKit
+import WebKit
+
+/// What a web pane's page reports to its host.
+@MainActor
+public protocol PageSurfaceDelegate: AnyObject {
+    /// The URL, title, loading state or history changed.
+    func pageDidChange(_ page: PageSurface)
+    /// The person clicked into the page, so its pane takes focus.
+    func pageWantsFocus(_ page: PageSurface)
+}
+
+/// How a load ended.
+public struct PageLoad: Sendable, Equatable {
+    public let url: String?
+    public let title: String
+    /// Nil when the page loaded, else why it failed or that it was still loading at the deadline.
+    public let error: String?
+}
+
+/// A web pane's page: a WKWebView, its history and the reads an agent makes of it.
+@MainActor
+public final class PageSurface: NSObject {
+    public weak var delegate: PageSurfaceDelegate?
+    public var view: NSView { webView }
+    public var url: URL? { webView.url ?? pendingURL }
+    public var title: String {
+        webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? url?.host() ?? url?.lastPathComponent ?? ""
+    }
+    public var isLoading: Bool { webView.isLoading }
+    public var canGoBack: Bool { webView.canGoBack }
+    public var canGoForward: Bool { webView.canGoForward }
+    public private(set) var failure: String?
+
+    private let webView: PageWebView
+    private var pendingURL: URL?
+    private var loadWaiters: [CheckedContinuation<Void, Never>] = []
+    private var observations: [NSKeyValueObservation] = []
+
+    public override init() {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        webView = PageWebView(frame: .zero, configuration: configuration)
+        super.init()
+        #if DEBUG
+            webView.isInspectable = true
+        #endif
+        webView.allowsBackForwardNavigationGestures = true
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.onFocus = { [weak self] in
+            guard let self else { return }
+            self.delegate?.pageWantsFocus(self)
+        }
+        let changed: @Sendable (Any, Any) -> Void = { [weak self] _, _ in
+            MainActor.assumeIsolated { self.map { $0.delegate?.pageDidChange($0) } }
+        }
+        observations = [
+            webView.observe(\.url, changeHandler: changed),
+            webView.observe(\.title, changeHandler: changed),
+            webView.observe(\.isLoading, changeHandler: changed),
+            webView.observe(\.canGoBack, changeHandler: changed),
+            webView.observe(\.canGoForward, changeHandler: changed),
+        ]
+    }
+
+    /// Loads what was typed, as `PageAddress` reads it. False when it names nothing to load.
+    @discardableResult
+    public func load(_ typed: String, folder: URL? = nil) -> Bool {
+        guard let url = PageAddress.url(from: typed, folder: folder) else { return false }
+        load(url)
+        return true
+    }
+
+    public func load(_ url: URL) {
+        failure = nil
+        pendingURL = url
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    public func goBack() { webView.goBack() }
+    public func goForward() { webView.goForward() }
+    public func reload() {
+        failure = nil
+        webView.reload()
+    }
+
+    public func focus() { webView.window?.makeFirstResponder(webView) }
+
+    public func end() {
+        webView.stopLoading()
+        resumeWaiters()
+        observations.removeAll()
+    }
+
+    /// Waits for the page in flight to finish, at most `seconds`.
+    public func settled(within seconds: Double) async -> PageLoad {
+        if webView.isLoading {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                loadWaiters.append(continuation)
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(seconds))
+                    self?.resumeWaiters()
+                }
+            }
+        }
+        let error = failure ?? (webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil)
+        return PageLoad(url: url?.absoluteString, title: title, error: error)
+    }
+
+    /// The page's visible text, as its body's `innerText` reads.
+    public func text() async throws -> String {
+        let value = try await webView.evaluateJavaScript("document.body ? document.body.innerText : ''")
+        return value as? String ?? ""
+    }
+
+    /// A PNG of the page as it shows.
+    public func snapshot() async throws -> Data {
+        let image = try await webView.takeSnapshot(configuration: nil)
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+            let png = bitmap.representation(using: .png, properties: [:])
+        else { throw CocoaError(.fileWriteUnknown) }
+        return png
+    }
+
+    private func resumeWaiters() {
+        let waiters = loadWaiters
+        loadWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+
+    private func failed(_ error: Error) {
+        let error = error as NSError
+        guard error.code != NSURLErrorCancelled else { return }
+        failure = error.localizedDescription
+        delegate?.pageDidChange(self)
+        resumeWaiters()
+    }
+}
+
+extension PageSurface: WKNavigationDelegate {
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+        failure = nil
+        delegate?.pageDidChange(self)
+        resumeWaiters()
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error) {
+        failed(error)
+    }
+
+    public func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error
+    ) {
+        failed(error)
+    }
+}
+
+extension PageSurface: WKUIDelegate {
+    // A link that asks for a new window loads here, since a web pane has no windows of its own.
+    public func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+        return nil
+    }
+}
+
+// WebKit takes the click, so the pane around it never sees one: taking first responder is the pane's cue.
+private final class PageWebView: WKWebView {
+    var onFocus: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus?() }
+        return took
+    }
+}

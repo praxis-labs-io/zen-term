@@ -73,6 +73,11 @@ let package = Package(
             ]
         ),
         .target(
+            name: "PageKit",
+            swiftSettings: warningsAsErrors,
+            linkerSettings: [.linkedFramework("WebKit")]
+        ),
+        .target(
             name: "AppLog",
             swiftSettings: swift6
         ),
@@ -113,7 +118,7 @@ let package = Package(
             name: "ZenTerm",
             dependencies: [
                 "TerminalKit", "ServerKit", "PaneKit", "TabKit", "LayoutKit", "AppLog", "ControlProtocol", "AgentSetup",
-                "WorktreeKit",
+                "WorktreeKit", "PageKit",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             resources: [

@@ -88,11 +88,16 @@ public struct ListResult: ControlPayload, Equatable {
         public let parentAddress: String?
         public let firstTask: FirstTask?
         public let tabNamed: Bool?
+        /// `web` for a web pane, absent for a terminal.
+        public let kind: String?
+        /// The page a web pane shows.
+        public let url: String?
 
         public init(
             token: Int?, address: String? = nil, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?,
             busy: Bool, process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
-            parentAddress: String? = nil, firstTask: FirstTask? = nil, tabNamed: Bool? = nil
+            parentAddress: String? = nil, firstTask: FirstTask? = nil, tabNamed: Bool? = nil, kind: String? = nil,
+            url: String? = nil
         ) {
             self.token = token
             self.address = address
@@ -108,6 +113,8 @@ public struct ListResult: ControlPayload, Equatable {
             self.parentAddress = parentAddress
             self.firstTask = firstTask
             self.tabNamed = tabNamed
+            self.kind = kind
+            self.url = url
         }
 
         /// What zen takes as this pane's argument: its token, else its address.
@@ -120,7 +127,7 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url)
         }
 
         /// The pane with `firstTask` in place of its own.
@@ -128,11 +135,11 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent
+            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent, kind, url
             case parentAddress = "parent_address"
             case firstTask = "first_task"
             case tabNamed = "tab_named"
