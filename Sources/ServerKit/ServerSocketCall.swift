@@ -49,7 +49,10 @@ public enum ServerSocketCall {
             throw .malformedReply(String(decoding: line, as: UTF8.self))
         }
         if let error = object["error"] as? [String: Any] {
-            throw .refused(kind: error["kind"] as? String ?? "unknown", message: error["message"] as? String ?? "")
+            let data = error["data"] as? [String: Any]
+            throw .refused(
+                kind: data?["kind"] as? String ?? "internal", message: error["message"] as? String ?? "",
+                removed: data?["removed"] as? Bool ?? false)
         }
         guard let result = object["result"],
             let data = try? JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed)

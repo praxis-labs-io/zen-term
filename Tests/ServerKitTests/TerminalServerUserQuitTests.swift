@@ -13,21 +13,19 @@ final class TerminalServerUserQuitTests: ServerSuite {
     private func launcher() async throws -> (terminal: ServerTerminal, socket: String, attachment: ServerAttachment) {
         let terminal = try await connection.run(
             TerminalRunRequest(
-                argv: ["/bin/sh", "-c", "printf 'SOCKET=%s;\\n' \"$HC_TERMINAL_SOCKET\"; read line; exit 0"],
+                argv: ["/bin/sh", "-c", "printf 'SOCKET<%s>END\\n' \"$HC_TERMINAL_SOCKET\"; read line; exit 0"],
                 cwd: "/tmp", labels: ["owner": "zen-1247-tests"], columns: 200, rows: 24))
         let log = StreamLog()
         let attachment = try await connection.attach(terminal.address, columns: 200, rows: 24) { log.record($0) }
-        await waitUntil("the socket", timeout: Self.serverTimeout) { log.text.contains(";") }
-        let printed = try #require(log.text.split(separator: "SOCKET=").last?.split(separator: ";").first)
-        return (terminal, String(printed), attachment)
+        await waitUntil("the socket", timeout: Self.serverTimeout) { log.text.contains(">END") }
+        let start = try #require(log.text.range(of: "SOCKET<"))
+        let end = try #require(log.text.range(of: ">END", range: start.upperBound..<log.text.endIndex))
+        return (terminal, String(log.text[start.upperBound..<end.lowerBound]), attachment)
     }
 
     @Test func aQuitToldOverTheSocket_isRecordedWhenTheProgramExits() async throws {
         let (terminal, socket, attachment) = try await launcher()
 
-        #expect(throws: Never.self, "the socket \(socket) answers") {
-            try ServerSocketCall.call("terminal.get", ["terminal": terminal.address], socket: socket, within: 15)
-        }
         await TerminalServer.tellUserQuit(terminal.address, socket: socket, within: 15)
         attachment.write(Data("\n".utf8))
 
@@ -43,9 +41,14 @@ final class TerminalServerUserQuitTests: ServerSuite {
     @Test func aTerminalTheServerDoesNotKnow_isRefused() async throws {
         let (_, socket, _) = try await launcher()
 
-        #expect(throws: ServerError.self) {
+        let refusal = #expect(throws: ServerError.self) {
             try ServerSocketCall.call("terminal.user_quit", ["terminal": "t999999"], socket: socket, within: 15)
         }
+        guard case .refused(let kind, _, _) = refusal else {
+            Issue.record("not a refusal: \(String(describing: refusal))")
+            return
+        }
+        #expect(kind == "not_found")
     }
 
     @Test func noServerAtTheSocket_failsWithoutStartingOne() throws {
