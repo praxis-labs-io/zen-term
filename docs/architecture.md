@@ -662,7 +662,10 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   checks again when it is accepted. A drawer is refused only when opening it would start a terminal. The `zen` control verbs are not gated.
   Once a second machine exists, a Workspaces caption heads the sections, whose captions turn faint
   under it. Its filter unchecks machines for this window: an unchecked machine's section hides, and
-  its Agents rows stay. The last machine shown cannot be unchecked, and a machine list left with every
+  its Agents rows with it. While the active workspace is on an unchecked machine, that section shows
+  folded to the active row, as a folded section does. `WorkspaceOrder` takes the unchecked machines,
+  so Next and Previous Workspace and the numbered shortcuts skip their workspaces, and the row numbers
+  count only the shown ones. The last machine shown cannot be unchecked, and a machine list left with every
   machine unchecked shows them all. A workspace row shows no
   branch; a worktree row is named for its branch.
 - **Collapsed, the workspace name that leads the tab bar switches workspaces.**
