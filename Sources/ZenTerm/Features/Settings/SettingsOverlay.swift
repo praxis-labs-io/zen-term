@@ -197,11 +197,16 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
         navWidthRange.lowerBound - navTextInset - footerTrailingInset - brandMarkSize - footerSpacing
     }
 
+    // The row's mark commits before the detail builds, so a slow detail never holds the highlight back.
     private func selectSection(_ index: Int) {
         guard sections.indices.contains(index) else { return }
         hideSelectedSection()
         selectedIndex = index
         for (rowIndex, row) in navRows.enumerated() { row.isCurrent = rowIndex == index }
+        window?.makeFirstResponder(navRows[index])
+        navScroll.reveal(navRows[index])
+        window?.displayIfNeeded()
+        CATransaction.flush()
         for subview in detailContainer.subviews { subview.removeFromSuperview() }
         let detail = sections[index].makeDetailView()
         detail.translatesAutoresizingMaskIntoConstraints = false
@@ -212,8 +217,6 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             detail.topAnchor.constraint(equalTo: detailContainer.topAnchor),
             detail.bottomAnchor.constraint(equalTo: detailContainer.bottomAnchor),
         ])
-        window?.makeFirstResponder(navRows[index])
-        navScroll.reveal(navRows[index])
     }
 
     private func moveNav(_ delta: Int, wrap: Bool = false) {

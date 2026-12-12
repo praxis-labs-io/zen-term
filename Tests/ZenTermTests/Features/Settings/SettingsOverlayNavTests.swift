@@ -101,6 +101,39 @@ final class SettingsOverlayNavTests: WindowTestCase {
         XCTAssertIdentical(win.firstResponder, rows[0], "Up wrapped from the first section")
     }
 
+    private final class MarkProbeSection: SettingsSection {
+        let navTitle = "Probe"
+        var onExitToNav: (() -> Void)?
+        weak var window: NSWindow?
+        var rowMarkedWhenBuilt: Bool?
+        func makeDetailView() -> NSView {
+            let row = window?.firstResponder as? NavRow
+            rowMarkedWhenBuilt = row?.titleForTesting == navTitle && row?.isCurrent == true
+            return NSView()
+        }
+        func detailStops() -> [NSView] { [] }
+        func sectionWillHide() {}
+        func reapplyTheme() {}
+    }
+
+    func test_arrowingToASection_marksAndFocusesItsRow_beforeItsDetailBuilds() {
+        let probe = MarkProbeSection()
+        let overlay = SettingsOverlay(sections: [BareSection(), probe], capturer: nil, onClose: {})
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView?.addSubview(overlay)
+        overlay.frame = NSRect(x: 0, y: 0, width: 620, height: 460)
+        window = win
+        probe.window = win
+        let rows = descendants(of: overlay).compactMap { $0 as? NavRow }
+        win.makeFirstResponder(rows[0])
+
+        rows[0].onArrowDown?()
+
+        XCTAssertEqual(probe.rowMarkedWhenBuilt, true, "the highlight commits before a slow detail builds")
+    }
+
     func test_dismissing_endsAnArmedCaptureOnce() {
         let capturer = FakeKeybindCapturer()
         let overlay = SettingsOverlay(sections: [BareSection()], capturer: capturer, onClose: {})
