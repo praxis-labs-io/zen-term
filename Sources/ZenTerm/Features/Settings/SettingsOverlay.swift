@@ -89,6 +89,7 @@ final class SettingsOverlay: ModalShell, ModalOverlay {
             row.onArrowDown = { [weak self] in self?.moveNav(1) }
             row.onBacktab = { [weak self] in self?.moveNav(-1, wrap: true) }
             row.onEnterDetail = { [weak self] in self?.enterDetail() }
+            row.focusStrengthensCurrent = true
             navRows.append(row)
             navStack.addArrangedSubview(row)
             navFillSlide.adopt(row)

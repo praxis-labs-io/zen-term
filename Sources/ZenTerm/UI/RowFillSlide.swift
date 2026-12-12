@@ -84,19 +84,24 @@ final class RowFillSlide {
         resolve(mark)
     }
 
+    var holdsKeyboardFocus: Bool { rows.allObjects.contains { $0.hasKeyboardFocus } }
+
     func isSlidingForTesting(_ mark: Mark) -> Bool {
         tracks[mark]?.layer.animation(forKey: "slideFill.position") != nil
     }
 
     // A slide carries only its own mark's fill; a row keeping another mark paints that one over it.
-    private static func fill(of mark: Mark) -> NSColor {
-        mark == .focus ? Theme.current.chrome.fill(.hover) : Theme.current.chrome.fill(.active)
+    private func fill(of mark: Mark, on row: ListRow?) -> NSColor {
+        let chrome = Theme.current.chrome
+        if mark == .focus { return chrome.fill(.hover) }
+        let strengthened = mark == .current && row?.focusStrengthensCurrent == true && holdsKeyboardFocus
+        return strengthened ? chrome.fill(.hover, over: .active) : chrome.fill(.active)
     }
 
     private static func carries(_ mark: Mark, _ row: ListRow) -> Bool {
         switch mark {
         case .current: return row.isCurrent
-        case .focus: return row.hasKeyboardFocus
+        case .focus: return row.hasKeyboardFocus && !row.focusStrengthensCurrent
         case .highlight: return row.isHighlighted
         }
     }
@@ -129,7 +134,7 @@ final class RowFillSlide {
             $0 !== track && $0.arriving === next && $0.uncommittedStart != nil && !isRider($0)
         }
         for rider in riders { rider.arriving = nil }
-        let targetColor = Self.fill(of: mark).cgColor
+        let targetColor = fill(of: mark, on: next).cgColor
         for rider in riders { ride(rider, to: next) }
         let departed = track.departedRow
         track.arriving = next
@@ -141,7 +146,7 @@ final class RowFillSlide {
             for row in [held, previous, departed, next] { row?.refreshFill() }
             return
         }
-        let slid = Self.fill(of: mark).cgColor
+        let slid = targetColor
         previous?.passFillToSlide(slid)
         departed?.passFillToSlide(slid)
         held?.refreshFill()
@@ -177,7 +182,7 @@ final class RowFillSlide {
     {
         if track.arriving != nil { return inFlightStop(of: leader(of: track) ?? track) }
         if let painted = previous.flatMap(paintedStop(of:)) {
-            return Motion.FillStop(frame: painted.frame, color: Self.fill(of: mark).cgColor)
+            return Motion.FillStop(frame: painted.frame, color: fill(of: mark, on: previous).cgColor)
         }
         return track.departedRow === next ? nil : track.departedThisTurn
     }

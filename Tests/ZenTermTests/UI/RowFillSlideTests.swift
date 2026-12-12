@@ -54,4 +54,20 @@ final class RowFillSlideTests: WindowTestCase {
 
         XCTAssertFalse(slide.isSlidingForTesting(.focus))
     }
+
+    func test_aListWhoseFocusStrengthensCurrent_carriesNoFocusFill_andKeepsItsCurrentRowFullWhileFocused() {
+        for row in rows { row.focusStrengthensCurrent = true }
+        rows[0].isCurrent = true
+        window.makeFirstResponder(rows[0])
+
+        rows[0].isCurrent = false
+        rows[1].isCurrent = true
+        window.makeFirstResponder(rows[1])
+
+        XCTAssertFalse(slide.isSlidingForTesting(.focus))
+        XCTAssertFalse(slide.marks(rows[1], with: .focus))
+        XCTAssertTrue(slide.holdsKeyboardFocus)
+        window.makeFirstResponder(nil)
+        XCTAssertFalse(slide.holdsKeyboardFocus, "focus in the detail dims the current row")
+    }
 }
