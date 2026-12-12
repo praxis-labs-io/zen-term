@@ -463,7 +463,7 @@ final class CloseCommandTests: WindowTestCase {
         let c = onScreen()
         try firstPane().isBusy = true
 
-        c.closeTabs(atPath: root)
+        c.closeTabs(atPath: root, by: .agent)
 
         XCTAssertFalse(c.isConfirmOpen, "worktree removal already asked, upstream of this")
         XCTAssertFalse(c.window.isVisible)

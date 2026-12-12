@@ -46,7 +46,7 @@ final class PaneCanvasController: NSObject {
     private static let minSplitRatio: Double = 0.12
 
     /// Fires only when the last shell exits on its own; a ⌘W goes through `closeFocused()`.
-    var onLastPaneClosed: (() -> Void)?
+    var onLastPaneClosed: ((TerminalCloser) -> Void)?
 
     var onPanesRemoved: (([PaneID]) -> Void)?
 
@@ -806,7 +806,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
 
     private func closePane(_ id: PaneID, by closer: TerminalCloser) {
         guard let next = tree.closing(id) else {
-            onLastPaneClosed?()
+            onLastPaneClosed?(closer)
             return
         }
         let closing = captureDyingPane(id)

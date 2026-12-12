@@ -129,7 +129,7 @@ public final class TerminalServer {
                 forget(link)
                 ghostty.start(config)
                 if ghostty.isStarted { report(.direct, to: ghostty) }
-                if let sentRun { await endStrandedRun(of: sentRun) }
+                if let sentRun { await endStrandedRun(of: sentRun, by: closer(of: link, ghostty)) }
             }
         }
     }
@@ -343,7 +343,7 @@ public final class TerminalServer {
     public func detachAll() {
         isDetaching = true
         for link in links.values {
-            link.isDetached = link.surface.map { !$0.isTerminated } ?? false
+            link.isDetached = link.surface.map { $0.closer == nil } ?? false
             link.end()?.detach()
         }
         links = [:]
@@ -445,13 +445,13 @@ public final class TerminalServer {
             } catch {
                 let name = listed(machine)?.name ?? machine
                 Log.error("\(link.pane): no terminal started on \(name): \(error)", category: .surface)
-                if let request { await endStrandedRun(of: request) }
+                if let request { await endStrandedRun(of: request, by: closer(of: link, surface)) }
                 settle(link, .failed, detail: "no terminal started on \(name)")
                 await unstarted(link, on: name, error)
                 return settled()
             }
             defer { settled() }
-            guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
+            guard links[link.key] === link, surface.isStarted, surface.closer == nil else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                 forget(link)
                 if !link.isDetached { endOwned(terminal.address, by: closer(of: link, surface)) }
@@ -500,13 +500,13 @@ public final class TerminalServer {
     }
 
     // A kept run the server gave up waiting on still starts once its holder answers, and no pane would show it.
-    private func endStrandedRun(of request: TerminalRunRequest) async {
+    private func endStrandedRun(of request: TerminalRunRequest, by closer: TerminalCloser) async {
         guard !request.labels.isEmpty, (try? await connection.connect()) != nil,
             let running = try? await connection.terminals(labels: request.labels)
         else { return }
         for terminal in running where !isShowing(terminal.address) {
             Log.info("ending \(terminal.address), which started after its pane ran directly", category: .surface)
-            end(terminal.address, by: .agent)
+            end(terminal.address, by: closer)
         }
     }
 
@@ -516,7 +516,7 @@ public final class TerminalServer {
         config: TerminalSurfaceConfig, isReattach: Bool, fresh: TerminalRunRequest?,
         rerun: (() async -> TerminalRunRequest?)?
     ) {
-        guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
+        guard links[link.key] === link, let surface = link.surface, surface.closer == nil else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
             forget(link)
             if !link.isDetached { endOwned(address, by: closer(of: link, link.surface)) }

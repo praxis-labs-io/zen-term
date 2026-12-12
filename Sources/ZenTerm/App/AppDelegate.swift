@@ -185,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.fileSink = .standard(flavor: SocketFlavor.current)
 
         worktreeRemovals.onChanged = { [weak self] change in
-            if case .removed(let path) = change { GitRepoStatus.forgetWorktree(at: path, on: .thisMac) }
+            if case .removed(let path, _) = change { GitRepoStatus.forgetWorktree(at: path, on: .thisMac) }
             for window in self?.windows ?? [] { window.worktreeRemovalsChanged(change) }
         }
 

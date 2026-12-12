@@ -84,7 +84,7 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
         c.openWorkspaceForTesting(workspace("x/src", at: try folder("feature-x/src")))
         let before = c.tabCount
 
-        c.closeTabs(atPath: wanted)
+        c.closeTabs(atPath: wanted, by: .agent)
 
         XCTAssertEqual(c.tabCount(atPath: wanted), 0)
         XCTAssertEqual(c.tabCount(atPath: other), 1)
@@ -106,7 +106,7 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
         let wanted = try folder("feature-x")
         c.openWorkspaceForTesting(workspace("x", at: wanted))
 
-        c.worktreeRemovalsChanged(.removed(wanted))
+        c.worktreeRemovalsChanged(.removed(wanted, by: .user))
 
         XCTAssertEqual(c.tabCount(atPath: wanted), 0)
     }
@@ -130,7 +130,7 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
 
         XCTAssertEqual(c.tabCount(atPath: wanted), 2)
 
-        c.closeTabs(atPath: wanted)
+        c.closeTabs(atPath: wanted, by: .agent)
         XCTAssertEqual(c.tabCount(atPath: wanted), 0)
     }
 
@@ -140,7 +140,7 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
         c.openWorkspaceForTesting(workspace("x", at: wanted))
         let before = c.tabCount
 
-        c.closeTabs(atPath: try folder("never-opened"))
+        c.closeTabs(atPath: try folder("never-opened"), by: .agent)
 
         XCTAssertEqual(c.tabCount, before)
     }
@@ -170,7 +170,7 @@ final class WindowControllerTabsAtPathTests: WindowTestCase {
         XCTAssertTrue(c.isModalOverlayOpen)
         let focused = try XCTUnwrap(c.window.firstResponder)
 
-        c.closeTabs(atPath: wanted)
+        c.closeTabs(atPath: wanted, by: .agent)
 
         XCTAssertTrue(c.isModalOverlayOpen)
         XCTAssertTrue(c.window.firstResponder === focused, "Settings keeps the keyboard")

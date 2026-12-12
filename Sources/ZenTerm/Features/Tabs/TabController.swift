@@ -126,7 +126,7 @@ final class TabController: NSObject {
         get { paneCanvas.onTitleChanged }
         set { paneCanvas.onTitleChanged = newValue }
     }
-    var onLastPaneClosed: (() -> Void)? {
+    var onLastPaneClosed: ((TerminalCloser) -> Void)? {
         get { paneCanvas.onLastPaneClosed }
         set { paneCanvas.onLastPaneClosed = newValue }
     }

@@ -333,21 +333,21 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // An open card keeps the keyboard: the picker is where the user watches the removal.
-    func closeTabs(atPath path: URL) {
+    func closeTabs(atPath path: URL, by closer: TerminalCloser) {
         let card = modal?.overlay
         for id in allTabIDs where isClosedByRemoval(id, atPath: path) {
-            closeTab(id, dismissingModal: false, by: .agent)
+            closeTab(id, dismissingModal: false, by: closer)
         }
         if let card, modal?.overlay === card { card.focusInitialResponder() }
     }
 
     // Tabs close only once the folder is gone, or the last one takes the window and its progress picker with it.
     func worktreeRemovalsChanged(_ change: WorktreeRemovalTracker.Change) {
-        if case .removed(let path) = change { closeTabs(atPath: path) }
+        if case .removed(let path, let closer) = change { closeTabs(atPath: path, by: closer) }
         guard let picker = modal?.overlay as? RepoPickerOverlay else { return }
         switch change {
         case .began: picker.refreshRemovalState()
-        case .removed(let path):
+        case .removed(let path, _):
             picker.dropWorktree(at: path, open: runningWorkspaces())
             picker.relistWorktrees()
         case .failed:
@@ -1418,7 +1418,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         floats.shutdownScope(id, by: closer)
         clearAttention(id)
         attention.dropTab(id)
-        guard workspace.close(id) else { return closeWorkspace(workspace) }
+        guard workspace.close(id) else { return closeWorkspace(workspace, by: closer) }
         if remounting {
             if let active = activeWorkspace.activeID { visit(active) }
             mount(.instant)
@@ -1426,15 +1426,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         renderAttention()
     }
 
-    private func closeWorkspace(_ workspace: WorkspaceController) {
+    private func closeWorkspace(_ workspace: WorkspaceController, by closer: TerminalCloser) {
         Log.info("workspace closed", category: .workspace)
         guard let place = order.navigableWorkspaces.firstIndex(of: workspace.id) else { return }
         workspaces.removeAll { $0 === workspace }
         workspace.recipeReadEnded()
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
         guard !workspaces.isEmpty else {
-            window.close()
-            return
+            floats.shutdown(by: closer)
+            return window.close()
         }
         guard workspace === activeWorkspace else {
             renderAttention()
@@ -3301,7 +3301,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.refreshWorkspaceNames()
             self.renderAttention()
         }
-        c.onLastPaneClosed = { [weak self] in self?.closeTab(id, by: .agent) }
+        c.onLastPaneClosed = { [weak self] in self?.closeTab(id, by: $0) }
         c.onPaneTokensReleased = { [weak self] tokens in
             self?.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
             guard let self, !self.appliesElsewhere else { return }
