@@ -16,7 +16,8 @@ final class GhosttySurface: NSObject, TerminalSurface {
     private var lastBehavior: TerminalBehavior = .default
     private var tracksBusy = true
     // `handle` drops actions once set: they can still arrive between terminate and a free put off behind a feed.
-    private(set) var isTerminated = false
+    private(set) var closer: TerminalCloser?
+    var isTerminated: Bool { closer != nil }
     private var externalIO: GhosttyExternalIO?
     private lazy var handle = GhosttySurfaceHandle(self)
     private var reportedForeground: ForegroundProgram?
@@ -388,7 +389,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     }
 
     func terminate(by closer: TerminalCloser) {
-        isTerminated = true
+        self.closer = closer
         defer { externalIO?.end(by: closer) }
         SecureInput.shared.removeScoped(secureInputID)
         cancelShaderSettle()

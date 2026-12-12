@@ -454,7 +454,7 @@ public final class TerminalServer {
             guard links[link.key] === link, surface.isStarted, !surface.isTerminated else {
                 settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
                 forget(link)
-                if !link.isDetached { endOwned(terminal.address, by: link.closer ?? .agent) }
+                if !link.isDetached { endOwned(terminal.address, by: closer(of: link, surface)) }
                 return
             }
             link.address = terminal.address
@@ -519,7 +519,7 @@ public final class TerminalServer {
         guard links[link.key] === link, let surface = link.surface, !surface.isTerminated else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
             forget(link)
-            if !link.isDetached { endOwned(address, by: link.closer ?? .agent) }
+            if !link.isDetached { endOwned(address, by: closer(of: link, link.surface)) }
             return
         }
         link.address = address
@@ -753,7 +753,7 @@ public final class TerminalServer {
                 }
                 guard links[link.key] === link, let surface = link.surface else {
                     settle(link, .failed, detail: "its pane closed before \(terminal.address) attached")
-                    if !link.isDetached { endOwned(terminal.address, by: link.closer ?? .agent) }
+                    if !link.isDetached { endOwned(terminal.address, by: closer(of: link, link.surface)) }
                     return nil
                 }
                 link.dropUnsentInput()
@@ -1024,6 +1024,11 @@ public final class TerminalServer {
         case direct = "ran directly"
         case closed
         case failed
+    }
+
+    // A pane closed before its surface started never reached its link, so the surface holds who closed it.
+    private func closer(of link: ServerTerminalLink, _ surface: GhosttySurface?) -> TerminalCloser {
+        link.closer ?? surface?.closer ?? .agent
     }
 
     private func forget(_ link: ServerTerminalLink) {
