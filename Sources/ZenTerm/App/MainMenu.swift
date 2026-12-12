@@ -26,7 +26,7 @@ enum MainMenu {
         appMenu.addItem(.separator())
         appMenu.addItem(
             withTitle: "Quit ZenTerm",
-            action: #selector(NSApplication.terminate(_:)),
+            action: #selector(AppDelegate.quitZenTerm(_:)),
             keyEquivalent: "q")
         appMenu.addItem(
             withTitle: "Quit and End Programs",

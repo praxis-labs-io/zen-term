@@ -123,7 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isQuitting = false
     private var endsProgramsAtQuit = false
     // Quit and End Programs confirms in a window, so with none open it asks in the first one that opens.
-    private var asksToEndProgramsOnOpen = false
+    private var endProgramsAskOnOpen: QuitOrigin?
+    // Set by a Quit item's action and read by the quit it starts, so a quit from anywhere else is code's. A person's
+    // Cmd-Q while a quit's confirm is up makes that quit theirs.
+    private var quitAsker: QuitOrigin?
+    private var quitOrigin = QuitOrigin.code
+    private let launchingPane = LaunchingPane(environment: ProcessInfo.processInfo.environment)
     private var isRestoringLayout = false
     // A menu bar choice waits for the first window a reopen shows: the restored layout, or the fresh one a failed load opens.
     private var pendingReveal: (() -> Void)?
@@ -580,7 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
             self?.startRecordingLayout(restored: restored)
-            self?.asksToEndProgramsOnOpen = false
+            self?.endProgramsAskOnOpen = nil
         }
     }
 
@@ -782,9 +787,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.window.makeKeyAndOrderFront(nil)
         if endsWindowless { configApplier.resurfaceConfigNotices() }
         for notice in retiredNotices { notice.windowOpened() }
-        if asksToEndProgramsOnOpen {
-            asksToEndProgramsOnOpen = false
-            DispatchQueue.main.async { self.quitAndEndPrograms(nil) }
+        if let origin = endProgramsAskOnOpen {
+            endProgramsAskOnOpen = nil
+            DispatchQueue.main.async { self.askToEndPrograms(askedBy: origin) }
         }
     }
 
@@ -1053,16 +1058,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             timeout: ShellSessionReaper.quitSweepBudget, completion: completion)
     }
 
+    @objc func quitZenTerm(_ sender: Any?) {
+        let event = NSApp.currentEvent
+        let origin = QuitOrigin(of: event)
+        quitAsker = origin
+        let type = event.map { "\($0.type.rawValue)" } ?? "none"
+        let source = event?.cgEvent.map { "\($0.getIntegerValueField(.eventSourceUnixProcessID))" } ?? "none"
+        Log.info("quit asked by \(origin): event type \(type), source pid \(source)", category: .app)
+        terminate(sender)
+        quitAsker = nil
+    }
+
     @objc func quitAndEndPrograms(_ sender: Any?) {
+        askToEndPrograms(askedBy: QuitOrigin(of: NSApp.currentEvent))
+    }
+
+    private func askToEndPrograms(askedBy origin: QuitOrigin) {
         guard let key = controlTarget() else {
-            asksToEndProgramsOnOpen = true
+            endProgramsAskOnOpen = origin
             return reopenWindows()
         }
         key.window.makeKeyAndOrderFront(nil)
         key.presentConfirm(CloseWarning.quitEndingPrograms, scope: .window) { [weak self] in
             self?.endsProgramsAtQuit = true
-            NSApp.terminate(nil)
+            self?.quitAsker = origin
+            self?.terminate(nil)
+            self?.quitAsker = nil
         }
+    }
+
+    private func terminate(_ sender: Any?) {
+        #if DEBUG
+            if let terminateForTesting { return terminateForTesting(sender) }
+        #endif
+        NSApp.terminate(sender)
     }
 
     // A served program outlives the teardown's detach, so each one is ended through the server before the reply.
@@ -1084,6 +1113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
             session: ServerIdentity.session(flavor: SocketFlavor.current),
             isOnlyInstance: flavorInstances?.isOnlyInstance ?? false)
+        let origin = quitAsker ?? QuitOrigin(of: NSAppleEventManager.shared().currentAppleEvent)
+        quitAsker = nil
+        if !quitConfirmPending || origin == .person { quitOrigin = origin }
         if endsProgramsAtQuit { return quitEndingPrograms(keptBy: kept) }
         guard let key = controlTarget() else {
             let written = finishLayout()
@@ -1131,17 +1163,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // A session quit did not ask about stays running, even if its worktree went while quit waited.
     private func replyToQuit(mayEndSession: Bool) {
-        guard mayEndSession, let terminalServer else { return NSApp.reply(toApplicationShouldTerminate: true) }
+        let endsSession = mayEndSession ? terminalServer : nil
+        let quitter = quitOrigin == .person ? launchingPane : nil
+        guard endsSession != nil || quitter != nil else { return NSApp.reply(toApplicationShouldTerminate: true) }
         Task {
-            await WorktreeServerSessions.endIfWorktreeGone(
-                terminalServer, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
-                session: ServerIdentity.session(flavor: SocketFlavor.current),
-                environment: WorktreeServerSessions.environment)
+            if let quitter {
+                await TerminalServer.tellUserQuit(quitter.terminal, socket: quitter.socket, within: Self.userQuitBudget)
+            }
+            if let endsSession {
+                await WorktreeServerSessions.endIfWorktreeGone(
+                    endsSession, build: ServerIdentity.build, bundleURL: Bundle.main.bundleURL,
+                    session: ServerIdentity.session(flavor: SocketFlavor.current),
+                    environment: WorktreeServerSessions.environment)
+            }
             NSApp.reply(toApplicationShouldTerminate: true)
         }
     }
 
+    private static let userQuitBudget: TimeInterval = 0.3
+
     #if DEBUG
+        var terminateForTesting: ((Any?) -> Void)?
+        var quitOriginForTesting: QuitOrigin { quitOrigin }
+        var quitAskerForTesting: QuitOrigin? { quitAsker }
+
         func addWindowForTesting(atLaunch: Bool = false) { newWindow(initialCWD: nil, atLaunch: atLaunch) }
 
         func restoreLayoutForTesting(

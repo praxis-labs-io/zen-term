@@ -28,7 +28,7 @@ struct MenuBarMenuTests {
         #expect(menu.menu.items[5].submenu?.items.map(\.title) == ["Zen Term", "Craftwork"])
         #expect(menu.menu.items[5].submenu?.items.map { $0.badge?.stringValue } == ["2 tabs", "1 tab"])
         #expect(menu.menu.items.allSatisfy { $0.keyEquivalent.isEmpty })
-        #expect(quit(in: menu)?.action == #selector(NSApplication.terminate(_:)))
+        #expect(quit(in: menu)?.action == #selector(AppDelegate.quitZenTerm(_:)))
         #expect(menu.menu.items[1].subtitle == "Zen Term · Waiting for your approval.")
         #expect(quit(in: menu)?.subtitle == MenuBarMenu.quitSubtitle)
     }
