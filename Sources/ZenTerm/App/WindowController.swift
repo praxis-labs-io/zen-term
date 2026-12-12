@@ -1997,7 +1997,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 self?.closeModal()
                 self?.presentModal(card, kind: .machineForm)
             },
-            close: { [weak self] in self?.closeModal() },
+            close: { [weak self] in self?.closeModal() }, showToast: { [weak self] in self?.showToast($0) },
             openSettings: { [weak self] focus in self?.reopenSettingsOnMachines(focusing: focus) })
     }
 
@@ -2101,7 +2101,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .chord(let chord): runCommand(chord)
         case .addMachine, .machine:
             guard let host = machineCardHost() else { return }
-            host.present(MachineCards.setup(running: action.machine, host: host))
+            MachineCards.run(action.machine, host: host)
         }
     }
 

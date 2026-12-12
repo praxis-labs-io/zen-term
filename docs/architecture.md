@@ -646,13 +646,13 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
   server has not listed has no id and no chevron. Each section has its own add button. Another
   machine's shows while that machine is connected and its layout is one this app writes, and opens
-  a workspace on it in its home folder. A machine that needs a login or an update has Log In or
-  Update in that slot instead (`MachineAction.offered`), which runs the palette's action. A machine `LayoutSync.newerLayouts` holds shows one
+  a workspace on it in its home folder. A machine that is not connected shows its state in that slot
+  instead (`SidebarSectionItem.trailing`): a `Spinner` while connecting, else an `IconButton` that runs
+  the palette's `MachineAction.offered` (Reconnect, Log In or Update). A machine `LayoutSync.newerLayouts` holds shows one
   row asking to update the app, below any of its workspaces still open from before. Another
   machine's closed parent is a label over its worktrees: no hover, no focus, no collapsed-picker row.
   The selection fill snaps instead of sliding when either end is in a folded section. A machine that is unreachable, needs login
-  or needs update dims its rows to faint ink, and its caption names the state with no add button,
-  except beside Log In, which says it.
+  or needs update dims its rows to faint ink.
   Its section folds without changing the remembered fold, and an unfold by hand there lasts until
   the machine's state changes. The window's split, new tab, rename, move and close on its workspaces
   are refused by `OfflineMachineGate` with a toast whose title names the refused action
