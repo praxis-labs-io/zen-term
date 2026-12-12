@@ -838,7 +838,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var isCheckingForRemovedWorktrees = false
 
     private func checkForRemovedWorktrees() {
-        let roots = workspaces.compactMap(\.origin?.path)
+        let roots = workspaces.compactMap(\.worktreeRootOnThisMac)
         guard !isCheckingForRemovedWorktrees, !roots.isEmpty else { return }
         isCheckingForRemovedWorktrees = true
         GitRepoStatus.removedWorktrees(among: roots, on: .thisMac) { [weak self] removed in
@@ -850,8 +850,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func markRemovedWorktrees(_ removed: Set<URL>) {
         var changed = false
         for workspace in workspaces {
-            guard let origin = workspace.origin, !worktreeRemovals.isRemoving(origin.path) else { continue }
-            let isRemoved = removed.contains(origin.path)
+            guard let origin = workspace.origin, let root = workspace.worktreeRootOnThisMac,
+                !worktreeRemovals.isRemoving(root)
+            else { continue }
+            let isRemoved = removed.contains(root)
             guard workspace.isWorktreeRemoved != isRemoved else { continue }
             workspace.isWorktreeRemoved = isRemoved
             changed = true
