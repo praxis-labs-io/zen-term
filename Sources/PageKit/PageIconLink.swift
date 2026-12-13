@@ -41,7 +41,13 @@ struct PageIconLink: Sendable, Equatable {
         let declared = sizes.lowercased().split(whereSeparator: \.isWhitespace)
         let isVector = type.lowercased().hasPrefix("image/svg") || url.pathExtension.lowercased() == "svg"
         if isVector || declared.contains("any") { return .scalable }
-        let widths = declared.compactMap { $0.split(separator: "x").first.flatMap { Int($0) } }
+        let widths = declared.compactMap { size -> Int? in
+            let dimensions = size.split(separator: "x", omittingEmptySubsequences: false)
+            guard dimensions.count == 2, let width = Int(dimensions[0]), let height = Int(dimensions[1]),
+                width > 0, height > 0
+            else { return nil }
+            return width
+        }
         if let enough = widths.filter({ $0 >= pixels }).min() { return .atLeast(enough) }
         if let largest = widths.max() { return .under(shortBy: pixels - largest) }
         return isTouchIcon ? .unsizedTouchIcon : .unsized

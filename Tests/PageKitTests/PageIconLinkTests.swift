@@ -52,6 +52,20 @@ struct PageIconLinkTests {
         #expect(candidates([sized, link("icon", "/c", sizes: "any")]).first == "https://example.com/c")
     }
 
+    @Test func malformedDimensionsAreTreatedAsUnsized() {
+        let links = [
+            link("icon", "/negative.png", sizes: "\(Int.min)x32"),
+            link("icon", "/zero.png", sizes: "32x0"),
+            link("icon", "/missing.png", sizes: "32x"),
+            link("icon", "/fits.png", sizes: "32x32"),
+        ]
+        #expect(
+            candidates(links).dropLast() == [
+                "https://example.com/fits.png", "https://example.com/negative.png",
+                "https://example.com/zero.png", "https://example.com/missing.png",
+            ])
+    }
+
     @Test func anIconFileHoldingSeveralSizes_countsAsTheOneThatFits() {
         let links = [link("icon", "/64.png", sizes: "64x64"), link("icon", "/multi.ico", sizes: "16x16 32x32 48x48")]
         #expect(candidates(links).first == "https://example.com/multi.ico")
