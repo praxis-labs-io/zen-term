@@ -230,6 +230,5 @@ rejected designs, or measurements. The why of a change goes in the pull request.
 
 ## Agents
 
-`CLAUDE.md` at the root is the instruction file for agents working in this repo,
-and `AGENTS.md` symlinks to it. It is stricter than this document and it is the
-authority where the two overlap.
+The root `AGENTS.md` holds the instructions for agents working in this repository.
+It takes precedence wherever it overlaps with this guide.

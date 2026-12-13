@@ -59,7 +59,7 @@ Fix what the range made wrong before writing the notes.
 
 ## 3. Curate the notes
 
-Write `docs/release-notes/vX.Y.Z.md`. **Follow the Copy rules in `CLAUDE.md`**:
+Write `docs/release-notes/vX.Y.Z.md`. **Follow the Copy rules in `AGENTS.md`**:
 curated, not a git log, written for the person
 downloading rather than the person who wrote the patch.
 
@@ -88,7 +88,7 @@ releases before ZEN-211). Put it right under the opening line:
     -->
 
 These are glanceable, not the prose: a few words each, no trailing period, the
-change not the section name. The Copy rules in CLAUDE.md still govern them.
+change not the section name. The Copy rules in AGENTS.md still govern them.
 
 Check `## Install` against current reality rather than copying the last file
 forward. It has already gone stale once: the pre-v0.2.0 notes say "re-download to
