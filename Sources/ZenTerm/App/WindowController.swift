@@ -2219,6 +2219,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func workspaceID(of tab: TabID) -> WorkspaceID? { workspace(of: tab)?.id }
 
+    func workspaceName(of tab: TabID) -> String? { workspace(of: tab)?.name }
+
     func listing(of id: WorkspaceID) -> ViewResult.Workspace? {
         workspaces.first { $0.id == id }.map(listing(of:))
     }

@@ -7,12 +7,11 @@ enum OpenPages {
         windows.flatMap { window in
             window.pages().compactMap { place -> PageAddressList.OpenPage? in
                 guard let controller = window.controller(place.tab), controller !== tab else { return nil }
-                let workspace = window.workspaceID(of: place.tab).flatMap { window.listing(of: $0) }
                 let page = place.page.page
                 return PageAddressList.OpenPage(
                     token: place.page.token, title: page.title, url: page.url, file: page.source,
                     contentType: page.contentType, favicon: page.favicon,
-                    workspace: workspace?.title ?? "", folder: controller.openedCWD)
+                    workspace: window.workspaceName(of: place.tab) ?? "", folder: controller.openedCWD)
             }
         }
     }
