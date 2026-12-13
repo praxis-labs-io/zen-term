@@ -174,8 +174,9 @@ enum ServerListing {
         }
         return ListResult.Pane(
             token: nil, address: stored.terminal, drawer: placement.drawer, float: placement.float ? true : nil,
-            title: "", cwd: stored.cwd, busy: false, agent: nil, name: stored.record?.name,
-            tabNamed: placement.tabNamed ? true : nil)
+            title: "", cwd: stored.page == nil ? stored.cwd : nil, busy: false, agent: nil, name: stored.record?.name,
+            tabNamed: placement.tabNamed ? true : nil, kind: stored.page.map { _ in WebPane.kind },
+            url: stored.page?.url)
     }
 
     // A terminal as a pane, with its parent here or on a Mac that added this machine.

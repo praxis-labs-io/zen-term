@@ -7,7 +7,10 @@ import XCTest
 final class AgentContextTests: XCTestCase {
     private let claudeFirstAction =
         "Your first action after the user's first prompt: load the /zen skill, then run `zen list --pretty` "
-        + "to see what is already running before you start anything."
+        + "to see what is already running before you start anything.\n\n"
+        + "Show work that reads better formatted than as chat text, such as a spec, a diagram, worked examples "
+        + "or a page you are building, in a web pane beside you: `zen pane open <file or URL> --split right`. "
+        + "Keep ordinary replies in chat."
 
     func test_aPaneOnThisMac_namesItsTokenAsZenPane_andItsMachine() {
         let context = AgentContext(pane: "31", paneIsZenPane: true, machine: "studio", name: "lead", parent: nil)

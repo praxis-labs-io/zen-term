@@ -3,17 +3,6 @@ import PaneKit
 
 // The window's toast copy, built here so the Component Gallery shows what the app shows.
 extension WindowController {
-    static func diagnosticsExportedToast(file: String) -> ToastContent {
-        ToastContent(
-            variant: .positive, title: "Diagnostics Exported",
-            message: "Saved \(file). It holds your logs and system info.")
-    }
-
-    static func diagnosticsExportFailedToast(reason: String) -> ToastContent {
-        ToastContent(
-            variant: .warning, title: "Export Failed", message: "Couldn't write the diagnostics file: \(reason)")
-    }
-
     static func floatBlockedToast(isPane: Bool, name: String?) -> ToastContent {
         isPane
             ? ToastContent(

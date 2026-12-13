@@ -8,7 +8,8 @@ struct PaneCommands: ParsableCommand {
         commandName: "pane",
         abstract: "Run programs in, split, focus, close, type into, interrupt, read and inspect panes.",
         subcommands: [
-            Run.self, Split.self, Focus.self, Close.self, Send.self, Keys.self, Interrupt.self, Read.self, Get.self,
+            Run.self, Split.self, Open.self, Navigate.self, Focus.self, Close.self, Send.self, Keys.self,
+            Interrupt.self, Read.self, Get.self,
         ])
 
     struct Run: AsyncParsableCommand {
@@ -231,6 +232,11 @@ struct PaneCommands: ParsableCommand {
 
         func run() async throws {
             let verbs = try ServerPaneVerbs.showing(connection)
+            if let (app, page) = verbs.webPane(pane), let token = page.token {
+                let args = ControlArgs(force: force ? true : nil, pane: .token(token))
+                _ = try app.send(.paneClose, args, expecting: NoPayload.self)
+                return
+            }
             let server = verbs.server
             guard let app = verbs.app else {
                 return try await server.call { connection in
@@ -306,7 +312,9 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            let sent = try await ServerPaneVerbs.showing(connection).send(
+            let verbs = try ServerPaneVerbs.showing(connection)
+            try verbs.refuseWebPane(pane, command: "zen pane send")
+            let sent = try await verbs.send(
                 text, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
             if let answer = sent.wait {
                 try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
@@ -350,7 +358,9 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            try await ServerPaneVerbs.showing(connection).press(keys, in: pane, force: force)
+            let verbs = try ServerPaneVerbs.showing(connection)
+            try verbs.refuseWebPane(pane, command: "zen pane keys")
+            try await verbs.press(keys, in: pane, force: force)
         }
     }
 
@@ -367,7 +377,9 @@ struct PaneCommands: ParsableCommand {
         func validate() throws { _ = try target.required() }
 
         func run() async throws {
-            try await ServerPaneVerbs.showing(connection).interrupt(pane)
+            let verbs = try ServerPaneVerbs.showing(connection)
+            try verbs.refuseWebPane(pane, command: "zen pane interrupt")
+            try await verbs.interrupt(pane)
         }
     }
 
@@ -400,8 +412,20 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            let read = try await ServerPaneVerbs.showing(connection).read(
-                pane, lines: lines, sinceTask: sinceTask)
+            let verbs = try ServerPaneVerbs.showing(connection)
+            if let (app, page) = verbs.webPane(pane), let token = page.token {
+                if sinceTask {
+                    throw ZenFailure.app(
+                        "Pane \(page.argument) shows a web page, which takes no task. Read it without --since-task.")
+                }
+                let read = try WebPane.client(app).send(
+                    .pageRead, ControlArgs(pane: .token(token)), expecting: PageResult.self)
+                print(ServerWaitAnswer.lastLines(read.text ?? "", count: lines ?? Int.max))
+                guard let error = read.error else { return }
+                Zen.printError("zen: \(error)")
+                throw ZenFailure.answered(ZenFailure.appErrorCode)
+            }
+            let read = try await verbs.read(pane, lines: lines, sinceTask: sinceTask)
             print(read.text)
             guard read.truncated == true else { return }
             var standardError = StandardError()
@@ -423,7 +447,9 @@ struct PaneCommands: ParsableCommand {
         var pane: ControlAddress.Pane? { target.pane }
 
         func run() async throws {
-            print(try JSONOutput.text(try await ServerPaneVerbs.showing(connection).get(pane)))
+            let verbs = try ServerPaneVerbs.showing(connection)
+            if let (_, page) = verbs.webPane(pane) { return print(try JSONOutput.text(page)) }
+            print(try JSONOutput.text(try await verbs.get(pane)))
         }
     }
 }

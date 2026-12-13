@@ -1,0 +1,69 @@
+import ControlProtocol
+import Foundation
+
+// A pane that shows a web page lives only in the app, so zen finds it in the app's view, never on the server.
+enum WebPane {
+    // The app reads a path against its caller's folder, which a `--socket` call does not send, so zen sends it whole.
+    // Text shaped like a path names a file, so a missing one is refused rather than searched for.
+    static func absolute(_ address: String, folder: String = FileManager.default.currentDirectoryPath)
+        throws(ZenFailure) -> String
+    {
+        guard !address.contains("://") else { return address }
+        let expanded = (address as NSString).expandingTildeInPath
+        let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder)).standardizedFileURL.path
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue { return path }
+        let first = address.split(separator: "/", maxSplits: 1).first.map(String.init) ?? address
+        let namesHost =
+            address.contains("/") && (first.contains(":") || first.contains(".") || first.lowercased() == "localhost")
+        let pathShaped =
+            ["/", "./", "../", "~"].contains { address.hasPrefix($0) }
+            || (!namesHost && [".html", ".htm"].contains { address.lowercased().hasSuffix($0) })
+        if pathShaped { throw .app("No file at \(path).") }
+        return address
+    }
+
+    static let kind = "web"
+
+    // A name reaches the caller's own page, then its own terminal, then another session's terminal before its page, as
+    // the app resolves it, so a web pane never takes a name a terminal answered to before.
+    static func find(_ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?) -> ListResult.Pane? {
+        guard let address, let view else { return nil }
+        let panes = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
+        switch address {
+        case .token(let token):
+            return panes.first { $0.kind == kind && $0.token == token }
+        case .name(let name):
+            let named = panes.filter { $0.name == name }
+            let found =
+                named.first { caller != nil && $0.parent == caller && $0.kind == kind }
+                ?? named.first { caller != nil && $0.parent == caller }
+                ?? named.first { $0.kind != kind } ?? named.first
+            return found?.kind == kind ? found : nil
+        }
+    }
+
+    static func refusal(_ page: ListResult.Pane, command: String) -> ZenFailure {
+        .app(
+            "Pane \(page.argument) shows a web page, so `\(command)` does not apply. "
+                + "Use `zen pane navigate` to load another page, or `zen pane read` to read it.")
+    }
+
+    // A load settles in the app within about 15 seconds, past the client's default wait.
+    static func client(_ client: ControlClient) -> ControlClient {
+        var client = client
+        client.replyTimeout = 30
+        return client
+    }
+}
+
+extension ServerPaneVerbs {
+    func webPane(_ address: ControlAddress.Pane?) -> (app: ControlClient, page: ListResult.Pane)? {
+        guard let app, let page = WebPane.find(address, in: shown, caller: app.caller?.pane) else { return nil }
+        return (app, page)
+    }
+
+    func refuseWebPane(_ address: ControlAddress.Pane?, command: String) throws(ZenFailure) {
+        if let (_, page) = webPane(address) { throw WebPane.refusal(page, command: command) }
+    }
+}

@@ -1,8 +1,13 @@
 import Foundation
 
 extension PaneTree {
-    public func splitting(_ leaf: PaneID, axis: SplitAxis, newLeaf: PaneID, newSplit: SplitID) -> PaneTree {
-        guard let newRoot = PaneNode.splitting(node: root, at: leaf, axis: axis, newLeaf: newLeaf, newSplit: newSplit)
+    /// Splits `leaf` in two and focuses `newLeaf`, which goes after `leaf` (right or below) unless `newLeafFirst`.
+    public func splitting(
+        _ leaf: PaneID, axis: SplitAxis, newLeaf: PaneID, newSplit: SplitID, newLeafFirst: Bool = false
+    ) -> PaneTree {
+        guard
+            let newRoot = PaneNode.splitting(
+                node: root, at: leaf, axis: axis, newLeaf: newLeaf, newSplit: newSplit, newLeafFirst: newLeafFirst)
         else {
             return self
         }
@@ -40,18 +45,23 @@ extension PaneTree {
 }
 
 extension PaneNode {
-    static func splitting(node: PaneNode, at leaf: PaneID, axis: SplitAxis, newLeaf: PaneID, newSplit: SplitID)
-        -> PaneNode?
-    {
+    static func splitting(
+        node: PaneNode, at leaf: PaneID, axis: SplitAxis, newLeaf: PaneID, newSplit: SplitID, newLeafFirst: Bool
+    ) -> PaneNode? {
         switch node {
         case .leaf(let id):
             guard id == leaf else { return nil }
-            return .split(id: newSplit, axis: axis, ratio: 0.5, a: .leaf(id), b: .leaf(newLeaf))
+            let (a, b): (PaneNode, PaneNode) = newLeafFirst ? (.leaf(newLeaf), .leaf(id)) : (.leaf(id), .leaf(newLeaf))
+            return .split(id: newSplit, axis: axis, ratio: 0.5, a: a, b: b)
         case .split(let id, let ax, let ratio, let a, let b):
-            if let na = splitting(node: a, at: leaf, axis: axis, newLeaf: newLeaf, newSplit: newSplit) {
+            if let na = splitting(
+                node: a, at: leaf, axis: axis, newLeaf: newLeaf, newSplit: newSplit, newLeafFirst: newLeafFirst)
+            {
                 return .split(id: id, axis: ax, ratio: ratio, a: na, b: b)
             }
-            if let nb = splitting(node: b, at: leaf, axis: axis, newLeaf: newLeaf, newSplit: newSplit) {
+            if let nb = splitting(
+                node: b, at: leaf, axis: axis, newLeaf: newLeaf, newSplit: newSplit, newLeafFirst: newLeafFirst)
+            {
                 return .split(id: id, axis: ax, ratio: ratio, a: a, b: nb)
             }
             return nil

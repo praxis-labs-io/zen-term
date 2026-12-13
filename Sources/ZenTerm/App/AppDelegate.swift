@@ -1,6 +1,7 @@
 import AppKit
 import AppLog
 import LayoutKit
+import PageKit
 import ServerKit
 import TabKit
 import TerminalKit
@@ -188,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The menu goes up before the config load, which reads `NSApp.mainMenu` for the chords it protects.
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.fileSink = .standard(flavor: SocketFlavor.current)
+        PageUserAgent.prepare()
 
         worktreeRemovals.onChanged = { [weak self] change in
             if case .removed(let path, _) = change { GitRepoStatus.forgetWorktree(at: path, on: .thisMac) }

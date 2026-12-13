@@ -19,10 +19,11 @@ extension LayoutDocument {
 }
 
 extension LayoutDocument.Terminal {
-    init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: PaneRecord?) {
+    init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: PaneRecord?, page: LayoutDocument.Page? = nil)
+    {
         self.init(
             cwd: cwd, terminal: terminal, pane: pane,
-            record: record.flatMap { LayoutDocument.Record($0, onServer: terminal != nil) })
+            record: record.flatMap { LayoutDocument.Record($0, onServer: terminal != nil) }, page: page)
     }
 }
 

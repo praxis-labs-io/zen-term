@@ -186,6 +186,33 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(ServerListing.caller(layout(try terminals())), "34")
     }
 
+    func test_withNoApp_aStoredWebPaneListsAsWeb_withItsURLAndName() throws {
+        let page = LayoutDocument.Terminal(
+            cwd: "/src/app", record: LayoutDocument.Record(name: "spec", parent: 31, outlivesParent: false),
+            page: LayoutDocument.Page(url: "http://localhost:3000/", token: 40))
+        let local = LayoutDocument.Workspace(
+            key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: tabKey, name: nil,
+                    panes: .split(
+                        axis: .vertical, ratio: 0.5, a: .leaf(LayoutDocument.Terminal(cwd: "/src/app", terminal: "t1")),
+                        b: .leaf(page)),
+                    drawers: LayoutDocument.Drawers(), floats: [])
+            ])
+        let documents = [
+            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, ids: Self.ids)
+        ]
+
+        let listed = ServerListing.list(layout(try terminals(), documents: documents), view: nil)
+
+        let panes = try XCTUnwrap(listed.windows.first?.workspaces.first?.tabs.first?.panes)
+        XCTAssertEqual(panes.map(\.kind), [nil, "web"], "a stored web pane listed as a shell")
+        XCTAssertEqual(panes.map(\.url), [nil, "http://localhost:3000/"])
+        XCTAssertEqual(panes[1].name, "spec")
+        XCTAssertNil(panes[1].cwd)
+    }
+
     func test_withNoApp_aTerminalZenStartedThatNoDocumentPlaces_isListedWhereItsLabelsPlaceIt() throws {
         let local = LayoutDocument.Workspace(
             key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,

@@ -118,7 +118,7 @@ final class LayoutDocumentTests: XCTestCase {
 
         let migrated = try LayoutDocument.decode(schemaOne)
 
-        XCTAssertEqual(migrated.schema, LayoutDocument.currentSchema)
+        XCTAssertEqual(migrated.schema, LayoutDocument.pagelessSchema)
         XCTAssertEqual(migrated.core, "c1")
         XCTAssertEqual(migrated.workspaces.map(\.key), [local], "an SSH host workspace survived")
         let tabs = try XCTUnwrap(migrated.workspaces.first?.tabs)
@@ -165,6 +165,57 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertNil(
             LayoutDocument.Terminal(cwd: "/repo", terminal: "t2", record: record).record,
             "a labeled terminal's record stayed")
+    }
+
+    func test_aWebPaneStoresItsURLAndToken_andALeafFromABuildWithoutWebPanesDecodesWithNone() throws {
+        let page = LayoutDocument.Terminal(
+            cwd: "/repo", record: PaneRecord(name: "spec", parent: 4),
+            page: LayoutDocument.Page(url: "http://localhost:3000/a", token: 12))
+        let pane = LayoutDocument.Pane.split(
+            axis: .vertical, ratio: 0.6, a: .leaf(terminal("/repo", "t1")), b: .leaf(page))
+
+        XCTAssertEqual(try JSONDecoder().decode(LayoutDocument.Pane.self, from: JSONEncoder().encode(pane)), pane)
+
+        let older = try JSONDecoder().decode(
+            LayoutDocument.Terminal.self,
+            from: json(#"{"cwd":"/repo","record":{"name":"spec","outlivesParent":false}}"#))
+        XCTAssertNil(older.page)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(older)) as? [String: Any])
+        XCTAssertEqual(Set(object.keys), ["cwd", "record"])
+    }
+
+    func test_aDocumentHoldingAPage_isWrittenInASchemaAnAppBeforeWebPanesRefuses_andOneWithoutStaysReadable() throws {
+        func written(_ document: LayoutDocument) throws -> Int? {
+            let object = try JSONSerialization.jsonObject(with: document.encoded()) as? [String: Any]
+            return object?["schema"] as? Int
+        }
+        let page = LayoutDocument.Terminal(
+            cwd: "/repo", page: LayoutDocument.Page(url: "http://localhost:3000/a", token: 12))
+        func holding(_ edit: (inout LayoutDocument.Tab) -> Void) -> LayoutDocument {
+            var tab = LayoutDocument.Tab(
+                key: UUID(), name: nil, panes: .leaf(terminal("/repo", "t1")), drawers: .init(), floats: [])
+            edit(&tab)
+            return LayoutDocument(workspaces: [
+                LayoutDocument.Workspace(
+                    key: UUID(), folder: "/repo", configured: true, name: nil, pinnedName: nil, worktree: nil,
+                    tabs: [tab])
+            ])
+        }
+        let holdingPages = [
+            holding { $0.panes = .split(axis: .vertical, ratio: 0.5, a: $0.panes, b: .leaf(page)) },
+            holding { $0.drawers.right = page },
+            holding { $0.floats = [LayoutDocument.Float(pane: page)] },
+        ]
+
+        for document in holdingPages {
+            let schema = try XCTUnwrap(written(document))
+            XCTAssertGreaterThan(
+                schema, LayoutDocument.pagelessSchema,
+                "an app that predates web panes reads this page as a pane with no terminal and starts a shell over it")
+            XCTAssertEqual(try LayoutDocument.decode(document.encoded()), document)
+        }
+        XCTAssertEqual(
+            try written(document()), LayoutDocument.pagelessSchema, "a document with no page shut out older apps")
     }
 
     func test_aPaneWithNoServerTerminal_keepsItsRecord() {

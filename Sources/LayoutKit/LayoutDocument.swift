@@ -5,8 +5,11 @@ import Foundation
 public struct LayoutDocument: Codable, Equatable, Sendable {
     /// The server document's name.
     public static let name = "zenterm"
-    /// The schema this build reads and writes.
-    public static let currentSchema = 2
+    /// The newest schema this build reads and writes: one that may hold a web pane.
+    public static let currentSchema = 3
+    /// The schema a document without a web pane is written in. An app that predates web panes reads a page leaf as a
+    /// pane with no terminal and writes a new shell over it, so a document holding a page is written newer than it reads.
+    public static let pagelessSchema = 2
 
     /// How many times a writer that lost a versioned write's race rereads and writes again before giving up.
     public static let writeRetries = 5
@@ -114,20 +117,34 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         public init(pane: Terminal) { self.pane = pane }
     }
 
-    /// One pane: its folder, its server terminal's address, and the pane's `$ZEN_PANE` token, which is never stored.
+    /// One pane: its folder, its server terminal's address or the web page it shows, and the pane's `$ZEN_PANE` token,
+    /// which is never stored for a terminal.
     public struct Terminal: Codable, Equatable, Sendable {
         public let cwd: String?
         public var terminal: String?
         public var pane: Int?
         public var record: Record?
+        public var page: Page?
 
-        private enum CodingKeys: String, CodingKey { case cwd, terminal, record }
+        private enum CodingKeys: String, CodingKey { case cwd, terminal, record, page }
 
-        public init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: Record? = nil) {
+        public init(cwd: String?, terminal: String? = nil, pane: Int? = nil, record: Record? = nil, page: Page? = nil) {
             self.cwd = cwd
             self.terminal = terminal
             self.pane = pane
             self.record = record
+            self.page = page
+        }
+    }
+
+    /// A web pane's last URL and its token, which only the document holds, since a page has no terminal to label.
+    public struct Page: Codable, Equatable, Sendable {
+        public let url: String
+        public let token: Int?
+
+        public init(url: String, token: Int?) {
+            self.url = url
+            self.token = token
         }
     }
 
@@ -167,15 +184,34 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         case unreadable
     }
 
-    public let schema: Int
     public let workspaces: [Workspace]
     /// The server store's id its terminal addresses belong to. A store made anew starts its addresses over.
     public let core: String?
 
     public init(workspaces: [Workspace], core: String? = nil) {
-        schema = Self.currentSchema
         self.workspaces = workspaces
         self.core = core
+    }
+
+    /// The schema it is written in: `pagelessSchema` unless a pane shows a web page.
+    public var schema: Int {
+        let holdsPage = workspaces.contains { $0.tabs.contains { $0.terminals.contains { $0.page != nil } } }
+        return holdsPage ? Self.currentSchema : Self.pagelessSchema
+    }
+
+    private enum CodingKeys: String, CodingKey { case schema, workspaces, core }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        workspaces = try container.decode([Workspace].self, forKey: .workspaces)
+        core = try container.decodeIfPresent(String.self, forKey: .core)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schema, forKey: .schema)
+        try container.encode(workspaces, forKey: .workspaces)
+        try container.encodeIfPresent(core, forKey: .core)
     }
 
     public func encoded() throws -> Data {
@@ -195,7 +231,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         }
         let current: Data
         switch header.schema {
-        case currentSchema?: current = data
+        case pagelessSchema?, currentSchema?: current = data
         case 1?: current = try migratingSchemaOne(data)
         case let schema? where schema > currentSchema: throw Unreadable.newer(schema)
         default: throw Unreadable.schema(header.schema)
@@ -239,7 +275,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
             Log.info(
                 "layout migration drops \(workspaces.count - local.count) SSH host workspaces", category: .workspace)
         }
-        root["schema"] = currentSchema
+        root["schema"] = pagelessSchema
         root["workspaces"] = local.map { workspace in
             var workspace = workspace
             workspace["host"] = nil

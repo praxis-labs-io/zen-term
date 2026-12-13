@@ -17,8 +17,8 @@ import WorktreeKit
                 (
                     "Diagnostics",
                     [
-                        Window.diagnosticsExportedToast(file: "zenterm-diagnostics.zip"),
-                        Window.diagnosticsExportFailedToast(reason: "You don't have permission to save in Desktop."),
+                        DiagnosticsExport.exportedToast(file: "zenterm-diagnostics.zip"),
+                        DiagnosticsExport.failedToast(reason: "You don't have permission to save in Desktop."),
                     ]
                 ),
                 (
