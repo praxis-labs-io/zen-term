@@ -70,12 +70,17 @@ public enum PageAddress {
         let url =
             expanded.hasPrefix("/")
             ? URL(fileURLWithPath: expanded) : URL(fileURLWithPath: expanded, relativeTo: folder)
-        return FileManager.default.fileExists(atPath: url.path) ? url.standardizedFileURL : nil
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && !isFolder.boolValue
+            ? url.standardizedFileURL : nil
     }
 
     private static func host(of typed: String) -> String? {
         let hostAndPort = typed.split(separator: "/", maxSplits: 1).first.map(String.init) ?? typed
-        let host = hostAndPort.split(separator: ":").first.map(String.init) ?? hostAndPort
+        let host =
+            hostAndPort.hasPrefix("[")
+            ? hostAndPort.firstIndex(of: "]").map { String(hostAndPort[...$0]) } ?? hostAndPort
+            : hostAndPort.split(separator: ":").first.map(String.init) ?? hostAndPort
         if isLoopback(host) { return host }
         let labels = host.split(separator: ".")
         guard labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }),

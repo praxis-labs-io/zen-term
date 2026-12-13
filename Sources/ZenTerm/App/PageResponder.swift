@@ -26,7 +26,8 @@ struct PageResponder {
         return nil
     }
 
-    // A name reaches the caller's own web pane first, then any web pane of that name.
+    // A name reaches the caller's own web pane first, and another web pane only when no terminal answers to it, so a
+    // web pane never takes a name a terminal answered to before.
     func page(_ address: ControlAddress.Pane?, for request: ControlRequest) -> PagePlace? {
         switch address {
         case .token(let token)?:
@@ -38,7 +39,10 @@ struct PageResponder {
                     PagePlace(window: window, tab: $0.tab, page: $0.page)
                 }
             }
-            return named.first { $0.page.record.parent == request.caller?.pane } ?? named.first
+            if let caller = request.caller?.pane, let own = named.first(where: { $0.page.record.parent == caller }) {
+                return own
+            }
+            return windows().allSatisfy { $0.panes(named: name).isEmpty } ? named.first : nil
         case nil:
             return request.caller?.pane.flatMap(locate(page:))
         }
@@ -110,6 +114,10 @@ struct PageResponder {
 
     func closePageIfAddressed(_ request: ControlRequest) -> ControlReply? {
         guard let place = page(request.args.pane, for: request), request.args.pane != nil else { return nil }
+        if let stakes = place.window.closeStakes(closingTabOf: place.tab), stakes.needsForce, request.args.force != true
+        {
+            return .failure(stakes.refusal(closing: "pane \(place.page.token)"))
+        }
         if request.args.dryRun != true { place.window.removePane(place.page.token, in: place.tab, by: .agent) }
         return .success(NoPayload())
     }

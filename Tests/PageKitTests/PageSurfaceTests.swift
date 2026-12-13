@@ -47,6 +47,7 @@ final class PageSurfaceTests {
 
         page.goBack()
         #expect(await page.settled(within: 5).url == first.absoluteString)
+        #expect(try await page.text(within: 5) == "First")
         #expect(page.canGoForward)
 
         page.goForward()
@@ -64,6 +65,37 @@ final class PageSurfaceTests {
         let load = await page.settled(within: 5)
 
         #expect(load.error != nil)
+    }
+
+    @Test func reloadLoadsAPageWhoseFirstLoadFailed() async throws {
+        let late = folder.appending(path: "late.html")
+        page.load(late)
+        #expect(await page.settled(within: 5).error != nil)
+        try "<title>Late</title><p>Here now</p>".write(to: late, atomically: true, encoding: .utf8)
+
+        page.reload()
+
+        #expect(await page.settled(within: 5).error == nil)
+        #expect(try await page.text(within: 5) == "Here now")
+    }
+
+    @Test func backAndForwardWithinOnePageSettleAtOnce() async throws {
+        let app = try file("app.html", "<title>App</title><p>App</p><p id=settings>Settings</p>")
+        page.load(app)
+        _ = await page.settled(within: 5)
+        page.load(try #require(URL(string: app.absoluteString + "#settings")))
+        #expect(await page.settled(within: 1).error == nil)
+        #expect(page.canGoBack)
+
+        page.goBack()
+        let back = await page.settled(within: 1)
+        page.goForward()
+        let forward = await page.settled(within: 1)
+
+        #expect(back.error == nil)
+        #expect(back.url == app.absoluteString)
+        #expect(forward.error == nil)
+        #expect(forward.url == app.absoluteString + "#settings")
     }
 
     @Test func aReadThePageNeverAnswersTimesOut() async throws {

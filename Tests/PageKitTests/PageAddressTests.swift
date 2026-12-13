@@ -31,6 +31,19 @@ struct PageAddressTests {
         #expect(try PageAddress.url(from: "swift concurrency").host() == "duckduckgo.com")
     }
 
+    @Test func aFolderIsNoFileToOpen() throws {
+        let parent = FileManager.default.temporaryDirectory.appending(
+            path: "PageAddressTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: parent.appending(path: "docs"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+
+        #expect(try PageAddress.page(from: "./docs", folder: parent) == nil)
+    }
+
+    @Test func aBracketedLoopbackAddressLoadsOverHTTP() throws {
+        #expect(try PageAddress.url(from: "[::1]:3000/docs").absoluteString == "http://[::1]:3000/docs")
+    }
+
     @Test func pageNamesOnlyWhatLoadsAPage_andLeavesASearchToURL() throws {
         #expect(try PageAddress.page(from: "localhost:3000")?.absoluteString == "http://localhost:3000")
         #expect(try PageAddress.page(from: "https://example.com")?.absoluteString == "https://example.com")

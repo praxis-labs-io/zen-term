@@ -153,7 +153,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
     }
 
-    /// The full URL a web pane's address field edits.
     var address: String?
 
     var onAddressBegin: (() -> Void)?
@@ -433,7 +432,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 }
 
 extension PaneHeader: NSTextFieldDelegate {
-    /// An IME composition owns Return and Esc, as in Find.
+    // An IME composition owns Return and Esc, as in Find.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         switch sel {
         case #selector(NSResponder.insertNewline(_:)):

@@ -42,6 +42,27 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertEqual(try WebPane.absolute("swift concurrency", folder: folder.path), "swift concurrency")
     }
 
+    func test_aLocalhostPathIsAnAddress_andAFolderIsNoFile() throws {
+        try FileManager.default.createDirectory(at: folder.appending(path: "docs"), withIntermediateDirectories: true)
+
+        XCTAssertEqual(try WebPane.absolute("localhost/index.html", folder: folder.path), "localhost/index.html")
+        XCTAssertEqual(try WebPane.absolute("docs", folder: folder.path), "docs")
+    }
+
+    func test_aNameATerminalAnswersToNeverReachesAPage_unlessThePageIsTheCallers() {
+        let terminal = { (parent: Int?) in
+            ListResult.Pane(
+                token: 9, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: "preview", parent: parent)
+        }
+        let others = Self.page(40, name: "preview", parent: 7)
+
+        XCTAssertNil(WebPane.find(.name("preview"), in: Self.view([others, terminal(3)]), caller: 3))
+        XCTAssertNil(WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: 3))
+        XCTAssertNil(WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: nil))
+        let own = Self.page(41, name: "preview", parent: 3)
+        XCTAssertEqual(WebPane.find(.name("preview"), in: Self.view([terminal(5), own]), caller: 3)?.token, 41)
+    }
+
     func test_aMissingFileIsRefusedRatherThanSearchedFor() {
         for address in ["./missing.html", "/nowhere/missing.html", "missing.html"] {
             XCTAssertThrowsError(try WebPane.absolute(address, folder: folder.path), address)

@@ -72,10 +72,14 @@ public final class PageSurface: NSObject {
         let changed: @Sendable (Any, Any) -> Void = { [weak self] _, _ in
             MainActor.assumeIsolated { self.map { $0.delegate?.pageDidChange($0) } }
         }
+        let moved: @Sendable (Any, Any) -> Void = { [weak self] _, _ in
+            MainActor.assumeIsolated { self.map { $0.delegate?.pageDidChange($0) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.settleWithinDocument() } }
+        }
         observations = [
-            webView.observe(\.url, changeHandler: changed),
+            webView.observe(\.url, changeHandler: moved),
             webView.observe(\.title, changeHandler: changed),
-            webView.observe(\.isLoading, changeHandler: changed),
+            webView.observe(\.isLoading, changeHandler: moved),
             webView.observe(\.canGoBack, changeHandler: changed),
             webView.observe(\.canGoForward, changeHandler: changed),
         ]
@@ -106,9 +110,9 @@ public final class PageSurface: NSObject {
     }
 
     public func reload() {
+        if webView.url == nil, let pendingURL { return load(pendingURL) }
         failure = nil
-        isNavigating = true
-        webView.reload()
+        isNavigating = webView.reload() != nil
     }
 
     public func focus() { webView.window?.makeFirstResponder(webView) }
@@ -179,6 +183,11 @@ public final class PageSurface: NSObject {
         let ends = raceEnds.values
         raceEnds.removeAll()
         for end in ends { end() }
+    }
+
+    // A move within one document, such as back to a fragment, reports no load ending, so its URL and loading state do.
+    private func settleWithinDocument() {
+        if isNavigating, !webView.isLoading { resumeWaiters() }
     }
 
     private func resumeWaiters() {

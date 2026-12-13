@@ -418,9 +418,12 @@ struct PaneCommands: ParsableCommand {
                     throw ZenFailure.app(
                         "Pane \(page.argument) shows a web page, which takes no task. Read it without --since-task.")
                 }
-                let text = try app.send(.pageRead, ControlArgs(pane: .token(token)), expecting: PageResult.self).text
-                print(ServerWaitAnswer.lastLines(text ?? "", count: lines ?? Int.max))
-                return
+                let read = try WebPane.client(app).send(
+                    .pageRead, ControlArgs(pane: .token(token)), expecting: PageResult.self)
+                print(ServerWaitAnswer.lastLines(read.text ?? "", count: lines ?? Int.max))
+                guard let error = read.error else { return }
+                Zen.printError("zen: \(error)")
+                throw ZenFailure.answered(ZenFailure.appErrorCode)
             }
             let read = try await verbs.read(pane, lines: lines, sinceTask: sinceTask)
             print(read.text)

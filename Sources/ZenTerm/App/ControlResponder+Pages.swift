@@ -18,7 +18,7 @@ extension ControlResponder {
         let record = PaneRecord(name: request.args.name, parent: request.caller?.pane)
         let opened: Result<(WindowController, TabID, Int), ControlError>
         if request.args.newTab == true || request.args.dir == nil {
-            opened = caller(request).flatMap { context in
+            opened = tabAnchor(request).flatMap { context in
                 guard
                     let (tab, token) = context.window.openPageTab(
                         in: context.workspace, address: address, cwd: folder, record: record)
@@ -27,6 +27,11 @@ extension ControlResponder {
             }
         } else {
             opened = splitAnchor(request).flatMap { anchor in
+                if let held = anchor.heldIn {
+                    return .failure(
+                        ControlError(
+                            .refused, "Pane \(anchor.token) is \(held), which a page can't split. Open it with --tab."))
+                }
                 guard
                     let token = anchor.window.openPage(
                         address, beside: anchor.token, in: anchor.tab,
@@ -48,16 +53,28 @@ extension ControlResponder {
         }
     }
 
-    // A page splits beside a terminal pane or a web pane alike.
+    // A page splits beside a terminal pane or a web pane alike, and `heldIn` names a drawer or float it can't split.
     private func splitAnchor(
         _ request: ControlRequest
-    ) -> Result<(window: WindowController, tab: TabID, token: Int, cwd: URL?), ControlError> {
-        switch pane(request.args.pane, for: request) {
-        case .success(let place):
-            return .success((place.window, place.tab, place.pane.token, place.pane.cwd))
-        case .failure(let error):
-            guard let place = pages.page(request.args.pane, for: request) else { return .failure(error) }
-            return .success((place.window, place.tab, place.page.token, nil))
+    ) -> Result<(window: WindowController, tab: TabID, token: Int, cwd: URL?, heldIn: String?), ControlError> {
+        if let place = pages.page(request.args.pane, for: request) {
+            return .success((place.window, place.tab, place.page.token, nil, nil))
+        }
+        return pane(request.args.pane, for: request).map { place in
+            let heldIn = place.pane.location == .tree ? nil : place.pane.drawer != nil ? "a drawer" : "a float"
+            return (place.window, place.tab, place.pane.token, place.pane.cwd, heldIn)
+        }
+    }
+
+    private func tabAnchor(_ request: ControlRequest) -> Result<
+        (window: WindowController, workspace: WorkspaceID), ControlError
+    > {
+        guard request.args.pane != nil else { return caller(request).map { ($0.window, $0.workspace) } }
+        return splitAnchor(request).flatMap { anchor in
+            guard let workspace = anchor.window.workspaceID(of: anchor.tab) else {
+                return .failure(ControlError(.notFound, "There is no pane \(anchor.token)."))
+            }
+            return .success((anchor.window, workspace))
         }
     }
 }

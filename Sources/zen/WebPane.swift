@@ -11,9 +11,11 @@ enum WebPane {
         guard !address.contains("://") else { return address }
         let expanded = (address as NSString).expandingTildeInPath
         let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder)).standardizedFileURL.path
-        if FileManager.default.fileExists(atPath: path) { return path }
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue { return path }
         let first = address.split(separator: "/", maxSplits: 1).first.map(String.init) ?? address
-        let namesHost = address.contains("/") && (first.contains(":") || first.contains("."))
+        let namesHost =
+            address.contains("/") && (first.contains(":") || first.contains(".") || first.lowercased() == "localhost")
         let pathShaped =
             ["/", "./", "../", "~"].contains { address.hasPrefix($0) }
             || (!namesHost && [".html", ".htm"].contains { address.lowercased().hasSuffix($0) })
@@ -23,17 +25,20 @@ enum WebPane {
 
     static let kind = "web"
 
-    // A name reaches the caller's own pages before another pane's, as it does for terminals.
+    // A name reaches the caller's own pane of either kind first, then another session's terminal before its page, so a
+    // web pane never takes a name a terminal answered to before.
     static func find(_ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?) -> ListResult.Pane? {
         guard let address, let view else { return nil }
-        let pages = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
-            .filter { $0.kind == kind }
+        let panes = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
         switch address {
         case .token(let token):
-            return pages.first { $0.token == token }
+            return panes.first { $0.kind == kind && $0.token == token }
         case .name(let name):
-            let named = pages.filter { $0.name == name }
-            return named.first { caller != nil && $0.parent == caller } ?? named.first
+            let named = panes.filter { $0.name == name }
+            let found =
+                named.first { caller != nil && $0.parent == caller }
+                ?? named.first { $0.kind != kind } ?? named.first
+            return found?.kind == kind ? found : nil
         }
     }
 

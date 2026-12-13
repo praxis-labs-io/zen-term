@@ -1,5 +1,6 @@
 import AppKit
 import ControlProtocol
+import TabKit
 import TerminalKit
 import XCTest
 import ZenTermTestSupport
@@ -89,6 +90,38 @@ final class WebPaneWindowTests: WindowTestCase {
         return try XCTUnwrap(hosts.compactMap(\.header).first { $0.controlsForTesting.contains(.back) })
     }
 
+    private func pageTab(_ c: WindowController, _ token: Int) throws -> TabID {
+        try XCTUnwrap(c.pages().first { $0.page.token == token }?.tab)
+    }
+
+    private func tab(of token: Int, in c: WindowController) throws -> TabID {
+        try XCTUnwrap(c.pane(token: token)?.tab)
+    }
+
+    @discardableResult
+    private func busyFloat(in tab: TabID, of c: WindowController) throws -> Int {
+        let float = try XCTUnwrap(c.openFloatPane(in: tab, running: PaneProgram(command: "btop"), cwd: nil))
+        try XCTUnwrap(spawned.last).isBusy = true
+        return float
+    }
+
+    private func split(_ token: Int, in c: WindowController, parent: Int? = nil, name: String? = nil) throws -> Int {
+        let result = c.splitPane(token, in: try tab(of: token, in: c), axis: .vertical, command: nil, cwd: nil)
+        guard case .opened(let opened)? = result else {
+            return try XCTUnwrap(nil, "no split: \(String(describing: result))")
+        }
+        c.updateRecord(pane: opened) {
+            $0.parent = parent
+            $0.name = name
+        }
+        return opened
+    }
+
+    private func refusal(_ reply: ControlReply) -> ControlError? {
+        guard case .failure(let error) = reply else { return nil }
+        return error
+    }
+
     func test_anAgentOpensReadsMovesAndClosesAPageBesideItsPane() throws {
         let c = makeWindow()
         let caller = try shell(of: c)
@@ -161,5 +194,75 @@ final class WebPaneWindowTests: WindowTestCase {
         waitUntil(back.isEnabled, "the back control to enable")
         try sendClick(to: back)
         XCTAssertEqual(try page(c, .pageRead, ControlArgs(pane: .token(opened.pane))).title, "First")
+    }
+
+    func test_closingAWebPaneThatIsItsTabsLastPaneIsRefusedOverItsTabsRunningFloat_andForceClosesIt() throws {
+        let c = makeWindow()
+        _ = try file("page.html", "<p>Page</p>")
+        let opened = try page(c, .pageOpen, ControlArgs(address: "page.html", newTab: true), caller: try shell(of: c))
+        try busyFloat(in: try pageTab(c, opened.pane), of: c)
+
+        XCTAssertEqual(refusal(try send(c, .paneClose, ControlArgs(pane: .token(opened.pane))))?.code, .refused)
+
+        _ = try send(c, .paneClose, ControlArgs(force: true, pane: .token(opened.pane))).get()
+        XCTAssertFalse(try listed(c).contains { $0.token == opened.pane })
+    }
+
+    func test_closingAPaneCountsTheRunningFloatInItsWebChildsTab_andNotInAnotherPagesTab() throws {
+        let c = makeWindow()
+        let caller = try shell(of: c)
+        _ = try split(caller, in: c, parent: caller)
+        _ = try file("page.html", "<p>Page</p>")
+        let stranger = try page(
+            c, .pageOpen, ControlArgs(address: folder.appending(path: "page.html").path, newTab: true))
+        try busyFloat(in: try pageTab(c, stranger.pane), of: c)
+        XCTAssertNil(refusal(try send(c, .paneClose, ControlArgs(pane: .token(caller), dryRun: true))))
+
+        let child = try page(c, .pageOpen, ControlArgs(address: "page.html", newTab: true), caller: caller)
+        try busyFloat(in: try pageTab(c, child.pane), of: c)
+
+        XCTAssertEqual(
+            refusal(try send(c, .paneClose, ControlArgs(pane: .token(caller), dryRun: true)))?.code, .refused)
+    }
+
+    func test_aPageForAnotherPanesWorkspaceOpensItsTabThere() throws {
+        let c = makeWindow()
+        _ = try file("page.html", "<p>Page</p>")
+        let other = c.openUnconfiguredWorkspace(at: folder)
+        let target = try XCTUnwrap(c.firstPaneToken(of: try XCTUnwrap(c.openTab(in: other, cwd: folder, command: nil))))
+
+        let opened = try page(
+            c, .pageOpen, ControlArgs(pane: .token(target), address: "page.html", newTab: true),
+            caller: try shell(of: c))
+
+        XCTAssertEqual(c.workspaceID(of: try pageTab(c, opened.pane)), other)
+    }
+
+    func test_aPageCantSplitAFloat_andSaysSo() throws {
+        let c = makeWindow()
+        let caller = try shell(of: c)
+        _ = try file("page.html", "<p>Page</p>")
+        let float = try XCTUnwrap(
+            c.openFloatPane(in: try tab(of: caller, in: c), running: PaneProgram(command: "claude"), cwd: nil))
+
+        let reply = try send(
+            c, .pageOpen, ControlArgs(pane: .token(float), dir: .right, address: "page.html"), caller: caller)
+
+        XCTAssertEqual(
+            refusal(reply)?.message, "Pane \(float) is a float, which a page can't split. Open it with --tab.")
+    }
+
+    func test_aNameATerminalAnswersToNeverReachesAnotherSessionsPage() throws {
+        let c = makeWindow()
+        let caller = try shell(of: c)
+        let preview = try split(caller, in: c, parent: caller, name: "preview")
+        let file = try file("page.html", "<p>Page</p>")
+        let stranger = try page(c, .pageOpen, ControlArgs(name: "preview", address: file.path, newTab: true))
+
+        XCTAssertEqual(refusal(try send(c, .pageRead, ControlArgs(pane: .name("preview"))))?.code, .notFound)
+        _ = try send(c, .paneClose, ControlArgs(pane: .name("preview")), caller: caller).get()
+
+        XCTAssertFalse(try listed(c).contains { $0.token == preview }, "the caller's terminal stayed open")
+        XCTAssertTrue(try listed(c).contains { $0.token == stranger.pane }, "another session's page closed")
     }
 }

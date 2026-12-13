@@ -2358,6 +2358,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller(tab)?.splitRefusal(pane: token, axis: axis)
     }
 
+    func closeStakes(closingTabOf tab: TabID) -> CloseStakes? {
+        controller(tab)?.isSinglePane == true ? closeStakes(tab: tab) : nil
+    }
+
     func closeStakes(pane: PaneHandle, in tab: TabID, closedByItsParent: Bool = false) -> CloseStakes? {
         guard let c = controller(tab) else { return nil }
         let spared = closedByItsParent ? pane.token : nil
@@ -2446,15 +2450,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 }
             }
         }
+        let pages = windows.flatMap { window in
+            window.pages().map { (key: FamilyTab(window: ObjectIdentifier(window), tab: $0.tab), page: $0.page) }
+        }
         var closing = panes.union(every.filter { tabs.contains($0.key) }.map(\.pane.token))
         var children: [FamilyPane] = []
         var lineage: Set<Int> = spared.map { [$0] } ?? []
         var cascadedTabs: [FamilyTab] = []
         let tabCloses = { (key: FamilyTab) in
             tabs.contains(key)
-                || every.filter { $0.key == key && $0.pane.location == .tree }.allSatisfy {
-                    closing.contains($0.pane.token)
-                }
+                || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
+                    + pages.filter { $0.key == key }.map(\.page.token)).allSatisfy { closing.contains($0) }
         }
         var grew = true
         while grew {
@@ -2463,6 +2469,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 closing.insert(entry.pane.token)
                 children.append(entry)
                 if entry.pane.closes(with: lineage) { lineage.insert(entry.pane.token) }
+                grew = true
+            }
+            for entry in pages where !closing.contains(entry.page.token) && entry.page.record.closes(with: closing) {
+                closing.insert(entry.page.token)
                 grew = true
             }
             for key in Set(every.map(\.key))
@@ -2475,7 +2485,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 grew = true
             }
         }
-        guard !children.isEmpty else {
+        guard !children.isEmpty || !cascadedTabs.isEmpty else {
             return ChildStakes(running: [], floats: [], closesWindow: false, otherWindows: [])
         }
         let empties = { (window: WindowController) in
