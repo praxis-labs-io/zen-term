@@ -367,7 +367,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   the float, then selects, activates or remounts. A new tab is appended behind the active one
   (`TabList.append`), started unmounted, and laid out at the mounted canvas's frame, with
   `TerminalSurfaceConfig.backingScale` standing in for the window it does not have yet, so its
-  programs start on the grid they will mount into rather than libghostty's default. Focus
+  programs start on the grid they will mount into rather than libghostty's default. `view` lays
+  each unmounted tab out again before it reads the tab's `TabController.geometry()`, so a hidden
+  tab's sizes follow the window and the sidebar, and its programs get that grid then. Focus
   moving inside a tab that is not active is not the user's, so it cancels nothing.
   Pane verbs take a token: `PaneCanvasController.split(token:axis:command:)` and
   `close(token:)` leave focus on the pane that had it, and put back the keyboard focus the
@@ -1701,8 +1703,9 @@ reports none.
   shows, since its token is another Mac's. `zen.place` (`PanePlacement`) says where it goes:
   `right:<address>` or `down:<address>` splits the tree pane showing that address in the tab its
   `zen.tab` label names, read as `zen.parent` is read, then falls back to a float. Without a
-  `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float, a split
-  or a terminal with no `zen.place` whose tab is not here waits, unplaced, until a layout brings that tab, since a tab made here
+  `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float, a split,
+  or a terminal with no `zen.place` whose `zen.started-by` names another app's server, waits
+  unplaced while its tab is not here, until a layout brings that tab, since a tab made here
   under the key would replace the real one's panes when the document merges. `workspace` makes
   an unconfigured workspace under its `zen.workspace` key, and those place first, so a tab `zen`
   opened in it before an app attached joins it. Only the Mac the
@@ -1726,11 +1729,11 @@ reports none.
   tab keyed by `zen.tab`. It never joins a configured workspace by its folder. Another machine's
   terminal makes a workspace only with a `zen.workspace` key. The adopting window records it like any change, so the app stays the one writer of pane
   trees. `float`, `tab` or no label opens as a float
-  pane in the tab its `zen.tab` label names, and `tab` else as a new tab in its `zen.workspace`
-  keyed by that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
+  pane in the tab its `zen.tab` label names, else as a new tab in its `zen.workspace` keyed by
+  that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
   adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
   tab, so the document holds the terminal once. Failing both, one with a
-  `zen.pane` token and no `zen.tab` opens as a new tab in the first window's active workspace. One with no
+  `zen.pane` token opens as a new tab in the first window's active workspace. One with no
   token and no `zen.workspace` takes the configured workspace whose folder holds its working
   folder, the deepest one in any window, compared with symlinks resolved off the main
   thread. Failing that it opens in Recovered: one unconfigured workspace in the home folder,

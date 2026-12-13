@@ -22,21 +22,22 @@ struct OrphanPlacementTests {
         in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
         settling: @escaping (String?) -> LayoutSync.Settling = { _ in .unknown },
         mayPlaceAppeared: @escaping () -> Bool = { false },
-        list: @escaping (TerminalServer) async throws -> [LiveTerminal] = { _ in throw CancellationError() }
+        list: @escaping (TerminalServer) async throws -> [LiveTerminal] = { _ in throw CancellationError() },
+        core: String? = nil
     ) -> OrphanPlacer {
         OrphanPlacer(
             server: { [server] in server }, adopters: { [window] }, isOnlyInstance: { isOnlyInstance },
-            mayPlaceAppeared: mayPlaceAppeared, settling: settling, clock: clock, list: list)
+            mayPlaceAppeared: mayPlaceAppeared, settling: settling, clock: clock, list: list, core: { _ in core })
     }
 
     // A pass after the wait is the scheduled recheck's, once another Mac has had time to record a new tab.
     private func place(
         _ live: [LiveTerminal], in window: RecordingOrphanAdopter, isOnlyInstance: Bool = true,
-        settledLayout: LayoutDocument? = nil, afterTheWait: Bool = false
+        settledLayout: LayoutDocument? = nil, afterTheWait: Bool = false, core: String? = nil
     ) {
-        let placer = placer(in: window, isOnlyInstance: isOnlyInstance) { _ in
-            settledLayout.map { .settled($0) } ?? .unknown
-        }
+        let placer = placer(
+            in: window, isOnlyInstance: isOnlyInstance,
+            settling: { _ in settledLayout.map { .settled($0) } ?? .unknown }, core: core)
         let restore = LayoutRestore(document: LayoutDocument(workspaces: []), live: live, views: [], configs: [])
         placer.place(restore)
         guard afterTheWait else { return }
@@ -159,23 +160,44 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.tab) == [key, key, key], "two Macs, or two terminals, would key the tab apart")
     }
 
-    @Test func anAppsPaneWhoseTabIsNotHereYet_waitsForIt_thenReopensItUnderANewKeyOnceItIsGone() {
+    @Test func anotherAppsPaneWhoseTabIsNotHereYet_waitsForIt_thenReopensItUnderANewKeyOnceItIsGone() {
         let (missing, workspace, active) = (UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()
         window.workspaces = [active]
         let pane = LiveTerminal(
             address: "t9", cwd: "/",
-            labels: ServerLabel.forPane(tab: missing, workspace: workspace).merging([ServerLabel.pane: "5258"]) { $1 })
+            labels: ServerLabel.forPane(tab: missing, workspace: workspace).merging([
+                ServerLabel.pane: "5258", ServerLabel.startedBy: "air-core",
+            ]) { $1 })
 
-        place([pane], in: window)
+        place([pane], in: window, core: "pro-core")
 
         #expect(window.placed.isEmpty, "another Mac's new tab was made here under its key, in this Mac's workspace")
 
-        place([pane], in: window, settledLayout: Self.layout([(active, [UUID()])]), afterTheWait: true)
+        place(
+            [pane], in: window, settledLayout: Self.layout([(active, [UUID()])]), afterTheWait: true, core: "pro-core")
 
         #expect(window.placed.map(\.placement) == [.itsWorkspace])
         #expect(window.placed.map(\.workspace) == [active])
         #expect(window.placed.first?.tab != missing, "the reopened tab took the key the other Mac's write holds")
+    }
+
+    @Test func thisAppsOwnPaneWhoseTabIsNotHere_opensAtOnceUnderItsOwnKey() {
+        let (missing, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+
+        place(
+            [
+                LiveTerminal(
+                    address: "t9", cwd: "/",
+                    labels: ServerLabel.forPane(tab: missing, workspace: workspace).merging([
+                        ServerLabel.pane: "5258", ServerLabel.startedBy: "pro-core",
+                    ]) { $1 })
+            ], in: window, core: "pro-core")
+
+        #expect(window.placed.map(\.placement) == [.itsWorkspace], "this app's pane waited on a write only it makes")
+        #expect(window.placed.map(\.tab) == [missing])
     }
 
     @Test func aFloatWhoseTabIsGoneFromAnEmptyDocument_opensInRecovered() {

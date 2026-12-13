@@ -61,6 +61,8 @@ nonisolated struct LayoutRestore {
         var title: String?
         // A helper float a `--machine` run started waits on its parent's tab in another machine's document.
         var parentElsewhere = false
+        // The core id of the server whose app started it, from `zen.started-by`.
+        var startedBy: String?
 
         func reopeningItsGoneTab(into workspace: UUID?) -> Orphan {
             Orphan(
@@ -229,7 +231,8 @@ nonisolated struct LayoutRestore {
                 workspace: labeled ?? (infers ? workspace(holding: terminal.cwd) : nil),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), placement: placement,
                 title: terminal.labels[ServerLabel.title],
-                parentElsewhere: terminal.labels[ServerLabel.parent]?.contains("/") == true)
+                parentElsewhere: terminal.labels[ServerLabel.parent]?.contains("/") == true,
+                startedBy: terminal.labels[ServerLabel.startedBy])
         }
     }
 
