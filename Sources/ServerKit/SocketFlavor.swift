@@ -1,4 +1,4 @@
-import CryptoKit
+import Digests
 import Foundation
 
 /// Names a build in its socket paths: a relaunch binds the paths its shells hold, and two builds never share one.
@@ -17,7 +17,6 @@ public enum SocketFlavor {
         if bundleURL.pathExtension == "app" {
             return bundleIdentifier?.hasSuffix(".dev") == true ? "dev-app" : "app"
         }
-        let digest = SHA256.hash(data: Data(executable.resolvingSymlinksInPath().path.utf8))
-        return buildPrefix + digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+        return buildPrefix + SHA256Digest(Data(executable.resolvingSymlinksInPath().path.utf8)).hex(prefix: 4)
     }
 }

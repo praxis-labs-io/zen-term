@@ -88,7 +88,7 @@ let package = Package(
         ),
         .target(
             name: "ServerKit",
-            dependencies: ["AppLog", "ControlProtocol"],
+            dependencies: ["AppLog", "ControlProtocol", "Digests"],
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -102,7 +102,7 @@ let package = Package(
         ),
         .target(
             name: "WorktreeKit",
-            dependencies: ["AppLog", "ServerKit"],
+            dependencies: ["AppLog", "Digests", "ServerKit"],
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -110,7 +110,12 @@ let package = Package(
             swiftSettings: swift6
         ),
         .target(
+            name: "Digests",
+            swiftSettings: swift6
+        ),
+        .target(
             name: "AgentSetup",
+            dependencies: ["Digests"],
             resources: [.copy("Claude"), .copy("Codex"), .copy("Pi")],
             swiftSettings: swift6
         ),
@@ -197,6 +202,11 @@ let package = Package(
                 "zen", "ControlProtocol", "LayoutKit", "ServerKit", "ServerTestSupport", "TestProcessDefaults",
                 "WorktreeKit", "ZenTermTestSupport",
             ],
+            swiftSettings: warningsAsErrors
+        ),
+        .testTarget(
+            name: "DigestsTests",
+            dependencies: ["Digests", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(

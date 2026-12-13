@@ -1,4 +1,4 @@
-import CryptoKit
+import Digests
 import Foundation
 
 public nonisolated struct Worktree: Equatable, Sendable {
@@ -434,7 +434,7 @@ public nonisolated enum WorktreeStore {
 
     private static func digest(of path: URL) -> String {
         let data = Data(path.standardizedFileURL.path.utf8)
-        return SHA256.hash(data: data).prefix(4).map { String(format: "%02x", $0) }.joined()
+        return SHA256Digest(data).hex(prefix: 4)
     }
 
     /// Refuses when a prunable path is on an unmounted volume: `worktree repair` can't undo a prune.
