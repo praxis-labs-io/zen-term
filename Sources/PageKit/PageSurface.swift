@@ -341,10 +341,10 @@ public final class PageSurface: NSObject {
     /// cannot draw it.
     public func drawnImage() async -> (image: CGImage, scale: CGFloat)? {
         guard !hasEnded, let made, made.window != nil, cover == nil, made.bounds.width > 0, made.bounds.height > 0,
-            let shown = try? await made.takeSnapshot(configuration: nil),
+            let shown = try? await made.takeSnapshot(configuration: nil), shown.size.width > 0,
             let image = shown.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
-        return (image, CGFloat(image.width) / made.bounds.width)
+        return (image, CGFloat(image.width) / shown.size.width)
     }
 
     /// Waits for the page in flight to finish, at most `seconds`, then reads its title, at most 2 seconds more.
