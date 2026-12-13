@@ -192,10 +192,10 @@ xcrun notarytool store-credentials zenterm-notary --apple-id <id> --team-id <tea
 
 with an app-specific password, plus `gh auth login` with push access to this repo.
 
-The Linux `zen` needs the swift.org toolchain and static Linux SDK that `bin/linux-zen`
-names, installed through swiftly, and a running Docker for its check. Xcode's toolchain
-cannot build with the SDK. `bin/linux-zen preflight`, which `bin/release` runs before the
-gate, prints the install commands for whatever is missing.
+The Linux `zen` needs the swift.org toolchain and static Linux SDK pinned in
+`bin/lib/linux-swift.sh`. The Linux zen CI job and `bin/release` use those same pins.
+Install the toolchain through swiftly. The release check also needs a running Docker.
+`bin/linux-zen preflight` prints the install commands for any missing Swift inputs.
 
 Keychain reachability from the tool shell is not a fixed property: password items
 are ACL-gated to the requesting context and the grant persists once made, so try the

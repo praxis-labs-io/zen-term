@@ -117,6 +117,82 @@ jobs:
           path: .build
           key: ${{ steps.spm.outputs.cache-primary-key }}
 
+  linux-zen:
+    name: Linux zen
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check for Linux zen changes
+        id: inputs
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=true
+          if [[ -n "$PR_BASE" ]]; then
+            changed=$(bin/ci-linux-zen-paths "$PR_BASE")
+          fi
+          echo "build=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Build inputs
+        if: steps.inputs.outputs.build == 'true'
+        uses: ./.github/actions/build-inputs
+        with:
+          save: false
+
+      - name: Resolve Swift and SDK pins
+        if: steps.inputs.outputs.build == 'true'
+        id: swift
+        run: |
+          source bin/lib/linux-swift.sh
+          echo "toolchain=swift-$SWIFT_VERSION-RELEASE.xctoolchain" >> "$GITHUB_OUTPUT"
+          echo "sdk=$SDK_BUNDLE.artifactbundle" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Swift and the static Linux SDK
+        if: steps.inputs.outputs.build == 'true'
+        id: linux-swift-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.swiftly
+            ~/Library/Developer/Toolchains/${{ steps.swift.outputs.toolchain }}
+            ~/Library/org.swift.swiftpm/swift-sdks/${{ steps.swift.outputs.sdk }}
+          key: linux-swift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bin/lib/linux-swift.sh') }}
+
+      - name: Install Swift and the static Linux SDK
+        if: steps.inputs.outputs.build == 'true' && steps.linux-swift-cache.outputs.cache-hit != 'true'
+        run: |
+          source bin/lib/linux-swift.sh
+          swiftly="$HOME/.swiftly/bin/swiftly"
+          if [[ ! -x "$swiftly" ]]; then
+            curl --fail --location --output "$RUNNER_TEMP/swiftly.pkg" https://download.swift.org/swiftly/darwin/swiftly.pkg
+            installer -pkg "$RUNNER_TEMP/swiftly.pkg" -target CurrentUserHomeDirectory
+          fi
+          "$swiftly" init --assume-yes --skip-install --no-modify-profile
+          if ! "$swiftly" run swift --version "+$SWIFT_VERSION"; then
+            "$swiftly" install --assume-yes "$SWIFT_VERSION"
+          fi
+          if ! "$swiftly" run swift sdk list "+$SWIFT_VERSION" | grep -Fx "$SDK_BUNDLE"; then
+            "$swiftly" run swift sdk install "$SDK_URL" --checksum "$SDK_CHECKSUM" "+$SWIFT_VERSION"
+          fi
+
+      - name: Compile Linux zen for aarch64 and x86_64
+        if: steps.inputs.outputs.build == 'true'
+        run: time bin/linux-zen compile
+
+      - name: Save Swift and the static Linux SDK
+        if: github.event_name == 'push' && steps.inputs.outputs.build == 'true' && steps.linux-swift-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.swiftly
+            ~/Library/Developer/Toolchains/${{ steps.swift.outputs.toolchain }}
+            ~/Library/org.swift.swiftpm/swift-sdks/${{ steps.swift.outputs.sdk }}
+          key: ${{ steps.linux-swift-cache.outputs.cache-primary-key }}
+
   lint:
     name: Lint
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
