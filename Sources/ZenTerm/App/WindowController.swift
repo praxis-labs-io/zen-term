@@ -116,8 +116,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             },
             restoreFocus: { [weak self] in self?.focusActive() },
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
-            startShell: { [weak self] tool, surface, id, launch in
+            startShell: { [weak self] tool, surface, id, launch, served in
                 guard let self else { return surface.start(launch) }
+                guard served else { return self.paneLauncher.startDirect(surface, launch) }
                 self.paneLauncher.start(
                     labels: ServerLabel.forTool(
                         tool, tab: self.activeController?.key, workspace: self.activeWorkspace.key)
@@ -3933,10 +3934,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func usesAppSetupProfile(_ id: SurfaceID) -> Bool {
-        guard let terminal = terminalSurface(id) else { return false }
-        return AgentSetupOffer.usesAppProfile(
-            address: terminalServer?.address(of: terminal), served: terminalServer?.serves(terminal) == true,
-            environment: attention.tab(of: id).flatMap(controller)?.workspaceEnv ?? [:])
+        terminalSurface(id).map(paneLauncher.usesAppProfile) == true
     }
 
     func renderAgents() {

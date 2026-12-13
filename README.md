@@ -41,8 +41,9 @@ Each installs a zen skill plus its agent integration, and the same command with
 `--remove` takes it out again. The skill shows the agent how to start helpers and
 long-running commands in panes and wait on them. ZenTerm offers setup when it
 sees one of these agents start in a pane, and Settings > General installs or removes each setup.
-Codex offers apply to this Mac's app profile. For another machine or a workspace's
-custom Codex profile, run `zen setup codex` there.
+Codex offers apply to panes ZenTerm starts with this Mac's app profile. To set up a
+reattached pane, another machine, or a custom Codex profile, run `zen setup codex`
+in that pane.
 
 The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
 

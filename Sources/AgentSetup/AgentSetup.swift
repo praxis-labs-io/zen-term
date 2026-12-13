@@ -60,9 +60,9 @@ public struct AgentSetup: Sendable {
         return recognized.allSatisfy { $0 } ? .outdated : .edited
     }
 
-    public func install() throws(AgentSetupError) -> [String] {
+    public func install(preservingLegacySkill: Bool = false) throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)
-        let legacy = try installedLegacySkill(registration: registration)
+        let legacy = try preservingLegacySkill ? nil : installedLegacySkill(registration: registration)
         if !agent.permitsReplacingEdits { try checkProtectedCopies() }
         var changes: [String] = []
         for copy in copies {

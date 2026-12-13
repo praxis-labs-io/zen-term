@@ -53,22 +53,6 @@ final class CodexSetupToastsTests {
         #expect(startups == [.notInstalled, .notInstalled])
     }
 
-    @Test func setUpInstallsAndShowsTheTrustReminder() async throws {
-        let offer = AgentSetupOffer(defaults: defaults)
-        let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
-        let toasts = AgentSetupToasts(toasts: { presenter }, offer: { offer })
-        offer.started(.codex) { toasts.showStartup($0, for: .codex) }
-        await drainSetupQueue()
-
-        let button = try #require(descendants(of: host).compactMap { $0 as? AppButton }.first { $0.title == "Set Up" })
-        button.performClick(nil)
-        await drainSetupQueue()
-
-        #expect(try setup.state() == .current)
-        #expect(labels(in: host).contains("Codex Can Use zen"))
-        #expect(labels(in: host).contains { $0.contains("/hooks") && $0.contains("trust") })
-    }
-
     @Test(arguments: [true, false])
     func editedFilesStayQuiet(registered: Bool) async throws {
         if registered {
@@ -122,23 +106,29 @@ final class CodexSetupToastsTests {
 
         #expect(startup == .updated)
         #expect(try setup.state() == .current)
-        #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        #expect(try Data(contentsOf: legacy) == Data("older".utf8))
     }
 
     @Test func anotherProfileDoesNotUseTheLocalOffer() async {
         let offer = AgentSetupOffer(defaults: defaults)
         var startups: [ManagedAgent] = []
-        let remote = AgentSetupOffer.usesAppProfile(address: "air/t7", served: true, environment: [:])
-        let pending = AgentSetupOffer.usesAppProfile(address: nil, served: true, environment: [:])
-        let custom = AgentSetupOffer.usesAppProfile(address: "t2", served: true, environment: ["CODEX_HOME": root.path])
-        for onAppProfile in [remote, pending, custom] {
-            offer.identified("codex", onAppProfile: onAppProfile) { agent, _ in startups.append(agent) }
+        let launcher = PaneSurfaceLauncher(terminalServer: nil, reattachments: nil)
+        let untracked = RecordingSurface()
+        let remote = RecordingSurface()
+        let custom = RecordingSurface()
+        launcher.startDirect(remote, .init(machine: "air"))
+        launcher.startDirect(custom, .init(environment: ["CODEX_HOME": root.path]))
+        for surface in [remote, untracked, custom] {
+            offer.identified("codex", onAppProfile: launcher.usesAppProfile(surface)) { agent, _ in
+                startups.append(agent)
+            }
         }
         await drainSetupQueue()
         #expect(startups.isEmpty)
 
-        let local = AgentSetupOffer.usesAppProfile(address: "t3", served: true, environment: [:])
-        offer.identified("codex", onAppProfile: local) { agent, _ in startups.append(agent) }
+        let local = RecordingSurface()
+        launcher.startDirect(local, .init())
+        offer.identified("codex", onAppProfile: launcher.usesAppProfile(local)) { agent, _ in startups.append(agent) }
         await drainSetupQueue()
         #expect(startups == [.codex])
     }

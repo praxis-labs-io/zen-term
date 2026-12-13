@@ -96,6 +96,20 @@ class WindowTestCase: XCTestCase {
     }
 
     @MainActor
+    func click(at point: NSPoint, in window: NSWindow) {
+        func mouse(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        NSApp.postEvent(mouse(.leftMouseUp), atStart: false)
+        NSApp.sendEvent(mouse(.leftMouseDown))
+        if let release = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
+            NSApp.sendEvent(release)
+        }
+    }
+
+    @MainActor
     func takesAClickAtItsCenter(_ view: NSView) throws -> Bool {
         let contentView = try XCTUnwrap(view.window?.contentView)
         contentView.layoutSubtreeIfNeeded()

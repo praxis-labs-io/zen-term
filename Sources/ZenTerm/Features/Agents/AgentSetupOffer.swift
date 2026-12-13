@@ -1,7 +1,6 @@
 import AgentSetup
 import ControlProtocol
 import Foundation
-import ServerKit
 
 final class AgentSetupOffer {
     private let defaults: UserDefaults
@@ -31,12 +30,6 @@ final class AgentSetupOffer {
             guard let self, case .success(let startup) = result, isShown(startup, for: agent) else { return }
             show(startup)
         }
-    }
-
-    static func usesAppProfile(address: String?, served: Bool, environment: [String: String]) -> Bool {
-        if served && address == nil { return false }
-        if let address, TerminalAddress.machine(of: address) != nil { return false }
-        return environment[ManagedAgent.codex.configEnvironmentKey] == nil && environment["HOME"] == nil
     }
 
     func decline(_ agent: ManagedAgent) {

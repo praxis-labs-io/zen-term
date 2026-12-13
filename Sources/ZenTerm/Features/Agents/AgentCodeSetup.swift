@@ -54,7 +54,7 @@ enum AgentCodeSetup {
             case .current, .newer: return .current
             case .outdated:
                 do throws(AgentSetupError) {
-                    _ = try setup.install()
+                    _ = try setup.install(preservingLegacySkill: true)
                     return .updated
                 } catch {
                     return .updateFailed(error)

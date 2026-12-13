@@ -7,7 +7,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 final class CodexSetupOfferTests: WindowTestCase {
-    func test_codexTitleRoutesToTheSetupOfferAfterInitialDetection() throws {
+    func test_codexTitleOffersSetupAndTheClickInstallsIt() throws {
         let originalFactory = TerminalSurfaceFactory.makeOverride
         let originalPresence = WindowController.isPresent
         let originalConfig = GeneralConfig.current
@@ -19,7 +19,9 @@ final class CodexSetupOfferTests: WindowTestCase {
             WindowController.isPresent = originalPresence
             GeneralConfig.setCurrentForTesting(originalConfig)
         }
-        AgentCodeSetup.testFiles[.codex] = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
+        let environment = try XCTUnwrap(AgentCodeSetup.testEnvironments[.codex])
+        let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
+        AgentCodeSetup.testFiles[.codex] = files
         defer { AgentCodeSetup.testFiles[.codex] = nil }
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -43,5 +45,23 @@ final class CodexSetupOfferTests: WindowTestCase {
         surface.delegate?.surface(surface, titleDidChange: "codex")
 
         waitUntil(toastTexts(in: controller).contains("Teach Codex to Use zen?"), "the Codex setup offer")
+        let window = controller.window
+        let host = try XCTUnwrap(window.contentView)
+        let button = try XCTUnwrap(descendants(of: host).compactMap { $0 as? AppButton }.first { $0.title == "Set Up" })
+        let bounds = NSScreen.screens.reduce(NSRect.zero) { $0.union($1.frame) }
+        window.setFrameOrigin(NSPoint(x: bounds.maxX + window.frame.width, y: bounds.maxY + window.frame.height))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        landings.land()
+        XCTAssertTrue(try takesAClickAtItsCenter(button))
+        click(at: button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil), in: window)
+
+        waitUntil(toastTexts(in: controller).contains("Codex Can Use zen"), "the Codex setup confirmation")
+        XCTAssertTrue(toastTexts(in: controller).contains { $0.contains("/hooks") && $0.contains("trust") })
+        XCTAssertEqual(try AgentSetup(.codex, files: files, environment: environment).state(), .current)
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }
