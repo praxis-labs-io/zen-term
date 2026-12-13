@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import WebKit
 
 /// What a web pane's page reports to its host.
@@ -31,8 +32,10 @@ public struct PageLoad: Sendable, Equatable {
 @MainActor
 public final class PageSurface: NSObject, ServedPage {
     public weak var delegate: PageSurfaceDelegate?
+    /// Set for a page on another machine: its loopback loads go through the tunnel, and `url` is that machine's.
+    public var tunnel: PageTunnel?
     public var view: NSView { frame }
-    public var url: URL? { downloadPageURL ?? made?.url ?? pendingURL }
+    public var url: URL? { (downloadPageURL ?? made?.url).map { tunnel?.remote($0) ?? $0 } ?? pendingURL }
     public var title: String {
         made?.title.flatMap { $0.isEmpty ? nil : $0 } ?? servedFile?.lastPathComponent ?? url?.host()
             ?? url?.lastPathComponent ?? ""
@@ -90,6 +93,7 @@ public final class PageSurface: NSObject, ServedPage {
     private var servedBases: [URL: URL] = [:]
     private var fileLoad: (id: UUID, folders: Set<URL>)?
     private var pendingURL: URL?
+    private var tunnelOpening: Task<Void, Never>?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     private var isNavigating = false
     // The navigation a load, reload or history move started, so its cancel is told from one a later load replaced.
@@ -172,7 +176,15 @@ public final class PageSurface: NSObject, ServedPage {
 
     private func makeWebView() -> PageWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        if let machine = tunnel?.machine {
+            var bytes = Array(SHA256.hash(data: Data("zen.page-store:\(machine)".utf8)).prefix(16))
+            bytes[6] = bytes[6] & 0x0F | 0x80
+            bytes[8] = bytes[8] & 0x3F | 0x80
+            let id = UUID(uuid: bytes.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) })
+            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: id)
+        } else {
+            configuration.websiteDataStore = .default()
+        }
         configuration.applicationNameForUserAgent = PageUserAgent.current
         let scripts = configuration.userContentController
         addUserScripts(to: scripts)
@@ -230,7 +242,7 @@ public final class PageSurface: NSObject, ServedPage {
             apply(state, else: url, served: served, refused: refused, in: webView)
         } else if let url = deferredLoad {
             deferredLoad = nil
-            start(url, in: webView, downloadPolicy: .automatic)
+            start(URLRequest(url: url), in: webView, downloadPolicy: .automatic)
         }
     }
 
@@ -265,9 +277,10 @@ public final class PageSurface: NSObject, ServedPage {
             PageMarkdown.appliesTheme, arguments: ["values": markdownTheme], in: nil, in: PageMarkdown.world)
     }
 
-    /// Loads what was typed, as `PageAddress` reads it. Throws, loading nothing, when it names nothing to load.
+    /// Loads what was typed, as `PageAddress` reads it, with a path on the tunnel's machine for a page on another
+    /// machine. Throws, loading nothing, when it names nothing to load.
     public func load(_ typed: String, folder: URL? = nil) throws(PageAddress.Refusal) {
-        load(try PageAddress.url(from: typed, folder: folder))
+        load(try PageAddress.url(from: typed, folder: folder, local: tunnel == nil))
     }
 
     public func load(_ url: URL) {
@@ -277,22 +290,26 @@ public final class PageSurface: NSObject, ServedPage {
         pendingURL = url
         isNavigating = true
         if let made, coverLoading == nil {
-            start(url, in: made, downloadPolicy: .automatic)
+            start(URLRequest(url: url), in: made, downloadPolicy: .automatic)
         } else {
             deferredRestore = nil
             deferredLoad = url
         }
     }
 
-    private func start(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy = .confirm) {
+    private func start(_ request: URLRequest, in webView: WKWebView, downloadPolicy: PageDownloadPolicy = .confirm) {
+        guard let url = request.url else { return }
         fileLoad = nil
         awaited = nil
         nativeDownloadRequest = nil
-        if url.isFileURL, let folders {
+        cancelTunnelOpening()
+        if let tunnel, PageAddress.isLoopback(url) {
+            open(request, through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
+        } else if url.isFileURL, let folders {
             webView.stopLoading()
             loadServed(url, from: folders, downloadPolicy: downloadPolicy)
         } else {
-            loadRequest(URLRequest(url: url), in: webView, downloadPolicy: downloadPolicy)
+            loadRequest(request, in: webView, downloadPolicy: downloadPolicy)
         }
     }
 
@@ -309,16 +326,19 @@ public final class PageSurface: NSObject, ServedPage {
     /// WebKit's opaque record of the page's history and scroll position, for `restore(_:else:refused:)` in a later
     /// launch. A page with no web view yet reports the state it was given.
     public var sessionState: Data? {
+        guard tunnel == nil else { return nil }
         if let restoring { return restoring }
         return made?.interactionState as? Data
     }
 
     /// Restores the page and serves any folders its saved history holds.
     public func restore(
-        _ state: Data?, else url: URL, serving savedFolders: [URL: URL] = [:],
+        _ savedState: Data?, else url: URL, serving savedFolders: [URL: URL] = [:],
         refused: @escaping @MainActor () -> Void = {}
     ) {
         fileLoad = nil
+        cancelTunnelOpening()
+        let state = tunnel == nil ? savedState : nil
         restoring = state
         failure = nil
         pendingURL = url
@@ -358,7 +378,7 @@ public final class PageSurface: NSObject, ServedPage {
             if let current = webView.backForwardList.currentItem {
                 if served == nil
                     || servedBases.values.contains(where: {
-                        current.url.absoluteString.hasPrefix($0.absoluteString)
+                        (tunnel?.remote(current.url) ?? current.url).absoluteString.hasPrefix($0.absoluteString)
                     })
                 {
                     pendingURL = current.url
@@ -369,9 +389,9 @@ public final class PageSurface: NSObject, ServedPage {
             }
         }
         if let served {
-            loadRequest(URLRequest(url: served), in: webView, downloadPolicy: .confirm)
+            loadServedURL(served, in: webView, downloadPolicy: .confirm)
         } else {
-            start(url, in: webView)
+            start(URLRequest(url: url), in: webView)
         }
     }
 
@@ -410,7 +430,16 @@ public final class PageSurface: NSObject, ServedPage {
         serve([folder], required: folder, from: folders) { [weak self] bases in
             guard let self, let base = bases[folder] else { return }
             let served = Self.servedURL(of: file, in: folder, at: base)
-            self.loadRequest(URLRequest(url: served), in: self.webView, downloadPolicy: downloadPolicy)
+            self.loadServedURL(served, in: self.webView, downloadPolicy: downloadPolicy)
+        }
+    }
+
+    private func loadServedURL(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
+        if let tunnel {
+            cancelTunnelOpening()
+            open(URLRequest(url: url), through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
+        } else {
+            loadRequest(URLRequest(url: url), in: webView, downloadPolicy: downloadPolicy)
         }
     }
 
@@ -425,7 +454,7 @@ public final class PageSurface: NSObject, ServedPage {
             var bases: [URL: URL] = [:]
             for folder in requested {
                 do {
-                    let base = try await folders.serve(folder, for: self)
+                    let base = try await folders.serve(folder, on: self.tunnel?.machine, for: self)
                     guard self.fileLoad?.id == load else { return self.releaseStaleFolderHolds() }
                     bases[folder] = base
                 } catch {
@@ -455,8 +484,8 @@ public final class PageSurface: NSObject, ServedPage {
     private func keepServedInHistory() {
         guard let made else { return releaseStaleFolderHolds() }
         let list = made.backForwardList
-        let shown = ([url] + (list.backList + list.forwardList).map(\.url)).compactMap { $0 }
-        let needed = shown + downloadRequests.values.compactMap(\.url)
+        let local = (list.backList + list.forwardList).map(\.url) + downloadRequests.values.compactMap(\.url)
+        let needed = [url].compactMap { $0 } + local.map { tunnel?.remote($0) ?? $0 }
         servedBases = servedBases.filter { _, base in
             needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
@@ -467,10 +496,10 @@ public final class PageSurface: NSObject, ServedPage {
     public func servedFolderChanged(_ folder: URL) {
         guard !hasEnded, fileLoad == nil, coverLoading == nil, let made,
             let base = servedBases[folder], let shown = made.url,
-            shown.absoluteString.hasPrefix(base.absoluteString)
+            (tunnel?.remote(shown) ?? shown).absoluteString.hasPrefix(base.absoluteString)
         else { return }
         if let scroll = folderReloadScroll, scroll.url == shown {
-            reloadServedPage(at: shown, offset: scroll.offset)
+            reload(preservingScroll: scroll.offset)
             return
         }
         guard !isNavigating, !made.isLoading else { return reload() }
@@ -496,13 +525,8 @@ public final class PageSurface: NSObject, ServedPage {
                 self.awaited === previous, made.url == shown, !self.isNavigating, !made.isLoading
             else { return }
             let offset = coordinates.count == 2 ? CGPoint(x: coordinates[0], y: coordinates[1]) : nil
-            self.reloadServedPage(at: shown, offset: offset)
+            self.reload(preservingScroll: offset)
         }
-    }
-
-    private func reloadServedPage(at url: URL, offset: CGPoint?) {
-        reload()
-        if let awaited, let offset { folderReloadScroll = (awaited, url, offset) }
     }
 
     /// Loads the file the page shows at `folder`'s new `base`, since the page's URL went with the old one.
@@ -513,7 +537,7 @@ public final class PageSurface: NSObject, ServedPage {
         failure = nil
         isNavigating = true
         let served = Self.servedURL(of: file, in: folder, at: base)
-        loadRequest(URLRequest(url: served), in: webView, downloadPolicy: .confirm)
+        loadServedURL(served, in: webView, downloadPolicy: .confirm)
     }
 
     nonisolated static func file(at url: URL, under base: URL, in folder: URL) -> URL? {
@@ -530,6 +554,7 @@ public final class PageSurface: NSObject, ServedPage {
     @discardableResult
     public func goBack() -> Bool {
         guard let navigation = webView.goBack() else { return false }
+        cancelTunnelOpening()
         awaited = navigation
         isNavigating = true
         return true
@@ -538,22 +563,66 @@ public final class PageSurface: NSObject, ServedPage {
     @discardableResult
     public func goForward() -> Bool {
         guard let navigation = webView.goForward() else { return false }
+        cancelTunnelOpening()
         awaited = navigation
         isNavigating = true
         return true
     }
 
-    public func reload() {
+    /// A page on another machine asks its tunnel again first, since the forward ends with the machine's login.
+    public func reload() { reload(preservingScroll: nil) }
+
+    private func reload(preservingScroll offset: CGPoint?) {
         guard coverLoading == nil else { return }
         guard let made else {
             _ = webView
             return
         }
-        if made.url == nil, let pendingURL { return load(pendingURL) }
         failure = nil
+        isNavigating = true
         awaited = nil
-        awaited = made.reload()
-        isNavigating = awaited != nil
+        if let tunnel, let url, PageAddress.isLoopback(url) {
+            cancelTunnelOpening()
+            open(URLRequest(url: url), through: tunnel, reloading: true, preservingScroll: offset)
+        } else if made.url == nil, let pendingURL {
+            start(URLRequest(url: pendingURL), in: made)
+        } else {
+            awaited = made.reload()
+            if let awaited, let url = made.url, let offset { folderReloadScroll = (awaited, url, offset) }
+        }
+    }
+
+    private func cancelTunnelOpening() {
+        tunnelOpening?.cancel()
+        tunnelOpening = nil
+    }
+
+    private func open(
+        _ request: URLRequest, through tunnel: PageTunnel, reloading: Bool,
+        downloadPolicy: PageDownloadPolicy = .confirm, preservingScroll offset: CGPoint? = nil
+    ) {
+        guard let url = request.url else { return }
+        awaited = nil
+        made?.stopLoading()
+        tunnelOpening = Task { [weak self] in
+            do {
+                let local = try await tunnel.open(url)
+                guard let self, !Task.isCancelled else { return }
+                self.tunnelOpening = nil
+                if reloading, local == self.webView.url {
+                    self.awaited = self.webView.reload()
+                } else {
+                    var forwarded = request
+                    forwarded.url = local
+                    self.loadRequest(forwarded, in: self.webView, downloadPolicy: downloadPolicy)
+                }
+                if let navigation = self.awaited, let offset { self.folderReloadScroll = (navigation, local, offset) }
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                self.tunnelOpening = nil
+                self.failed(error)
+            }
+        }
     }
 
     public func focus() {
@@ -573,6 +642,8 @@ public final class PageSurface: NSObject, ServedPage {
         coverTimeout = nil
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
         made?.stopLoading()
+        cancelTunnelOpening()
+        tunnel?.close()
         for (download, _, destination) in downloading {
             download.delegate = nil
             download.cancel { _ in
@@ -709,7 +780,8 @@ public final class PageSurface: NSObject, ServedPage {
         guard let found else { throw PageScriptError.timedOut(seconds) }
         return found.compactMap { link in
             guard let text = link["text"], let url = link["url"] else { return nil }
-            return PageLink(text: text, url: url)
+            let remote = URL(string: url).flatMap { local in tunnel?.remote(local).absoluteString } ?? url
+            return PageLink(text: text, url: remote)
         }
     }
 
@@ -796,8 +868,9 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func failed(_ error: Error, in navigation: WKNavigation? = nil) {
+        guard fileLoad == nil, tunnelOpening == nil else { return }
+        if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         if folderReloadScroll?.navigation === navigation { folderReloadScroll = nil }
-        guard fileLoad == nil else { return }
         let error = error as NSError
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
@@ -864,7 +937,24 @@ extension PageSurface: WKNavigationDelegate {
             navigationDownloadPolicy = policy
             carryMarkdown(for: url)
         }
-        return .allow
+        guard let tunnel, mainFrame, let url, PageAddress.isLoopback(url), native == nil
+        else { return .allow }
+        let source = navigationAction.sourceFrame.request.url
+        let defaultPort = url.scheme == "https" ? 443 : 80
+        let sameOrigin =
+            source?.scheme == url.scheme && source?.host() == url.host()
+            && (source?.port ?? defaultPort) == (url.port ?? defaultPort)
+        if tunnel.carries(url),
+            sameOrigin || navigationAction.navigationType == .backForward || navigationAction.navigationType == .reload
+        {
+            return .allow
+        }
+        restoring = nil
+        failure = nil
+        pendingURL = url
+        isNavigating = true
+        start(navigationAction.request, in: webView, downloadPolicy: policy)
+        return .cancel
     }
 
     public func webView(
@@ -906,6 +996,8 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        guard tunnelOpening == nil else { return }
+        if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         if folderReloadScroll?.navigation !== navigation { folderReloadScroll = nil }
         downloadPageURL = nil
         nativeDownloadRequest = nil
@@ -921,7 +1013,8 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
-        guard fileLoad == nil else { return }
+        guard fileLoad == nil, tunnelOpening == nil else { return }
+        if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         if let scroll = folderReloadScroll, scroll.navigation === navigation {
             folderReloadScroll = nil
             if webView.url == scroll.url {

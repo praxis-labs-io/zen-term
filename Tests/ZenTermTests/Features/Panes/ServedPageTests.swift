@@ -27,9 +27,9 @@ final class ServedPageTests {
         root = try #require(TestServerRoot.current)
         let server = root.terminalServer()
         self.server = server
-        folders.serveFolder = { try await server.serveFolder($0) }
-        folders.stopServing = { try await server.stopServing($0) }
-        folders.watchFolder = { try await server.watchFolder($0, since: $1, timeout: $2) }
+        folders.serveFolder = { try await server.serveFolder($0.path) }
+        folders.stopServing = { try await server.stopServing($0.path) }
+        folders.watchFolder = { try await server.watchFolder($0.path, since: $1, timeout: $2) }
         site = root.scratch.appending(path: "site")
         try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
         let files = [
@@ -166,8 +166,8 @@ final class ServedPageTests {
         let server = server
         let moved = PageFolders()
         let here = { (folder: URL) in folder.lastPathComponent == "site" ? elsewhere : folder }
-        moved.serveFolder = { try await server.serveFolder(here($0)) }
-        moved.stopServing = { try await server.stopServing(here($0)) }
+        moved.serveFolder = { try await server.serveFolder(here($0.path)) }
+        moved.stopServing = { try await server.stopServing(here($0.path)) }
 
         let restored = PageSurface(folders: moved)
         defer { restored.end() }
@@ -211,9 +211,9 @@ final class ServedPageTests {
         let here = { (folder: URL) in
             hasMoved && folder.lastPathComponent == "site" ? elsewhere : folder
         }
-        moving.serveFolder = { try await server.serveFolder(here($0)) }
-        moving.stopServing = { try await server.stopServing(here($0)) }
-        moving.watchFolder = { try await server.watchFolder(here($0), since: $1, timeout: $2) }
+        moving.serveFolder = { try await server.serveFolder(here($0.path)) }
+        moving.stopServing = { try await server.stopServing(here($0.path)) }
+        moving.watchFolder = { try await server.watchFolder(here($0.path), since: $1, timeout: $2) }
         let page = PageSurface(folders: moving)
         defer { page.end() }
         page.load(index)

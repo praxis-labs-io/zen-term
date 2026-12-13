@@ -65,6 +65,14 @@ final class ControlClientTests: XCTestCase {
         }
     }
 
+    func test_anAppThatNoLongerShowsTheCallerExitsAsNoInstance() {
+        answerOnce { try ControlError(.notShown, "The app no longer shows it.").responseLine(id: $0.id) }
+
+        XCTAssertThrowsError(try ControlClient(path: path, caller: nil).send(.pageRead, expecting: PageResult.self)) {
+            XCTAssertEqual($0 as? ZenFailure, .noInstance("The app no longer shows it."))
+        }
+    }
+
     func test_anAppSpeakingANewerProtocolIsRefused() {
         answerOnce { request in
             Data("{\"v\":\(ControlWire.version + 1),\"id\":\(request.id),\"ok\":true,\"result\":{}}\n".utf8)

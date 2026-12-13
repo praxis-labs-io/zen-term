@@ -33,15 +33,28 @@ only until that login's run ends. A process that can read the login's environmen
 the token too, so it stops blind callers, not one that targets the login. The app never
 logs an askpass prompt or answer.
 
-Web panes share one website data store, so a page holds the sessions of any site someone signed
-in to inside a ZenTerm web pane. `page.eval` runs script in any web pane's page, so any process of
+Web panes on the same machine share their sign-ins and website storage. This Mac's panes use
+WebKit's default store. Each other machine has a persistent store that a restored pane reopens. `page.eval` runs script in any web pane's page, so any process of
 the user can act in those sessions, as `pane.send` lets it type into any terminal.
+
+ZenTerm Server relays a request from a terminal on another machine with `caller.terminal`, the
+terminal's address as this Mac's server names it. Any process on that machine can send one, so it
+reaches only the pane showing that terminal. `page.open` opens beside it or in its workspace
+when the tab belongs to that terminal's machine. A remote float in a tab belonging to another
+machine has to use a tab on its own machine to open a page. `page.navigate`, `page.read`,
+`page.eval`, `page.console`, `pane.snapshot` and `pane.close` reach only pages that pane opened
+on its machine. Any other command is `refused`, and another pane's page is `not_found`.
 
 A served folder listens on `127.0.0.1` only, where any process and any browser page on the Mac
 can connect. Its URL's first path segment is a random token, and a request without it answers
 404. So does a `Host` other than `127.0.0.1` or `localhost` with the port, which stops a DNS
 rebinding page, and any path above the folder, a symlink out of it included. Anyone who holds
-the URL reads every file below the folder while it is served.
+the URL reads every file below the folder while it is served. A folder on another machine listens
+on that machine's `127.0.0.1`, and reaches this Mac through the page's forward, as below.
+
+A forward for a web pane on another machine listens on this Mac's localhost, so any process of any
+user here reaches that machine's port while the forward is up. It carries only a loopback port there
+that a person or an agent loaded in a web pane.
 
 ## Discovery
 
@@ -87,6 +100,9 @@ pane's own session.
   A field of the wrong type is a `bad_request`.
 - `caller.pane`: the client's `$ZEN_PANE`, when it runs in a pane. Optional.
 - `caller.cwd`: the client's own working folder, absolute, sent with `caller.pane`. Optional.
+- `caller.terminal`: set only by ZenTerm Server on a request it relays from a terminal on another
+  machine, as Security says. The pane showing that terminal is the caller. With no such pane the
+  request is `not_shown`.
 
 Unknown fields are ignored, in `args` too.
 
@@ -109,6 +125,7 @@ integer `id` that could be read. A command with nothing to return answers `{}`.
 | `ambiguous`           | A target names more than one thing.                      |
 | `refused`             | The command would end running work or lose it, or does not apply to its target: a split in Focus Mode. Carries `details` when `force` would go ahead. |
 | `failed`              | The app could not do it.                                 |
+| `not_shown`           | A relayed `caller.terminal` is shown by no pane.         |
 
 A `refused` error says what `force` would end:
 
@@ -350,6 +367,9 @@ A hidden pane or one covered by a float is `refused` and writes nothing.
 
 `scale` is the window's backing scale, so `width / scale` is the pane's width in points.
 
+A relayed caller can't read this Mac's file, so its answer also carries `png`, the file's bytes in
+base64, and its `path` is ignored.
+
 ### `pane.resize`
 
 `args`: `pane`, and `width` or `height`: a number is a fraction of its tab's canvas above 0 and
@@ -384,15 +404,26 @@ answer then carries the `bounds` it reached; a size with any other `dir`, or wit
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
 440pt` sends it.
 
-A file loads over http, never as a `file:` URL. ZenTerm Server serves the file's folder
-on `127.0.0.1`, so the page has a real origin and its `fetch`, XHR and module scripts
+A file loads over http, never as a `file:` URL. ZenTerm Server serves the file's folder, or a folder
+named itself, on `127.0.0.1`, so the page has a real origin and its `fetch`, XHR and module scripts
 load files beside it. The answer's `url` is that http URL, while the pane's header and its saved
-layout keep the file's path. Every web pane loading files from
+layout keep the file's path. A folder loads its `index.html`. Every web pane loading files from
 one folder shares its server, which stops when the last of them closes or leaves the folder's
 history. A web pane showing a file of a served folder reloads when a file in the folder changes,
 at its scroll position, once for a burst of writes. The watch skips hidden entries and reads up to
 5,000 entries per folder. A folder the server cannot serve answers `error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
 `page.read` returns the rendered text.
+
+A web pane belongs to the machine of the tab it opens in. In a tab on another machine, an http
+address to a loopback host is that machine's: the page loads it through a forward ZenTerm Server
+adds on the machine's shared ssh login, opening one with keys or an agent when none is up. The
+forward keeps the port on this Mac when it is free, else takes another, and `url`, the layout and
+`page.read` keep the machine's address. A load or reload after the login ended adds the forward
+again. A machine added with a command has no shared login, so its load answers `error` with why.
+The forward ends with the last web pane that loaded through it. A file path there is the
+machine's too, read without looking at this Mac's disk: its server serves the folder on its own
+`127.0.0.1`, and the page loads it through a forward. A path there can't start with `~`, since this
+Mac does not know that machine's home.
 
 The answer waits until the load settles, about 15 seconds at most:
 
@@ -720,6 +751,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
 
 `zen pane snapshot <pane> [--out <file>]` sends `pane.snapshot`, with `--out` resolved against
 the current folder as `path`, and prints the answer. It needs the app, and exits 3 without it.
+Relayed from another machine, as Web pane verbs says, it writes the answer's `png` to `--out`, or
+else to a new file in that machine's temporary folder, and prints that file as `path`.
 
 ### Web pane verbs
 
@@ -753,6 +786,16 @@ caller's children first, then any pane's:
 - `zen pane send`, `keys` and `interrupt`, and `zen wait`, exit 1 and send nothing.
 
 `zen list --pretty` prints `web` and the `url` on a web pane's line.
+
+In a pane another Mac's app started, the page verbs reach that app, even when an app runs on the
+pane's machine, since that one does not show the pane. `--socket` still names its app. `zen` reads its terminal's `zen.started-by` label, and when that names another server than
+its own, sends each request through `app.call` to that server, which hands it to its app with the
+pane's terminal as `caller.terminal`. `zen pane open`, `navigate`, `eval`, `console` and
+`snapshot` go that way, and so do `zen pane read` and `close` naming a pane, before they look for
+a terminal: a page the app does not know as one this pane opened falls through to the terminal
+of that name. They also try the terminal when the app is unavailable or no longer shows the
+caller. `zen pane open` there takes no `--pane`. `open`, `navigate`, `eval`, `console` and
+`snapshot` exit 3 with why when the app is unavailable or no longer shows the caller.
 
 ### `zen pane run`
 
