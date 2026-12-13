@@ -13,7 +13,7 @@ Done when a Mac adds a Linux machine with Add Machine, installs ZenTerm Server a
 - **A machine with no integration runs its shell plain.** That is true today: no prompt marks, so no busy tracking and no exit marks for `zen pane run` there. The install's integration is what closes that gap.
 - **Lingering is the server's, already.** On Linux the server runs itself and every holder as systemd user services, tries `loginctl enable-linger` without a password, and reports `keeps_running_after_logout` and `logout_linger_user` in `machine.list`. The Add Machine card shows the `sudo loginctl enable-linger -- <user>` line when that is false. No server change.
 - **`zen` ships for Linux beside the server,** built from the same Swift sources with the static Linux SDK. The app's `Contents/Resources/linux/<arch>/` holds `zen.gz` and `ZenTerm_AgentSetup.bundle` beside the server, terminfo and shell integration. The installer expands `zen.gz` on the Mac and copies the executable to Linux beside `zenterm-server`. Agents on every machine use the same `zen`, the same skill and the same verbs. herdr's agents use `hc` everywhere; ZenTerm's already speak `zen` and its envelope.
-- **The install sets up the agents there.** After installing, it runs `zen setup claude` and `zen setup pi` on the Linux machine, so its agents get the same hooks and skill as on a Mac. The hooks already gate on `$HC_TERMINAL_ID` and call `zen context`, so they need no `plutil`.
+- **The install sets up the agents there.** After installing, it runs `zen setup claude --keep-edits` and `zen setup pi --keep-edits` on the Linux machine. These commands install missing or outdated integrations and skip edited, newer, and current integrations. The hooks already gate on `$HC_TERMINAL_ID` and call `zen context`, so they need no `plutil`.
 - **A Linux server adds no machine,** unless an agent there must reach another machine with `zen --machine`.
 - **Out of scope:** a Linux client, Windows and Tailscale.
 
@@ -48,7 +48,7 @@ The likely fix: one attached Mac owns each such machine's document for this deci
 3. **ZEN-1126: Build `zen` for Linux and install it beside the Linux server.** zen-term, M. Coordinate the payload layout with ZEN-1124 and ZEN-1125.
    - `bin/release` builds a static `zen` for x86_64 and arm64 Linux, and it runs `zen hello` against a Linux server.
    - The app carries `zen.gz` for each CPU. The installer expands it on the Mac and copies the executable beside `zenterm-server` on Linux.
-   - After installing on a Linux machine, the install runs `zen setup claude` and `zen setup pi` there.
+   - After installing on a Linux machine, the install runs `zen setup claude --keep-edits` and `zen setup pi --keep-edits` there.
 4. **ZEN-1201: Show a waiting float or split whose tab is gone on a machine no Mac runs on.** zen-term, M. Reachable in practice once ZEN-1126 lands.
    - A float or split on a machine with no ZenTerm of its own, whose labeled tab is gone, opens as a tab on the attached Macs exactly once. The document holds it once.
    - With two Macs attached to that machine, they never both reopen it.

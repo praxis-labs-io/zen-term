@@ -7,6 +7,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source bin/lib/app-build.sh
 
 # The static Linux SDK builds only with the swift.org toolchain of its exact version, never Xcode's.
 SWIFT_VERSION="6.4.3"
@@ -43,6 +44,8 @@ need_toolchain() {
 build() {
     local out="$ROOT/Server/linux"
     need_toolchain
+    local build_number
+    build_number="$(app_build_number)"
     for arch in "${ARCHES[@]}"; do
         local build=("$SWIFTLY" run swift build "+$SWIFT_VERSION" -c release --product zen --swift-sdk "$arch-swift-linux-musl"
             --scratch-path .build/linux -Xlinker --strip-all)
@@ -69,6 +72,7 @@ build() {
         rm -f "$payload/zen"
         rm -rf "$payload/$RESOURCES"
         cp -R "$products/$RESOURCES" "$payload/$RESOURCES"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" "$payload/$RESOURCES/Info.plist"
     done
     echo "✓ Linux zen: $out"
 }
@@ -104,14 +108,24 @@ check() (
         local platform="linux/arm64"
         [[ "$arch" == "x86_64" ]] && platform="linux/amd64"
         echo "▸ Checking zen against zenterm-server on Linux $arch"
+        local build_number
+        build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$staged/$RESOURCES/Info.plist")"
         if ! docker run --rm -i --platform "$platform" -v "$staged:/payload:ro" "$CHECK_IMAGE" \
-            sh -es <<'SMOKE'
+            sh -es -- "$build_number" <<'SMOKE'
 mkdir -p /root/.local/bin
 cp -R /payload/. /root/.local/bin/
 export PATH="/root/.local/bin:$PATH" SHELL=/bin/sh
 zen list
-zen setup claude
-zen setup pi
+zen setup claude --keep-edits
+zen setup pi --keep-edits
+for stamp in "$HOME/.claude/hooks/zenterm-context.build" "$HOME/.pi/agent/extensions/zenterm.build"; do
+    test "$(cut -d " " -f 1 "$stamp")" = "$1"
+done
+claude="$(zen setup claude --keep-edits)"
+pi="$(zen setup pi --keep-edits)"
+printf '%s\n' "$claude" "$pi"
+test "$claude" = "Skipped Claude Code setup: current. The installed integration matches this build."
+test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
 test -s /root/.claude/hooks/zenterm-context.sh
 test -s /root/.pi/agent/extensions/zenterm.js
 answer="$(zen pane run --wait --timeout 30 --cwd /root -- printf zen-smoke)"

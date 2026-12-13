@@ -1,3 +1,4 @@
+import AgentSetup
 import AppKit
 import LayoutKit
 import ServerKit
@@ -48,8 +49,12 @@ final class ServerTerminalWindowTests {
         GitRepoStatus.resetForTesting()
         _ = FakeRunner.install()
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
-        ClaudeCodeSetup.configRootOverrideForTesting = agentFolders.appendingPathComponent("claude")
-        PiCodeSetup.configRootOverrideForTesting = agentFolders.appendingPathComponent("pi")
+        for agent in ManagedAgent.allCases {
+            AgentCodeSetup.testEnvironments[agent] = [
+                agent.configEnvironmentKey: agentFolders.appendingPathComponent(agent.rawValue).path,
+                "HOME": agentFolders.path,
+            ]
+        }
     }
 
     isolated deinit {
@@ -70,8 +75,7 @@ final class ServerTerminalWindowTests {
         GitRepoStatus.resetForTesting()
         MachineCommand.runOverrideForTesting = nil
         WorktreeStore.isRemovedOverrideForTesting = nil
-        ClaudeCodeSetup.configRootOverrideForTesting = nil
-        PiCodeSetup.configRootOverrideForTesting = nil
+        for agent in ManagedAgent.allCases { AgentCodeSetup.testEnvironments[agent] = nil }
         try? FileManager.default.removeItem(at: agentFolders)
     }
 

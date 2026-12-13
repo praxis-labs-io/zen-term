@@ -19,7 +19,7 @@ struct ControlClient {
     ) throws(ZenFailure) -> Payload {
         switch try answer(cmd, args, expecting: Payload.self) {
         case .success(let result): return result
-        case .failure(let error): throw .app(Self.describe(error))
+        case .failure(let error): throw Self.failure(error)
         }
     }
 
@@ -27,6 +27,16 @@ struct ControlClient {
     func answer<Payload: ControlPayload>(
         _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(), expecting: Payload.Type
     ) throws(ZenFailure) -> Result<Payload, ControlError> {
+        try Self.decode(
+            try exchange(ControlRequest(id: 1, cmd: cmd, args: args, caller: caller)), expecting: Payload.self)
+    }
+
+    // A relayed caller the app no longer shows has no app to reach, as no running app does.
+    static func failure(_ error: ControlError) -> ZenFailure {
+        error.code == .notShown ? .noInstance(error.message) : .app(describe(error))
+    }
+
+    private func exchange(_ request: ControlRequest) throws(ZenFailure) -> Data {
         let fd: Int32
         do {
             fd = try UnixSocket.connect(to: path)
@@ -35,12 +45,15 @@ struct ControlClient {
         }
         defer { close(fd) }
         UnixSocket.setTimeout(SO_RCVTIMEO, to: TimeInterval(replyTimeout), on: fd)
-
-        let request = ControlRequest(id: 1, cmd: cmd, args: args, caller: caller)
         guard let line = try? ControlWire.line(request), UnixSocket.writeAll(line, to: fd) else {
             throw .noInstance("Couldn't send the request to ZenTerm at \(path).")
         }
-        let reply = try readLine(from: fd)
+        return try readLine(from: fd)
+    }
+
+    static func decode<Payload: ControlPayload>(_ reply: Data, expecting: Payload.Type) throws(ZenFailure)
+        -> Result<Payload, ControlError>
+    {
         if let spoken = try? JSONDecoder().decode(SpokenVersion.self, from: reply).v, spoken > ControlWire.version {
             throw .app(
                 "ZenTerm speaks protocol version \(spoken), and this zen speaks \(ControlWire.version). "

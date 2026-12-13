@@ -80,7 +80,8 @@ fi
 # above, which resets to 0 at every tag and so would go backwards for Sparkle.
 # --build overrides it for testing the update flow (see the usage note); a real
 # release never passes it, so the count stays the source of truth there.
-BUILD="${BUILD_OVERRIDE:-$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
+source bin/lib/app-build.sh
+BUILD="${BUILD_OVERRIDE:-$(app_build_number)}"
 
 APP="$DEST/$APP_BASENAME"
 BIN=".build/release/ZenTerm"

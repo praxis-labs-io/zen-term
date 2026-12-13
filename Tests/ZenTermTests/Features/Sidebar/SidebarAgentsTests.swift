@@ -319,7 +319,7 @@ final class SidebarAgentsTests: WindowTestCase {
         let first = try focusedAgent(c)
         _ = try split(c)
 
-        notify(first, "Wants to run swift test")
+        notify(first, "Wants to run swift test", title: "gemini")
 
         XCTAssertNil(c.attentionStateForTesting(tabIndex: 0), "the tab number keeps using tab activeness")
         XCTAssertEqual(items(c).map(\.state), [.blocked])
@@ -337,10 +337,10 @@ final class SidebarAgentsTests: WindowTestCase {
     func test_aLaunchedAgent_isListedIdleFromLaunch_andOtherProgramsAreNot() throws {
         let c = makeWindow()
 
-        c.openWorkspaceForTesting(recipe("zen-review", right: "claude --resume"))
+        c.openWorkspaceForTesting(recipe("zen-review", right: "agy --resume"))
         c.openWorkspaceForTesting(recipe("notes", right: "vim"))
 
-        XCTAssertEqual(items(c).map(\.summary), ["claude"])
+        XCTAssertEqual(items(c).map(\.summary), ["agy"])
         XCTAssertEqual(items(c).map(\.detail), ["zen-review"])
         XCTAssertEqual(items(c).map(\.state), [.idle])
     }
@@ -447,9 +447,6 @@ final class SidebarAgentsTests: WindowTestCase {
     }
 
     func test_anAgentThatDoesNotTitleItsPane_showsItsName_overTheShellsTitle() throws {
-        var config = GeneralConfig.current
-        config.agents = ["gemini"]
-        GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
         c.openWorkspaceForTesting(recipe("zen-review", right: "gemini --yolo"))
         let agent = try XCTUnwrap(rows(c).first?.itemForTesting)
@@ -546,14 +543,14 @@ final class SidebarAgentsTests: WindowTestCase {
 
     func test_aListedProgram_joinsOnLaunch_andByItsNotificationTitle() throws {
         var config = GeneralConfig.current
-        config.agents = ["gemini"]
+        config.agents = ["opencode"]
         GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
-        c.openWorkspaceForTesting(recipe("zen-review", right: "gemini --yolo"))
-        XCTAssertEqual(items(c).map(\.summary), ["gemini"])
+        c.openWorkspaceForTesting(recipe("zen-review", right: "opencode"))
+        XCTAssertEqual(items(c).map(\.summary), ["opencode"])
 
         let shell = try split(c)
-        notify(shell, "Waiting for input", title: "gemini")
+        notify(shell, "Waiting for input", title: "opencode")
 
         XCTAssertEqual(items(c).count, 2)
     }

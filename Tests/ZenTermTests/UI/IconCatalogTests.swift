@@ -9,6 +9,15 @@ final class IconCatalogTests: XCTestCase {
         XCTAssertEqual(titles.last, "Brand marks")
     }
 
+    func test_antigravityAndGeminiAreInTheBrandMarkPicker() {
+        for mark in ["antigravity", "gemini"] {
+            let section = IconCatalog.sections(including: mark).last
+            XCTAssertEqual(section?.title, "Brand marks")
+            XCTAssertTrue(section?.symbols.contains(mark) == true)
+        }
+        XCTAssertFalse(IconCatalog.all.contains("agy"))
+    }
+
     func test_all_hasNoDuplicates() {
         let seen = Set(IconCatalog.all)
         XCTAssertEqual(seen.count, IconCatalog.all.count, "a duplicate wastes a grid cell")
