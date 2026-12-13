@@ -78,9 +78,20 @@ public final class PageFavicons {
     @concurrent
     public nonisolated static func download(_ url: URL) async -> Data? {
         let request = URLRequest(url: url, timeoutInterval: fetchLimit)
-        guard let (data, response) = try? await session.data(for: request) else { return nil }
+        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        defer { bytes.task.cancel() }
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) { return nil }
-        return data.count <= largestIcon ? data : nil
+        guard response.expectedContentLength <= largestIcon else { return nil }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                guard data.count < largestIcon else { return nil }
+                data.append(byte)
+            }
+        } catch {
+            return nil
+        }
+        return data
     }
 
     // Draws once into a bitmap, so a chip never decodes on the main thread and bytes that are no image draw nothing.
