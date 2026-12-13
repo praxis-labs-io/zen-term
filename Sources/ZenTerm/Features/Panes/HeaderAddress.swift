@@ -84,14 +84,19 @@ struct HeaderAddress: Equatable {
     func fitted(within width: CGFloat, measure: (String) -> CGFloat) -> HeaderAddress {
         guard measure(shown) > width else { return self }
         let (lead, folders) = Self.split(folder)
-        guard folders.count > 1 else { return self }
+        guard !folders.isEmpty else { return self }
+        var fitted = self
+        fitted.folder = lead + "…/"
+        if measure(fitted.shown) > width { fitted.folder = "" }
+        guard folders.count > 1, measure(Self.collapsed(lead, folders, keepingLast: 0) + name) <= width else {
+            return fitted
+        }
         var kept = 0
         while kept < folders.count - 1 {
             let longer = Self.collapsed(lead, folders, keepingLast: kept + 1)
             guard measure(longer + name) <= width else { break }
             kept += 1
         }
-        var fitted = self
         fitted.folder = Self.collapsed(lead, folders, keepingLast: kept)
         return fitted
     }
