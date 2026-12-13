@@ -99,15 +99,18 @@ struct PageResponder {
             let load = await page.settled(within: waits.settle)
             do {
                 async let text = page.text(within: waits.script)
-                let links =
-                    wantsLinks
-                    ? try await page.links(within: waits.script).map { PageResult.Link(text: $0.text, url: $0.url) }
-                    : nil
+                async let links = wantsLinks ? page.links(within: waits.script) : nil
+                async let overflow = page.sidewaysOverflow(within: waits.script)
+                let (shown, found, widths) = try await (text, links, overflow)
                 reply(
                     .success(
                         PageResult(
                             pane: token, url: load.url, title: load.title, status: load.status, error: load.error,
-                            text: try await text, links: links)))
+                            text: shown, links: found?.map { PageResult.Link(text: $0.text, url: $0.url) },
+                            downloads: Self.downloads(page.downloads),
+                            overflow: widths.map {
+                                PageResult.Overflow(document: $0.documentWidth, viewport: $0.viewportWidth)
+                            })))
             } catch PageScriptError.timedOut(let seconds) {
                 reply(.failure(ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")))
             } catch PageScriptError.replaced {
@@ -157,6 +160,18 @@ struct PageResponder {
                 seq: entry.seq, kind: PageConsoleResult.Entry.Kind(entry.kind), text: entry.text, source: entry.source)
         }
         return .success(PageConsoleResult(pane: place.page.token, entries: entries))
+    }
+
+    // None is left out, so a page that downloaded nothing answers as it did before downloads.
+    private static func downloads(_ downloads: PageDownloads) -> [PageResult.Download]? {
+        guard !downloads.items.isEmpty else { return nil }
+        return downloads.items.map { item in
+            switch item.state {
+            case .inProgress: PageResult.Download(path: item.file.path, state: .inProgress)
+            case .done: PageResult.Download(path: item.file.path, state: .done)
+            case .failed(let reason): PageResult.Download(path: item.file.path, state: .failed, error: reason)
+            }
+        }
     }
 
     private static func describe(_ error: PageScriptError) -> String {

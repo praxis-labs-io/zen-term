@@ -65,6 +65,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.keepAwake.paneHoldsChanged(server.awakeHolds)
             }
             keepAwake.paneHoldsChanged(terminalServer?.awakeHolds ?? [])
+            PageFolders.shared.serveFolder = { [weak terminalServer] folder in
+                guard let terminalServer else { throw PageFolders.NoServer() }
+                return try await terminalServer.serveFolder(folder)
+            }
+            PageFolders.shared.stopServing = { [weak terminalServer] folder in
+                try await terminalServer?.stopServing(folder)
+            }
+            PageFolders.shared.watchFolder = { [weak terminalServer] folder, since, timeout in
+                guard let terminalServer else { throw PageFolders.NoServer() }
+                return try await terminalServer.watchFolder(
+                    folder, since: since, timeout: timeout)
+            }
             keepAwake.endPaneHolds = { [weak self, weak terminalServer] machine, done in
                 guard let terminalServer else { return done(false) }
                 Task {
@@ -985,6 +997,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         for wc in windows { wc.tearDownForQuit() }
+        written.enter()
+        Task {
+            await PageFolders.shared.settleStops(within: .seconds(Self.quitEndsBudget))
+            written.leave()
+        }
         drainSessionSweeps { written.notify(queue: .main, execute: completion) }
     }
 

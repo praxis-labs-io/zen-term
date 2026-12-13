@@ -99,6 +99,7 @@ struct ServerCallDeadlineTests {
         #expect(ServerCallDeadline.seconds(for: "machine.connect", ["machine": "box"]) == 45)
         #expect(ServerCallDeadline.seconds(for: "terminal.wait", ["terminal": "t1", "timeout": 90.0]) == 105)
         #expect(ServerCallDeadline.seconds(for: "terminal.wait", ["children": "all", "timeout": 90.0]) == 165)
+        #expect(ServerCallDeadline.seconds(for: "folder.watch", ["folder": "/site", "timeout": 30.0]) == 45)
         #expect(ServerCallDeadline.seconds(for: "terminal.send", ["terminal": "t1", "text": "hi"]) == 75)
         #expect(
             ServerCallDeadline.seconds(for: "terminal.send", ["terminal": "t1", "wait": true, "timeout": 90.0]) == 165)

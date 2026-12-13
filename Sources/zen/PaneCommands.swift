@@ -506,6 +506,8 @@ struct PaneCommands: ParsableCommand {
         private static func printPage(_ read: PageResult, lines: Int?) throws {
             Swift.print(ServerWaitAnswer.lastLines(read.text ?? "", count: lines ?? Int.max))
             if let found = read.links, !found.isEmpty { Swift.print("\n" + WebPane.linkLines(found)) }
+            if let saved = read.downloads, !saved.isEmpty { Swift.print("\n" + WebPane.downloadLines(saved)) }
+            if let overflow = read.overflow { Swift.print("\n" + WebPane.overflowLine(overflow)) }
             guard let error = read.error else { return }
             Zen.printError("zen: \(error)")
             throw ZenFailure.answered(ZenFailure.appErrorCode)

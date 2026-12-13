@@ -28,6 +28,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     var isZoomed: Bool = false { didSet { header?.isZoomed = isZoomed } }
 
     var onSizeChange: (() -> Void)?
+    var onThemeChange: (() -> Void)?
     private var laidOutSize: NSSize = .zero
 
     func setScrollCursor(
@@ -186,6 +187,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     func reapplyTheme() {
         applyBackground()
         updateBorder()
+        onThemeChange?()
     }
 
     func reapplyTerminalBehavior() { applyBackground() }

@@ -41,7 +41,7 @@ final class ControlPageTests: WindowTestCase {
         // swiftlint:disable:next window_controller_in_tests - the wiring tests for the page commands' args reaching a page
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
-            initialCWD: FileManager.default.temporaryDirectory)
+            initialCWD: FileManager.default.temporaryDirectory, pageFolders: nil)
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controllers.append(c)
@@ -114,6 +114,23 @@ final class ControlPageTests: WindowTestCase {
         else { return XCTFail("eval answered after the page failed to load") }
         XCTAssertEqual(error.code, .refused)
         XCTAssertEqual(error.message, handle.page.failure)
+    }
+
+    func test_downloadConfirmationAnswersThroughTheWindow() throws {
+        let window = makeWindow()
+        let token = try page("<p>Download</p>")
+        let page = try XCTUnwrap(window.pages().first { $0.page.token == token }?.page.page)
+        let delegate = try XCTUnwrap(page.delegate)
+        var approved: Bool?
+
+        delegate.page(page, confirmDownload: "report.pdf", from: "example.com") { approved = $0 }
+
+        XCTAssertTrue(window.isConfirmOpen)
+        XCTAssertTrue(confirmTexts(in: window).contains("Save report.pdf from example.com to Downloads?"))
+        try sendKeys([.tab, .tab, .returnKey], to: window)
+
+        XCTAssertEqual(approved, true)
+        XCTAssertFalse(window.isConfirmOpen)
     }
 
     func test_aConsoleReadAnswersWhatThePageLogged() throws {

@@ -55,6 +55,24 @@ enum WebPane {
         links.map { "\($0.text)\t\($0.url)" }.joined(separator: "\n")
     }
 
+    // A tab parts the path from its state, and a failure's reason follows its own tab.
+    static func downloadLines(_ downloads: [PageResult.Download]) -> String {
+        let lines = downloads.map { download in
+            let state =
+                switch download.state {
+                case .inProgress: "in progress"
+                case .done: "done"
+                case .failed: "failed"
+                }
+            return ([download.path, state] + (download.error.map { [$0] } ?? [])).joined(separator: "\t")
+        }
+        return (["Downloads:"] + lines).joined(separator: "\n")
+    }
+
+    static func overflowLine(_ overflow: PageResult.Overflow) -> String {
+        "Overflow: the page is \(overflow.document) px wide in a \(overflow.viewport) px viewport, so it scrolls sideways."
+    }
+
     // A load settles in the app within about 15 seconds, past the client's default wait, and a wait for text takes
     // up to 15 more.
     static func client(_ client: ControlClient, waitingForText: Bool = false) -> ControlClient {

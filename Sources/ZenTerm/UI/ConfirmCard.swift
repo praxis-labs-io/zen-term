@@ -22,12 +22,14 @@ final class ConfirmCard: ModalShell, ModalOverlay {
         }
         self.init(
             title: prompt.title, message: message, checklist: checklist, cancelLabel: prompt.cancelLabel,
-            confirmLabel: prompt.confirmLabel, start: prompt.start, onCancel: onCancel, onConfirm: onConfirm)
+            confirmLabel: prompt.confirmLabel, confirmVariant: prompt.confirmVariant, start: prompt.start,
+            onCancel: onCancel, onConfirm: onConfirm)
     }
 
     private init(
         title: String, message: String, checklist: ConfirmCardChecklist?, cancelLabel: String,
-        confirmLabel: String, start: ConfirmPrompt.Start, onCancel: @escaping () -> Void,
+        confirmLabel: String, confirmVariant: AppButton.Variant, start: ConfirmPrompt.Start,
+        onCancel: @escaping () -> Void,
         onConfirm: @escaping () -> Void
     ) {
         self.checklist = checklist
@@ -35,7 +37,7 @@ final class ConfirmCard: ModalShell, ModalOverlay {
         self.start = start
         header = ModalHeader(title: title)
         cancelButton = AppButton(title: cancelLabel, variant: .secondary)
-        confirmButton = AppButton(title: confirmLabel, variant: .destructive)
+        confirmButton = AppButton(title: confirmLabel, variant: confirmVariant)
         super.init(width: Self.width, onCancel: onCancel)
         embed(buildContent(message: message))
     }
