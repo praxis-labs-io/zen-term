@@ -226,6 +226,7 @@ zen pane close app                             # once you have what you need
   web, header and corners included, and prints its `path`, `width`, `height`
   and `scale`. Read the PNG to check how a page looks. A pane in a tab behind
   the one showing exits 1.
+- Web panes on the same machine share their sign-ins.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 

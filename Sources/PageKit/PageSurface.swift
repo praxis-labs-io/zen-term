@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import WebKit
 
 /// What a web pane's page reports to its host.
@@ -172,7 +173,15 @@ public final class PageSurface: NSObject, ServedPage {
 
     private func makeWebView() -> PageWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        if let machine = tunnel?.machine {
+            var bytes = Array(SHA256.hash(data: Data("zen.page-store:\(machine)".utf8)).prefix(16))
+            bytes[6] = bytes[6] & 0x0F | 0x80
+            bytes[8] = bytes[8] & 0x3F | 0x80
+            let id = UUID(uuid: bytes.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) })
+            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: id)
+        } else {
+            configuration.websiteDataStore = .default()
+        }
         configuration.applicationNameForUserAgent = PageUserAgent.current
         let scripts = configuration.userContentController
         addUserScripts(to: scripts)

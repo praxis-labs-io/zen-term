@@ -33,8 +33,8 @@ only until that login's run ends. A process that can read the login's environmen
 the token too, so it stops blind callers, not one that targets the login. The app never
 logs an askpass prompt or answer.
 
-Web panes share one website data store, so a page holds the sessions of any site someone signed
-in to inside a ZenTerm web pane. `page.eval` runs script in any web pane's page, so any process of
+Web panes on the same machine share their sign-ins and website storage. This Mac's panes use
+WebKit's default store. Each other machine has a persistent store that a restored pane reopens. `page.eval` runs script in any web pane's page, so any process of
 the user can act in those sessions, as `pane.send` lets it type into any terminal.
 
 ZenTerm Server relays a request from a terminal on another machine with `caller.terminal`, the

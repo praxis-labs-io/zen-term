@@ -1,6 +1,7 @@
 import Foundation
 import PageKit
 import Testing
+import WebKit
 import ZenTermTestSupport
 
 @Suite(.leakChecked)
@@ -8,7 +9,11 @@ import ZenTermTestSupport
 struct PageTunnelTests {
     @MainActor
     private final class FakeTunnel: PageTunnel {
-        let machine = "rohan"
+        let machine: String
+
+        init(machine: String = "rohan") {
+            self.machine = machine
+        }
         var opened: [URL] = []
         var refusal: String?
         var closed = false
@@ -61,6 +66,60 @@ struct PageTunnelTests {
         #expect(tunnel.opened == [URL(string: "http://localhost:3000")!])
         #expect(load.url == "http://localhost:3000")
         #expect(try await page.text(within: 5) == "Through http://localhost:3000")
+    }
+
+    @Test func cookiesStayInTheirMachinesStoreAndSurviveRestoringAPage() async throws {
+        let first = FakeTunnel(machine: "test-\(UUID())")
+        let second = FakeTunnel(machine: "test-\(UUID())")
+        let pages = [page(through: first), page(through: second), PageSurface()]
+        defer {
+            for page in pages { page.end() }
+        }
+        let address = try #require(URL(string: "data:text/html,<p>Store</p>"))
+        var stores: [WKWebsiteDataStore] = []
+        for page in pages {
+            page.load(address)
+            _ = await page.settled(within: 5)
+            let view = try #require(page.view.subviews.first as? WKWebView)
+            stores.append(view.configuration.websiteDataStore)
+        }
+
+        let name = "slice6-\(UUID())"
+        for (index, store) in stores.enumerated() {
+            let cookie = try #require(
+                HTTPCookie(properties: [
+                    .name: name, .value: String(index), .domain: "page-test.invalid", .path: "/",
+                    .expires: Date(timeIntervalSinceNow: 60),
+                ]))
+            await store.httpCookieStore.setCookie(cookie)
+        }
+        for (index, store) in stores.enumerated() {
+            let cookies = await store.httpCookieStore.allCookies().filter { $0.name == name }
+            #expect(cookies.map(\.value) == [String(index)])
+            #expect(store.isPersistent)
+        }
+        #expect(stores[0].identifier != nil && stores[1].identifier != nil)
+        #expect(stores[0].identifier != stores[1].identifier)
+        #expect(stores[2].identifier == nil)
+
+        let restored = page(through: FakeTunnel(machine: first.machine))
+        defer { restored.end() }
+        restored.restore(pages[0].sessionState, else: address)
+        _ = await restored.settled(within: 5)
+        if let view = restored.view.subviews.first as? WKWebView {
+            let store = view.configuration.websiteDataStore
+            #expect(store.identifier == stores[0].identifier)
+            let cookies = await store.httpCookieStore.allCookies().filter { $0.name == name }
+            #expect(cookies.map(\.value) == ["0"])
+        } else {
+            Issue.record("The restored page made no web view.")
+        }
+
+        for store in stores {
+            for cookie in await store.httpCookieStore.allCookies() where cookie.name == name {
+                await store.httpCookieStore.deleteCookie(cookie)
+            }
+        }
     }
 
     @Test func anAddressOffLoopbackSkipsTheTunnel() async throws {

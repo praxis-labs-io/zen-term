@@ -321,6 +321,11 @@ without looking at this Mac's disk, `PageFolders` keys each folder by its machin
 `folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
 served URL through its tunnel.
 
+**Web panes on the same machine share their sign-ins.** `PageSurface` uses WebKit's default
+store for this Mac. Remote pages use a persistent `WKWebsiteDataStore` identified by their
+machine's stable ID. A restore chooses the same store from the tab's machine. WebKit keeps
+each store's cookies and website data separate on this Mac.
+
 **zen on another machine reaches this Mac's app through both servers.** The app registers its
 control socket with its own server (`app.register`) at launch. A pane this app started on another
 machine carries `zen.started-by`, this Mac's server id, so `zen` there sends a page verb as `app.call`
