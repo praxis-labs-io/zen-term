@@ -23,11 +23,13 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             env["PATH"] = Self.appending(bin, to: path)
         }
         if thisMac == nil, let bin = machine.bin { env["GHOSTTY_BIN_DIR"] = bin }
+        if !machine.isMac { env["TERMINFO"] = machine.terminfo }
         guard let resources = machine.integration else {
             self.init(argv: argv, environment: env, shell: nil)
             return
         }
-        env.merge(Self.terminalEnvironment(inherited: inherited, resources: resources, on: machine)) { $1 }
+        if machine.isMac { env["TERMINFO"] = (resources as NSString).deletingLastPathComponent + "/terminfo" }
+        env.merge(Self.terminalEnvironment(inherited: inherited, resources: resources)) { $1 }
         let integration = resources + "/shell-integration"
         let exists: (String) -> Bool = { thisMac == nil || FileManager.default.fileExists(atPath: $0) }
         var command: [String]?
@@ -103,13 +105,9 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         }
     }
 
-    // A Mac app carries terminfo beside its integration. Elsewhere TERMINFO set to a missing folder hides ~/.terminfo.
-    private static func terminalEnvironment(
-        inherited: [String: String], resources: String, on machine: MachineFacts
-    ) -> [String: String] {
-        let parent = (resources as NSString).deletingLastPathComponent
+    private static func terminalEnvironment(inherited: [String: String], resources: String) -> [String: String] {
         let dataDirectories = inherited["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
-        var environment = [
+        return [
             "GHOSTTY_RESOURCES_DIR": resources,
             "GHOSTTY_SHELL_FEATURES": features,
             "TERM": "xterm-256color",
@@ -117,8 +115,6 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             "XDG_DATA_DIRS": appending(resources + "/..", to: dataDirectories),
             "MANPATH": (inherited["MANPATH"] ?? "") + ":" + resources + "/../man",
         ]
-        environment["TERMINFO"] = machine.isMac ? parent + "/terminfo" : machine.terminfo
-        return environment
     }
 
     /// The folder of the running program's executable, with links resolved, as libghostty reads it for
