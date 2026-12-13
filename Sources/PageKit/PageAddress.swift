@@ -12,6 +12,7 @@ public enum PageAddress {
         case controlCharacter
         case noHost
         case homeOnAnotherMachine
+        case unresolvedFile(String)
 
         public var message: String {
             switch self {
@@ -19,6 +20,7 @@ public enum PageAddress {
             case .controlCharacter: return "An address can't hold a line break, a tab or another control character."
             case .noHost: return "A web address needs a host, such as localhost:3000."
             case .homeOnAnotherMachine: return "A path on another machine can't start with ~. Give its full path."
+            case .unresolvedFile(let path): return "No file at \(path)."
             }
         }
     }
@@ -26,9 +28,13 @@ public enum PageAddress {
     /// A URL with a scheme, a file that exists, a host, or else a search. Loopback hosts take http, others https.
     /// A relative file path resolves against `folder`. With `local` false the files are on another machine, so text
     /// shaped like a path names a file there, unchecked. Throws when the text names nothing to load.
-    public static func url(from text: String, folder: URL? = nil, local: Bool = true) throws(Refusal) -> URL {
+    public static func url(
+        from text: String, folder: URL? = nil, local: Bool = true, requiringFile: Bool = false
+    ) throws(Refusal) -> URL {
         if let page = try page(from: text, folder: folder, local: local) { return page }
-        guard let url = search(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw .empty }
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if requiringFile, PagePath.isPathShaped(typed) { throw .unresolvedFile(typed) }
+        guard let url = search(typed) else { throw .empty }
         return url
     }
 

@@ -56,6 +56,11 @@ enum PageRoute {
         let seconds = WebPane.replyTimeout(waitingForText: waitingForText)
         switch self {
         case .app(var client):
+            if client.caller == nil, cmd == .pageOpen || cmd == .pageNavigate {
+                client = ControlClient(
+                    path: client.path,
+                    caller: ControlCaller(pane: nil, cwd: FileManager.default.currentDirectoryPath))
+            }
             client.replyTimeout = seconds
             return try client.answer(cmd, args, expecting: Payload.self)
         case .relay(let relay):

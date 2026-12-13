@@ -60,10 +60,11 @@ extension PaneCommands {
         }
 
         func run() async throws {
-            let args = ControlArgs(
-                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: try WebPane.absolute(address),
-                newTab: split == nil ? true : nil, waitFor: waitFor, width: width, height: height)
             let route = try await PageRoute.pick(connection, command: "zen pane open")
+            let address = try WebPane.absolute(address, checkingFile: route.isRelay)
+            let args = ControlArgs(
+                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: address,
+                newTab: split == nil ? true : nil, waitFor: waitFor, width: width, height: height)
             try WebPane.print(
                 try await route.send(.pageOpen, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }
@@ -98,10 +99,9 @@ extension PaneCommands {
         }
 
         func run() async throws {
-            let args = ControlArgs(
-                pane: pane, address: try address.map { try WebPane.absolute($0) }, navigation: navigation,
-                waitFor: waitFor)
             let route = try await PageRoute.pick(connection, command: "zen pane navigate")
+            let address = try address.map { try WebPane.absolute($0, checkingFile: route.isRelay) }
+            let args = ControlArgs(pane: pane, address: address, navigation: navigation, waitFor: waitFor)
             try WebPane.print(
                 try await route.send(.pageNavigate, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }

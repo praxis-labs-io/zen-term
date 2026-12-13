@@ -5,10 +5,10 @@ import Foundation
 enum WebPane {
     // The app reads a path against its caller's folder, which a `--socket` call does not send, so zen sends it whole.
     // Text shaped like a path names a file, so a missing one is refused rather than searched for.
-    static func absolute(_ address: String, folder: String = FileManager.default.currentDirectoryPath)
-        throws(ZenFailure) -> String
-    {
-        guard !address.contains("://") else { return address }
+    static func absolute(
+        _ address: String, folder: String = FileManager.default.currentDirectoryPath, checkingFile: Bool = true
+    ) throws(ZenFailure) -> String {
+        guard !address.contains("://"), checkingFile || !PagePath.isPathShaped(address) else { return address }
         let expanded = (address as NSString).expandingTildeInPath
         let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder, isDirectory: true))
             .standardizedFileURL.path

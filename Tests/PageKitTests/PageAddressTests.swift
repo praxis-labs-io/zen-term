@@ -55,8 +55,11 @@ struct PageAddressTests {
     @Test func aPathOnAnotherMachineNamesAFileThereWithoutLookingAtThisMacsDisk() throws {
         let folder = URL(fileURLWithPath: "/home/drew/site", isDirectory: true)
         let absolute = "/home/drew/notes/index.html"
-        #expect(try PageAddress.url(from: absolute, local: true).host() == "duckduckgo.com")
-        #expect(try PageAddress.url(from: absolute, local: false) == URL(fileURLWithPath: absolute))
+        #expect(throws: PageAddress.Refusal.unresolvedFile(absolute)) {
+            try PageAddress.url(from: absolute, local: true, requiringFile: true)
+        }
+        #expect(
+            try PageAddress.url(from: absolute, local: false, requiringFile: true) == URL(fileURLWithPath: absolute))
         #expect(
             try PageAddress.url(from: "./page.html", folder: folder, local: false)
                 == URL(fileURLWithPath: "/home/drew/site/page.html"))
