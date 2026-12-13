@@ -538,7 +538,7 @@ final class TabController: NSObject {
     private func makePageFloats() -> PageFloats {
         let floats = PageFloats(host: content, folders: paneCanvas.pageFolders, machine: machine)
         floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
-        floats.onAllClosed = { [weak self] in self?.restoreUnifiedFocus() }
+        floats.onTopClosed = { [weak self] in self?.restoreUnifiedFocus() }
         floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
         floats.onConfirmPageDownload = { [weak paneCanvas] page, name, site, answer in
             guard let paneCanvas else { return answer(false) }
@@ -795,6 +795,7 @@ final class TabController: NSObject {
     }
 
     func restoreUnifiedFocus() {
+        if pageFloats.focusTopmost() { return }
         switch focusedPanel {
         case .pane: paneCanvas.focusActivePane()
         case .bottomDrawer: focusDrawer(.bottom)

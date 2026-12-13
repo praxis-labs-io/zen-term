@@ -54,7 +54,7 @@ final class PageFloats: NSObject {
     private let machine: () -> ShellMachine
 
     var onShown: (() -> Void)?
-    var onAllClosed: (() -> Void)?
+    var onTopClosed: (() -> Void)?
     var onPaneTokensReleased: (([Int]) -> Void)?
     var onConfirmPageDownload: ((PageSurface, String, String, @escaping (Bool) -> Void) -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
@@ -103,6 +103,12 @@ final class PageFloats: NSObject {
         entry.page.focus()
     }
 
+    func focusTopmost() -> Bool {
+        guard let token = entries.last?.token else { return false }
+        focus(token: token)
+        return true
+    }
+
     func closeTopmost() -> Bool {
         guard let token = entries.last?.token else { return false }
         close(token: token)
@@ -111,12 +117,13 @@ final class PageFloats: NSObject {
 
     func close(token: Int) {
         guard let index = entries.firstIndex(where: { $0.token == token }) else { return }
+        let wasTop = index == entries.count - 1
         let entry = entries.remove(at: index)
         entry.page.end()
         entry.overlay.animateOut { entry.overlay.removeFromSuperview() }
         NavRegistry.shared.unregister(token: token)
         onPaneTokensReleased?([token])
-        if entries.isEmpty { onAllClosed?() }
+        if wasTop { onTopClosed?() }
     }
 
     func shutdown() {

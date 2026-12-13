@@ -196,11 +196,22 @@ final class ControlPageTests: WindowTestCase {
         let response = try send(.pageOpen, ControlArgs(address: file.path, float: true)) { raised = $0 === window }
         let opened = try XCTUnwrap(try response.get() as? PageResult)
         XCTAssertTrue(raised)
+        let shown = try XCTUnwrap(window.page(token: opened.pane))
 
-        window.handle(.closePane)
+        window.handle(.newTab)
+        window.selectTab(shown.tab)
+        let firstResponder = try XCTUnwrap(window.window.firstResponder as? NSView)
+        XCTAssertTrue(firstResponder.isDescendant(of: shown.page.page.view))
+
+        let keys = KeyInterceptor()
+        keys.setKeymap([Chord(command: true, key: "w"): .closePane])
+        keys.onReservedChord = { window.handle($0) }
+        keys.start()
+        defer { keys.stop() }
+        NSApp.sendEvent(try TypedKey.chord("w", .command, keyCode: 13).event(in: window.window))
 
         XCTAssertNil(window.page(token: opened.pane))
-        XCTAssertEqual(window.tabOrderForTesting.count, 1)
+        XCTAssertEqual(window.tabOrderForTesting.count, 2)
     }
 
     func test_aReadThatAsksForLinksAnswersThePagesLinks() throws {
