@@ -30,9 +30,11 @@ final class GhosttyDrawnGridTests: SurfaceHostSuite {
     }
 
     @Test func aDrawnGridLargerOrSmallerThanThePaneIsTheGridLibghosttyTakes() async throws {
-        let (surface, grid) = try started()
+        let (surface, grid) = try started("seq 200; exec sleep 100")
         let fitted = surface.hostView.placement.fitted
-        await waitUntil("libghostty to take the pane's grid", timeout: .seconds(5)) { self.size(grid) == fitted }
+        await waitUntil("libghostty to take the pane's grid and fill scrollback", timeout: .seconds(5)) {
+            self.size(grid) == fitted && grid.screenTop > 0
+        }
 
         for drawn in [
             GridPlacement.Size(columns: fitted.columns + 7, rows: fitted.rows + 5),
