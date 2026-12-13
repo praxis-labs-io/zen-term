@@ -54,15 +54,38 @@ final class AgentRosterTests: XCTestCase {
         XCTAssertEqual(AgentRoster.agentName(notifying: "Claude Code", listed: []), "claude")
         XCTAssertEqual(AgentRoster.agentName(notifying: "codex", listed: []), "codex")
         XCTAssertEqual(AgentRoster.agentName(notifying: "π - app | pi", listed: []), "pi")
-        XCTAssertEqual(AgentRoster.agentName(notifying: "Gemini is waiting", listed: ["gemini"]), "gemini")
+        XCTAssertEqual(AgentRoster.agentName(notifying: "OpenCode is waiting", listed: ["opencode"]), "opencode")
     }
 
     func test_aLaunch_namesAKnownOrListedProgram_byItsName() {
         XCTAssertEqual(AgentRoster.agentName(launching: "/opt/bin/claude --resume", listed: []), "claude")
         XCTAssertEqual(AgentRoster.agentName(launching: "pi --session abc", listed: []), "pi")
-        XCTAssertEqual(AgentRoster.agentName(launching: "gemini --yolo", listed: ["gemini"]), "gemini")
-        XCTAssertEqual(AgentRoster.agentName(launching: "Gemini", listed: ["gemini"]), "Gemini")
-        XCTAssertNil(AgentRoster.agentName(launching: "vim", listed: ["gemini"]))
+        XCTAssertEqual(AgentRoster.agentName(launching: "opencode --yolo", listed: ["opencode"]), "opencode")
+        XCTAssertEqual(AgentRoster.agentName(launching: "OpenCode", listed: ["opencode"]), "OpenCode")
+        XCTAssertNil(AgentRoster.agentName(launching: "vim", listed: ["opencode"]))
+    }
+
+    func test_antigravityAndGeminiAreRecognizedWithoutConfig() {
+        for name in ["agy", "antigravity", "gemini"] {
+            XCTAssertEqual(AgentRoster.agentName(launching: "/opt/bin/\(name) --resume", listed: []), name)
+            XCTAssertEqual(AgentRoster.agentName(notifying: "\(name.capitalized) is waiting", listed: []), name)
+        }
+    }
+
+    func test_antigravityReportKeepsAgyLaunchIdentity() {
+        let roster = AgentRoster()
+        roster.identify(id, name: AgentRoster.agentName(launching: "agy", listed: []), source: .launch)
+        roster.identify(id, name: "antigravity", source: .status)
+
+        XCTAssertEqual(roster.live(id)?.name, "agy")
+    }
+
+    func test_antigravityReportSupersedesANameInferredFromATitle() {
+        let roster = AgentRoster()
+        roster.identify(id, name: "gemini", source: .signal)
+        roster.identify(id, name: "antigravity", source: .status)
+
+        XCTAssertEqual(roster.live(id)?.name, "antigravity")
     }
 
     func test_aNotificationTitle_namingNoAgent_isNoAgent() {
@@ -75,6 +98,6 @@ final class AgentRosterTests: XCTestCase {
         XCTAssertEqual(AgentRoster.agentName(notifying: "gemini-cli", listed: ["gemini-cli"]), "gemini-cli")
         XCTAssertEqual(AgentRoster.agentName(notifying: "Done: gemini-cli.", listed: ["gemini-cli"]), "gemini-cli")
         XCTAssertEqual(AgentRoster.agentName(notifying: "aider.chat", listed: ["aider.chat"]), "aider.chat")
-        XCTAssertNil(AgentRoster.agentName(notifying: "gemini", listed: ["gemini-cli"]))
+        XCTAssertNil(AgentRoster.agentName(notifying: "aider", listed: ["aider.chat"]))
     }
 }

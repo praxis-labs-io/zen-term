@@ -21,6 +21,13 @@ zen help <command> <verb>    # e.g. zen help worktree create
 If `zen` fails with exit 3, the verb needs ZenTerm's window and no app runs on
 this machine, or this machine's ZenTerm Server can't be reached.
 
+## Agent setup
+
+`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
+and its session integration. Add `--keep-edits` to install missing or outdated
+integrations. The command reports why it skips an edited, newer, or current
+integration.
+
 ## Where you are
 
 - `zen context` prints where you run: your pane, your machine, and as a helper,
@@ -178,6 +185,10 @@ zen pane close app                             # once you have what you need
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
   `url` and `title` as JSON. When the load fails they exit 1 and still print
   the pane, so close it.
+- A local file opens over HTTP through ZenTerm Server. The server watches the
+  file's containing folder and reloads the page when anything there changes, so
+  unrelated writes in that folder can reload it too. Use an isolated folder when
+  unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.

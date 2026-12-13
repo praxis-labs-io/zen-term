@@ -19,8 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
-    private let claudeSetupOffer = ClaudeSetupOffer()
-    private let piSetupOffer = PiSetupOffer()
+    private let agentSetupOffer = AgentSetupOffer()
     private lazy var retiredNotices = [
         RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
             guard let window = self?.controlTarget() else { return false }
@@ -67,15 +66,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keepAwake.paneHoldsChanged(terminalServer?.awakeHolds ?? [])
             PageFolders.shared.serveFolder = { [weak terminalServer] folder in
                 guard let terminalServer else { throw PageFolders.NoServer() }
-                return try await terminalServer.serveFolder(folder)
+                return try await terminalServer.serveFolder(folder.path, on: folder.machine)
             }
             PageFolders.shared.stopServing = { [weak terminalServer] folder in
-                try await terminalServer?.stopServing(folder)
+                try await terminalServer?.stopServing(folder.path, on: folder.machine)
             }
             PageFolders.shared.watchFolder = { [weak terminalServer] folder, since, timeout in
                 guard let terminalServer else { throw PageFolders.NoServer() }
                 return try await terminalServer.watchFolder(
-                    folder, since: since, timeout: timeout)
+                    folder.path, on: folder.machine, since: since, timeout: timeout)
             }
             keepAwake.endPaneHolds = { [weak self, weak terminalServer] machine, done in
                 guard let terminalServer else { return done(false) }
@@ -109,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onDocumentChanged = { [weak self] in self?.layoutSync?.documentChanged($0) }
             terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
+            PageForwards.use(terminalServer)
             machineRedial = terminalServer.map(MachineRedial.init(server:))
             inFlightAdds = terminalServer.map(InFlightAdds.init(server:))
         }
@@ -262,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
         PageImageStore.shared = control.holdsFlavorPath ? .persistent : PageImageStore(folder: nil)
+        if control.holdsFlavorPath { registerControlSocket() }
 
         menuBar = MenuBarPresence(
             showsWithWindows: GeneralConfig.current.menuBarWithWindows,
@@ -733,8 +734,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
-        wc.claudeSetupOffer = claudeSetupOffer
-        wc.piSetupOffer = piSetupOffer
+        wc.agentSetupOffer = agentSetupOffer
         wc.onClosedByRemovalAtPath = { [weak self, weak wc] path in
             self?.windows.reduce(ClosedByRemoval()) {
                 $0.adding($1.closedByRemoval(atPath: path), isThisWindow: $1 === wc)

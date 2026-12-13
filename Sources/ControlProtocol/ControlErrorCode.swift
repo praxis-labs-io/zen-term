@@ -6,4 +6,5 @@ public enum ControlErrorCode: String, Codable, Sendable, CaseIterable {
     case ambiguous
     case refused
     case failed
+    case notShown = "not_shown"
 }

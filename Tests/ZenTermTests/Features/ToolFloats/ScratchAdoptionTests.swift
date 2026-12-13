@@ -20,7 +20,7 @@ final class ScratchAdoptionTests {
             spawned.append(surface)
             return surface
         },
-        startShell: { _, _, _, _ in })
+        startShell: { _, _, _, _, _ in })
 
     private func adopt() -> Bool {
         floats.adoptScratch(in: tab, cwd: nil, on: .thisMac, backingScale: 2, start: { _, _, _, _ in })

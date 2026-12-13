@@ -5,8 +5,8 @@ import XCTest
 
 final class SetupCommandTests: XCTestCase {
     private var root: URL!
-    private let files = ClaudeSetupFiles(skill: Data("skill".utf8), hook: Data("hook".utf8))
-    private let piFiles = PiSetupFiles(skill: Data("skill".utf8), extensionFile: Data("extension".utf8))
+    private let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
+    private let piFiles = BundledAgentFiles([Data("skill".utf8), Data("extension".utf8)])
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -53,7 +53,7 @@ final class SetupCommandTests: XCTestCase {
         let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "codex", "--remove"]) as? SetupCommands.Codex)
 
         XCTAssertTrue(try install.changes(environment: environment, files: files).last?.contains("/hooks") == true)
-        XCTAssertEqual(try Data(contentsOf: skill), files.skill)
+        XCTAssertEqual(try Data(contentsOf: skill), files.contents[0])
         let installed = try Data(contentsOf: settings)
         XCTAssertTrue(String(decoding: installed, as: UTF8.self).contains("zenterm-codex-context.sh"))
         XCTAssertTrue(String(decoding: installed, as: UTF8.self).contains("echo other"))

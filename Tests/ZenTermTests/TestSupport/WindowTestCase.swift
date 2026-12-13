@@ -1,3 +1,4 @@
+import AgentSetup
 import AppKit
 import WorktreeKit
 import XCTest
@@ -30,10 +31,11 @@ class WindowTestCase: XCTestCase {
         MainActor.assumeIsolated {
             SidebarController.resetLastChoiceForTesting()
         }
-        ClaudeCodeSetup.configRootOverrideForTesting = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-claude-\(UUID().uuidString)")
-        PiCodeSetup.configRootOverrideForTesting = FileManager.default.temporaryDirectory
-            .appendingPathComponent("zenterm-pi-\(UUID().uuidString)")
+        for agent in ManagedAgent.allCases {
+            let root = FileManager.default.temporaryDirectory
+                .appendingPathComponent("zenterm-\(agent.rawValue)-\(UUID().uuidString)")
+            AgentCodeSetup.testEnvironments[agent] = [agent.configEnvironmentKey: root.path, "HOME": root.path]
+        }
     }
 
     // For a test whose assertions are about what real git answers; call it before the window is built.
@@ -60,10 +62,11 @@ class WindowTestCase: XCTestCase {
         MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
         PointerRest.resetForTesting()
-        ClaudeCodeSetup.configRootOverrideForTesting.map { try? FileManager.default.removeItem(at: $0) }
-        ClaudeCodeSetup.configRootOverrideForTesting = nil
-        PiCodeSetup.configRootOverrideForTesting.map { try? FileManager.default.removeItem(at: $0) }
-        PiCodeSetup.configRootOverrideForTesting = nil
+        for agent in ManagedAgent.allCases {
+            if let folder = AgentCodeSetup.testEnvironments.removeValue(forKey: agent)?[agent.configEnvironmentKey] {
+                try? FileManager.default.removeItem(atPath: folder)
+            }
+        }
     }
 
     @MainActor
@@ -89,6 +92,20 @@ class WindowTestCase: XCTestCase {
         for window in NSApplication.shared.windows {
             window.isReleasedWhenClosed = false
             window.close()
+        }
+    }
+
+    @MainActor
+    func click(at point: NSPoint, in window: NSWindow) {
+        func mouse(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        NSApp.postEvent(mouse(.leftMouseUp), atStart: false)
+        NSApp.sendEvent(mouse(.leftMouseDown))
+        if let release = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
+            NSApp.sendEvent(release)
         }
     }
 
