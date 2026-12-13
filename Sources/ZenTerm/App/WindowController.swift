@@ -1509,7 +1509,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
                     agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
                     machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
-            }, folder: sessionCWD,
+            }, folder: sessionCWD, local: activeWorkspace.machineID == nil,
             onRun: { [weak self] action in self?.runPaletteAction(action) },
             onDismiss: { [weak self] in self?.closeModal() }
         )

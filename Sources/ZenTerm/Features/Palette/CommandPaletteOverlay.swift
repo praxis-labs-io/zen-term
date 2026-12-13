@@ -17,14 +17,16 @@ final class CommandPaletteOverlay: PaletteOverlay {
 
     // A relative path typed as an address resolves against it.
     private let folder: URL?
+    private let local: Bool
     private var pageLookup: Task<Void, Never>?
 
     init(
-        commands: @escaping () -> [PaletteCommand], folder: URL? = nil,
+        commands: @escaping () -> [PaletteCommand], folder: URL? = nil, local: Bool = true,
         onRun: @escaping (PaletteCommand.Action) -> Void, onDismiss: @escaping () -> Void
     ) {
         self.resolveCommands = commands
         self.folder = folder
+        self.local = local
         let resolved = commands()
         self.commands = resolved
         self.rows = Self.grouped(resolved)
@@ -105,8 +107,8 @@ final class CommandPaletteOverlay: PaletteOverlay {
                     return a.command.title.localizedCaseInsensitiveCompare(b.command.title) == .orderedAscending
                 }
                 .map { .command($0.command) }
-            pageLookup = Task { [weak self, folder] in
-                let pages = await CommandCatalog.pageCommands(for: q, folder: folder)
+            pageLookup = Task { [weak self, folder, local] in
+                let pages = await CommandCatalog.pageCommands(for: q, folder: folder, local: local)
                 guard let self, !Task.isCancelled, !pages.isEmpty else { return }
                 self.rows.insert(contentsOf: pages.map { .command($0) }, at: 0)
                 self.refreshRows()

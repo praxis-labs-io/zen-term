@@ -294,6 +294,14 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.shortcut.isEmpty && $0.icon == .web })
     }
 
+    func test_aRemotePathListsOpenRowsWithoutLookingOnThisMac() async {
+        let folder = URL(fileURLWithPath: "/project", isDirectory: true)
+        let query = "/project/report.html"
+        let remote = await CommandCatalog.pageCommands(for: query, folder: folder, local: false)
+        XCTAssertEqual(remote.count, 5)
+        XCTAssertEqual(remote.first?.action, .openPage(address: query, placement: .newTab))
+    }
+
     func test_onlyAQueryThatNamesAPage_listsOpenRows() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("palette-page-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

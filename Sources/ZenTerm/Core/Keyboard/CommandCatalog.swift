@@ -194,9 +194,9 @@ enum CommandCatalog {
     }
 
     // Text that would only run a search lists none, so an ordinary command search keeps its rows.
-    static func pageCommands(for query: String, folder: URL?) async -> [PaletteCommand] {
+    static func pageCommands(for query: String, folder: URL?, local: Bool = true) async -> [PaletteCommand] {
         let address = query.trimmingCharacters(in: .whitespaces)
-        guard await namesPage(address, folder: folder) else { return [] }
+        guard await namesPage(address, folder: folder, local: local) else { return [] }
         return WebPanePlacement.allCases.map {
             PaletteCommand(
                 title: $0.openTitle(address), shortcut: "", category: .panes,
@@ -204,8 +204,8 @@ enum CommandCatalog {
         }
     }
 
-    @concurrent private static func namesPage(_ address: String, folder: URL?) async -> Bool {
-        (try? PageAddress.page(from: address, folder: folder)) != nil
+    @concurrent private static func namesPage(_ address: String, folder: URL?, local: Bool) async -> Bool {
+        (try? PageAddress.page(from: address, folder: folder, local: local)) != nil
     }
 
     private static func machineCommands(_ machines: [TerminalKit.Machine]) -> [PaletteCommand] {
