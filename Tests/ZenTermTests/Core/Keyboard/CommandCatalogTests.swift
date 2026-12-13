@@ -280,8 +280,8 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertEqual(WebPanePlacement.allCases.map(\.side), [nil, .left, .right, .up, .down])
     }
 
-    func test_aQueryThatNamesAPage_listsOpenRowsForEveryPlacement_tabFirst() {
-        let rows = CommandCatalog.pageCommands(for: " linear.app ", folder: nil)
+    func test_aQueryThatNamesAPage_listsOpenRowsForEveryPlacement_tabFirst() async {
+        let rows = await CommandCatalog.pageCommands(for: " linear.app ", folder: nil)
 
         XCTAssertEqual(
             rows.map(\.title),
@@ -294,17 +294,19 @@ final class CommandCatalogTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.shortcut.isEmpty && $0.icon == .web })
     }
 
-    func test_onlyAQueryThatNamesAPage_listsOpenRows() throws {
+    func test_onlyAQueryThatNamesAPage_listsOpenRows() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("palette-page-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         try Data().write(to: folder.appendingPathComponent("spec.html"))
 
-        for page in ["localhost:3000", "https://example.com", "example.com/docs", "spec.html", folder.path] {
-            XCTAssertEqual(CommandCatalog.pageCommands(for: page, folder: folder).count, 5, page)
+        for page in ["localhost:3000", "https://example.com", "example.com/docs", "spec.html"] {
+            let commands = await CommandCatalog.pageCommands(for: page, folder: folder)
+            XCTAssertEqual(commands.count, 5, page)
         }
-        for search in ["", "split", "new tab", "close.", "keep awake", "localhost 3000"] {
-            XCTAssertEqual(CommandCatalog.pageCommands(for: search, folder: folder).count, 0, search)
+        for search in ["", "split", "new tab", "close.", "keep awake", "localhost 3000", folder.path] {
+            let commands = await CommandCatalog.pageCommands(for: search, folder: folder)
+            XCTAssertEqual(commands.count, 0, search)
         }
     }
 }

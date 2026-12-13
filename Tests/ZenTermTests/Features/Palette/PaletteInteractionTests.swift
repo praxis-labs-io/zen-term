@@ -194,7 +194,7 @@ final class PaletteInteractionTests {
         #expect(ran == .closePane)
     }
 
-    @Test func commandPalette_anAddressLeadsWithItsOpenRows_andReturnOpensItInANewTab() {
+    @Test func commandPalette_anAddressLeadsWithItsOpenRows_andReturnOpensItInANewTab() async {
         var ran: PaletteCommand.Action?
         let overlay = CommandPaletteOverlay(
             commands: { CommandCatalog.commands(tabCount: 1, workspaceCount: 1) }, onRun: { ran = $0 },
@@ -203,6 +203,7 @@ final class PaletteInteractionTests {
         overlay.layoutSubtreeIfNeeded()
 
         type("linear.app", into: overlay)
+        await waitUntil("the open rows") { self.rows(in: overlay).first?.title == "Open linear.app in New Tab" }
         overlay.layoutSubtreeIfNeeded()
 
         #expect(
