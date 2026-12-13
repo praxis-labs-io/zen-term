@@ -117,7 +117,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
             startShell: { [weak self] tool, surface, id, launch in
                 guard let self else { return surface.start(launch) }
-                self.surfaceStart(
+                self.paneLauncher.start(
                     labels: ServerLabel.forTool(
                         tool, tab: self.activeController?.key, workspace: self.activeWorkspace.key)
                 )(surface, id, launch, [:])
@@ -870,6 +870,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private let reattachments = PaneReattachments()
+    private lazy var paneLauncher = PaneSurfaceLauncher(terminalServer: terminalServer, reattachments: reattachments)
 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
@@ -886,35 +887,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
             machine: { ShellMachine.on(id, among: machines()) },
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
-            startSurface: surfaceStart(
+            startSurface: paneLauncher.start(
                 labels: ServerLabel.forPane(tab: key, workspace: workspace.key),
                 rerun: MachineRecipes.rerun(tab: key, of: workspace)))
         c.takeRecipe(tab, at: index)
         c.pinnedTitle = tab?.name
         return c
-    }
-
-    private func surfaceStart(
-        labels: [String: String], reattaching kept: String? = nil,
-        rerun: (@MainActor (Int) async -> TerminalSurfaceConfig?)? = nil
-    ) -> SurfaceStart {
-        guard let terminalServer else { return startSurfaceNow }
-        return { [weak self, weak terminalServer] surface, _, launch, own in
-            guard let terminalServer else { return surface.start(launch) }
-            let config = PaneEnvironment.leavingThisMac(ShellLaunch.resolvingShell(launch))
-            let token = launch.environment[NavSocketServer.paneTokenKey]
-            var labels = labels.merging(own) { $1 }
-            labels[ServerLabel.pane] = token
-            let pane = token.flatMap(Int.init)
-            if let address = kept ?? pane.flatMap({ self?.reattachments.take(token: $0) }) {
-                let isAdoption = self?.reattachments.takeAdoption(of: address) == true
-                terminalServer.reattach(
-                    surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption,
-                    rerun: pane.flatMap { pane in rerun.map { rerun in { await rerun(pane) } } })
-            } else {
-                terminalServer.start(surface, config, labels: labels)
-            }
-        }
     }
 
     private func mintTabID() -> TabID {
@@ -2667,7 +2645,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return floats.adoptScratch(
             in: id, cwd: controller(id)?.sessionCWD, on: controller(id)?.machine() ?? .thisMac,
             backingScale: window.backingScaleFactor,
-            start: surfaceStart(
+            start: paneLauncher.start(
                 labels: ServerLabel.forTool(tab: key, workspace: workspace.key), reattaching: address))
     }
 
