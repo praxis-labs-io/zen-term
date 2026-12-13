@@ -83,7 +83,7 @@
   <a href="#icons">Process icons and Gemini</a>
   <a href="#parity">Parity matrix</a>
   <a href="#decisions">Decisions</a>
-  <a href="#prototypes">Pre-build checks</a>
+  <a href="#prototypes">Verified probes</a>
   <a href="#contracts">Contracts</a>
   <a href="#tickets">Tickets</a>
 </nav>
@@ -323,24 +323,34 @@ ls ~/Applications/ZenTerm\ Dev.app/.../zen      -&gt; denied</pre>
 <ul>
   <li><b>Unified 4-agent setup core.</b> Replace <code>ClaudeSetup</code> / <code>PiSetup</code> duplication with one <code>AgentSetup</code> engine parameterized by owned files, edit policy, optional legacy migration, and optional JSON hook registration. Replace <code>ClaudeCodeSetup</code> / <code>CodexCodeSetup</code> / <code>PiCodeSetup</code>, <code>ClaudeSetupOffer</code> / <code>PiSetupOffer</code>, and per-agent toast and Settings blocks with one <code>ManagedAgent</code>-driven pipeline. Preserve existing <code>UserDefaults</code> keys (<code>ClaudeSetupOfferDeclined</code>, <code>PiSetupOfferDeclined</code>, etc.) verbatim.</li>
   <li><b>Startup offer toast for all 4 managed agents, including Codex.</b> Every managed agent gets first-launch discovery and silent auto-update for untouched outdated installs. Codex's post-install toast names <code>/hooks</code>, and Codex skips the <code>.edited</code> startup toast when local edits exist so no toast button fails on <code>checkCodexFiles()</code>.</li>
-  <li><b>Native plugin layout for Antigravity (<code>~/.gemini/config/plugins/zen/</code>).</b> Matches Pi's zero-shared-JSON cleanliness, avoids touching the user's <code>~/.gemini/config/hooks.json</code>, and preserves user enable/disable state in Antigravity's <code>config.json</code>. Fall back to global <code>~/.gemini/config/hooks.json</code> + <code>skills/zen/SKILL.md</code> only if Pre-build Check 1 finds plugin skill namespacing or trust friction.</li>
+  <li><b>Native plugin layout for Antigravity (<code>~/.gemini/config/plugins/zen/</code>).</b> Verified live: auto-discovered as enabled, registers skill name <code>zen</code> (no namespace prefix), and runs <code>SessionStart</code> on turn 1 with zero trust prompts. Include <code>"version"</code> in <code>plugin.json</code> so <code>agy plugin validate --strict</code> passes cleanly.</li>
   <li><b><code>zen context --agent agy --hook-json</code> emits strict protojson directly.</b> Keeps the shipped bash hook free of <code>jq</code> and <code>python3</code> and creates a clean hook-JSON format path for future agents.</li>
-  <li><b>Plain <code>zen agy [args...]</code> launcher (no forced flag), no global <code>settings.json</code> edits.</b> Unlike <code>zen codex --workspace-access</code>, allowing <code>command(zen)</code> via <code>agy --settings</code> leaves Seatbelt active for every other command and grants no extra workspace write scope. Plain <code>agy</code> also keeps working through <code>auto</code> mode or a one-time "always allow <code>zen</code>" prompt. Reject building an MCP server to bypass Seatbelt.</li>
+  <li><b>Plain <code>zen agy [args...]</code> launcher using <code>command(zen)</code> (no wildcard, no forced flag).</b> Verified live: <code>--settings '{"permissions":{"allow":["command(zen)"]}}'</code> permits both <code>zen pane get</code> and <code>zen list --pretty</code> with <code>BypassSandbox: true</code> under <code>--sandbox</code> + <code>request-review</code>, while leaving unrelated commands gated and never modifying <code>~/.gemini/antigravity-cli/settings.json</code>. Note that <code>command(zen *)</code> did <b>not</b> match. Plain <code>agy</code> also keeps working through <code>auto</code> mode or a one-time "always allow <code>zen</code>" prompt. Reject building an MCP server to bypass Seatbelt.</li>
   <li><b>Dark brand chip for Antigravity (<code>0x0F1117</code> tile, white glyph).</b> Visually distinct from Codex, Gemini, and Ollama's white tiles.</li>
   <li><b>Full setup for Antigravity; detection, icon, and title rules only for Gemini CLI.</b></li>
 </ul>
 
-<h2 id="prototypes">Pre-build checks (two quick live probes)</h2>
-<p>Ticket 1 and Ticket 2 have no external unknowns and can start immediately. Run these two 2-minute live probes before coding Tickets 3 and 4:</p>
+<h2 id="prototypes">Verified probes (both checks settled)</h2>
+<p>Both live probes ran inside a real ZenTerm helper pane (<code>t692</code>, <code>agy</code> 1.5.30) with before/after config diffing (<code>settings.json</code> unchanged, temporary plugin cleaned up).</p>
 
 <section class="card">
-  <h3>Check 1: Antigravity plugin skill naming and <code>SessionStart</code> auto-run <span class="tag open">before Ticket 3</span></h3>
-  <p>Drop a test plugin into <code>~/.gemini/config/plugins/zen/</code> and launch <code>agy</code> in a ZenTerm pane. Confirm: (a) whether the skill loads as <code>zen</code> or <code>zen:zen</code>, and (b) whether <code>SessionStart</code> injects <code>injectSteps</code> automatically with no manual trust prompt. If either fails, switch Ticket 3's registration spec to global <code>~/.gemini/config/hooks.json</code> + <code>skills/zen/SKILL.md</code>.</p>
+  <h3>Check 1: Antigravity plugin discovery, skill naming, and <code>SessionStart</code> auto-run <span class="tag ok">settled</span></h3>
+  <ul>
+    <li><b>Discovery:</b> <code>agy plugin list --json</code> auto-discovered <code>~/.gemini/config/plugins/zen</code> with <code>enabled: true</code>, <code>skills: ["zen"]</code>, and <code>hooks: ["zenterm"]</code>.</li>
+    <li><b>Skill name:</b> Exposed to the model as plain <code>zen</code> (not <code>zen:zen</code>) pointing to <code>~/.gemini/config/plugins/zen/skills/zen/SKILL.md</code>.</li>
+    <li><b><code>SessionStart</code> auto-run:</b> Executed automatically on turn 1 with zero trust prompt, <code>cwd=/Users/drucial/.gemini/config/plugins/zen</code>, and live <code>HC_TERMINAL_ID=t692</code>; the model read the injected <code>systemMessage</code>.</li>
+    <li><b>Validation finding:</b> <code>agy plugin validate --strict</code> warned that <code>plugin.json</code> had no <code>"version"</code> (and noted optional <code>"logo"</code>). Include <code>"version"</code> in the shipped <code>plugin.json</code>.</li>
+  </ul>
 </section>
 
 <section class="card">
-  <h3>Check 2: <code>agy --settings</code> allow rule for <code>zen</code> <span class="tag open">before Ticket 4</span></h3>
-  <p>Launch <code>agy --settings '{"permissions":{"allow":["command(zen)"]}}'</code> inside a ZenTerm pane in both <code>auto</code> and <code>default</code> (<code>request-review</code>) modes and run <code>zen list --pretty</code> and <code>zen pane get</code>. Verify whether prefix matching on <code>command(zen)</code> covers every subcommand or needs <code>command(regex:zen( .*)?)</code>, and whether adding <code>unsandboxed(zen)</code> (for enterprise accounts) is accepted cleanly on personal accounts.</p>
+  <h3>Check 2: <code>agy --settings</code> allow rule for <code>zen</code> <span class="tag ok">settled</span></h3>
+  <ul>
+    <li><b>Control (no allow rule):</b> Under <code>--sandbox</code> + <code>request-review</code>, <code>zen pane get</code> was auto-denied.</li>
+    <li><b><code>command(zen)</code>:</b> Under <code>--sandbox</code> + <code>request-review</code>, both <code>zen pane get</code> and <code>zen list --pretty</code> exited <code>0</code> with <code>BypassSandbox: true</code> and zero prompts. Prefix matching covers every <code>zen</code> subcommand.</li>
+    <li><b><code>command(zen *)</code>:</b> Auto-denied. Do <b>not</b> put a trailing <code>*</code> in the rule.</li>
+    <li><b>Unlisted commands:</b> Asking for <code>pwd</code> in the same <code>request-review</code> session was auto-denied, confirming non-<code>zen</code> commands stay gated. (Note: enterprise <code>unsandboxed(zen)</code> syntax remains untested in isolation because <code>pwd</code> triggered the denial in that sub-probe; keep <code>command(zen)</code> as default and document <code>unsandboxed(zen)</code> for enterprise accounts.)</li>
+  </ul>
 </section>
 
 <h2 id="contracts">Contracts</h2>
@@ -357,7 +367,7 @@ ls ~/Applications/ZenTerm\ Dev.app/.../zen      -&gt; denied</pre>
 <section class="card">
   <h3>Antigravity plugin bundle and hook script</h3>
   <pre># ~/.gemini/config/plugins/zen/plugin.json
-{ "name": "zen" }
+{ "name": "zen", "version": "1.0.0" }
 
 # ~/.gemini/config/plugins/zen/hooks.json
 {
@@ -415,7 +425,7 @@ agy --settings '{"permissions":{"allow":["command(zen)"]}}' [arguments...]</pre>
 </section>
 
 <section class="card">
-  <h3>3. Add Antigravity setup (<code>zen setup agy</code>, <code>zen context --hook-json</code>, Settings row, and startup toast) <span class="tag">depends on 1, 2 &amp; Check 1</span></h3>
+  <h3>3. Add Antigravity setup (<code>zen setup agy</code>, <code>zen context --hook-json</code>, Settings row, and startup toast) <span class="tag">depends on 1 &amp; 2</span></h3>
   <p>Adds <code>Sources/AgentSetup/Agy/</code> (<code>SKILL.md</code>, <code>zenterm-agy-context.sh</code>, <code>plugin.json</code>, <code>hooks.json</code>, <code>shipped-digests.txt</code>), adds <code>--hook-json</code> to <code>zen context</code>, registers <code>ManagedAgent.agy</code> in the unified setup, CLI, Settings, and startup offer pipeline, and updates <code>docs/control-protocol.md</code>, <code>docs/releasing.md</code>, and <code>README.md</code>.</p>
   <div class="dw">Done when</div>
   <ul>
@@ -427,7 +437,7 @@ agy --settings '{"permissions":{"allow":["command(zen)"]}}' [arguments...]</pre>
 </section>
 
 <section class="card">
-  <h3>4. Add <code>zen agy</code> sandbox launcher <span class="tag">depends on 3 &amp; Check 2</span></h3>
+  <h3>4. Add <code>zen agy</code> sandbox launcher <span class="tag">depends on 3</span></h3>
   <p>Factors the shared <code>execv</code> + <code>PATH</code> launcher helper from <code>CodexCommand.swift</code>, adds <code>Sources/zen/AgyCommand.swift</code> passing invocation-only <code>--settings</code> for <code>zen</code>, updates <code>Agy/SKILL.md</code> (and <code>shipped-digests.txt</code>) with <code>BypassSandbox: true</code> and <code>zen agy</code> helper examples, and documents <code>zen agy</code> in <code>docs/control-protocol.md</code> and <code>README.md</code>.</p>
   <div class="dw">Done when</div>
   <ul>
