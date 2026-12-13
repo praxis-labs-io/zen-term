@@ -79,11 +79,12 @@ public enum PaneLaunchScript {
     /// The argv that runs `command` in a login shell of `shellArgv`, as `loginArgv(in:running:)` picks it, titled with
     /// it, then `exec`s `shellArgv` with its shell integration unless `closesOnExit`. Either flag reports the command's exit status as an OSC 133
     /// mark. `shellArgv` must not be empty.
-    public static func argv(running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool)
-        -> [String]
-    {
+    public static func argv(
+        running command: String, in shellArgv: [String], closesOnExit: Bool, marksExit: Bool, onMac: Bool = true
+    ) -> [String] {
         loginArgv(in: shellArgv) { sh in
-            let tail = closesOnExit ? "" : ShellIntegrationLaunch.reexec(shellArgv) { shellWord($0, for: sh) }
+            let tail =
+                closesOnExit ? "" : ShellIntegrationLaunch.reexec(shellArgv, onMac: onMac) { shellWord($0, for: sh) }
             let title = titling(command, for: sh)
             if !(closesOnExit || marksExit) {
                 return "\(title)\(command); \(tail)"

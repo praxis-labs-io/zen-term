@@ -47,5 +47,5 @@ public struct MachineFacts: Equatable, Sendable {
             configuredShell: facts.configuredShell, os: facts.os, terminfo: facts.terminfo)
     }
 
-    var isMac: Bool { os == nil || os == "macos" }
+    public var isMac: Bool { os == nil || os == "macos" }
 }

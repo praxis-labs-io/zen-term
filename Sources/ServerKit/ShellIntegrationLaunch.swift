@@ -47,19 +47,25 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             Self.prependDataDirectory(integration, to: &env)
             command = Self.nushellCommand(argv)
         case .bash:
-            guard !(machine.isMac && argv[0] == "/bin/bash"), exists(integration + "/bash/ghostty.bash") else { break }
-            command = Self.bashCommand(
-                argv, inherited: inherited, home: machine.home, integration: integration, env: &env)
+            let startup = resources + "/" + Self.bashIntegration
+            guard exists(startup), let bash = Self.bashCommand(argv, onMac: machine.isMac, env: &env) else { break }
+            env["GHOSTTY_BASH_ENV"] = inherited["ENV"]
+            env["ENV"] = startup
+            if inherited["HISTFILE"] == nil, let home = machine.home {
+                env["HISTFILE"] = home + "/.bash_history"
+                env["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
+            }
+            command = bash
         case nil:
             break
         }
         self.init(argv: command ?? argv, environment: env, shell: command == nil ? nil : shell)
     }
 
-    /// The end of a `-c` launch script: shell text that `exec`s `shellArgv`, restaging zsh's, nu's and elvish's
+    /// The end of a `-c` launch script: shell text that `exec`s `shellArgv`, restaging bash's, zsh's, nu's and elvish's
     /// integration, which the script's shell did not pass on. `word` quotes an argument for the script's shell, which is
     /// zsh for zsh and reads sh for nu and elvish, as `PaneLaunchScript` picks it.
-    public static func reexec(_ shellArgv: [String], quoting word: (String) -> String) -> String {
+    public static func reexec(_ shellArgv: [String], onMac: Bool, quoting word: (String) -> String) -> String {
         func exec(_ argv: [String]) -> String { "exec " + argv.map(word).joined(separator: " ") }
         switch shellArgv.first.flatMap(detect) {
         case .zsh:
@@ -70,7 +76,15 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             return dataDirectoryRestage(then: exec(shellArgv)) + exec(shellArgv)
         case .nushell:
             return dataDirectoryRestage(then: exec(nushellCommand(shellArgv) ?? shellArgv)) + exec(shellArgv)
-        case .bash, .fish, nil:
+        case .bash:
+            var env: [String: String] = [:]
+            guard let bash = bashCommand(shellArgv, onMac: onMac, env: &env) else { return exec(shellArgv) }
+            let startup = #""$GHOSTTY_RESOURCES_DIR/\#(bashIntegration)""#
+            let exports = env.sorted { $0.key < $1.key }.map { "export \($0.key)=\(word($0.value)); " }.joined()
+            return "if [ -n \"${GHOSTTY_RESOURCES_DIR-}\" ] && [ -r \(startup) ]; then "
+                + #"export GHOSTTY_BASH_ENV="${ENV-}"; "# + "export ENV=\(startup); "
+                + exports + "\(exec(bash)); fi; " + exec(shellArgv)
+        case .fish, nil:
             return exec(shellArgv)
         }
     }
@@ -172,10 +186,10 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         return command
     }
 
-    private static func bashCommand(
-        _ argv: [String], inherited: [String: String], home: String?, integration: String,
-        env: inout [String: String]
-    ) -> [String]? {
+    private static let bashIntegration = "shell-integration/bash/ghostty.bash"
+
+    private static func bashCommand(_ argv: [String], onMac: Bool, env: inout [String: String]) -> [String]? {
+        guard !(onMac && argv[0] == "/bin/bash") else { return nil }
         var command = [argv[0], "--posix"]
         var inject = "1"
         var rcfile: String?
@@ -196,14 +210,8 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
                 command.append(arg)
             }
         }
-        if let old = inherited["ENV"] { env["GHOSTTY_BASH_ENV"] = old }
-        env["ENV"] = integration + "/bash/ghostty.bash"
         env["GHOSTTY_BASH_INJECT"] = inject
         if let rcfile { env["GHOSTTY_BASH_RCFILE"] = rcfile }
-        if inherited["HISTFILE"] == nil, let home {
-            env["HISTFILE"] = home + "/.bash_history"
-            env["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
-        }
         return command
     }
 

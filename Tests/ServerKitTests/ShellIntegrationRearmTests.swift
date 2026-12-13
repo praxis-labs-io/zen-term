@@ -7,13 +7,13 @@ final class ShellIntegrationRearmTests: XCTestCase {
         return script.last?.components(separatedBy: "make; ").last ?? ""
     }
 
-    func test_zshRestagesItsIntegrationBeforeItsExec_andBashFishAndShExecPlain() {
+    func test_zshRestagesItsIntegrationBeforeItsExec_andAppleBashFishAndShExecPlain() {
         XCTAssertEqual(
             keptTail(in: ["/bin/zsh", "-l", "-i"]),
             "if [[ -n \"$GHOSTTY_RESOURCES_DIR\" ]]; then "
                 + "if [[ -n \"${ZDOTDIR+X}\" ]]; then export GHOSTTY_ZSH_ZDOTDIR=\"$ZDOTDIR\"; fi; "
                 + "export ZDOTDIR=\"$GHOSTTY_RESOURCES_DIR/shell-integration/zsh\"; fi; exec /bin/zsh -l -i")
-        for shell in ["/bin/bash", "/opt/homebrew/bin/bash", "/opt/homebrew/bin/fish", "/bin/sh"] {
+        for shell in ["/bin/bash", "/opt/homebrew/bin/fish", "/bin/sh"] {
             XCTAssertEqual(keptTail(in: [shell, "-l", "-i"]), "exec \(shell) -l -i", shell)
         }
     }

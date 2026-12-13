@@ -455,6 +455,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   that shell after restaging its integration's `XDG_DATA_DIRS`, and nu's `use ghostty`, as
   `ShellIntegrationLaunch.reexec` writes it. The command sees the `PATH` that sh's login files
   set, never one that shell's own config sets. Every other shell reads the script itself.
+  A kept Bash run recreates the Bash integration from `GHOSTTY_RESOURCES_DIR` and passes the
+  current `ENV` through `GHOSTTY_BASH_ENV` at exec. A Mac's `/bin/bash` execs plain.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
   which hands it to every window (`appWindows`), since a child sits wherever its `pane` put it.
   Each closes that token's children on the next main-queue turn, since the release lands

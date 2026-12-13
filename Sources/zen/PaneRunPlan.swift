@@ -290,7 +290,8 @@ struct PaneRunPlan {
         _ options: Options, beside target: ServerTerminal?, caller: ServerTerminal?, launch: Launch
     ) -> TerminalRunRequest {
         let script = PaneLaunchScript.argv(
-            running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true)
+            running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true,
+            onMac: launch.facts.isMac)
         let integration = ShellIntegrationLaunch(
             argv: script, on: launch.facts, thisMac: launch.machine == nil ? launch.environment : nil,
             appBin: launch.appBin)
