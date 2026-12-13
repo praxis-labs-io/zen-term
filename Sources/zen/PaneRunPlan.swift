@@ -41,9 +41,7 @@ struct PaneRunPlan {
 
         // Another machine's own shell and integration, in its home, with none of this machine's variables.
         static func on(_ machine: ServerMachine) -> Launch {
-            let facts = MachineFacts(
-                home: machine.facts.home, shell: machine.facts.shell, integration: machine.facts.integration,
-                bin: machine.facts.bin, configuredShell: machine.facts.configuredShell)
+            let facts = MachineFacts(reported: machine.facts)
             return Launch(
                 shell: facts.shellArgv, facts: facts, environment: [:], appBin: nil, folder: facts.home ?? "",
                 machine: machine.name)

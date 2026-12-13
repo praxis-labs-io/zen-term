@@ -27,7 +27,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             self.init(argv: argv, environment: env, shell: nil)
             return
         }
-        env.merge(Self.terminalEnvironment(inherited: inherited, resources: resources)) { $1 }
+        env.merge(Self.terminalEnvironment(inherited: inherited, resources: resources, on: machine)) { $1 }
         let integration = resources + "/shell-integration"
         let exists: (String) -> Bool = { thisMac == nil || FileManager.default.fileExists(atPath: $0) }
         var command: [String]?
@@ -47,7 +47,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             Self.prependDataDirectory(integration, to: &env)
             command = Self.nushellCommand(argv)
         case .bash:
-            guard exists(integration + "/bash/ghostty.bash") else { break }
+            guard !(machine.isMac && argv[0] == "/bin/bash"), exists(integration + "/bash/ghostty.bash") else { break }
             command = Self.bashCommand(
                 argv, inherited: inherited, home: machine.home, integration: integration, env: &env)
         case nil:
@@ -94,7 +94,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
 
     static func detect(_ executable: String) -> Shell? {
         switch (executable as NSString).lastPathComponent {
-        case "bash": executable == "/bin/bash" ? nil : .bash
+        case "bash": .bash
         case "elvish": .elvish
         case "fish": .fish
         case "nu": .nushell
@@ -103,18 +103,22 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         }
     }
 
-    private static func terminalEnvironment(inherited: [String: String], resources: String) -> [String: String] {
+    // A Mac app carries terminfo beside its integration. Elsewhere TERMINFO set to a missing folder hides ~/.terminfo.
+    private static func terminalEnvironment(
+        inherited: [String: String], resources: String, on machine: MachineFacts
+    ) -> [String: String] {
         let parent = (resources as NSString).deletingLastPathComponent
         let dataDirectories = inherited["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
-        return [
+        var environment = [
             "GHOSTTY_RESOURCES_DIR": resources,
             "GHOSTTY_SHELL_FEATURES": features,
             "TERM": "xterm-256color",
-            "TERMINFO": parent + "/terminfo",
             "COLORTERM": "truecolor",
             "XDG_DATA_DIRS": appending(resources + "/..", to: dataDirectories),
             "MANPATH": (inherited["MANPATH"] ?? "") + ":" + resources + "/../man",
         ]
+        environment["TERMINFO"] = machine.isMac ? parent + "/terminfo" : machine.terminfo
+        return environment
     }
 
     /// The folder of the running program's executable, with links resolved, as libghostty reads it for

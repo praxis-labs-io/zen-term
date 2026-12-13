@@ -229,6 +229,24 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertNil(here.params["on"])
     }
 
+    func test_aPaneOnALinuxMachine_startsBashAtBinBashWithTheIntegration_andItsTerminfo() {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        let data = "/home/deploy/.local/share/zenterm-server"
+        let facts = ServerMachineFacts(
+            home: "/home/deploy", shell: ["/bin/bash"], integration: data, os: "linux",
+            terminfo: "/home/deploy/.terminfo")
+        server.machinesChanged([ServerMachine(id: "1", name: "box", state: "connected", facts: facts)], at: 0)
+        var config = TerminalSurfaceConfig(command: "/bin/bash", args: ["-l", "-i"])
+        config.machine = "box"
+
+        let request = server.runRequest(running: "/bin/bash", for: config, labels: [:])
+
+        XCTAssertEqual(request.argv, ["/bin/bash", "--posix", "-l", "-i"])
+        XCTAssertEqual(request.environment["ENV"], data + "/shell-integration/bash/ghostty.bash")
+        XCTAssertEqual(request.environment["TERMINFO"], "/home/deploy/.terminfo")
+        XCTAssertEqual(request.environment["TERM"], "xterm-256color")
+    }
+
     func test_aPaneOnAnotherMachine_thatTheServerCannotRun_endsInsteadOfStartingOnThisMac() {
         let onAir = UnservedSurface()
         onAir.delegate = onAir

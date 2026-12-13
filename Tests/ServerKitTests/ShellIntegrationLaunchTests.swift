@@ -54,11 +54,48 @@ final class ShellIntegrationLaunchTests: XCTestCase {
     }
 
     func test_applesBashRunsUnchanged() {
-        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: remote, thisMac: nil, appBin: nil)
-        XCTAssertNil(launch.shell)
-        XCTAssertEqual(launch.argv, ["/bin/bash", "-l"])
-        XCTAssertNil(launch.environment["ENV"])
-        XCTAssertEqual(launch.environment["TERM"], "xterm-256color")
+        var mac = remote
+        for os in [nil, "macos"] {
+            mac.os = os
+            let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: mac, thisMac: nil, appBin: nil)
+            XCTAssertNil(launch.shell, "\(os ?? "unreported")")
+            XCTAssertEqual(launch.argv, ["/bin/bash", "-l"])
+            XCTAssertNil(launch.environment["ENV"])
+            XCTAssertEqual(launch.environment["TERM"], "xterm-256color")
+        }
+    }
+
+    func test_bashAtBinBashOnLinuxStartsWithTheIntegration() {
+        var linux = remote
+        linux.os = "linux"
+        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: linux, thisMac: nil, appBin: nil)
+
+        XCTAssertEqual(launch.shell, .bash)
+        XCTAssertEqual(launch.argv, ["/bin/bash", "--posix", "-l"])
+        XCTAssertEqual(launch.environment["ENV"], "/home/deploy/ghostty/shell-integration/bash/ghostty.bash")
+        XCTAssertEqual(launch.environment["GHOSTTY_BASH_INJECT"], "1")
+    }
+
+    func test_aLinuxMachineTakesTerminfoFromItsFact_orSetsNone() {
+        var linux = remote
+        linux.os = "linux"
+        linux.terminfo = "/home/deploy/.terminfo"
+        let found = ShellIntegrationLaunch(argv: ["/usr/bin/zsh"], on: linux, thisMac: nil, appBin: nil)
+        XCTAssertEqual(found.environment["TERMINFO"], "/home/deploy/.terminfo")
+        XCTAssertEqual(found.environment["TERM"], "xterm-256color")
+
+        linux.terminfo = nil
+        let missing = ShellIntegrationLaunch(argv: ["/usr/bin/zsh"], on: linux, thisMac: nil, appBin: nil)
+        XCTAssertNil(missing.environment["TERMINFO"])
+        XCTAssertEqual(missing.environment["TERM"], "xterm-256color")
+    }
+
+    func test_aMacKeepsItsAppsTerminfo_overItsFact() {
+        var mac = remote
+        mac.os = "macos"
+        mac.terminfo = "/home/deploy/.terminfo"
+        let launch = ShellIntegrationLaunch(argv: ["/usr/bin/zsh"], on: mac, thisMac: nil, appBin: nil)
+        XCTAssertEqual(launch.environment["TERMINFO"], "/home/deploy/terminfo")
     }
 
     func test_bashKeepsItsHistoryInTheMachinesHome() {
