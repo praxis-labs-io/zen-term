@@ -304,4 +304,44 @@ struct PageTunnelTests {
         #expect(await page.settled(within: 5).error == nil)
         #expect(try await page.evaluate("return scrollY", within: 5) == "1700")
     }
+
+    @Test func anotherFileReloadKeepsTheOffsetUntilTheNewDocumentCanReachIt() async throws {
+        let site = try await LoopbackSite([
+            "/before": .init(status: 200, html: #"<body style="height: 5000px">Before</body>"#),
+            "/waiting": .init(status: 200, html: #"Waiting<img src="/held">"#),
+            "/after": .init(status: 200, html: #"After<img src="/held">"#),
+        ])
+        defer { site.stop() }
+        let tunnel = FakeTunnel()
+        let address = try #require(URL(string: "http://127.0.0.1:4100/token/index.html"))
+        tunnel.destinations[address] = site.url("/before")
+        let page = page(through: tunnel, folders: FakeFolders())
+        defer { page.end() }
+        page.view.setFrameSize(.init(width: 600, height: 400))
+        try page.load("/home/drew/site/index.html")
+        #expect(await page.settled(within: 5).error == nil)
+        let folder = try #require(page.servedFolders.keys.first)
+
+        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
+        tunnel.destinations[address] = site.url("/waiting")
+        page.servedFolderChanged(folder)
+        await waitUntil("the first reload to show a short document") {
+            try await page.evaluate("return [document.body?.firstChild?.textContent, scrollY]", within: 2)
+                == #"["Waiting",0]"#
+        }
+
+        tunnel.destinations[address] = site.url("/after")
+        page.servedFolderChanged(folder)
+        await waitUntil("the second reload to show a short document") {
+            try await page.evaluate("return [document.body?.firstChild?.textContent, scrollY]", within: 2)
+                == #"["After",0]"#
+        }
+        _ = try await page.evaluate("document.body.style.height = '5000px'", within: 5)
+        site.stop()
+        #expect(await page.settled(within: 5).error == nil)
+        #expect(tunnel.opened == [address, address, address])
+        await waitUntil("both reloads to keep the scroll offset") {
+            try await page.evaluate("return scrollY", within: 2) == "1200"
+        }
+    }
 }

@@ -149,21 +149,33 @@ public final class PageSurface: NSObject, ServedPage {
         """
 
     private static let restoresReloadScroll = """
-        const restore = () => window.scrollTo({ left, top, behavior: 'instant' });
-        if (document.readyState !== 'loading') {
-            restore();
-            return;
-        }
-        const input = new AbortController();
-        for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
-            window.addEventListener(event, event => {
-                if (event.isTrusted) input.abort();
-            }, { capture: true, signal: input.signal });
-        }
-        document.addEventListener('DOMContentLoaded', () => {
-            if (!input.signal.aborted) restore();
-            input.abort();
-        }, { once: true });
+        await new Promise(resolve => {
+            const listeners = new AbortController();
+            const finish = () => {
+                listeners.abort();
+                resolve();
+            };
+            const restore = () => window.scrollTo({ left, top, behavior: 'instant' });
+            const ready = () => {
+                restore();
+                const restored = Math.abs(window.scrollX - left) < 1 && Math.abs(window.scrollY - top) < 1;
+                if (restored || document.readyState === 'complete') finish();
+            };
+            for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+                window.addEventListener(event, event => {
+                    if (event.isTrusted) finish();
+                }, { capture: true, signal: listeners.signal });
+            }
+            window.addEventListener('load', () => {
+                restore();
+                finish();
+            }, { once: true, signal: listeners.signal });
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', ready, { once: true, signal: listeners.signal });
+            } else {
+                ready();
+            }
+        });
         """
 
     // Follows the script's function, so a value that JSON cannot encode throws rather than answering null.
@@ -1028,9 +1040,13 @@ extension PageSurface: WKNavigationDelegate {
         if let scroll = folderReloadScroll, scroll.navigation === navigation, webView.url == scroll.url {
             webView.callAsyncJavaScript(
                 Self.restoresReloadScroll,
-                arguments: ["left": scroll.offset.x, "top": scroll.offset.y], in: nil, in: .defaultClient)
+                arguments: ["left": scroll.offset.x, "top": scroll.offset.y], in: nil, in: .defaultClient
+            ) { [weak self] _ in
+                if self?.folderReloadScroll?.navigation === scroll.navigation { self?.folderReloadScroll = nil }
+            }
+        } else {
+            folderReloadScroll = nil
         }
-        folderReloadScroll = nil
         downloadPageURL = nil
         nativeDownloadRequest = nil
         navigationDownloadPolicy = .confirm

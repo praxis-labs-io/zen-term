@@ -360,7 +360,7 @@ its event with `waitUntil` from `ZenTermTestSupport`. A check that nothing more 
 
 **WebKit reports a DOM scroll before it records the scroll in history.** A session-restore test waits for
 `PageSurface.sessionState` to change after `scrollTo()` before saving it. A file-triggered reload reads the DOM
-offset and restores it when the new DOM is ready.
+offset and restores it when the new DOM is ready, or after resources load if the page is still too short.
 
 **A test that runs past the limit in `bin/check-test-times` fails the gate.** The gate runs tests with
 `--no-parallel`, because a parallel Swift Testing duration includes time spent behind other tests.
