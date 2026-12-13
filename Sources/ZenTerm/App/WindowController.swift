@@ -116,8 +116,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             },
             restoreFocus: { [weak self] in self?.focusActive() },
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
-            startShell: { [weak self] tool, surface, id, launch in
+            startShell: { [weak self] tool, surface, id, launch, served in
                 guard let self else { return surface.start(launch) }
+                guard served else { return self.paneLauncher.startDirect(surface, launch) }
                 self.paneLauncher.start(
                     labels: ServerLabel.forTool(
                         tool, tab: self.activeController?.key, workspace: self.activeWorkspace.key)
@@ -265,16 +266,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var keepAwakeMenu: KeepAwakeMenu?
     var onWorkingAgentsChanged: (() -> Void)?
 
-    var claudeSetupOffer: ClaudeSetupOffer?
-
-    var piSetupOffer: PiSetupOffer?
-
     // Another writer's document says which panes leave, so a parent it removes never closes the children it keeps.
     private var appliesElsewhere = false
 
+    var agentSetupOffer: AgentSetupOffer?
     private lazy var agentSetupToasts = AgentSetupToasts(
-        toasts: { [weak self] in self?.toasts }, claudeOffer: { [weak self] in self?.claudeSetupOffer },
-        piOffer: { [weak self] in self?.piSetupOffer })
+        toasts: { [weak self] in self?.toasts }, offer: { [weak self] in self?.agentSetupOffer })
 
     func tabCount(atPath path: URL) -> Int {
         allTabIDs.filter { isClosedByRemoval($0, atPath: path) }.count
@@ -874,7 +871,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private let reattachments = PaneReattachments()
-    private lazy var paneLauncher = PaneSurfaceLauncher(terminalServer: terminalServer, reattachments: reattachments)
+    private lazy var paneLauncher = PaneSurfaceLauncher(
+        terminalServer: terminalServer, reattachments: reattachments,
+        onProfileReady: { [weak self] in self?.offerAgentSetup($0) })
 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
@@ -3572,10 +3571,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let self else { return }
             let previous = self.agentStates.title(of: surface)
             self.agentStates.noteTitle(title, of: surface)
-            var joined = false
-            if let name = AgentRules.agentName(matching: title, for: self.agents.agents[surface]) {
-                self.identifyAgent(surface, name: name, source: .signal)
-                joined = true
+            let detected = AgentRules.agentName(matching: title, for: self.agents.agents[surface])
+            let joined = detected != nil
+            if joined || self.agents.live(surface)?.name?.lowercased() == "codex" {
+                self.identifyAgent(surface, name: detected, source: .signal)
             }
             guard self.agents.contains(surface) else {
                 if self.listedProcesses[surface] != nil { self.renderAgents() }
@@ -3838,21 +3837,21 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func programLaunched(_ surface: SurfaceID, _ command: String) {
-        guard let name = AgentRoster.agentName(launching: command, listed: GeneralConfig.current.listedAgents) else {
-            return
-        }
+        let listed = GeneralConfig.current.listedAgents
+        guard let name = AgentRoster.agentName(launching: command, listed: listed) else { return }
         identifyAgent(surface, name: name, source: .launch)
         renderAgents()
     }
 
     private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
         agents.identify(surface, name: name, source: source)
-        let name = agents.agents[surface]?.name
-        if AgentKey.of(name) == "claude" {
-            claudeSetupOffer?.claudeStarted { [weak self] in self?.agentSetupToasts.showClaudeStartup($0) }
-        } else if name.flatMap({ AgentRoster.agentName(notifying: $0, listed: []) }) == "pi" {
-            piSetupOffer?.piStarted { [weak self] in self?.agentSetupToasts.showPiStartup($0) }
-        }
+        offerAgentSetup(surface)
+    }
+
+    private func offerAgentSetup(_ id: SurfaceID) {
+        agentSetupOffer?.identified(
+            agents.live(id)?.name, onAppProfile: terminalSurface(id).map(paneLauncher.usesAppProfile) == true
+        ) { [weak self] in self?.agentSetupToasts.showStartup($1, for: $0) }
     }
 
     private func agentSignalled(_ surface: SurfaceID, name: String, message: String?) {

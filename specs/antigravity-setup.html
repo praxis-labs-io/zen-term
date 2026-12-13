@@ -162,6 +162,7 @@ ls ~/Applications/ZenTerm\ Dev.app/.../zen      -&gt; denied</pre>
         <code>AgentSetupState</code> (<code>notInstalled</code>, <code>outdated</code>, <code>edited</code>, <code>newer</code>, <code>current</code>)<br>
         <code>AgentSetupError</code> (replaces identical <code>ClaudeSetupError</code> &amp; <code>PiSetupError</code>)<br>
         <code>BundledAgentFiles</code> (loads <code>ZenTerm_AgentSetup.bundle/&lt;Folder&gt;</code>, SHA-256 digests, <code>CFBundleVersion</code>, composite <code>version</code>)<br>
+        <code>ManagedAgent</code> (command, name, config folder, owned files, and edit policy)<br>
         <code>AgentSetup</code> (atomic place/delete, stamp file, newer-build check, edit policy, optional legacy file migration, optional hook registration)
       </td>
       <td>
@@ -186,14 +187,14 @@ ls ~/Applications/ZenTerm\ Dev.app/.../zen      -&gt; denied</pre>
     <tr>
       <td><b><code>Sources/ZenTerm/Features/Agents/</code></b></td>
       <td>
-        <code>ManagedAgent</code> enum (<code>claude</code>, <code>codex</code>, <code>pi</code>, <code>agy</code>) holding display name, folder, <code>UserDefaults</code> keys, toast copy, and edit-overwrite policy.<br>
+        <code>ManagedAgent</code> selects the offer preferences and toast copy.<br>
         <code>AgentCodeSetup</code> (one serial queue, <code>refresh</code>, <code>started</code>)<br>
         <code>AgentSetupOffer</code> (one <code>[ManagedAgent: Bool]</code> guard, preserves existing <code>ClaudeSetupOfferDeclined</code> / <code>PiSetupOfferDeclined</code> keys)<br>
         <code>AgentSetupToasts</code> (one prompt/update/failure flow parameterized by <code>ManagedAgent</code>)
       </td>
       <td>
         <b>Claude, Pi, Antigravity:</b> offer on <code>.notInstalled</code>, silent auto-update on <code>.outdated</code>, offer overwrite on <code>.edited</code>.<br>
-        <b>Codex:</b> offer on <code>.notInstalled</code> with post-install toast reminding user to run <code>/hooks</code>; silent auto-update on <code>.outdated</code>; skip <code>.edited</code> startup toast when local edits exist so no button dead-ends on <code>checkCodexFiles()</code>.
+        <b>Codex:</b> offer on <code>.notInstalled</code> with post-install toast reminding user to run <code>/hooks</code>; silent auto-update on <code>.outdated</code>; skip <code>.edited</code> startup toasts and update verified legacy installs without removing the shared copy. Startup uses the known pane launch profile and applies to this Mac's app profile.
       </td>
     </tr>
     <tr>

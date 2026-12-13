@@ -19,8 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
-    private let claudeSetupOffer = ClaudeSetupOffer()
-    private let piSetupOffer = PiSetupOffer()
+    private let agentSetupOffer = AgentSetupOffer()
     private lazy var retiredNotices = [
         RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
             guard let window = self?.controlTarget() else { return false }
@@ -735,8 +734,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
-        wc.claudeSetupOffer = claudeSetupOffer
-        wc.piSetupOffer = piSetupOffer
+        wc.agentSetupOffer = agentSetupOffer
         wc.onClosedByRemovalAtPath = { [weak self, weak wc] path in
             self?.windows.reduce(ClosedByRemoval()) {
                 $0.adding($1.closedByRemoval(atPath: path), isThisWindow: $1 === wc)

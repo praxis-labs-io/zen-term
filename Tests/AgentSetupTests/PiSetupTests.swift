@@ -4,7 +4,7 @@ import XCTest
 
 final class PiSetupTests: XCTestCase {
     private var root: URL!
-    private let files = PiSetupFiles(skill: Data("skill v1\n".utf8), extensionFile: Data("extension v1\n".utf8))
+    private let files = BundledAgentFiles([Data("skill v1\n".utf8), Data("extension v1\n".utf8)])
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -16,36 +16,39 @@ final class PiSetupTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    private var setup: PiSetup { PiSetup(configRoot: root, files: files) }
+    private var setup: AgentSetup { AgentSetup(.pi, files: files, environment: ["PI_CODING_AGENT_DIR": root.path]) }
 
-    private func newer(skill: Data? = nil, extensionFile: Data? = nil) -> PiSetup {
-        let shipped = Set([files.skill, files.extensionFile].map(PiSetupFiles.digest(of:)))
-        return PiSetup(
-            configRoot: root,
-            files: PiSetupFiles(
-                skill: skill ?? files.skill, extensionFile: extensionFile ?? files.extensionFile,
-                shippedDigests: shipped))
+    private var skillURL: URL { root.appendingPathComponent("skills/zen/SKILL.md") }
+    private var extensionURL: URL { root.appendingPathComponent("extensions/zenterm.js") }
+
+    private func newer(skill: Data? = nil, extensionFile: Data? = nil) -> AgentSetup {
+        let shipped = Set(files.contents.map(BundledAgentFiles.digest(of:)))
+        return AgentSetup(
+            .pi,
+            files: BundledAgentFiles(
+                [skill ?? files.contents[0], extensionFile ?? files.contents[1]],
+                shippedDigests: shipped), environment: ["PI_CODING_AGENT_DIR": root.path])
     }
 
     func test_installIntoAnEmptyConfigWritesBothFiles() throws {
         XCTAssertEqual(try setup.install().count, 2)
-        XCTAssertEqual(try Data(contentsOf: setup.skillURL), files.skill)
-        XCTAssertEqual(try Data(contentsOf: setup.extensionURL), files.extensionFile)
+        XCTAssertEqual(try Data(contentsOf: skillURL), files.contents[0])
+        XCTAssertEqual(try Data(contentsOf: extensionURL), files.contents[1])
         XCTAssertEqual(try setup.state(), .current)
     }
 
     func test_aRerunChangesNothing() throws {
         _ = try setup.install()
-        let skillModified = try FileManager.default.attributesOfItem(atPath: setup.skillURL.path)[.modificationDate]
-        let extensionModified = try FileManager.default.attributesOfItem(atPath: setup.extensionURL.path)[
+        let skillModified = try FileManager.default.attributesOfItem(atPath: skillURL.path)[.modificationDate]
+        let extensionModified = try FileManager.default.attributesOfItem(atPath: extensionURL.path)[
             .modificationDate]
 
         XCTAssertEqual(try setup.install(), [])
         XCTAssertEqual(
-            try FileManager.default.attributesOfItem(atPath: setup.skillURL.path)[.modificationDate] as? Date,
+            try FileManager.default.attributesOfItem(atPath: skillURL.path)[.modificationDate] as? Date,
             skillModified as? Date)
         XCTAssertEqual(
-            try FileManager.default.attributesOfItem(atPath: setup.extensionURL.path)[.modificationDate] as? Date,
+            try FileManager.default.attributesOfItem(atPath: extensionURL.path)[.modificationDate] as? Date,
             extensionModified as? Date)
     }
 
@@ -54,29 +57,28 @@ final class PiSetupTests: XCTestCase {
         let newer = newer(skill: Data("skill v2\n".utf8))
 
         XCTAssertEqual(try newer.state(), .outdated)
-        XCTAssertEqual(try newer.install(), ["Updated the zen skill at \(setup.skillURL.path)"])
+        XCTAssertEqual(try newer.install(), ["Updated the zen skill at \(skillURL.path)"])
         XCTAssertEqual(try newer.state(), .current)
     }
 
     func test_anUnshippedEditReadsAsEdited() throws {
         _ = try setup.install()
-        try Data("my own skill\n".utf8).write(to: setup.skillURL)
+        try Data("my own skill\n".utf8).write(to: skillURL)
 
         XCTAssertEqual(try newer(skill: Data("skill v2\n".utf8)).state(), .edited)
     }
 
     func test_aMissingPartReadsAsEdited() throws {
         _ = try setup.install()
-        try FileManager.default.removeItem(at: setup.extensionURL)
+        try FileManager.default.removeItem(at: extensionURL)
 
         XCTAssertEqual(try newer(skill: Data("skill v2\n".utf8)).state(), .edited)
     }
 
-    private func build(_ number: Int, skill: String) -> PiSetup {
-        PiSetup(
-            configRoot: root,
-            files: PiSetupFiles(
-                skill: Data(skill.utf8), extensionFile: Data("extension v1\n".utf8), build: number))
+    private func build(_ number: Int, skill: String) -> AgentSetup {
+        AgentSetup(
+            .pi, files: BundledAgentFiles([Data(skill.utf8), Data("extension v1\n".utf8)], build: number),
+            environment: ["PI_CODING_AGENT_DIR": root.path])
     }
 
     func test_filesALaterBuildInstalledAreLeftAlone() throws {
@@ -89,7 +91,7 @@ final class PiSetupTests: XCTestCase {
 
     func test_anEditAfterALaterBuildInstalledReadsAsEdited() throws {
         _ = try build(20, skill: "skill v2\n").install()
-        try Data("skill v2\nmy own rule\n".utf8).write(to: setup.skillURL)
+        try Data("skill v2\nmy own rule\n".utf8).write(to: skillURL)
 
         XCTAssertEqual(try build(10, skill: "skill v1\n").state(), .edited)
     }
@@ -100,8 +102,8 @@ final class PiSetupTests: XCTestCase {
         try Data("mine".utf8).write(to: neighbor)
 
         XCTAssertEqual(try setup.remove().count, 2)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.skillURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.extensionURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: extensionURL.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: neighbor.path))
         XCTAssertEqual(try setup.state(), .notInstalled)
         XCTAssertEqual(try setup.remove(), [])
@@ -109,8 +111,8 @@ final class PiSetupTests: XCTestCase {
 
     func test_configRootFollowsPiCodingAgentDirThenHome() {
         XCTAssertEqual(
-            PiSetup.configRoot(environment: ["PI_CODING_AGENT_DIR": "/tmp/p", "HOME": "/Users/me"]).path,
+            ManagedAgent.pi.configRoot(environment: ["PI_CODING_AGENT_DIR": "/tmp/p", "HOME": "/Users/me"]).path,
             "/tmp/p")
-        XCTAssertEqual(PiSetup.configRoot(environment: ["HOME": "/Users/me"]).path, "/Users/me/.pi/agent")
+        XCTAssertEqual(ManagedAgent.pi.configRoot(environment: ["HOME": "/Users/me"]).path, "/Users/me/.pi/agent")
     }
 }

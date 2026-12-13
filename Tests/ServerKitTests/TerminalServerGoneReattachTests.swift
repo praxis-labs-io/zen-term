@@ -23,13 +23,15 @@ struct TerminalServerGoneReattachTests {
     }
 
     private func reattaching(
-        _ server: TerminalServer, in folder: URL, labels: [String: String], startingFreshWhenGone: Bool
+        _ server: TerminalServer, in folder: URL, labels: [String: String], startingFreshWhenGone: Bool,
+        onFreshLaunch: ((TerminalSurfaceConfig) -> Void)? = nil
     ) -> GhosttySurface {
         _ = NSApplication.shared
         let surface = GhosttySurface()
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: folder)
         server.reattach(
-            surface, to: Self.gone, config, labels: labels, startingFreshWhenGone: startingFreshWhenGone)
+            surface, to: Self.gone, config, labels: labels, startingFreshWhenGone: startingFreshWhenGone,
+            onFreshLaunch: onFreshLaunch)
         return surface
     }
 
@@ -41,8 +43,10 @@ struct TerminalServerGoneReattachTests {
         let folder = root.scratch.appendingPathComponent("saved")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
+        var freshFolders: [URL?] = []
         let surface = reattaching(
-            server, in: folder, labels: [ServerLabel.pane: "41"], startingFreshWhenGone: true)
+            server, in: folder, labels: [ServerLabel.pane: "41"], startingFreshWhenGone: true,
+            onFreshLaunch: { freshFolders.append($0.workingDirectory) })
         defer { surface.terminate(by: .agent) }
 
         await waitUntil("a fresh terminal", timeout: Self.serverTimeout) {
@@ -56,6 +60,7 @@ struct TerminalServerGoneReattachTests {
             URL(fileURLWithPath: fresh.cwd).resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path,
             "the fresh terminal did not start in the pane's folder")
         #expect(fresh.labels[ServerLabel.pane] == "41")
+        #expect(freshFolders == [folder])
     }
 
     @Test func anAdoptionWhoseTerminalEndedBeforeItAttached_startsNoShell() async throws {
@@ -64,7 +69,10 @@ struct TerminalServerGoneReattachTests {
         defer { connection.close() }
         let server = root.terminalServer()
 
-        let surface = reattaching(server, in: root.scratch, labels: [:], startingFreshWhenGone: false)
+        var startedFresh = false
+        let surface = reattaching(
+            server, in: root.scratch, labels: [:], startingFreshWhenGone: false,
+            onFreshLaunch: { _ in startedFresh = true })
         defer { surface.terminate(by: .agent) }
         #expect(server.serves(surface))
 
@@ -72,5 +80,6 @@ struct TerminalServerGoneReattachTests {
             !server.serves(surface)
         }
         #expect(try await live(connection).isEmpty, "a shell started in place of the terminal that ended")
+        #expect(!startedFresh)
     }
 }
