@@ -871,7 +871,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private let reattachments = PaneReattachments()
-    private lazy var paneLauncher = PaneSurfaceLauncher(terminalServer: terminalServer, reattachments: reattachments)
+    private lazy var paneLauncher = PaneSurfaceLauncher(
+        terminalServer: terminalServer, reattachments: reattachments,
+        onProfileReady: { [weak self] in self?.offerAgentSetup($0) })
 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
@@ -3846,9 +3848,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
         agents.identify(surface, name: name, source: source)
-        agentSetupOffer?.identified(agents.agents[surface]?.name, onAppProfile: usesAppSetupProfile(surface)) {
-            [weak self] in self?.agentSetupToasts.showStartup($1, for: $0)
-        }
+        offerAgentSetup(surface)
+    }
+
+    private func offerAgentSetup(_ id: SurfaceID) {
+        agentSetupOffer?.identified(
+            agents.live(id)?.name, onAppProfile: terminalSurface(id).map(paneLauncher.usesAppProfile) == true
+        ) { [weak self] in self?.agentSetupToasts.showStartup($1, for: $0) }
     }
 
     private func agentSignalled(_ surface: SurfaceID, name: String, message: String?) {
@@ -3931,10 +3937,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             }
         }
         return floats.surface(id)
-    }
-
-    private func usesAppSetupProfile(_ id: SurfaceID) -> Bool {
-        terminalSurface(id).map(paneLauncher.usesAppProfile) == true
     }
 
     func renderAgents() {

@@ -8,10 +8,15 @@ final class PaneSurfaceLauncher {
     private weak var terminalServer: TerminalServer?
     private weak var reattachments: PaneReattachments?
     private let appProfileSurfaces = NSHashTable<AnyObject>.weakObjects()
+    private let onProfileReady: (SurfaceID) -> Void
 
-    init(terminalServer: TerminalServer?, reattachments: PaneReattachments?) {
+    init(
+        terminalServer: TerminalServer?, reattachments: PaneReattachments?,
+        onProfileReady: @escaping (SurfaceID) -> Void = { _ in }
+    ) {
         self.terminalServer = terminalServer
         self.reattachments = reattachments
+        self.onProfileReady = onProfileReady
     }
 
     func usesAppProfile(_ surface: TerminalSurface) -> Bool {
@@ -29,7 +34,7 @@ final class PaneSurfaceLauncher {
         labels: [String: String], reattaching kept: String? = nil,
         rerun: (@MainActor (Int) async -> TerminalSurfaceConfig?)? = nil
     ) -> SurfaceStart {
-        { [weak self] surface, _, launch, own in
+        { [weak self] surface, id, launch, own in
             guard let self else { return surface.start(launch) }
             guard let terminalServer else { return startDirect(surface, launch) }
             let config = PaneEnvironment.leavingThisMac(ShellLaunch.resolvingShell(launch))
@@ -37,18 +42,20 @@ final class PaneSurfaceLauncher {
             var labels = labels.merging(own) { $1 }
             labels[ServerLabel.pane] = token
             let pane = token.flatMap(Int.init)
+            let started: (TerminalSurfaceConfig) -> Void = { [weak self, weak surface] config in
+                guard let self, let surface else { return }
+                recordProfile(for: surface, launch: config)
+                if usesAppProfile(surface) { onProfileReady(id) }
+            }
             if let address = kept ?? pane.flatMap({ self.reattachments?.take(token: $0) }) {
                 appProfileSurfaces.remove(surface)
                 let isAdoption = reattachments?.takeAdoption(of: address) == true
                 terminalServer.reattach(
                     surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption,
-                    onFreshLaunch: { [weak self, weak surface] launch in
-                        if let surface { self?.recordProfile(for: surface, launch: launch) }
-                    },
+                    onFreshLaunch: started,
                     rerun: pane.flatMap { pane in rerun.map { rerun in { await rerun(pane) } } })
             } else {
-                recordProfile(for: surface, launch: launch)
-                terminalServer.start(surface, config, labels: labels)
+                terminalServer.start(surface, config, labels: labels, onStart: { started(launch) })
             }
         }
     }
