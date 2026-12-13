@@ -43,6 +43,9 @@ public struct Machine: Equatable, Sendable {
             target: server.target, build: server.build,
             facts: MachineFacts(
                 home: server.facts.home, shell: server.facts.shell, integration: server.facts.integration,
-                bin: server.facts.bin, configuredShell: server.facts.configuredShell))
+                bin: server.facts.bin, configuredShell: server.facts.configuredShell, os: server.facts.os))
     }
+
+    /// True for a machine that reports an operating system ZenTerm has no app for, so only added Macs show its panes.
+    public var runsNoApp: Bool { facts.os.map { $0 != "macos" } ?? false }
 }

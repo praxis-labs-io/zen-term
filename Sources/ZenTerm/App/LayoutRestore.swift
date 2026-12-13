@@ -71,7 +71,7 @@ nonisolated struct LayoutRestore {
         }
 
         // Hashed from the gone key, so every Mac opens the same tab and no key derives back to the gone one.
-        private static func reopenedKey(of gone: UUID) -> UUID {
+        static func reopenedKey(of gone: UUID) -> UUID {
             var bytes = Array(SHA256.hash(data: Data("zen.reopened-tab:\(gone.uuidString)".utf8)).prefix(16))
             bytes[6] = bytes[6] & 0x0F | 0x80
             bytes[8] = bytes[8] & 0x3F | 0x80

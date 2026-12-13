@@ -5,12 +5,40 @@ import WorktreeKit
 // Reapplies this Mac's change since `base` onto the stored copy another writer changed, by workspace and tab.
 nonisolated enum LayoutMerge {
     static func merged(base: LayoutDocument, mine: LayoutDocument, stored: LayoutDocument) -> LayoutDocument {
-        let workspaces = mergedList(
-            base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
-            merge: mergedWorkspace
+        let workspaces = returningReopenedTerminals(
+            mergedList(
+                base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
+                merge: mergedWorkspace)
         ).filter { !$0.tabs.isEmpty }
         return LayoutDocument(
             workspaces: workspaces, core: changed(base: base.core, mine: mine.core, stored: stored.core))
+    }
+
+    // A Mac reopens a tab it reads as gone while another Mac may still hold that tab unwritten, so the tab wins here.
+    private static func returningReopenedTerminals(_ workspaces: [LayoutDocument.Workspace])
+        -> [LayoutDocument.Workspace]
+    {
+        let held = Dictionary(
+            workspaces.flatMap(\.tabs).map { tab in
+                (LayoutRestore.Orphan.reopenedKey(of: tab.key), Set(tab.terminals.compactMap(\.terminal)))
+            }
+        ) { first, _ in first }
+        return workspaces.map { workspace in
+            var workspace = workspace
+            workspace.tabs = workspace.tabs.compactMap { tab in
+                guard let returned = held[tab.key] else { return tab }
+                let isReturned = { (pane: LayoutDocument.Terminal) in pane.terminal.map(returned.contains) ?? false }
+                guard tab.terminals.contains(where: isReturned) else { return tab }
+                guard let panes = tab.panes.removing(returned) else { return nil }
+                var tab = tab
+                tab.panes = panes
+                tab.drawers.bottom = tab.drawers.bottom.flatMap { isReturned($0) ? nil : $0 }
+                tab.drawers.right = tab.drawers.right.flatMap { isReturned($0) ? nil : $0 }
+                tab.floats.removeAll { isReturned($0.pane) }
+                return tab
+            }
+            return workspace
+        }
     }
 
     private static func mergedWorkspace(
@@ -116,5 +144,17 @@ nonisolated enum LayoutMerge {
             }
         }
         return shared.subtracting(kept)
+    }
+}
+
+extension LayoutDocument.Pane {
+    fileprivate func removing(_ addresses: Set<String>) -> LayoutDocument.Pane? {
+        switch self {
+        case .leaf(let terminal): return terminal.terminal.map(addresses.contains) == true ? nil : self
+        case .split(let axis, let ratio, let a, let b):
+            guard let a = a.removing(addresses) else { return b.removing(addresses) }
+            guard let b = b.removing(addresses) else { return a }
+            return .split(axis: axis, ratio: ratio, a: a, b: b)
+        }
     }
 }

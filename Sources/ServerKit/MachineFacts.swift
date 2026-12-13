@@ -12,6 +12,8 @@ public struct MachineFacts: Equatable, Sendable {
     public var integration: String?
     /// The folder holding its app's binaries, `zen` among them. Nil when its server is not inside the app.
     public var bin: String?
+    /// Its operating system as its server names it: `macos`, `linux`, `windows`.
+    public var os: String?
 
     /// The argv a pane's shell starts with there: its configured shell as `ConfiguredShell` reads it on this Mac,
     /// else a login shell of the one it reports, else the account's own by `$SHELL`.
@@ -24,12 +26,14 @@ public struct MachineFacts: Equatable, Sendable {
     }
 
     public init(
-        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil
+        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil,
+        os: String? = nil
     ) {
         self.home = home
         self.shell = shell
         self.configuredShell = configuredShell
         self.integration = integration
         self.bin = bin
+        self.os = os
     }
 }

@@ -43,7 +43,7 @@ final class ServerHelloTests: XCTestCase {
             ServerMachineFacts(json: hello),
             ServerMachineFacts(
                 home: "/home/deploy", shell: ["/usr/bin/zsh"], integration: nil, bin: "/A/Contents/MacOS",
-                configuredShell: ["fish", "-i"]))
+                configuredShell: ["fish", "-i"], os: "linux"))
         XCTAssertEqual(
             ServerMachineFacts(json: ["generation": 1]), ServerMachineFacts(home: nil, shell: nil, integration: nil))
     }

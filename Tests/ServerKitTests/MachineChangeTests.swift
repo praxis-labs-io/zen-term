@@ -134,6 +134,7 @@ struct MachineChangeTests {
             "id": "c1", "name": "air", "state": "connected", "home": "/Users/drew", "shell": ["/bin/zsh", "-l"],
             "integration": "/Users/drew/.local/share/zenterm-server", "os": "macos",
         ]
+        let linuxFacts = ServerMachineFacts(home: nil, shell: nil, integration: nil, os: "linux")
         let listed = TerminalKit.Machine(try #require(ServerMachine(json: json)))
         let older = TerminalKit.Machine(
             try #require(ServerMachine(json: ["id": "c2", "name": "box", "state": "connected", "home": NSNull()])))
@@ -142,8 +143,12 @@ struct MachineChangeTests {
             listed.facts
                 == MachineFacts(
                     home: "/Users/drew", shell: ["/bin/zsh", "-l"],
-                    integration: "/Users/drew/.local/share/zenterm-server"))
+                    integration: "/Users/drew/.local/share/zenterm-server", os: "macos"))
         #expect(older.facts == MachineFacts(home: nil, shell: nil, integration: nil))
+        let linux = TerminalKit.Machine(ServerMachine(id: "c3", name: "box", state: "connected", facts: linuxFacts))
+        #expect(linux.runsNoApp, "a Linux machine read as one that shows its own panes")
+        #expect(!listed.runsNoApp, "a Mac read as a machine no app runs on")
+        #expect(!older.runsNoApp, "a machine that reports no operating system read as one no app runs on")
     }
 
     @Test func aLogIn_thatLeavesTheMachineUnconnected_isRefused_withWhy() {

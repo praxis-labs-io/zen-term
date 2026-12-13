@@ -1783,8 +1783,18 @@ reports none.
   out. An unreadable document, or one a newer app wrote, decides nothing
   and waits for a document change without polling. That tab's key is hashed from the gone one's
   (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and every
-  other Mac joins the reopened tab under that key. A terminal on a machine where no app runs never
-  has its tab decided gone, so it stays unshown. `workspace` opens as a new tab in
+  other Mac joins the reopened tab under that key. A machine that reports an operating system
+  other than macOS runs no app (`Machine.runsNoApp`), so every Mac that added it decides for its
+  terminals, by that machine's document in place of its own. Each opens the tab only in the workspace
+  the document names: the terminal's `zen.workspace` when the document holds it, else the document's
+  first. A Mac that does not show that workspace, or a document with no workspace, leaves the
+  terminal unshown, never in Recovered. Two Macs that decide at once make the same tab under the same
+  key, and the tab-level merge keeps one. `LayoutMerge` also returns a terminal to the tab it waited
+  for: when a merged document holds a tab and the tab reopened from its key, the reopened tab loses
+  each terminal the first holds, and goes when its pane tree empties. So a tab another Mac writes
+  after the wait takes its terminal back. A machine that reports macOS, or no operating system,
+  keeps the decision for its own app, so its terminal stays unshown while that app is closed.
+  `workspace` opens as a new tab in
   the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
   workspace under that key, at the terminal's folder and named by its `zen.title` label, with the
   tab keyed by `zen.tab`. It never joins a configured workspace by its folder. Another machine's

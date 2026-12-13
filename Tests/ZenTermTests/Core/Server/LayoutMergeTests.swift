@@ -211,4 +211,28 @@ struct LayoutMergeTests {
         #expect(merged.workspaces == [a])
         #expect(try LayoutDocument.decode(merged.encoded()) == merged)
     }
+
+    @Test func aReopenedTab_givesATerminalBackToTheTabItStoodInFor_andKeepsItsOtherPanes() {
+        func leaf(_ address: String) -> LayoutDocument.Pane {
+            .leaf(LayoutDocument.Terminal(cwd: "/", terminal: address))
+        }
+        var late = Self.tab("/late")
+        late.floats = [LayoutDocument.Float(pane: LayoutDocument.Terminal(cwd: "/", terminal: "t9"))]
+        var reopened = Self.tab("/", key: LayoutRestore.Orphan.reopenedKey(of: late.key))
+        reopened.panes = .split(axis: .vertical, ratio: 0.5, a: leaf("t9"), b: leaf("t10"))
+        var alone = Self.tab("/", key: LayoutRestore.Orphan.reopenedKey(of: UUID()))
+        alone.panes = leaf("t9")
+        let workspace = Self.workspace("/a")
+        var mine = workspace
+        mine.tabs.append(late)
+        var stored = workspace
+        stored.tabs += [reopened, alone]
+
+        let merged = Self.merged(base: [workspace], mine: [mine], stored: [stored])
+
+        let tabs = merged.first?.tabs ?? []
+        #expect(tabs.first { $0.key == late.key }?.terminals.compactMap(\.terminal) == ["t9"])
+        #expect(tabs.first { $0.key == reopened.key }?.panes == leaf("t10"), "the reopened tab kept the terminal")
+        #expect(tabs.first { $0.key == alone.key }?.panes == leaf("t9"), "a tab reopened for another tab lost a pane")
+    }
 }
