@@ -46,6 +46,15 @@ final class PageForwardsTests {
         tunnel.close()
     }
 
+    @Test func aWildcardAddressUsesTheMachinesIPv4Loopback() async throws {
+        let tunnel = forwards.tunnel(on: "rohan")
+        defer { tunnel.close() }
+        let address = try #require(URL(string: "http://0.0.0.0:3000/"))
+        let local = try await tunnel.open(address)
+        #expect(forwarded == ["rohan 127.0.0.1:3000"])
+        #expect(tunnel.remote(local) == address)
+    }
+
     @Test func theSamePortHereKeepsTheURL() async throws {
         recorder.localPort = 3000
         let tunnel = forwards.tunnel(on: "rohan")
