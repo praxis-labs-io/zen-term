@@ -132,7 +132,14 @@ public final class PageSurface: NSObject {
             }
         }
         observations = [
-            webView.observe(\.url, changeHandler: moved),
+            webView.observe(\.url) { [weak self] view, change in
+                MainActor.assumeIsolated {
+                    if let self, !self.isNavigating, !self.webView.isLoading {
+                        self.rememberStatus(of: self.webView)
+                    }
+                }
+                moved(view, change)
+            },
             webView.observe(\.title, changeHandler: changed),
             webView.observe(\.isLoading, changeHandler: moved),
             webView.observe(\.canGoBack, changeHandler: changed),
@@ -340,11 +347,16 @@ public final class PageSurface: NSObject {
         let entry = webView.backForwardList.currentItem
         if let response, response.url == webView.url {
             status = response.status
-            if let entry { statuses.setObject(status.map { NSNumber(value: $0) }, forKey: entry) }
+            rememberStatus(of: webView)
         } else {
             status = entry.flatMap { statuses.object(forKey: $0)?.intValue }
         }
         response = nil
+    }
+
+    private func rememberStatus(of webView: WKWebView) {
+        guard let entry = webView.backForwardList.currentItem, entry.url == webView.url else { return }
+        statuses.setObject(status.map { NSNumber(value: $0) }, forKey: entry)
     }
 
     // A move within one document, such as back to a fragment, reports no load ending, so its URL and loading state
