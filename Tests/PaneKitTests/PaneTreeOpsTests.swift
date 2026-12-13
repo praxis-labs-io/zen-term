@@ -37,6 +37,15 @@ final class PaneTreeOpsTests: XCTestCase {
         XCTAssertEqual(b.firstLeaf, PaneID(2))
     }
 
+    func test_splitting_newLeafFirst_putsTheNewLeafOnSideA_andFocusesIt() {
+        let tree = PaneTree(singleLeaf: PaneID(1))
+            .splitting(PaneID(1), axis: .horizontal, newLeaf: PaneID(2), newSplit: SplitID(1))
+        let out = tree.splitting(
+            PaneID(2), axis: .vertical, newLeaf: PaneID(3), newSplit: SplitID(2), newLeafFirst: true)
+        XCTAssertEqual(out.leafIDs, [PaneID(1), PaneID(3), PaneID(2)])
+        XCTAssertEqual(out.focusedLeaf, PaneID(3))
+    }
+
     func test_splitting_absentLeaf_returnsUnchanged() {
         let tree = PaneTree(singleLeaf: PaneID(1))
         let out = tree.splitting(PaneID(99), axis: .vertical, newLeaf: PaneID(2), newSplit: SplitID(1))
