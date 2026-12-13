@@ -191,7 +191,8 @@ zen pane close app                             # once you have what you need
   server for it. `url` is the served address; the header shows the file.
   The page reloads on its own when a file in its folder changes, keeping
   its scroll position. The watch skips hidden entries and reads up to
-  5,000 entries in the folder.
+  5,000 entries in the folder. Unrelated writes in that folder can reload the
+  page too; use an isolated folder when unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
