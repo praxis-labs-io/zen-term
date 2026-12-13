@@ -71,6 +71,24 @@ final class MachineServerTests: XCTestCase {
             ServerIdentity.executable(bundleURL: products, executable: app).path)
     }
 
+    func test_onLinux_zenReachesTheServerInstalledBesideIt_inThePanesSessionOrTheDefault() throws {
+        let bin = root.appendingPathComponent(".local/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let zen = bin.appendingPathComponent("zen")
+
+        let outside = MachineServer.installed(beside: zen, environment: ["HC_SESSION": ""])
+        XCTAssertNil(outside.endpoint.session)
+        XCTAssertNil(outside.caller)
+        XCTAssertEqual(
+            outside.endpoint.executable.resolvingSymlinksInPath().path,
+            bin.appendingPathComponent("zenterm-server").resolvingSymlinksInPath().path)
+
+        let inside = MachineServer.installed(
+            beside: zen, environment: ["HC_SESSION": "dev-app", "HC_TERMINAL_ID": "t3"])
+        XCTAssertEqual(inside.endpoint.session, "dev-app")
+        XCTAssertEqual(inside.caller, "t3")
+    }
+
     func test_theAppsDefaultSession_overridesTheShellsOwn_soTheJoinReachesTheAppsServer() {
         let served = MachineServer.serving(ViewResult.Server(executable: "/Apps/ZenTerm.app/server", session: nil))
 
