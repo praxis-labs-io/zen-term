@@ -8,6 +8,7 @@ struct FieldSuggestions {
         var id: Int
         var text: String
         var row: ListRow.Content
+        var searchAliases: [String] = []
     }
 
     struct Section: Equatable {
@@ -77,7 +78,8 @@ struct FieldSuggestions {
     private static func ranked(_ suggestions: [Suggestion], for query: String) -> [Suggestion] {
         guard !query.isEmpty else { return suggestions }
         let scored = suggestions.enumerated().compactMap { index, suggestion -> (Suggestion, Int, Int)? in
-            guard let score = FuzzyMatch.score(query, suggestion.text) else { return nil }
+            let texts = [suggestion.text] + suggestion.searchAliases
+            guard let score = texts.compactMap({ FuzzyMatch.score(query, $0) }).max() else { return nil }
             return (suggestion, suggestion.text == query ? Int.max : score, index)
         }
         return scored.sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 > $1.1 }.map(\.0)
