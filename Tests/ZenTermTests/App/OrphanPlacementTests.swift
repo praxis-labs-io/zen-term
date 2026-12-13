@@ -159,6 +159,25 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.tab) == [key, key, key], "two Macs, or two terminals, would key the tab apart")
     }
 
+    @Test func anAppsPaneWhoseTabIsNotHereYet_waitsForIt_thenReopensItUnderANewKeyOnceItIsGone() {
+        let (missing, workspace, active) = (UUID(), UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [active]
+        let pane = LiveTerminal(
+            address: "t9", cwd: "/",
+            labels: ServerLabel.forPane(tab: missing, workspace: workspace).merging([ServerLabel.pane: "5258"]) { $1 })
+
+        place([pane], in: window)
+
+        #expect(window.placed.isEmpty, "another Mac's new tab was made here under its key, in this Mac's workspace")
+
+        place([pane], in: window, settledLayout: Self.layout([(active, [UUID()])]), afterTheWait: true)
+
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+        #expect(window.placed.map(\.workspace) == [active])
+        #expect(window.placed.first?.tab != missing, "the reopened tab took the key the other Mac's write holds")
+    }
+
     @Test func aFloatWhoseTabIsGoneFromAnEmptyDocument_opensInRecovered() {
         let window = RecordingOrphanAdopter()
         window.holdsRecoveredWorkspace = true

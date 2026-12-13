@@ -183,13 +183,13 @@ final class OrphanPlacer {
         return inItsTab + [.itsWorkspace] + (orphan.placement == .workspace ? [.newWorkspace] : [])
     }
 
-    // Only `tab` makes a tab under its key. A float or split waits for the tab its key names to arrive in a layout, since
-    // a tab made here under that key would replace the real one's panes when the document merges.
+    // Only `tab` makes a tab under its key. A float, a split or an app's pane waits for the tab its key names to arrive in
+    // a layout, since a tab made here under that key would replace the real one's panes when the document merges.
     private static func waitsForItsTab(_ orphan: LayoutRestore.Orphan) -> Bool {
         guard orphan.tab != nil else { return false }
         switch orphan.placement {
-        case .float?, .beside?: return true
-        case .tab?, .workspace?, nil: return false
+        case .float?, .beside?, nil: return true
+        case .tab?, .workspace?: return false
         }
     }
 
