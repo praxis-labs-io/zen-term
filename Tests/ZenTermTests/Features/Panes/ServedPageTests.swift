@@ -92,14 +92,14 @@ final class ServedPageTests {
         await expectReloadAtScrollPosition(page)
     }
 
-    @Test func aFolderChangeReloadsBeforeWebKitRecordsTheScroll() async throws {
+    @Test func aFolderChangeRestoresScrollWithoutWebKitHistoryRestoration() async throws {
         folders.watchFolder = nil
         let page = PageSurface(folders: folders)
         defer { page.end() }
         let script = try await loadTallPage(page)
         let servedFolder = try #require(page.servedFolders.keys.first)
 
-        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
+        _ = try await page.evaluate("history.scrollRestoration = 'manual'; scrollTo(0, 1200)", within: 5)
         try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
         page.servedFolderChanged(servedFolder)
         await expectReloadAtScrollPosition(page)

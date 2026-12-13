@@ -148,6 +148,24 @@ public final class PageSurface: NSObject, ServedPage {
         return body.innerText.includes(target);
         """
 
+    private static let restoresReloadScroll = """
+        const restore = () => window.scrollTo({ left, top, behavior: 'instant' });
+        if (document.readyState !== 'loading') {
+            restore();
+            return;
+        }
+        const input = new AbortController();
+        for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+            window.addEventListener(event, event => {
+                if (event.isTrusted) input.abort();
+            }, { capture: true, signal: input.signal });
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            if (!input.signal.aborted) restore();
+            input.abort();
+        }, { once: true });
+        """
+
     // Follows the script's function, so a value that JSON cannot encode throws rather than answering null.
     private static let returnsJSON = """
         if (value === undefined) return 'null';
@@ -502,7 +520,7 @@ public final class PageSurface: NSObject, ServedPage {
             reload(preservingScroll: scroll.offset)
             return
         }
-        guard !isNavigating, !made.isLoading else { return reload() }
+        let wasLoading = isNavigating || made.isLoading
         let previous = awaited
         Task { [weak self, weak made] in
             guard let self, let made else { return }
@@ -532,7 +550,7 @@ public final class PageSurface: NSObject, ServedPage {
                 }
                 return
             }
-            guard self.awaited === previous, !self.isNavigating, !made.isLoading else { return }
+            guard self.awaited === previous, wasLoading || (!self.isNavigating && !made.isLoading) else { return }
             let offset = coordinates.count == 2 ? CGPoint(x: coordinates[0], y: coordinates[1]) : nil
             self.reload(preservingScroll: offset)
         }
@@ -1007,7 +1025,12 @@ extension PageSurface: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         guard tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
-        if folderReloadScroll?.navigation !== navigation { folderReloadScroll = nil }
+        if let scroll = folderReloadScroll, scroll.navigation === navigation, webView.url == scroll.url {
+            webView.callAsyncJavaScript(
+                Self.restoresReloadScroll,
+                arguments: ["left": scroll.offset.x, "top": scroll.offset.y], in: nil, in: .defaultClient)
+        }
+        folderReloadScroll = nil
         downloadPageURL = nil
         nativeDownloadRequest = nil
         navigationDownloadPolicy = .confirm
@@ -1024,14 +1047,6 @@ extension PageSurface: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         guard fileLoad == nil, tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
-        if let scroll = folderReloadScroll, scroll.navigation === navigation {
-            folderReloadScroll = nil
-            if webView.url == scroll.url {
-                webView.callAsyncJavaScript(
-                    "window.scrollTo({ left, top, behavior: 'instant' })",
-                    arguments: ["left": scroll.offset.x, "top": scroll.offset.y], in: nil, in: .defaultClient)
-            }
-        }
         failure = nil
         if cover != nil, webView.window?.isVisible == true {
             finishedBehindCover = true
