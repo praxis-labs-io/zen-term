@@ -160,6 +160,51 @@ struct PageFoldersTests {
         server.answer(site, "late", changed: false)
     }
 
+    @Test func twoSpellingsShareALifetime() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = root.appending(path: "target", directoryHint: .isDirectory)
+        let alias = root.appending(path: "alias", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+
+        let server = Server()
+        let folders = folders(server)
+        let first = Page()
+        let second = Page()
+        let firstBase = try await folders.serve(target, for: first)
+        #expect(try await folders.serve(alias, for: second) == firstBase)
+        #expect(server.served.count == 1)
+
+        folders.keep([], for: first)
+        #expect(folders.servedFolders.count == 1)
+        folders.keep([], for: second)
+        await folders.settleStops(within: .seconds(1))
+        #expect(server.stopped == server.served)
+    }
+
+    @Test func reopeningWaitsForTheOldRegistrationToStop() async throws {
+        let server = Server()
+        server.holdsStops = true
+        let folders = folders(server)
+        let first = Page()
+        _ = try await folders.serve(site, for: first)
+        folders.keep([], for: first)
+        await waitUntil("the stop to reach the server") { server.heldStops.count == 1 }
+
+        let second = Page()
+        let reopening = Task { try await folders.serve(site, for: second) }
+        await settle()
+        #expect(server.served == [site])
+
+        server.holdsStops = false
+        server.heldStops.removeFirst().resume()
+        _ = try await reopening.value
+        #expect(server.served == [site, site])
+        folders.keep([], for: second)
+        await folders.settleStops(within: .seconds(1))
+    }
+
     @Test func settlingStopsWaitsForEveryStopInFlight() async throws {
         let server = Server()
         let folders = folders(server)

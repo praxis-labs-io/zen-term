@@ -27,30 +27,67 @@ final class PageFolders: PageFolderServer {
     var watchFolder: ((URL, String?, TimeInterval) async throws -> (stamp: String, changed: Bool))?
 
     private var holders: [ObjectIdentifier: Holder] = [:]
+    private var canonicalByPath: [URL: URL] = [:]
     private var served: [URL: URL] = [:]
+    private var serving: [URL: Task<URL, Error>] = [:]
     private var watches: [URL: Task<Void, Never>] = [:]
-    private var stopping: Set<UUID> = []
+    private var stopping: [URL: Task<Void, Never>] = [:]
     private var stopWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     // A folder joins once its first stamp answers, since a change before that has nothing to differ from.
     private(set) var watchedFolders: Set<URL> = []
 
-    func serve(_ folder: URL, for page: ServedPage) async throws -> URL {
-        holders[ObjectIdentifier(page), default: Holder(page: page, folders: [])].folders.insert(folder)
-        if let base = served[folder] { return base }
-        guard let serveFolder else { throw NoServer() }
-        let base = try await serveFolder(folder)
-        if isHeld(folder) {
-            if served[folder] == nil { watches[folder] = watch(folder) }
-            served[folder] = base
+    func serve(_ path: URL, for page: ServedPage) async throws -> URL {
+        let id = ObjectIdentifier(page)
+        holders[id, default: Holder(page: page, folders: [])].folders.insert(path)
+        let canonical: URL
+        if let known = canonicalByPath[path] {
+            canonical = known
         } else {
-            stop(folder)
+            canonical = await Self.canonicalFolder(path)
+            guard holders[id]?.folders.contains(path) == true else { throw CancellationError() }
+            canonicalByPath[path] = canonical
         }
-        return base
+        if let stop = stopping[canonical] { await stop.value }
+        guard holders[id]?.folders.contains(path) == true else { throw CancellationError() }
+        if let base = served[canonical] { return base }
+        return try await requestFolder(canonical)
+    }
+
+    @concurrent private static func canonicalFolder(_ folder: URL) async -> URL {
+        guard let resolved = realpath(folder.path, nil) else { return folder.standardizedFileURL }
+        defer { free(resolved) }
+        return URL(fileURLWithFileSystemRepresentation: resolved, isDirectory: true, relativeTo: nil)
+    }
+
+    private func requestFolder(_ folder: URL) async throws -> URL {
+        if let existing = serving[folder] { return try await existing.value }
+        guard let serveFolder else { throw NoServer() }
+        let request = Task {
+            defer { serving[folder] = nil }
+            let base = try await serveFolder(folder)
+            if stopping[folder] == nil {
+                if isHeld(folder) {
+                    let previous = served.updateValue(base, forKey: folder)
+                    if previous == nil {
+                        watches[folder] = watch(folder)
+                    } else if previous != base {
+                        notify(folder) { $0.servedFolderMoved($1, to: base) }
+                    }
+                } else {
+                    stop(folder)
+                }
+            }
+            return base
+        }
+        serving[folder] = request
+        return try await request.value
     }
 
     func keep(_ folders: Set<URL>, for page: ServedPage) {
         let id = ObjectIdentifier(page)
         holders[id] = folders.isEmpty ? nil : Holder(page: page, folders: folders)
+        let requested = Set(holders.values.filter { $0.page != nil }.flatMap(\.folders))
+        canonicalByPath = canonicalByPath.filter { requested.contains($0.key) }
         for folder in served.keys where !isHeld(folder) {
             served[folder] = nil
             watches.removeValue(forKey: folder)?.cancel()
@@ -61,11 +98,16 @@ final class PageFolders: PageFolderServer {
 
     var servedFolders: Set<URL> { Set(served.keys) }
 
-    private func isHeld(_ folder: URL) -> Bool { holders.values.contains { $0.folders.contains(folder) } }
+    private func isHeld(_ folder: URL) -> Bool {
+        holders.values.contains { holder in
+            holder.page != nil && holder.folders.contains { canonicalByPath[$0] == folder }
+        }
+    }
 
-    private func changed(_ folder: URL) {
-        for holder in holders.values where holder.folders.contains(folder) {
-            holder.page?.servedFolderChanged(folder)
+    private func notify(_ folder: URL, send: (ServedPage, URL) -> Void) {
+        for holder in holders.values {
+            guard let page = holder.page else { continue }
+            for path in holder.folders where canonicalByPath[path] == folder { send(page, path) }
         }
     }
 
@@ -77,7 +119,7 @@ final class PageFolders: PageFolderServer {
                     let answer = try await watchFolder(folder, since, Self.watchTimeout)
                     guard !Task.isCancelled else { return }
                     if since == nil { self?.watchedFolders.insert(folder) }
-                    if since != nil, answer.changed { self?.changed(folder) }
+                    if since != nil, answer.changed { self?.notify(folder) { $0.servedFolderChanged($1) } }
                     since = answer.stamp
                 } catch {
                     guard !Task.isCancelled else { return }
@@ -93,15 +135,10 @@ final class PageFolders: PageFolderServer {
     // A watch fails when the server restarted, and the new server serves the folder at another port and token.
     private func serveAgain(_ folder: URL) async -> Bool {
         var attempt = 0
-        while !Task.isCancelled, isHeld(folder), let serveFolder {
+        while !Task.isCancelled, isHeld(folder) {
             do {
-                let base = try await serveFolder(folder)
-                guard !Task.isCancelled, isHeld(folder) else { return false }
-                if served[folder] != base {
-                    served[folder] = base
-                    moved(folder, to: base)
-                }
-                return true
+                _ = try await requestFolder(folder)
+                return !Task.isCancelled && isHeld(folder)
             } catch {
                 let delay = serveAgainDelays[min(attempt, serveAgainDelays.count - 1)]
                 attempt += 1
@@ -111,23 +148,17 @@ final class PageFolders: PageFolderServer {
         return false
     }
 
-    private func moved(_ folder: URL, to base: URL) {
-        for holder in holders.values where holder.folders.contains(folder) {
-            holder.page?.servedFolderMoved(folder, to: base)
-        }
-    }
-
     private func stop(_ folder: URL) {
-        guard let stopServing else { return }
-        let id = UUID()
-        stopping.insert(id)
-        Task {
+        guard stopping[folder] == nil, let stopServing else { return }
+        let pendingServe = serving[folder]
+        stopping[folder] = Task {
+            _ = await pendingServe?.result
             do {
                 try await stopServing(folder)
             } catch {
                 Log.warning("could not stop serving \(folder.path): \(error)", category: .server)
             }
-            stopping.remove(id)
+            stopping[folder] = nil
             if stopping.isEmpty {
                 for waiter in stopWaiters.values { waiter.resume() }
                 stopWaiters.removeAll()
