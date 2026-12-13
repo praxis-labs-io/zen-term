@@ -34,10 +34,14 @@ enum PageRoute {
         guard args.pane != nil, connection.socket == nil, (try? connection.runningClient())??.caller == nil,
             let relay = try await AppRelay.find()
         else { return nil }
-        switch try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self) {
-        case .success(let answer): return answer
-        case .failure(let error) where error.code == .notFound: return nil
-        case .failure(let error): throw ControlClient.failure(error)
+        do throws(ZenFailure) {
+            switch try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self) {
+            case .success(let answer): return answer
+            case .failure(let error) where error.code == .notFound || error.code == .notShown: return nil
+            case .failure(let error): throw ControlClient.failure(error)
+            }
+        } catch let failure where failure.exitCode == ZenFailure.noInstanceCode {
+            return nil
         }
     }
 
