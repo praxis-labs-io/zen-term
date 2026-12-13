@@ -20,4 +20,4 @@ LINKER_NOISE='could not find symbol .* in object file'
 
 # The app runs zen as ssh's askpass from beside its own binary, so the dev build needs it there too.
 swift build --product zen --jobs "${SWIFT_BUILD_JOBS:-4}" "$@" > >(grep --line-buffered -vE "$LINKER_NOISE") 2>&1
-exec swift run ZenTerm --jobs "${SWIFT_BUILD_JOBS:-4}" "$@" > >(grep --line-buffered -vE "$LINKER_NOISE") 2>&1
+exec swift run --jobs "${SWIFT_BUILD_JOBS:-4}" "$@" ZenTerm > >(grep --line-buffered -vE "$LINKER_NOISE") 2>&1
