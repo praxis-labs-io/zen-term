@@ -68,7 +68,10 @@ public final class PageSurface: NSObject, ServedPage {
     private var made: PageWebView?
     private var webView: PageWebView { made ?? makeWebView() }
     private var deferredLoad: URL?
-    private var deferredRestore: (state: Data, url: URL, served: URL?, refused: @MainActor () -> Void)?
+    private var deferredRestore:
+        (
+            state: Data?, url: URL, served: URL?, refused: @MainActor () -> Void
+        )?
     // The state a restore holds until it applies, so a layout written while its folder is served first still keeps it.
     private var restoring: Data?
     private var coverLoading: Task<Void, Never>?
@@ -83,7 +86,7 @@ public final class PageSurface: NSObject, ServedPage {
     private let markdown: PageMarkdown?
     // Each folder this page loaded a file from, and the URL that serves it.
     private var servedBases: [URL: URL] = [:]
-    private var fileLoad: UUID?
+    private var fileLoad: (id: UUID, folders: Set<URL>)?
     private var pendingURL: URL?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     private var isNavigating = false
@@ -288,10 +291,11 @@ public final class PageSurface: NSObject, ServedPage {
         return made?.interactionState as? Data
     }
 
-    /// Loads the history and scroll position `sessionState` recorded, once the page has its web view. When WebKit
-    /// refuses the state, as it may one another WebKit version wrote, the page loads `url` and calls `refused`. A file
-    /// `url` has its folder served first; a state whose page that folder no longer serves loads `url` instead.
-    public func restore(_ state: Data, else url: URL, refused: @escaping @MainActor () -> Void = {}) {
+    /// Restores the page and serves any folders its saved history holds.
+    public func restore(
+        _ state: Data?, else url: URL, serving savedFolders: [URL: URL] = [:],
+        refused: @escaping @MainActor () -> Void = {}
+    ) {
         fileLoad = nil
         restoring = state
         failure = nil
@@ -299,14 +303,22 @@ public final class PageSurface: NSObject, ServedPage {
         isNavigating = true
         deferredLoad = nil
         deferredRestore = nil
-        guard url.isFileURL, let folders else { return restore(state, else: url, served: nil, refused: refused) }
-        let folder = Self.folder(of: url)
-        serve(folder, from: folders) { [weak self] base in
-            self?.restore(state, else: url, served: base, refused: refused)
+        let currentFolder = url.isFileURL ? Self.servingFolder(of: url, among: savedFolders.keys) : nil
+        let folder = url.isFileURL ? currentFolder ?? Self.folder(of: url) : nil
+        let requested = Set(state == nil ? [] : Array(savedFolders.keys)).union(folder.map { [$0] } ?? [])
+        servedBases = savedFolders.filter { requested.contains($0.key) }
+        guard let folders, !requested.isEmpty else { return restore(state, else: url, served: nil, refused: refused) }
+        serve(requested, required: folder, from: folders) { [weak self] bases in
+            guard let self else { return }
+            let served = folder.flatMap { folder in
+                bases[folder].map { Self.servedURL(of: url, in: folder, at: $0) }
+            }
+            let sameOrigins = savedFolders.allSatisfy { bases[$0.key] == $0.value }
+            self.restore(sameOrigins ? state : nil, else: url, served: served, refused: refused)
         }
     }
 
-    private func restore(_ state: Data, else url: URL, served: URL?, refused: @escaping @MainActor () -> Void) {
+    private func restore(_ state: Data?, else url: URL, served: URL?, refused: @escaping @MainActor () -> Void) {
         if let made, coverLoading == nil {
             apply(state, else: url, served: served, refused: refused, in: made)
         } else {
@@ -315,20 +327,30 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func apply(
-        _ state: Data, else url: URL, served: URL?, refused: @MainActor () -> Void, in webView: WKWebView
+        _ state: Data?, else url: URL, served: URL?, refused: @MainActor () -> Void, in webView: WKWebView
     ) {
         awaited = nil
         restoring = nil
-        webView.interactionState = state
-        guard let current = webView.backForwardList.currentItem else {
-            refused()
-            return start(url, in: webView)
+        if let state {
+            webView.interactionState = state
+            if let current = webView.backForwardList.currentItem {
+                if served == nil
+                    || servedBases.values.contains(where: {
+                        current.url.absoluteString.hasPrefix($0.absoluteString)
+                    })
+                {
+                    pendingURL = current.url
+                    return
+                }
+            } else {
+                refused()
+            }
         }
-        if let served, !current.url.absoluteString.hasPrefix(served.absoluteString) {
-            return start(url, in: webView)
-        }
-        pendingURL = current.url
+        if let served { awaited = webView.load(URLRequest(url: served)) } else { start(url, in: webView) }
     }
+
+    /// Folder origins registered for the current page and its history.
+    public var servedFolders: [URL: URL] { servedBases }
 
     /// The file the page shows, whether loaded as a file URL or served from its folder, else nil.
     public var source: URL? {
@@ -346,45 +368,71 @@ public final class PageSurface: NSObject, ServedPage {
         file.hasDirectoryPath ? file : file.deletingLastPathComponent()
     }
 
-    private func loadServed(_ file: URL, from folders: PageFolderServer) {
-        serve(Self.folder(of: file), from: folders) { [weak self] base in
-            guard let self else { return }
-            let served = file.hasDirectoryPath ? base : base.appending(path: file.lastPathComponent)
-            self.awaited = self.webView.load(URLRequest(url: served))
+    private static func servingFolder(of file: URL, among folders: Dictionary<URL, URL>.Keys) -> URL? {
+        folders.filter { file.pathComponents.starts(with: $0.pathComponents) }
+            .max { $0.pathComponents.count < $1.pathComponents.count }
+    }
+
+    private static func servedURL(of file: URL, in folder: URL, at base: URL) -> URL {
+        file.pathComponents.dropFirst(folder.pathComponents.count).reduce(base) { url, component in
+            url.appending(component: component)
         }
     }
 
-    private func serve(_ folder: URL, from folders: PageFolderServer, then loads: @escaping @MainActor (URL) -> Void) {
-        let load = UUID()
-        fileLoad = load
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let base = try await folders.serve(folder, for: self)
-                guard self.fileLoad == load else { return }
-                self.fileLoad = nil
-                self.servedBases[folder] = base
-                loads(base)
-            } catch {
-                guard self.fileLoad == load else { return }
-                self.fileLoad = nil
-                self.failure = "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)"
-                self.delegate?.pageDidChange(self)
-                self.resumeWaiters()
-                self.keepServedInHistory()
-            }
+    private func loadServed(_ file: URL, from folders: PageFolderServer) {
+        let folder = Self.folder(of: file)
+        serve([folder], required: folder, from: folders) { [weak self] bases in
+            guard let self, let base = bases[folder] else { return }
+            self.awaited = self.webView.load(URLRequest(url: Self.servedURL(of: file, in: folder, at: base)))
         }
+    }
+
+    private func serve(
+        _ requested: Set<URL>, required: URL?, from folders: PageFolderServer,
+        then loads: @escaping @MainActor ([URL: URL]) -> Void
+    ) {
+        let load = UUID()
+        fileLoad = (load, requested)
+        Task { @MainActor [weak self] in
+            guard let self, self.fileLoad?.id == load else { return }
+            var bases: [URL: URL] = [:]
+            for folder in requested {
+                do {
+                    let base = try await folders.serve(folder, for: self)
+                    guard self.fileLoad?.id == load else { return self.releaseStaleFolderHolds() }
+                    bases[folder] = base
+                } catch {
+                    guard self.fileLoad?.id == load else { return self.releaseStaleFolderHolds() }
+                    guard folder == required else { continue }
+                    self.fileLoad = nil
+                    self.failure = "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)"
+                    self.delegate?.pageDidChange(self)
+                    self.resumeWaiters()
+                    self.keepServedInHistory()
+                    return
+                }
+            }
+            self.fileLoad = nil
+            self.servedBases = self.servedBases.filter { !requested.contains($0.key) }
+            self.servedBases.merge(bases) { _, new in new }
+            self.releaseStaleFolderHolds()
+            loads(bases)
+        }
+    }
+
+    private func releaseStaleFolderHolds() {
+        folders?.keep(Set(servedBases.keys).union(fileLoad?.folders ?? []), for: self)
     }
 
     // A folder stays served while the page shows or can go back or forward to one of its files.
     private func keepServedInHistory() {
-        guard let folders, let made else { return }
+        guard let made else { return releaseStaleFolderHolds() }
         let list = made.backForwardList
         let shown = ([made.url] + (list.backList + list.forwardList).map(\.url)).compactMap { $0 }
         servedBases = servedBases.filter { _, base in
             shown.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
-        folders.keep(Set(servedBases.keys), for: self)
+        releaseStaleFolderHolds()
     }
 
     /// Reloads the page when it shows a file in `folder`. WebKit's reload keeps the scroll position.
@@ -400,15 +448,20 @@ public final class PageSurface: NSObject, ServedPage {
         guard !hasEnded, let old = servedBases[folder], old != base else { return }
         servedBases[folder] = base
         guard fileLoad == nil, let shown = url, let file = Self.file(at: shown, under: old, in: folder) else { return }
-        load(file)
+        failure = nil
+        isNavigating = true
+        awaited = webView.load(URLRequest(url: Self.servedURL(of: file, in: folder, at: base)))
     }
 
     nonisolated static func file(at url: URL, under base: URL, in folder: URL) -> URL? {
         let shown = url.absoluteString
         guard shown.hasPrefix(base.absoluteString) else { return nil }
         let rest = shown.dropFirst(base.absoluteString.count).prefix { $0 != "?" && $0 != "#" }
-        guard let path = String(rest).removingPercentEncoding else { return nil }
-        return path.isEmpty ? folder : folder.appending(path: path)
+        guard let path = String(rest).removingPercentEncoding, !path.hasPrefix("/"), !path.contains("\0")
+        else { return nil }
+        let components = path.split(separator: "/")
+        guard components.allSatisfy({ $0 != "." && $0 != ".." }) else { return nil }
+        return components.reduce(folder) { $0.appending(component: String($1)) }
     }
 
     @discardableResult

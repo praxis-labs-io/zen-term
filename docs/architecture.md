@@ -282,8 +282,9 @@ its `fetch` of a file beside it fails and its module scripts never run. `PageSur
 `127.0.0.1` with a random token as its first path segment, and loads the file under it. The page
 keeps a folder while its current page or its back and forward lists hold one of the folder's
 URLs, and `source` maps a served URL back to the file, so the header and the layout keep the
-path and a relaunch serves the folder again. A restore serves the folder before it applies WebKit's
-saved history, and loads the file instead when the history's page is under another URL. `PageFolders` is the app's one holder: it counts
+path. The layout records the folders that served the page and its history entries. A restore
+serves those folders before applying WebKit's saved history. If a folder returns a different
+origin, restore loads the saved page at its new address. `PageFolders` is the app's one holder: it counts
 holds per page across every window and sends `folder.stop` when none is left, and a quit, which
 ends every page, waits for those stops. The server serves a folder stopped earlier in its run at the
 port and token it had while that port is free, so a relaunch keeps the page's origin and history. While it serves a

@@ -139,6 +139,30 @@ final class ServedPageTests {
         #expect(restored.source == index)
     }
 
+    @Test func aRestoreReopensTheFolderOfAnEarlierPage() async throws {
+        let index = site.appending(path: "index.html")
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        page.load(index)
+        #expect(await page.waitForText("fetched", within: 5))
+        let other = try #require(URL(string: "about:blank"))
+        page.load(other)
+        #expect(await page.settled(within: 5).error == nil)
+        let state = try #require(page.sessionState)
+        let savedFolders = page.servedFolders
+        page.end()
+        await folders.settleStops(within: .seconds(1))
+
+        let restored = PageSurface(folders: folders)
+        defer { restored.end() }
+        restored.restore(state, else: other, serving: savedFolders)
+
+        #expect(await restored.settled(within: 5).url == other.absoluteString)
+        #expect(restored.goBack())
+        #expect(await restored.waitForText("fetched", within: 5))
+        #expect(restored.source == index)
+    }
+
     @Test func aPageWhoseServerStopsServingItsFolderFollowsItToItsNewURL() async throws {
         let index = site.appending(path: "index.html")
         let elsewhere = try copy(of: site, saying: "moved")

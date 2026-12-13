@@ -26,7 +26,7 @@ final class PaneCanvasController: NSObject {
     // A web pane's leaf before its page exists: what it loads, from the folder it opened in.
     private var pageAddressByLeaf: [PaneID: String] = [:]
     // A restored web pane's leaf before its page exists: the history and scroll it comes back to.
-    private var pageSessionStateByLeaf: [PaneID: Data] = [:]
+    private var storedPagesByLeaf: [PaneID: LayoutDocument.Page] = [:]
     private var restoredPageLeaves: Set<PaneID> = []
     var pageImages = PageImageStore.shared
     var pageFolders: PageFolderServer? = PageFolders.shared
@@ -296,22 +296,25 @@ final class PaneCanvasController: NSObject {
             pageByLeaf[id] = page
             let token = registerNavToken(for: id)
             if restoredPageLeaves.remove(id) != nil { coverWithLastImage(page, token: token) }
-            if !restore(page, address, folder: cwdByLeaf[id], from: pageSessionStateByLeaf[id]) {
+            if !restore(page, address, folder: cwdByLeaf[id], from: storedPagesByLeaf[id]) {
                 try? page.load(address, folder: cwdByLeaf[id])
             }
             opened.append(id)
         }
         pageAddressByLeaf.removeAll()
-        pageSessionStateByLeaf.removeAll()
+        storedPagesByLeaf.removeAll()
         return (opened, closed)
     }
 
-    private func restore(_ page: PageSurface, _ address: String, folder: URL?, from state: Data?) -> Bool {
-        guard let state, let url = try? PageAddress.url(from: address, folder: folder)
+    private func restore(_ page: PageSurface, _ address: String, folder: URL?, from stored: LayoutDocument.Page?)
+        -> Bool
+    {
+        guard let stored, stored.sessionState != nil || stored.servedFolders != nil,
+            let url = try? PageAddress.url(from: address, folder: folder)
         else { return false }
-        page.restore(state, else: url) {
+        page.restore(stored.sessionState, else: url, serving: stored.servedFolders ?? [:]) {
             Log.warning(
-                "WebKit refused a \(state.count) byte session state, so the page loads "
+                "WebKit refused a \(stored.sessionState?.count ?? 0) byte session state, so the page loads "
                     + "its URL without its history or scroll",
                 category: .surface)
         }
@@ -640,10 +643,14 @@ final class PaneCanvasController: NSObject {
     private func storedPage(of id: PaneID) -> LayoutDocument.Page? {
         if let page = pageByLeaf[id] {
             let url = (page.source ?? page.url)?.absoluteString ?? ""
-            return LayoutDocument.Page(url: url, token: tokenByLeaf[id], sessionState: page.sessionState)
+            return LayoutDocument.Page(
+                url: url, token: tokenByLeaf[id], sessionState: page.sessionState,
+                servedFolders: page.servedFolders.isEmpty ? nil : page.servedFolders)
         }
         return pageAddressByLeaf[id].map {
-            LayoutDocument.Page(url: $0, token: tokenByLeaf[id], sessionState: pageSessionStateByLeaf[id])
+            LayoutDocument.Page(
+                url: $0, token: tokenByLeaf[id], sessionState: storedPagesByLeaf[id]?.sessionState,
+                servedFolders: storedPagesByLeaf[id]?.servedFolders)
         }
     }
 
@@ -694,7 +701,7 @@ final class PaneCanvasController: NSObject {
             restoredTokenByLeaf[id] = terminal.page?.token ?? terminal.pane
             if let page = terminal.page {
                 pageAddressByLeaf[id] = page.url
-                pageSessionStateByLeaf[id] = page.sessionState
+                storedPagesByLeaf[id] = page
                 restoredPageLeaves.insert(id)
                 terminal.record.map { $0.apply(to: &recordByLeaf[id, default: PaneRecord()]) }
             }
