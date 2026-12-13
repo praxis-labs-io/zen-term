@@ -56,6 +56,7 @@ struct ControlResponder {
         case .pageRead: pages.readPage(request, reply: reply)
         case .pageEval: pages.evalPage(request, reply: reply)
         case .pageConsole: reply(pages.consolePage(request))
+        case .pageWait: pages.waitPage(request, reply: reply)
         case .worktreeOpen: openWorktree(request, reply: reply)
         case .worktreeClose: reply(closeWorktree(request))
         case .action: reply(performAction(request))

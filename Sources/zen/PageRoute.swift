@@ -54,7 +54,13 @@ enum PageRoute {
     func answer<Payload: ControlPayload>(
         _ cmd: ControlCommand, _ args: ControlArgs, expecting: Payload.Type, waitingForText: Bool = false
     ) async throws(ZenFailure) -> Result<Payload, ControlError> {
-        let seconds = WebPane.replyTimeout(waitingForText: waitingForText)
+        try await answer(
+            cmd, args, expecting: Payload.self, within: WebPane.replyTimeout(waitingForText: waitingForText))
+    }
+
+    func answer<Payload: ControlPayload>(
+        _ cmd: ControlCommand, _ args: ControlArgs, expecting: Payload.Type, within seconds: time_t
+    ) async throws(ZenFailure) -> Result<Payload, ControlError> {
         switch self {
         case .app(var client):
             if client.caller == nil, cmd == .pageOpen || cmd == .pageNavigate {

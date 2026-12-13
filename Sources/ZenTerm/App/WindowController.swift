@@ -1509,7 +1509,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
                     agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
                     machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
-            },
+            }, folder: sessionCWD,
             onRun: { [weak self] action in self?.runPaletteAction(action) },
             onDismiss: { [weak self] in self?.closeModal() }
         )
@@ -2045,6 +2045,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func runPaletteAction(_ action: PaletteCommand.Action) {
         switch action {
         case .chord(let chord): runCommand(chord)
+        case .openPage(let address, let placement):
+            closeModal()
+            openWebPane(address, at: placement)
         case .addMachine, .machine:
             guard let host = machineCardHost() else { return }
             MachineCards.run(action.machine, host: host)
@@ -2257,6 +2260,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return controller(tab)?.pageHandles.first.map { (tab, $0.token) }
     }
 
+    func page(token: Int) -> (tab: TabID, page: PageHandle)? {
+        pages().first { $0.page.token == token }
+    }
+
     func pages() -> [(tab: TabID, page: PageHandle)] {
         tabs.flatMap { tab in tab.tab.pageHandles.map { (tab.id, $0) } }
     }
@@ -2265,6 +2272,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         _ address: String, beside token: Int, in tab: TabID, toward side: Direction, cwd: URL?, record: PaneRecord
     ) -> Int? {
         controller(tab)?.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
+    }
+
+    // An empty address opens a blank page with its address field taking the keyboard.
+    private func openWebPane(_ address: String, at placement: WebPanePlacement) {
+        if let side = placement.side {
+            if floats.isOpen { return toastFloatBlocked() }
+            activeController?.openWebPane(address, toward: side)
+            return
+        }
+        guard let opened = openPageTab(in: activeWorkspace.id, address: address, cwd: sessionCWD, record: PaneRecord())
+        else { return }
+        focusPage(opened.pane, in: opened.tab)
+        if address.isEmpty { controller(opened.tab)?.editAddress(ofPage: opened.pane) }
     }
 
     func focusPage(_ token: Int, in tab: TabID) {
@@ -2276,8 +2296,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func listing(of page: PageHandle) -> ListResult.Pane {
         let parent = page.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
         return ListResult.Pane(
-            token: page.token, drawer: nil, title: page.page.title, cwd: nil, busy: false, agent: nil,
-            name: page.record.name, parent: parent,
+            token: page.token, drawer: nil, float: page.isFloat ? true : nil, title: page.page.title, cwd: nil,
+            busy: false, agent: nil, name: page.record.name, parent: parent,
             parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
             kind: "web", url: page.page.url?.absoluteString)
     }
@@ -2441,7 +2461,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabCloses = { (key: FamilyTab) in
             tabs.contains(key)
                 || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
-                    + pages.filter { $0.key == key }.map(\.page.token)).allSatisfy { closing.contains($0) }
+                    + pages.filter { $0.key == key && !$0.page.isFloat }.map(\.page.token)).allSatisfy {
+                        closing.contains($0)
+                    }
         }
         var grew = true
         while grew {
@@ -2869,13 +2891,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
                 .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
-                .nextWaitingAgent:
+                .nextWaitingAgent, .newWebPane:
                 break
             default:
                 return
             }
         }
         switch chord {
+        case .newWebPane(let placement): openWebPane("", at: placement)
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
             if !offline.refuses(activeWorkspace, .split) { active?.split(.vertical) }

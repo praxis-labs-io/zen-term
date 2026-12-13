@@ -40,6 +40,7 @@ final class TabController: NSObject {
     private let content = NSView()
     private let paneCanvas: PaneCanvasController
     private let paneFloats: PaneFloats
+    private lazy var pageFloats = makePageFloats()
     private let canvas: NSView
 
     private static var bottomDrawerFraction: CGFloat { GeneralConfig.current.bottomDrawerFraction }
@@ -526,16 +527,48 @@ final class TabController: NSObject {
         paneCanvas.paneHandles.first { addressOf($0.surface) == address }
     }
 
-    var pageHandles: [PageHandle] { paneCanvas.pageHandles }
+    var pageHandles: [PageHandle] { paneCanvas.pageHandles + pageFloats.handles }
+
+    func openFloatPage(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
+        pageFloats.open(address, cwd: cwd ?? sessionCWD, record: record)
+    }
+
+    private func makePageFloats() -> PageFloats {
+        let floats = PageFloats(host: content, folders: paneCanvas.pageFolders, machine: machine)
+        floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
+        floats.onAllClosed = { [weak self] in self?.restoreUnifiedFocus() }
+        floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
+        floats.onConfirmPageDownload = { [weak paneCanvas] page, name, site, answer in
+            guard let paneCanvas else { return answer(false) }
+            paneCanvas.page(page, confirmDownload: name, from: site, answer: answer)
+        }
+        floats.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        return floats
+    }
 
     func openPage(_ address: String, beside token: Int, toward side: Direction, cwd: URL?, record: PaneRecord) -> Int? {
         paneCanvas.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
     }
 
-    func focusPane(token: Int) { paneCanvas.focus(token: token) }
+    func focusPane(token: Int) {
+        if pageFloats.contains(token: token) { return pageFloats.focus(token: token) }
+        paneCanvas.focus(token: token)
+    }
+
+    func openWebPane(_ address: String, toward side: Direction) {
+        if isZoomed { return toastZoomBlocked("open a web pane") }
+        guard let anchor = paneCanvas.focusedPaneToken,
+            let token = paneCanvas.openPage(address, beside: anchor, toward: side, cwd: nil, record: PaneRecord())
+        else { return NSSound.beep() }
+        paneCanvas.focus(token: token)
+        if address.isEmpty { editAddress(ofPage: token) }
+    }
+
+    func editAddress(ofPage token: Int) { paneCanvas.editAddress(ofPage: token) }
 
     func close(pane token: Int, by closer: TerminalCloser) {
         if paneFloats.contains(token: token) { return paneFloats.close(token: token, by: closer) }
+        if pageFloats.contains(token: token) { return pageFloats.close(token: token) }
         paneCanvas.close(token: token, by: closer)
     }
 
@@ -544,7 +577,7 @@ final class TabController: NSObject {
         paneCanvas.updateRecord(token: token, change)
     }
 
-    func isFloatPane(token: Int) -> Bool { paneFloats.contains(token: token) }
+    func isFloatPane(token: Int) -> Bool { paneFloats.contains(token: token) || pageFloats.contains(token: token) }
 
     // Starts hidden, sized to the card the window will show it in, so showing it does not reflow it.
     func openFloatPane(
@@ -619,6 +652,7 @@ final class TabController: NSObject {
 
     func shutdown(by closer: TerminalCloser, keepingPageImages: Bool = false) {
         paneFloats.shutdown(by: closer)
+        pageFloats.shutdown()
         paneCanvas.shutdown(by: closer, keepingPageImages: keepingPageImages)
         bottomDrawerSurface?.terminate(by: closer)
         bottomDrawerSurface = nil

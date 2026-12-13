@@ -101,13 +101,15 @@ final class ControlPageTests: WindowTestCase {
                 .get() as? PageResult)
         var routing = responder
         routing.terminalAddress = { $0 is RecordingSurface ? "work-dev/t5" : nil }
-        let admitted = try routing.admitted(
-            ControlRequest(
-                id: 2, cmd: .pageRead, args: ControlArgs(workspace: "/unused", pane: .name("relayed")),
-                caller: ControlCaller(pane: nil, cwd: nil, terminal: "work-dev/t5"))
-        ).get()
-        XCTAssertEqual(admitted.args.pane, .token(opened.pane))
-        XCTAssertNil(admitted.args.workspace)
+        for cmd in [ControlCommand.pageRead, .pageWait] {
+            let admitted = try routing.admitted(
+                ControlRequest(
+                    id: 2, cmd: cmd, args: ControlArgs(workspace: "/unused", pane: .name("relayed")),
+                    caller: ControlCaller(pane: nil, cwd: nil, terminal: "work-dev/t5"))
+            ).get()
+            XCTAssertEqual(admitted.args.pane, .token(opened.pane))
+            XCTAssertNil(admitted.args.workspace)
+        }
         let read = try XCTUnwrap(
             try send(.pageRead, ControlArgs(pane: .token(opened.pane)), relayedFrom: "work-dev/t5").get()
                 as? PageResult)
@@ -129,6 +131,58 @@ final class ControlPageTests: WindowTestCase {
         let response = try send(.pageOpen, ControlArgs(address: "localhost:3000"), relayedFrom: "work-dev/t5")
         guard case .failure(let error) = response else { return XCTFail("The page opened in this Mac's workspace") }
         XCTAssertEqual(error.code, .refused)
+    }
+
+    func test_aFloatPageShowsOverItsTab_refusesReadsEvalAndSnapshot_andAWaitAnswersItsURL() throws {
+        let window = makeWindow()
+        let login = folder.appending(path: "login.html")
+        let done = folder.appending(path: "done.html")
+        try "<p>Sign in</p>".write(to: login, atomically: true, encoding: .utf8)
+        try "<p>Done</p>".write(to: done, atomically: true, encoding: .utf8)
+
+        guard
+            case .failure(let sized) = try send(
+                .pageOpen, ControlArgs(dir: .right, address: login.path, width: .points(440), float: true))
+        else { return XCTFail("a sized float opened") }
+        XCTAssertEqual(sized.code, .badRequest)
+
+        let opened = try XCTUnwrap(
+            try send(.pageOpen, ControlArgs(address: login.path, float: true)).get() as? PageResult)
+        let shown = try XCTUnwrap(window.page(token: opened.pane))
+        XCTAssertTrue(shown.page.isFloat)
+        XCTAssertNotNil(shown.page.page.view.window, "a float shows at once")
+        let view = try XCTUnwrap(try send(.view, ControlArgs()).get() as? ViewResult)
+        let listed = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
+        XCTAssertEqual(listed.first { $0.token == opened.pane }?.float, true)
+
+        let pane = ControlAddress.Pane.token(opened.pane)
+        for (cmd, args) in [
+            (ControlCommand.pageRead, ControlArgs(pane: pane)),
+            (.pageEval, ControlArgs(pane: pane, script: "return 1")),
+            (.paneSnapshot, ControlArgs(pane: pane)),
+        ] {
+            guard case .failure(let error) = try send(cmd, args) else { return XCTFail("\(cmd.rawValue) answered") }
+            XCTAssertEqual(error.code, .refused, cmd.rawValue)
+            XCTAssertTrue(error.message.contains("a float a person acts on"), error.message)
+        }
+
+        let under = try XCTUnwrap(listed.first { $0.kind != "web" }?.token)
+        guard case .failure(let error) = try send(.paneSnapshot, ControlArgs(pane: .token(under))) else {
+            return XCTFail("a snapshot of a pane under the float answered")
+        }
+        XCTAssertTrue(error.message.contains("under a web float"), error.message)
+
+        _ = try send(.pageNavigate, ControlArgs(pane: pane, address: done.path)).get()
+        let waited = try XCTUnwrap(
+            try send(.pageWait, ControlArgs(pane: pane, url: "done.html", timeout: 5)).get() as? WaitResult)
+        XCTAssertEqual(waited.reason, .url)
+        XCTAssertEqual(waited.url, done.absoluteString)
+
+        _ = try send(.paneClose, ControlArgs(pane: pane)).get()
+        XCTAssertNil(window.page(token: opened.pane))
+        let after = try XCTUnwrap(try send(.view, ControlArgs()).get() as? ViewResult)
+        XCTAssertEqual(
+            after.windows.flatMap { $0.workspaces.flatMap(\.tabs) }.count, 1, "closing a float leaves its tab")
     }
 
     func test_aReadThatAsksForLinksAnswersThePagesLinks() throws {

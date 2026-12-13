@@ -180,6 +180,16 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "--reload", "--wait-for", ""]))
     }
 
+    func test_openTakesFloat_andNotWithASplitOrATab() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "https://example.com/login", "--float"]) as? PaneCommands.Open)
+        XCTAssertTrue(open.float)
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--split", "right"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--tab"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--width", "440pt"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--height", "0.5"]))
+    }
+
     func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {
         let client = ControlClient(path: "/nowhere", caller: nil)
         XCTAssertEqual(WebPane.client(client).replyTimeout, 30)

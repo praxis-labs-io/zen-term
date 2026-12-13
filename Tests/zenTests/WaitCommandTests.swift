@@ -48,4 +48,14 @@ final class WaitCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["wait", "34", "--output", ""]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["wait", "34", "--output", "built\nready"]), 2)
     }
+
+    func test_urlWaitsOnAPane_aloneAndHeldByTheAppPastItsLongestWait() throws {
+        let wait = try XCTUnwrap(try Zen.parseAsRoot(["wait", "login", "--url", "/callback"]) as? WaitCommand)
+        XCTAssertEqual(wait.pane, .name("login"))
+        XCTAssertEqual(wait.url, "/callback")
+        XCTAssertEqual(Zen.exitCode(parsing: ["wait", "--children", "all", "--url", "/callback"]), 2)
+        XCTAssertEqual(Zen.exitCode(parsing: ["wait", "34", "--output", "ready", "--url", "/callback"]), 2)
+        XCTAssertEqual(Zen.exitCode(parsing: ["wait", "34", "--url", ""]), 2)
+        XCTAssertEqual(ControlWire.answerWait(for: .pageWait), ControlWire.longestPaneWait + 5)
+    }
 }

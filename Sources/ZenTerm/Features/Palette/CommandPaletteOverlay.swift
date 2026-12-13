@@ -15,11 +15,15 @@ final class CommandPaletteOverlay: PaletteOverlay {
     // Filtered rows lose their header, so they name their category instead.
     private var namesCategories = false
 
+    // A relative path typed as an address resolves against it.
+    private let folder: URL?
+
     init(
-        commands: @escaping () -> [PaletteCommand],
+        commands: @escaping () -> [PaletteCommand], folder: URL? = nil,
         onRun: @escaping (PaletteCommand.Action) -> Void, onDismiss: @escaping () -> Void
     ) {
         self.resolveCommands = commands
+        self.folder = folder
         let resolved = commands()
         self.commands = resolved
         self.rows = Self.grouped(resolved)
@@ -73,7 +77,8 @@ final class CommandPaletteOverlay: PaletteOverlay {
         return false
     }
 
-    /// A category-only hit ranks below every title hit, so it never preselects a command the query did not name.
+    /// A query that names a page leads with its open rows. A category-only hit ranks below every title hit, so it never
+    /// preselects a command the query did not name.
     override func applyFilter(query: String) {
         let q = query.trimmingCharacters(in: .whitespaces)
         namesCategories = !q.isEmpty
@@ -82,7 +87,8 @@ final class CommandPaletteOverlay: PaletteOverlay {
             rows = Self.grouped(commands)
         } else {
             rows =
-                commands
+                CommandCatalog.pageCommands(for: q, folder: folder).map { .command($0) }
+                + commands
                 .compactMap { command -> (command: PaletteCommand, isTitleMatch: Bool, score: Int)? in
                     if let titleScore = FuzzyMatch.score(q, command.title) {
                         return (command, true, titleScore)

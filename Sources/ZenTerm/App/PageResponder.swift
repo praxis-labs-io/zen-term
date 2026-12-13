@@ -24,9 +24,7 @@ struct PageResponder {
 
     func locate(page token: Int) -> PagePlace? {
         for window in windows() {
-            if let (tab, page) = window.pages().first(where: { $0.page.token == token }) {
-                return PagePlace(window: window, tab: tab, page: page)
-            }
+            if let (tab, page) = window.page(token: token) { return PagePlace(window: window, tab: tab, page: page) }
         }
         return nil
     }
@@ -91,10 +89,20 @@ struct PageResponder {
         answerSettled(place.page.token, waitingFor: request.args.waitFor, reply: reply)
     }
 
+    // A script in a page a person is signing in to could read what they type.
+    static func floatRefusal(_ place: PagePlace) -> ControlError? {
+        guard place.page.isFloat else { return nil }
+        return ControlError(
+            .refused,
+            "Web pane \(place.page.token) is a float a person acts on, so zen does not read it, run script in it or "
+                + "capture it while it is open. A script could read what they type.")
+    }
+
     func readPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         guard let place = page(request.args.pane, for: request) else {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
         }
+        if let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
         let token = place.page.token
         let page = place.page.page
         let waits = waits
@@ -134,6 +142,7 @@ struct PageResponder {
         guard let place = page(request.args.pane, for: request) else {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
         }
+        if let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
         let token = place.page.token
         let page = place.page.page
         let waits = waits
@@ -150,6 +159,29 @@ struct PageResponder {
                 reply(
                     .failure(
                         ControlError(.refused, "The script's value could not be read: \(error.localizedDescription)")))
+            }
+        }
+    }
+
+    // Answers `url` with the first URL the page went to that holds the text, even one before the wait began, so a
+    // person who finished first still counts.
+    func waitPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
+        guard let text = request.args.url, !text.isEmpty else {
+            return reply(.failure(ControlError(.badRequest, "page.wait needs a url to wait for.")))
+        }
+        guard let place = page(request.args.pane, for: request) else {
+            return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
+        }
+        let seconds = min(max(request.args.timeout ?? ControlWire.defaultPaneWait, 1), ControlWire.longestPaneWait)
+        let token = place.page.token
+        let opened = place.window.listing(of: place.page)
+        Task { @MainActor in
+            let outcome = await place.page.page.visits.wait(containing: text, within: Double(seconds))
+            let pane = locate(page: token).map { $0.window.listing(of: $0.page) } ?? opened
+            switch outcome {
+            case .reached(let url): reply(.success(WaitResult(reason: .url, url: url.absoluteString, pane: pane)))
+            case .ended: reply(.success(WaitResult(reason: .closed, pane: pane)))
+            case .timedOut: reply(.success(WaitResult(reason: .timeout, pane: pane)))
             }
         }
     }
@@ -196,7 +228,8 @@ struct PageResponder {
 
     func closePageIfAddressed(_ request: ControlRequest) -> ControlReply? {
         guard let place = page(request.args.pane, for: request), request.args.pane != nil else { return nil }
-        if let stakes = place.window.closeStakes(closingTabOf: place.tab), stakes.needsForce, request.args.force != true
+        if !place.page.isFloat, let stakes = place.window.closeStakes(closingTabOf: place.tab), stakes.needsForce,
+            request.args.force != true
         {
             return .failure(stakes.refusal(closing: "pane \(place.page.token)"))
         }

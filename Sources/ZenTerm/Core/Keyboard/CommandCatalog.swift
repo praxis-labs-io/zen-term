@@ -1,10 +1,12 @@
 import Foundation
+import PageKit
 import TerminalKit
 import WorktreeKit
 
 struct PaletteCommand {
     enum Action: Equatable {
         case chord(KeyInterceptor.ReservedChord)
+        case openPage(address: String, placement: WebPanePlacement)
         case addMachine
         case machine(MachineAction)
 
@@ -135,6 +137,8 @@ enum CommandCatalog {
         case .keepAwakeUntilAgentsFinish: return app("Keep Awake Until Agents Finish", glyph, chord)
         case .keepAwakeForOneHour: return app("Keep Awake for 1 Hour", glyph, chord)
         case .keepAwakeWithDisplay: return app("Keep Mac and Display Awake", glyph, chord)
+        case .newWebPane(let placement):
+            return .init(title: placement.commandTitle, shortcut: glyph, category: .panes, chord: chord, ownIcon: .web)
         }
     }
 
@@ -161,6 +165,9 @@ enum CommandCatalog {
         chords += [.moveTabLeft, .moveTabRight, .renameTab, .toggleBottomDrawer, .toggleRightDrawer, .closeTab]
         chords += [
             .splitHorizontal, .splitVertical,
+        ]
+        chords += WebPanePlacement.allCases.map { .newWebPane($0) }
+        chords += [
             .navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane,
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
             .toggleZoom, .closePane,
@@ -184,6 +191,17 @@ enum CommandCatalog {
         if agentsWorking { chords += [.keepAwakeUntilAgentsFinish] }
         chords += [.keepAwakeForOneHour, .keepAwakeWithDisplay]
         return chords.map { spec(for: $0) } + (machines.map { machineCommands($0) } ?? [])
+    }
+
+    // Text that would only run a search lists none, so an ordinary command search keeps its rows.
+    static func pageCommands(for query: String, folder: URL?) -> [PaletteCommand] {
+        let address = query.trimmingCharacters(in: .whitespaces)
+        guard (try? PageAddress.page(from: address, folder: folder)) != nil else { return [] }
+        return WebPanePlacement.allCases.map {
+            PaletteCommand(
+                title: $0.openTitle(address), shortcut: "", category: .panes,
+                action: .openPage(address: address, placement: $0), ownIcon: .web)
+        }
     }
 
     private static func machineCommands(_ machines: [TerminalKit.Machine]) -> [PaletteCommand] {
