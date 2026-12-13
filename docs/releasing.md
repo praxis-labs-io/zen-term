@@ -24,13 +24,14 @@ ZenTerm, install is a symlink to `/Applications/ZenTerm.app/Contents/MacOS/zen`,
 `zen --version` reads the version from the `Info.plist` two folders above wherever that
 symlink resolves. Moving or renaming the binary breaks every installed link.
 
-`zen setup claude` and `zen setup pi` read what they install from
-`Contents/Resources/ZenTerm_AgentSetup.bundle`, found the same way, so an app update ships
-new copies. The app updates each setup when that agent next starts. When a part is missing,
-Claude's SessionStart entry is not the one setup writes, or an installed file matches no
-digest in that integration's `shipped-digests.txt`, that is the user's edit, so the app asks
-first. Each setup stamps its integration with the `CFBundleVersion` that wrote the files, so
-an older build leaves a newer build's untouched copies alone.
+`zen setup claude`, `zen setup codex`, and `zen setup pi` read their files from
+`Contents/Resources/ZenTerm_AgentSetup.bundle`, found the same way. Each setup records
+the app's `CFBundleVersion` and uses its `shipped-digests.txt` to recognize earlier copies.
+The app can update the Claude and Pi integrations when they start, and asks first when
+files or hook configuration have edits. Codex setup in Settings or the CLI updates shipped copies
+and stops an update when it finds an edited file. Removing the setup unregisters its
+hook and leaves edited files in place. An older app build leaves a
+newer build's untouched copies alone.
 
 ## ZenTerm Server ships inside the app
 
@@ -143,7 +144,7 @@ breaking someone's config costs a major.
 ## Notes
 
 Notes live in `docs/release-notes/vX.Y.Z.md`, one file per version, curated from the
-git log into copy for the person downloading (the copy rules in `CLAUDE.md`). Write the file, then cut the release pointed at it:
+git log into copy for the person downloading (the copy rules in `AGENTS.md`). Write the file, then cut the release pointed at it:
 
 ```
 bin/release --notes-file docs/release-notes/vX.Y.Z.md

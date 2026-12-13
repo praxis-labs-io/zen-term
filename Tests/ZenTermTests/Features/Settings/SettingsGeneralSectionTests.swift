@@ -22,6 +22,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             shippedDigests: [
                 ClaudeSetupFiles.digest(of: Data("older".utf8)), ClaudeSetupFiles.digest(of: Data("hook".utf8)),
             ])
+        CodexCodeSetup.environmentOverrideForTesting = codexEnvironment
+        CodexCodeSetup.filesOverrideForTesting = codexFiles
         PiCodeSetup.configRootOverrideForTesting = tempRoot.appendingPathComponent("pi")
         PiCodeSetup.filesOverrideForTesting = PiSetupFiles(
             skill: Data("pi skill".utf8), extensionFile: Data("pi extension".utf8),
@@ -38,6 +40,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         ConfigReset.toBuiltIn()
         ClaudeCodeSetup.configRootOverrideForTesting = nil
         ClaudeCodeSetup.filesOverrideForTesting = nil
+        CodexCodeSetup.environmentOverrideForTesting = nil
+        CodexCodeSetup.filesOverrideForTesting = nil
         PiCodeSetup.configRootOverrideForTesting = nil
         PiCodeSetup.filesOverrideForTesting = nil
         try? FileManager.default.removeItem(at: tempRoot)
@@ -257,6 +261,57 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             FileManager.default.fileExists(atPath: claudeRoot.appendingPathComponent("skills/zen/SKILL.md").path))
     }
 
+    private var codexEnvironment: [String: String] {
+        ["HOME": tempRoot.path, "CODEX_HOME": tempRoot.appendingPathComponent("codex").path]
+    }
+
+    private var codexFiles: SessionHookFiles {
+        SessionHookFiles(
+            skill: Data("codex skill".utf8), hook: Data("codex hook".utf8),
+            shippedDigests: [SessionHookFiles.digest(of: Data("older codex skill".utf8))])
+    }
+
+    private func codexSetupButton() throws -> AppButton {
+        mount()
+        let button = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.codexSetupKey) as? AppButton)
+        waitUntil(button.isEnabled, "the Codex setup state to load")
+        return button
+    }
+
+    func test_codexSetup_installsAndRemovesSkillAndHook() throws {
+        let setup = SessionHookSetup.codex(environment: codexEnvironment, files: codexFiles)
+        let button = try codexSetupButton()
+        XCTAssertEqual(button.title, "Set Up")
+
+        clickSetup(button, waitingFor: "the Codex setup to install")
+
+        XCTAssertEqual(button.title, "Remove")
+        XCTAssertEqual(try setup.state(), .current)
+        let window = try XCTUnwrap(hostWindow?.contentView)
+        let descriptions = descendants(of: window).compactMap { ($0 as? NSTextField)?.stringValue }
+        XCTAssertTrue(descriptions.contains { $0.contains("Review the session hook in Codex with /hooks.") })
+        XCTAssertTrue(descriptions.contains { $0.contains(CodexCodeSetup.folderName) })
+
+        clickSetup(button, waitingFor: "the Codex setup to be removed")
+
+        XCTAssertEqual(button.title, "Set Up")
+        XCTAssertEqual(try setup.state(), .notInstalled)
+    }
+
+    func test_codexUpdate_refreshesAnOlderSkill() throws {
+        let older = SessionHookFiles(skill: Data("older codex skill".utf8), hook: codexFiles.hook)
+        _ = try SessionHookSetup.codex(environment: codexEnvironment, files: older).install()
+        _ = try codexSetupButton()
+        let update = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.codexUpdateKey) as? AppButton)
+        XCTAssertFalse(update.isHidden)
+
+        activate(update)
+        waitUntil(update.isHidden, "the Codex update to finish")
+
+        let updated = SessionHookSetup.codex(environment: codexEnvironment, files: codexFiles)
+        XCTAssertEqual(try updated.state(), .current)
+    }
+
     private var piRoot: URL { tempRoot.appendingPathComponent("pi") }
 
     private func piSetupButton() throws -> AppButton {
@@ -468,6 +523,9 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         try clickUpdate()
         activate(button, characters: "\t", keyCode: 48)
 
+        let codexSetup = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.codexSetupKey) as? AppButton)
+        XCTAssertTrue(KeyboardFocus.isFocused(codexSetup, in: hostWindow))
+        activate(codexSetup, characters: "\t", keyCode: 48)
         let piSetup = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.piSetupKey) as? AppButton)
         XCTAssertTrue(KeyboardFocus.isFocused(piSetup, in: hostWindow))
     }

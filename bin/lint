@@ -90,7 +90,7 @@ if [[ $mode == prune ]]; then
     exit 0
 fi
 
-# CLAUDE.md's copy rules, for the prose SwiftLint does not read. Each pattern names the rule it enforces.
+# AGENTS.md's copy rules, for the prose SwiftLint does not read. Each pattern names the rule it enforces.
 lint_docs_copy() {
     local failed=0 rule pattern
     while IFS='|' read -r rule pattern; do

@@ -52,6 +52,15 @@ final class AgentContextTests: XCTestCase {
         XCTAssertTrue(text.contains("load the `zen` skill"))
     }
 
+    func test_codexContextNamesTheSkillAndPreservesTheParentAddress() {
+        let context = AgentContext(pane: "t2", paneIsZenPane: false, machine: "air", name: nil, parent: "studio/t1")
+
+        let text = context.text(for: .codex)
+        XCTAssertTrue(text.contains("load the `$zen` skill"))
+        XCTAssertTrue(text.contains(#"`zen pane send --pane studio/t1 --enter "<result>"`"#))
+        XCTAssertFalse(text.contains("Claude Code"))
+    }
+
     func test_aParentThatIsNoPlainAddress_givesNoHelperLine_andNamesCannotBreakTheirQuotes() {
         let context = AgentContext(
             pane: "34", paneIsZenPane: true, machine: "a`b\nc", name: "x`y", parent: "31; rm -rf ~")

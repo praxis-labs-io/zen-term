@@ -5,7 +5,7 @@ import Foundation
 struct SetupCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "setup", abstract: "Teach a coding agent to use zen.",
-        subcommands: [Claude.self, PiAgent.self])
+        subcommands: [Claude.self, Codex.self, PiAgent.self])
 
     struct Claude: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -40,6 +40,44 @@ struct SetupCommands: ParsableCommand {
                 }
                 let changed = try setup.install()
                 return changed.isEmpty ? ["Nothing to change: zen is set up for Claude Code."] : changed
+            } catch {
+                throw .app(error.message)
+            }
+        }
+    }
+
+    struct Codex: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Install or update the zen skill and session hook for Codex.",
+            discussion: """
+                Installs skills/zen/SKILL.md and registers a SessionStart hook in hooks.json in \
+                $CODEX_HOME (default ~/.codex). Open /hooks in Codex to review and trust the hook.
+                """)
+
+        @Flag(help: "Remove what setup installed instead.")
+        var remove = false
+
+        func run() throws {
+            let lines = try changes(
+                environment: ProcessInfo.processInfo.environment, files: SessionHookFiles.bundledCodex())
+            for line in lines { print(line) }
+        }
+
+        func changes(environment: [String: String], files: SessionHookFiles?) throws(ZenFailure) -> [String] {
+            guard let files else {
+                throw .app(
+                    "zen can't find the Codex setup it ships with. Run the zen inside ZenTerm, at "
+                        + "ZenTerm.app/Contents/MacOS/zen.")
+            }
+            let setup = SessionHookSetup.codex(environment: environment, files: files)
+            do {
+                if remove {
+                    let removed = try setup.remove()
+                    return removed.isEmpty ? ["Nothing to remove: zen isn't set up for Codex."] : removed
+                }
+                let changed = try setup.install()
+                let result = changed.isEmpty ? ["Nothing to change: zen is set up for Codex."] : changed
+                return result + ["In Codex, open /hooks to review and trust the ZenTerm session hook."]
             } catch {
                 throw .app(error.message)
             }

@@ -6,13 +6,18 @@ final class SettingsGeneralSection: SettingsFormSection {
 
     static let claudeSetupKey = "claude-setup"
     static let claudeUpdateKey = "claude-update"
+    static let codexSetupKey = "codex-setup"
+    static let codexUpdateKey = "codex-update"
     static let piSetupKey = "pi-setup"
     static let piUpdateKey = "pi-update"
     private weak var claudeSetupButton: AppButton?
     private weak var claudeUpdateButton: AppButton?
+    private weak var codexSetupButton: AppButton?
+    private weak var codexUpdateButton: AppButton?
     private weak var piSetupButton: AppButton?
     private weak var piUpdateButton: AppButton?
     private var claudeSetupState: ClaudeSetup.State = .notInstalled
+    private var codexSetupState: SessionHookSetup.State = .notInstalled
     private var piSetupState: PiSetup.State = .notInstalled
 
     override func populate() {
@@ -28,6 +33,7 @@ final class SettingsGeneralSection: SettingsFormSection {
                 key: "agent-processes", caption: "List agent processes",
                 blurb: "Dev servers and test runs, under their agent", read: { $0.agentProcesses })
             self.addClaudeSetupRow()
+            self.addCodexSetupRows()
             self.addPiSetupRow()
         }
         addGroup("Notifications") {
@@ -140,6 +146,70 @@ final class SettingsGeneralSection: SettingsFormSection {
         case .edited: "Your zen setup has changes, and updating replaces them."
         case .notInstalled, .newer, .current: nil
         }
+    }
+
+    private func addCodexSetupRows() {
+        let button = AppButton(title: "Set Up", variant: .muted)
+        button.isKeyboardFocusable = true
+        button.onTap = { [weak self] in
+            guard let self else { return }
+            refreshCodexSetup(applying: codexSetupState == .notInstalled ? .install : .remove)
+        }
+        codexSetupButton = button
+        addCustomRow(
+            key: Self.codexSetupKey, caption: "Teach Codex to use zen",
+            description: "The zen skill and a session hook", control: button, focusStop: button, width: nil, refresh: {}
+        )
+
+        let update = AppButton(title: "Update", variant: .muted)
+        update.isKeyboardFocusable = true
+        update.onTap = { [weak self] in self?.refreshCodexSetup(applying: .install) }
+        codexUpdateButton = update
+        addCustomRow(
+            key: Self.codexUpdateKey, caption: "Update zen for Codex", description: "", control: update,
+            focusStop: update, width: nil, refresh: {})
+        rowFor(Self.codexUpdateKey)?.isHidden = true
+        update.isHidden = true
+        refreshCodexSetup()
+    }
+
+    private func refreshCodexSetup(applying change: CodexCodeSetup.Change? = nil) {
+        codexSetupButton?.isEnabled = false
+        codexUpdateButton?.isEnabled = false
+        CodexCodeSetup.refresh(applying: change) { [weak self] result in
+            self?.showCodexSetup(result)
+        }
+    }
+
+    private func showCodexSetup(_ result: Result<SessionHookSetup.State, ClaudeSetupError>) {
+        let row = rowFor(Self.codexSetupKey)
+        switch result {
+        case .success(let state):
+            codexSetupState = state
+            row?.showMessage(nil)
+        case .failure(let error):
+            row?.showMessage(error.message)
+        }
+        let description =
+            switch codexSetupState {
+            case .notInstalled: "The zen skill and a session hook in \(CodexCodeSetup.folderName)"
+            case .newer: "A newer version of ZenTerm installed this setup in \(CodexCodeSetup.folderName)."
+            default: "Review the session hook in Codex with /hooks. The files are in \(CodexCodeSetup.folderName)."
+            }
+        row?.setDescription(description)
+        codexSetupButton?.setTitle(codexSetupState == .notInstalled ? "Set Up" : "Remove")
+        codexSetupButton?.isEnabled = true
+        let updateDescription =
+            switch codexSetupState {
+            case .outdated: "An older version is installed."
+            case .edited: "Repair missing files. Move edited files aside before updating."
+            default: ""
+            }
+        let updateRow = rowFor(Self.codexUpdateKey)
+        updateRow?.setDescription(updateDescription)
+        updateRow?.isHidden = updateDescription.isEmpty
+        codexUpdateButton?.isHidden = updateDescription.isEmpty
+        codexUpdateButton?.isEnabled = !updateDescription.isEmpty
     }
 
     private func addPiSetupRow() {

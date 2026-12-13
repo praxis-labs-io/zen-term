@@ -1,23 +1,26 @@
 import Foundation
 
-// Claude Code's settings.json, edited only under `hooks.SessionStart` and only where an entry runs ZenTerm's hook.
+// The JSON hook configuration, edited only under `hooks.SessionStart`.
 struct ClaudeSettings {
     private(set) var root: [String: Any]
+    let codexHook: URL?
 
-    static func read(at url: URL) throws(ClaudeSetupError) -> ClaudeSettings {
+    static func read(at url: URL, codexHook: URL? = nil) throws(ClaudeSetupError) -> ClaudeSettings {
         let data: Data
         do {
             data = try Data(contentsOf: url)
         } catch CocoaError.fileReadNoSuchFile {
-            return ClaudeSettings(root: [:])
+            return ClaudeSettings(root: [:], codexHook: codexHook)
         } catch {
             throw .unreadable(url, error)
         }
-        if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) { return ClaudeSettings(root: [:]) }
+        if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
+            return ClaudeSettings(root: [:], codexHook: codexHook)
+        }
         guard let object = try? JSONSerialization.jsonObject(with: data), let root = object as? [String: Any] else {
             throw .malformed(url, "isn't a JSON object")
         }
-        let settings = ClaudeSettings(root: root)
+        let settings = ClaudeSettings(root: root, codexHook: codexHook)
         _ = try settings.sessionStart(at: url)
         return settings
     }
@@ -37,17 +40,19 @@ struct ClaudeSettings {
     }
 
     func isRegistered(command: String) -> Bool {
+        if codexHook != nil { return hasOwnEntry() }
         var copy = self
         return !copy.register(command: command)
     }
 
     func hasOwnEntry() -> Bool {
         sessionStartGroups.contains {
-            (($0 as? [String: Any])?["hooks"] as? [Any])?.contains(where: Self.isOwn) == true
+            (($0 as? [String: Any])?["hooks"] as? [Any])?.contains(where: isOwn) == true
         }
     }
 
     mutating func register(command: String) -> Bool {
+        if codexHook != nil, hasOwnEntry() { return false }
         let own: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": Self.timeout]]]
         var placed = false
         var groups: [Any] = []
@@ -56,7 +61,7 @@ struct ClaudeSettings {
                 groups.append(group)
                 continue
             }
-            let kept = hooks.filter { !Self.isOwn($0) }
+            let kept = hooks.filter { !isOwn($0) }
             if kept.count == hooks.count {
                 groups.append(group)
             } else if kept.isEmpty {
@@ -78,7 +83,7 @@ struct ClaudeSettings {
                 groups.append(group)
                 continue
             }
-            let kept = hooks.filter { !Self.isOwn($0) }
+            let kept = hooks.filter { !isOwn($0) }
             if kept.count == hooks.count {
                 groups.append(group)
             } else if !kept.isEmpty {
@@ -90,8 +95,21 @@ struct ClaudeSettings {
     }
 
     // Recognized by the script's file name, so an entry wired by hand before `zen setup` is adopted, not duplicated.
-    private static func isOwn(_ hook: Any) -> Bool {
-        ((hook as? [String: Any])?["command"] as? String)?.contains("/\(ClaudeSetup.hookFileName)") == true
+    private func isOwn(_ hook: Any) -> Bool {
+        guard let command = (hook as? [String: Any])?["command"] as? String else { return false }
+        if let codexHook {
+            guard command.hasPrefix("bash '"), command.hasSuffix("'") else { return false }
+            let path = command.dropFirst(6).dropLast().replacingOccurrences(of: "'\\''", with: "'")
+            guard path.hasPrefix("/") else { return false }
+            let script = URL(fileURLWithPath: path)
+            return command == Self.command(for: script)
+                && script.resolvingSymlinksInPath().path == codexHook.resolvingSymlinksInPath().path
+        }
+        return command.contains("/\(ClaudeSetup.hookFileName)")
+    }
+
+    static func command(for script: URL) -> String {
+        "bash '\(script.path.replacingOccurrences(of: "'", with: "'\\''"))'"
     }
 
     private static let timeout = 5

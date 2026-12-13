@@ -2,7 +2,7 @@
 
 AppKit and Swift traps past what a linter or the type checker catches. Read this before touching
 window sizing, event routing, layers, config live-apply, or interaction tests. The testing rules
-themselves live in `CLAUDE.md`; colors and tokens live in `docs/design-system.md`. Add a trap when one bites: the
+themselves live in `AGENTS.md`; colors and tokens live in `docs/design-system.md`. Add a trap when one bites: the
 rule and the symptom.
 
 ## Windows and modals
@@ -343,7 +343,7 @@ whichever thread touches it first. Both hold the built-in default until `AppConf
 
 ## Testing AppKit
 
-The rules are in `CLAUDE.md`. These are the AppKit mechanics behind them.
+The rules are in `AGENTS.md`. These are the AppKit mechanics behind them.
 
 **A window test owns its state.** It sets the pointer (`PointerRest.pointerLocation`), key window
 and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
