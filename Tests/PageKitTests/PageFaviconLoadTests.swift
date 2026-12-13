@@ -15,7 +15,9 @@ struct PageFaviconLoadTests {
 
         init(to local: URL) { self.local = local }
 
-        func open(_ url: URL) async throws -> URL { local }
+        func open(_ url: URL) async throws -> URL {
+            URL(string: url.path, relativeTo: local)?.absoluteURL ?? local
+        }
         func remote(_ url: URL) -> URL { url.port == local.port ? remote : url }
         func carries(_ url: URL) -> Bool { url.port == local.port }
         func close() {}
@@ -33,9 +35,9 @@ struct PageFaviconLoadTests {
 
     private static let declaresIcon = #"<link rel="icon" href="/icon.png"><title>App</title><p>App</p>"#
 
-    private func site() async throws -> LoopbackSite {
+    private func site(icon: String = "/icon.png") async throws -> LoopbackSite {
         try await LoopbackSite([
-            "/": .init(status: 200, html: Self.declaresIcon),
+            "/": .init(status: 200, html: Self.declaresIcon.replacingOccurrences(of: "/icon.png", with: icon)),
             "/settings": .init(status: 200, html: "<title>Settings</title><p>Settings</p>"),
             "/served/index.html": .init(status: 200, html: Self.declaresIcon),
         ])
@@ -115,8 +117,9 @@ struct PageFaviconLoadTests {
         #expect(fetch.urls == [site.url("/favicon.ico")])
     }
 
-    @Test func aPageOnAnotherMachine_fetchesThroughItsForward_andIsKeptUnderItsMachine() async throws {
-        let site = try await site()
+    @Test(arguments: ["/icon.png", "http://localhost:3000/icon.png"])
+    func aPageOnAnotherMachine_fetchesThroughItsForward_andIsKeptUnderItsMachine(icon: String) async throws {
+        let site = try await site(icon: icon)
         defer { site.stop() }
         let fetch = FaviconBytes.Fetch([site.url("/icon.png"): FaviconBytes.png()])
         let favicons = PageFavicons(side: 16) { await fetch($0) }

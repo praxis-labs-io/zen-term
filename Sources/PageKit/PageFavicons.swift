@@ -46,7 +46,8 @@ public final class PageFavicons {
 
     // `page` is the URL this Mac loads, so a page on another machine fetches through its forward.
     func icon(
-        for site: String, at page: URL, links: @escaping @MainActor () async -> [PageIconLink]
+        for site: String, at page: URL, resolve: @escaping @MainActor (URL) async -> URL? = { $0 },
+        links: @escaping @MainActor () async -> [PageIconLink]
     ) async -> NSImage? {
         if let known = found[site] { return known }
         if let lookup = lookups[site] {
@@ -55,7 +56,7 @@ public final class PageFavicons {
         }
         let lookup = Task { [pixels, fetch, side] in
             let candidates = PageIconLink.candidates(among: await links(), at: page, pixels: pixels)
-            let drawn = await Self.firstIcon(among: candidates, pixels: pixels, fetch: fetch)
+            let drawn = await Self.firstIcon(among: candidates, pixels: pixels, resolve: resolve, fetch: fetch)
             found[site] = .some(drawn.map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) })
             lookups[site] = nil
         }
@@ -66,10 +67,15 @@ public final class PageFavicons {
 
     @concurrent
     private nonisolated static func firstIcon(
-        among candidates: [URL], pixels: Int, fetch: @Sendable (URL) async -> Data?
+        among candidates: [URL], pixels: Int, resolve: @MainActor (URL) async -> URL?,
+        fetch: @Sendable (URL) async -> Data?
     ) async -> CGImage? {
         for url in candidates {
-            if let data = await fetch(url), let icon = decode(data, pixels: pixels) { return icon }
+            if let address = await resolve(url), let data = await fetch(address),
+                let icon = decode(data, pixels: pixels)
+            {
+                return icon
+            }
         }
         return nil
     }

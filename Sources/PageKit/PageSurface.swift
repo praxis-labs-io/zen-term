@@ -1008,7 +1008,17 @@ public final class PageSurface: NSObject, ServedPage {
         faviconLookup?.cancel()
         guard let favicons, let site = faviconSite, let local else { return }
         faviconLookup = Task { [weak self] in
-            let icon = await favicons.icon(for: site, at: local) { await self?.iconLinks() ?? [] }
+            let icon = await favicons.icon(
+                for: site, at: local,
+                resolve: { [weak self] url in
+                    guard let self, !self.hasEnded else { return nil }
+                    guard let tunnel = self.tunnel, PageAddress.isLoopback(url), !tunnel.carries(url) else {
+                        return url
+                    }
+                    guard let forwarded = try? await tunnel.open(url), tunnel.carries(forwarded) else { return nil }
+                    return forwarded
+                }
+            ) { await self?.iconLinks() ?? [] }
             guard let self, !Task.isCancelled, self.faviconSite == site else { return }
             self.show(favicon: icon)
         }
