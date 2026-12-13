@@ -83,18 +83,6 @@ final class PageForwardsTests {
 @Suite(.leakChecked, .serialized)
 @MainActor
 final class PageForwardsCanvasTests {
-    private let recorder = PageForwardsTests.Recorder()
-    private var forwarded: [String] { recorder.forwarded }
-
-    init() {
-        recorder.refuses = true
-        PageForwards.shared.transport = recorder.transport
-    }
-
-    deinit {
-        MainActor.assumeIsolated { PageForwards.shared.transport = nil }
-    }
-
     private func canvas(on machine: ShellMachine) -> PaneCanvasController {
         PaneCanvasController(
             initialPage: PageLaunch(address: "localhost:3000", record: PaneRecord()), machine: { machine },
@@ -103,12 +91,18 @@ final class PageForwardsCanvasTests {
     }
 
     @Test func aWebPaneOnAnotherMachineLoadsItsLoopbackThroughAForward() async throws {
+        let recorder = PageForwardsTests.Recorder()
+        recorder.refuses = true
+        let transport = PageForwards.shared.transport
+        PageForwards.shared.transport = recorder.transport
+        defer { PageForwards.shared.transport = transport }
+
         let canvas = canvas(on: .machine("rohan", MachineFacts(home: nil, shell: nil, integration: nil)))
         canvas.start()
         defer { canvas.shutdown(by: .agent) }
         let page = try #require(canvas.pageHandles.first?.page)
         _ = await page.settled(within: 1)
-        #expect(forwarded == ["rohan localhost:3000"])
+        #expect(recorder.forwarded == ["rohan localhost:3000"])
     }
 
     @Test func aWebPaneOnThisMacLoadsItsLoopbackDirectly() throws {
