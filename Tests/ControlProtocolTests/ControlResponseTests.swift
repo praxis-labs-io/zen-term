@@ -214,4 +214,63 @@ final class ControlResponseTests: XCTestCase {
             text(try ControlWire.line(pane)), "{\"busy\":false,\"tab_named\":true,\"title\":\"\",\"token\":31}\n")
         XCTAssertEqual(try JSONDecoder().decode(ListResult.Pane.self, from: ControlWire.line(pane)), pane)
     }
+
+    func test_aSnapshotResultCarriesItsWireKeys() throws {
+        let result = SnapshotResult(pane: 55, path: "/tmp/55-1.png", width: 1100, height: 2200, scale: 2)
+        XCTAssertEqual(
+            text(try ControlWire.line(result)),
+            "{\"height\":2200,\"pane\":55,\"path\":\"/tmp/55-1.png\",\"scale\":2,\"width\":1100}\n")
+        XCTAssertEqual(try JSONDecoder().decode(SnapshotResult.self, from: ControlWire.line(result)), result)
+    }
+
+    func test_aReadsLinksCarryTextAndURL_andAReadWithoutThemOmitsTheField() throws {
+        let read = PageResult(
+            pane: 55, url: "http://localhost/", title: "App", text: "Hi",
+            links: [PageResult.Link(text: "Docs", url: "http://localhost/docs")])
+        XCTAssertEqual(
+            text(try ControlWire.line(read)),
+            "{\"links\":[{\"text\":\"Docs\",\"url\":\"http://localhost/docs\"}],\"pane\":55,"
+                + "\"text\":\"Hi\",\"title\":\"App\",\"url\":\"http://localhost/\"}\n")
+        XCTAssertEqual(try JSONDecoder().decode(PageResult.self, from: ControlWire.line(read)), read)
+        let plain = PageResult(pane: 55, url: nil, title: "App", text: "Hi")
+        XCTAssertFalse(text(try ControlWire.line(plain)).contains("links"))
+    }
+
+    func test_aLoadCarriesItsStatus_andOneWithoutAStatusOmitsTheField() throws {
+        let missing = PageResult(pane: 55, url: "http://localhost/gone", title: "Gone", status: 404)
+        XCTAssertEqual(
+            text(try ControlWire.line(missing)),
+            "{\"pane\":55,\"status\":404,\"title\":\"Gone\",\"url\":\"http://localhost/gone\"}\n")
+        XCTAssertEqual(try JSONDecoder().decode(PageResult.self, from: ControlWire.line(missing)), missing)
+        XCTAssertFalse(text(try ControlWire.line(PageResult(pane: 55, url: nil, title: "File"))).contains("status"))
+    }
+
+    func test_anyJSONValueRoundTrips() throws {
+        let value = JSONValue.object([
+            "n": .number(1.5), "s": .string("x"), "b": .bool(false), "z": .null,
+            "a": .array([.number(0), .object(["deep": .array([])])]),
+        ])
+        XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value)), value)
+        XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: Data("true".utf8)), .bool(true))
+        XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: Data("1".utf8)), .number(1))
+    }
+
+    func test_anEvalAnswerCarriesThePaneAndItsValue() throws {
+        XCTAssertEqual(
+            text(try ControlWire.line(PageEvalResult(pane: 55, value: .number(0)))), "{\"pane\":55,\"value\":0}\n")
+    }
+
+    func test_aConsoleAnswerCarriesEachEntry_andOmitsAMissingSource() throws {
+        let answer = PageConsoleResult(
+            pane: 55,
+            entries: [
+                .init(seq: 3, kind: .load, text: "img did not load", source: "http://localhost/a.png"),
+                .init(seq: 4, kind: .error, text: "broke"),
+            ])
+        XCTAssertEqual(
+            text(try ControlWire.line(answer)),
+            "{\"entries\":[{\"kind\":\"load\",\"seq\":3,\"source\":\"http://localhost/a.png\","
+                + "\"text\":\"img did not load\"},{\"kind\":\"error\",\"seq\":4,\"text\":\"broke\"}],\"pane\":55}\n")
+        XCTAssertEqual(try JSONDecoder().decode(PageConsoleResult.self, from: ControlWire.line(answer)), answer)
+    }
 }

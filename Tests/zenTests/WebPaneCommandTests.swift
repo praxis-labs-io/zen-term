@@ -119,4 +119,60 @@ final class WebPaneCommandTests: XCTestCase {
             ListTree.text(list).split(separator: "\n").last,
             "      40  web  named spec  Page  http://localhost:3000/")
     }
+
+    func test_aMissingPageResolvesAgainstItsFolderAsAFolder() {
+        let folder = "/zen-missing-\(UUID().uuidString)/app"
+
+        XCTAssertThrowsError(try WebPane.absolute("./page.html", folder: folder)) {
+            XCTAssertEqual($0 as? ZenFailure, .app("No file at \(folder)/page.html."))
+        }
+    }
+
+    func test_readTakesLinks() throws {
+        let read = try XCTUnwrap(try Zen.parseAsRoot(["pane", "read", "app", "--links"]) as? PaneCommands.Read)
+        XCTAssertTrue(read.links)
+        XCTAssertFalse(try XCTUnwrap(try Zen.parseAsRoot(["pane", "read", "app"]) as? PaneCommands.Read).links)
+    }
+
+    func test_eachLinkPrintsAsItsTextATabAndItsURL() {
+        let links = [
+            PageResult.Link(text: "Docs", url: "http://localhost:3000/docs"),
+            PageResult.Link(text: "", url: "file:///tmp/a%20b.html"),
+        ]
+        XCTAssertEqual(WebPane.linkLines(links), "Docs\thttp://localhost:3000/docs\n\tfile:///tmp/a%20b.html")
+    }
+
+    func test_openAndNavigateTakeWaitFor_andRefuseEmptyText() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--wait-for", "Ready"]) as? PaneCommands.Open)
+        XCTAssertEqual(open.waitFor, "Ready")
+        let navigate = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "navigate", "app", "--reload", "--wait-for", "Ready"])
+                as? PaneCommands.Navigate)
+        XCTAssertEqual(navigate.waitFor, "Ready")
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--wait-for", ""]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "--reload", "--wait-for", ""]))
+    }
+
+    func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {
+        let client = ControlClient(path: "/nowhere", caller: nil)
+        XCTAssertEqual(WebPane.client(client).replyTimeout, 30)
+        XCTAssertEqual(WebPane.client(client, waitingForText: true).replyTimeout, 45)
+    }
+
+    func test_evalTakesAPaneAndAScript() throws {
+        let eval = try XCTUnwrap(try Zen.parseAsRoot(["pane", "eval", "app", "return 1"]) as? PaneCommands.Eval)
+        XCTAssertEqual(eval.pane, .name("app"))
+        XCTAssertEqual(eval.script, "return 1")
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "eval", "app", " "]))
+    }
+
+    func test_consoleTakesAPaneAndAfter() throws {
+        let console = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "console", "app", "--after", "12"]) as? PaneCommands.Console)
+        XCTAssertEqual(console.pane, .name("app"))
+        XCTAssertEqual(console.after, 12)
+        XCTAssertNil(try XCTUnwrap(try Zen.parseAsRoot(["pane", "console", "app"]) as? PaneCommands.Console).after)
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "console", "app", "--after", "-1"]))
+    }
 }

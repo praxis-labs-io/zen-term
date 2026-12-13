@@ -33,6 +33,10 @@ only until that login's run ends. A process that can read the login's environmen
 the token too, so it stops blind callers, not one that targets the login. The app never
 logs an askpass prompt or answer.
 
+Web panes share one website data store, so a page holds the sessions of any site someone signed
+in to inside a ZenTerm web pane. `page.eval` runs script in any web pane's page, so any process of
+the user can act in those sessions, as `pane.send` lets it type into any terminal.
+
 ## Discovery
 
 Every pane, drawer and float pane shell on this Mac gets:
@@ -325,6 +329,21 @@ has no `parent`. A float pane also closes once no agent runs in its parent or an
 so the agent above it exiting closes it even when that agent's pane stays open; that close is not
 refused over its work. An agent that quits while its pane stays open closes nothing else.
 
+### `pane.snapshot`
+
+`args`: `pane` (required), `path`.
+
+Writes a PNG of the pane as it shows, a terminal or a web pane, header and corners included, at the
+window's backing scale. It writes to `path`, which must be absolute, or else to a new file in
+`Caches/ZenTerm/snapshots`, which keeps the newest 64 automatic saves, readable only by the user.
+A hidden pane or one covered by a float is `refused` and writes nothing.
+
+```json
+{"pane":55,"path":"/Users/me/Library/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}
+```
+
+`scale` is the window's backing scale, so `width / scale` is the pane's width in points.
+
 ### `pane.resize`
 
 `args`: `pane`, and `width` or `height`: a number is a fraction of its tab's canvas above 0 and
@@ -345,7 +364,7 @@ prints the answer.
 
 ### `page.open`
 
-`args`: `address` (required), `pane`, `dir`, `new_tab`, `name`, `focus`.
+`args`: `address` (required), `pane`, `dir`, `new_tab`, `name`, `focus`, `wait_for`, `width`, `height`.
 
 Opens a web pane and loads `address` in it: a URL with a scheme, a file that exists, a host (a
 loopback host loads over http, any other over https), or else a web search for the text. A
@@ -354,29 +373,86 @@ such as a line break, or is an http or https URL with no host answers `bad_reque
 and `page.navigate` refuses it the same way. With a `dir` it splits `pane` toward `dir`;
 with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in `pane`'s
 workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. `focus` shows
-it.
+it. `width` with `dir` `right`, or `height` with `dir` `down`, sizes the new pane as `pane.resize` does, and the
+answer then carries the `bounds` it reached; a size with any other `dir`, or with `new_tab`, is a `bad_request`,
+and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
+440pt` sends it.
 
 The answer waits until the load settles, about 15 seconds at most:
 
 ```json
-{"pane":41,"url":"http://localhost:3000/","title":"My app"}
+{"pane":41,"url":"http://localhost:3000/","title":"My app","status":200}
 ```
+
+`status` is the HTTP status of the main document the pane shows, for a page restored from its
+history too. It is absent for a page not loaded over http, such as a `data:` URL. A status such
+as 404 is not an `error`: the page loaded, and the caller reads `status` to tell.
 
 `error` says why a load failed, with `pane` still set so the caller can close it.
 
+With `wait_for`, an answer to a load that settled waits until the page's visible text contains
+`wait_for`, 15 seconds at most, across loads the page makes on its own. Past that it answers
+`error`: "The page did not show "Ready" within 15 seconds."
+
 ### `page.navigate`
 
-`args`: `pane` (required), and `address` or `navigation` (`back`, `forward` or `reload`).
+`args`: `pane` (required), and `address` or `navigation` (`back`, `forward` or `reload`),
+`wait_for`.
 
 Loads `address` in the web pane, read as `page.open` reads it, or moves through its history.
-Answers as `page.open` does once the load settles.
+Answers as `page.open` does once the load settles, and waits for `wait_for` as it does.
 
 ### `page.read`
 
-`args`: `pane` (required).
+`args`: `pane` (required), `links`.
 
-Answers as `page.open` does, with `text`, the page's visible text. A page that does not give its text
-within 10 seconds, as when a script holds it in a loop, answers `refused`.
+Answers as `page.open` does, with `text`, the page's visible text. With `links: true` it also
+answers `links`, each rendered link in document order with its `text` and absolute `url`:
+
+```json
+{"pane":41,"url":"http://localhost:3000/","title":"My app","text":"…","links":[{"text":"Docs","url":"http://localhost:3000/docs"}]}
+```
+
+A rendered link has a box: one under `display: none` or `visibility: hidden` is left out, and
+one scrolled out of view is kept. Only `http`, `https` and `file` URLs are listed, the ones a web
+pane loads, so `page.navigate` takes any listed `url` as it is. A link's text is its visible
+text, else its `aria-label`, else its `title`, else its image's `alt`.
+
+A page that has not answered the read within 10 seconds of settling, as when its script holds it
+in a loop, gets an error. A reload, or closing the pane, frees it.
+
+### `page.eval`
+
+`args`: `pane` (required), `script` (required).
+
+Waits for the load to settle as `page.read` does, then runs `script` as the body of an async
+function in the page's own world, so it reads the page's globals and can `await`. Answers with
+the value it returns, as JSON, and `null` when it returns nothing:
+
+```json
+{"pane":41,"value":{"width":1280}}
+```
+
+A thrown exception answers an error with its message. So does a value `JSON.stringify` cannot
+encode, a script not finished within 10 seconds, and a load that replaces the document first. The
+script travels in the request line, so the 64 KiB line limit caps its size.
+
+### `page.console`
+
+`args`: `pane` (required), `after`.
+
+Answers at once, with no wait for a load, with the page's console entries, oldest first: its
+`console.warn` and `console.error` calls, uncaught exceptions and unhandled rejections, and
+elements that failed to load. `after` answers only the entries past that sequence number.
+
+```json
+{"pane":41,"entries":[{"seq":3,"kind":"load","text":"img did not load","source":"http://localhost:3000/logo.png"},{"seq":4,"kind":"exception","text":"TypeError: x is undefined","source":"http://localhost:3000/app.js:12"}]}
+```
+
+`kind` is `warning`, `error`, `exception` or `load`. `source` is a script's file and line, or
+the URL that did not load. A web pane keeps its last 200 entries across loads, and `seq` keeps
+counting past the ones it drops. A script in the page's world forwards them, so only the main
+frame's are kept. A `fetch` or XHR that fails is not an entry unless the page logs it.
 
 ### `worktree.open`
 
@@ -440,7 +516,7 @@ speaks is refused with exit 1, before its result is read, and the message names 
 versions.
 
 Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close`,
-`zen tab new|select|rename|close`, `zen pane run|split|open|navigate|focus|close|send|keys|interrupt|read|get` and
+`zen tab new|select|rename|close`, `zen pane run|split|open|navigate|eval|console|focus|close|send|keys|interrupt|read|get|snapshot` and
 `zen worktree list|create|remove`, with `--focus` and `--force` for those fields.
 `zen machine ls` prints this machine's server's `machine.list` answer as JSON: the machines it has
 added, each with its name, state and facts. Add Machine in the app adds and removes them.
@@ -601,20 +677,34 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `HC_TERMINAL_SOCKET`, waiting up to 300 ms, before it exits. It never starts a server to send
   it. A posted Cmd-Q, AppleScript, an updater and a logout send nothing.
 
+### `zen pane snapshot`
+
+`zen pane snapshot <pane> [--out <file>]` sends `pane.snapshot`, with `--out` resolved against
+the current folder as `path`, and prints the answer. It needs the app, and exits 3 without it.
+
 ### Web pane verbs
 
-`zen pane open <address> [--split right|down | --tab] [--pane] [--name] [--focus]` sends
-`page.open`, with `new_tab: true` unless `--split` names a direction, and prints the answer.
-`zen pane navigate <pane> (<address> | --back | --forward | --reload)` sends `page.navigate`.
-Each needs the app, and exits 3 without it. An answer with `error` prints in full, then the
-error on stderr, and exits 1. Both wait 30 seconds for the app's answer.
+`zen pane open <address> [--split right|down | --tab] [--pane] [--name] [--focus] [--wait-for <text>]
+[--width <size> | --height <size>]` sends `page.open`, with `new_tab: true` unless `--split` names a
+direction, and prints the answer. `--width` needs `--split right` and
+`--height` `--split down`, else it is a usage error; a size is a fraction
+such as `0.3` or points such as `440pt`.
+`zen pane navigate <pane> (<address> | --back | --forward | --reload) [--wait-for <text>]` sends
+`page.navigate`. `--wait-for` sends `wait_for`, and empty text is a usage error.
+`zen pane eval <pane> <script>` sends `page.eval` and prints the answer, and a blank script is a
+usage error. `zen pane console <pane> [--after <seq>]` sends `page.console` and prints the answer.
+Each needs the app, and exits 3 without it. An answer with `error` prints in full, then the error
+on stderr, and exits 1. Open, navigate, eval and read on a web pane wait 30 seconds for the app's
+answer, and 45 with `--wait-for`.
 
 A web pane lives only in the app. When the app answers and its `view` lists a pane with
 `kind: "web"` at the address `zen` was given, by its token, else by its name among the
 caller's children first, then any pane's:
 
 - `zen pane read` sends `page.read` and prints its `text`, the last `--lines` lines with that
-  option. `--since-task` exits 1.
+  option. `--since-task` exits 1. `--links` sends `links: true` and prints, after the text, a
+  blank line and one line per link: its text, a tab, its URL. On a terminal pane `--links`
+  exits 1.
 - `zen pane get` prints the pane from the `view`, with `canvas`, its tab's `size`.
 - `zen pane close` sends `pane.close` by its token, with `force`.
 - `zen pane send`, `keys` and `interrupt`, and `zen wait`, exit 1 and send nothing.

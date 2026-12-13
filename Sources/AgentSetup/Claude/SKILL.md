@@ -172,22 +172,40 @@ zen pane open localhost:3000 --name app        # a dev server; loopback hosts lo
 zen pane open ./report.html --name report      # a file, read from your folder
 zen pane open "swift structured concurrency"   # words that name no page search the web
 zen pane read app --lines 80                   # the page's text
+zen pane eval app 'return innerWidth'          # run script in the page, print its value as JSON
 zen pane navigate app localhost:3000/settings  # load another page in it
 zen pane navigate app --reload                 # or --back, --forward
+zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
 zen pane close app                             # once you have what you need
 ```
 
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
-  `url` and `title` as JSON. When the load fails they exit 1 and still print
-  the pane, so close it.
+  `url`, `title` and HTTP `status` as JSON. When the load fails they exit 1
+  and still print the pane, so close it. A 404 or 500 page loads, so they
+  exit 0: read `status` to tell.
+- A page that renders after it loads, such as a dev server's app, needs
+  `--wait-for "<text>"` on `open` or `navigate`: they answer once its text
+  shows, or exit 1 after 15 seconds.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
 - `zen pane read` prints the page's text, not its HTML. `--lines` keeps the
   last lines; `--since-task` does not apply to a page.
+- `zen pane read <page> --links` also prints its visible links, one per line:
+  text, a tab, the URL. Pass a URL to `zen pane navigate` to follow it.
+- `zen pane eval <page> '<script>'` runs the script as an async function's
+  body in the page, with its globals, and prints what it returns. Use it to
+  measure or check a page you are building.
+- `zen pane console <page>` prints the page's errors, warnings, uncaught
+  exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
+  newer ones, so check it after each change to a page you are building.
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
   `zen wait` refuse it. `zen pane get` and `zen list` show it as `web`, with
   its `url`.
+- `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
+  web, header and corners included, and prints its `path`, `width`, `height`
+  and `scale`. Read the PNG to check how a page looks. A pane in a tab behind
+  the one showing exits 1.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 
@@ -210,6 +228,32 @@ zen pane navigate spec --reload                       # reload it after each cha
   opening another.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
+
+## Size a page
+
+The user's request comes first: when they name a size, a side or a place,
+use it. Otherwise pick a width for what the page holds. These are rough
+targets, not rules.
+
+| The page holds | Target width | Where |
+| --- | --- | --- |
+| A spec, task list, notes or short comparison | about 440 pt, a sidebar | `--split right` |
+| A long document, report or design writeup | about 800 pt, a page | `--split right` |
+| A web app or site preview | 1024 pt or more | `--split right`, or a tab |
+| A page you read once | none | a tab behind |
+
+- Size the page as it opens: `zen pane open spec.html --split right --width 440pt`.
+  `--height` sizes a `--split down` page. The answer's `bounds` is the size it
+  reached.
+- Leave your own pane about 600 pt, near 80 columns. `zen pane get` gives
+  the tab's `canvas`. When the target and that don't both fit, open a preview in a tab with `--tab` and say where
+  it is, and give a document a narrower split.
+- A preview narrower than 768 CSS px shows most sites' phone or tablet
+  layout. Check what the page got with `zen pane eval <page> 'return innerWidth'`.
+- `--split down` gives the full width at half the height. Use it for a page
+  that is wide and short, such as a table or a log.
+- Size a page once, when you open it. Never resize a page the user has
+  resized.
 
 ## Waiting
 
@@ -260,7 +304,7 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 
 These change what the user sees, so they need ZenTerm running on this Mac,
 and exit 3 without it: `zen pane focus`, `zen pane open`,
-`zen pane navigate`, `zen tab select`, `zen workspace switch`,
+`zen pane navigate`, `zen pane snapshot`, `zen tab select`, `zen workspace switch`,
 `zen workspace open` and `zen action`. A web pane lives only in the app, so
 `read`, `get` and `close` on one need it too.
 

@@ -8,8 +8,10 @@ extension PaneCommands {
             abstract: "Open a web page in a new pane, out of sight, and print the pane and its page as JSON.",
             discussion: "The address is a URL, a file, a host such as localhost:3000, or else words to search for. "
                 + "A relative file is read from this folder. Without --split or --tab, the page opens in a tab "
-                + "behind this one. zen answers once the page has loaded, and exits 1 with the reason when it "
-                + "could not, still printing the pane so it can be closed.")
+                + "behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
+                + "then carries the bounds it reached. zen answers once the page has loaded, and exits 1 with the "
+                + "reason when it could not, or when the text --wait-for names did not show, still printing the "
+                + "pane so it can be closed.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -32,8 +34,25 @@ extension PaneCommands {
         @Flag(help: "Show it.")
         var focus = false
 
+        @Option(help: WebPane.waitForHelp)
+        var waitFor: String?
+
+        @Option(help: PaneSizeHelp.width)
+        var width: PaneExtent?
+
+        @Option(help: PaneSizeHelp.height)
+        var height: PaneExtent?
+
         func validate() throws {
+            try WebPane.validate(waitFor: waitFor)
             if split != nil, tab { throw ValidationError("Pass --split or --tab, not both.") }
+            if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
+            if width != nil, split != .right {
+                throw ValidationError("--width sizes a page opened with --split right.")
+            }
+            if height != nil, split != .down {
+                throw ValidationError("--height sizes a page opened with --split down.")
+            }
             if address.allSatisfy(\.isWhitespace) { throw ValidationError("Name an address to open.") }
             if let name, !ControlAddress.Pane.isValidName(name) {
                 throw ValidationError("--name needs at least one character that is not a digit or a space.")
@@ -43,8 +62,8 @@ extension PaneCommands {
         func run() throws {
             let args = ControlArgs(
                 focus: focus ? true : nil, pane: pane, dir: split, name: name, address: try WebPane.absolute(address),
-                newTab: split == nil ? true : nil)
-            let client = WebPane.client(try WebPane.app(connection, verb: "open"))
+                newTab: split == nil ? true : nil, waitFor: waitFor, width: width, height: height)
+            let client = WebPane.client(try WebPane.app(connection, verb: "open"), waitingForText: waitFor != nil)
             try WebPane.print(try client.send(.pageOpen, args, expecting: PageResult.self))
         }
     }
@@ -53,7 +72,8 @@ extension PaneCommands {
         static let configuration = CommandConfiguration(
             abstract: "Load another page in a web pane, or move back, forward or reload, and print its page as JSON.",
             usage: "zen pane navigate <pane> (<address> | --back | --forward | --reload)",
-            discussion: "zen answers once the page has loaded, and exits 1 with the reason when it could not.")
+            discussion: "zen answers once the page has loaded, and exits 1 with the reason when it could not, or when "
+                + "the text --wait-for names did not show.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -66,7 +86,11 @@ extension PaneCommands {
         @Flag(exclusivity: .exclusive, help: "Move through its history, or load its page again.")
         var navigation: PageNavigation?
 
+        @Option(help: WebPane.waitForHelp)
+        var waitFor: String?
+
         func validate() throws {
+            try WebPane.validate(waitFor: waitFor)
             if (address == nil) == (navigation == nil) {
                 throw ValidationError("Name an address, or pass one of --back, --forward or --reload.")
             }
@@ -74,14 +98,82 @@ extension PaneCommands {
 
         func run() throws {
             let args = ControlArgs(
-                pane: pane, address: try address.map { try WebPane.absolute($0) }, navigation: navigation)
-            let client = WebPane.client(try WebPane.app(connection, verb: "navigate"))
+                pane: pane, address: try address.map { try WebPane.absolute($0) }, navigation: navigation,
+                waitFor: waitFor)
+            let client = WebPane.client(try WebPane.app(connection, verb: "navigate"), waitingForText: waitFor != nil)
             try WebPane.print(try client.send(.pageNavigate, args, expecting: PageResult.self))
         }
     }
 }
 
+extension PaneCommands {
+    struct Eval: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Run a script in a web pane's page and print what it returns as JSON.",
+            discussion: "The script is the body of an async function in the page's own world, so it reads the "
+                + "page's globals and can await. zen prints {\"pane\":…,\"value\":…}, with null for a script that "
+                + "returns nothing, and exits 1 with the reason when the script throws, returns a value JSON cannot "
+                + "encode, or has not finished within 10 seconds.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @Argument(help: ArgumentHelp("The web pane's token or name.", valueName: "pane"))
+        var pane: ControlAddress.Pane
+
+        @Argument(help: "The script: the body of an async function, whose `return` gives the value.")
+        var script: String
+
+        func validate() throws {
+            if script.allSatisfy(\.isWhitespace) { throw ValidationError("Name a script to run.") }
+        }
+
+        func run() throws {
+            let client = WebPane.client(try WebPane.app(connection, verb: "eval"))
+            let args = ControlArgs(pane: pane, script: script)
+            let answer = try client.send(.pageEval, args, expecting: PageEvalResult.self)
+            print(try JSONOutput.text(answer))
+        }
+    }
+}
+
+extension PaneCommands {
+    struct Console: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print a web pane's console as JSON: its warnings, errors, uncaught exceptions and failed loads.",
+            discussion: "Entries come oldest first, each with a sequence number. The pane keeps its last 200 across "
+                + "loads. --after prints only the entries past a sequence number, so passing the last one printed "
+                + "shows only what is new.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @Argument(help: ArgumentHelp("The web pane's token or name.", valueName: "pane"))
+        var pane: ControlAddress.Pane
+
+        @Option(help: ArgumentHelp("Print only the entries past this sequence number.", valueName: "seq"))
+        var after: Int?
+
+        func validate() throws {
+            if let after, after < 0 { throw ValidationError("--after must be 0 or more.") }
+        }
+
+        func run() throws {
+            let client = try WebPane.app(connection, verb: "console")
+            let answer = try client.send(
+                .pageConsole, ControlArgs(pane: pane, after: after), expecting: PageConsoleResult.self)
+            print(try JSONOutput.text(answer))
+        }
+    }
+}
+
 extension WebPane {
+    static let waitForHelp = ArgumentHelp(
+        "Answer once the page's visible text contains this, 15 seconds at most after it loads. "
+            + "For a page that renders after it loads.", valueName: "text")
+
+    static func validate(waitFor: String?) throws {
+        if let waitFor, waitFor.isEmpty { throw ValidationError("--wait-for needs text to wait for.") }
+    }
+
     static func app(_ connection: ConnectionOptions, verb: String) throws(ZenFailure) -> ControlClient {
         guard let client = try connection.runningClient() else {
             throw .noInstance("ZenTerm is not running on this Mac. `zen pane \(verb)` needs its window.")
