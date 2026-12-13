@@ -202,6 +202,21 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(refusal.code, .ambiguous, "a name and a terminal address of two panes picked one")
     }
 
+    func test_resizeRefusesAWebPaneNameThatIsAlsoATerminalAddress() throws {
+        let window = makeWindow()
+        let tab = try XCTUnwrap(window.activeTabIDForTesting)
+        let terminal = try XCTUnwrap(spawned.first)
+        let token = try self.token(of: terminal)
+        terminalAddresses[ObjectIdentifier(terminal)] = "t7"
+        let page = try XCTUnwrap(
+            window.openPage("", beside: token, in: tab, toward: .right, cwd: nil, record: PaneRecord(name: "t7")))
+
+        let refusal = try error(send(.paneResize, ControlArgs(pane: .name("t7"), width: .points(400))))
+
+        XCTAssertEqual(refusal.code, .ambiguous)
+        XCTAssertEqual(refusal.message, PaneAmbiguity.message("t7", named: "\(page)", addressed: "\(token)"))
+    }
+
     func test_focusOpensAndFocusesADrawer() throws {
         let c = makeWindow()
         c.handle(.toggleBottomDrawer)

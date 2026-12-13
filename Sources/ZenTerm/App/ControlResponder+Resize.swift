@@ -54,9 +54,13 @@ extension ControlResponder {
         }
     }
 
-    // A web pane first, as focus and close take it, then a terminal pane.
     private func resizing(_ request: ControlRequest) -> Result<(WindowController, TabID, Int), ControlError> {
         if request.args.pane != nil, let place = pages.page(request.args.pane, for: request) {
+            if case .name(let name)? = request.args.pane, let addressed = locate(paneShowing: name) {
+                let message = PaneAmbiguity.message(
+                    name, named: "\(place.page.token)", addressed: "\(addressed.pane.token)")
+                return .failure(ControlError(.ambiguous, message))
+            }
             return .success((place.window, place.tab, place.page.token))
         }
         return pane(request.args.pane, for: request).map { ($0.window, $0.tab, $0.pane.token) }
