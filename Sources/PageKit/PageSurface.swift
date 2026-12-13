@@ -97,7 +97,10 @@ public final class PageSurface: NSObject, ServedPage {
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     private var isNavigating = false
     // The navigation a load, reload or history move started, so its cancel is told from one a later load replaced.
-    private var awaited: WKNavigation?
+    private var awaited: WKNavigation? {
+        didSet { folderReloadScroll = nil }
+    }
+    private var folderReloadScroll: (navigation: WKNavigation, url: URL, offset: CGPoint)?
     // A page restored from the back-forward cache commits with no response, so each history entry keeps its status.
     private var response: (url: URL?, status: Int?)?
     private let statuses = NSMapTable<WKBackForwardListItem, NSNumber>.weakToStrongObjects()
@@ -143,6 +146,36 @@ public final class PageSurface: NSObject, ServedPage {
         if (!body || !document.documentElement.checkVisibility()) return false;
         if (!body.checkVisibility() && getComputedStyle(body).display !== 'contents') return false;
         return body.innerText.includes(target);
+        """
+
+    private static let restoresReloadScroll = """
+        await new Promise(resolve => {
+            const listeners = new AbortController();
+            const finish = () => {
+                listeners.abort();
+                resolve();
+            };
+            const restore = () => window.scrollTo({ left, top, behavior: 'instant' });
+            const ready = () => {
+                restore();
+                const restored = Math.abs(window.scrollX - left) < 1 && Math.abs(window.scrollY - top) < 1;
+                if (restored || document.readyState === 'complete') finish();
+            };
+            for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+                window.addEventListener(event, event => {
+                    if (event.isTrusted) finish();
+                }, { capture: true, signal: listeners.signal });
+            }
+            window.addEventListener('load', () => {
+                restore();
+                finish();
+            }, { once: true, signal: listeners.signal });
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', ready, { once: true, signal: listeners.signal });
+            } else {
+                ready();
+            }
+        });
         """
 
     // Follows the script's function, so a value that JSON cannot encode throws rather than answering null.
@@ -489,12 +522,50 @@ public final class PageSurface: NSObject, ServedPage {
         releaseStaleFolderHolds()
     }
 
-    /// Reloads the page when it shows a file in `folder`. WebKit's reload keeps the scroll position.
+    /// Reloads the page when it shows a file in `folder` and restores its current scroll offset.
     public func servedFolderChanged(_ folder: URL) {
-        guard !hasEnded, fileLoad == nil, let base = servedBases[folder], let shown = url,
-            shown.absoluteString.hasPrefix(base.absoluteString)
+        guard !hasEnded, fileLoad == nil, coverLoading == nil, let made,
+            let base = servedBases[folder], let shown = made.url,
+            (tunnel?.remote(shown) ?? shown).absoluteString.hasPrefix(base.absoluteString)
         else { return }
-        reload()
+        if let scroll = folderReloadScroll, scroll.url == shown {
+            reload(preservingScroll: scroll.offset)
+            return
+        }
+        let wasLoading = isNavigating || made.isLoading
+        let previous = awaited
+        Task { [weak self, weak made] in
+            guard let self, let made else { return }
+            let coordinates: [Double]
+            do {
+                coordinates =
+                    try await self.race(within: .milliseconds(250)) { complete in
+                        made.callAsyncJavaScript(
+                            "return [window.scrollX, window.scrollY]", arguments: [:], in: nil, in: .defaultClient
+                        ) {
+                            complete($0.map { $0 as? [Double] ?? [] })
+                        }
+                    } ?? []
+            } catch PageScriptError.replaced {
+                return
+            } catch {
+                coordinates = []
+            }
+            guard !self.hasEnded, self.fileLoad == nil, self.coverLoading == nil,
+                self.tunnelOpening == nil, let current = made.url
+            else { return }
+            if current != shown {
+                if current.absoluteString.prefix(while: { $0 != "#" })
+                    == shown.absoluteString.prefix(while: { $0 != "#" })
+                {
+                    self.servedFolderChanged(folder)
+                }
+                return
+            }
+            guard self.awaited === previous, wasLoading || (!self.isNavigating && !made.isLoading) else { return }
+            let offset = coordinates.count == 2 ? CGPoint(x: coordinates[0], y: coordinates[1]) : nil
+            self.reload(preservingScroll: offset)
+        }
     }
 
     /// Loads the file the page shows at `folder`'s new `base`, since the page's URL went with the old one.
@@ -538,7 +609,9 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// A page on another machine asks its tunnel again first, since the forward ends with the machine's login.
-    public func reload() {
+    public func reload() { reload(preservingScroll: nil) }
+
+    private func reload(preservingScroll offset: CGPoint?) {
         guard coverLoading == nil else { return }
         guard let made else {
             _ = webView
@@ -549,11 +622,12 @@ public final class PageSurface: NSObject, ServedPage {
         awaited = nil
         if let tunnel, let url, PageAddress.isLoopback(url) {
             cancelTunnelOpening()
-            open(URLRequest(url: url), through: tunnel, reloading: true)
+            open(URLRequest(url: url), through: tunnel, reloading: true, preservingScroll: offset)
         } else if made.url == nil, let pendingURL {
             start(URLRequest(url: pendingURL), in: made)
         } else {
             awaited = made.reload()
+            if let awaited, let url = made.url, let offset { folderReloadScroll = (awaited, url, offset) }
         }
     }
 
@@ -564,7 +638,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     private func open(
         _ request: URLRequest, through tunnel: PageTunnel, reloading: Bool,
-        downloadPolicy: PageDownloadPolicy = .confirm
+        downloadPolicy: PageDownloadPolicy = .confirm, preservingScroll offset: CGPoint? = nil
     ) {
         guard let url = request.url else { return }
         awaited = nil
@@ -581,6 +655,7 @@ public final class PageSurface: NSObject, ServedPage {
                     forwarded.url = local
                     self.loadRequest(forwarded, in: self.webView, downloadPolicy: downloadPolicy)
                 }
+                if let navigation = self.awaited, let offset { self.folderReloadScroll = (navigation, local, offset) }
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.tunnelOpening = nil
@@ -596,6 +671,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     public func end() {
         hasEnded = true
+        folderReloadScroll = nil
         fileLoad = nil
         servedBases.removeAll()
         folders?.keep([], for: self)
@@ -833,6 +909,7 @@ public final class PageSurface: NSObject, ServedPage {
     private func failed(_ error: Error, in navigation: WKNavigation? = nil) {
         guard fileLoad == nil, tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
+        if folderReloadScroll?.navigation === navigation { folderReloadScroll = nil }
         let error = error as NSError
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
@@ -960,6 +1037,16 @@ extension PageSurface: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         guard tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
+        if let scroll = folderReloadScroll, scroll.navigation === navigation, webView.url == scroll.url {
+            webView.callAsyncJavaScript(
+                Self.restoresReloadScroll,
+                arguments: ["left": scroll.offset.x, "top": scroll.offset.y], in: nil, in: .defaultClient
+            ) { [weak self] _ in
+                if self?.folderReloadScroll?.navigation === scroll.navigation { self?.folderReloadScroll = nil }
+            }
+        } else {
+            folderReloadScroll = nil
+        }
         downloadPageURL = nil
         nativeDownloadRequest = nil
         navigationDownloadPolicy = .confirm
