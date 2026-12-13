@@ -209,6 +209,26 @@ zen pane navigate spec --reload                       # reload it after each cha
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
 
+## Hand a review to the user
+
+When a decision needs the user's eyes, open one named web pane to the right
+of your own pane. Run this from your own pane and leave out `--focus`.
+
+```sh
+zen pane open http://localhost:3000/settings --split right --name settings-review
+```
+
+Once the page opens, ask in your own terminal response. Name the review pane,
+say what to try, and ask one concrete question. End your turn so the user can
+reply in your pane. Leave the review pane open while you wait.
+
+> In `settings-review` on the right, collapse the sidebar once. Should the
+> label stay visible at this width or disappear with the sidebar?
+
+If the split or the page fails to open, say so in your pane and give the user
+the URL or file path with the same question. Do not switch tabs or take focus
+to work around it.
+
 ## Waiting
 
 - Pass `--timeout 600` to `zen wait` and `zen pane run --wait`. If the shell
