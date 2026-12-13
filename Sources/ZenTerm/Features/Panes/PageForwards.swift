@@ -61,10 +61,6 @@ final class PageForwards {
         return port
     }
 
-    func key(carriedBy localPort: Int, on machine: String) -> Key? {
-        localPorts.first { $0.key.machine == machine && $0.value == localPort }?.key
-    }
-
     func release(_ rider: AnyObject) {
         let id = ObjectIdentifier(rider)
         for (key, ids) in riders where ids.contains(id) {

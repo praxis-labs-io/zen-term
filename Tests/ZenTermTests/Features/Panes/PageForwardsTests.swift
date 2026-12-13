@@ -75,7 +75,7 @@ final class PageForwardsTests {
         first.close()
         await settle()
         #expect(unforwarded.isEmpty)
-        #expect(second.carries(URL(string: "http://localhost:4100/")!))
+        #expect(second.carries(URL(string: "http://127.0.0.1:4100/")!))
         second.close()
         await settle()
         #expect(unforwarded == ["rohan 127.0.0.1:3000"])
@@ -102,6 +102,23 @@ final class PageForwardsTests {
         second.close()
         await settle()
         #expect(unforwarded == ["rohan 127.0.0.1:3000"])
+    }
+
+    @Test func aPageKeepsItsAddressAfterAnotherPageGetsANewLocalPort() async throws {
+        let first = forwards.tunnel(on: "rohan")
+        let second = forwards.tunnel(on: "rohan")
+        defer {
+            first.close()
+            second.close()
+        }
+        let remote = try #require(URL(string: "http://localhost:3000/"))
+        let previous = try await first.open(remote)
+        _ = try await second.open(remote)
+        recorder.localPort = 4200
+        let updated = try await second.open(remote)
+        #expect(previous != updated)
+        #expect(first.remote(previous) == remote)
+        #expect(second.remote(updated) == remote)
     }
 
     @Test func anotherMachinesForwardIsNotThisPagesToCarry() async throws {

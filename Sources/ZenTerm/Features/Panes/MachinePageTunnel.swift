@@ -7,6 +7,7 @@ final class MachinePageTunnel: PageTunnel {
     let machine: String
     private weak var forwards: PageForwards?
     private var isClosed = false
+    private var remotePorts: [Int: Int] = [:]
 
     init(machine: String, forwards: PageForwards) {
         self.machine = machine
@@ -25,23 +26,26 @@ final class MachinePageTunnel: PageTunnel {
             }
         let local = try await forwards.open(
             PageForwards.Key(machine: machine, host: destination, port: Self.port(of: url)), for: self)
-        if isClosed { forwards.release(self) }
+        if isClosed {
+            forwards.release(self)
+        } else {
+            remotePorts[local] = Self.port(of: url)
+        }
         return Self.url(url, port: local)
     }
 
     func remote(_ url: URL) -> URL {
-        guard PageAddress.isLoopback(url), let key = forwards?.key(carriedBy: Self.port(of: url), on: machine) else {
-            return url
-        }
-        return Self.url(url, port: key.port)
+        guard PageAddress.isLoopback(url), let remote = remotePorts[Self.port(of: url)] else { return url }
+        return Self.url(url, port: remote)
     }
 
     func carries(_ url: URL) -> Bool {
-        PageAddress.isLoopback(url) && forwards?.key(carriedBy: Self.port(of: url), on: machine) != nil
+        PageAddress.isLoopback(url) && remotePorts[Self.port(of: url)] != nil
     }
 
     func close() {
         isClosed = true
+        remotePorts.removeAll()
         forwards?.release(self)
     }
 
