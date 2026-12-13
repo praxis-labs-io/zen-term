@@ -27,9 +27,9 @@ final class TabControllerLayoutApplyTests {
 
     private func address(_ surface: TerminalSurface) -> String? { addresses[ObjectIdentifier(surface)] }
 
-    private func mountTab(_ panes: LayoutDocument.Pane, mainPane: Int?) throws -> TabController {
+    private func mountTab(_ panes: LayoutDocument.Pane, mainPane: Int?, key: UUID = UUID()) throws -> TabController {
         let controller = TabController(
-            initialCWD: nil, restoring: panes, mainPane: mainPane,
+            key: key, initialCWD: nil, restoring: panes, mainPane: mainPane,
             makeSurface: { [weak self] in
                 let surface = RecordingSurface()
                 self?.spawned.append(surface)
@@ -92,5 +92,28 @@ final class TabControllerLayoutApplyTests {
 
         apply(Self.leaf("t3"), mainPane: nil, to: tab)
         #expect(mainPaneMarker(tab) == nil)
+    }
+
+    @Test func applyingAReturnToTheOriginalTab_detachesTheReturnedFloatAndKeepsTheOtherFloat() throws {
+        let tab = try mountTab(Self.leaf("t1"), mainPane: nil, key: LayoutRestore.Orphan.reopenedKey(of: UUID()))
+        let area = NSSize(width: 900, height: 600)
+        let returning = tab.openFloatPane(running: nil, cwd: nil, in: area)
+        let staying = tab.openFloatPane(running: nil, cwd: nil, in: area)
+        let departingSurface = try #require(spawned.dropLast().last)
+        let stayingSurface = try #require(spawned.last)
+        addresses[ObjectIdentifier(departingSurface)] = "t2"
+        addresses[ObjectIdentifier(stayingSurface)] = "t3"
+        var incoming = tab.layout(address: address)
+        incoming.floats.removeAll { $0.pane.terminal == "t2" }
+        var detached: [String] = []
+
+        tab.apply(
+            incoming, floatArea: area, address: address, detach: { detached += $0.compactMap(address) },
+            reattaching: { $0 }, adopting: { $0 })
+
+        #expect(detached == ["t2"])
+        #expect(!tab.isFloatPane(token: returning))
+        #expect(tab.isFloatPane(token: staying))
+        #expect(tab.layout(address: address).panes == incoming.panes)
     }
 }

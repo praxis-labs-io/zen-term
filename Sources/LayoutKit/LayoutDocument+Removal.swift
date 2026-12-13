@@ -43,11 +43,16 @@ extension LayoutDocument.Pane {
     /// The tree without the leaves whose terminal is in `addresses`, a split collapsing to its other side. Nil when
     /// no leaf is left.
     public func removing(_ addresses: Set<String>) -> LayoutDocument.Pane? {
+        keepingTerminals { $0.terminal.map(addresses.contains) != true }
+    }
+
+    /// Keeps the matching leaves and collapses a split that loses one side.
+    public func keepingTerminals(where keep: (LayoutDocument.Terminal) -> Bool) -> LayoutDocument.Pane? {
         switch self {
         case .leaf(let terminal):
-            return terminal.terminal.map(addresses.contains) == true ? nil : self
+            return keep(terminal) ? self : nil
         case .split(let axis, let ratio, let a, let b):
-            switch (a.removing(addresses), b.removing(addresses)) {
+            switch (a.keepingTerminals(where: keep), b.keepingTerminals(where: keep)) {
             case (let a?, let b?): return .split(axis: axis, ratio: ratio, a: a, b: b)
             case (let side?, nil), (nil, let side?): return side
             case (nil, nil): return nil

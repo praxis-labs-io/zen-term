@@ -78,6 +78,10 @@ nonisolated struct LayoutRestore {
             return UUID(uuid: bytes.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) })
         }
 
+        static func isReopenedKey(_ key: UUID) -> Bool {
+            key.uuid.6 >> 4 == 8
+        }
+
         // Only in the tab `zen.tab` names, so a split lands under the same tab key on every Mac.
         @MainActor
         func splitTarget(among tabs: [TabController], addressOf: (TerminalSurface) -> String?)

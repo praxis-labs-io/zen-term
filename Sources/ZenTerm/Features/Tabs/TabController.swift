@@ -436,7 +436,6 @@ final class TabController: NSObject {
 
     func start() { paneCanvas.start() }
 
-    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
     func apply(
         _ tab: LayoutDocument.Tab, floatArea: NSSize, address: (TerminalSurface) -> String?,
         detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
@@ -444,12 +443,27 @@ final class TabController: NSObject {
     ) {
         pinnedTitle = tab.name
         let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
-        let moving = paneFloats.handles.filter { address($0.surface).map(inTree.contains) == true }
-        let movedTokens = Dictionary(moving.compactMap { float in address(float.surface).map { ($0, float.token) } }) {
+        let reopened = LayoutRestore.Orphan.isReopenedKey(key)
+        let inFloats = Set(tab.floats.compactMap(\.pane.terminal))
+        let departing = paneFloats.handles.filter { float in
+            guard let at = address(float.surface) else { return false }
+            return inTree.contains(at) || (reopened && !inFloats.contains(at))
+        }
+        var movedTokens = Dictionary(departing.compactMap { float in address(float.surface).map { ($0, float.token) } })
+        {
             first, _ in first
         }
-        if !moving.isEmpty { detach(moving.map(\.surface)) }
-        for float in moving { paneFloats.close(token: float.token, by: .agent) }
+        if !departing.isEmpty { detach(departing.map(\.surface)) }
+        for float in departing { paneFloats.close(token: float.token, by: .agent) }
+        if reopened {
+            for (edge, incoming) in [(DrawerEdge.bottom, tab.drawers.bottom), (.right, tab.drawers.right)] {
+                guard let drawer = drawerHandle(edge), let at = address(drawer.surface), at != incoming?.terminal
+                else { continue }
+                movedTokens[at] = drawer.token
+                detach([drawer.surface])
+                closeDrawer(edge, by: .agent)
+            }
+        }
         let attached = Set(paneCanvas.allSurfaces.compactMap(address))
         let panes = tab.panes.mapTerminals { terminal in
             guard terminal.terminal.map(attached.contains) != true else { return terminal }

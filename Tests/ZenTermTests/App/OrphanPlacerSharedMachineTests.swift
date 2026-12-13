@@ -232,6 +232,66 @@ struct OrphanPlacerSharedMachineTests {
         #expect(documents.document?.workspaces.first?.tabs.map(\.key).contains(Self.reopened(gone)) == true)
     }
 
+    @Test(arguments: [true, false])
+    func reopensRacingAcrossWorkspaceVersions_keepOneTab(firstWriterUsesFallback: Bool) async throws {
+        let (gone, fallback, labeled) = (UUID(), UUID(), UUID())
+        let (documents, a, b) = try await apps(showing: [Self.workspace(fallback)], theMachineRunsItsOwnApp: false)
+        a.live = [a.float(inTab: gone, workspace: labeled)]
+        b.live = [b.float(inTab: gone, workspace: labeled)]
+        await a.placeAppeared()
+        try documents.store(LayoutDocument(workspaces: b.shown.workspaces + [Self.workspace(labeled)]))
+        try await b.read()
+        await b.placeAppeared()
+
+        let key = Self.reopened(gone)
+        #expect(a.shown.workspaces.first { $0.tabs.contains { $0.key == key } }?.key == fallback)
+        #expect(b.shown.workspaces.first { $0.tabs.contains { $0.key == key } }?.key == labeled)
+        let (first, second) = firstWriterUsesFallback ? (a, b) : (b, a)
+        try await first.write()
+        try await second.write()
+        try await first.read()
+
+        #expect(Self.tabsHoldingTheTerminal(in: documents.document) == [key])
+        let holders = documents.document?.workspaces.filter { $0.tabs.contains { $0.key == key } }
+        #expect(holders?.map(\.key) == [firstWriterUsesFallback ? fallback : labeled])
+        #expect(a.storedForm == documents.document)
+        #expect(b.storedForm == documents.document)
+    }
+
+    @Test(arguments: [true, false])
+    func reopensRacingWithDifferentPanes_keepBothCaptures(firstWriterHasThePage: Bool) async throws {
+        let (gone, workspace) = (UUID(), UUID())
+        let (documents, a, b) = try await apps(showing: [Self.workspace(workspace)], theMachineRunsItsOwnApp: false)
+        a.live = [a.float(inTab: gone, workspace: workspace)]
+        b.live = [b.float(inTab: gone, workspace: workspace)]
+        await a.placeAppeared()
+        await b.placeAppeared()
+        var aWorkspace = try #require(a.shown.workspaces.first)
+        var bWorkspace = try #require(b.shown.workspaces.first)
+        let key = Self.reopened(gone)
+        let index = try #require(aWorkspace.tabs.firstIndex { $0.key == key })
+        let page = LayoutDocument.Page(url: "https://example.com", token: 1201, sessionState: Data([1]))
+        aWorkspace.tabs[index].panes = .split(
+            axis: .vertical, ratio: 0.5, a: aWorkspace.tabs[index].panes, b: .leaf(.init(cwd: nil, page: page)))
+        bWorkspace.tabs[index].panes = .split(
+            axis: .horizontal, ratio: 0.5, a: bWorkspace.tabs[index].panes,
+            b: .leaf(.init(cwd: "/", terminal: "t10")))
+        a.shown = LayoutDocument(workspaces: [aWorkspace])
+        b.shown = LayoutDocument(workspaces: [bWorkspace])
+
+        let (first, second) = firstWriterHasThePage ? (a, b) : (b, a)
+        try await first.write()
+        try await second.write()
+        try await first.read()
+
+        let tabs = documents.document?.workspaces.flatMap(\.tabs).filter { $0.key == key } ?? []
+        let tab = try #require(tabs.count == 1 ? tabs.first : nil)
+        #expect(tab.panes.terminals.compactMap(\.terminal).sorted() == [Self.terminal, "t10"].sorted())
+        #expect(tab.panes.terminals.compactMap(\.page) == [page])
+        #expect(a.storedForm == documents.document)
+        #expect(b.storedForm == documents.document)
+    }
+
     @Test(arguments: [true, false], [true, false])
     func aTabAnotherAppSavesLate_takesItsTerminalBack_soTheDocumentHoldsItOnce(
         theLateAppIsTheMachinesOwn: Bool, reopenedIsWrittenFirst: Bool

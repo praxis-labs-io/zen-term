@@ -5,13 +5,46 @@ import WorktreeKit
 // Reapplies this Mac's change since `base` onto the stored copy another writer changed, by workspace and tab.
 nonisolated enum LayoutMerge {
     static func merged(base: LayoutDocument, mine: LayoutDocument, stored: LayoutDocument) -> LayoutDocument {
-        let workspaces = returningReopenedTerminals(
-            mergedList(
-                base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
-                merge: mergedWorkspace)
-        ).filter { !$0.tabs.isEmpty }
+        let merged = mergedList(
+            base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
+            merge: mergedWorkspace)
+        let workspaces = returningReopenedTerminals(coalescingReopenedTabs(merged, stored: stored.workspaces))
+            .filter { !$0.tabs.isEmpty }
         return LayoutDocument(
             workspaces: workspaces, core: changed(base: base.core, mine: mine.core, stored: stored.core))
+    }
+
+    private static func coalescingReopenedTabs(
+        _ workspaces: [LayoutDocument.Workspace], stored: [LayoutDocument.Workspace]
+    ) -> [LayoutDocument.Workspace] {
+        let storedLocations = Dictionary(
+            stored.flatMap { workspace in
+                workspace.tabs.filter { LayoutRestore.Orphan.isReopenedKey($0.key) }.map { ($0.key, workspace.key) }
+            }
+        ) { first, _ in first }
+        var reopened: [UUID: (workspace: UUID, tab: LayoutDocument.Tab)] = [:]
+        for workspace in workspaces {
+            for tab in workspace.tabs where LayoutRestore.Orphan.isReopenedKey(tab.key) {
+                if let first = reopened[tab.key] {
+                    if workspace.key == storedLocations[tab.key], workspace.key != first.workspace {
+                        reopened[tab.key] = (workspace.key, mergedTab(base: nil, mine: tab, stored: first.tab))
+                    } else {
+                        reopened[tab.key]?.tab = mergedTab(base: nil, mine: first.tab, stored: tab)
+                    }
+                } else {
+                    reopened[tab.key] = (workspace.key, tab)
+                }
+            }
+        }
+        return workspaces.map { workspace in
+            var workspace = workspace
+            workspace.tabs = workspace.tabs.compactMap { tab in
+                guard LayoutRestore.Orphan.isReopenedKey(tab.key) else { return tab }
+                guard reopened[tab.key]?.workspace == workspace.key else { return nil }
+                return reopened.removeValue(forKey: tab.key)?.tab
+            }
+            return workspace
+        }
     }
 
     // An app reopens a tab it reads as gone while another app may still hold that tab unwritten, so the tab wins here.
@@ -29,12 +62,23 @@ nonisolated enum LayoutMerge {
                 guard let returned = held[tab.key] else { return tab }
                 let isReturned = { (pane: LayoutDocument.Terminal) in pane.terminal.map(returned.contains) ?? false }
                 guard tab.terminals.contains(where: isReturned) else { return tab }
-                guard let panes = tab.panes.removing(returned) else { return nil }
                 var tab = tab
-                tab.panes = panes
                 tab.drawers.bottom = tab.drawers.bottom.flatMap { isReturned($0) ? nil : $0 }
                 tab.drawers.right = tab.drawers.right.flatMap { isReturned($0) ? nil : $0 }
                 tab.floats.removeAll { isReturned($0.pane) }
+                if let panes = tab.panes.removing(returned) {
+                    tab.panes = panes
+                } else if let bottom = tab.drawers.bottom {
+                    tab.panes = .leaf(bottom)
+                    tab.drawers.bottom = nil
+                } else if let right = tab.drawers.right {
+                    tab.panes = .leaf(right)
+                    tab.drawers.right = nil
+                } else if !tab.floats.isEmpty {
+                    tab.panes = .leaf(tab.floats.removeFirst().pane)
+                } else {
+                    return nil
+                }
                 return tab
             }
             return workspace
@@ -65,9 +109,14 @@ nonisolated enum LayoutMerge {
     private static func mergedTab(
         base: LayoutDocument.Tab?, mine: LayoutDocument.Tab, stored: LayoutDocument.Tab
     ) -> LayoutDocument.Tab {
-        guard let base else { return mine }
-        let layout = base.withoutPageSessionStates == mine.withoutPageSessionStates ? stored : mine
-        let before = base.pagesByToken
+        let layout: LayoutDocument.Tab
+        if let base {
+            layout = base.withoutPageSessionStates == mine.withoutPageSessionStates ? stored : mine
+        } else {
+            guard LayoutRestore.Orphan.isReopenedKey(mine.key) else { return mine }
+            layout = addingReopenedPanes(from: stored, to: mine)
+        }
+        let before = base?.pagesByToken ?? [:]
         let local = mine.pagesByToken
         let remote = stored.pagesByToken
         return layout.mapTerminals { terminal in
@@ -83,6 +132,32 @@ nonisolated enum LayoutMerge {
             }
             return terminal
         }
+    }
+
+    private static func addingReopenedPanes(from other: LayoutDocument.Tab, to preferred: LayoutDocument.Tab)
+        -> LayoutDocument.Tab
+    {
+        let addresses = Set(preferred.terminals.compactMap(\.terminal))
+        let pages = Set(preferred.terminals.compactMap { $0.page?.token })
+        func isNew(_ pane: LayoutDocument.Terminal) -> Bool {
+            pane.terminal.map(addresses.contains) != true && pane.page?.token.map(pages.contains) != true
+        }
+
+        var tab = preferred
+        if let extra = other.panes.keepingTerminals(where: isNew) {
+            tab.panes = .split(axis: .vertical, ratio: 0.5, a: tab.panes, b: extra)
+        }
+        let drawers: [WritableKeyPath<LayoutDocument.Drawers, LayoutDocument.Terminal?>] = [\.bottom, \.right]
+        for edge in drawers {
+            guard let drawer = other.drawers[keyPath: edge], isNew(drawer) else { continue }
+            if tab.drawers[keyPath: edge] == nil {
+                tab.drawers[keyPath: edge] = drawer
+            } else {
+                tab.panes = .split(axis: .vertical, ratio: 0.5, a: tab.panes, b: .leaf(drawer))
+            }
+        }
+        tab.floats += other.floats.filter { isNew($0.pane) }
+        return tab
     }
 
     private static func changed<Value: Equatable>(base: Value, mine: Value, stored: Value) -> Value {

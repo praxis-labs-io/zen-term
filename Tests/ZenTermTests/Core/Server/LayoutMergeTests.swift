@@ -235,4 +235,29 @@ struct LayoutMergeTests {
         #expect(tabs.first { $0.key == reopened.key }?.panes == leaf("t10"), "the reopened tab kept the terminal")
         #expect(tabs.first { $0.key == alone.key }?.panes == leaf("t9"), "a tab reopened for another tab lost a pane")
     }
+
+    @Test(arguments: [true, false])
+    func aReopenedTabThatReturnsItsTree_promotesADrawerOrFloatToKeepTheTab(hasDrawer: Bool) throws {
+        let returned = LayoutDocument.Terminal(cwd: "/", terminal: "t9")
+        let drawer = LayoutDocument.Terminal(cwd: "/drawer", terminal: "t10")
+        let float = LayoutDocument.Float(pane: LayoutDocument.Terminal(cwd: "/float", terminal: "t11"))
+        var late = Self.tab("/late")
+        late.floats = [LayoutDocument.Float(pane: returned)]
+        var reopened = Self.tab("/", key: LayoutRestore.Orphan.reopenedKey(of: late.key))
+        reopened.panes = .leaf(returned)
+        reopened.drawers.right = hasDrawer ? drawer : nil
+        reopened.floats = [float]
+        var mine = a
+        mine.tabs.append(late)
+        var stored = a
+        stored.tabs.append(reopened)
+
+        let tabs = Self.merged(base: [a], mine: [mine], stored: [stored]).flatMap(\.tabs)
+
+        let kept = try #require(tabs.first { $0.key == reopened.key })
+        #expect(kept.panes == .leaf(hasDrawer ? drawer : float.pane))
+        #expect(kept.drawers.right == nil)
+        #expect(kept.floats == (hasDrawer ? [float] : []))
+        #expect(tabs.flatMap(\.terminals).filter { $0.terminal == "t9" } == [returned])
+    }
 }

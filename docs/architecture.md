@@ -1786,11 +1786,11 @@ reports none.
   document whose read or write failed, and the pass rechecks, each with backoff while either is
   out. An unreadable document, or one a newer app wrote, decides nothing
   and waits for a document change without polling. That tab's key is hashed from the gone one's
-  (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and apps
-  that decide at once make the same tab in the same workspace, which the tab-level merge keeps
-  once. No app sees another's unwritten tab, so `LayoutMerge` returns a terminal to the tab it
-  waited for: when a merged document holds a tab and the tab reopened from its key, the reopened
-  tab loses each terminal the first holds, and goes when its pane tree empties. A helper whose
+  (`Orphan.reopeningItsGoneTab`). `LayoutMerge` keeps one tab under that key and combines the panes
+  from concurrent reopens. If app snapshots name different workspaces, the saved workspace keeps
+  the tab. A late save of the original tab takes back the terminals it holds. A remaining drawer
+  or float becomes a tree pane if the handoff empties the tree. The reopened tab closes when it
+  has no panes left. A helper whose
   parent's tab is in another machine's document gets no such return, since no merge reads two
   documents.
   `workspace` opens as a new tab in
