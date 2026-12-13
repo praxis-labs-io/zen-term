@@ -161,6 +161,7 @@ final class ControlPageTests: WindowTestCase {
         for (cmd, args) in [
             (ControlCommand.pageRead, ControlArgs(pane: pane)),
             (.pageEval, ControlArgs(pane: pane, script: "return 1")),
+            (.pageNavigate, ControlArgs(pane: pane, address: done.path, waitFor: "Done")),
             (.paneSnapshot, ControlArgs(pane: pane)),
         ] {
             guard case .failure(let error) = try send(cmd, args) else { return XCTFail("\(cmd.rawValue) answered") }

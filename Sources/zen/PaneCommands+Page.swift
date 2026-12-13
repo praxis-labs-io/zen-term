@@ -56,6 +56,9 @@ extension PaneCommands {
                 throw ValidationError(
                     "--float takes no --split, --tab, --width or --height: a float covers its tab at the float's size.")
             }
+            if float, waitFor != nil {
+                throw ValidationError("A web float waits for its URL with zen wait --url.")
+            }
             if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
             if width != nil, split != .right {
                 throw ValidationError("--width sizes a page opened with --split right.")

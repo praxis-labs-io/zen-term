@@ -55,6 +55,7 @@ struct PageResponder {
         guard let place = page(request.args.pane, for: request) else {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
         }
+        if request.args.waitFor != nil, let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
         let page = place.page.page
         switch (request.args.address, request.args.navigation) {
         case (let address?, nil):

@@ -11,6 +11,10 @@ extension ControlResponder {
         }
         let folder = request.caller?.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let args = request.args
+        if args.float == true, args.waitFor != nil {
+            return reply(
+                .failure(ControlError(.badRequest, "A web float waits for its URL with page.wait.")))
+        }
         if args.float == true, args.dir != nil || args.newTab == true || args.width != nil || args.height != nil {
             return reply(
                 .failure(

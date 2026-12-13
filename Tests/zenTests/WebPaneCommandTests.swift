@@ -188,6 +188,7 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--tab"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--width", "440pt"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--height", "0.5"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--wait-for", "Done"]))
     }
 
     func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {

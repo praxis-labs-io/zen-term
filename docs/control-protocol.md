@@ -416,7 +416,9 @@ outside it or its tab closes, and with its parent, and the layout keeps none. Wh
 other pane of its tab, since the float covers them: a caller could read what the person types.
 `page.navigate`, `page.console`, `page.wait` and `pane.close` work on it as on any web pane. Its
 sign-ins land in the store for the tab's machine. A float covers its tab at the float's size, so
-`float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`.
+`float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`. To wait for a float, use
+`page.wait` with its URL. Opening one with `wait_for` is a `bad_request`, and navigating one with
+`wait_for` is `refused`.
 
 A file loads over http, never as a `file:` URL. ZenTerm Server serves the file's folder, or a folder
 named itself, on `127.0.0.1`, so the page has a real origin and its `fetch`, XHR and module scripts
