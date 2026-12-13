@@ -166,7 +166,7 @@ struct PageResponder {
 
     // Answers `url` with the first URL the page went to that holds the text, even one before the wait began, so a
     // person who finished first still counts.
-    func waitPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
+    func waitPage(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         guard let text = request.args.url, !text.isEmpty else {
             return reply(.failure(ControlError(.badRequest, "page.wait needs a url to wait for.")))
         }
@@ -176,15 +176,17 @@ struct PageResponder {
         let seconds = min(max(request.args.timeout ?? ControlWire.defaultPaneWait, 1), ControlWire.longestPaneWait)
         let token = place.page.token
         let opened = place.window.listing(of: place.page)
-        Task { @MainActor in
+        let wait = Task { @MainActor in
             let outcome = await place.page.page.visits.wait(containing: text, within: Double(seconds))
             let pane = locate(page: token).map { $0.window.listing(of: $0.page) } ?? opened
             switch outcome {
             case .reached(let url): reply(.success(WaitResult(reason: .url, url: url.absoluteString, pane: pane)))
             case .ended: reply(.success(WaitResult(reason: .closed, pane: pane)))
             case .timedOut: reply(.success(WaitResult(reason: .timeout, pane: pane)))
+            case .cancelled: break
             }
         }
+        hangup.onHangup { wait.cancel() }
     }
 
     // Answers at once without waiting for a load: the console is what the page has logged so far.

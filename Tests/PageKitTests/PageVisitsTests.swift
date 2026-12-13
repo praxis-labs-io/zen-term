@@ -29,6 +29,18 @@ struct PageVisitsTests {
         #expect(await visits.wait(containing: "/callback", within: 5) == .ended)
     }
 
+    @Test func cancellingAWaitAnswersWithoutEndingThePage() async throws {
+        let visits = PageVisits()
+        let cancelled = Task { await visits.wait(containing: "/callback", within: 5) }
+        await Task.yield()
+        cancelled.cancel()
+        #expect(await cancelled.value == .cancelled)
+
+        let callback = try #require(URL(string: "https://example.com/callback"))
+        visits.record(callback)
+        #expect(await visits.wait(containing: "/callback", within: 5) == .reached(callback))
+    }
+
     @Test func aPageRecordsAPageItGoesToOnItsOwn() async throws {
         let site = try await LoopbackSite([
             "/login": .init(status: 200, html: "<title>Login</title><script>location = '/done'</script>"),
