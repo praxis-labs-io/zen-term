@@ -49,9 +49,10 @@ public struct AgentSetup: Sendable {
         let protectEdits = !agent.permitsReplacingEdits
         let recognized = zip(installed, copies).map(recognizes)
         if protectEdits, try isFromNewerBuild(installed) { return .newer }
+        if try hasEditedStamp() { return .edited }
         if registration?.hasOwnEntry() != true {
             if installed.allSatisfy({ $0 == nil }) { return .notInstalled }
-            if protectEdits, !recognized.contains(true) { return forStartup ? .edited : .notInstalled }
+            if agent == .codex, !recognized.contains(true) { return forStartup ? .edited : .notInstalled }
         }
         if forStartup, try installedLegacySkill(registration: registration) != nil { return .outdated }
         guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
@@ -91,6 +92,7 @@ public struct AgentSetup: Sendable {
     public func remove() throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)
         let legacy = try installedLegacySkill(registration: registration)
+        let removeStamp = agent == .agy ? try stamp() != nil : true
         let removable: [OwnedCopy]
         if agent.permitsReplacingEdits {
             removable = copies
@@ -115,7 +117,13 @@ public struct AgentSetup: Sendable {
             _ = rmdir(legacy.deletingLastPathComponent().path)
             changes.append("Removed the zen skill from \(legacy.path)")
         }
-        _ = try delete(stampURL)
+        if removeStamp {
+            _ = try delete(stampURL)
+        }
+        if agent == .agy, !changes.isEmpty {
+            _ = rmdir(configRoot.appendingPathComponent("skills").path)
+            _ = rmdir(configRoot.path)
+        }
         return changes
     }
 
@@ -135,9 +143,10 @@ public struct AgentSetup: Sendable {
                 message: "A newer ZenTerm installed this \(agent.displayName) integration. Run setup with that version."
             )
         }
-        for (data, copy) in zip(installed, copies) where data != nil && !recognizes(data, copy) {
-            throw AgentSetupError(
-                message: "Setup found a local edit at \(copy.url.path). Move it aside, then rerun setup.")
+        let editedCopy = zip(installed, copies).first { data, copy in data != nil && !recognizes(data, copy) }
+        let editedStamp = try hasEditedStamp() ? stampURL : nil
+        if let url = editedCopy?.1.url ?? editedStamp {
+            throw AgentSetupError(message: "Setup found a local edit at \(url.path). Move it aside, then rerun setup.")
         }
     }
 
@@ -157,10 +166,28 @@ public struct AgentSetup: Sendable {
 
     private func installedBuild(for installed: [Data?]) throws(AgentSetupError) -> Int? {
         let data = installed.compactMap { $0 }
-        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return nil }
-        let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
-        guard fields.count == 2, fields[1] == BundledAgentFiles.version(of: data) else { return nil }
-        return Int(fields[0])
+        guard data.count == copies.count, let stamp = try stamp(),
+            stamp.version == BundledAgentFiles.version(of: data)
+        else { return nil }
+        return stamp.build
+    }
+
+    private func stamp() throws(AgentSetupError) -> (build: Int, version: Substring)? {
+        guard let data = try contents(of: stampURL) else { return nil }
+        return Self.parseStamp(data)
+    }
+
+    private func hasEditedStamp() throws(AgentSetupError) -> Bool {
+        guard agent == .agy, let data = try contents(of: stampURL) else { return false }
+        return Self.parseStamp(data) == nil
+    }
+
+    private static func parseStamp(_ data: Data) -> (build: Int, version: Substring)? {
+        let fields = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        guard fields.count == 2, let build = Int(fields[0]), fields[1].utf8.count == 64,
+            fields[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { return nil }
+        return (build, fields[1])
     }
 
     private func contents(of url: URL) throws(AgentSetupError) -> Data? {

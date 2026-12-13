@@ -602,7 +602,7 @@ argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's 
 the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm` it exits 1
 without asking, which ssh reads as no; with `none`, a notice, it exits 0. Any failure exits 1,
 or 3 without an instance, and prints neither prompt nor answer.
-`zen context [--agent claude|codex|pi]` prints, as text, what an agent in this pane is told when its
+`zen context [--agent claude|codex|pi|agy]` prints, as text, what an agent in this pane is told when its
 session starts: its pane (the token, or the terminal address in a pane no app here numbered), its
 machine's name from the server's hello, and for a helper, its parent and the `zen pane send`
 command that reaches it. A parent on a Mac that added this machine is named by the address this
@@ -611,10 +611,14 @@ taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reac
 those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
-`zen setup claude`, `zen setup codex`, and `zen setup pi` install a user skill and session
+`zen context --agent agy --hook-json` returns the same message as Antigravity SessionStart
+JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`.
+`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` install a user skill and session
 integration for their agent. Each takes `--remove`. Codex uses `skills/zen/SKILL.md`
 and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/hooks`
 before Codex runs it.
+Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
+`hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
 `zen codex --workspace-access [arguments...]` launches Codex from a pane with an invocation-only workspace
 permissions profile that allows the ZenTerm Server socket and the app socket when present.
 It forwards arguments to Codex. Legacy Codex sandbox settings take precedence over profiles.

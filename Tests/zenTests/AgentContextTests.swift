@@ -78,4 +78,35 @@ final class AgentContextTests: XCTestCase {
         XCTAssertFalse(AgentContext.isZenPane(token: 31, environment: [:]))
         XCTAssertFalse(AgentContext.isZenPane(token: 31, environment: ["ZEN_PANE": "32"]))
     }
+
+    func test_antigravityHookReturnsOneSystemMessageForRootAndHelper() throws {
+        let command = try XCTUnwrap(
+            try Zen.parseAsRoot(["context", "--agent", "agy", "--hook-json"]) as? ContextCommand)
+        let root = AgentContext(pane: "31", paneIsZenPane: true, machine: "air", name: nil, parent: nil)
+        let helper = AgentContext(
+            pane: "32", paneIsZenPane: true, machine: "air", name: "review \"🧪\"", parent: "31")
+        for context in [root, helper] {
+            let json = try JSONDecoder().decode(
+                [String: [[String: [String: String]]]].self, from: Data(try command.output(for: context).utf8))
+            XCTAssertEqual(json, ["injectSteps": [["systemMessage": ["systemMessage": context.text(for: .agy)]]]])
+        }
+        XCTAssertTrue(root.text(for: .agy).contains("load the `zen` skill"))
+        XCTAssertFalse(root.text(for: .agy).contains("You are helper"))
+        XCTAssertTrue(helper.text(for: .agy).contains(#"`zen pane send --pane 31 --enter "<result>"`"#))
+        XCTAssertTrue(helper.text(for: .agy).contains("ask_question"))
+    }
+
+    func test_hookJSONRequiresAntigravity() {
+        XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--hook-json"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--agent", "codex", "--hook-json"]))
+    }
+
+    func test_contextOutsideAPaneFailsWithAppExitCode() async {
+        do {
+            _ = try await ContextCommand.context(ConnectionOptions(), environment: [:])
+            XCTFail("Expected context to fail outside a pane.")
+        } catch {
+            XCTAssertEqual(error.exitCode, 1)
+        }
+    }
 }

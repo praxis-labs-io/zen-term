@@ -61,7 +61,7 @@ final class PaneSurfaceLauncher {
     }
 
     private func recordProfile(for surface: TerminalSurface, launch: TerminalSurfaceConfig) {
-        if launch.machine == nil, launch.environment[ManagedAgent.codex.configEnvironmentKey] == nil,
+        if launch.machine == nil, ManagedAgent.codex.configEnvironmentKey.flatMap({ launch.environment[$0] }) == nil,
             launch.environment["HOME"] == nil
         {
             appProfileSurfaces.add(surface)

@@ -36,7 +36,7 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 ```
 
-`zen setup claude`, `zen setup codex`, and `zen setup pi` teach these agents to use `zen`.
+`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` teach these agents to use `zen`.
 Each installs a zen skill plus its agent integration, and the same command with
 `--remove` takes it out again. The skill shows the agent how to start helpers and
 long-running commands in panes and wait on them. ZenTerm offers setup when it
@@ -148,8 +148,9 @@ on you or finished its turn.
 
 An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
 The helper runs in a float you open from its row, so you can watch it or step in.
-`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
-and session integration.
+For Antigravity, `zen setup agy` installs the zen plugin in `~/.gemini/config/plugins/zen`.
+New Antigravity sessions load the `zen` skill and receive pane context on their first turn.
+Use `zen setup agy --remove` to remove the plugin's shipped files.
 For Codex CLI, open `/hooks` after setup to review and
 trust the session hook. Launch Codex from a ZenTerm pane with
 `zen codex --workspace-access` to opt in to workspace writes and ZenTerm pane control

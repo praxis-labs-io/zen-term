@@ -16,7 +16,9 @@ final class AgentSetupOffer {
     ) {
         guard let name else { return }
         let program = AgentKey.of(name) == "claude" ? "claude" : AgentRoster.agentName(notifying: name, listed: [])
-        guard let program, let agent = ManagedAgent(rawValue: program) else { return }
+        guard let program, let agent = ManagedAgent(rawValue: program == "antigravity" ? "agy" : program) else {
+            return
+        }
         started(agent, onAppProfile: onAppProfile) { show(agent, $0) }
     }
 
