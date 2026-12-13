@@ -30,7 +30,7 @@ public struct PageLoad: Sendable, Equatable {
 public final class PageSurface: NSObject, ServedPage {
     public weak var delegate: PageSurfaceDelegate?
     public var view: NSView { frame }
-    public var url: URL? { made?.url ?? pendingURL }
+    public var url: URL? { downloadPageURL ?? made?.url ?? pendingURL }
     public var title: String {
         made?.title.flatMap { $0.isEmpty ? nil : $0 } ?? servedFile?.lastPathComponent ?? url?.host()
             ?? url?.lastPathComponent ?? ""
@@ -100,6 +100,9 @@ public final class PageSurface: NSObject, ServedPage {
     // WebKit never answers a script whose document a load replaced, so a commit ends each race in flight.
     private var raceEnds: [UUID: () -> Void] = [:]
 
+    private var committedURL: URL?
+    private var downloadPageURL: URL?
+    private var downloadRequests: [ObjectIdentifier: URL] = [:]
     private var downloading: [(download: WKDownload, id: Int, destination: PageDownloadDestinations.Reservation)] = []
 
     // Runs in the client world, so a page that patches the DOM's prototypes cannot change the list.
@@ -429,9 +432,10 @@ public final class PageSurface: NSObject, ServedPage {
     private func keepServedInHistory() {
         guard let made else { return releaseStaleFolderHolds() }
         let list = made.backForwardList
-        let shown = ([made.url] + (list.backList + list.forwardList).map(\.url)).compactMap { $0 }
+        let shown = ([url] + (list.backList + list.forwardList).map(\.url)).compactMap { $0 }
+        let needed = shown + downloadRequests.values
         servedBases = servedBases.filter { _, base in
-            shown.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
+            needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
         releaseStaleFolderHolds()
     }
@@ -517,6 +521,7 @@ public final class PageSurface: NSObject, ServedPage {
             }
         }
         downloading.removeAll()
+        downloadRequests.removeAll()
         resumeWaiters()
         endRaces()
         observations.removeAll()
@@ -815,6 +820,8 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        downloadPageURL = nil
+        committedURL = webView.url
         finishedBehindCover = false
         coverTimeout?.cancel()
         coverTimeout = nil
@@ -866,6 +873,7 @@ extension PageSurface: WKDownloadDelegate {
             return reservation.file
         case .failure(let refusal):
             guard !hasEnded else { return nil }
+            _ = release(download)
             let id = downloads.start(refusal.file)
             if let item = downloads.end(id, failure: refusal.reason) { delegate?.page(self, ended: item) }
             return nil
@@ -897,11 +905,18 @@ extension PageSurface {
     private static let frameLoadInterruptedByPolicyChange = 102
 
     private func adopt(_ download: WKDownload) {
+        guard !hasEnded else { return download.cancel(nil) }
+        downloadPageURL = committedURL
+        downloadRequests[ObjectIdentifier(download)] = download.originalRequest?.url
         download.delegate = self
+        keepServedInHistory()
+        delegate?.pageDidChange(self)
         resumeWaiters()
     }
 
     private func release(_ download: WKDownload) -> (Int, PageDownloadDestinations.Reservation)? {
+        downloadRequests.removeValue(forKey: ObjectIdentifier(download))
+        keepServedInHistory()
         guard let index = downloading.firstIndex(where: { $0.download === download }) else { return nil }
         let record = downloading.remove(at: index)
         return (record.id, record.destination)

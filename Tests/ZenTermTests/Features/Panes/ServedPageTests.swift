@@ -93,6 +93,25 @@ final class ServedPageTests {
         }
     }
 
+    @Test func aDownloadReleasesItsFolderWhenThePageDidNotNavigate() async throws {
+        let files = root.scratch.appending(path: "download-source")
+        let downloads = root.scratch.appending(path: "downloads")
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let file = files.appending(path: "sample.zip")
+        try Data("download".utf8).write(to: file)
+
+        let page = PageSurface(downloadsFolder: downloads, folders: folders)
+        defer { page.end() }
+        let index = site.appending(path: "index.html")
+        page.load(index)
+        #expect(await page.waitForText("fetched", within: 5))
+        page.load(file)
+        await waitUntil("the downloaded file to be saved") { page.downloads.items.first?.state == .done }
+
+        #expect(page.source == index)
+        #expect(folders.servedFolders.count == 1)
+    }
+
     private func copy(of site: URL, saying said: String) throws -> URL {
         let copy = root.scratch.appending(path: "copy-\(UUID().uuidString)")
         try FileManager.default.copyItem(at: site, to: copy)
