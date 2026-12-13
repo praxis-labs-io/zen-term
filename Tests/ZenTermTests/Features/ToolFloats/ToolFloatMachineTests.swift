@@ -52,7 +52,13 @@ final class ToolFloatMachineTests {
                 self?.spawned.append(surface)
                 return surface
             },
-            startShell: { [weak self] tool, _, _, config in self?.started.append((tool, config)) },
+            startShell: { [weak self] tool, surface, _, config, served in
+                if served {
+                    self?.started.append((tool, config))
+                } else {
+                    surface.start(config)
+                }
+            },
             probeRepo: {
                 $2(.notARepo)
                 return .init()

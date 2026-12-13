@@ -15,7 +15,7 @@ extension GitProbeCancelTests {
         private var probes: [GitRepoStatus.RefreshToken] = []
         private lazy var floats = ToolFloatController(
             presentOverlay: { _ in }, sessionCWD: { URL(fileURLWithPath: "/tmp/zen-float-probe-\(UUID().uuidString)") },
-            yieldFocus: {}, restoreFocus: {}, makeSurface: { RecordingSurface() }, startShell: { _, _, _, _ in },
+            yieldFocus: {}, restoreFocus: {}, makeSurface: { RecordingSurface() }, startShell: { _, _, _, _, _ in },
             probeRepo: { [weak self] cwd, _, completion in
                 let probe = GitRepoStatus.probe(cwd, on: .thisMac, completion: completion)
                 self?.probes.append(probe)

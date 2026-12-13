@@ -1,3 +1,4 @@
+import AgentSetup
 import WorktreeKit
 
 #if DEBUG
@@ -13,6 +14,12 @@ import WorktreeKit
         }
 
         private static func notices() -> GallerySection {
+            func setupNotices(_ agent: ManagedAgent) -> (String, [ToastContent]) {
+                (
+                    agent.displayName,
+                    [AgentSetupToasts.setUpToast(for: agent), AgentSetupToasts.updatedToast(for: agent)]
+                )
+            }
             let rows: [(String, [ToastContent])] = [
                 (
                     "Diagnostics",
@@ -65,8 +72,9 @@ import WorktreeKit
                         Window.reorderWorkspacesFailedToast(reason: "The file is read-only."),
                     ]
                 ),
-                ("Claude Code", [AgentSetupToasts.claudeSetUpToast, AgentSetupToasts.claudeUpdatedToast]),
-                ("Pi", [AgentSetupToasts.piSetUpToast, AgentSetupToasts.piUpdatedToast]),
+                setupNotices(.claude),
+                setupNotices(.codex),
+                setupNotices(.pi),
                 (
                     "Agents",
                     [Window.nothingWaitingToast(elsewhere: false), Window.nothingWaitingToast(elsewhere: true)]
@@ -131,25 +139,32 @@ import WorktreeKit
                     Window.conflictActions(conflict, revert: {}, accept: {}), showsClose: true),
                 GallerySection.Row(
                     label: "Claude Code offers",
-                    samples: [AgentSetupToasts.claudeSetupOffer(in: "~/.claude"), AgentSetupToasts.claudeUpdateOffer]
-                        .map {
-                            sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
-                        }),
+                    samples: [
+                        AgentSetupToasts.setupPrompt(for: .claude, in: "~/.claude"),
+                        AgentSetupToasts.updatePrompt(for: .claude),
+                    ]
+                    .map {
+                        sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
+                    }),
                 row(
                     "Claude Code failed",
-                    AgentSetupToasts.claudeSetupFailureToast(
-                        title: AgentSetupToasts.claudeUpdateFailedTitle,
+                    AgentSetupToasts.failureToast(
+                        title: AgentSetupToasts.updateFailedTitle(for: .claude),
                         reason: "~/.claude/settings.json isn't valid JSON."),
                     [], showsClose: true),
                 GallerySection.Row(
                     label: "Pi offers",
-                    samples: [AgentSetupToasts.piSetupOffer(in: "~/.pi/agent"), AgentSetupToasts.piUpdateOffer].map {
+                    samples: [
+                        AgentSetupToasts.setupPrompt(for: .pi, in: "~/.pi/agent"),
+                        AgentSetupToasts.updatePrompt(for: .pi),
+                    ].map {
                         sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
                     }),
                 row(
                     "Pi failed",
-                    AgentSetupToasts.piSetupFailureToast(
-                        title: AgentSetupToasts.piUpdateFailedTitle, reason: "~/.pi/agent/extensions cannot be written."
+                    AgentSetupToasts.failureToast(
+                        title: AgentSetupToasts.updateFailedTitle(for: .pi),
+                        reason: "~/.pi/agent/extensions cannot be written."
                     ),
                     [], showsClose: true),
                 row(

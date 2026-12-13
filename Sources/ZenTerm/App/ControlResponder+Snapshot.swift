@@ -13,6 +13,9 @@ extension ControlResponder {
         if let place = pages.page(request.args.pane, for: request) {
             target = (place.page.token, place.page.page.view, place.window)
         } else {
+            guard request.caller?.terminal == nil else {
+                return reply(.failure(ControlError(.notFound, "The web pane is closed.")))
+            }
             switch pane(request.args.pane, for: request) {
             case .failure(let error): return reply(.failure(error))
             case .success(let place): target = (place.pane.token, place.pane.surface.view, place.window)
@@ -20,13 +23,14 @@ extension ControlResponder {
         }
         Task { @MainActor in
             do {
+                let relayed = request.caller?.terminal != nil
                 let result = try await PaneSnapshot.take(
                     token: target.token, content: target.content, window: target.window.window,
-                    path: request.args.path
+                    path: relayed ? nil : request.args.path
                 ) {
                     PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
                 }
-                reply(.success(result))
+                reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
             } catch let error as ControlError {
                 reply(.failure(error))
             } catch {

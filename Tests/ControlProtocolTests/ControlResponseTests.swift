@@ -31,7 +31,10 @@ final class ControlResponseTests: XCTestCase {
     func test_everyErrorCodeHasItsWireName() {
         XCTAssertEqual(
             ControlErrorCode.allCases.map(\.rawValue),
-            ["bad_request", "unknown_command", "unsupported_version", "not_found", "ambiguous", "refused", "failed"])
+            [
+                "bad_request", "unknown_command", "unsupported_version", "not_found", "ambiguous", "refused", "failed",
+                "not_shown",
+            ])
     }
 
     func test_listResultRoundTrips() throws {

@@ -7,6 +7,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source bin/lib/app-build.sh
 
 source bin/lib/linux-swift.sh
 ARCHES=(aarch64 x86_64)
@@ -39,6 +40,8 @@ need_toolchain() {
 build() {
     local out="$1" arch
     need_toolchain
+    local build_number
+    build_number="$(app_build_number)"
     for arch in "${ARCHES[@]}"; do
         local build=("$SWIFTLY" run swift build "+$SWIFT_VERSION" -c release --product zen --swift-sdk "$arch-swift-linux-musl"
             --scratch-path .build/linux -Xlinker --strip-all)
@@ -63,6 +66,7 @@ build() {
         rm -rf "${out:?}/$arch/zen" "${out:?}/$arch/$RESOURCES"
         cp "$products/zen" "$out/$arch/zen"
         cp -R "$products/$RESOURCES" "$out/$arch/$RESOURCES"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" "$out/$arch/$RESOURCES/Info.plist"
     done
 }
 
@@ -86,10 +90,26 @@ check() {
         local platform="linux/arm64"
         [[ "$arch" == "x86_64" ]] && platform="linux/amd64"
         echo "▸ Checking zen against zenterm-server on Linux $arch"
+        local build_number
+        build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$dir/$RESOURCES/Info.plist")"
         docker run --rm --platform "$platform" -v "$(cd "$dir" && pwd):/payload:ro" "$CHECK_IMAGE" \
-            sh -c 'mkdir -p /root/.local/bin && cp -R /payload/. /root/.local/bin/ \
-                && /root/.local/bin/zen list && /root/.local/bin/zen setup claude && /root/.local/bin/zen setup pi' || {
-            echo "✗ zen did not reach its server on Linux $arch" >&2
+            sh -ec '
+                mkdir -p /root/.local/bin
+                cp -R /payload/. /root/.local/bin/
+                zen=/root/.local/bin/zen
+                "$zen" list
+                "$zen" setup claude --keep-edits
+                "$zen" setup pi --keep-edits
+                for stamp in "$HOME/.claude/hooks/zenterm-context.build" "$HOME/.pi/agent/extensions/zenterm.build"; do
+                    test "$(cut -d " " -f 1 "$stamp")" = "$1"
+                done
+                claude=$("$zen" setup claude --keep-edits)
+                pi=$("$zen" setup pi --keep-edits)
+                printf "%s\n" "$claude" "$pi"
+                test "$claude" = "Skipped Claude Code setup: current. The installed integration matches this build."
+                test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
+            ' sh "$build_number" || {
+            echo "✗ zen server or agent setup check failed on Linux $arch" >&2
             exit 1
         }
     done

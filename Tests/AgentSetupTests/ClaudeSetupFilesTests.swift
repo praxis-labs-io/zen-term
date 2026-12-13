@@ -18,11 +18,11 @@ final class ClaudeSetupFilesTests: XCTestCase {
 
     private func makeApp() throws -> URL {
         let contents = root.appendingPathComponent("ZenTerm.app/Contents")
-        let claude = contents.appendingPathComponent("Resources/\(ClaudeSetupFiles.bundleName).bundle/Claude")
+        let claude = contents.appendingPathComponent("Resources/\(BundledAgentFiles.bundleName).bundle/Claude")
         try FileManager.default.createDirectory(at: claude, withIntermediateDirectories: true)
         try Data("skill".utf8).write(to: claude.appendingPathComponent("SKILL.md"))
-        try Data("hook".utf8).write(to: claude.appendingPathComponent(ClaudeSetup.hookFileName))
-        try Data("aaa\nbbb\n".utf8).write(to: claude.appendingPathComponent(ClaudeSetupFiles.shippedDigestsFileName))
+        try Data("hook".utf8).write(to: claude.appendingPathComponent("zenterm-context.sh"))
+        try Data("aaa\nbbb\n".utf8).write(to: claude.appendingPathComponent(BundledAgentFiles.shippedDigestsFileName))
         try Data(
             #"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleVersion</key>"#
                 .appending("<string>412</string></dict></plist>").utf8
@@ -38,17 +38,16 @@ final class ClaudeSetupFilesTests: XCTestCase {
         Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
     }
 
-    private var shipped: ClaudeSetupFiles? {
-        ClaudeSetupFiles.bundled(beside: buildFolder.appendingPathComponent("zen"))
+    private var shipped: BundledAgentFiles? {
+        BundledAgentFiles.bundled(for: .claude, beside: buildFolder.appendingPathComponent("zen"))
     }
 
     func test_readsTheFilesInTheAppsResources() throws {
-        let files = ClaudeSetupFiles.bundled(beside: try makeApp())
+        let files = BundledAgentFiles.bundled(for: .claude, beside: try makeApp())
 
         XCTAssertEqual(
             files,
-            ClaudeSetupFiles(
-                skill: Data("skill".utf8), hook: Data("hook".utf8), shippedDigests: ["aaa", "bbb"], build: 412))
+            BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)], shippedDigests: ["aaa", "bbb"], build: 412))
     }
 
     func test_readsThemThroughASymlinkToZen() throws {
@@ -57,45 +56,45 @@ final class ClaudeSetupFilesTests: XCTestCase {
         try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: zen)
 
-        XCTAssertNotNil(ClaudeSetupFiles.bundled(beside: link))
+        XCTAssertNotNil(BundledAgentFiles.bundled(for: .claude, beside: link))
     }
 
     func test_nothingBesideABareBinary() {
-        XCTAssertNil(ClaudeSetupFiles.bundled(beside: root.appendingPathComponent("zen")))
+        XCTAssertNil(BundledAgentFiles.bundled(for: .claude, beside: root.appendingPathComponent("zen")))
     }
 
     func test_aBuildFromSourceReadsTheBundleBesideIt() throws {
         let files = try XCTUnwrap(shipped)
 
-        XCTAssertTrue(String(decoding: files.skill, as: UTF8.self).hasPrefix("---\nname: zen\n"))
-        XCTAssertTrue(String(decoding: files.hook, as: UTF8.self).hasPrefix("#!/bin/bash\n"))
+        XCTAssertTrue(String(decoding: files.contents[0], as: UTF8.self).hasPrefix("---\nname: zen\n"))
+        XCTAssertTrue(String(decoding: files.contents[1], as: UTF8.self).hasPrefix("#!/bin/bash\n"))
     }
 
     func test_theShippedListNamesTheSkillAndHookThisBuildShips() throws {
         let files = try XCTUnwrap(shipped)
 
-        for (name, data) in [("SKILL.md", files.skill), (ClaudeSetup.hookFileName, files.hook)] {
-            let digest = ClaudeSetupFiles.digest(of: data)
+        for (name, data) in [("SKILL.md", files.contents[0]), ("zenterm-context.sh", files.contents[1])] {
+            let digest = BundledAgentFiles.digest(of: data)
             XCTAssertTrue(
                 files.isShipped(data),
                 "\(name) changed. Add the line \(digest) to Sources/AgentSetup/Claude/"
-                    + "\(ClaudeSetupFiles.shippedDigestsFileName), so the next build can replace this copy.")
+                    + "\(BundledAgentFiles.shippedDigestsFileName), so the next build can replace this copy.")
         }
     }
 
     func test_theVersionChangesWithEitherFile() {
-        let base = ClaudeSetupFiles(skill: Data("skill".utf8), hook: Data("hook".utf8))
+        let base = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
 
         XCTAssertEqual(
-            base.version, ClaudeSetupFiles(skill: base.skill, hook: base.hook, shippedDigests: ["x"]).version)
-        XCTAssertNotEqual(base.version, ClaudeSetupFiles(skill: Data("skill2".utf8), hook: base.hook).version)
-        XCTAssertNotEqual(base.version, ClaudeSetupFiles(skill: base.skill, hook: Data("hook2".utf8)).version)
+            base.version, BundledAgentFiles([base.contents[0], base.contents[1]], shippedDigests: ["x"]).version)
+        XCTAssertNotEqual(base.version, BundledAgentFiles([Data("skill2".utf8), base.contents[1]]).version)
+        XCTAssertNotEqual(base.version, BundledAgentFiles([base.contents[0], Data("hook2".utf8)]).version)
     }
 
     func test_shippedCopyHasNoEmDashes() throws {
         let files = try XCTUnwrap(shipped)
 
-        for data in [files.skill, files.hook] {
+        for data in [files.contents[0], files.contents[1]] {
             XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("\u{2014}"))
         }
     }
@@ -130,7 +129,7 @@ final class ClaudeSetupFilesTests: XCTestCase {
     }
 
     func test_shippedHookReadsNoJSON() throws {
-        let hook = String(decoding: try XCTUnwrap(shipped).hook, as: UTF8.self)
+        let hook = String(decoding: try XCTUnwrap(shipped).contents[1], as: UTF8.self)
 
         XCTAssertFalse(hook.contains("plutil"))
         XCTAssertFalse(hook.contains("ZEN_CONTROL_SOCK"))
@@ -159,8 +158,8 @@ final class ClaudeSetupFilesTests: XCTestCase {
     // `start` is the SessionStart `source` Claude Code sends on stdin.
     private func runShippedHook(environment: [String: String], start: String = "startup") throws -> (Int32, String) {
         let files = try XCTUnwrap(shipped)
-        let script = root.appendingPathComponent(ClaudeSetup.hookFileName)
-        try files.hook.write(to: script)
+        let script = root.appendingPathComponent("zenterm-context.sh")
+        try files.contents[1].write(to: script)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = [script.path]

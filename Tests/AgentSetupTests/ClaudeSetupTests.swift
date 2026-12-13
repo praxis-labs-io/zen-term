@@ -4,7 +4,7 @@ import XCTest
 
 final class ClaudeSetupTests: XCTestCase {
     private var root: URL!
-    private let files = ClaudeSetupFiles(skill: Data("skill v1\n".utf8), hook: Data("hook v1\n".utf8))
+    private let files = BundledAgentFiles([Data("skill v1\n".utf8), Data("hook v1\n".utf8)])
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -16,22 +16,29 @@ final class ClaudeSetupTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    private var setup: ClaudeSetup { ClaudeSetup(configRoot: root, files: files) }
+    private var setup: AgentSetup { AgentSetup(.claude, files: files, environment: ["CLAUDE_CONFIG_DIR": root.path]) }
 
-    private func newer(skill: Data? = nil, hook: Data? = nil) -> ClaudeSetup {
-        let shipped = Set([files.skill, files.hook].map(ClaudeSetupFiles.digest(of:)))
-        return ClaudeSetup(
-            configRoot: root,
-            files: ClaudeSetupFiles(skill: skill ?? files.skill, hook: hook ?? files.hook, shippedDigests: shipped))
+    private var skillURL: URL { root.appendingPathComponent("skills/zen/SKILL.md") }
+    private var hookURL: URL { root.appendingPathComponent("hooks/zenterm-context.sh") }
+    private var settingsURL: URL { root.appendingPathComponent("settings.json") }
+    private var stampURL: URL { root.appendingPathComponent("hooks/zenterm-context.build") }
+    private var hookCommand: String { HookRegistration.command(for: hookURL) }
+
+    private func newer(skill: Data? = nil, hook: Data? = nil) -> AgentSetup {
+        let shipped = Set(files.contents.map(BundledAgentFiles.digest(of:)))
+        return AgentSetup(
+            .claude,
+            files: BundledAgentFiles([skill ?? files.contents[0], hook ?? files.contents[1]], shippedDigests: shipped),
+            environment: ["CLAUDE_CONFIG_DIR": root.path])
     }
 
     private func writeSettings(_ text: String) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: setup.settingsURL)
+        try Data(text.utf8).write(to: settingsURL)
     }
 
     private func settings() throws -> [String: Any] {
-        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: setup.settingsURL)) as? [String: Any])
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: settingsURL)) as? [String: Any])
     }
 
     private func sessionStartCommands() throws -> [String] {
@@ -54,9 +61,9 @@ final class ClaudeSetupTests: XCTestCase {
         let changes = try setup.install()
 
         XCTAssertEqual(changes.count, 3)
-        XCTAssertEqual(try Data(contentsOf: setup.skillURL), files.skill)
-        XCTAssertEqual(try Data(contentsOf: setup.hookURL), files.hook)
-        XCTAssertEqual(try sessionStartCommands(), [setup.hookCommand])
+        XCTAssertEqual(try Data(contentsOf: skillURL), files.contents[0])
+        XCTAssertEqual(try Data(contentsOf: hookURL), files.contents[1])
+        XCTAssertEqual(try sessionStartCommands(), [hookCommand])
         XCTAssertEqual(try setup.state(), .current)
     }
 
@@ -69,19 +76,19 @@ final class ClaudeSetupTests: XCTestCase {
         XCTAssertEqual(written["model"] as? String, "opus")
         XCTAssertEqual((written["permissions"] as? [String: Any])?["allow"] as? [String], ["Bash(ls:*)"])
         XCTAssertNotNil((written["hooks"] as? [String: Any])?["Stop"])
-        XCTAssertEqual(try sessionStartCommands(), ["bash $HOME/.claude/hooks/other.sh", setup.hookCommand])
+        XCTAssertEqual(try sessionStartCommands(), ["bash $HOME/.claude/hooks/other.sh", hookCommand])
     }
 
     func test_aRerunChangesNothing() throws {
         try writeSettings(unrelated)
         _ = try setup.install()
-        let written = try Data(contentsOf: setup.settingsURL)
-        let modified = try FileManager.default.attributesOfItem(atPath: setup.settingsURL.path)[.modificationDate]
+        let written = try Data(contentsOf: settingsURL)
+        let modified = try FileManager.default.attributesOfItem(atPath: settingsURL.path)[.modificationDate]
 
         XCTAssertEqual(try setup.install(), [])
-        XCTAssertEqual(try Data(contentsOf: setup.settingsURL), written)
+        XCTAssertEqual(try Data(contentsOf: settingsURL), written)
         XCTAssertEqual(
-            try FileManager.default.attributesOfItem(atPath: setup.settingsURL.path)[.modificationDate] as? Date,
+            try FileManager.default.attributesOfItem(atPath: settingsURL.path)[.modificationDate] as? Date,
             modified as? Date)
     }
 
@@ -90,8 +97,8 @@ final class ClaudeSetupTests: XCTestCase {
         let newer = newer(skill: Data("skill v2\n".utf8))
 
         XCTAssertEqual(try newer.state(), .outdated)
-        XCTAssertEqual(try newer.install(), ["Updated the zen skill at \(setup.skillURL.path)"])
-        XCTAssertEqual(try Data(contentsOf: setup.skillURL), Data("skill v2\n".utf8))
+        XCTAssertEqual(try newer.install(), ["Updated the zen skill at \(skillURL.path)"])
+        XCTAssertEqual(try Data(contentsOf: skillURL), Data("skill v2\n".utf8))
         XCTAssertEqual(try newer.state(), .current)
     }
 
@@ -100,46 +107,44 @@ final class ClaudeSetupTests: XCTestCase {
         let newer = newer(hook: Data("hook v2\n".utf8))
 
         XCTAssertEqual(try newer.state(), .outdated)
-        XCTAssertEqual(try newer.install(), ["Updated the session hook at \(setup.hookURL.path)"])
+        XCTAssertEqual(try newer.install(), ["Updated the session hook at \(hookURL.path)"])
         XCTAssertEqual(try newer.state(), .current)
     }
 
     func test_aSkillNoBuildShippedReadsAsEdited() throws {
         _ = try setup.install()
-        try Data("skill v1\nmy own rule\n".utf8).write(to: setup.skillURL)
+        try Data("skill v1\nmy own rule\n".utf8).write(to: skillURL)
 
         XCTAssertEqual(try newer(skill: Data("skill v2\n".utf8)).state(), .edited)
     }
 
     func test_aHookNoBuildShippedReadsAsEdited() throws {
         _ = try setup.install()
-        try Data("hook v1\necho mine\n".utf8).write(to: setup.hookURL)
+        try Data("hook v1\necho mine\n".utf8).write(to: hookURL)
 
         XCTAssertEqual(try newer(skill: Data("skill v2\n".utf8)).state(), .edited)
     }
 
     func test_anEditMatchingThisBuildReadsAsCurrent() throws {
         _ = try setup.install()
-        try Data("skill v2\n".utf8).write(to: setup.skillURL)
+        try Data("skill v2\n".utf8).write(to: skillURL)
 
         XCTAssertEqual(try newer(skill: Data("skill v2\n".utf8)).state(), .current)
     }
 
     func test_aRemovedPartReadsAsEdited() throws {
         _ = try setup.install()
-        try FileManager.default.removeItem(at: setup.skillURL)
+        try FileManager.default.removeItem(at: skillURL)
         XCTAssertEqual(try newer(hook: Data("hook v2\n".utf8)).state(), .edited)
 
         _ = try setup.install()
-        var settings = try ClaudeSettings.read(at: setup.settingsURL)
-        _ = settings.unregister()
-        try settings.write(to: setup.settingsURL)
+        try FileManager.default.removeItem(at: settingsURL)
         XCTAssertEqual(try newer(hook: Data("hook v2\n".utf8)).state(), .edited)
     }
 
     func test_anEditedSessionStartEntryReadsAsEdited() throws {
         _ = try setup.install()
-        let edited = try String(contentsOf: setup.settingsURL, encoding: .utf8)
+        let edited = try String(contentsOf: settingsURL, encoding: .utf8)
             .replacingOccurrences(of: "\"timeout\" : 5", with: "\"timeout\" : 10")
         XCTAssertTrue(edited.contains("\"timeout\" : 10"))
         try writeSettings(edited)
@@ -148,10 +153,10 @@ final class ClaudeSetupTests: XCTestCase {
         XCTAssertEqual(try setup.state(), .edited)
     }
 
-    private func build(_ number: Int, skill: String, hook: String = "hook v1\n") -> ClaudeSetup {
-        ClaudeSetup(
-            configRoot: root,
-            files: ClaudeSetupFiles(skill: Data(skill.utf8), hook: Data(hook.utf8), build: number))
+    private func build(_ number: Int, skill: String, hook: String = "hook v1\n") -> AgentSetup {
+        AgentSetup(
+            .claude, files: BundledAgentFiles([Data(skill.utf8), Data(hook.utf8)], build: number),
+            environment: ["CLAUDE_CONFIG_DIR": root.path])
     }
 
     func test_filesALaterBuildInstalledAreLeftAlone() throws {
@@ -164,7 +169,7 @@ final class ClaudeSetupTests: XCTestCase {
 
     func test_anEditAfterALaterBuildInstalledReadsAsEdited() throws {
         _ = try build(20, skill: "skill v2\n").install()
-        try Data("skill v2\nmy own rule\n".utf8).write(to: setup.skillURL)
+        try Data("skill v2\nmy own rule\n".utf8).write(to: skillURL)
 
         XCTAssertEqual(try build(10, skill: "skill v1\n").state(), .edited)
     }
@@ -179,10 +184,10 @@ final class ClaudeSetupTests: XCTestCase {
 
     func test_installReplacesAnEditedSkill() throws {
         _ = try setup.install()
-        try Data("my own skill\n".utf8).write(to: setup.skillURL)
+        try Data("my own skill\n".utf8).write(to: skillURL)
         let newer = newer(skill: Data("skill v2\n".utf8))
 
-        XCTAssertEqual(try newer.install(), ["Updated the zen skill at \(setup.skillURL.path)"])
+        XCTAssertEqual(try newer.install(), ["Updated the zen skill at \(skillURL.path)"])
         XCTAssertEqual(try newer.state(), .current)
     }
 
@@ -198,7 +203,7 @@ final class ClaudeSetupTests: XCTestCase {
         XCTAssertEqual(try setup.state(), .edited)
         _ = try setup.install()
 
-        XCTAssertEqual(try sessionStartCommands(), [setup.hookCommand, "bash $HOME/.claude/hooks/other.sh"])
+        XCTAssertEqual(try sessionStartCommands(), [hookCommand, "bash $HOME/.claude/hooks/other.sh"])
     }
 
     func test_removeLeavesEveryOtherEntry() throws {
@@ -207,8 +212,8 @@ final class ClaudeSetupTests: XCTestCase {
 
         XCTAssertEqual(try setup.remove().count, 3)
 
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.skillURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.hookURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: hookURL.path))
         XCTAssertEqual(try sessionStartCommands(), ["bash $HOME/.claude/hooks/other.sh"])
         XCTAssertEqual(try settings()["model"] as? String, "opus")
         XCTAssertNotNil((try settings()["hooks"] as? [String: Any])?["Stop"])
@@ -218,11 +223,11 @@ final class ClaudeSetupTests: XCTestCase {
 
     func test_removeDeletesTheStamp() throws {
         _ = try build(20, skill: "skill v2\n").install()
-        XCTAssertTrue(FileManager.default.fileExists(atPath: setup.stampURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stampURL.path))
 
         _ = try setup.remove()
 
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.stampURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stampURL.path))
     }
 
     func test_removeDropsTheKeysItLeftEmpty() throws {
@@ -240,20 +245,20 @@ final class ClaudeSetupTests: XCTestCase {
         try writeSettings(broken)
 
         XCTAssertThrowsError(try setup.install()) { error in
-            XCTAssertTrue((error as? ClaudeSetupError)?.message.contains(self.setup.settingsURL.path) == true)
+            XCTAssertTrue((error as? AgentSetupError)?.message.contains(self.settingsURL.path) == true)
         }
         XCTAssertThrowsError(try setup.remove())
         XCTAssertThrowsError(try setup.state())
-        XCTAssertEqual(String(decoding: try Data(contentsOf: setup.settingsURL), as: UTF8.self), broken)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.skillURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.hookURL.path))
+        XCTAssertEqual(String(decoding: try Data(contentsOf: settingsURL), as: UTF8.self), broken)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: hookURL.path))
     }
 
     func test_settingsOfTheWrongShapeRefuse() throws {
         try writeSettings(#"{"hooks": {"SessionStart": "bash x.sh"}}"#)
 
         XCTAssertThrowsError(try setup.install())
-        XCTAssertFalse(FileManager.default.fileExists(atPath: setup.skillURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
     }
 
     func test_writesThroughASymlinkedSettingsFile() throws {
@@ -261,18 +266,19 @@ final class ClaudeSetupTests: XCTestCase {
         try FileManager.default.createDirectory(at: dotfiles, withIntermediateDirectories: true)
         let real = dotfiles.appendingPathComponent("settings.json")
         try Data(#"{"model": "opus"}"#.utf8).write(to: real)
-        try FileManager.default.createSymbolicLink(at: setup.settingsURL, withDestinationURL: real)
+        try FileManager.default.createSymbolicLink(at: settingsURL, withDestinationURL: real)
 
         _ = try setup.install()
 
         XCTAssertEqual(
-            try FileManager.default.destinationOfSymbolicLink(atPath: setup.settingsURL.path), real.path)
+            try FileManager.default.destinationOfSymbolicLink(atPath: settingsURL.path), real.path)
         XCTAssertNotNil((try JSONSerialization.jsonObject(with: Data(contentsOf: real)) as? [String: Any])?["hooks"])
     }
 
     func test_configRootFollowsClaudeConfigDirThenHome() {
         XCTAssertEqual(
-            ClaudeSetup.configRoot(environment: ["CLAUDE_CONFIG_DIR": "/tmp/c", "HOME": "/Users/me"]).path, "/tmp/c")
-        XCTAssertEqual(ClaudeSetup.configRoot(environment: ["HOME": "/Users/me"]).path, "/Users/me/.claude")
+            ManagedAgent.claude.configRoot(environment: ["CLAUDE_CONFIG_DIR": "/tmp/c", "HOME": "/Users/me"]).path,
+            "/tmp/c")
+        XCTAssertEqual(ManagedAgent.claude.configRoot(environment: ["HOME": "/Users/me"]).path, "/Users/me/.claude")
     }
 }

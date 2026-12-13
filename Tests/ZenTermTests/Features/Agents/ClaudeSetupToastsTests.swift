@@ -12,37 +12,37 @@ final class ClaudeSetupToastsTests {
     private static let offerTitle = "Teach Claude Code to Use zen?"
     private static let updateTitle = "Update zen for Claude Code?"
     private static let updatedTitle = "Updated zen for Claude Code"
-    private let files = ClaudeSetupFiles(
-        skill: Data("skill".utf8), hook: Data("hook".utf8),
+    private let files = BundledAgentFiles(
+        [Data("skill".utf8), Data("hook".utf8)],
         shippedDigests: [
-            ClaudeSetupFiles.digest(of: Data("older".utf8)), ClaudeSetupFiles.digest(of: Data("hook".utf8)),
+            BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("hook".utf8)),
         ])
     private let edited = Data("my own skill".utf8)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(
         "claude-setup-\(UUID().uuidString)")
     private let suiteName = "zenterm-claude-offer-\(UUID().uuidString)"
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
-    private let offer: ClaudeSetupOffer
+    private let offer: AgentSetupOffer
     private let agentSetup: AgentSetupToasts
 
     init() throws {
-        ClaudeCodeSetup.filesOverrideForTesting = files
-        ClaudeCodeSetup.configRootOverrideForTesting = root
+        AgentCodeSetup.testFiles[.claude] = files
+        AgentCodeSetup.testEnvironments[.claude] = ["CLAUDE_CONFIG_DIR": root.path]
         let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
-        let offer = ClaudeSetupOffer(defaults: try #require(UserDefaults(suiteName: suiteName)))
+        let offer = AgentSetupOffer(defaults: try #require(UserDefaults(suiteName: suiteName)))
         self.offer = offer
-        agentSetup = AgentSetupToasts(toasts: { presenter }, claudeOffer: { offer }, piOffer: { nil })
+        agentSetup = AgentSetupToasts(toasts: { presenter }, offer: { offer })
     }
 
     isolated deinit {
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: root)
-        ClaudeCodeSetup.filesOverrideForTesting = nil
-        ClaudeCodeSetup.configRootOverrideForTesting = nil
+        AgentCodeSetup.testFiles[.claude] = nil
+        AgentCodeSetup.testEnvironments[.claude] = nil
     }
 
     private func claudeStarted() {
-        offer.claudeStarted { [agentSetup] in agentSetup.showClaudeStartup($0) }
+        offer.started(.claude) { [agentSetup] in agentSetup.showStartup($0, for: .claude) }
     }
 
     private func toast(titled title: String) -> ToastView? {
@@ -66,17 +66,17 @@ final class ClaudeSetupToastsTests {
     }
 
     private func install(skill: Data) throws {
-        let setup = ClaudeSetup(configRoot: root, files: files)
+        let setup = AgentSetup(.claude, files: files, environment: ["CLAUDE_CONFIG_DIR": root.path])
         _ = try setup.install()
-        try skill.write(to: setup.skillURL)
+        try skill.write(to: root.appendingPathComponent("skills/zen/SKILL.md"))
     }
 
     private func installedSkill() throws -> Data {
-        try Data(contentsOf: ClaudeSetup(configRoot: root, files: files).skillURL)
+        try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md"))
     }
 
-    private func state() throws -> ClaudeSetup.State {
-        try ClaudeSetup(configRoot: root, files: files).state()
+    private func state() throws -> AgentSetupState {
+        try AgentSetup(.claude, files: files, environment: ["CLAUDE_CONFIG_DIR": root.path]).state()
     }
 
     @Test func anOlderShippedSetupIsUpdatedInPlace() async throws {
@@ -97,7 +97,7 @@ final class ClaudeSetupToastsTests {
 
         claudeStarted()
 
-        await waitUntil("the failure") { toastTexts.contains(AgentSetupToasts.claudeUpdateFailedTitle) }
+        await waitUntil("the failure") { toastTexts.contains(AgentSetupToasts.updateFailedTitle(for: .claude)) }
         #expect(toast(titled: Self.updatedTitle) == nil)
         #expect(try installedSkill() == Data("older".utf8))
     }
@@ -108,7 +108,7 @@ final class ClaudeSetupToastsTests {
         claudeStarted()
 
         await waitUntil("the update offer") { toast(titled: Self.updateTitle) != nil }
-        #expect(toastTexts.contains(AgentSetupToasts.claudeUpdateOfferMessage))
+        #expect(toastTexts.contains(AgentSetupToasts.updatePrompt(for: .claude).message))
         #expect(try installedSkill() == edited)
     }
 
@@ -139,6 +139,6 @@ final class ClaudeSetupToastsTests {
 
         await waitUntil("the setup offer") { toast(titled: Self.offerTitle) != nil }
         let folder = PathDisplay.abbreviatingHome(root.path)
-        #expect(toastTexts.contains(AgentSetupToasts.claudeSetupOfferMessage(in: folder)), "\(toastTexts)")
+        #expect(toastTexts.contains(AgentSetupToasts.setupPrompt(for: .claude, in: folder).message), "\(toastTexts)")
     }
 }

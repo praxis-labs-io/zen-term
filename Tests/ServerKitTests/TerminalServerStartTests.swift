@@ -40,12 +40,18 @@ final class TerminalServerStartTests: ServedSurfaceSuite {
     @Test func aPaneTheAppStarts_isLabeledWithItsServersCore_soItsNumberIsThisMacsOnly() async throws {
         let server = terminalServer()
         let surface = mountedSurface(delegate: nil)
+        var startedAddress: String?
         server.start(
             surface, TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "exec sleep 100"]),
-            labels: ["owner": tag, ServerLabel.pane: "5"])
-        await waitUntil("the pane's terminal", timeout: Self.serverTimeout) { server.address(of: surface) != nil }
+            labels: ["owner": tag, ServerLabel.pane: "5"],
+            onStart: {
+                #expect(surface.isStarted)
+                startedAddress = server.address(of: surface)
+            })
+        #expect(startedAddress == nil)
+        await waitUntil("the pane's terminal", timeout: Self.serverTimeout) { startedAddress != nil }
 
-        let terminal = try await connection.terminal(try #require(server.address(of: surface)))
+        let terminal = try await connection.terminal(try #require(startedAddress))
         #expect(server.coreID != nil)
         #expect(terminal.labels[ServerLabel.startedBy] == server.coreID)
     }

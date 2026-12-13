@@ -382,6 +382,25 @@ public final class ServerConnection: @unchecked Sendable {
         return ServerMachine.list(((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any])?["machines"])
     }
 
+    /// Tells the server, through `app.register`, that this app takes control calls on `socket`, so a terminal on another
+    /// machine reaches it through `app.call`.
+    @concurrent
+    public func registerApp(socket: String) async throws {
+        _ = try await call("app.register", ["socket": socket])
+    }
+
+    /// The `app.call` reply: the control response line the app at `on` (nil: this server's) wrote for `request`, a
+    /// control request as JSON, from the terminal `caller` names here. Waits `timeout` seconds for the app.
+    @concurrent
+    public func callApp(_ request: Data, from caller: String, on core: String, timeout: TimeInterval) async throws
+        -> Data
+    {
+        struct Relayed: Decodable { let reply: String }
+        let object = try JSONSerialization.jsonObject(with: request)
+        let params: [String: Any] = ["request": object, "caller": caller, "on": core, "timeout": timeout]
+        return Data(try await call("app.call", params, as: Relayed.self).reply.utf8)
+    }
+
     /// The `machine.list` reply as the server sent it: `machines`, each with its state and facts.
     @concurrent
     public func machineList() async throws -> Data {
@@ -462,6 +481,22 @@ public final class ServerConnection: @unchecked Sendable {
     /// never logs in or installs. Throws when no machine has the name.
     public func connectMachine(named machine: String) async throws -> Data {
         try await call("machine.connect", ["machine": machine])
+    }
+
+    /// This Mac's port carrying loopback `host:port` on added machine `machine` (its name or id), over that machine's
+    /// shared ssh login. Throws `ServerError.refused` with `no_login` for a machine with no ssh login to carry it, and
+    /// `needs_login` when opening one needs a person.
+    @concurrent
+    public func forward(_ host: String, port: Int, on machine: String) async throws -> Int {
+        struct Forwarded: Decodable { let port: Int }
+        let params: [String: Any] = ["machine": machine, "host": host, "port": port]
+        return try await call("machine.forward", params, as: Forwarded.self).port
+    }
+
+    /// Ends the forward `forward(_:port:on:)` added for `host:port` on `machine`.
+    @concurrent
+    public func unforward(_ host: String, port: Int, on machine: String) async throws {
+        _ = try await call("machine.unforward", ["machine": machine, "host": host, "port": port])
     }
 
     /// Sends the terminal's program the server's stop key: Esc to one that reports status, else Ctrl-C. Answers

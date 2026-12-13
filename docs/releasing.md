@@ -32,14 +32,18 @@ files or hook configuration have edits. Codex setup in Settings or the CLI updat
 and stops an update when it finds an edited file. Removing the setup unregisters its
 hook and leaves edited files in place. An older app build leaves a
 newer build's untouched copies alone.
+`--keep-edits` installs missing or outdated integrations and reports why it skips
+edited, newer, or current integrations.
 
 **A static Linux `zen` ships for each Linux CPU.** `bin/release` runs `bin/linux-zen build`,
 which builds `zen` with the swift.org toolchain and its static Linux SDK and puts it, with
 `ZenTerm_AgentSetup.bundle`, in `Server/linux/<arch>/` beside that arch's server. The app
 carries the folder in `Contents/Resources/linux`. After packaging, `bin/linux-zen check`
-runs each `zen` against the `zenterm-server` beside it in a Linux container, and runs
-`zen setup claude` and `zen setup pi` there. A Linux `zen` has no `Info.plist` above it,
-so `zen --version` prints `0.0.0+src`.
+runs each `zen` against the `zenterm-server` beside it in a Linux container and
+checks that `zen setup claude --keep-edits` and `zen setup pi --keep-edits` install
+their integrations and skip them on the second run. The Linux agent setup bundle
+carries the same build number as the Mac app, so setup can recognize integrations
+installed by a newer build. `zen --version` on Linux prints `0.0.0+src`.
 
 ## ZenTerm Server ships inside the app
 
