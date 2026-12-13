@@ -628,9 +628,12 @@ public final class PageSurface: NSObject, ServedPage {
             let shown = tunnel?.remote(item.url) ?? item.url
             let id = historyIDs.object(forKey: item) ?? NSUUID()
             historyIDs.setObject(id, forKey: item)
+            let file = shown.isFileURL ? shown : servedFile(at: shown)
+            let site = PageFavicons.site(of: shown, showing: file, on: tunnel?.machine)
             return PageHistoryEntry(
-                id: id as UUID, offset: offset, url: shown, title: item.title ?? "",
-                file: shown.isFileURL ? shown : servedFile(at: shown))
+                id: id as UUID, offset: offset, url: shown, title: item.title ?? "", file: file,
+                contentType: contentTypes.object(forKey: item) as String?,
+                favicon: site.flatMap { favicons?.cached(for: $0) })
         }
     }
 

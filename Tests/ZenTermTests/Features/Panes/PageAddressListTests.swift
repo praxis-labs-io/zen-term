@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import PageKit
 import Testing
 import ZenTermTestSupport
@@ -64,6 +64,31 @@ struct PageAddressListTests {
         #expect(open.suggestions.map(\.row.title) == ["Projects"])
         #expect(open.suggestions[0].row.titleSuffix == "localhost:3001/projects")
         #expect(open.suggestions[0].row.note == "Craftwork")
+    }
+
+    @Test func historyAndOpenPagesUseThePageChips() {
+        let url = URL(string: "https://example.com/")!
+        let file = URL(fileURLWithPath: "/work/chart")
+        let icon = NSImage(size: NSSize(width: 1, height: 1))
+        let history = [
+            PageHistoryEntry(offset: 0, url: url, title: "Site", favicon: icon),
+            PageHistoryEntry(offset: -1, url: file, title: "Chart", file: file, contentType: "image/png"),
+        ]
+        let openPages = [
+            PageAddressList.OpenPage(
+                token: 1, title: "Site", url: url, file: nil, favicon: icon, workspace: "", folder: nil),
+            PageAddressList.OpenPage(
+                token: 2, title: "Chart", url: file, file: file, contentType: "image/png", workspace: "", folder: nil),
+        ]
+        let list = PageAddressList(history: history, openPages: openPages, workspace: nil)
+        let siteChip = ProcessIcon.forPage(file: nil, contentType: nil, favicon: icon)
+        let fileChip = ProcessIcon.forPage(file: file, contentType: "image/png")
+
+        #expect(
+            list.sections.map { $0.suggestions.map(\.row.leading) } == [
+                [.process(siteChip), .process(fileChip)],
+                [.process(siteChip), .process(fileChip)],
+            ])
     }
 
     @Test func aSectionWithNoRows_isLeftOut() {

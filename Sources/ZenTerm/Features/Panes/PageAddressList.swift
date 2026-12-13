@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import PageKit
 
 // What a web pane's address list holds: the pane's own history, then the pages open in other tabs and workspaces.
@@ -13,6 +13,8 @@ struct PageAddressList: Equatable {
         var title: String
         var url: URL?
         var file: URL?
+        var contentType: String?
+        var favicon: NSImage?
         var workspace: String
         var folder: URL?
     }
@@ -26,14 +28,16 @@ struct PageAddressList: Equatable {
         addSection("This Pane") {
             history.map { entry in
                 let content = PaneCanvasController.pageHeaderContent(
-                    title: entry.title, url: entry.url, file: entry.file, workspace: workspace)
+                    title: entry.title, url: entry.url, file: entry.file, contentType: entry.contentType,
+                    favicon: entry.favicon, workspace: workspace)
                 return (content, entry.offset == 0 ? Self.currentMark : nil, .history(entry.id))
             }
         }
         addSection("Open Pages") {
             openPages.map { page in
                 let content = PaneCanvasController.pageHeaderContent(
-                    title: page.title, url: page.url, file: page.file, workspace: page.folder)
+                    title: page.title, url: page.url, file: page.file, contentType: page.contentType,
+                    favicon: page.favicon, workspace: page.folder)
                 return (content, page.workspace.isEmpty ? nil : page.workspace, .page(token: page.token))
             }
         }

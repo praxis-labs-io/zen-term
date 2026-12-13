@@ -11,6 +11,7 @@ enum OpenPages {
                 let page = place.page.page
                 return PageAddressList.OpenPage(
                     token: place.page.token, title: page.title, url: page.url, file: page.source,
+                    contentType: page.contentType, favicon: page.favicon,
                     workspace: workspace?.title ?? "", folder: controller.openedCWD)
             }
         }
