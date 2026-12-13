@@ -4,11 +4,16 @@ import TerminalKit
 
 enum AgentRules {
     static func rules(for agentName: String?) -> [AgentStateRule] {
-        AgentKey.of(agentName) == "codex" ? codex : progressOnly
+        switch AgentKey.of(agentName) {
+        case "codex": codex
+        case "gemini": gemini
+        default: progressOnly
+        }
     }
 
-    static func agentName(matching title: String) -> String? {
-        identifiers.first { $0.match.matches(title) }?.name
+    static func agentName(matching title: String, for agent: AgentRoster.Agent? = nil) -> String? {
+        guard agent?.name == nil, agent?.hasExited != true else { return nil }
+        return identifiers.first { $0.match.matches(title) }?.name
     }
 
     private static let identifiers: [(name: String, match: RuleMatcher)] = [
@@ -21,6 +26,7 @@ enum AgentRules {
             ])
         ),
         ("claude", .regex(claudeLaunchTitle)),
+        ("gemini", .regex(#"^(?:◇ +Ready|✦ +.+|⏲ +Working…|✋ +Action Required|Gemini CLI) \(.+\) *$"#)),
     ]
 
     // Claude's later titles carry only the tool name, so the one that names it is the one it opens with.
@@ -71,6 +77,19 @@ enum AgentRules {
             id: "codex_title_working", state: .working, priority: 1_050, region: .oscTitle,
             match: .regex("(?:^| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)")),
     ]
+
+    private static let gemini: [AgentStateRule] =
+        [
+            AgentStateRule(
+                id: "gemini_title_blocked", state: .blocked, priority: 2_100, region: .oscTitle,
+                match: .regex("^✋")),
+            AgentStateRule(
+                id: "gemini_title_working", state: .working, priority: 2_050, region: .oscTitle,
+                match: .regex("^[✦⏲]")),
+            AgentStateRule(
+                id: "gemini_title_idle", state: .idle, priority: 1_250, region: .oscTitle,
+                match: .regex("^◇")),
+        ] + progressOnly
 
     // Without OSC 7501 Claude's title flickers to idle mid-turn while progress holds working, so progress is its state.
     private static let progressOnly: [AgentStateRule] = [

@@ -119,12 +119,13 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         _ = mountSegments()
         let field = try XCTUnwrap(section?.controlForTesting("agents") as? FieldBox)
 
-        field.setText("Pi, gemini")
+        field.setText("Pi, opencode")
         field.onChange?()
         field.onEndEditing?()
 
-        XCTAssertEqual(GeneralConfig.current.listedAgents, ["pi", "gemini"])
-        XCTAssertEqual(AgentRoster.agentName(launching: "gemini", listed: GeneralConfig.current.listedAgents), "gemini")
+        XCTAssertEqual(GeneralConfig.current.listedAgents, ["pi", "opencode"])
+        XCTAssertEqual(
+            AgentRoster.agentName(launching: "opencode", listed: GeneralConfig.current.listedAgents), "opencode")
     }
 
     func test_eachSwitch_writesItsOwnKey() {

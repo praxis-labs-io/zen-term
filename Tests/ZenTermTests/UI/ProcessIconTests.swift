@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 import XCTest
 
 @testable import ZenTerm
@@ -72,9 +73,32 @@ final class ProcessIconTests: XCTestCase {
     }
 
     func test_anAgentsProgram_findsItsChip_asItsNameDoes() {
-        for agent in ["claude", "codex", "gemini", "copilot", "opencode", "pi", "ollama"] {
+        for agent in ["claude", "codex", "copilot", "opencode", "pi", "ollama"] {
             XCTAssertEqual(ProcessIcon.forProgram(agent), ProcessIcon.forAgent(agent), agent)
         }
+    }
+
+    func test_antigravityUsesTheSameBrandChipForItsCommandAndReportedName() {
+        let icon = ProcessIcon.forAgent("Antigravity")
+        XCTAssertEqual(icon.mark, "antigravity")
+        XCTAssertEqual(
+            icon.look,
+            .brand(
+                fill: TerminalColor(red: 15, green: 17, blue: 23),
+                glyph: TerminalColor(red: 255, green: 255, blue: 255)))
+        for name in ["agy", "antigravity"] {
+            XCTAssertEqual(ProcessIcon.forAgent(name), icon)
+            XCTAssertEqual(ProcessIcon.forProgram(name), icon)
+            XCTAssertEqual(ProcessIcon.forCommand(["/opt/bin/\(name)", "--resume"]), icon)
+        }
+    }
+
+    func test_geminiUsesItsColorArtwork() {
+        let icon = ProcessIcon.forAgent("Gemini CLI")
+        XCTAssertEqual(icon.mark, "gemini-color")
+        XCTAssertEqual(icon.look, .artwork(fill: TerminalColor(red: 255, green: 255, blue: 255)))
+        XCTAssertEqual(ProcessIcon.forProgram("gemini"), icon)
+        XCTAssertEqual(ProcessIcon.forCommand(["node", "/opt/bin/gemini"]), icon)
     }
 
     func test_everyChipsMark_loads_tintableUnlessItCarriesItsOwnColors() throws {
