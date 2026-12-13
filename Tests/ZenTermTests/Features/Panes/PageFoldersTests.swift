@@ -170,6 +170,7 @@ struct PageFoldersTests {
 
         let server = Server()
         let folders = folders(server)
+        folders.watchFolder = nil
         let first = Page()
         let second = Page()
         let firstBase = try await folders.serve(target, for: first)
@@ -187,6 +188,7 @@ struct PageFoldersTests {
         let server = Server()
         server.holdsStops = true
         let folders = folders(server)
+        folders.watchFolder = nil
         let first = Page()
         _ = try await folders.serve(site, for: first)
         folders.keep([], for: first)

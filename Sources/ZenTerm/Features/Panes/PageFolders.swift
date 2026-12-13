@@ -88,7 +88,7 @@ final class PageFolders: PageFolderServer {
         holders[id] = folders.isEmpty ? nil : Holder(page: page, folders: folders)
         let requested = Set(holders.values.filter { $0.page != nil }.flatMap(\.folders))
         canonicalByPath = canonicalByPath.filter { requested.contains($0.key) }
-        for folder in served.keys where !isHeld(folder) {
+        for folder in Set(served.keys).union(serving.keys) where !isHeld(folder) {
             served[folder] = nil
             watches.removeValue(forKey: folder)?.cancel()
             watchedFolders.remove(folder)
