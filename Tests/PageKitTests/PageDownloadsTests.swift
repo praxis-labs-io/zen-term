@@ -1,7 +1,8 @@
 import Foundation
-import PageKit
 import Testing
 import ZenTermTestSupport
+
+@testable import PageKit
 
 @Suite(.leakChecked)
 struct PageDownloadsTests {
@@ -12,6 +13,22 @@ struct PageDownloadsTests {
     {
         downloads.destination(for: suggested, in: folder) { existing.contains($0.lastPathComponent) }
             .lastPathComponent
+    }
+
+    @Test func aDestinationIsReservedBeforeAnyFileExists() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let destinations = PageDownloadDestinations()
+        let first = try await destinations.reserve("file.zip", in: directory, downloads: PageDownloads()).get()
+        let second = try await destinations.reserve("file.zip", in: directory, downloads: PageDownloads()).get()
+
+        #expect(first.file.lastPathComponent == "file.zip")
+        #expect(second.file.lastPathComponent == "file 2.zip")
+        #expect(!FileManager.default.fileExists(atPath: first.file.path))
+
+        await destinations.release(first)
+        let retry = try await destinations.reserve("file.zip", in: directory, downloads: PageDownloads()).get()
+        #expect(retry.file == first.file)
     }
 
     @Test func aFreeNameIsKept() {

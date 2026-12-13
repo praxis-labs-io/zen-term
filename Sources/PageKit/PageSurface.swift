@@ -100,7 +100,7 @@ public final class PageSurface: NSObject, ServedPage {
     // WebKit never answers a script whose document a load replaced, so a commit ends each race in flight.
     private var raceEnds: [UUID: () -> Void] = [:]
 
-    private var downloading: [(download: WKDownload, id: Int)] = []
+    private var downloading: [(download: WKDownload, id: Int, destination: PageDownloadDestinations.Reservation)] = []
 
     // Runs in the client world, so a page that patches the DOM's prototypes cannot change the list.
     private static let collectsLinks = """
@@ -509,6 +509,13 @@ public final class PageSurface: NSObject, ServedPage {
         coverTimeout = nil
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
         made?.stopLoading()
+        for (download, _, destination) in downloading {
+            download.delegate = nil
+            download.cancel { _ in
+                Task { await PageDownloadDestinations.shared.release(destination) }
+            }
+        }
+        downloading.removeAll()
         resumeWaiters()
         endRaces()
         observations.removeAll()
@@ -845,23 +852,31 @@ extension PageSurface: WKDownloadDelegate {
     public func download(
         _ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String
     ) async -> URL? {
-        let file = downloads.destination(for: suggestedFilename, in: downloadsFolder) {
-            FileManager.default.fileExists(atPath: $0.path)
-        }
-        downloading.append((download, downloads.start(file)))
-        do {
-            try FileManager.default.createDirectory(at: downloadsFolder, withIntermediateDirectories: true)
-        } catch {
-            downloadFailed(download, reason: error.localizedDescription)
+        let destinations = PageDownloadDestinations.shared
+        switch await destinations.reserve(suggestedFilename, in: downloadsFolder, downloads: downloads) {
+        case .success(let reservation):
+            guard !hasEnded else {
+                await destinations.release(reservation)
+                return nil
+            }
+            downloading.append((download, downloads.start(reservation.file), reservation))
+            return reservation.file
+        case .failure(let refusal):
+            guard !hasEnded else { return nil }
+            let id = downloads.start(refusal.file)
+            if let item = downloads.end(id, failure: refusal.reason) { delegate?.page(self, ended: item) }
             return nil
         }
-        return file
     }
 
     public func downloadDidFinish(_ download: WKDownload) {
-        guard let id = release(download), let item = downloads.end(id) else { return }
-        Self.quarantine(item.file, from: download.originalRequest?.url)
-        delegate?.page(self, ended: item)
+        guard let (id, destination) = release(download) else { return }
+        let origin = download.originalRequest?.url
+        Task { [weak self] in
+            await PageDownloadDestinations.shared.finish(destination, from: origin)
+            guard let self, let item = self.downloads.end(id) else { return }
+            self.delegate?.page(self, ended: item)
+        }
     }
 
     public func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -878,32 +893,21 @@ extension PageSurface {
     // WebKit's legacy error, which WKError does not name.
     private static let frameLoadInterruptedByPolicyChange = 102
 
-    // Marked as Safari marks a download, so Gatekeeper checks a launchable file before it first runs.
-    private static func quarantine(_ file: URL, from origin: URL?) {
-        var file = file
-        var values = URLResourceValues()
-        var properties: [String: Any] = [
-            kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload,
-            kLSQuarantineAgentNameKey as String: "ZenTerm",
-        ]
-        if let origin { properties[kLSQuarantineDataURLKey as String] = origin }
-        values.quarantineProperties = properties
-        try? file.setResourceValues(values)
-    }
-
     private func adopt(_ download: WKDownload) {
         download.delegate = self
         resumeWaiters()
     }
 
-    private func release(_ download: WKDownload) -> Int? {
+    private func release(_ download: WKDownload) -> (Int, PageDownloadDestinations.Reservation)? {
         guard let index = downloading.firstIndex(where: { $0.download === download }) else { return nil }
-        return downloading.remove(at: index).id
+        let record = downloading.remove(at: index)
+        return (record.id, record.destination)
     }
 
     private func downloadFailed(_ download: WKDownload, reason: String) {
-        guard let id = release(download), let item = downloads.end(id, failure: reason) else { return }
-        delegate?.page(self, ended: item)
+        guard let (id, destination) = release(download) else { return }
+        Task { await PageDownloadDestinations.shared.release(destination) }
+        if let item = downloads.end(id, failure: reason) { delegate?.page(self, ended: item) }
     }
 }
 
