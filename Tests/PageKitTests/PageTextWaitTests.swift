@@ -49,6 +49,20 @@ struct PageTextWaitTests {
         #expect(probed)
     }
 
+    @Test func textInAHiddenBodyWaitsForTheBodyToShow() async throws {
+        let fixture = try await PageFixture("<body style='display: none'>Ready</body>")
+        defer { fixture.end() }
+        var probed = false
+        fixture.page.pauseBetweenTextProbes = { [weak page = fixture.page] _ in
+            guard let page else { return }
+            probed = true
+            _ = try await page.evaluate("document.body.style.display = 'block'", within: 1)
+        }
+
+        #expect(await fixture.page.waitForText("Ready", within: 5))
+        #expect(probed)
+    }
+
     @Test func textThatNeverShowsAnswersFalseAtTheDeadline() async throws {
         let fixture = try await PageFixture("<p>Loading</p>")
         defer { fixture.end() }

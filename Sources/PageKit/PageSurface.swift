@@ -84,7 +84,12 @@ public final class PageSurface: NSObject {
         return links;
         """
 
-    private static let showsText = "return document.body !== null && document.body.innerText.includes(target);"
+    private static let showsText = """
+        const body = document.body;
+        if (!body || !document.documentElement.checkVisibility()) return false;
+        if (!body.checkVisibility() && getComputedStyle(body).display !== 'contents') return false;
+        return body.innerText.includes(target);
+        """
 
     // Follows the script's function, so a value that JSON cannot encode throws rather than answering null.
     private static let returnsJSON = """
