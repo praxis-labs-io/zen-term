@@ -70,6 +70,20 @@ nonisolated extension LayoutDocument {
         return Self(workspaces: workspaces, core: core)
     }
 
+    func limitingPageSessionStateBytes(to bytes: Int) -> Self {
+        var remaining = bytes
+        return mappingTerminals(core: core) { terminal in
+            guard let state = terminal.page?.sessionState else { return terminal }
+            if state.count <= remaining {
+                remaining -= state.count
+                return terminal
+            }
+            var terminal = terminal
+            terminal.page?.sessionState = nil
+            return terminal
+        }
+    }
+
     func takingPageSessionStates(from stored: Self) -> Self {
         let storedTabs = Dictionary(stored.workspaces.flatMap(\.tabs).map { ($0.key, $0) }) { first, _ in first }
         let workspaces = workspaces.map { workspace in

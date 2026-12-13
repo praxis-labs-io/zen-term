@@ -25,6 +25,8 @@ final class LayoutSyncSlot {
         }
     }
 
+    private static let pageSessionStateBudget = 4 << 20
+
     private let read: () async throws -> StoredDocument
     private let write: (Data, UInt64) async throws -> UInt64
     private let encode: (LayoutDocument) async throws -> Data
@@ -67,13 +69,11 @@ final class LayoutSyncSlot {
         defer { isSaving = false }
         if version == nil { try await reread() }
         for attempt in 0...LayoutDocument.writeRetries {
-            let document = merging(capture)
-            let json = try await encode(document)
-            guard !isRetired else { throw CancellationError() }
+            let document = merging(capture).limitingPageSessionStateBytes(to: Self.pageSessionStateBudget)
             do {
-                let written = try await write(json, version ?? 0)
+                let (saved, json, written) = try await writeLayout(document)
                 version = written
-                stored = document
+                stored = saved
                 isCurrent = true
                 if awaited.map({ $0 != .max && $0 <= written }) == true { awaited = nil }
                 base = capture
@@ -86,6 +86,22 @@ final class LayoutSyncSlot {
                 if attempt == LayoutDocument.writeRetries { throw conflict }
                 try await reread()
             }
+        }
+    }
+
+    private func writeLayout(_ document: LayoutDocument) async throws -> (LayoutDocument, Data, UInt64) {
+        let json = try await encode(document)
+        guard !isRetired else { throw CancellationError() }
+        do {
+            let version = try await write(json, self.version ?? 0)
+            return (document, json, version)
+        } catch let error as DocumentTooLarge {
+            let layout = document.withoutPageSessionStates
+            guard layout != document else { throw error }
+            let json = try await encode(layout)
+            guard !isRetired else { throw CancellationError() }
+            let version = try await write(json, self.version ?? 0)
+            return (layout, json, version)
         }
     }
 
