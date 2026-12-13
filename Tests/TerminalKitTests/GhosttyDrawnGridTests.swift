@@ -30,11 +30,15 @@ final class GhosttyDrawnGridTests: SurfaceHostSuite {
     }
 
     @Test func aDrawnGridLargerOrSmallerThanThePaneIsTheGridLibghosttyTakes() async throws {
-        let (surface, grid) = try started("seq 200; exec sleep 100")
+        let (surface, grid) = try started("seq 200; echo SCROLLBACK_READY; exec sleep 100")
         let fitted = surface.hostView.placement.fitted
-        await waitUntil("libghostty to take the pane's grid and fill scrollback", timeout: .seconds(5)) {
+        let hasFittedGridWithScrollback = {
             self.size(grid) == fitted && grid.screenTop > 0
+                && surface.activeScreenText?.contains("SCROLLBACK_READY") == true
         }
+        await waitUntil(
+            "libghostty to take the pane's grid and fill scrollback", timeout: .seconds(5), hasFittedGridWithScrollback)
+        guard hasFittedGridWithScrollback() else { return }
 
         for drawn in [
             GridPlacement.Size(columns: fitted.columns + 7, rows: fitted.rows + 5),
@@ -42,6 +46,7 @@ final class GhosttyDrawnGridTests: SurfaceHostSuite {
         ] {
             surface.hostView.drawnGrid = drawn
             await waitUntil("libghostty to take \(drawn)", timeout: .seconds(5)) { self.size(grid) == drawn }
+            guard size(grid) == drawn else { return }
         }
         surface.hostView.drawnGrid = nil
         await waitUntil("libghostty to take the pane's grid back", timeout: .seconds(5)) { self.size(grid) == fitted }
@@ -53,6 +58,7 @@ final class GhosttyDrawnGridTests: SurfaceHostSuite {
         let drawn = GridPlacement.Size(columns: fitted.columns, rows: fitted.rows + 10)
         surface.hostView.drawnGrid = drawn
         await waitUntil("libghostty to take \(drawn)", timeout: .seconds(5)) { self.size(grid) == drawn }
+        guard size(grid) == drawn else { return }
 
         surface.paste(String(drawn.rows))
         surface.submit()
