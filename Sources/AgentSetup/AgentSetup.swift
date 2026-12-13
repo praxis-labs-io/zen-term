@@ -53,6 +53,7 @@ public struct AgentSetup: Sendable {
             if installed.allSatisfy({ $0 == nil }) { return .notInstalled }
             if protectEdits, !recognized.contains(true) { return forStartup ? .edited : .notInstalled }
         }
+        if forStartup, try installedLegacySkill(registration: registration) != nil { return .outdated }
         guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
         if installed == files.contents.map(Optional.some) { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }

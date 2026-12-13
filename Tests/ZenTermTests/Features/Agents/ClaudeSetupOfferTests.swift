@@ -135,20 +135,18 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         waitUntil(offerToast(in: c.window.contentView) != nil, "the setup offer")
     }
 
-    func test_claudeTypedAtAShellPromptOffersIt() throws {
-        let c = makeWindow(offer: AgentSetupOffer(defaults: defaults))
-        let surface = try surface(in: c)
+    func test_claudeTitleOffersSetup() throws {
+        let agent = try XCTUnwrap(AgentRules.agentName(matching: "\u{2733} Claude Code"))
+        let host = startOffer(AgentSetupOffer(defaults: defaults), name: agent)
 
-        surface.delegate?.surface(surface, titleDidChange: "\u{2733} Claude Code")
-
-        waitUntil(offerToast(in: c.window.contentView) != nil, "the setup offer")
+        waitUntil(offerToast(in: host) != nil, "the setup offer")
     }
 
-    func test_anotherAgentStartingOffersNothing() throws {
-        let c = startOffer(AgentSetupOffer(defaults: defaults), name: "codex")
+    func test_anotherAgentStartingOffersNothing() {
+        let host = startOffer(AgentSetupOffer(defaults: defaults), name: "aider")
         waitForTheSetupCheck()
 
-        XCTAssertNil(offerToast(in: c))
+        XCTAssertFalse(descendants(of: host).contains { $0 is ToastView })
     }
 
     func test_itOffersOnceALaunchAcrossPresenters() throws {

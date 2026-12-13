@@ -26,21 +26,26 @@ final class AgentSetupToasts {
         }
     }
 
+    private static let codexTrustMessage = "Open /hooks in Codex to review\nand trust the session hook."
+
     static func setUpToast(for agent: ManagedAgent) -> ToastContent {
         let message =
             switch agent {
             case .claude: "New Claude sessions load the zen skill."
-            case .codex: "Open /hooks in Codex to review\nand trust the session hook."
+            case .codex: codexTrustMessage
             case .pi: "New Pi sessions load the zen skill."
             }
         return ToastContent(variant: .positive, title: "\(agent.displayName) Can Use zen", message: message)
     }
 
     static func updatedToast(for agent: ManagedAgent) -> ToastContent {
-        let sessionName = agent == .claude ? "Claude" : agent.displayName
-        return ToastContent(
-            variant: .info, title: "Updated zen for \(agent.displayName)",
-            message: "New \(sessionName) sessions load it.")
+        let message =
+            switch agent {
+            case .claude: "New Claude sessions load it."
+            case .codex: codexTrustMessage
+            case .pi: "New Pi sessions load it."
+            }
+        return ToastContent(variant: .info, title: "Updated zen for \(agent.displayName)", message: message)
     }
 
     static func failureToast(title: String, reason: String) -> ToastContent {

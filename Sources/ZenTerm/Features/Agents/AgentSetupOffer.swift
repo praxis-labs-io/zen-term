@@ -1,6 +1,7 @@
 import AgentSetup
 import ControlProtocol
 import Foundation
+import ServerKit
 
 final class AgentSetupOffer {
     private let defaults: UserDefaults
@@ -10,19 +11,32 @@ final class AgentSetupOffer {
         self.defaults = defaults
     }
 
-    func identified(_ name: String?, show: @escaping (ManagedAgent, AgentCodeSetup.Startup) -> Void) {
+    func identified(
+        _ name: String?, onAppProfile: @autoclosure () -> Bool = true,
+        show: @escaping (ManagedAgent, AgentCodeSetup.Startup) -> Void
+    ) {
         guard let name else { return }
-        let program = AgentKey.of(name) ?? AgentRoster.agentName(notifying: name, listed: [])
+        let program = AgentKey.of(name) == "claude" ? "claude" : AgentRoster.agentName(notifying: name, listed: [])
         guard let program, let agent = ManagedAgent(rawValue: program) else { return }
-        started(agent) { show(agent, $0) }
+        started(agent, onAppProfile: onAppProfile) { show(agent, $0) }
     }
 
-    func started(_ agent: ManagedAgent, show: @escaping (AgentCodeSetup.Startup) -> Void) {
-        guard checked.insert(agent).inserted else { return }
+    func started(
+        _ agent: ManagedAgent, onAppProfile: () -> Bool = { true },
+        show: @escaping (AgentCodeSetup.Startup) -> Void
+    ) {
+        guard !checked.contains(agent), agent != .codex || onAppProfile() else { return }
+        checked.insert(agent)
         AgentCodeSetup.started(agent) { [weak self] result in
             guard let self, case .success(let startup) = result, isShown(startup, for: agent) else { return }
             show(startup)
         }
+    }
+
+    static func usesAppProfile(address: String?, served: Bool, environment: [String: String]) -> Bool {
+        if served && address == nil { return false }
+        if let address, TerminalAddress.machine(of: address) != nil { return false }
+        return environment[ManagedAgent.codex.configEnvironmentKey] == nil && environment["HOME"] == nil
     }
 
     func decline(_ agent: ManagedAgent) {

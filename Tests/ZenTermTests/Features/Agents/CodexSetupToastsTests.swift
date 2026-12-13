@@ -53,6 +53,22 @@ final class CodexSetupToastsTests {
         #expect(startups == [.notInstalled, .notInstalled])
     }
 
+    @Test func setUpInstallsAndShowsTheTrustReminder() async throws {
+        let offer = AgentSetupOffer(defaults: defaults)
+        let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
+        let toasts = AgentSetupToasts(toasts: { presenter }, offer: { offer })
+        offer.started(.codex) { toasts.showStartup($0, for: .codex) }
+        await drainSetupQueue()
+
+        let button = try #require(descendants(of: host).compactMap { $0 as? AppButton }.first { $0.title == "Set Up" })
+        button.performClick(nil)
+        await drainSetupQueue()
+
+        #expect(try setup.state() == .current)
+        #expect(labels(in: host).contains("Codex Can Use zen"))
+        #expect(labels(in: host).contains { $0.contains("/hooks") && $0.contains("trust") })
+    }
+
     @Test(arguments: [true, false])
     func editedFilesStayQuiet(registered: Bool) async throws {
         if registered {
@@ -87,7 +103,44 @@ final class CodexSetupToastsTests {
         #expect(try setup.state() == .current)
         let titles = labels(in: host)
         #expect(titles.contains("Updated zen for Codex"))
+        #expect(titles.contains { $0.contains("/hooks") && $0.contains("trust") })
         #expect(!titles.contains("Update zen for Codex?"))
+    }
+
+    @Test func untouchedLegacySetupMigratesOnStartup() async throws {
+        _ = try setup.install()
+        let legacy = root.appendingPathComponent(".agents/skills/zen/SKILL.md")
+        try FileManager.default.createDirectory(
+            at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("older".utf8).write(to: skillURL)
+        try FileManager.default.moveItem(at: skillURL, to: legacy)
+
+        let offer = AgentSetupOffer(defaults: defaults)
+        var startup: AgentCodeSetup.Startup?
+        offer.started(.codex) { startup = $0 }
+        await drainSetupQueue()
+
+        #expect(startup == .updated)
+        #expect(try setup.state() == .current)
+        #expect(!FileManager.default.fileExists(atPath: legacy.path))
+    }
+
+    @Test func anotherProfileDoesNotUseTheLocalOffer() async {
+        let offer = AgentSetupOffer(defaults: defaults)
+        var startups: [ManagedAgent] = []
+        let remote = AgentSetupOffer.usesAppProfile(address: "air/t7", served: true, environment: [:])
+        let pending = AgentSetupOffer.usesAppProfile(address: nil, served: true, environment: [:])
+        let custom = AgentSetupOffer.usesAppProfile(address: "t2", served: true, environment: ["CODEX_HOME": root.path])
+        for onAppProfile in [remote, pending, custom] {
+            offer.identified("codex", onAppProfile: onAppProfile) { agent, _ in startups.append(agent) }
+        }
+        await drainSetupQueue()
+        #expect(startups.isEmpty)
+
+        let local = AgentSetupOffer.usesAppProfile(address: "t3", served: true, environment: [:])
+        offer.identified("codex", onAppProfile: local) { agent, _ in startups.append(agent) }
+        await drainSetupQueue()
+        #expect(startups == [.codex])
     }
 
     @Test func confirmationFitsTheToast() throws {
@@ -99,9 +152,10 @@ final class CodexSetupToastsTests {
     }
 
     private func labels(in view: NSView) -> [String] {
-        view.subviews.flatMap { child in
-            if let label = child as? NSTextField { return [label.stringValue] }
-            return labels(in: child)
-        }
+        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 }

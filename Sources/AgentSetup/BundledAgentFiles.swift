@@ -10,7 +10,7 @@ public struct BundledAgentFiles: Equatable, Sendable {
     public let shippedDigests: Set<String>
     public let build: Int?
 
-    public init(_ contents: [Data], shippedDigests: Set<String> = [], build: Int? = nil) {
+    package init(_ contents: [Data], shippedDigests: Set<String> = [], build: Int? = nil) {
         self.contents = contents
         self.shippedDigests = shippedDigests
         self.build = build

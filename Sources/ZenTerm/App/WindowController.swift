@@ -265,11 +265,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var keepAwakeMenu: KeepAwakeMenu?
     var onWorkingAgentsChanged: (() -> Void)?
 
-    var agentSetupOffer: AgentSetupOffer?
-
     // Another writer's document says which panes leave, so a parent it removes never closes the children it keeps.
     private var appliesElsewhere = false
 
+    var agentSetupOffer: AgentSetupOffer?
     private lazy var agentSetupToasts = AgentSetupToasts(
         toasts: { [weak self] in self?.toasts }, offer: { [weak self] in self?.agentSetupOffer })
 
@@ -3569,10 +3568,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let self else { return }
             let previous = self.agentStates.title(of: surface)
             self.agentStates.noteTitle(title, of: surface)
-            var joined = false
-            if !self.agents.contains(surface), let name = AgentRules.agentName(matching: title) {
-                self.identifyAgent(surface, name: name, source: .signal)
-                joined = true
+            let joined = !self.agents.contains(surface)
+            let named = joined ? AgentRules.agentName(matching: title) : self.agents.live(surface)?.name
+            if let named, joined || named.lowercased() == "codex" {
+                self.identifyAgent(surface, name: named, source: .signal)
             }
             guard self.agents.contains(surface) else {
                 if self.listedProcesses[surface] != nil { self.renderAgents() }
@@ -3838,17 +3837,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func programLaunched(_ surface: SurfaceID, _ command: String) {
-        guard let name = AgentRoster.agentName(launching: command, listed: GeneralConfig.current.listedAgents) else {
-            return
-        }
+        let listed = GeneralConfig.current.listedAgents
+        guard let name = AgentRoster.agentName(launching: command, listed: listed) else { return }
         identifyAgent(surface, name: name, source: .launch)
         renderAgents()
     }
 
     private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
         agents.identify(surface, name: name, source: source)
-        agentSetupOffer?.identified(agents.agents[surface]?.name) { [weak self] in
-            self?.agentSetupToasts.showStartup($1, for: $0)
+        agentSetupOffer?.identified(agents.agents[surface]?.name, onAppProfile: usesAppSetupProfile(surface)) {
+            [weak self] in self?.agentSetupToasts.showStartup($1, for: $0)
         }
     }
 
@@ -3932,6 +3930,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             }
         }
         return floats.surface(id)
+    }
+
+    private func usesAppSetupProfile(_ id: SurfaceID) -> Bool {
+        guard let terminal = terminalSurface(id) else { return false }
+        return AgentSetupOffer.usesAppProfile(
+            address: terminalServer?.address(of: terminal), served: terminalServer?.serves(terminal) == true,
+            environment: attention.tab(of: id).flatMap(controller)?.workspaceEnv ?? [:])
     }
 
     func renderAgents() {

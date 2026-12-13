@@ -7,7 +7,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 final class CodexSetupOfferTests: WindowTestCase {
-    func test_codexTitleOffersSetupAndTheButtonInstallsIt() throws {
+    func test_codexTitleRoutesToTheSetupOfferAfterInitialDetection() throws {
         let originalFactory = TerminalSurfaceFactory.makeOverride
         let originalPresence = WindowController.isPresent
         let originalConfig = GeneralConfig.current
@@ -19,19 +19,16 @@ final class CodexSetupOfferTests: WindowTestCase {
             WindowController.isPresent = originalPresence
             GeneralConfig.setCurrentForTesting(originalConfig)
         }
-        let environment = try XCTUnwrap(AgentCodeSetup.testEnvironments[.codex])
-        let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
-        AgentCodeSetup.testFiles[.codex] = files
+        AgentCodeSetup.testFiles[.codex] = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
         defer { AgentCodeSetup.testFiles[.codex] = nil }
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        // swiftlint:disable:next window_controller_in_tests - the Codex terminal title and toast button cross the window.
+        // swiftlint:disable:next window_controller_in_tests - the terminal title crosses the window's surface delegate.
         let controller = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: FileManager.default.temporaryDirectory
         )
-        controller.agentSetupOffer = AgentSetupOffer(defaults: defaults)
         controller.mountAndStart()
         defer {
             controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
@@ -40,27 +37,11 @@ final class CodexSetupOfferTests: WindowTestCase {
 
         let tab = try XCTUnwrap(controller.tabOrderForTesting.first)
         let surface = try XCTUnwrap(controller.controllerForTesting(tab: tab)?.allSurfaces.first as? RecordingSurface)
+        let id = try XCTUnwrap(controller.focusedSurfaceIDForTesting)
+        controller.identifyAgentForTesting(id, name: "codex")
+        controller.agentSetupOffer = AgentSetupOffer(defaults: defaults)
         surface.delegate?.surface(surface, titleDidChange: "codex")
 
-        let title = "Teach Codex to Use zen?"
-        waitUntil(toastTexts(in: controller).contains(title), "the Codex setup offer")
-        let host = try XCTUnwrap(controller.window.contentView)
-        let toast = try XCTUnwrap(
-            descendants(of: host).compactMap { $0 as? ToastView }.first {
-                descendants(of: $0).contains { ($0 as? NSTextField)?.stringValue == title }
-            })
-        let button = try XCTUnwrap(
-            descendants(of: toast).compactMap { $0 as? AppButton }.first { $0.title == "Set Up" })
-        landings.land()
-        XCTAssertTrue(try takesAClickAtItsCenter(button))
-        button.performClick(nil)
-
-        waitUntil(toastTexts(in: controller).contains("Codex Can Use zen"), "the Codex setup confirmation")
-        XCTAssertTrue(toastTexts(in: controller).contains { $0.contains("/hooks") && $0.contains("trust") })
-        XCTAssertEqual(try AgentSetup(.codex, files: files, environment: environment).state(), .current)
-    }
-
-    private func descendants(of view: NSView) -> [NSView] {
-        view.subviews + view.subviews.flatMap { descendants(of: $0) }
+        waitUntil(toastTexts(in: controller).contains("Teach Codex to Use zen?"), "the Codex setup offer")
     }
 }

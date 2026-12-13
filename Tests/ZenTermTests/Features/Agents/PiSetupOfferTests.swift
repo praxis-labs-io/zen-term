@@ -90,7 +90,7 @@ final class PiSetupOfferTests: WindowTestCase {
     func test_identifyingPiOffersSetup() {
         let offer = AgentSetupOffer(defaults: defaults)
         var offered: ManagedAgent?
-        offer.identified("pi") { agent, _ in offered = agent }
+        offer.identified("pi · gpt-5-codex") { agent, _ in offered = agent }
         waitForTheSetupCheck()
         XCTAssertEqual(offered, .pi)
     }
