@@ -2377,45 +2377,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             floats: children.floatTitles + (children.closesWindow ? floats.runningTitles(scope: nil) : []))
     }
 
-    private struct FamilyTab: Hashable {
-        let window: ObjectIdentifier
-        let tab: TabID
-    }
-
-    private struct FamilyPane {
-        let window: WindowController
-        let tab: TabID
-        let pane: PaneHandle
-
-        var key: FamilyTab { FamilyTab(window: ObjectIdentifier(window), tab: tab) }
-    }
-
-    private struct ChildStakes {
-        let running: [FamilyPane]
-        let floats: [(window: WindowController, title: String)]
-        let closesWindow: Bool
-        let otherWindows: [WindowController]
-
-        var isRunning: Bool { !running.isEmpty || !floats.isEmpty }
-        var floatTitles: [String] { floats.map(\.title) }
-        var listings: [ListResult.Pane] { running.map { $0.window.listing(of: $0.pane, in: $0.tab) } }
-        var names: [String] { names(of: running) + floatTitles }
-
-        func names(outside window: WindowController) -> [String] {
-            names(of: running.filter { $0.window !== window }) + floats.filter { $0.window !== window }.map(\.title)
-        }
-
-        func held(by window: WindowController) -> ChildStakes {
-            ChildStakes(
-                running: running.filter { $0.window === window }, floats: floats.filter { $0.window === window },
-                closesWindow: closesWindow, otherWindows: [])
-        }
-
-        private func names(of panes: [FamilyPane]) -> [String] {
-            panes.map(\.pane).map(CloseWarning.paneName)
-        }
-    }
-
     private var familyWindows: [WindowController] {
         let windows = appWindows?() ?? []
         return windows.contains { $0 === self } ? windows : [self] + windows
@@ -2424,7 +2385,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func childStakes(closing tabs: Set<TabID>, panes: Set<Int> = [], sparingWorkOf spared: Int? = nil)
         -> ChildStakes
     {
-        let closing = Set(tabs.map { FamilyTab(window: ObjectIdentifier(self), tab: $0) })
+        let closing = Set(tabs.map { ChildStakes.Tab(window: ObjectIdentifier(self), tab: $0) })
         return familyStakes(closing: closing, panes: panes, sparingWorkOf: spared)
     }
 
@@ -2432,7 +2393,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func removalStakes(atPath path: URL) -> ChildStakes {
         let closing = familyWindows.flatMap { window in
             window.allTabIDs.filter { window.isClosedByRemoval($0, atPath: path) }.map {
-                FamilyTab(window: ObjectIdentifier(window), tab: $0)
+                ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0)
             }
         }
         return familyStakes(closing: Set(closing), panes: [], sparingWorkOf: nil).held(by: self)
@@ -2440,25 +2401,27 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // Children close after their parent, wherever they are in any window, so the warning has to count them first.
     // A child that is its tab's last pane takes the tab, with its drawers and floats, so those count too.
-    private func familyStakes(closing tabs: Set<FamilyTab>, panes: Set<Int>, sparingWorkOf spared: Int?)
+    private func familyStakes(closing tabs: Set<ChildStakes.Tab>, panes: Set<Int>, sparingWorkOf spared: Int?)
         -> ChildStakes
     {
         let windows = familyWindows
         let every = windows.flatMap { window in
             window.workspaces.flatMap { workspace in
                 workspace.tabIDs.flatMap { id in
-                    (workspace.controller(id)?.paneHandles ?? []).map { FamilyPane(window: window, tab: id, pane: $0) }
+                    (workspace.controller(id)?.paneHandles ?? []).map {
+                        ChildStakes.Pane(window: window, tab: id, pane: $0)
+                    }
                 }
             }
         }
         let pages = windows.flatMap { window in
-            window.pages().map { (key: FamilyTab(window: ObjectIdentifier(window), tab: $0.tab), page: $0.page) }
+            window.pages().map { (key: ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0.tab), page: $0.page) }
         }
         var closing = panes.union(every.filter { tabs.contains($0.key) }.map(\.pane.token))
-        var children: [FamilyPane] = []
+        var children: [ChildStakes.Pane] = []
         var lineage: Set<Int> = spared.map { [$0] } ?? []
-        var cascadedTabs: [FamilyTab] = []
-        let tabCloses = { (key: FamilyTab) in
+        var cascadedTabs: [ChildStakes.Tab] = []
+        let tabCloses = { (key: ChildStakes.Tab) in
             tabs.contains(key)
                 || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
                     + pages.filter { $0.key == key && !$0.page.isFloat }.map(\.page.token)).allSatisfy {
@@ -2494,7 +2457,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let empties = { (window: WindowController) in
             !window.workspaces.isEmpty
                 && window.workspaces.allSatisfy {
-                    $0.tabIDs.allSatisfy { tabCloses(FamilyTab(window: ObjectIdentifier(window), tab: $0)) }
+                    $0.tabIDs.allSatisfy { tabCloses(ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0)) }
                 }
         }
         let otherWindows = windows.filter { $0 !== self && empties($0) }
