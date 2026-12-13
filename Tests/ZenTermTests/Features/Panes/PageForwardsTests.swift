@@ -14,11 +14,13 @@ final class PageForwardsTests {
         var unforwarded: [String] = []
         var localPort = 4100
         var refuses = false
+        var pauseForward: (() async -> Void)?
 
         var transport: PageForwards.Transport {
             PageForwards.Transport(
                 forward: { host, port, machine in
                     self.forwarded.append("\(machine) \(host):\(port)")
+                    await self.pauseForward?()
                     if self.refuses { throw CancellationError() }
                     return self.localPort
                 },
@@ -78,6 +80,28 @@ final class PageForwardsTests {
         await settle()
         #expect(unforwarded == ["rohan 127.0.0.1:3000"])
         #expect(!second.carries(URL(string: "http://localhost:4100/")!))
+    }
+
+    @Test func aPendingRiderKeepsTheForwardWhileThePreviousRiderCloses() async throws {
+        let first = forwards.tunnel(on: "rohan")
+        let second = forwards.tunnel(on: "rohan")
+        let address = try #require(URL(string: "http://localhost:3000/"))
+        _ = try await first.open(address)
+        let (pause, release) = AsyncStream<Void>.makeStream()
+        recorder.pauseForward = {
+            for await _ in pause { return }
+        }
+        let acquiring = Task { try await second.open(address) }
+        await waitUntil("the second pane starts forwarding") { self.forwarded.count == 2 }
+        first.close()
+        await settle()
+        #expect(unforwarded.isEmpty)
+
+        release.finish()
+        _ = try await acquiring.value
+        second.close()
+        await settle()
+        #expect(unforwarded == ["rohan 127.0.0.1:3000"])
     }
 
     @Test func anotherMachinesForwardIsNotThisPagesToCarry() async throws {
