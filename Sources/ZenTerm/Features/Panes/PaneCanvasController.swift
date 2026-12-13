@@ -885,11 +885,11 @@ final class PaneCanvasController: NSObject {
         }
     }
 
-    func shutdown(by closer: TerminalCloser) {
+    func shutdown(by closer: TerminalCloser, keepingPageImages: Bool = false) {
         registry.terminateAll(by: closer)
         for (id, page) in pageByLeaf {
             page.end()
-            tokenByLeaf[id].map(discardImage(of:))
+            if !keepingPageImages { tokenByLeaf[id].map(discardImage(of:)) }
         }
         pageByLeaf.removeAll()
         if !surfaceIDByLeaf.isEmpty { onSurfacesReleased?(Array(surfaceIDByLeaf.values)) }

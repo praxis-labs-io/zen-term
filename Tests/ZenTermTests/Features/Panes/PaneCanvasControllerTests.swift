@@ -209,6 +209,23 @@ final class PaneCanvasControllerTests {
         await waitUntil("the closed page's image to be deleted") { !FileManager.default.fileExists(atPath: file.path) }
     }
 
+    @Test func shuttingDownWithItsLayoutKeepsThePageImage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "retained-images-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PageImageStore(folder: folder)
+        let token = 80_000 + Int.random(in: 0..<10_000)
+        await store.save(try PageImageStoreTests.image(width: 8, height: 8), scale: 2, for: token)
+        let restored = PaneCanvasController(
+            restoring: Self.pageLeaf("about:blank", token: token), makeSurface: { RecordingSurface() },
+            startSurface: { _, _, _, _ in })
+        restored.pageImages = store
+        mount(restored)
+
+        restored.shutdown(by: .user, keepingPageImages: true)
+
+        #expect(await store.image(for: token) != nil)
+    }
+
     @Test(arguments: [
         (Direction.left, LayoutDocument.Axis.vertical, true), (.right, .vertical, false), (.up, .horizontal, true),
         (.down, .horizontal, false),

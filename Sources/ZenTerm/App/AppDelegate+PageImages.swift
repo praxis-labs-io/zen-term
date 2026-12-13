@@ -10,7 +10,6 @@ extension AppDelegate {
         let store = PageImageStore.shared
         let finish = QuitStep(completion)
         Task {
-            await store.keepForRelaunch()
             guard !pages.isEmpty else { return finish.run() }
             Task {
                 try? await Task.sleep(for: Self.quitImagesBudget)

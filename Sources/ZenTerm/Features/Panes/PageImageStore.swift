@@ -15,7 +15,6 @@ actor PageImageStore {
     private static let pointsPerInch: CGFloat = 72
 
     let folder: URL
-    private var keepsAll = false
 
     init(folder: URL) {
         self.folder = folder
@@ -52,11 +51,7 @@ actor PageImageStore {
         await save(drawn.image, scale: drawn.scale, for: token)
     }
 
-    // Quit tears every pane down, and a relaunch needs the images of the panes it restores.
-    func keepForRelaunch() { keepsAll = true }
-
     func discard(_ token: Int) {
-        guard !keepsAll else { return }
         try? FileManager.default.removeItem(at: file(for: token))
     }
 }

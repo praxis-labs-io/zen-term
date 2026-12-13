@@ -29,17 +29,15 @@ struct PageImageStoreTests {
         #expect(await store.image(for: 42) == nil)
     }
 
-    @Test func discardDeletesAnImage_untilQuitKeepsThemAll() async throws {
+    @Test func discardDeletesOnlyTheRequestedImage() async throws {
         let store = PageImageStore(folder: folder)
         defer { try? FileManager.default.removeItem(at: folder) }
         await store.save(try Self.image(width: 4, height: 4), scale: 1, for: 1)
         await store.save(try Self.image(width: 4, height: 4), scale: 1, for: 2)
 
         await store.discard(1)
-        await store.keepForRelaunch()
-        await store.discard(2)
 
         #expect(await store.image(for: 1) == nil, "a closed pane kept its image")
-        #expect(await store.image(for: 2) != nil, "quit deleted an image a relaunch shows")
+        #expect(await store.image(for: 2) != nil, "discard deleted another pane's image")
     }
 }

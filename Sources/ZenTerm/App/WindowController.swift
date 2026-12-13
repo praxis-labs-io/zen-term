@@ -338,7 +338,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     /// Raises the window holding the agent that has waited longest and lands on it. False when it has gone.
 
     var onClosed: (() -> Void)?
-    var onWillTearDown: (() -> Void)?
+    var onWillTearDown: (() -> Bool)?
     var serverKeepingWorkOnClose: (() -> TerminalServer?)?
 
     private var didTearDown = false
@@ -4449,10 +4449,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // Ends capture and modes unconditionally: both handlers are app-wide and would strand every other window.
-    private func tearDown() {
+    private func tearDown(keepingPages: Bool = false) {
         guard !didTearDown else { return }
         didTearDown = true
-        onWillTearDown?()
+        let keepsPages = onWillTearDown?() == true || keepingPages
         AttentionCenter.shared.forget(windowID: windowID)
         pendingModal.kind = nil
         modal?.overlay.windowWillTearDown()
@@ -4466,7 +4466,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         floats.shutdown(by: .user)
         keepAwakeMenu?.shutdown()
         sidebar.shutdown()
-        for workspace in workspaces { workspace.shutdown(by: .user) }
+        for workspace in workspaces { workspace.shutdown(by: .user, keepingPageImages: keepsPages) }
         onClosed?()
     }
 }
@@ -4521,7 +4521,7 @@ extension WindowController: NSWindowDelegate {
     }
 
     // Quit never fires `windowWillClose`, so without this every shell is orphaned.
-    func tearDownForQuit() { tearDown() }
+    func tearDownForQuit() { tearDown(keepingPages: true) }
 
     func endToolFloats() { floats.endToolFloats() }
 }

@@ -610,9 +610,9 @@ final class TabController: NSObject {
         syncDrawerFocus()
     }
 
-    func shutdown(by closer: TerminalCloser) {
+    func shutdown(by closer: TerminalCloser, keepingPageImages: Bool = false) {
         paneFloats.shutdown(by: closer)
-        paneCanvas.shutdown(by: closer)
+        paneCanvas.shutdown(by: closer, keepingPageImages: keepingPageImages)
         bottomDrawerSurface?.terminate(by: closer)
         bottomDrawerSurface = nil
         unregisterDrawerToken(.bottomDrawer)
