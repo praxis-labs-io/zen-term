@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm, commits that skip hooks, a third rerun of a CI
-# run with no ticket, and pushes to a branch whose pull request has auto-merge on.
+# run with no ticket, pushes to a branch whose pull request has auto-merge on, and Swift builds with no --jobs.
 import json
 import os
 import re
@@ -51,6 +51,13 @@ PUSH_REFUSAL = (
     "Turn it off with gh pr merge --disable-auto, push, and tell your parent the PR needs reading again."
 )
 FLAKE_TICKET = re.compile(r"ZEN_FLAKE=ZEN-\d+")
+JOBS_REFUSAL = (
+    "Refused: a Swift build without --jobs starts one compiler per core, and several agents build on this Mac at once.\n"
+    "Pass --jobs \"${SWIFT_BUILD_JOBS:-4}\", as bin/run and bin/red-proof do."
+)
+SWIFT_BUILDING_VERBS = {"build", "test", "run"}
+SWIFT_NON_BUILDING_FLAGS = {"--help", "-h", "--version", "--skip-build"}
+JOBS_FLAG = re.compile(r"^(-j\d*|--jobs(=.*)?)$")
 GIT_PUSH_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
 
@@ -124,7 +131,7 @@ def quote_state_after(text, state):
     return state
 
 
-def strip_heredoc_bodies(command):
+def strip_heredoc_bodies(command, quoted_only=False):
     kept, delimiters, state = [], [], None
     for line in command.split("\n"):
         if delimiters:
@@ -133,9 +140,11 @@ def strip_heredoc_bodies(command):
             continue
         kept.append(line)
         position = 0
-        for opener in re.finditer(r"(?<!<)<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?", line):
-            if quote_state_after(line[position : opener.start()], state) is None:
-                delimiters.append(opener.group(1))
+        for opener in re.finditer(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)['\"]?", line):
+            literal = bool(opener.group(1))
+            unquoted = quote_state_after(line[position : opener.start()], state) is None
+            if (literal and quoted_only) or (unquoted and not quoted_only):
+                delimiters.append(opener.group(2))
             state = quote_state_after(line[position : opener.start()], state)
             position = opener.start()
         state = quote_state_after(line[position:], state)
@@ -236,6 +245,12 @@ def skips_commit_hooks(tokens):
     return False
 
 
+def builds_without_jobs(tokens):
+    if len(tokens) < 2 or tokens[1] not in SWIFT_BUILDING_VERBS:
+        return False
+    return not any(JOBS_FLAG.match(token) or token in SWIFT_NON_BUILDING_FLAGS for token in tokens[2:])
+
+
 def substitutions(token):
     return re.findall(r"\$\(([^()]*)\)", token) + re.findall(r"`([^`]*)`", token)
 
@@ -243,7 +258,7 @@ def substitutions(token):
 def collect_segments(command, depth=0):
     collected = []
     if depth < 3:
-        for inner in substitutions(without_single_quoted_text(command)):
+        for inner in substitutions(without_single_quoted_text(strip_heredoc_bodies(command, quoted_only=True))):
             collected.extend(collect_segments(inner, depth + 1))
     for raw in split_commands(command):
         tokens = strip_prefixes(raw)
@@ -259,6 +274,10 @@ def collect_segments(command, depth=0):
                     collected.extend(collect_segments(tokens[position + 1], depth + 1))
         elif name == "eval":
             collected.extend(collect_segments(" ".join(tokens[1:]), depth + 1))
+        elif name == "zen" and "--" in tokens:
+            wrapped = tokens[tokens.index("--") + 1 :]
+            inner = wrapped[0] if len(wrapped) == 1 else shlex.join(wrapped)
+            collected.extend(collect_segments(inner, depth + 1))
     return collected
 
 
@@ -271,6 +290,8 @@ def refusal(command, cwd=None):
             cwd = os.path.join(cwd or ".", os.path.expanduser(tokens[1]))
         if kills and name in PATTERN_COMMANDS and unanchored_zenterm(tokens[1:]):
             return KILL_REFUSAL
+        if name == "swift" and builds_without_jobs(tokens):
+            return JOBS_REFUSAL
         if name == "git" and skips_commit_hooks(tokens[1:]):
             return COMMIT_REFUSAL
         if name == "gh" and tokens[1:3] == ["run", "rerun"]:

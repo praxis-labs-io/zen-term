@@ -88,6 +88,10 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `ZenTermTests.xctest`, so a loose `kill` silently kills a test run in progress in any
   worktree. `.claude/hooks/refuse-loose-bash.py` refuses that kill, and `git commit
   --no-verify`, in an agent's Bash call.
+- **An agent's Swift build passes `--jobs "${SWIFT_BUILD_JOBS:-4}"`.** SwiftPM starts
+  one compiler per core by default, and several agents build on one Mac at once. The
+  hook refuses `swift build`, `test` or `run` without `--jobs`. `bin/run` and
+  `bin/red-proof` pass it themselves; `bin/check` and CI do not.
 
 ### What to test, and what to show
 
