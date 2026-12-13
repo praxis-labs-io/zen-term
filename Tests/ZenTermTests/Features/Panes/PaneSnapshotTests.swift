@@ -78,7 +78,7 @@ struct PaneSnapshotTests {
         window.isReleasedWhenClosed = false
 
         await #expect(throws: PaneSnapshot.notShowing(7)) {
-            try await PaneSnapshot.take(token: 7, content: content, window: window, path: file.path)
+            try await PaneSnapshot.take(token: 7, content: content, window: window, path: file.path) { true }
         }
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }

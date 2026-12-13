@@ -40,12 +40,18 @@ enum PaneSnapshot {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY).intersection(image)
     }
 
-    static func take(token: Int, content: NSView, window: NSWindow, path: String?) async throws -> SnapshotResult {
-        guard let chrome = PaneGeometry.chrome(of: content), isShowing(chrome, in: window) else {
+    static func take(
+        token: Int, content: NSView, window: NSWindow, path: String?, isInShownTab: () -> Bool
+    ) async throws -> SnapshotResult {
+        guard isInShownTab(), let chrome = PaneGeometry.chrome(of: content), isShowing(chrome, in: window) else {
             throw notShowing(token)
         }
         let rect = chrome.convert(chrome.bounds, to: nil)
         let (image, scale) = try await capture(window)
+        guard isInShownTab(), isShowing(chrome, in: window) else { throw notShowing(token) }
+        guard PaneGeometry.chrome(of: content) === chrome, chrome.convert(chrome.bounds, to: nil) == rect else {
+            throw ControlError(.failed, "Pane \(token) moved while it was captured.")
+        }
         let cropRect = crop(
             rect, windowHeight: window.frame.height, scale: scale, imageWidth: image.width, imageHeight: image.height)
         guard let cropped = image.cropping(to: cropRect) else {

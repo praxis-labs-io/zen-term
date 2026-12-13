@@ -18,14 +18,14 @@ extension ControlResponder {
             case .success(let place): target = (place.pane.token, place.pane.surface.view, place.window)
             }
         }
-        guard PaneSnapshot.isInShownTab(target.token, of: target.window.listing()) else {
-            return reply(.failure(PaneSnapshot.notShowing(target.token)))
-        }
         Task { @MainActor in
             do {
                 let result = try await PaneSnapshot.take(
                     token: target.token, content: target.content, window: target.window.window,
-                    path: request.args.path)
+                    path: request.args.path
+                ) {
+                    PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
+                }
                 reply(.success(result))
             } catch let error as ControlError {
                 reply(.failure(error))
