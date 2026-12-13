@@ -163,12 +163,12 @@ over the result catches these, and they should read as the plain character.
 
 ## 6. Linux zen: probe both release links and their embedded data
 
-Use the swiftly toolchain version and installed static SDK pinned in `bin/linux-zen`.
+Use the swift.org toolchain version and installed static SDK pinned by the Linux build.
 Release binaries are stripped. Keep the release link flags and ask the linker to write
 a map, which lists the input sections and symbols that survived the link.
 
 ```sh
-version=$(sed -n 's/^SWIFT_VERSION="\([^"]*\)"$/\1/p' bin/linux-zen)
+version=$(git grep -h '^SWIFT_VERSION=' -- bin/linux-zen bin/lib/linux-swift.sh | sed -n 's/^SWIFT_VERSION="\([^"]*\)"$/\1/p')
 swiftly=$(command -v swiftly || echo "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swiftly")
 audit=$(mktemp -d)
 for arch in aarch64 x86_64; do
