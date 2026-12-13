@@ -178,6 +178,10 @@ zen pane close app                             # once you have what you need
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
   `url` and `title` as JSON. When the load fails they exit 1 and still print
   the pane, so close it.
+- A local file opens over HTTP through ZenTerm Server. The server watches the
+  file's containing folder and reloads the page when anything there changes, so
+  unrelated writes in that folder can reload it too. Use an isolated folder when
+  unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
