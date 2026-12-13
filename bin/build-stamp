@@ -65,12 +65,20 @@ verify_ghosttykit() {
 }
 
 verify_zenterm_server() {
-    local artifacts=("$SERVER_APP") arch
+    verify_one zenterm-server "ZenTerm Server" bin/build-zenterm-server "$SERVER_APP"
+    local arch payload executable terminfo integration
+    integration="$GHOSTTY_RESOURCES/ghostty/shell-integration"
     for arch in "${LINUX_ARCHES[@]}"; do
-        artifacts+=("$SERVER_DIR/linux/$arch/zenterm-server" "$SERVER_DIR/linux/$arch/terminfo/xterm-ghostty.terminfo"
-            "$SERVER_DIR/linux/$arch/shell-integration")
+        payload="$SERVER_DIR/linux/$arch"
+        executable="$payload/zenterm-server"
+        terminfo="$payload/terminfo/xterm-ghostty.terminfo"
+        if [[ ! -f "$executable" || ! -s "$executable" || ! -x "$executable" ||
+              ! -f "$terminfo" || ! -s "$terminfo" || ! -d "$payload/shell-integration" ]] ||
+           ! diff -qr "$integration" "$payload/shell-integration" >/dev/null 2>&1; then
+            echo "✗ Linux payload for $arch is missing or incomplete: build it with bin/build-zenterm-server" >&2
+            exit 1
+        fi
     done
-    verify_one zenterm-server "ZenTerm Server" bin/build-zenterm-server "${artifacts[@]}"
 }
 
 case "${1:-} ${2:-}" in
