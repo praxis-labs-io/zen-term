@@ -1,11 +1,9 @@
-# Third-party notices: re-probe after a ghostty pin move
+# Third-party notices
 
-`Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` lists what ZenTerm actually ships. **What gets linked is a
-property of the build, not of `build.zig.zon`**, so the pin moving is what makes this file
-wrong. Run this pass whenever `vendor/ghostty` changes, and fold any difference into the
-notices before tagging. A pin move first rebases `patches/ghostty-*.patch` onto the new pin:
-`bin/build-ghosttykit` stops on a patch that no longer applies, so the build in section 1 is
-also the check that every patch still carries.
+`Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` lists what ZenTerm ships. Re-probe the
+macOS app when `vendor/ghostty` changes. Re-probe Linux `zen` when its Swift toolchain or
+static Linux SDK changes. Recheck the bundled files when a resource lands. Update the
+notices before tagging.
 
 Three rules learned the hard way:
 
@@ -23,6 +21,9 @@ Three rules learned the hard way:
 
 ## 1. Build what you are going to probe
 
+After a ghostty pin move, rebase `patches/ghostty-*.patch` and run
+`bin/build-ghosttykit` before building the app.
+
 ```sh
 swift build -c release
 ```
@@ -39,7 +40,7 @@ for p in google_breakpad simdutf glslang spirv_cross ImGui "hwy::" \
 done
 ```
 
-Read the counts against the table in `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`. A library that goes to
+Read the counts against the library entries in `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`. A library that goes to
 zero has left the build and its notice should go with it (`mpack` is the example: it sits in
 the archive but the linker drops it, so it is deliberately absent from the notices). A new
 name that appears owes a notice.
@@ -160,7 +161,44 @@ One exception to "verbatim": decode any stray HTML entities. Breakpad's vendored
 APSL block carries `&apos;` where the published license has an apostrophe; a `grep -n '&[a-z]*;'`
 over the result catches these, and they should read as the plain character.
 
-## 6. Confirm the notices still open
+## 6. Linux zen: probe both release links and their embedded data
+
+Use the swiftly toolchain version and installed static SDK pinned in `bin/linux-zen`.
+Release binaries are stripped. Keep the release link flags and ask the linker to write
+a map, which lists the input sections and symbols that survived the link.
+
+```sh
+version=$(sed -n 's/^SWIFT_VERSION="\([^"]*\)"$/\1/p' bin/linux-zen)
+swiftly=$(command -v swiftly || echo "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swiftly")
+audit=$(mktemp -d)
+for arch in aarch64 x86_64; do
+    build=("$swiftly" run swift build "+$version" -c release --product zen
+        --swift-sdk "$arch-swift-linux-musl" --scratch-path "$audit/build"
+        -Xlinker --strip-all -Xlinker "-Map=$audit/$arch.map")
+    "${build[@]}" --jobs "${SWIFT_BUILD_JOBS:-4}" || break
+    zen="$("${build[@]}" --show-bin-path)/zen"
+    file "$zen"
+    awk '$1 !~ /^0+$/ && $3 !~ /^0+$/ && /:\(/' "$audit/$arch.map" \
+        | grep -Eo '[^/[:space:]]+\.a\([^)]+\)' | sort -u > "$audit/$arch.members"
+    grep -E 'icudt[0-9]+_dat' "$audit/$arch.map"
+    LC_ALL=C strings -a "$zen" | grep -Eo 'icudt[0-9]+[a-z]/' | sort -u
+    xcrun llvm-objdump -h "$zen"
+done
+```
+
+Check each `.members` list and link map against the notices. Check archive members for
+bundled libraries such as `mimalloc.o` inside `libc.a`, and check the map for SwiftPM
+dependency objects and C runtime startup objects. Check the section sizes for new
+embedded data. The ICU resource names come from the stripped executable's data. The
+`icudt` symbol in the map gives its size.
+
+Use the SDK artifact bundle's `sbom.spdx.json` to identify versions of its system
+libraries. The SDK's `_foundation_unicode/uvernum.h` gives the ICU version. Copy license
+text from the installed SDK or matching toolchain when present. The Swift toolchain ships
+`usr/share/swift/LICENSE.txt`. Use the matching upstream license for other libraries,
+including ICU's `LICENSE` for its bundled code and data.
+
+## 7. Confirm the notices still open
 
 The file is a SwiftPM resource loaded through `ZenTermResources.bundle`, so it resolves in both a dev and a
 packaged build. **ZenTerm → Acknowledgements…** (under About) opens it in its own themed,

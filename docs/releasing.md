@@ -205,14 +205,9 @@ even when keychain reads succeed.
 
 ## Third-party notices
 
-`Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` has to be re-probed when the
-`vendor/ghostty` pin moves. The procedure is `docs/third-party-notices.md`.
-
-The one thing worth knowing before you start: **probe the linked executable
-(`.build/release/ZenTerm`), never `libghostty-internal.a` or `build.zig.zon`.** An
-archive is a bag of object files the linker draws from selectively, and the manifest
-lists what *could* link, most of it Linux-only. Probing the archive undercounted the
-shipped library set by eight libraries.
+Re-probe the shipped binaries when the `vendor/ghostty` pin, Swift toolchain, or
+static Linux SDK moves. Update `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`
+using `docs/third-party-notices.md`.
 
 ## Auto-updates
 
