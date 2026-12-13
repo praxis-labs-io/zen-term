@@ -77,9 +77,11 @@ final class ServedPageTests {
         page.load(tall)
         #expect(await page.settled(within: 10).error == nil)
         #expect(await page.waitForText("one", within: 5))
+        let initialState = try #require(page.sessionState)
         _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
         await waitUntil("WebKit to record the scroll") {
-            (try? await page.evaluate("return scrollY", within: 5)) == "1200"
+            let state = page.sessionState
+            return state != nil && state != initialState
         }
         await waitUntil("the folder to be watched", timeout: TestServerRoot.answerTimeout) {
             !folders.watchedFolders.isEmpty
