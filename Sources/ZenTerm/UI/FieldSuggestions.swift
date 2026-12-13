@@ -1,32 +1,40 @@
 import Foundation
 
-// What SuggestionField's list holds: the suggestions the query matches, the highlight, and whether the list is up.
+// What a field's suggestion list holds: its sections, the suggestions the query matches, the highlight, and whether
+// the list is up.
 struct FieldSuggestions {
-    let leading: ListRow.Leading
-    private(set) var suggestions: [String] = []
-    private(set) var notes: [String: String] = [:]
-    private(set) var matches: [String] = []
-    private(set) var highlighted = 0
+    struct Suggestion: Equatable {
+        // The owner's own handle on the suggestion, since two can read the same.
+        var id: Int
+        var text: String
+        var row: ListRow.Content
+    }
+
+    struct Section: Equatable {
+        var caption: String?
+        var suggestions: [Suggestion]
+    }
+
+    // A field whose Return submits what was typed highlights nothing until an arrow or the pointer picks a row.
+    let highlightsFirstMatch: Bool
+    private(set) var sections: [Section] = []
+    private(set) var shown: [Section] = []
+    private(set) var highlighted: Int?
     private(set) var isOpen = false
 
-    var highlightedSuggestion: String? { matches.indices.contains(highlighted) ? matches[highlighted] : nil }
+    var suggestions: [Suggestion] { sections.flatMap(\.suggestions) }
+    var matches: [Suggestion] { shown.flatMap(\.suggestions) }
+    var highlightedSuggestion: Suggestion? { highlighted.flatMap { matches.indices.contains($0) ? matches[$0] : nil } }
 
-    var rows: [ListRow.Content] {
-        matches.map { ListRow.Content(title: $0, note: notes[$0], leading: leading) }
-    }
+    init(highlightsFirstMatch: Bool = true) { self.highlightsFirstMatch = highlightsFirstMatch }
 
-    init(leading: ListRow.Leading) { self.leading = leading }
-
-    // An empty query lists them in this order, and a tie in a query's score keeps it.
-    mutating func setSuggestions(_ suggestions: [String], notes: [String: String] = [:]) {
-        self.suggestions = suggestions
-        self.notes = notes
-    }
+    // An empty query lists each section in this order, and a tie in a query's score keeps it.
+    mutating func setSections(_ sections: [Section]) { self.sections = sections }
 
     mutating func query(_ text: String) {
-        matches = matching(text)
-        highlighted = 0
-        isOpen = !matches.isEmpty
+        shown = matching(text)
+        isOpen = !shown.isEmpty
+        highlighted = isOpen && highlightsFirstMatch ? 0 : nil
     }
 
     mutating func keepsArrow(_ delta: Int, query text: String) -> Bool {
@@ -35,7 +43,12 @@ struct FieldSuggestions {
             query(text)
             return isOpen
         }
-        if let next = KeyboardFocus.step(from: highlighted, delta: delta, count: matches.count) { highlighted = next }
+        let count = matches.count
+        if let highlighted {
+            if let next = KeyboardFocus.step(from: highlighted, delta: delta, count: count) { self.highlighted = next }
+        } else {
+            highlighted = KeyboardFocus.step(from: nil, delta: delta, count: count)
+        }
         return true
     }
 
@@ -45,24 +58,27 @@ struct FieldSuggestions {
         return true
     }
 
-    var pick: String? { isOpen ? highlightedSuggestion : nil }
+    var pick: Suggestion? { isOpen ? highlightedSuggestion : nil }
 
     mutating func close() {
         isOpen = false
-        matches = []
-        highlighted = 0
+        shown = []
+        highlighted = nil
     }
 
-    private func matching(_ query: String) -> [String] {
-        let ranked = ranked(for: query)
-        return ranked == [query] ? [] : ranked
+    private func matching(_ query: String) -> [Section] {
+        let ranked = sections.compactMap { section -> Section? in
+            let kept = Self.ranked(section.suggestions, for: query)
+            return kept.isEmpty ? nil : Section(caption: section.caption, suggestions: kept)
+        }
+        return ranked.flatMap(\.suggestions).map(\.text) == [query] ? [] : ranked
     }
 
-    private func ranked(for query: String) -> [String] {
+    private static func ranked(_ suggestions: [Suggestion], for query: String) -> [Suggestion] {
         guard !query.isEmpty else { return suggestions }
-        let scored = suggestions.enumerated().compactMap { index, suggestion -> (String, Int, Int)? in
-            guard let score = FuzzyMatch.score(query, suggestion) else { return nil }
-            return (suggestion, suggestion == query ? Int.max : score, index)
+        let scored = suggestions.enumerated().compactMap { index, suggestion -> (Suggestion, Int, Int)? in
+            guard let score = FuzzyMatch.score(query, suggestion.text) else { return nil }
+            return (suggestion, suggestion.text == query ? Int.max : score, index)
         }
         return scored.sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 > $1.1 }.map(\.0)
     }

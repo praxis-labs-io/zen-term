@@ -13,23 +13,24 @@ final class SuggestionField: NSView, ThemeReapplying {
     var onEnter: (() -> Void)?
     var onSubmit: (() -> Void)?
 
-    private var suggestions: FieldSuggestions
-    private lazy var popover = ListPopover(anchor: box)
-    private var rowViews: [ListRow] = []
-
-    private static let rowHeight: CGFloat = ChromeMetrics.Height.control
+    private let leading: ListRow.Leading
+    private lazy var list: SuggestionList = {
+        let list = SuggestionList(anchor: box)
+        list.onPick = { [weak self] in self?.commit($0.text) }
+        return list
+    }()
 
     var text: String { box.text }
-    var isListOpen: Bool { popover.isOpen }
+    var isListOpen: Bool { list.isOpen }
 
     #if DEBUG
-        func listFilterForTesting(_ event: NSEvent) -> NSEvent? { popover.filterForTesting(event) }
-        var suggestionsForTesting: FieldSuggestions { suggestions }
+        func listFilterForTesting(_ event: NSEvent) -> NSEvent? { list.filterForTesting(event) }
+        var suggestionsForTesting: FieldSuggestions { list.suggestions }
     #endif
 
     init(placeholder: String, leading: ListRow.Leading, font: NSFont? = nil) {
         box = FieldBox(placeholder: placeholder)
-        suggestions = FieldSuggestions(leading: leading)
+        self.leading = leading
         super.init(frame: .zero)
         if let font {
             box.field.font = font
@@ -46,8 +47,7 @@ final class SuggestionField: NSView, ThemeReapplying {
 
         box.onChange = { [weak self] in
             guard let self else { return }
-            suggestions.query(text)
-            showSuggestions(reload: true)
+            list.query(text)
             onChange?()
         }
         box.onArrowUp = { [weak self] in self?.arrow(-1) }
@@ -76,10 +76,13 @@ final class SuggestionField: NSView, ThemeReapplying {
 
     // A list that arrives while the person is typing shows for what they have typed.
     func setSuggestions(_ items: [String], notes: [String: String] = [:]) {
-        suggestions.setSuggestions(items, notes: notes)
+        let suggestions = items.enumerated().map { index, item in
+            FieldSuggestions.Suggestion(
+                id: index, text: item, row: ListRow.Content(title: item, note: notes[item], leading: leading))
+        }
+        list.setSections([FieldSuggestions.Section(suggestions: suggestions)])
         guard !text.isEmpty, (window?.firstResponder as? NSText)?.delegate === box.field else { return }
-        suggestions.query(text)
-        showSuggestions(reload: true)
+        list.query(text)
     }
 
     func setText(_ value: String) {
@@ -87,37 +90,21 @@ final class SuggestionField: NSView, ThemeReapplying {
         closeList()
     }
 
-    func repositionList() {
-        guard popover.isOpen else { return }
-        popover.reposition()
-    }
+    func repositionList() { list.reposition() }
 
-    func closeList() {
-        suggestions.close()
-        guard popover.isOpen else { return }
-        popover.close()
-        rowViews = []
-    }
+    func closeList() { list.close() }
 
     private func arrow(_ delta: Int) {
-        guard suggestions.keepsArrow(delta, query: text) else {
-            (delta < 0 ? onArrowUp : onArrowDown)?()
-            return
-        }
-        showSuggestions(reload: false)
-    }
-
-    private func highlightPointed(_ index: Int) {
-        guard suggestions.point(at: index) else { return }
-        for (position, row) in rowViews.enumerated() { row.isHighlighted = position == index }
+        guard !list.keepsArrow(delta, query: text) else { return }
+        (delta < 0 ? onArrowUp : onArrowDown)?()
     }
 
     private func enter() {
-        guard let pick = suggestions.pick else {
+        guard let pick = list.pick else {
             onEnter?()
             return
         }
-        commit(pick)
+        commit(pick.text)
     }
 
     private func commit(_ suggestion: String) {
@@ -126,37 +113,5 @@ final class SuggestionField: NSView, ThemeReapplying {
         onChange?()
     }
 
-    private func showSuggestions(reload: Bool) {
-        guard suggestions.isOpen else { return closeList() }
-        if !popover.isOpen {
-            popover.onSelfClose = { [weak self] in
-                self?.suggestions.close()
-                self?.rowViews = []
-            }
-            popover.open(rows: buildRows())
-        } else if reload {
-            popover.replace(rows: buildRows())
-        }
-        renderRows()
-    }
-
-    private func buildRows() -> [ListPopover.Row] {
-        rowViews = zip(suggestions.rows, suggestions.matches).enumerated().map { index, pair in
-            let row = ListRow(pair.0) { [weak self] in self?.commit(pair.1) }
-            row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }
-            return row
-        }
-        return rowViews.map { ListPopover.Row(view: $0, height: Self.rowHeight) }
-    }
-
-    private func renderRows() {
-        let highlighted = suggestions.highlighted
-        if rowViews.indices.contains(highlighted) { popover.reveal(rowViews[highlighted]) }
-        for (index, row) in rowViews.enumerated() { row.isHighlighted = index == highlighted }
-    }
-
-    func reapplyTheme() {
-        guard popover.isOpen else { return }
-        showSuggestions(reload: true)
-    }
+    func reapplyTheme() { list.reapplyTheme() }
 }

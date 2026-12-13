@@ -3290,6 +3290,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onOverlayStateChanged = { [weak self] in self?.renderDock() }
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
+        c.openPagesElsewhere = { [weak self, weak c] in OpenPages.outside(c, in: self?.familyWindows ?? []) }
+        c.onFocusOpenPage = { [weak self] in OpenPages.focus($0, in: self?.familyWindows ?? []) }
         c.onConfirmPageDownload = { [weak self] prompt, answer in
             guard let self, !self.didTearDown, self.modal == nil, !self.isConfirmOpen else { return answer(false) }
             self.presentConfirm(prompt, onConfirm: { answer(true) }, onCancel: { answer(false) })
@@ -4342,7 +4344,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func processIcon(of id: TabID) -> ProcessIcon? {
         guard let controller = workspace(of: id)?.controller(id) else { return nil }
-        if controller.focusesPage { return .web }
+        if let chip = controller.focusedPageChip { return chip }
         guard let surfaceID = controller.focusedPaneSurfaceID,
             let surface = controller.surface(surfaceID)
         else { return nil }

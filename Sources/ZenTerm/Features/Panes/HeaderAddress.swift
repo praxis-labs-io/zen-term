@@ -1,0 +1,109 @@
+import Foundation
+import PageKit
+
+// What a web pane's address field holds: the full address it edits, and the short form it shows at rest.
+struct HeaderAddress: Equatable {
+    enum Glyph: Equatable {
+        case secure, loopback
+
+        var symbol: String {
+            switch self {
+            case .secure: return "lock.fill"
+            case .loopback: return "server.rack"
+            }
+        }
+    }
+
+    enum Badge: String, Equatable {
+        case temporary = "Temp"
+        case notSecure = "Not Secure"
+    }
+
+    var full: String
+    var folder = ""
+    var name = ""
+    var detail = ""
+    var glyph: Glyph?
+    var badge: Badge?
+
+    var shown: String { folder + name + detail }
+
+    static let temporaryFolders = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"]
+    static let loopbackHosts: Set = ["127.0.0.1", "::1", "[::1]"]
+
+    static func of(
+        _ url: URL?, file: URL?, workspace: URL?,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> HeaderAddress {
+        if let file { return Self.file(file, workspace: workspace, home: home) }
+        guard let url else { return HeaderAddress(full: "") }
+        return site(url)
+    }
+
+    static func site(_ url: URL) -> HeaderAddress {
+        let full = url.absoluteString
+        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+            let host = url.host(percentEncoded: false), let marker = full.range(of: "://")
+        else { return HeaderAddress(full: full, name: full) }
+        let afterScheme = full[marker.upperBound...]
+        let authorityEnd = afterScheme.firstIndex { "/?#".contains($0) } ?? afterScheme.endIndex
+        var detail = String(afterScheme[authorityEnd...])
+        if detail == "/" { detail = "" }
+        let loopback = PageAddress.isLoopback(host)
+        var shownHost = loopbackHosts.contains(host) ? "localhost" : host
+        if shownHost.lowercased().hasPrefix("www.") { shownHost.removeFirst(4) }
+        let name = shownHost + (url.port.map { ":\($0)" } ?? "")
+        if loopback { return HeaderAddress(full: full, name: name, detail: detail, glyph: .loopback) }
+        if scheme == "https" { return HeaderAddress(full: full, name: name, detail: detail, glyph: .secure) }
+        return HeaderAddress(full: full, name: name, detail: detail, badge: .notSecure)
+    }
+
+    static func file(_ file: URL, workspace: URL?, home: URL) -> HeaderAddress {
+        let path = file.standardizedFileURL.path
+        let name = (path as NSString).lastPathComponent
+        let parent = (path as NSString).deletingLastPathComponent
+        if let workspace, let inside = subfolder(parent, under: workspace.standardizedFileURL.path) {
+            return HeaderAddress(full: path, folder: inside, name: name)
+        }
+        if temporaryFolders.contains(where: { subfolder(parent, under: $0) != nil }) {
+            return HeaderAddress(full: path, name: name, badge: .temporary)
+        }
+        if let underHome = subfolder(parent, under: home.standardizedFileURL.path) {
+            return HeaderAddress(full: path, folder: "~/" + underHome, name: name)
+        }
+        return HeaderAddress(full: path, folder: parent == "/" ? "/" : parent + "/", name: name)
+    }
+
+    private static func subfolder(_ folder: String, under root: String) -> String? {
+        let root = root.hasSuffix("/") ? String(root.dropLast()) : root
+        if folder == root { return "" }
+        guard folder.hasPrefix(root + "/") else { return nil }
+        return String(folder.dropFirst(root.count + 1)) + "/"
+    }
+
+    func fitted(within width: CGFloat, measure: (String) -> CGFloat) -> HeaderAddress {
+        guard measure(shown) > width else { return self }
+        let (lead, folders) = Self.split(folder)
+        guard folders.count > 1 else { return self }
+        var kept = 1
+        while kept < folders.count - 1 {
+            let longer = Self.collapsed(lead, folders, keepingLast: kept + 1)
+            guard measure(longer + name) <= width else { break }
+            kept += 1
+        }
+        var fitted = self
+        fitted.folder = Self.collapsed(lead, folders, keepingLast: kept)
+        return fitted
+    }
+
+    private static func split(_ folder: String) -> (lead: String, folders: [String]) {
+        let lead = folder.hasPrefix("~/") ? "~/" : folder.hasPrefix("/") ? "/" : ""
+        let folders = folder.dropFirst(lead.count).split(separator: "/").map(String.init)
+        return (lead, folders)
+    }
+
+    private static func collapsed(_ lead: String, _ folders: [String], keepingLast count: Int) -> String {
+        guard count < folders.count - 1 else { return lead + folders.map { $0 + "/" }.joined() }
+        return lead + folders[0] + "/…/" + folders.suffix(count).map { $0 + "/" }.joined()
+    }
+}

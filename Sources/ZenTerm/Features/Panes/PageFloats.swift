@@ -51,17 +51,26 @@ final class PageFloats: NSObject {
     private var entries: [Entry] = []
     private let host: NSView
     private let folders: PageFolderServer?
+    private let favicons: PageFavicons?
     private let machine: () -> ShellMachine
+    private let workspace: URL?
 
     var onShown: (() -> Void)?
     var onTopClosed: (() -> Void)?
     var onPaneTokensReleased: (([Int]) -> Void)?
     var onConfirmPageDownload: ((PageSurface, String, String, @escaping (Bool) -> Void) -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
+    var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
+    var onFocusOpenPage: ((Int) -> Void)?
 
-    init(host: NSView, folders: PageFolderServer?, machine: @escaping () -> ShellMachine) {
+    init(
+        host: NSView, folders: PageFolderServer?, workspace: URL?, favicons: PageFavicons?,
+        machine: @escaping () -> ShellMachine
+    ) {
         self.host = host
         self.folders = folders
+        self.workspace = workspace
+        self.favicons = favicons
         self.machine = machine
         super.init()
     }
@@ -73,7 +82,7 @@ final class PageFloats: NSObject {
     func contains(token: Int) -> Bool { entries.contains { $0.token == token } }
 
     func open(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
-        let page = PageSurface(folders: folders, markdown: MarkdownPage.renderer)
+        let page = PageSurface(folders: folders, markdown: MarkdownPage.renderer, favicons: favicons)
         page.markdownTheme = MarkdownPage.theme()
         page.delegate = self
         page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
@@ -132,7 +141,8 @@ final class PageFloats: NSObject {
 
     private func header(of page: PageSurface, token: Int, cwd: URL?) -> PaneHeader {
         let header = PaneHeader(
-            content: PaneCanvasController.pageHeaderContent(page), controls: [.back, .forward, .reload, .end],
+            content: PaneCanvasController.pageHeaderContent(page, workspace: workspace),
+            controls: [.back, .forward, .reload, .end],
             onControl: { [weak self, weak page] control in
                 switch control {
                 case .back: page?.goBack()
@@ -152,15 +162,17 @@ final class PageFloats: NSObject {
             }
         }
         header.onAddressEnd = { [weak page] in page?.focus() }
+        header.listAddresses(
+            of: page, workspace: workspace, openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
+            focus: { [weak self] in self?.onFocusOpenPage?($0) })
         return header
     }
 }
 
 extension PageFloats: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
-        guard let header = entries.first(where: { $0.page === page })?.overlay.header else { return }
-        header.content = PaneCanvasController.pageHeaderContent(page)
-        header.address = page.source?.path ?? page.url?.absoluteString
+        entries.first { $0.page === page }?.overlay.header?.content = PaneCanvasController.pageHeaderContent(
+            page, workspace: workspace)
     }
 
     func pageWantsFocus(_ page: PageSurface) {}

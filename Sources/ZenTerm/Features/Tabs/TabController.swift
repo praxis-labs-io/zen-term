@@ -206,6 +206,8 @@ final class TabController: NSObject {
 
     var focusesPage: Bool { paneCanvas.focusesPage }
 
+    var focusedPageChip: ProcessIcon? { paneCanvas.focusedPageChip }
+
     var focusedSurfaceID: SurfaceID? {
         switch focusedPanel {
         case .pane: return paneCanvas.focusedSurfaceID
@@ -280,6 +282,8 @@ final class TabController: NSObject {
     var onOverlayStateChanged: (() -> Void)?
 
     var onRequestToast: ((ToastContent) -> Void)?
+    var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
+    var onFocusOpenPage: ((Int) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
@@ -407,6 +411,8 @@ final class TabController: NSObject {
         }
         paneCanvas.onSurfaceStartFailed = { [weak self] retry, close in self?.onPaneStartFailed?(retry, close) }
         paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
+        paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         wireFloats()
     }
 
@@ -536,7 +542,9 @@ final class TabController: NSObject {
     }
 
     private func makePageFloats() -> PageFloats {
-        let floats = PageFloats(host: content, folders: paneCanvas.pageFolders, machine: machine)
+        let floats = PageFloats(
+            host: content, folders: paneCanvas.pageFolders, workspace: openedCWD, favicons: paneCanvas.pageFavicons,
+            machine: machine)
         floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
         floats.onTopClosed = { [weak self] in self?.restoreUnifiedFocus() }
         floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
@@ -545,6 +553,8 @@ final class TabController: NSObject {
             paneCanvas.page(page, confirmDownload: name, from: site, answer: answer)
         }
         floats.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
+        floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         return floats
     }
 

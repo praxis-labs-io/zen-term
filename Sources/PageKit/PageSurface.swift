@@ -49,7 +49,10 @@ public final class PageSurface: NSObject, ServedPage {
     public private(set) var failure: String?
     /// The HTTP status of the main document shown, nil for one not loaded over http.
     public private(set) var status: Int?
-
+    /// The MIME type the main document shown arrived as, such as `text/html`, nil when no response named one.
+    public private(set) var contentType: String?
+    /// The favicon of the site shown, nil until it is found, for a site with none, and for a file.
+    public private(set) var favicon: NSImage?
     /// What the page has logged, kept across its loads.
     public internal(set) var console = PageConsole()
     /// The main-frame URLs the page has gone to, as `url` reads them, including one it could not load.
@@ -90,6 +93,8 @@ public final class PageSurface: NSObject, ServedPage {
     private var carriesMarkdown = false
     private let folders: PageFolderServer?
     private let markdown: PageMarkdown?
+    private let favicons: PageFavicons?
+    private(set) var faviconLookup: Task<Void, Never>?
     // Each folder this page loaded a file from, and the URL that serves it.
     private var servedBases: [URL: URL] = [:]
     private var fileLoad: (id: UUID, folders: Set<URL>)?
@@ -103,8 +108,9 @@ public final class PageSurface: NSObject, ServedPage {
     }
     private var folderReloadScroll: (navigation: WKNavigation, url: URL, offset: CGPoint)?
     // A page restored from the back-forward cache commits with no response, so each history entry keeps its status.
-    private var response: (url: URL?, status: Int?)?
+    private var response: (url: URL?, status: Int?, contentType: String?)?
     private let statuses = NSMapTable<WKBackForwardListItem, NSNumber>.weakToStrongObjects()
+    private let contentTypes = NSMapTable<WKBackForwardListItem, NSString>.weakToStrongObjects()
     private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
     // WebKit never answers a script whose document a load replaced, so a commit ends each race in flight.
@@ -134,6 +140,15 @@ public final class PageSurface: NSObject, ServedPage {
             links.push({ text: text.replace(/\\s+/g, ' ').trim(), url: url.href });
         }
         return links;
+        """
+
+    private static let collectsIconLinks = """
+        return Array.from(document.querySelectorAll('link[rel][href]'), (link) => ({
+            rel: link.getAttribute('rel'),
+            url: link.href,
+            sizes: link.getAttribute('sizes') || '',
+            type: link.getAttribute('type') || '',
+        }));
         """
 
     // The scrolling element is the root in standards mode and the body in quirks mode; each reads the viewport's width.
@@ -190,14 +205,16 @@ public final class PageSurface: NSObject, ServedPage {
 
     /// A page that saves its downloads in `downloadsFolder`, the user's Downloads folder unless given. `folders`
     /// serves the folder of a file the page loads; without one, a file loads as a file URL. With `markdown`, a
-    /// Markdown file renders; without it, it shows as text.
+    /// Markdown file renders; without it, it shows as text. With `favicons`, a site's page finds its favicon.
     public init(
-        downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil
+        downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil,
+        favicons: PageFavicons? = nil
     ) {
         self.downloadsFolder =
             downloadsFolder ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
         self.folders = folders
         self.markdown = markdown
+        self.favicons = favicons
         super.init()
         frame.onWindow = { [weak self] in
             guard let self, !self.hasEnded else { return }
@@ -599,6 +616,29 @@ public final class PageSurface: NSObject, ServedPage {
         return components.reduce(folder) { $0.appending(component: String($1)) }
     }
 
+    /// The back and forward list with the page showing, newest first. Empty before the first load commits.
+    public var history: [PageHistoryEntry] {
+        guard let list = made?.backForwardList, let current = list.currentItem else { return [] }
+        let items =
+            list.forwardList.enumerated().map { ($0.offset + 1, $0.element) }.reversed()
+            + [(0, current)]
+            + list.backList.reversed().enumerated().map { (-$0.offset - 1, $0.element) }
+        return items.map { offset, item in
+            let shown = tunnel?.remote(item.url) ?? item.url
+            return PageHistoryEntry(
+                offset: offset, url: shown, title: item.title ?? "",
+                file: shown.isFileURL ? shown : servedFile(at: shown))
+        }
+    }
+
+    /// Moves through history to the entry at `offset`, as that many Back or Forward presses would.
+    public func goToHistoryEntry(at offset: Int) {
+        guard offset != 0, let made, let item = made.backForwardList.item(at: offset) else { return }
+        cancelTunnelOpening()
+        awaited = made.go(to: item)
+        isNavigating = awaited != nil
+    }
+
     @discardableResult
     public func goBack() -> Bool {
         guard let navigation = webView.goBack() else { return false }
@@ -617,7 +657,8 @@ public final class PageSurface: NSObject, ServedPage {
         return true
     }
 
-    /// A page on another machine asks its tunnel again first, since the forward ends with the machine's login.
+    /// A page on another machine asks its tunnel again first, since the forward ends with the machine's login. A site
+    /// found to have no favicon is asked again.
     public func reload() { reload(preservingScroll: nil) }
 
     private func reload(preservingScroll offset: CGPoint?) {
@@ -629,6 +670,7 @@ public final class PageSurface: NSObject, ServedPage {
         failure = nil
         isNavigating = true
         awaited = nil
+        if let favicons, let site = faviconSite { favicons.forgetMiss(for: site) }
         if let tunnel, let url, PageAddress.isLoopback(url) {
             cancelTunnelOpening()
             open(URLRequest(url: url), through: tunnel, reloading: true, preservingScroll: offset)
@@ -691,6 +733,7 @@ public final class PageSurface: NSObject, ServedPage {
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
         made?.stopLoading()
         cancelTunnelOpening()
+        faviconLookup?.cancel()
         tunnel?.close()
         visits.end()
         for (download, _, destination) in downloading {
@@ -933,16 +976,51 @@ public final class PageSurface: NSObject, ServedPage {
         let entry = webView.backForwardList.currentItem
         if let response, response.url == webView.url {
             status = response.status
+            contentType = response.contentType
             rememberStatus(of: webView)
         } else {
             status = entry.flatMap { statuses.object(forKey: $0)?.intValue }
+            contentType = entry.flatMap { contentTypes.object(forKey: $0) as String? }
         }
         response = nil
+    }
+
+    private var faviconSite: String? {
+        url.flatMap { PageFavicons.site(of: $0, showing: source, on: tunnel?.machine) }
+    }
+
+    private func show(favicon: NSImage?) {
+        guard favicon !== self.favicon else { return }
+        self.favicon = favicon
+        delegate?.pageDidChange(self)
+    }
+
+    private func findFavicon(shownAt local: URL?) {
+        faviconLookup?.cancel()
+        guard let favicons, let site = faviconSite, let local else { return }
+        faviconLookup = Task { [weak self] in
+            let icon = await favicons.icon(for: site, at: local) { await self?.iconLinks() ?? [] }
+            guard let self, !Task.isCancelled, self.faviconSite == site else { return }
+            self.show(favicon: icon)
+        }
+    }
+
+    private func iconLinks() async -> [PageIconLink] {
+        let found: [[String: String]]? = try? await race(within: Self.titleWait) { complete in
+            webView.callAsyncJavaScript(Self.collectsIconLinks, arguments: [:], in: nil, in: .defaultClient) {
+                complete($0.map { $0 as? [[String: String]] ?? [] })
+            }
+        }
+        return (found ?? []).compactMap { link in
+            guard let rel = link["rel"], let url = link["url"].flatMap(URL.init(string:)) else { return nil }
+            return PageIconLink(rel: rel, url: url, sizes: link["sizes"] ?? "", type: link["type"] ?? "")
+        }
     }
 
     private func rememberStatus(of webView: WKWebView) {
         guard let entry = webView.backForwardList.currentItem, entry.url == webView.url else { return }
         statuses.setObject(status.map { NSNumber(value: $0) }, forKey: entry)
+        contentTypes.setObject(contentType.map { $0 as NSString }, forKey: entry)
     }
 
     // A move within one document, such as back to a fragment, reports no load ending, so its URL and loading state
@@ -1011,7 +1089,7 @@ extension PageSurface: WKNavigationDelegate {
     ) async -> WKNavigationResponsePolicy {
         if navigationResponse.isForMainFrame {
             let answer = navigationResponse.response
-            response = (answer.url, (answer as? HTTPURLResponse)?.statusCode)
+            response = (answer.url, (answer as? HTTPURLResponse)?.statusCode, answer.mimeType)
             carryMarkdown(for: answer.url)
         }
         let disposition = (navigationResponse.response as? HTTPURLResponse)?
@@ -1068,6 +1146,7 @@ extension PageSurface: WKNavigationDelegate {
         endRaces()
         recordStatus(of: webView)
         keepServedInHistory()
+        show(favicon: faviconSite.flatMap { favicons?.cached(for: $0) })
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
@@ -1084,6 +1163,7 @@ extension PageSurface: WKNavigationDelegate {
             uncover()
             delegate?.pageDidFinishLoad(self)
         }
+        findFavicon(shownAt: webView.url)
         delegate?.pageDidChange(self)
         resumeWaiters()
     }

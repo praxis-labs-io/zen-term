@@ -267,7 +267,7 @@ struct MachineSetupOverlayTests {
     @Test func theTargetFieldSuggestsWhatItWasGiven() async {
         let card = card(suggestions: ["old-box", "air"])
         await waitUntil("the suggestions") { !card.targetFieldForTesting.suggestionsForTesting.suggestions.isEmpty }
-        #expect(card.targetFieldForTesting.suggestionsForTesting.suggestions == ["old-box", "air"])
+        #expect(card.targetFieldForTesting.suggestionsForTesting.suggestions.map(\.text) == ["old-box", "air"])
     }
 
     @Test func thePalettesLogIn_startsAsTheCardOpens_andAsksSSHsQuestionInIt() async throws {

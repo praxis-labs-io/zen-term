@@ -91,7 +91,7 @@ struct PaneSnapshotTests {
         let window = NSWindow(contentRect: frame, styleMask: [], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let host = NSView(frame: frame)
-        let floats = PageFloats(host: host, folders: nil, machine: { .thisMac })
+        let floats = PageFloats(host: host, folders: nil, workspace: nil, favicons: nil, machine: { .thisMac })
         defer { floats.shutdown() }
         _ = floats.open("", cwd: nil, record: PaneRecord())
         let before = try #require(PageFloats.snapshotRevision(in: window))

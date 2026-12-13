@@ -97,7 +97,10 @@ corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` wit
 at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and a machine emblem's tile in a longer, lighter spread.
 A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`, `.notConnected`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
 step above the floats solved like the raised fills, and `ink(.normal)`. Brand color means a
-program runs, so a resting shell and a worktree are never branded. A purpose tint names a
+program runs, or a web pane shows a Markdown, HTML or JSON file, so a resting shell and a
+worktree are never branded. A web pane showing a site draws the site's favicon in its own colors on `chipRaised`
+(`ProcessIcon.Look.favicon`), in every icon style, and the Web chip when the site has none. A file keeps its kind's
+chip. A purpose tint names a
 group (`ProcessIcon.Purpose`): a soft `tint(_:alpha:)` of an ANSI hue at `badgeTint` over
 `chipRaised`, behind the glyph in full hue. Workspaces, worktrees and machines take the accent, or
 draw neutral on a black or white accent. A pane header's find and scroll mode chips take the accent the same way while the mode runs. Tabs take cyan, Panes yellow, Window blue, each moving to
@@ -114,13 +117,13 @@ The colors above are the `tinted` icon style. `icon-style` picks the style, `sol
 `IconBadge.reapplyTheme()` reads it unless the chip names its own (`IconBadge.style`, set
 through `ListRow.Leading.process(_:style:)`), so a change redraws every chip through
 `ConfigChange.iconStyle`. `neutral` is `tinted` with every hue tint removed: every chip
-but a brand, artwork or catalog chip takes `chipRaised` and the neutral chip's ink. A warning
+but a brand, artwork, favicon or catalog chip takes `chipRaised` and the neutral chip's ink. A warning
 chip and a running mode's accent chip keep their hue on the glyph, with no tint behind it.
 
 In `solid` a hued chip sits on a deepened hue behind a `whiteGlyph` glyph: a purpose
 chip on its purpose hue, a running mode on the accent, a link chip on `warning`, and a
 process kind on its own hue (`ProcessIcon.hue`). Agent, Multiplexer and Secrets take
-magenta, Remote, Files, HTTP and Web blue, Timer, Build, Package and Logs yellow, Tests, Monitor
+magenta, Remote, Files, HTTP, Web, Image, Video and Document blue, Timer, Build, Package and Logs yellow, Tests, Monitor
 and Editor green, and Search, Reader and Database cyan. Shell and Tool have none, and no
 kind takes red. A kind steps aside to neutral when the accent shares its hue family
 (`ProcessIcon.solidHue(beside:)`). Every other chip, muted and faint included, draws as in
@@ -281,6 +284,8 @@ A row in a list is a `ListRow`: popover lists, menus, palettes (`SelectableRowVi
 The command palette and the workspace picker share one shell, `PaletteOverlay`: its top pinned where it would center at its full height, so only its bottom moves with the results, and a search field. A command palette or workspace picker row leads with a process chip (`ListRow.Leading.process`) in its group's purpose tint. A workspace picker row is in the Workspaces tint while open or an action, and muted (`ProcessIcon.closedWorkspace`, `closedWorktree`) while nothing has opened it. A row's detail (the picker's branch, the palette's category while a query filters out the headers) sits in muted ink just left of its shortcut. Every header but the list's first leaves `PaletteSectionHeader.sectionGap` above it. The bar names the selected row's Return action and the shortcuts that act on it, never ↑↓ or esc.
 
 Every terminal pane, drawer and float wears a `PaneHeader` (unless `pane-headers` is off): its process chip at `.small`, its name in `.medium` weight and its path, both in `ink(.muted)` wherever focus sits, a quiet line of context; then its controls as `IconButton`s at `Icon.xs`, resting in `ink(.muted)`. A drawer's header leads its controls with Hide Drawer, and Scratch's with Hide Scratch, each in its toolbar toggle's glyph, which fades with the others. Scratch is named like any pane; a configured tool float is named by its float. A control that could not act there is disabled, never left to fail with a toast: Focus Mode on a lone pane with no drawer open, a split while in Focus Mode or on a pane too small to split. An unfocused header shows its controls only while the pointer is over it. A narrow header truncates the path from its front first, so the folder survives, then the name, then drops every control but close.
+
+A web pane's path slot is its address field (`PaneAddressField`): `fill(.rest)`, `fill(.hover)` under the pointer and a `focusRing` ring while editing, where it holds the full URL or path. At rest it shows the short address (`HeaderAddress`): the name, a site's host or a file's name, in `ink(.normal)` and the folder or path beside it in `ink(.faint)`. A site's field leads with a lock or server glyph in `ink(.subtle)`, and a state word (Temp, Not Secure) ends the field in muted caption ink. A file's folder too long for the field keeps its first folder and the name, with … between. A title that is the file's name, or starts with it as an image's does, steps aside, and the field leads the row. A chevron in `ink(.subtle)` ends the field, since it is a combo box: focusing it opens a `SuggestionList` under it, This Pane (the page's history, newest first, the page showing marked Current) then Open Pages (the web panes in other tabs and workspaces, each with its workspace). A row is the page's chip, its title, and its short address as the title suffix. Nothing is highlighted until an arrow or the pointer picks a row, so Return loads what was typed.
 
 Find takes the header's row: the chip turns to `ProcessIcon.find`, the name, path and controls step aside, and a flat `FindField` (no fill, edge or shadow) fills the row after the chip. A pane with headers off shows its header while find is open. The field's buttons match the header's (`Icon.xs`, resting in `ink(.muted)`), close is `escape`, not the pane's `xmark`, and the steppers are disabled while there is no match. A query wider than the field fades on the side its hidden text is on (`EdgeFade`).
 

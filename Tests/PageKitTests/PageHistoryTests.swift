@@ -31,4 +31,33 @@ struct PageHistoryTests {
         #expect(load.url == site.url("/releases").absoluteString)
         #expect(load.title == "Releases")
     }
+
+    @Test func historyListsTheForwardEntriesFirst_thenThePageShowing_thenTheBackEntries() async throws {
+        let site = try await LoopbackSite([
+            "/one": .init(status: 200, html: "<title>One</title>"),
+            "/two": .init(status: 200, html: "<title>Two</title>"),
+            "/three": .init(status: 200, html: "<title>Three</title>"),
+        ])
+        defer { site.stop() }
+        let page = PageSurface()
+        defer { page.end() }
+        #expect(page.history.isEmpty)
+        for path in ["/one", "/two", "/three"] {
+            page.load(site.url(path))
+            #expect(await page.settled(within: 5).error == nil)
+        }
+        page.goBack()
+        #expect(await page.settled(within: 5).error == nil)
+
+        #expect(page.history.map(\.offset) == [1, 0, -1])
+        #expect(page.history.map(\.title) == ["Three", "Two", "One"])
+        #expect(page.history.map(\.url) == ["/three", "/two", "/one"].map(site.url))
+
+        page.goToHistoryEntry(at: -1)
+        let load = await page.settled(within: 5)
+
+        #expect(load.title == "One")
+        #expect(page.history.map(\.title) == ["Three", "Two", "One"], "going to an entry adds none")
+        #expect(page.history.map(\.offset) == [2, 1, 0])
+    }
 }
