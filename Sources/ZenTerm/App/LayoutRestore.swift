@@ -56,7 +56,7 @@ nonisolated struct LayoutRestore {
         let workspace: UUID?
         let tab: UUID?
         var placement: PanePlacement?
-        // Nil for this Mac's own terminal.
+        // A reopened tab can target another machine without changing the terminal's address.
         var machineID: String?
         var title: String?
         // A helper float a `--machine` run started waits on its parent's tab in another machine's document.
@@ -64,10 +64,10 @@ nonisolated struct LayoutRestore {
         // The core id of the server whose app started it, from `zen.started-by`.
         var startedBy: String?
 
-        func reopeningItsGoneTab(into workspace: UUID?) -> Orphan {
+        func reopeningItsGoneTab(on machine: String?, into workspace: UUID?) -> Orphan {
             Orphan(
                 terminal: terminal, workspace: workspace, tab: tab.map(Self.reopenedKey) ?? UUID(), placement: .tab,
-                machineID: machineID, title: title)
+                machineID: machine, title: title)
         }
 
         // Hashed from the gone key, so every Mac opens the same tab and no key derives back to the gone one.

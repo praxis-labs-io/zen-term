@@ -1753,7 +1753,7 @@ reports none.
   window through `OrphanAdopter`. The listing
   covers every machine, and another machine's terminal is adopted only when it carries a
   `zen.place` label, only into that machine's workspaces, and never into Recovered or the active
-  workspace. A `float` is the exception. It joins the tab its `zen.tab` names on any machine
+  workspace. A `float` can join the tab its `zen.tab` names on any machine
   (`OrphanPlacement.admits`), so a helper a `--machine` run starts opens under its parent. While another instance of the flavor runs, whose
   panes share the session, the listing places nothing, and the launch takes only the terminals
   and Scratch labeled with a tab it restored and ends no Scratch. A terminal is
@@ -1773,12 +1773,12 @@ reports none.
   machine's document decides alone that a tab there is gone (`OrphanPlacer.reopening`), for its own
   machine's terminals and an added machine's alike: its placements failed, the layout document of the
   terminal's machine is current and holds no change this app has not written
-  (`LayoutSync.settling`), no current document holds the tab, the one holding its `zen.workspace`
-  lacks it or, with none holding that workspace, every other document is current
-  (`OrphanPlacer.fate`), and `LayoutRecorder.longestWait` has
+  (`LayoutSync.settling`), no current document holds the tab, and `LayoutRecorder.longestWait` has
   passed since the terminal was first seen, since another app's write of a new tab lands that
-  late. It then opens as a new tab in the one workspace that document names: the terminal's
-  `zen.workspace` when the document holds it, else the document's first. An app with no window
+  late. The terminal reopens as a new tab in its `zen.workspace` when its own document holds it,
+  else in that document's first workspace. A helper whose parent is on another machine waits for
+  a settled document that holds its `zen.workspace`. It reopens there, so the parent's late tab
+  and the reopened tab go through the same document merge. An app with no window
   showing that workspace leaves the terminal unshown until the document brings the tab. A document
   with no workspace opens the tab in Recovered on the terminal's own machine, and nowhere on another.
   A missing document holds no tabs. A version heard
@@ -1790,9 +1790,7 @@ reports none.
   that decide at once make the same tab in the same workspace, which the tab-level merge keeps
   once. No app sees another's unwritten tab, so `LayoutMerge` returns a terminal to the tab it
   waited for: when a merged document holds a tab and the tab reopened from its key, the reopened
-  tab loses each terminal the first holds, and goes when its pane tree empties. A helper whose
-  parent's tab is in another machine's document gets no such return, since no merge reads two
-  documents.
+  tab loses each terminal the first holds, and goes when its pane tree empties.
   `workspace` opens as a new tab in
   the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
   workspace under that key, at the terminal's folder and named by its `zen.title` label, with the

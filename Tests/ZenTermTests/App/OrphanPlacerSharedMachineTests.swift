@@ -18,10 +18,16 @@ struct OrphanPlacerSharedMachineTests {
         private let server = TerminalServer(
             executable: URL(fileURLWithPath: "/nonexistent/zenterm-server"), session: nil)
         private let clock = ManualClock()
-        private let slot: LayoutSyncSlot
+        private let slots: [String?: LayoutSyncSlot]
         private let machine: String?
-        private var written = LayoutDocument(workspaces: [])
-        var shown = LayoutDocument(workspaces: [])
+        private let ids: LayoutDocument.ServerIDs
+        private let helperMachine: String?
+        private var written: [String?: LayoutDocument] = [:]
+        private var layouts: [String?: LayoutDocument] = [:]
+        var shown: LayoutDocument {
+            get { layouts[machine] ?? LayoutDocument(workspaces: []) }
+            set { layouts[machine] = newValue }
+        }
         var live: [LiveTerminal] = []
         var closedHere: Set<UUID> = []
         private(set) var adopted: [OrphanPlacement] = []
@@ -31,36 +37,62 @@ struct OrphanPlacerSharedMachineTests {
             server: { [server] in server }, adopters: { [unowned self] in [self] }, isOnlyInstance: { true },
             mayPlaceAppeared: { true },
             settling: { [unowned self] asked in
-                guard asked == machine else { return .unknown }
-                return shown == written ? .settled(shown) : .catchingUp
-            }, clock: clock, list: { @MainActor [unowned self] _ in live }, core: { _ in "app-core" })
+                guard let layout = layouts[asked] else { return .unknown }
+                return layout == written[asked] ? .settled(layout) : .catchingUp
+            }, clock: clock, list: { @MainActor [unowned self] _ in live }, core: { [ids] _ in ids.core })
 
-        init(on documents: FakeLayoutDocumentServer, isTheMachinesOwn: Bool) {
-            slot = documents.slot()
-            machine = isTheMachinesOwn ? nil : OrphanPlacerSharedMachineTests.machineID
-            guard !isTheMachinesOwn else { return }
+        init(
+            on documents: FakeLayoutDocumentServer, isTheMachinesOwn: Bool,
+            helperDocuments: FakeLayoutDocumentServer? = nil
+        ) {
+            let box = OrphanPlacerSharedMachineTests.machineID
+            let helper = "helper-core"
+            let machine = isTheMachinesOwn ? nil : box
+            let helperMachine = isTheMachinesOwn && helperDocuments != nil ? helper : nil
+            var slots = [machine: documents.slot()]
+            if let helperDocuments { slots[helperMachine] = helperDocuments.slot() }
+            self.slots = slots
+            self.machine = machine
+            self.helperMachine = helperMachine
+            let names = isTheMachinesOwn ? (helperDocuments == nil ? [:] : ["helper": helper]) : ["box": box]
+            ids = LayoutDocument.ServerIDs(core: isTheMachinesOwn ? box : helper, byName: names)
             server.machinesChanged(
-                [ServerMachine(id: OrphanPlacerSharedMachineTests.machineID, name: "box", state: "connected")], at: 0)
+                names.map { ServerMachine(id: $0.value, name: $0.key, state: "connected") }, at: 0)
         }
 
-        // The terminal as this app's server names it, where the document holds it as its own machine names it.
-        var address: String { (machine == nil ? "" : "box/") + OrphanPlacerSharedMachineTests.terminal }
+        var address: String {
+            LayoutDocument.seen(OrphanPlacerSharedMachineTests.terminal, from: name(of: machine), ids: ids)
+        }
 
         func float(inTab tab: UUID, workspace: UUID?) -> LiveTerminal {
             let labels = ServerLabel.forPane(tab: tab, workspace: workspace)
             return LiveTerminal(address: address, cwd: "/", labels: labels.merging([ServerLabel.place: "float"]) { $1 })
         }
 
+        func crossMachineFloat(inTab tab: UUID, workspace: UUID) -> LiveTerminal {
+            var labels = float(inTab: tab, workspace: workspace).labels
+            labels[ServerLabel.parent] = "\(OrphanPlacerSharedMachineTests.machineID)/t1"
+            let address = LayoutDocument.seen(
+                OrphanPlacerSharedMachineTests.terminal, from: name(of: helperMachine), ids: ids)
+            return LiveTerminal(address: address, cwd: "/", labels: labels)
+        }
+
         func write() async throws {
-            try await slot.save(renaming(shown, from: address, to: OrphanPlacerSharedMachineTests.terminal))
-            showStored()
+            for (owner, slot) in slots where layouts[owner] != written[owner] {
+                try await write(slot, on: owner)
+            }
         }
 
         // A change of this app's not yet written is written instead, merged onto what the read found, as the app does.
         func read() async throws {
-            _ = try await slot.refresh()
-            guard shown == written else { return try await write() }
-            showStored()
+            for (owner, slot) in slots {
+                _ = try await slot.refresh()
+                if layouts[owner] != written[owner] {
+                    try await write(slot, on: owner)
+                } else {
+                    showStored(slot, on: owner)
+                }
+            }
         }
 
         // Two passes, the second once another app has had time to record a new tab.
@@ -72,39 +104,35 @@ struct OrphanPlacerSharedMachineTests {
             }
         }
 
-        var storedForm: LayoutDocument {
-            renaming(shown, from: address, to: OrphanPlacerSharedMachineTests.terminal)
+        var storedForm: LayoutDocument { shown.stored(on: name(of: machine), core: shown.core, ids: ids) }
+
+        private func name(of machine: String?) -> String? {
+            ids.byName.first { $0.value == machine }?.key
         }
 
-        private func showStored() {
+        private func write(_ slot: LayoutSyncSlot, on owner: String?) async throws {
+            guard let layout = layouts[owner] else { return }
+            try await slot.save(layout.stored(on: name(of: owner), core: layout.core, ids: ids))
+            showStored(slot, on: owner)
+        }
+
+        private func showStored(_ slot: LayoutSyncSlot, on owner: String?) {
             let stored = slot.stored ?? LayoutDocument(workspaces: [])
             slot.shown(stored)
-            shown = renaming(stored, from: OrphanPlacerSharedMachineTests.terminal, to: address)
-            written = shown
-        }
-
-        private func renaming(_ document: LayoutDocument, from: String, to: String) -> LayoutDocument {
-            LayoutDocument(
-                workspaces: document.workspaces.map { workspace in
-                    var workspace = workspace
-                    workspace.tabs = workspace.tabs.map { tab in
-                        tab.mapTerminals { pane in
-                            var pane = pane
-                            if pane.terminal == from { pane.terminal = to }
-                            return pane
-                        }
-                    }
-                    return workspace
-                }, core: document.core)
+            let shown = stored.seen(from: name(of: owner), ids: ids)
+            layouts[owner] = shown
+            written[owner] = shown
         }
 
         func awaitsReattach(to address: String) -> Bool {
-            shown.workspaces.contains { $0.tabs.contains { $0.terminals.contains { $0.terminal == address } } }
+            layouts.values.contains { layout in
+                layout.workspaces.contains { $0.tabs.contains { $0.terminals.contains { $0.terminal == address } } }
+            }
         }
 
         func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
-            guard orphan.machineID == machine, let key = orphan.tab else { return false }
-            var workspaces = shown.workspaces
+            guard let layout = layouts[orphan.machineID], let key = orphan.tab else { return false }
+            var workspaces = layout.workspaces
             switch placement {
             case .itsTab:
                 guard let workspace = workspaces.firstIndex(where: { $0.tabs.contains { $0.key == key } }),
@@ -123,7 +151,7 @@ struct OrphanPlacerSharedMachineTests {
             case .recoveredWorkspace: break
             }
             adopted.append(placement)
-            shown = LayoutDocument(workspaces: workspaces, core: shown.core)
+            layouts[orphan.machineID] = LayoutDocument(workspaces: workspaces, core: layout.core)
             return true
         }
 
@@ -143,9 +171,9 @@ struct OrphanPlacerSharedMachineTests {
             tabs: tabs ?? [tab()])
     }
 
-    private static func tabsHoldingTheTerminal(in document: LayoutDocument?) -> [UUID] {
+    private static func tabsHoldingTheTerminal(in document: LayoutDocument?, at address: String = terminal) -> [UUID] {
         (document?.workspaces ?? []).flatMap(\.tabs).flatMap { tab in
-            tab.terminals.filter { $0.terminal == terminal }.map { _ in tab.key }
+            tab.terminals.filter { $0.terminal == address }.map { _ in tab.key }
         }
     }
 
@@ -264,5 +292,53 @@ struct OrphanPlacerSharedMachineTests {
         #expect(!tabs.contains(Self.reopened(late)), "the reopened tab outlived the tab it stood in for")
         #expect(a.storedForm == documents.document)
         #expect(b.storedForm == documents.document)
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func aHelperAcrossMachines_returnsToItsLateTab_inEitherWriteOrder(
+        reopenedIsWrittenFirst: Bool, theLateAppIsOnTheParentsMachine: Bool
+    ) async throws {
+        let (late, workspace) = (UUID(), UUID())
+        let parentDocuments = FakeLayoutDocumentServer()
+        let helperDocuments = FakeLayoutDocumentServer()
+        let helperLayout = LayoutDocument(workspaces: [Self.workspace(UUID())])
+        try parentDocuments.store(LayoutDocument(workspaces: [Self.workspace(workspace)]))
+        try helperDocuments.store(helperLayout)
+        let a = AttachedApp(
+            on: parentDocuments, isTheMachinesOwn: theLateAppIsOnTheParentsMachine, helperDocuments: helperDocuments)
+        let b = AttachedApp(
+            on: parentDocuments, isTheMachinesOwn: !theLateAppIsOnTheParentsMachine, helperDocuments: helperDocuments)
+        try await a.read()
+        try await b.read()
+        let helper = a.crossMachineFloat(inTab: late, workspace: workspace)
+        a.shown = LayoutDocument(workspaces: [
+            Self.workspace(workspace, tabs: a.shown.workspaces[0].tabs + [Self.tab(late, floating: helper.address)])
+        ])
+        a.live = [helper]
+        b.live = [b.crossMachineFloat(inTab: late, workspace: workspace)]
+
+        await a.placeAppeared()
+        await b.placeAppeared()
+        #expect(a.adopted.isEmpty)
+        #expect(b.adopted == [.itsWorkspace])
+
+        if reopenedIsWrittenFirst {
+            try await b.write()
+            #expect(
+                Self.tabsHoldingTheTerminal(in: parentDocuments.document, at: "helper-core/t9") == [Self.reopened(late)]
+            )
+            try await a.read()
+        } else {
+            try await a.write()
+            try await b.write()
+        }
+        try await b.read()
+        try await a.read()
+
+        #expect(helperDocuments.document == helperLayout, "the helper's document acquired a copy")
+        #expect(Self.tabsHoldingTheTerminal(in: parentDocuments.document, at: "helper-core/t9") == [late])
+        #expect(parentDocuments.document?.workspaces.first?.tabs.contains { $0.key == Self.reopened(late) } == false)
+        #expect(a.storedForm == parentDocuments.document)
+        #expect(b.storedForm == parentDocuments.document)
     }
 }

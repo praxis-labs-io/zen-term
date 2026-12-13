@@ -29,12 +29,12 @@ Only the terminal's own app used to decide that the tab a float or split waits f
 
 No app owns the decision, and none is asked which operating system a machine runs, since a Linux app is planned. An app cannot see which apps are attached to a machine: the server keeps its connected peers and clients to itself, so an owner chosen by lowest attached id, or a rule that asks whether the machine's own app is attached, needs a zen-server change. Either would still race at an attach or a detach. The machine's document is the one thing every app reads and writes at a version, so it arbitrates:
 
-- Every app showing a machine's document decides alone from that document (`OrphanPlacer.reopening`), for every machine, its own included.
+- Every app showing a machine's document decides alone for a terminal on that machine waiting for a tab in that document (`OrphanPlacer.reopening`).
 - Every app opens the tab under the same key, hashed from the gone tab's, in the same workspace: the terminal's `zen.workspace` when the document holds it, else the document's first. Apps that decide at once write the same tab, and the tab-level merge keeps one.
 - An app that does not show that workspace waits for the document. A document with no workspace opens the tab in Recovered on the terminal's own machine, and leaves it unshown elsewhere.
 - A tab another app saves after the wait takes its terminal back: when a merge finds a tab and the tab reopened from its key in one document, the reopened tab loses each terminal the first holds (`LayoutMerge`). Each of the two tabs is one app's addition, so every write that would hold both passes through a merge.
 
-Not covered: a helper whose parent's tab is in another machine's document. Its tab and the reopened tab are in two documents, which no merge reads together.
+A helper whose parent's tab is in another machine's document reopens in the workspace named by its label once that workspace's document settles. The late tab and the reopened tab go through the same versioned merge in the parent's document.
 
 ## Risks
 
@@ -61,6 +61,9 @@ Not covered: a helper whose parent's tab is in another machine's document. Its t
    - With two apps showing that machine's document, the document never holds two tabs for it. Both may open the tab locally, under one key in one workspace, and the merge keeps one.
    - A tab another Mac saves more than `LayoutRecorder.longestWait` after its terminal started gets no duplicate.
    - Tested below the window, including two Macs racing.
+5. **ZEN-1302: Reopen a helper whose parent's tab is in another machine's document once, when that tab saves late.** zen-term. Extends ZEN-1201.
+   - When the parent's tab saves late, both documents together hold one copy of the helper in either write order.
+   - Tested below the window, including two apps racing.
 
 <details>
 <summary>Evidence</summary>

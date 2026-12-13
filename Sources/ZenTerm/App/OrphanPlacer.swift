@@ -155,12 +155,17 @@ final class OrphanPlacer {
             }
             if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly, core: core)) { continue }
             if Self.waitsForItsTab(found, core: core) {
-                if adopt(found.reopeningItsGoneTab(into: found.workspace), [.itsTab]) { continue }
-                guard !intoItsTabOnly, case .gone(let into) = reopening(found) else { continue }
-                if let workspace = into {
-                    if adopt(found.reopeningItsGoneTab(into: workspace), [.itsWorkspace]) { continue }
-                } else if found.machineID == nil,
-                    recovered?.adopt(found.reopeningItsGoneTab(into: nil), into: .recoveredWorkspace) == true
+                if adopt(found.reopeningItsGoneTab(on: found.machineID, into: found.workspace), [.itsTab]) {
+                    continue
+                }
+                guard !intoItsTabOnly, let destination = reopening(found) else { continue }
+                let reopened = found.reopeningItsGoneTab(on: destination.machine, into: destination.workspace)
+                if destination.workspace != nil {
+                    let placements: [OrphanPlacement] =
+                        destination.machine == found.machineID ? [.itsWorkspace] : [.itsTab, .itsWorkspace]
+                    if adopt(reopened, placements) { continue }
+                } else if destination.machine == nil,
+                    recovered?.adopt(reopened, into: .recoveredWorkspace) == true
                 {
                     continue
                 }
@@ -198,60 +203,61 @@ final class OrphanPlacer {
         }
     }
 
-    enum Reopening: Equatable {
-        case waits
-        // The workspace its tab reopens in, nil when its machine's document holds none.
-        case gone(into: UUID?)
-    }
-
-    // Every app decides alone from the terminal's own machine's document, so each picks the same workspace from it.
-    private func reopening(_ orphan: LayoutRestore.Orphan) -> Reopening {
+    private func reopening(_ orphan: LayoutRestore.Orphan) -> (machine: String?, workspace: UUID?)? {
         guard let key = orphan.tab, let address = orphan.terminal.terminal, let since = firstSeen[address] else {
-            return .waits
+            return nil
         }
         let layout: LayoutDocument
         switch settling(orphan.machineID) {
         case .settled(let settled): layout = settled
         case .catchingUp:
             recheckWithBackoff()
-            return .waits
-        case .unknown: return .waits
+            return nil
+        case .unknown: return nil
         }
         let others = ([nil] + (server()?.machines ?? []).map(\.id)).filter { $0 != orphan.machineID }
-        let elsewhere = orphan.parentElsewhere ? others.map(settling) : []
-        switch Self.fate(
-            ofTab: key, in: orphan.workspace, here: layout, elsewhere: elsewhere,
+        let elsewhere = orphan.parentElsewhere ? others.map { (machine: $0, layout: settling($0)) } : []
+        let fate = Self.fate(
+            ofTab: key, in: orphan.workspace, here: layout, on: orphan.machineID, elsewhere: elsewhere,
             parentElsewhere: orphan.parentElsewhere)
-        {
-        case .held, .unknown: return .waits
-        case .catchingUp:
-            recheckWithBackoff()
-            return .waits
-        case .gone: break
+        guard case .gone(let machine, let workspace) = fate else {
+            if fate == .catchingUp { recheckWithBackoff() }
+            return nil
         }
         let due = since.addingTimeInterval(LayoutRecorder.longestWait)
         guard clock.now >= due else {
             recheck(at: due)
-            return .waits
+            return nil
         }
-        let held = layout.workspaces.map(\.key)
-        return .gone(into: held.first { $0 == orphan.workspace } ?? held.first)
+        return (machine, workspace)
     }
 
     enum TabFate: Equatable {
-        case held, gone, catchingUp, unknown
+        case held
+        case gone(on: String?, into: UUID?)
+        case catchingUp, unknown
     }
 
     // Only a helper whose parent is on another machine reads past this Mac's document, and it never guesses.
     static func fate(
-        ofTab key: UUID, in workspace: UUID?, here: LayoutDocument, elsewhere: [LayoutSync.Settling],
+        ofTab key: UUID, in workspace: UUID?, here: LayoutDocument, on machine: String?,
+        elsewhere: [(machine: String?, layout: LayoutSync.Settling)],
         parentElsewhere: Bool
     ) -> TabFate {
-        let settled = [here] + elsewhere.compactMap { if case .settled(let layout) = $0 { layout } else { nil } }
-        if settled.contains(where: { $0.workspaces.contains { $0.tabs.contains { $0.key == key } } }) { return .held }
-        guard parentElsewhere else { return .gone }
-        if settled.contains(where: { $0.workspaces.contains { $0.key == workspace } }) { return .gone }
-        return elsewhere.contains(.catchingUp) ? .catchingUp : .unknown
+        let settled: [(machine: String?, layout: LayoutDocument)] =
+            [(machine, here)]
+            + elsewhere.compactMap { other -> (String?, LayoutDocument)? in
+                guard case .settled(let layout) = other.layout else { return nil }
+                return (other.machine, layout)
+            }
+        if settled.contains(where: { $0.layout.workspaces.contains { $0.tabs.contains { $0.key == key } } }) {
+            return .held
+        }
+        if let workspace, let owner = settled.first(where: { $0.layout.workspaces.contains { $0.key == workspace } }) {
+            return .gone(on: owner.machine, into: workspace)
+        }
+        guard parentElsewhere else { return .gone(on: machine, into: here.workspaces.first?.key) }
+        return elsewhere.contains { $0.layout == .catchingUp } ? .catchingUp : .unknown
     }
 
     private func recheck(at due: Date) {

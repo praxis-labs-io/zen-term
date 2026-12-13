@@ -231,7 +231,7 @@ struct OrphanPlacementTests {
         let reopened = LayoutRestore.Orphan(
             terminal: LayoutDocument.Terminal(cwd: "/", terminal: "air/t9", pane: nil), workspace: nil, tab: gone,
             placement: .float, machineID: "air-core"
-        ).reopeningItsGoneTab(into: nil).tab
+        ).reopeningItsGoneTab(on: "air-core", into: nil).tab
         window.tabs = Set([reopened].compactMap { $0 })
 
         place(
@@ -424,12 +424,12 @@ struct OrphanPlacementTests {
                 terminal: LayoutDocument.Terminal(cwd: "/", terminal: "t9", pane: nil), workspace: nil, tab: tab,
                 placement: .float, machineID: nil)
         }
-        let reopened = orphan(tab: gone).reopeningItsGoneTab(into: nil).tab
+        let reopened = orphan(tab: gone).reopeningItsGoneTab(on: nil, into: nil).tab
 
-        #expect(reopened == orphan(tab: gone).reopeningItsGoneTab(into: nil).tab)
+        #expect(reopened == orphan(tab: gone).reopeningItsGoneTab(on: nil, into: nil).tab)
         #expect(reopened != gone)
         #expect(
-            orphan(tab: reopened).reopeningItsGoneTab(into: nil).tab != gone,
+            orphan(tab: reopened).reopeningItsGoneTab(on: nil, into: nil).tab != gone,
             "reopening a reopened tab gave the gone key")
     }
 
@@ -500,16 +500,19 @@ struct OrphanPlacementTests {
         let holdingWorkspace = Self.layout([(workspace, [UUID()])])
         let holdingTab = Self.layout([(workspace, [tab])])
         func helper(_ elsewhere: [LayoutSync.Settling]) -> OrphanPlacer.TabFate {
-            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, elsewhere: elsewhere, parentElsewhere: true)
+            OrphanPlacer.fate(
+                ofTab: tab, in: workspace, here: empty, on: nil,
+                elsewhere: elsewhere.enumerated().map { ("core-\($0.offset)", $0.element) }, parentElsewhere: true)
         }
 
         #expect(helper([.settled(holdingTab), .unknown]) == .held, "a parent's tab on another machine read as gone")
-        #expect(helper([.settled(holdingWorkspace), .catchingUp]) == .gone)
+        #expect(helper([.settled(holdingWorkspace), .catchingUp]) == .gone(on: "core-0", into: workspace))
         #expect(helper([.unknown]) == .unknown, "a tab on a machine not read yet read as gone")
         #expect(helper([]) == .unknown, "a parent's tab on a machine this one has not added read as gone")
         #expect(helper([.catchingUp]) == .catchingUp)
         #expect(
-            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, elsewhere: [], parentElsewhere: false) == .gone,
+            OrphanPlacer.fate(ofTab: tab, in: workspace, here: empty, on: nil, elsewhere: [], parentElsewhere: false)
+                == .gone(on: nil, into: nil),
             "an orphan whose parent is here waited on other machines' documents")
     }
 
