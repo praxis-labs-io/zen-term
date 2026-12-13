@@ -327,6 +327,8 @@ public final class TerminalServer {
             return try await connection.setDocument(named: name, json: json, version: version, on: machine)
         } catch ServerError.refused(kind: "conflict", _, _) {
             throw DocumentConflict(name: name, machine: machine)
+        } catch ServerError.oversized(let bytes) {
+            throw DocumentTooLarge(bytes: bytes)
         }
     }
 

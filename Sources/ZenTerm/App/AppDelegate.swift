@@ -9,7 +9,7 @@ import WorktreeKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var windows: [WindowController] = []
+    private(set) var windows: [WindowController] = []
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let machineLogins = MachineLogins()
     private let serverAgents = ServerAgents()
@@ -249,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controlSocket = control
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
+        PageImageStore.shared = control.holdsFlavorPath ? .persistent : PageImageStore(folder: nil)
 
         menuBar = MenuBarPresence(
             showsWithWindows: GeneralConfig.current.menuBarWithWindows,
@@ -770,7 +771,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         wc.serverKeepingWorkOnClose = { [weak self, weak wc] in wc.flatMap { self?.serverKeepingWork(closing: $0) } }
-        wc.onWillTearDown = { [weak self, weak wc] in wc.map { self?.keepWork(ofClosing: $0) } }
+        wc.onWillTearDown = { [weak self, weak wc] in
+            guard let self, let wc else { return false }
+            return self.keepWork(ofClosing: wc)
+        }
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
@@ -887,8 +891,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // The layout is captured while the window still holds its panes, and the panes detach before the teardown.
-    private func keepWork(ofClosing wc: WindowController) {
-        guard let server = serverKeepingWork(closing: wc) else { return }
+    private func keepWork(ofClosing wc: WindowController) -> Bool {
+        guard let server = serverKeepingWork(closing: wc) else { return false }
         LastWindowNotice.shared.closed(
             keepingPrograms: wc.allTerminalSurfaces.contains { $0.isBusy && server.serves($0) })
         layoutSync?.finish(within: Self.quitLayoutBudget) {}
@@ -898,6 +902,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarAgentAges.lastWindowClosed(serverAgents.records)
         wc.endToolFloats()
         server.detach(wc.allTerminalSurfaces)
+        return true
     }
 
     // Nil when the server cannot answer, so the menu keeps what it last showed.
@@ -965,6 +970,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
+        keepPageImages { self.tearDownKeptWindows(then: completion) }
+    }
+
+    private func tearDownKeptWindows(then completion: @escaping () -> Void) {
         let written = finishLayout()
         for wc in windows { wc.endToolFloats() }
         terminalServer?.detachAll()

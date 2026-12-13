@@ -76,17 +76,22 @@ final class LayoutRecorder {
 
     var pendingWrite: Task<Void, Never>? { writing }
 
-    var isSettled: Bool { unsaved == 0 && cancelSettling == nil && capture() == written }
+    var isSettled: Bool {
+        unsaved == 0 && cancelSettling == nil
+            && capture().withoutPageSessionStates == written?.withoutPageSessionStates
+    }
 
     // Runs `change`, which shows another writer's document, and returns what the app then shows, now taken as written.
     // A change of this Mac's not yet written skips it and writes instead, and that write's merge is shown in its place.
-    func applying(duringItsOwnSave: Bool = false, _ change: () -> Void) -> LayoutDocument? {
-        guard !isFinished, unsaved <= (duringItsOwnSave ? 1 : 0), capture() == written else {
+    func applying(_ stored: LayoutDocument, duringItsOwnSave: Bool = false, _ change: () -> Void) -> LayoutDocument? {
+        guard !isFinished, unsaved <= (duringItsOwnSave ? 1 : 0),
+            capture().withoutPageSessionStates == written?.withoutPageSessionStates
+        else {
             layoutChanged()
             return nil
         }
         change()
-        let shown = capture()
+        let shown = capture().takingPageSessionStates(from: stored)
         written = shown
         return shown
     }

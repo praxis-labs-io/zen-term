@@ -98,6 +98,34 @@ final class LayoutRecorderTests: XCTestCase {
         XCTAssertEqual(saved.count, 1)
     }
 
+    private lazy var pageWorkspace = workspace("/a")
+
+    private func pageLayout(_ state: String) -> LayoutDocument {
+        let page = LayoutDocument.Page(url: "http://localhost:3000/", token: 7, sessionState: Data(state.utf8))
+        var workspace = pageWorkspace
+        workspace.tabs[0].panes = .leaf(LayoutDocument.Terminal(cwd: "/a", page: page))
+        return LayoutDocument(workspaces: [workspace])
+    }
+
+    func test_aScrolledPageStaysSettledAndTakesAnotherWritersChange_andAQuitWritesItsState() async {
+        let recorder = recorder()
+        layout = pageLayout("top")
+        await recorder.record()?.value
+        XCTAssertEqual(saved.count, 1)
+
+        layout = pageLayout("scrolled")
+
+        XCTAssertTrue(recorder.isSettled, "a scroll alone unsettled the layout")
+        XCTAssertNotNil(recorder.applying(pageLayout("top")) {}, "a scroll alone held back another writer's change")
+        XCTAssertFalse(clock.hasPendingWork, "a scroll alone scheduled a write")
+        var finished = false
+        recorder.finish(within: 1) { finished = true }
+        await recorder.pendingWrite?.value
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(saved.last, pageLayout("scrolled"), "the quit did not write the page's last state")
+    }
+
     func test_aFailedWriteIsRetriedOnTheNextChange() async {
         let recorder = recorder()
         layout = LayoutDocument(workspaces: [workspace("/a")])
