@@ -90,12 +90,24 @@ check() {
         local platform="linux/arm64"
         [[ "$arch" == "x86_64" ]] && platform="linux/amd64"
         echo "▸ Checking zen against zenterm-server on Linux $arch"
-        docker run --rm --platform "$platform" -v "$(cd "$dir" && pwd):/payload:ro" "$CHECK_IMAGE" \
-            sh -c 'mkdir -p /root/.local/bin && cp -R /payload/. /root/.local/bin/ \
-                && /root/.local/bin/zen list && /root/.local/bin/zen setup claude && /root/.local/bin/zen setup pi' || {
-            echo "✗ zen did not reach its server on Linux $arch" >&2
+        if ! docker run --rm -i --platform "$platform" -v "$(cd "$dir" && pwd):/payload:ro" "$CHECK_IMAGE" \
+            sh -es <<'SMOKE'
+mkdir -p /root/.local/bin
+cp -R /payload/. /root/.local/bin/
+export PATH="/root/.local/bin:$PATH" SHELL=/bin/sh
+zen list
+zen setup claude
+zen setup pi
+test -s /root/.claude/hooks/zenterm-context.sh
+test -s /root/.pi/agent/extensions/zenterm.js
+answer="$(zen pane run --wait --timeout 30 --cwd /root -- printf zen-smoke)"
+printf '%s\n' "$answer"
+printf '%s\n' "$answer" | grep -Eq '"text"[[:space:]]*:[[:space:]]*"zen-smoke"'
+SMOKE
+        then
+            echo "✗ zen smoke check failed on Linux $arch" >&2
             exit 1
-        }
+        fi
     done
     echo "✓ Linux zen reached its server on every arch"
 }
