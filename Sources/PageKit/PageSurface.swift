@@ -56,6 +56,7 @@ public final class PageSurface: NSObject {
     public override init() {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
+        configuration.applicationNameForUserAgent = PageUserAgent.current
         configuration.userContentController.addUserScript(Self.hidesScrollbars)
         webView = PageWebView(frame: .zero, configuration: configuration)
         super.init()

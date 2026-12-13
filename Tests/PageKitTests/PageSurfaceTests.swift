@@ -108,6 +108,14 @@ final class PageSurfaceTests {
         await #expect(throws: PageReadError.timedOut(0.2)) { try await self.page.text(within: 0.2) }
     }
 
+    @Test func itsUserAgentNamesSafari() async throws {
+        let agent = try file("agent.html", "<body><script>document.body.innerText = navigator.userAgent</script>")
+        page.load(agent)
+        _ = await page.settled(within: 5)
+
+        #expect(try await page.text(within: 5).hasSuffix("Safari/605.1.15"))
+    }
+
     @Test func textThatNamesNothingLoadsNothing() {
         #expect(throws: PageAddress.Refusal.controlCharacter) { try page.load("localhost:3000/\na") }
         #expect(page.url == nil)
