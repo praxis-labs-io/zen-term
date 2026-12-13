@@ -2475,7 +2475,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 closing.insert(entry.page.token)
                 grew = true
             }
-            for key in Set(every.map(\.key))
+            for key in Set(every.map(\.key) + pages.map(\.key))
             where !tabs.contains(key) && !cascadedTabs.contains(key) && tabCloses(key) {
                 cascadedTabs.append(key)
                 for owned in every where owned.key == key && owned.pane.location != .tree {

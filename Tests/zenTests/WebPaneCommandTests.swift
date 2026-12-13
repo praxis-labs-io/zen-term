@@ -61,6 +61,8 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertNil(WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: nil))
         let own = Self.page(41, name: "preview", parent: 3)
         XCTAssertEqual(WebPane.find(.name("preview"), in: Self.view([terminal(5), own]), caller: 3)?.token, 41)
+        XCTAssertEqual(WebPane.find(.name("preview"), in: Self.view([terminal(3), own]), caller: 3)?.token, 41)
+        XCTAssertEqual(WebPane.find(.name("preview"), in: Self.view([own, terminal(3)]), caller: 3)?.token, 41)
     }
 
     func test_aMissingFileIsRefusedRatherThanSearchedFor() {

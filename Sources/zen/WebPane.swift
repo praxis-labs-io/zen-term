@@ -25,8 +25,8 @@ enum WebPane {
 
     static let kind = "web"
 
-    // A name reaches the caller's own pane of either kind first, then another session's terminal before its page, so a
-    // web pane never takes a name a terminal answered to before.
+    // A name reaches the caller's own page, then its own terminal, then another session's terminal before its page, as
+    // the app resolves it, so a web pane never takes a name a terminal answered to before.
     static func find(_ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?) -> ListResult.Pane? {
         guard let address, let view else { return nil }
         let panes = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
@@ -36,7 +36,8 @@ enum WebPane {
         case .name(let name):
             let named = panes.filter { $0.name == name }
             let found =
-                named.first { caller != nil && $0.parent == caller }
+                named.first { caller != nil && $0.parent == caller && $0.kind == kind }
+                ?? named.first { caller != nil && $0.parent == caller }
                 ?? named.first { $0.kind != kind } ?? named.first
             return found?.kind == kind ? found : nil
         }

@@ -323,8 +323,8 @@ loopback host loads over http, any other over https), or else a web search for t
 relative file is read against the caller's `cwd`. An address that is empty, holds a control character
 such as a line break, or is an http or https URL with no host answers `bad_request` with the reason,
 and `page.navigate` refuses it the same way. With a `dir` it splits `pane` toward `dir`;
-with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in the caller's
-workspace. `pane` defaults to the caller's. `name` names the pane, and the caller is its `parent`. `focus` shows
+with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in `pane`'s
+workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. `focus` shows
 it.
 
 The answer waits until the load settles, about 15 seconds at most:

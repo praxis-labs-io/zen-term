@@ -39,6 +39,7 @@ public final class PageSurface: NSObject {
     private var pendingURL: URL?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     private var isNavigating = false
+    private var navigation = 0
     private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
     private var raceEnds: [UUID: () -> Void] = [:]
@@ -74,8 +75,13 @@ public final class PageSurface: NSObject {
             MainActor.assumeIsolated { self.map { $0.delegate?.pageDidChange($0) } }
         }
         let moved: @Sendable (Any, Any) -> Void = { [weak self] _, _ in
-            MainActor.assumeIsolated { self.map { $0.delegate?.pageDidChange($0) } }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.settleWithinDocument() } }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.delegate?.pageDidChange(self)
+                let seen = self.navigation
+                DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.settleWithinDocument(seen) }
+                }
+            }
         }
         observations = [
             webView.observe(\.url, changeHandler: moved),
@@ -92,6 +98,7 @@ public final class PageSurface: NSObject {
     }
 
     public func load(_ url: URL) {
+        navigation += 1
         failure = nil
         pendingURL = url
         isNavigating = true
@@ -103,15 +110,18 @@ public final class PageSurface: NSObject {
     }
 
     public func goBack() {
+        navigation += 1
         isNavigating = webView.goBack() != nil
     }
 
     public func goForward() {
+        navigation += 1
         isNavigating = webView.goForward() != nil
     }
 
     public func reload() {
         if webView.url == nil, let pendingURL { return load(pendingURL) }
+        navigation += 1
         failure = nil
         isNavigating = webView.reload() != nil
     }
@@ -187,8 +197,8 @@ public final class PageSurface: NSObject {
     }
 
     // A move within one document, such as back to a fragment, reports no load ending, so its URL and loading state do.
-    private func settleWithinDocument() {
-        if isNavigating, !webView.isLoading { resumeWaiters() }
+    private func settleWithinDocument(_ seen: Int) {
+        if isNavigating, seen == navigation, !webView.isLoading { resumeWaiters() }
     }
 
     private func resumeWaiters() {

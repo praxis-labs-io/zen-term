@@ -11,6 +11,7 @@ final class WebPaneWindowTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
     private var originalConfig: GeneralConfig!
     private var controller: WindowController?
+    private var others: [WindowController] = []
     private var spawned: [RecordingSurface] = []
     private var folder: URL!
     private let originalPresence = WindowController.isPresent
@@ -31,9 +32,12 @@ final class WebPaneWindowTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
-        controller.map { AttentionCenter.shared.forget(windowID: $0.windowID) }
+        for c in [controller].compactMap(\.self) + others {
+            c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+            AttentionCenter.shared.forget(windowID: c.windowID)
+        }
         controller = nil
+        others = []
         spawned = []
         try? FileManager.default.removeItem(at: folder)
         TerminalSurfaceFactory.makeOverride = originalOverride
@@ -55,7 +59,7 @@ final class WebPaneWindowTests: WindowTestCase {
         _ c: WindowController, _ cmd: ControlCommand, _ args: ControlArgs, caller: Int? = nil
     ) throws -> ControlReply {
         var reply: ControlReply?
-        ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
+        ControlResponder(windows: { [c] + self.others }, keyWindow: { c }).respond(
             to: ControlRequest(
                 id: 1, cmd: cmd, args: args, caller: caller.map { ControlCaller(pane: $0, cwd: folder.path) })
         ) { reply = $0 }
@@ -166,6 +170,7 @@ final class WebPaneWindowTests: WindowTestCase {
     func test_aPageInATabOfItsOwnClosesWithTheAgentThatOpenedIt() throws {
         let c = makeWindow()
         let caller = try shell(of: c)
+        _ = try split(caller, in: c)
         _ = try file("page.html", "<p>Page</p>")
         let opened = try page(c, .pageOpen, ControlArgs(address: "page.html", newTab: true), caller: caller)
         XCTAssertNotNil(try listed(c).first { $0.token == opened.pane })
@@ -264,5 +269,25 @@ final class WebPaneWindowTests: WindowTestCase {
 
         XCTAssertFalse(try listed(c).contains { $0.token == preview }, "the caller's terminal stayed open")
         XCTAssertTrue(try listed(c).contains { $0.token == stranger.pane }, "another session's page closed")
+    }
+
+    func test_closingAPaneCountsTheOtherWindowItsWebChildIsTheLastTabOf() throws {
+        let a = makeWindow()
+        let caller = try shell(of: a)
+        _ = try split(caller, in: a)
+        // swiftlint:disable:next window_controller_in_tests - a page whose parent is in another window
+        let b = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: folder)
+        b.mountAndStart()
+        others = [b]
+        for c in [a, b] { c.appWindows = { [weak a, weak b] in [a, b].compactMap(\.self) } }
+        let terminal = try XCTUnwrap(b.listing().workspaces.flatMap(\.tabs).flatMap(\.panes).first?.token)
+        let terminalTab = try tab(of: terminal, in: b)
+        _ = try file("page.html", "<p>Page</p>")
+        _ = try page(
+            a, .pageOpen, ControlArgs(pane: .token(terminal), address: "page.html", newTab: true), caller: caller)
+        _ = try send(a, .tabClose, ControlArgs(tab: ControlAddress.tab(window: b.windowID, tab: terminalTab.raw))).get()
+
+        XCTAssertEqual(
+            refusal(try send(a, .paneClose, ControlArgs(pane: .token(caller), dryRun: true)))?.code, .refused)
     }
 }
