@@ -80,21 +80,18 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         }
     }
 
-    func readRegistration(in root: URL) throws(AgentSetupError) -> HookRegistration? {
-        let settingsPath: String
-        let matching: HookRegistration.Matching
+    func registrationURL(in root: URL) -> URL? {
         switch self {
-        case .claude:
-            settingsPath = "settings.json"
-            matching = .filename
-        case .codex:
-            settingsPath = "hooks.json"
-            matching = .resolvedPath
-        case .pi:
-            return nil
+        case .claude: root.appendingPathComponent("settings.json")
+        case .codex: root.appendingPathComponent("hooks.json")
+        case .pi: nil
         }
+    }
+
+    func readRegistration(in root: URL) throws(AgentSetupError) -> HookRegistration? {
+        guard let url = registrationURL(in: root) else { return nil }
         return try HookRegistration.read(
-            at: root.appendingPathComponent(settingsPath),
-            script: root.appendingPathComponent(ownedFiles[1].path), matching: matching)
+            at: url, script: root.appendingPathComponent(ownedFiles[1].path),
+            matching: self == .codex ? .resolvedPath : .filename)
     }
 }

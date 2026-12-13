@@ -94,7 +94,7 @@ extension AgentSetupCommand {
             if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason {
                 return ["Skipped \(agent.displayName) setup: \(reason)"]
             }
-            let changes = try setup.install()
+            let changes = try setup.install(preservingLegacySkill: options.keepEdits)
             let result = changes.isEmpty ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes
             if agent == .codex {
                 return result + ["In Codex, open /hooks to review and trust the ZenTerm session hook."]

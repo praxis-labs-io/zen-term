@@ -44,11 +44,11 @@ public struct AgentSetup: Sendable {
     }
 
     private func state(forStartup: Bool, preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
-        let registration = try agent.readRegistration(in: configRoot)
         if preservingLinks {
-            let destinations = copies.map(\.url) + [stampURL] + [registration?.url].compactMap { $0 }
-            if destinations.contains(where: isSymbolicLink) { return .edited }
+            let destinations = copies.map(\.url) + [stampURL, agent.registrationURL(in: configRoot)].compactMap { $0 }
+            if destinations.contains(where: followsSymbolicLink) { return .edited }
         }
+        let registration = try agent.readRegistration(in: configRoot)
         let installed = try installedCopies()
         let protectEdits = !agent.permitsReplacingEdits
         let recognized = zip(installed, copies).map(recognizes)
@@ -57,17 +57,21 @@ public struct AgentSetup: Sendable {
             if installed.allSatisfy({ $0 == nil }) { return .notInstalled }
             if protectEdits, !recognized.contains(true) { return forStartup ? .edited : .notInstalled }
         }
-        if forStartup, let legacy = try installedLegacySkill(registration: registration) {
-            return preservingLinks && isSymbolicLink(legacy) ? .edited : .outdated
-        }
+        if forStartup, try installedLegacySkill(registration: registration) != nil { return .outdated }
         guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
         if installed == files.contents.map(Optional.some) { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         return recognized.allSatisfy { $0 } ? .outdated : .edited
     }
 
-    private func isSymbolicLink(_ url: URL) -> Bool {
-        (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
+    private func followsSymbolicLink(_ url: URL) -> Bool {
+        var location = url
+        let rootDepth = configRoot.pathComponents.count
+        while location.pathComponents.count > rootDepth {
+            if (try? FileManager.default.destinationOfSymbolicLink(atPath: location.path)) != nil { return true }
+            location.deleteLastPathComponent()
+        }
+        return false
     }
 
     public func install(preservingLegacySkill: Bool = false) throws(AgentSetupError) -> [String] {

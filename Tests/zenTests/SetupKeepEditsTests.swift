@@ -127,6 +127,58 @@ struct SetupKeepEditsTests {
     }
 
     @Test(arguments: ManagedAgent.allCases)
+    func setupPreservesFilesInsideSymbolicLinks(agent: ManagedAgent) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try prepare(.outdated, for: agent, in: root)
+        let folder = root.appendingPathComponent("skills/zen")
+        let target = root.appendingPathComponent("managed-skill")
+        try FileManager.default.moveItem(at: folder, to: target)
+        try FileManager.default.createSymbolicLink(at: folder, withDestinationURL: target)
+
+        let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: folder.path) == target.path)
+        #expect(try Data(contentsOf: target.appendingPathComponent("SKILL.md")) == Data("older skill".utf8))
+    }
+
+    @Test(arguments: [ManagedAgent.claude, .codex])
+    func setupSkipsLinkedSettingsBeforeParsing(agent: ManagedAgent) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let path = root.appendingPathComponent(agent == .codex ? "hooks.json" : "settings.json")
+        let target = root.appendingPathComponent("managed-settings.json")
+        let malformed = Data("{".utf8)
+        try malformed.write(to: target)
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
+
+        let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
+        #expect(try Data(contentsOf: target) == malformed)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("skills/zen/SKILL.md").path))
+    }
+
+    @Test
+    func codexPreservesTheSharedLegacySkillDuringRefresh() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try prepare(.outdated, for: .codex, in: root)
+        let installed = root.appendingPathComponent("skills/zen/SKILL.md")
+        let legacy = root.appendingPathComponent(".agents/skills/zen/SKILL.md")
+        try FileManager.default.createDirectory(
+            at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: installed, to: legacy)
+
+        _ = try setup(.codex, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(try Data(contentsOf: installed) == skill)
+        #expect(try Data(contentsOf: legacy) == Data("older skill".utf8))
+    }
+
+    @Test(arguments: ManagedAgent.allCases)
     func removeAndKeepEditsAreMutuallyExclusive(agent: ManagedAgent) {
         #expect(throws: (any Error).self) {
             try Zen.parseAsRoot(["setup", agent.rawValue, "--remove", "--keep-edits"])
