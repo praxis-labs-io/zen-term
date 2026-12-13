@@ -7,7 +7,6 @@ import PaneKit
 import ServerKit
 import TabKit
 import TerminalKit
-import UniformTypeIdentifiers
 import WorktreeKit
 
 @MainActor
@@ -98,39 +97,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func exportDiagnostics() {
-        let panel = NSSavePanel()
-        panel.title = "Export Diagnostics"
-        panel.nameFieldStringValue = "ZenTerm Diagnostics.zip"
-        panel.allowedContentTypes = [.zip]
-        panel.canCreateDirectories = true
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard response == .OK, let destination = panel.url, let self else { return }
-            let directStarts = self.terminalServer?.directStartsReport
-            DispatchQueue.global(qos: .userInitiated).async {
-                let session = ServerIdentity.session(flavor: SocketFlavor.current)
-                let builder = DiagnosticsBundleBuilder(
-                    report: .current(), logFiles: Log.fileSink?.fileURLs ?? [],
-                    serverState: ServerIdentity.stateFolder(
-                        of: session, environment: ProcessInfo.processInfo.environment),
-                    serverStatus: directStarts.map {
-                        TerminalServer.statusReport(
-                            executable: ServerIdentity.executable(
-                                bundleURL: Bundle.main.bundleURL, executable: ServerIdentity.build),
-                            session: session, environment: [:]) + "\n" + $0
-                    })
-                do {
-                    try builder.build(to: destination)
-                    Log.info("diagnostics exported to \(destination.lastPathComponent)", category: .app)
-                    DispatchQueue.main.async {
-                        self.showToast(Self.diagnosticsExportedToast(file: destination.lastPathComponent))
-                    }
-                } catch {
-                    Log.error("diagnostics export failed: \(error.localizedDescription)", category: .app)
-                    DispatchQueue.main.async {
-                        self.showToast(Self.diagnosticsExportFailedToast(reason: error.localizedDescription))
-                    }
-                }
-            }
+        DiagnosticsExport.run(over: window, directStarts: terminalServer?.directStartsReport) { [weak self] in
+            self?.showToast($0)
         }
     }
 
