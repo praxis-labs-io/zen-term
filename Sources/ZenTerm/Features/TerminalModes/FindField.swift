@@ -215,13 +215,26 @@ extension FindField: NSTextFieldDelegate {
 }
 
 // `controlTextDidBeginEditing` waits for the first keystroke, so a click into the field reports here instead.
-private final class FocusReportingField: NSTextField {
+final class FocusReportingField: NSTextField {
     var onFocus: (() -> Void)?
     var onEditorDetached: (() -> Void)?
+    // The window focuses the field before it delivers the click, and the field editor then puts the caret at the
+    // click, so a select-all made on focus is lost unless it is made again once that click ends.
+    var selectsAllOnFocusClick = false
+    private var focusedByClick = false
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        if focusedByClick { currentEditor()?.selectAll(nil) }
+        focusedByClick = false
+    }
 
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
-        if took { onFocus?() }
+        if took {
+            focusedByClick = selectsAllOnFocusClick && NSApp.currentEvent?.type == .leftMouseDown
+            onFocus?()
+        }
         return took
     }
 

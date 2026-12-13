@@ -26,6 +26,12 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var sshPID: Int?
     /// Answer as the command would, and change nothing. Sent as `dry_run`.
     public var dryRun: Bool?
+    /// What a web pane loads: a URL, a file, a host or a search, as `page.open` and `page.navigate` read it.
+    public var address: String?
+    /// A history move for `page.navigate`.
+    public var navigation: PageNavigation?
+    /// `page.open` opens the page in a new tab, else beside its pane.
+    public var newTab: Bool?
 
     public init(
         workspace: String? = nil, path: String? = nil, tab: String? = nil, title: String? = nil, focus: Bool? = nil,
@@ -33,7 +39,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         dir: PaneDirection? = nil, text: String? = nil, enter: Bool? = nil, keys: [String]? = nil, lines: Int? = nil,
         since: PaneReadSince? = nil,
         name: String? = nil,
-        token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, dryRun: Bool? = nil
+        token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, dryRun: Bool? = nil, address: String? = nil,
+        navigation: PageNavigation? = nil, newTab: Bool? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -53,6 +60,9 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.prompt = prompt
         self.sshPID = sshPID
         self.dryRun = dryRun
+        self.address = address
+        self.navigation = navigation
+        self.newTab = newTab
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -60,5 +70,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case name, token, prompt
         case sshPID = "ssh_pid"
         case dryRun = "dry_run"
+        case address, navigation
+        case newTab = "new_tab"
     }
 }

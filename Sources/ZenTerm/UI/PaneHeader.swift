@@ -13,6 +13,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         // A float's `end` stops its program, where ⌘W only hides it: that is `minimize`'s shortcut.
         case splitHorizontal, splitVertical, focusMode, minimize, close, end
         case hideBottomDrawer, hideRightDrawer, hideScratch
+        case back, forward, reload
 
         var symbol: String {
             switch self {
@@ -24,6 +25,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .hideBottomDrawer: return DrawerEdge.bottom.symbol
             case .hideRightDrawer: return DrawerEdge.right.symbol
             case .hideScratch: return ToolFloat.scratch.icon
+            case .back: return "chevron.left"
+            case .forward: return "chevron.right"
+            case .reload: return "arrow.clockwise"
             }
         }
 
@@ -36,7 +40,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
             case .hideScratch: return .toggleToolFloat(ToolFloat.scratch.id)
-            case .minimize, .end: return nil
+            case .minimize, .end, .back, .forward, .reload: return nil
             }
         }
 
@@ -46,6 +50,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .end: return "Close"
             case .hideBottomDrawer, .hideRightDrawer: return "Hide Drawer"
             case .hideScratch: return "Hide \(ToolFloat.scratch.title)"
+            case .back: return "Back"
+            case .forward: return "Forward"
+            case .reload: return "Reload"
             default: return chord.map { CommandCatalog.title(for: $0) } ?? ""
             }
         }
@@ -53,7 +60,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         var shortcut: String? {
             switch self {
             case .minimize: return CommandCatalog.spec(for: .closePane).shortcut
-            case .end: return nil
+            case .end, .back, .forward, .reload: return nil
             default: return chord.map { CommandCatalog.spec(for: $0).shortcut }
             }
         }
@@ -128,6 +135,43 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     var onNoticeChanged: (() -> Void)?
 
+    // A web pane's path slot is its address: at rest it reads without its scheme, a click edits the whole URL, Return
+    // loads what it holds and Esc puts it back.
+    // Answers whether the address loaded; a refused one keeps the field open with what was typed.
+    var onAddressSubmit: ((String) -> Bool)? {
+        didSet {
+            let editable = onAddressSubmit != nil
+            pathField.isEditable = editable
+            pathField.isSelectable = editable
+            pathField.focusRingType = .none
+            pathField.delegate = editable ? self : nil
+            pathField.lineBreakMode = .byTruncatingTail
+            pathField.selectsAllOnFocusClick = editable
+            pathField.onFocus = editable ? { [weak self] in self?.beginAddressEdit() } : nil
+            pathField.onEditorDetached = editable ? { [weak self] in self?.applyText() } : nil
+            addressFill.isActive = editable
+        }
+    }
+
+    /// The full URL a web pane's address field edits.
+    var address: String?
+
+    var onAddressBegin: (() -> Void)?
+    var onAddressEnd: (() -> Void)?
+
+    private func beginAddressEdit() {
+        pathField.applyThemedEditor()
+        pathField.font = Self.pathFont
+        pathField.stringValue = address ?? content.path ?? ""
+        pathField.currentEditor()?.selectAll(nil)
+        onAddressBegin?()
+    }
+
+    // A web pane needs its address and its history controls, so its header shows with headers off.
+    var holdsAddress: Bool { onAddressSubmit != nil }
+
+    private var isEditingAddress: Bool { onAddressSubmit != nil && pathField.currentEditor() != nil }
+
     private var notice: (process: ProcessIcon, tooltip: String)? {
         Self.linkNotice(for: linkState) ?? sizeOwner.map { (.sizedBy($0), "Type here to fit this pane.") }
     }
@@ -199,7 +243,14 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let onControl: (Control) -> Void
     private let chip: IconBadge
     private let nameField = NSTextField(labelWithString: "")
-    private let pathField = NSTextField(labelWithString: "")
+    private let pathField = FocusReportingField(labelWithString: "")
+    // An editable field has no intrinsic width, so without this a web pane's address can settle at any width.
+    private lazy var addressFill: NSLayoutConstraint = {
+        let fill = pathField.trailingAnchor.constraint(
+            equalTo: controlStack.leadingAnchor, constant: -ChromeMetrics.Spacing.s8)
+        fill.priority = .defaultLow
+        return fill
+    }()
     private let controlStack = NSStackView()
     private var buttons: [Control: IconButton] = [:]
     private let noticeTip = TooltipHost(label: "")
@@ -300,6 +351,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var showsControlsForTesting: Bool { !controlStack.isHidden }
     var noticeTooltipForTesting: String? { showsNotice ? noticeTip.label : nil }
     var controlsForTesting: [Control] { controls }
+    var addressFieldForTesting: NSTextField { pathField }
     var visibleControlsForTesting: [Control] {
         controls.filter { buttons[$0]?.isHidden == false }
     }
@@ -330,8 +382,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 readout, font: Self.readoutFont, ink: ink, truncation: .byTruncatingTail)
         } else {
             pathField.isHidden = isFinding || isScrolling || content.path == nil
-            pathField.attributedStringValue = Self.text(
-                content.path ?? "", font: Self.pathFont, ink: ink, truncation: .byTruncatingHead)
+            if !isEditingAddress {
+                pathField.attributedStringValue = Self.text(
+                    content.path ?? "", font: Self.pathFont, ink: ink,
+                    truncation: onAddressSubmit == nil ? .byTruncatingHead : .byTruncatingTail)
+            }
         }
         needsUpdateConstraints = true
     }
@@ -374,5 +429,27 @@ final class PaneHeader: ControlView, ThemeReapplying {
             for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
         }
         super.updateConstraints()
+    }
+}
+
+extension PaneHeader: NSTextFieldDelegate {
+    /// An IME composition owns Return and Esc, as in Find.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        switch sel {
+        case #selector(NSResponder.insertNewline(_:)):
+            guard !textView.hasMarkedText() else { return false }
+            guard onAddressSubmit?(pathField.stringValue) == true else {
+                NSSound.beep()
+                return true
+            }
+            onAddressEnd?()
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            guard !textView.hasMarkedText() else { return false }
+            onAddressEnd?()
+            return true
+        default:
+            return false
+        }
     }
 }

@@ -201,6 +201,8 @@ final class TabController: NSObject {
     // The pane the tab is named for, which a focused drawer does not change.
     var focusedPaneSurfaceID: SurfaceID? { paneCanvas.focusedSurfaceID }
 
+    var focusesPage: Bool { paneCanvas.focusesPage }
+
     var focusedSurfaceID: SurfaceID? {
         switch focusedPanel {
         case .pane: return paneCanvas.focusedSurfaceID
@@ -339,7 +341,7 @@ final class TabController: NSObject {
     init(
         key: UUID = UUID(), initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
-        backingScale: CGFloat? = nil,
+        backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil,
         isToolFloatOpen: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         floatMachine: @escaping (String) -> ShellMachine? = { _ in nil },
@@ -357,7 +359,8 @@ final class TabController: NSObject {
         self.makeSurface = makeSurface
         paneCanvas = PaneCanvasController(
             initialCWD: initialCWD, initialCommand: initialCommand, env: env, restoring: layout,
-            focusedPane: focusedPane, mainPane: mainPane, backingScale: backingScale, isToolFloatOpen: isToolFloatOpen,
+            focusedPane: focusedPane, mainPane: initialPage == nil ? mainPane : nil, backingScale: backingScale,
+            initialPage: initialPage, isToolFloatOpen: isToolFloatOpen,
             machine: machine, makeSurface: makeSurface, startSurface: startSurface)
         paneFloats = PaneFloats(
             env: env, backingScale: backingScale, machine: machine, makeSurface: makeSurface,
@@ -514,6 +517,14 @@ final class TabController: NSObject {
     func treePane(showing address: String, of addressOf: (TerminalSurface) -> String?) -> PaneHandle? {
         paneCanvas.paneHandles.first { addressOf($0.surface) == address }
     }
+
+    var pageHandles: [PageHandle] { paneCanvas.pageHandles }
+
+    func openPage(_ address: String, beside token: Int, toward side: Direction, cwd: URL?, record: PaneRecord) -> Int? {
+        paneCanvas.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
+    }
+
+    func focusPane(token: Int) { paneCanvas.focus(token: token) }
 
     func close(pane token: Int, by closer: TerminalCloser) {
         if paneFloats.contains(token: token) { return paneFloats.close(token: token, by: closer) }

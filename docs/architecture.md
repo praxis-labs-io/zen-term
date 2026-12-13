@@ -267,6 +267,24 @@ Each split container owns the `SplitDivider` over its own gutter, stacked above 
 children, so a nested split needs nothing extra. `launchByLeaf` keeps the spawn config
 for `retryStart`.
 
+**A leaf can be a web pane.** `PageKit` holds `PageSurface`, a `WKWebView` with its history, and
+`PageAddress`, which reads typed text as a URL, an existing file, a host (loopback over http) or a
+search. `PaneCanvasController` keeps web pane leaves in `pageByLeaf`, beside the terminal registry,
+so a terminal-only call site reads no surface for them. A web pane has a nav token and a
+`PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back, forward and
+reload, and its path slot is the address, editable on click. The control socket reaches it through
+`page.open`, `page.navigate` and `page.read`, which `PageResponder` answers, as it answers
+`pane.focus` and `pane.close` addressed to a web pane.
+
+**A web pane survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
+beside its record, since a page has no terminal to label. Restore loads the URL in the same slot
+and mints the stored token when it is free. A page whose parent has no live terminal closes at
+restore, as it would have when its parent closed. Another writer's tree matches a page leaf by
+its token, so the page keeps its history and the URL shown here. A page in another machine's
+workspace loads its URL on the Mac that shows it. A document holding a page is written in schema
+3, and one without in schema 2. An app that predates web panes would read a page leaf as a pane
+with no terminal and start a shell over it, so it reads schema 3 as newer and never writes it.
+
 ## Windows, workspaces and tabs
 
 `TabList` (TabKit) holds `order` and `activeIndex` for one workspace and always holds at
@@ -1560,7 +1578,7 @@ reports none.
   last capture as the base. On a conflict it rereads, `LayoutMerge` reapplies this Mac's change
   since the base onto the stored copy by workspace and tab key, and it writes again, up to five
   times. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
-  edits as its change. Any field change bumps
+  edits as its change. Any field change an older app cannot ignore bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
   one. A document of a newer schema is never written, so the recorder skips every write that
@@ -1802,7 +1820,8 @@ reports none.
 
 ## What does not exist
 
-- No web panes, no built-in floats besides Scratch, no second backend
+- No web pane drawers or floats, and restore does not refocus a web pane. No built-in floats
+  besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
 - No smooth scroll, no drag-to-reorder in the tab bar.
 - `surfaceDidRingBell` is emitted with no consumers.

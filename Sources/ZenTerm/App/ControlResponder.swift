@@ -34,15 +34,20 @@ struct ControlResponder {
         case .tabRename: reply(renameTab(request))
         case .tabClose: reply(closeTab(request))
         case .paneCanSplit: reply(checkSplit(request))
-        case .paneFocus: reply(focusPane(request))
-        case .paneClose: reply(closePane(request))
+        case .paneFocus: reply(pages.focusPageIfAddressed(request) ?? focusPane(request))
+        case .paneClose: reply(pages.closePageIfAddressed(request) ?? closePane(request))
         case .panePlace: placePane(request, reply: reply)
+        case .pageOpen: openPage(request, reply: reply)
+        case .pageNavigate: pages.navigatePage(request, reply: reply)
+        case .pageRead: pages.readPage(request, reply: reply)
         case .worktreeOpen: openWorktree(request, reply: reply)
         case .worktreeClose: reply(closeWorktree(request))
         case .action: reply(performAction(request))
         case .sshAskpass: machineLogins.answer(request, hangup: hangup, reply: reply)
         }
     }
+
+    var pages: PageResponder { PageResponder(windows: windows, raise: { [self] in raise($0) }) }
 
     func locate(pane token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {

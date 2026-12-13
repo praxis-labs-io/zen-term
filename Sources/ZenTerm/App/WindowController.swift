@@ -874,7 +874,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
         config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
-        focusedPane: Int = 0, mainPane: Int? = 0
+        focusedPane: Int = 0, mainPane: Int? = 0, page: PageLaunch? = nil
     ) -> TabController {
         let tab = index.flatMap { index in ws.flatMap { $0.tabs.indices.contains(index) ? $0.tabs[index] : nil } }
         let mainCommand =
@@ -882,7 +882,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let (id, machines) = (workspace.machineID, { [weak self] in self?.listMachines?() ?? [] })
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
-            focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor,
+            focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor, initialPage: page,
             isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
             machine: { ShellMachine.on(id, among: machines()) },
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
@@ -1158,19 +1158,21 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         select(openTab(in: workspace, cwd: cwd, command: nil), slideFrom: .fromRight)
     }
 
-    private func openTab(in workspace: WorkspaceController, cwd: URL?, command: PaneProgram?) -> TabID {
+    private func openTab(
+        in workspace: WorkspaceController, cwd: URL?, command: PaneProgram?, page: PageLaunch? = nil
+    ) -> TabID {
         Log.info("tab opened", category: .tabs)
         let id = mintTabID()
         workspace.append(id)
-        installController(id: id, in: workspace, cwd: cwd, command: command, config: nil)
+        installController(id: id, in: workspace, cwd: cwd, command: command, config: nil, page: page)
         return id
     }
 
     private func installController(
         id: TabID, in workspace: WorkspaceController, cwd: URL?, command: PaneProgram? = nil, config: Workspace?,
-        tab index: Int = 0
+        tab index: Int = 0, page: PageLaunch? = nil
     ) {
-        let c = makeController(cwd: cwd, in: workspace, command: command, config: config, tab: index)
+        let c = makeController(cwd: cwd, in: workspace, command: command, config: config, tab: index, page: page)
         workspace.setController(c, for: id)
         wire(c, id: id)
         c.start()
@@ -2156,7 +2158,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
-                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) },
+                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
+                    + tab.pageHandles.map(listing(of:)),
                 environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv)
         }
         return ViewResult.Workspace(
@@ -2198,29 +2201,23 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func pane(surface: SurfaceID) -> PaneHandle? { pane { $0.surfaceID == surface }?.pane }
 
-    func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
-        for workspace in workspaces {
-            for id in workspace.tabIDs {
-                if let pane = workspace.controller(id)?.paneHandles.first(where: matches) { return (id, pane) }
-            }
+    private var tabs: [(id: TabID, tab: TabController)] {
+        workspaces.flatMap { workspace in
+            workspace.tabIDs.compactMap { id in workspace.controller(id).map { (id, $0) } }
         }
+    }
+
+    func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
+        for tab in tabs { if let pane = tab.tab.paneHandles.first(where: matches) { return (tab.id, pane) } }
         return nil
     }
 
     func panes(childOf parent: Int) -> [(tab: TabID, pane: PaneHandle)] {
-        workspaces.flatMap { workspace in
-            workspace.tabIDs.flatMap { id in
-                (workspace.controller(id)?.paneHandles ?? []).filter { $0.record.parent == parent }.map { (id, $0) }
-            }
-        }
+        tabs.flatMap { tab in tab.tab.paneHandles.filter { $0.record.parent == parent }.map { (tab.id, $0) } }
     }
 
     func panes(named name: String) -> [(tab: TabID, pane: PaneHandle)] {
-        workspaces.flatMap { workspace in
-            workspace.tabIDs.flatMap { id in
-                (workspace.controller(id)?.paneHandles ?? []).filter { $0.record.name == name }.map { (id, $0) }
-            }
-        }
+        tabs.flatMap { tab in tab.tab.paneHandles.filter { $0.record.name == name }.map { (tab.id, $0) } }
     }
 
     func updateRecord(pane token: Int, _ change: (inout PaneRecord) -> Void) {
@@ -2271,6 +2268,37 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func openTab(in id: WorkspaceID, cwd: URL?, command: PaneProgram?) -> TabID? {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return nil }
         return openTab(in: workspace, cwd: cwd, command: command)
+    }
+
+    func openPageTab(in id: WorkspaceID, address: String, cwd: URL?, record: PaneRecord) -> (tab: TabID, pane: Int)? {
+        guard let workspace = workspaces.first(where: { $0.id == id }) else { return nil }
+        let tab = openTab(in: workspace, cwd: cwd, command: nil, page: PageLaunch(address: address, record: record))
+        return controller(tab)?.pageHandles.first.map { (tab, $0.token) }
+    }
+
+    func pages() -> [(tab: TabID, page: PageHandle)] {
+        tabs.flatMap { tab in tab.tab.pageHandles.map { (tab.id, $0) } }
+    }
+
+    func openPage(
+        _ address: String, beside token: Int, in tab: TabID, toward side: Direction, cwd: URL?, record: PaneRecord
+    ) -> Int? {
+        controller(tab)?.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
+    }
+
+    func focusPage(_ token: Int, in tab: TabID) {
+        reveal(tab)
+        if floats.isOpen { closeFloatForTabChange() }
+        controller(tab)?.focusPane(token: token)
+    }
+
+    func listing(of page: PageHandle) -> ListResult.Pane {
+        let parent = page.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
+        return ListResult.Pane(
+            token: page.token, drawer: nil, title: page.page.title, cwd: nil, busy: false, agent: nil,
+            name: page.record.name, parent: parent,
+            parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
+            kind: "web", url: page.page.url?.absoluteString)
     }
 
     func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {
@@ -2494,18 +2522,18 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // Async: a release lands mid-rebuild of the canvas it came from, which may hold a child too.
-    private func closeChildren(of parents: [Int]) {
+    // A web pane lives only in this app, so the app closes it with its parent even where the server closes terminals.
+    private func closeChildren(of parents: [Int], terminals: Bool) {
         guard !didTearDown else { return }
         let parents = Set(parents)
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.didTearDown else { return }
-            let children = self.workspaces.flatMap { workspace in
-                workspace.tabIDs.flatMap { id in
-                    (workspace.controller(id)?.paneHandles ?? []).filter { $0.closes(with: parents) }.map(\.token)
-                }
-            }
-            for token in children {
-                guard let (tab, _) = self.pane(token: token) else { continue }
+            let pages = self.pages().map(\.page).filter { $0.record.closes(with: parents) }.map(\.token)
+            let panes = terminals ? self.tabs.flatMap(\.tab.paneHandles).filter { $0.closes(with: parents) } : []
+            for token in pages + panes.map(\.token) {
+                guard
+                    let tab = self.pane(token: token)?.tab ?? self.pages().first(where: { $0.page.token == token })?.tab
+                else { continue }
                 self.removePane(token, in: tab, by: .agent)
             }
         }
@@ -3272,8 +3300,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id, by: $0) }
         c.onPaneTokensReleased = { [weak self] tokens in
             self?.workspace(of: id)?.recipeReadEnded(panes: Set(tokens))
-            guard let self, !self.appliesElsewhere else { return }
-            for peer in self.familyWindows { peer.closeChildren(of: tokens) }
+            guard let self else { return }
+            for peer in self.familyWindows { peer.closeChildren(of: tokens, terminals: !self.appliesElsewhere) }
         }
         c.running = { [weak self] id, surface in self?.program(id, surface) ?? PaneIdentity.running(in: surface) }
         c.onHeaderControl = { [weak self, weak c] chord in
@@ -4335,7 +4363,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func processIcon(of id: TabID) -> ProcessIcon? {
-        guard let controller = workspace(of: id)?.controller(id), let surfaceID = controller.focusedPaneSurfaceID,
+        guard let controller = workspace(of: id)?.controller(id) else { return nil }
+        if controller.focusesPage { return .web }
+        guard let surfaceID = controller.focusedPaneSurfaceID,
             let surface = controller.surface(surfaceID)
         else { return nil }
         return program(surfaceID, surface).process

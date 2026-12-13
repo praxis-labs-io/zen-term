@@ -1,0 +1,99 @@
+import ArgumentParser
+import ControlProtocol
+import Foundation
+import XCTest
+
+@testable import zen
+
+final class WebPaneCommandTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appending(path: "WebPaneCommandTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private static func page(_ token: Int, name: String? = nil, parent: Int? = nil) -> ListResult.Pane {
+        ListResult.Pane(
+            token: token, drawer: nil, title: "Page", cwd: nil, busy: false, agent: nil, name: name, parent: parent,
+            kind: WebPane.kind, url: "http://localhost:3000/")
+    }
+
+    private static func view(_ panes: [ListResult.Pane]) -> ViewResult {
+        let tab = ViewResult.Tab(key: UUID(), id: "w1.t1", title: "", active: true, panes: panes)
+        let workspace = ViewResult.Workspace(
+            key: UUID(), title: "app", folder: "/src/app", machine: nil, configured: false, worktree: nil,
+            active: true, tabs: [tab])
+        return ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [workspace])])
+    }
+
+    func test_aFileThatExistsIsSentWhole_andAURLOrWordsAsTyped() throws {
+        try Data().write(to: folder.appending(path: "report.html"))
+
+        XCTAssertEqual(
+            try WebPane.absolute("report.html", folder: folder.path),
+            folder.appending(path: "report.html").standardizedFileURL.path)
+        XCTAssertEqual(try WebPane.absolute("http://localhost:3000/a", folder: folder.path), "http://localhost:3000/a")
+        XCTAssertEqual(try WebPane.absolute("localhost:3000/docs", folder: folder.path), "localhost:3000/docs")
+        XCTAssertEqual(try WebPane.absolute("swift concurrency", folder: folder.path), "swift concurrency")
+    }
+
+    func test_aMissingFileIsRefusedRatherThanSearchedFor() {
+        for address in ["./missing.html", "/nowhere/missing.html", "missing.html"] {
+            XCTAssertThrowsError(try WebPane.absolute(address, folder: folder.path), address)
+        }
+    }
+
+    func test_aNameReachesTheCallersPageBeforeAnotherPanes() {
+        let view = Self.view([Self.page(40, name: "app", parent: 7), Self.page(41, name: "app", parent: 3)])
+
+        XCTAssertEqual(WebPane.find(.name("app"), in: view, caller: 3)?.token, 41)
+        XCTAssertEqual(WebPane.find(.name("app"), in: view, caller: nil)?.token, 40)
+        XCTAssertEqual(WebPane.find(.token(41), in: view, caller: nil)?.token, 41)
+    }
+
+    func test_aTerminalPaneIsNoWebPane() {
+        let terminal = ListResult.Pane(token: 9, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: "app")
+
+        XCTAssertNil(WebPane.find(.name("app"), in: Self.view([terminal]), caller: nil))
+    }
+
+    func test_openSendsANewTabWithoutSplit_andTakesOneOfSplitOrTab() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--split", "right"]) as? PaneCommands.Open)
+        XCTAssertEqual(open.split, .right)
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--split", "down", "--tab"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", " "]))
+    }
+
+    func test_navigateTakesAnAddressOrOneHistoryMove() throws {
+        let back = try XCTUnwrap(try Zen.parseAsRoot(["pane", "navigate", "app", "--back"]) as? PaneCommands.Navigate)
+        XCTAssertEqual(back.navigation, .back)
+        let load = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "navigate", "app", "localhost:3000"]) as? PaneCommands.Navigate)
+        XCTAssertEqual(load.address, "localhost:3000")
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "localhost:3000", "--reload"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "--back", "--forward"]))
+    }
+
+    func test_aWebPaneListsAsWebWithItsURL() {
+        let list = ListResult(windows: [
+            .init(
+                id: "w1", key: true,
+                workspaces: [
+                    .init(
+                        title: "app", folder: "/src/app", configured: false, worktree: nil, active: true,
+                        tabs: [.init(id: "w1.t1", title: "", active: true, panes: [Self.page(40, name: "spec")])])
+                ])
+        ])
+
+        XCTAssertEqual(
+            ListTree.text(list).split(separator: "\n").last,
+            "      40  web  named spec  Page  http://localhost:3000/")
+    }
+}

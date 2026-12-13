@@ -137,14 +137,15 @@ nonisolated struct LayoutRestore {
         document = LayoutDocument(
             workspaces: document.workspaces + elsewhere.flatMap(\.workspaces), core: document.core)
         let liveByAddress = Dictionary(live.map { ($0.address, $0) }) { first, _ in first }
-        let open = document.workspaces.map { Self.closingEnded($0, endedForGood) }
+        let tokenSources = liveByAddress.merging(liveElsewhere.map { ($0.address, $0) }) { first, _ in first }
+        let liveTokens = Set(tokenSources.values.compactMap(Self.token(of:)))
+        let open = document.workspaces.map { Self.closingEnded($0, endedForGood, liveTokens: liveTokens) }
         let closed = open.reduce(0) { $0 + $1.closedPanes }
         if closed > 0 {
             Log.info("layout restore closes \(closed) panes whose program exited or was killed", category: .workspace)
         }
         closedWithTab = open.flatMap(\.closedWithTab).filter { liveByAddress[$0] != nil }
         let survivorsByKey = Dictionary(uniqueKeysWithValues: open.map { ($0.workspace.key, $0) })
-        let tokenSources = liveByAddress.merging(liveElsewhere.map { ($0.address, $0) }) { first, _ in first }
         let local = open.map(\.workspace).filter { !$0.tabs.isEmpty }.map { Self.reattaching($0, to: tokenSources) }
         let byKey = Dictionary(uniqueKeysWithValues: local.map { ($0.key, $0) })
         func restored(_ layout: LayoutDocument.Workspace, _ view: LayoutViewMemory.Workspace?) -> RestoredWorkspace {
@@ -275,9 +276,16 @@ nonisolated struct LayoutRestore {
         }
     }
 
-    // A running app closes a pane when its program exits, so a relaunch does too.
-    private static func closingEnded(_ workspace: LayoutDocument.Workspace, _ ended: Set<String>) -> Survivors {
-        func isEnded(_ terminal: LayoutDocument.Terminal) -> Bool { terminal.terminal.map(ended.contains) ?? false }
+    // A running app closes a pane when its program exits, and a web pane with its parent, so a relaunch does too.
+    private static func closingEnded(
+        _ workspace: LayoutDocument.Workspace, _ ended: Set<String>, liveTokens: Set<Int>
+    ) -> Survivors {
+        func isEnded(_ terminal: LayoutDocument.Terminal) -> Bool {
+            guard terminal.page != nil else { return terminal.terminal.map(ended.contains) ?? false }
+            guard let record = terminal.record else { return false }
+            return PaneRecord(name: record.name, parent: record.parent, outlivesParent: record.outlivesParent)
+                .closes { !liveTokens.contains($0) }
+        }
         var survivors = Survivors(workspace: workspace)
         survivors.workspace.tabs = []
         for tab in workspace.tabs {
@@ -292,7 +300,7 @@ nonisolated struct LayoutRestore {
                         left.append(next)
                         return pane
                     }
-                    guard next == main else { return nil }
+                    guard next == main, terminal.page == nil else { return nil }
                     left.append(next)
                     terminal.terminal = nil
                     return .leaf(terminal)
@@ -336,7 +344,7 @@ nonisolated struct LayoutRestore {
             var terminal = terminal
             guard let running = terminal.terminal.flatMap({ live[$0] }) else {
                 terminal.pane = nil
-                if terminal.terminal?.contains("/") == true { return terminal }
+                if terminal.terminal?.contains("/") == true || terminal.page != nil { return terminal }
                 terminal.record = nil
                 return terminal
             }
