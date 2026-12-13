@@ -4,21 +4,7 @@ import AppKit
 final class SettingsGeneralSection: SettingsFormSection {
     override var navTitle: String { "General" }
 
-    static let claudeSetupKey = "claude-setup"
-    static let claudeUpdateKey = "claude-update"
-    static let codexSetupKey = "codex-setup"
-    static let codexUpdateKey = "codex-update"
-    static let piSetupKey = "pi-setup"
-    static let piUpdateKey = "pi-update"
-    private weak var claudeSetupButton: AppButton?
-    private weak var claudeUpdateButton: AppButton?
-    private weak var codexSetupButton: AppButton?
-    private weak var codexUpdateButton: AppButton?
-    private weak var piSetupButton: AppButton?
-    private weak var piUpdateButton: AppButton?
-    private var claudeSetupState: ClaudeSetup.State = .notInstalled
-    private var codexSetupState: SessionHookSetup.State = .notInstalled
-    private var piSetupState: PiSetup.State = .notInstalled
+    private var setupStates: [ManagedAgent: AgentSetupState] = [:]
 
     override func populate() {
         addGroup("Agents") {
@@ -27,14 +13,13 @@ final class SettingsGeneralSection: SettingsFormSection {
                 blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
             self.addTextRow(
                 key: "agents", caption: "Agent programs",
-                blurb: "claude, codex and pi are built in", placeholder: "gemini, opencode",
+                blurb: "claude, codex, pi, agy, antigravity and gemini are built in",
+                placeholder: "opencode, aider",
                 read: { $0.agents.joined(separator: ", ") })
             self.addToggleRow(
                 key: "agent-processes", caption: "List agent processes",
                 blurb: "Dev servers and test runs, under their agent", read: { $0.agentProcesses })
-            self.addClaudeSetupRow()
-            self.addCodexSetupRows()
-            self.addPiSetupRow()
+            for agent in ManagedAgent.allCases { self.addAgentSetupRows(for: agent) }
         }
         addGroup("Notifications") {
             self.addSegmentedRow(
@@ -81,200 +66,90 @@ final class SettingsGeneralSection: SettingsFormSection {
         }
     }
 
-    private func addClaudeSetupRow() {
-        let button = AppButton(title: "Set Up", variant: .muted)
-        button.isKeyboardFocusable = true
-        button.isEnabled = false
-        button.onTap = { [weak self] in
-            guard let self else { return }
-            applyClaudeSetup(claudeSetupState == .notInstalled ? .install : .remove)
-        }
-        claudeSetupButton = button
+    static func setupKey(for agent: ManagedAgent) -> String { "\(agent.rawValue)-setup" }
+
+    static func updateKey(for agent: ManagedAgent) -> String { "\(agent.rawValue)-update" }
+
+    private func addAgentSetupRows(for agent: ManagedAgent) {
+        let setup = AppButton(title: "Set Up", variant: .muted)
+        let update = AppButton(title: "Update", variant: .muted)
+        setup.isKeyboardFocusable = true
+        update.isKeyboardFocusable = true
+        let caption = "Teach \(agent.displayName) to use zen" + (agent == .pi ? " (beta)" : "")
         addCustomRow(
-            key: Self.claudeSetupKey, caption: "Teach Claude Code to use zen",
-            description: "The zen skill and a session hook, in \(ClaudeCodeSetup.folderName)", control: button,
-            focusStop: button,
+            key: Self.setupKey(for: agent), caption: caption,
+            description: setupDescription(for: agent, state: .notInstalled), control: setup, focusStop: setup,
             width: nil, refresh: {})
-        addClaudeUpdateRow()
-        ClaudeCodeSetup.refresh { [weak self] in self?.showClaudeSetup($0) }
-    }
-
-    private func addClaudeUpdateRow() {
-        let update = AppButton(title: "Update", variant: .muted)
-        update.isKeyboardFocusable = true
-        update.onTap = { [weak self] in self?.applyClaudeSetup(.install) }
-        claudeUpdateButton = update
         addCustomRow(
-            key: Self.claudeUpdateKey, caption: "Update zen for Claude Code", description: "", control: update,
-            focusStop: update, width: nil,
-            refresh: { [weak self] in self?.showClaudeUpdate() })
-        showClaudeUpdate()
-    }
-
-    private func showClaudeUpdate() {
-        let description = Self.claudeUpdateDescription(for: claudeSetupState)
-        let row = rowFor(Self.claudeUpdateKey)
-        row?.setDescription(description ?? "")
-        row?.isHidden = description == nil
-        claudeUpdateButton?.isHidden = description == nil
-    }
-
-    private func applyClaudeSetup(_ change: ClaudeCodeSetup.Change) {
-        claudeSetupButton?.isEnabled = false
-        claudeUpdateButton?.isEnabled = false
-        ClaudeCodeSetup.refresh(applying: change) { [weak self] in self?.showClaudeSetup($0) }
-    }
-
-    private func showClaudeSetup(_ result: Result<ClaudeSetup.State, ClaudeSetupError>) {
-        let row = rowFor(Self.claudeSetupKey)
-        switch result {
-        case .success(let state):
-            claudeSetupState = state
-            row?.showMessage(nil)
-        case .failure(let error):
-            row?.showMessage(error.message)
-        }
-        claudeSetupButton?.setTitle(claudeSetupState == .notInstalled ? "Set Up" : "Remove")
-        claudeSetupButton?.isEnabled = true
-        claudeUpdateButton?.isEnabled = true
-        showClaudeUpdate()
-    }
-
-    private static func claudeUpdateDescription(for state: ClaudeSetup.State) -> String? {
-        switch state {
-        case .outdated: "An older version is installed."
-        case .edited: "Your zen setup has changes, and updating replaces them."
-        case .notInstalled, .newer, .current: nil
-        }
-    }
-
-    private func addCodexSetupRows() {
-        let button = AppButton(title: "Set Up", variant: .muted)
-        button.isKeyboardFocusable = true
-        button.onTap = { [weak self] in
-            guard let self else { return }
-            refreshCodexSetup(applying: codexSetupState == .notInstalled ? .install : .remove)
-        }
-        codexSetupButton = button
-        addCustomRow(
-            key: Self.codexSetupKey, caption: "Teach Codex to use zen",
-            description: "The zen skill and a session hook", control: button, focusStop: button, width: nil, refresh: {}
-        )
-
-        let update = AppButton(title: "Update", variant: .muted)
-        update.isKeyboardFocusable = true
-        update.onTap = { [weak self] in self?.refreshCodexSetup(applying: .install) }
-        codexUpdateButton = update
-        addCustomRow(
-            key: Self.codexUpdateKey, caption: "Update zen for Codex", description: "", control: update,
-            focusStop: update, width: nil, refresh: {})
-        rowFor(Self.codexUpdateKey)?.isHidden = true
+            key: Self.updateKey(for: agent), caption: "Update zen for \(agent.displayName)",
+            description: "", control: update, focusStop: update, width: nil, refresh: {})
+        rowFor(Self.updateKey(for: agent))?.isHidden = true
         update.isHidden = true
-        refreshCodexSetup()
+
+        setup.onTap = { [weak self, weak setup, weak update] in
+            guard let self, let setup, let update else { return }
+            let state = setupStates[agent] ?? .notInstalled
+            refreshSetup(
+                for: agent, applying: state == .notInstalled ? .install : .remove, setup: setup, update: update)
+        }
+        update.onTap = { [weak self, weak setup, weak update] in
+            guard let self, let setup, let update else { return }
+            refreshSetup(for: agent, applying: .install, setup: setup, update: update)
+        }
+        refreshSetup(for: agent, applying: nil, setup: setup, update: update)
     }
 
-    private func refreshCodexSetup(applying change: CodexCodeSetup.Change? = nil) {
-        codexSetupButton?.isEnabled = false
-        codexUpdateButton?.isEnabled = false
-        CodexCodeSetup.refresh(applying: change) { [weak self] result in
-            self?.showCodexSetup(result)
-        }
-    }
-
-    private func showCodexSetup(_ result: Result<SessionHookSetup.State, ClaudeSetupError>) {
-        let row = rowFor(Self.codexSetupKey)
-        switch result {
-        case .success(let state):
-            codexSetupState = state
-            row?.showMessage(nil)
-        case .failure(let error):
-            row?.showMessage(error.message)
-        }
-        let description =
-            switch codexSetupState {
-            case .notInstalled: "The zen skill and a session hook in \(CodexCodeSetup.folderName)"
-            case .newer: "A newer version of ZenTerm installed this setup in \(CodexCodeSetup.folderName)."
-            default: "Review the session hook in Codex with /hooks. The files are in \(CodexCodeSetup.folderName)."
+    private func refreshSetup(
+        for agent: ManagedAgent, applying change: AgentCodeSetup.Change?, setup: AppButton, update: AppButton
+    ) {
+        setup.isEnabled = false
+        update.isEnabled = false
+        let row = rowFor(Self.setupKey(for: agent))
+        let updateRow = rowFor(Self.updateKey(for: agent))
+        AgentCodeSetup.refresh(agent, applying: change) {
+            [weak self, weak setup, weak update, weak row, weak updateRow] result in
+            guard let self, let setup, let update, let row, row === rowFor(Self.setupKey(for: agent)) else { return }
+            switch result {
+            case .success(let state):
+                setupStates[agent] = state
+                row.showMessage(nil)
+            case .failure(let error):
+                row.showMessage(error.message)
             }
-        row?.setDescription(description)
-        codexSetupButton?.setTitle(codexSetupState == .notInstalled ? "Set Up" : "Remove")
-        codexSetupButton?.isEnabled = true
-        let updateDescription =
-            switch codexSetupState {
-            case .outdated: "An older version is installed."
-            case .edited: "Repair missing files. Move edited files aside before updating."
-            default: ""
-            }
-        let updateRow = rowFor(Self.codexUpdateKey)
-        updateRow?.setDescription(updateDescription)
-        updateRow?.isHidden = updateDescription.isEmpty
-        codexUpdateButton?.isHidden = updateDescription.isEmpty
-        codexUpdateButton?.isEnabled = !updateDescription.isEmpty
-    }
-
-    private func addPiSetupRow() {
-        let button = AppButton(title: "Set Up", variant: .muted)
-        button.isKeyboardFocusable = true
-        button.isEnabled = false
-        button.onTap = { [weak self] in
-            guard let self else { return }
-            applyPiSetup(piSetupState == .notInstalled ? .install : .remove)
+            let state = setupStates[agent] ?? .notInstalled
+            row.setDescription(setupDescription(for: agent, state: state))
+            setup.setTitle(state == .notInstalled ? "Set Up" : "Remove")
+            setup.isEnabled = true
+            let description = updateDescription(for: agent, state: state)
+            updateRow?.setDescription(description ?? "")
+            updateRow?.isHidden = description == nil
+            update.isHidden = description == nil
+            update.isEnabled = agent.permitsReplacingEdits || description != nil
         }
-        piSetupButton = button
-        addCustomRow(
-            key: Self.piSetupKey, caption: "Teach Pi to use zen (beta)",
-            description: "The zen skill and an extension, in \(PiCodeSetup.folderName)", control: button,
-            focusStop: button,
-            width: nil, refresh: {})
-        addPiUpdateRow()
-        PiCodeSetup.refresh { [weak self] in self?.showPiSetup($0) }
     }
 
-    private func addPiUpdateRow() {
-        let update = AppButton(title: "Update", variant: .muted)
-        update.isKeyboardFocusable = true
-        update.onTap = { [weak self] in self?.applyPiSetup(.install) }
-        piUpdateButton = update
-        addCustomRow(
-            key: Self.piUpdateKey, caption: "Update zen for Pi", description: "", control: update,
-            focusStop: update, width: nil,
-            refresh: { [weak self] in self?.showPiUpdate() })
-        showPiUpdate()
-    }
-
-    private func showPiUpdate() {
-        let description = Self.piUpdateDescription(for: piSetupState)
-        let row = rowFor(Self.piUpdateKey)
-        row?.setDescription(description ?? "")
-        row?.isHidden = description == nil
-        piUpdateButton?.isHidden = description == nil
-    }
-
-    private func applyPiSetup(_ change: PiCodeSetup.Change) {
-        piSetupButton?.isEnabled = false
-        piUpdateButton?.isEnabled = false
-        PiCodeSetup.refresh(applying: change) { [weak self] in self?.showPiSetup($0) }
-    }
-
-    private func showPiSetup(_ result: Result<PiSetup.State, PiSetupError>) {
-        let row = rowFor(Self.piSetupKey)
-        switch result {
-        case .success(let state):
-            piSetupState = state
-            row?.showMessage(nil)
-        case .failure(let error):
-            row?.showMessage(error.message)
+    private func setupDescription(for agent: ManagedAgent, state: AgentSetupState) -> String {
+        let folder = AgentCodeSetup.folderName(for: agent)
+        if state == .newer, !agent.permitsReplacingEdits {
+            return "A newer version of ZenTerm installed this setup in \(folder)."
         }
-        piSetupButton?.setTitle(piSetupState == .notInstalled ? "Set Up" : "Remove")
-        piSetupButton?.isEnabled = true
-        piUpdateButton?.isEnabled = true
-        showPiUpdate()
+        switch agent {
+        case .claude: return "The zen skill and a session hook, in \(folder)"
+        case .pi: return "The zen skill and an extension, in \(folder)"
+        case .codex where state != .notInstalled:
+            return "Review the session hook in Codex with /hooks. The files are in \(folder)."
+        case .codex, .agy:
+            return "The zen skill and a session hook in \(folder)"
+        }
     }
 
-    private static func piUpdateDescription(for state: PiSetup.State) -> String? {
+    private func updateDescription(for agent: ManagedAgent, state: AgentSetupState) -> String? {
         switch state {
         case .outdated: "An older version is installed."
-        case .edited: "Your zen setup has changes, and updating replaces them."
+        case .edited:
+            agent.permitsReplacingEdits
+                ? "Your zen setup has changes, and updating replaces them."
+                : "Repair missing files. Move edited files aside before updating."
         case .notInstalled, .newer, .current: nil
         }
     }

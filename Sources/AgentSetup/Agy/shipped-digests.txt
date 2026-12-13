@@ -1,0 +1,4 @@
+3a933609b50efd25eebf79fc1a4efc2f933c718a93bb437d99db3a23b3aec0c8  skills/zen/SKILL.md
+2eb5fe299bf07b91f0d6551aaf41f41ce3b004cec92dd59f2d0e9fa914d0deef  hooks/zenterm-agy-context.sh
+84c440810eb6629cbd322a9d8e72a3917f6ee43b837e1eb02a82b0aebbb315aa  hooks.json
+f2ce95e47af193078b7ac4024b7b3f9ee9ad3ee2e8899d7f32c1715ef6888d33  plugin.json

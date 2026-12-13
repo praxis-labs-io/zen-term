@@ -55,7 +55,7 @@
   <li><b>Snapshots cover any pane, chrome included.</b> A terminal pane's header, padding and corners need checking as much as a page's. <code>PageSurface.snapshot()</code> captures page content only, without the layer that clips it, so it does not answer the corner question.</li>
   <li><b>Snapshots need no Screen Recording permission.</b> The app captures its own window. If no capture path works without that permission, the snapshot ticket stops and reports back before building anything.</li>
   <li><b>Script runs in the page's own world.</b> Running there lets an agent call the page's own functions and read its globals, which a dev server check needs. Link collection and text waits keep their separate client world.</li>
-  <li><b>Any web pane runs script.</b> <code>page.eval</code> works on every web pane, though web panes share one website data store and so the sessions of any site someone signed in to inside ZenTerm. The control protocol's security section says what it reaches. A process of the user can already type into any terminal with <code>pane.send</code>.</li>
+  <li><b>Any web pane runs script.</b> <code>page.eval</code> works on web panes outside floats, and web panes on the same machine share their sign-ins. The control protocol's security section says what it reaches. A process of the user can already type into any terminal with <code>pane.send</code>.</li>
   <li><b>Sizes are points: the tab's canvas and each pane's bounds.</b> <code>view</code> reports each pane's bounds within its tab's canvas, and the canvas size. A caller computes fractions from those. One unit avoids a second, rounded one.</li>
   <li><b>No window or screen sizes yet.</b> No verb moves or sizes a window, so nothing would act on them. They come with a window resize verb, if one ships. The backing scale goes on the snapshot answer, its only use.</li>
   <li><b>Resize sets a size directly.</b> <code>pane.resize</code> takes a fraction of the canvas or points along one axis and sets the nearest enclosing split's ratio to reach it. It never moves focus. The 4% keyboard step stays as it is.</li>
@@ -313,7 +313,7 @@
   <li>The reload keeps the scroll position.</li>
   <li>A burst of writes reloads once.</li>
 </ul>
-<p>As built: the server's <code>folder.watch</code> is a long poll on a served folder. It answers the folder's stamp, a hash of each entry's path, size and modified time, at once without <code>since</code>, else once the stamp differs from <code>since</code> and has held for one 200 ms read, or unchanged at <code>timeout</code>. It polls, so it needs no dependency; hidden entries and those past the first 5,000 are not watched. It takes <code>on</code>. <code>PageFolders</code> holds one watch per served folder, and a page reloads with WebKit's own reload, which keeps the scroll position. A folder on another machine is watched with <code>on</code> naming it, so its page reloads the same way.</p>
+<p>As built: the server's <code>folder.watch</code> is a long poll on a served folder. It answers the folder's stamp, a hash of each entry's path, size and modified time, at once without <code>since</code>, else once the stamp differs from <code>since</code> and has held for one 200 ms read, or unchanged at <code>timeout</code>. It polls, so it needs no dependency; hidden entries and those past the first 5,000 are not watched. It takes <code>on</code>. <code>PageFolders</code> holds one watch per served folder. Before reloading, the page reads the DOM scroll offset and restores it when the new DOM can reach that offset. A folder on another machine is watched with <code>on</code> naming it, so its page reloads the same way.</p>
 </section>
 
 <section class="card">
@@ -366,7 +366,7 @@
 </section>
 <section class="card">
 <h3>18. Web floats for logins and config pages</h3>
-<p>A login, an OAuth consent or a config page needs the person, not the agent, and it closes once they finish. It opens as a float, the way a terminal float does. <code>SurfaceFloatOverlay</code> already takes any view and <code>LayoutDocument.Float</code> already wraps a record with a page. <code>PaneFloats</code> handles only a terminal, so it is the main change. All web panes share one website data store, so a login in a float carries over to a split preview of the same site (inferred).</p>
+<p>A login, an OAuth consent or a config page needs the person, not the agent, and it closes once they finish. It opens as a float, the way a terminal float does. <code>SurfaceFloatOverlay</code> already takes any view and <code>LayoutDocument.Float</code> already wraps a record with a page. <code>PaneFloats</code> handles only a terminal, so it is the main change. Web panes on the same machine share their sign-ins.</p>
 <ul>
   <li><code>zen pane open --float</code> shows the float at once. That is an exception to the rule that nothing takes the screen without <code>--focus</code>, because the person has to act on it.</li>
   <li><code>eval</code>, <code>read</code> and <code>snapshot</code> refuse a float page while it is open, since a script could read a typed password.</li>
@@ -379,6 +379,12 @@
   <li>A split preview of the same site is signed in afterward.</li>
 </ul>
 <p>As built: <code>PageFloats</code>, which each <code>TabController</code> owns, shows a float page in a <code>SurfaceFloatOverlay</code> inside the tab's own view, not through <code>ToolFloatController</code>, which holds only terminals and, like <code>WindowController</code>, may not grow. A tab switch hides the float with its tab. The person closes it with its header's close control or a click outside it; it also closes with its tab, its parent and <code>pane.close</code>. The layout keeps no float page, since a login is done once the person is, so <code>LayoutDocument.Float</code> is unchanged. <code>page.open</code> takes <code>float: true</code>, and <code>zen pane open --float</code> sends it. A float covers its tab at the float's size, so <code>float</code> with <code>dir</code>, <code>new_tab</code>, <code>width</code> or <code>height</code> is a <code>bad_request</code>, and <code>--float</code> with <code>--split</code>, <code>--tab</code>, <code>--width</code> or <code>--height</code> a usage error. <code>page.wait</code> takes <code>url</code> and <code>timeout</code>, and <code>zen wait &lt;pane&gt; --url &lt;text&gt;</code> sends it, through a relay too. A pattern is text the URL contains, as <code>--output</code> matches output, not a glob. It counts any URL the page went to since it opened, from <code>PageSurface.visits</code>, which records each change of the web view's <code>url</code>, a pushed URL and a scheme the page cannot load included, so a person who finished before the wait still answers. It answers <code>url</code> (exit 0), <code>closed</code> (exit 4) or <code>timeout</code> (exit 5). <code>page.read</code>, <code>page.eval</code> and <code>pane.snapshot</code> refuse a float page with <code>refused</code>, and <code>pane.snapshot</code> refuses every other pane of its tab too, since a capture of a pane under the float shows the float; <code>page.console</code> and <code>page.navigate</code> do not.</p>
+</section>
+
+<section class="card">
+<h3>21. Agents' pages keep their own sessions, and an agent reaches only its pages</h3>
+<p>Slice 6 landed persistent website data stores per machine. A web pane on another machine uses that machine's store, including when a person opens the page or the app restores it. This Mac's panes use WebKit's default store. Cookie, storage and sign-in state stay within each machine's store.</p>
+<p>The local agent ownership rules and separate agent sessions on the same machine remain part of this ticket.</p>
 </section>
 
 </main>

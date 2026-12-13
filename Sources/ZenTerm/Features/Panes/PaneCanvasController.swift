@@ -294,6 +294,7 @@ final class PaneCanvasController: NSObject {
             let page = PageSurface(folders: pageFolders, markdown: MarkdownPage.renderer)
             page.markdownTheme = MarkdownPage.theme()
             page.delegate = self
+            page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
             pageByLeaf[id] = page
             let token = registerNavToken(for: id)
             if restoredPageLeaves.remove(id) != nil { coverWithLastImage(page, token: token) }
@@ -311,7 +312,7 @@ final class PaneCanvasController: NSObject {
         -> Bool
     {
         guard let stored, stored.sessionState != nil || stored.servedFolders != nil,
-            let url = try? PageAddress.url(from: address, folder: folder)
+            let url = try? PageAddress.url(from: address, folder: folder, local: page.tunnel == nil)
         else { return false }
         page.restore(stored.sessionState, else: url, serving: stored.servedFolders ?? [:]) {
             Log.warning(
@@ -403,7 +404,7 @@ final class PaneCanvasController: NSObject {
 
     private func pageHostView(for id: PaneID, _ page: PageSurface) -> NSView {
         let header = PaneHeader(
-            content: pageHeaderContent(page),
+            content: Self.pageHeaderContent(page),
             controls: [.back, .forward, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
             onControl: { [weak self, weak page] control in
                 self?.focus(id)
@@ -453,7 +454,7 @@ final class PaneCanvasController: NSObject {
         onFocusChanged?()
     }
 
-    private func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
+    static func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
         PaneHeader.Content(
             process: .web, name: page.title, path: (page.source ?? page.url).map { Self.shownAddress($0) } ?? "")
     }
@@ -478,7 +479,7 @@ final class PaneCanvasController: NSObject {
 
     private func refreshHeader(of id: PaneID) {
         if let page = pageByLeaf[id], let header = hostByLeaf[id]?.header {
-            header.content = pageHeaderContent(page)
+            header.content = Self.pageHeaderContent(page)
             header.address = page.source?.path ?? page.url?.absoluteString
             header.setEnabled(page.canGoBack, .back)
             header.setEnabled(page.canGoForward, .forward)
@@ -1075,6 +1076,11 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     }
 
     func focus(token: Int) { leafID(token: token).map { focus($0) } }
+
+    func editAddress(ofPage token: Int) {
+        guard let leaf = leafID(token: token), pageByLeaf[leaf] != nil else { return }
+        hostByLeaf[leaf]?.header?.editAddress()
+    }
 
     private func leafID(of surface: SurfaceID) -> PaneID? {
         surfaceIDByLeaf.first { $0.value == surface }?.key

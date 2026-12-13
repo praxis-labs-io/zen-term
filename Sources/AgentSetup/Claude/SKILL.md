@@ -191,10 +191,16 @@ zen pane close app                             # once you have what you need
   server for it. `url` is the served address; the header shows the file.
   The page reloads on its own when a file in its folder changes, keeping
   its scroll position. The watch skips hidden entries and reads up to
-  5,000 entries in the folder.
+  5,000 entries in the folder. Unrelated writes in that folder can reload the
+  page too; use an isolated folder when unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
+- A page split beside a pane on another machine (`--split` with `--pane`)
+  belongs to that machine, so `localhost` is that machine's. It loads through
+  a forward on the machine's ssh login, and its `url` keeps the machine's
+  address. A machine added with a command has no ssh login, so that load
+  fails and says why.
 - `zen pane read` prints the page's text, not its HTML. `--lines` keeps the
   last lines; `--since-task` does not apply to a page.
 - `zen pane read <page> --links` also prints its visible links, one per line:
@@ -214,14 +220,36 @@ zen pane close app                             # once you have what you need
   exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
   newer ones, so check it after each change to a page you are building.
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
-  `zen wait` refuse it. `zen pane get` and `zen list` show it as `web`, with
-  its `url`.
+  `zen wait` without `--url` refuse it. `zen pane get` and `zen list` show it
+  as `web`, with its `url`.
 - `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
   web, header and corners included, and prints its `path`, `width`, `height`
   and `scale`. Read the PNG to check how a page looks. A pane in a tab behind
   the one showing exits 1.
+- Web panes on the same machine share their sign-ins.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
+
+## Hand the user a login
+
+Open a page the user has to act on, such as a login, an OAuth consent or a
+settings page, as a float over your tab. It shows at once.
+
+```sh
+zen pane open https://example.com/login --float --name login
+zen wait login --url /callback --timeout 600     # answers once the page goes there
+```
+
+- Tell the user what to do in it. The float closes when they close it or
+  click outside it.
+- `zen wait <page> --url <text>` answers once the page goes to a URL that
+  contains the text, with that `url`, even if the user got there before the
+  wait began. It exits 4 when the float closed first, and 5 on timeout. Run it
+  in the background, as any wait.
+- While the float is open, `zen pane read`, `eval` and `snapshot` refuse it,
+  since a script could read what the user types, and `snapshot` refuses the
+  other panes of its tab, which it covers. `navigate` and `close` work.
+- A page you open next on the same machine and site is signed in.
 
 ## Show work that reads better formatted
 
@@ -319,6 +347,13 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 - A helper on another machine is still yours: `zen wait`, `zen pane read`,
   `zen pane send` and its notes work as for a helper here. It reports to you
   by your address as its machine reaches you, which its `zen context` names.
+- In a pane a Mac's app started on another machine, `zen pane open` opens
+  the page in that Mac's app, even when that machine runs an app of its own, beside your pane or in a
+  tab behind it, and `localhost` is your machine's, through a forward. A
+  file is your machine's too: its server serves the folder.
+  `navigate`, `read`, `eval`, `console`, `snapshot` and `close` reach the
+  pages your pane opened, and a snapshot lands in your machine's temporary
+  folder unless `--out` names a file.
 
 ## Verbs that need the app
 
@@ -381,7 +416,8 @@ zen awake status         # what holds that Mac awake, as JSON
 ## Rules
 
 - Nothing you open takes the screen unless you pass `--focus`. Pass it only
-  when the user asked to see the thing.
+  when the user asked to see the thing. A `--float` page is the exception: the
+  user has to act on it, so it shows at once.
 - A close or remove refuses when it would stop running work or lose files, and
   prints what it would end. Pass `--force` only when the user asked for that.
   A helper you started closes without it.

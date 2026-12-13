@@ -28,6 +28,11 @@ final class WaitAnswerTests: XCTestCase {
         XCTAssertEqual(code(.message), 6)
     }
 
+    func test_aWaitOnAWebPaneExits0AtItsURLAnd4WhenItClosedFirst() {
+        XCTAssertEqual(code(.url), 0)
+        XCTAssertEqual(code(.closed), 4)
+    }
+
     func test_aWaitOnChildrenExits4WhenAnyChildsProgramFailed() {
         XCTAssertEqual(code(.stopped, children: [(.stopped, nil), (nil, nil)]), 0)
         XCTAssertEqual(code(.stopped, children: [(.exited, 0), (.stopped, nil)]), 0)

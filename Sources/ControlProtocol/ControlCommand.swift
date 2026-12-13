@@ -19,6 +19,7 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case pageRead = "page.read"
     case pageEval = "page.eval"
     case pageConsole = "page.console"
+    case pageWait = "page.wait"
     case worktreeOpen = "worktree.open"
     case worktreeClose = "worktree.close"
     case action

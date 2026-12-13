@@ -5,8 +5,8 @@ import XCTest
 
 final class SetupCommandTests: XCTestCase {
     private var root: URL!
-    private let files = ClaudeSetupFiles(skill: Data("skill".utf8), hook: Data("hook".utf8))
-    private let piFiles = PiSetupFiles(skill: Data("skill".utf8), extensionFile: Data("extension".utf8))
+    private let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
+    private let piFiles = BundledAgentFiles([Data("skill".utf8), Data("extension".utf8)])
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -53,7 +53,7 @@ final class SetupCommandTests: XCTestCase {
         let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "codex", "--remove"]) as? SetupCommands.Codex)
 
         XCTAssertTrue(try install.changes(environment: environment, files: files).last?.contains("/hooks") == true)
-        XCTAssertEqual(try Data(contentsOf: skill), files.skill)
+        XCTAssertEqual(try Data(contentsOf: skill), files.contents[0])
         let installed = try Data(contentsOf: settings)
         XCTAssertTrue(String(decoding: installed, as: UTF8.self).contains("zenterm-codex-context.sh"))
         XCTAssertTrue(String(decoding: installed, as: UTF8.self).contains("echo other"))
@@ -94,6 +94,21 @@ final class SetupCommandTests: XCTestCase {
         XCTAssertEqual(
             try pi(["--remove"]).changes(environment: environment, files: piFiles),
             ["Nothing to remove: zen isn't set up for Pi."])
+    }
+
+    func test_antigravitySetupThenRerunThenRemove() throws {
+        let files = BundledAgentFiles(["skill", "script", "hooks", "digests", "manifest"].map { Data($0.utf8) })
+        let environment = ["HOME": root.path]
+        let install = try XCTUnwrap(try Zen.parseAsRoot(["setup", "agy"]) as? SetupCommands.Agy)
+        let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "agy", "--remove"]) as? SetupCommands.Agy)
+        XCTAssertEqual(try install.changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(
+            try install.changes(environment: environment, files: files),
+            ["Nothing to change: zen is set up for Antigravity."])
+        XCTAssertEqual(try remove.changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(
+            try remove.changes(environment: environment, files: files),
+            ["Nothing to remove: zen isn't set up for Antigravity."])
     }
 
     func test_aMalformedSettingsFileIsAnAppError() throws {

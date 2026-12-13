@@ -4,7 +4,7 @@ import ArgumentParser
 // parent.
 struct AgentContext: Equatable {
     enum Agent: String, CaseIterable, ExpressibleByArgument {
-        case claude, codex, pi
+        case claude, codex, pi, agy
     }
 
     struct Helper: Equatable {
@@ -51,7 +51,12 @@ struct AgentContext: Equatable {
     private func helperLines(_ agent: Agent?) -> String {
         guard let helper else { return "" }
         let who = helper.name.map { "`\($0)`" } ?? "pane \(pane)"
-        let ask = agent == .claude ? "AskUserQuestion" : "a user question tool"
+        let ask =
+            switch agent {
+            case .claude: "AskUserQuestion"
+            case .agy: "ask_question"
+            default: "a user question tool"
+            }
         let typing = agent == .claude ? ", or, in Claude Code, stops typing for 60 seconds" : ""
         return """
 

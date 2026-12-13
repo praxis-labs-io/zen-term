@@ -278,8 +278,15 @@ search. `PaneCanvasController` keeps web pane leaves in `pageByLeaf`, beside the
 so a terminal-only call site reads no surface for them. A web pane has a nav token and a
 `PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back, forward and
 reload, and its path slot is the address, editable on click. The control socket reaches it through
-`page.open`, `page.navigate`, `page.read`, `page.eval` and `page.console`, which
+`page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
+
+**A web float is a page a person acts on.** `PageFloats`, which each `TabController` owns, shows
+one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab,
+and it never passes through `ToolFloatController`, which holds only terminals. Its `PageHandle` is
+`isFloat`, so `PageResponder` refuses to read it, run script in it or capture it, a snapshot of
+any pane of its tab is refused since the capture would show the float, and the layout keeps none. `PageSurface.visits` keeps the main-frame URLs a page goes to, from its `url`, so
+`page.wait` answers a callback the person reached before the agent asked.
 
 **A file loads over http from ZenTerm Server.** WebKit's `loadFileURL` gives a page no origin, so
 its `fetch` of a file beside it fails and its module scripts never run. `PageSurface` asks its
@@ -302,8 +309,8 @@ URL, since a new server run serves it at another port and token. The server poll
 platform's own file events, so it needs no dependency and works the same on every machine.
 
 **A Markdown file renders in place.** ZenTerm Server sends a `.md` or `.markdown` file as plain text, and the
-web pane loads it at its own URL like any served file, so history, reload on change and restore
-need nothing of their own. A user script in the `markdown` content world, which the page's
+web pane loads it at its own URL like any served file, so history, reload on change and restore and a
+forward need nothing of their own. A user script in the `markdown` content world, which the page's
 scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and replaces the body
 with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
@@ -312,6 +319,35 @@ knows takes the terminal's ANSI palette. The stylesheet reads every color, font,
 from `--zen-*` variables, which `MarkdownPage.theme` builds from `Theme.current` and the chrome's
 tokens. `PageSurface.markdownTheme` holds them: a page host's `reapplyTheme` sets it, which
 restyles the shown page in place and replaces the user script for later loads.
+
+**A web pane on another machine reaches its loopback through a forward.** A page in a tab whose
+machine is another one gets a `MachinePageTunnel`, and `PageSurface` sends each http load to a
+loopback host, a followed main-frame link to one, and a reload, through it. The tunnel asks
+`PageForwards.shared`, which calls ZenTerm Server's `machine.forward`: the server adds `ssh -O
+forward` to the machine's ControlMaster login, or opens a batch-mode one, and answers with this
+Mac's port. `PageSurface.url` maps the local port back, so the layout and the control socket hold
+the machine's address. Remote panes restore that address through a new forward. WebKit history
+is saved for this Mac's panes only because it can contain ports assigned to forwards.
+`PageForwards` counts the panes riding each forward and calls
+`machine.unforward` when the last one ends. A subresource on another loopback port loads on this
+Mac. A file path in such a page is the machine's: `PageAddress` reads text shaped like a path
+without looking at this Mac's disk, `PageFolders` keys each folder by its machine and sends
+`folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
+served URL through its tunnel.
+
+**Web panes on the same machine share their sign-ins.** `PageSurface` uses WebKit's default
+store for this Mac. Remote pages use a persistent `WKWebsiteDataStore` identified by their
+machine's stable ID. A restore chooses the same store from the tab's machine. WebKit keeps
+each store's cookies and website data separate on this Mac.
+
+**zen on another machine reaches this Mac's app through both servers.** The app registers its
+control socket with its own server (`app.register`) at launch. A pane this app started on another
+machine carries `zen.started-by`, this Mac's server id, so `zen` there sends a page verb as `app.call`
+to that id unless an app it finds there shows the pane (`PageRoute.choose`). That machine's server routes it over the line this
+Mac's server dialed, and this Mac's server writes it to the registered socket with the line's
+terminal as `caller.terminal`. `ControlResponder.admitted` turns that into the pane showing the
+terminal and keeps it to `RelayedCallerScope`: a page it opens, and the pages it opened. The reply
+line travels back unparsed, so neither server reads the app's protocol.
 
 **`pane.snapshot` captures the app's own window with ScreenCaptureKit.** `PaneSnapshot` asks
 `SCShareableContent.currentProcess` for the window, which lists only this process's windows and
@@ -360,7 +396,8 @@ and keycaps derive from `order` at render time. A label is `pinnedTitle ?? liveT
 `WindowController` owns one window: its workspaces, the toast presenter, tool floats, the
 single modal slot, tab bar and dock. `WorkspaceController` owns one workspace: a `TabList`,
 its `TabController`s and their titles. `TabController` owns one tab: a
-`PaneCanvasController`, two drawers and its float panes (`PaneFloats`).
+`PaneCanvasController`, two drawers, its float panes (`PaneFloats`) and its web floats
+(`PageFloats`).
 
 The launch window opens at the frame `WindowFrameMemory` holds, clamped into the display it
 overlaps most, or centered when it holds none. Every window records its frame there when it moves,
@@ -525,9 +562,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   priority wins, a tie keeps the first). The regions are the two pushed signals, `oscTitle`
   and `oscProgress`. **No match falls back to `idle`, never `blocked`**: a false alarm costs
   more than a quiet row, so an agent we ship no rules for reads idle and still gets working
-  from OSC 9;4. Codex emits no progress at all and its title carries all three states;
-  Claude's title flickers to idle mid-turn while progress holds working, so without a report
-  Claude's title is read for the row's message and never for its state.
+  from OSC 9;4. Codex uses its title for state. Gemini uses its dynamic title and falls
+  back to OSC 9;4 when the title has no state. Claude's title flickers to idle mid-turn while
+  progress holds working, so without a report Claude's title supplies the row's message.
 - **`AgentStateTracker` publishes transitions, not events.** It holds each agent's latest
   report, title and progress, and drops anything that does not move the derived state, because
   Codex's title changes on every spinner frame and its blocked title blinks. A
@@ -554,15 +591,14 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **An agent is blocked, done, working or idle** (`AttentionTone`). Its wait
   (`agentWait(of:)`) is an `ask` (blocked) or a `turnEnd` (done), and what answers it is the
   difference.
-  - An **ask** (a `blocked` report, a notification, Codex's Action Required title, a crash)
-    latches whatever the pane's focus, since the signal behind it comes only once, so a
-    split asking in the active tab reads blocked. It banners whenever the app is in the
-    background. Looking at a prompt is not answering it. Claude and Codex answer their own
-    ask: Claude when its report leaves `blocked` (without a report, when a spinner title
-    follows its `✳` prompt title), Codex when its title leaves the prompt, and either when a
-    turn starts. A key at their prompt answers nothing, since an arrow
-    key sends nothing. Any other agent is answered by typing into the pane, where a key the
-    chrome did not claim is aimed at the agent and a reserved chord is not.
+  - An **ask** (a `blocked` report or title, a notification, or a crash) latches regardless
+    of pane focus and shows a banner when the app is in the background. A visit marks it
+    seen. An OSC 7501 report answers when it leaves `blocked`. Without a report, Claude
+    answers when its spinner title follows its `✳` prompt title, and Codex and Gemini answer
+    when their title leaves the blocked state. A working transition can also answer any
+    of these three agents. Typing in the pane answers agents that do not report their
+    answer. For Gemini, typing can answer a notification if its title does not say
+    `blocked`.
   - A **turn end** (a named agent's `working` falling) waits only if its surface is not
     seen. It latches the surface as well and raises the waiting card, with no banner.
     Looking at it, a new turn, typing or the agent exiting answers it.
@@ -574,9 +610,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   in. A launch whose program is a known or listed agent (`GeneralConfig.listedAgents`: `agents` plus the `ai` program) joins at launch, idle included; any
   surface that sends an OSC 7501 report joins on it, named by its `app`, as does one that
   sends indeterminate OSC 9;4, an OSC 777 whose title names a known or listed agent as a
-  whole token, and a title an agent's identification pattern recognises. The last is the
-  only way in for a hand-launched Codex, which emits no progress and notifies on only some
-  stops, and for a hand-launched Claude without 7501 before its first turn. An agent
+  whole token, and a title an agent's identification pattern recognises. Title patterns
+  identify hand-launched Claude, Codex and Gemini, including panes that joined on progress. An OSC
+  7501 name takes precedence over title and notification guesses. An agent
   leaves when its surface is released, when its command finishes, or when its busy reading falls (the program exited to the
   shell), once its wait is answered. Only a *fall* from busy counts: a surface polled
   before its program starts has not been busy yet. A fall settles one poll later, so the
@@ -1893,7 +1929,7 @@ reports none.
 
 ## What does not exist
 
-- No web pane drawers or floats, and restore does not refocus a web pane. No built-in floats
+- No web pane drawers, and restore does not refocus a web pane. No built-in floats
   besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
 - No smooth scroll, no drag-to-reorder in the tab bar.

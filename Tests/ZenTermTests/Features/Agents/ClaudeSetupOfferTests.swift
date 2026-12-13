@@ -10,16 +10,17 @@ final class ClaudeSetupOfferTests: WindowTestCase {
     private static let offerTitle = "Teach Claude Code to Use zen?"
     private static let updateTitle = "Update zen for Claude Code?"
     private static let updatedTitle = "Updated zen for Claude Code"
-    private let files = ClaudeSetupFiles(
-        skill: Data("skill".utf8), hook: Data("hook".utf8),
+    private let files = BundledAgentFiles(
+        [Data("skill".utf8), Data("hook".utf8)],
         shippedDigests: [
-            ClaudeSetupFiles.digest(of: Data("older".utf8)), ClaudeSetupFiles.digest(of: Data("hook".utf8)),
+            BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("hook".utf8)),
         ])
     private let edited = Data("my own skill".utf8)
     private var originalOverride: (() -> TerminalSurface)?
     private var originalConfig: GeneralConfig!
     private let originalPresence = WindowController.isPresent
     private var controllers: [WindowController] = []
+    private var offers: [AgentSetupToasts] = []
     private var suiteName: String!
     private var defaults: UserDefaults!
 
@@ -30,7 +31,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
         originalConfig = GeneralConfig.current
         GeneralConfig.setCurrentForTesting(.builtIn)
-        ClaudeCodeSetup.filesOverrideForTesting = files
+        AgentCodeSetup.testFiles[.claude] = files
         suiteName = "zenterm-claude-offer-\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     }
@@ -41,19 +42,20 @@ final class ClaudeSetupOfferTests: WindowTestCase {
             AttentionCenter.shared.forget(windowID: c.windowID)
         }
         controllers = []
+        offers = []
         defaults.removePersistentDomain(forName: suiteName)
-        ClaudeCodeSetup.filesOverrideForTesting = nil
+        AgentCodeSetup.testFiles[.claude] = nil
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         WindowController.isPresent = originalPresence
         try super.tearDownWithError()
     }
 
-    private func makeWindow(offer: ClaudeSetupOffer) -> WindowController {
+    private func makeWindow(offer: AgentSetupOffer) -> WindowController {
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: FileManager.default.temporaryDirectory
         )
-        c.claudeSetupOffer = offer
+        c.agentSetupOffer = offer
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controllers.append(c)
@@ -70,29 +72,40 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         surface.delegate?.surface(surface, programStatusDidChange: TerminalProgramStatus(state: .idle, app: app))
     }
 
-    private func offerToast(in c: WindowController) -> ToastView? {
-        toast(titled: Self.offerTitle, in: c)
+    private func startOffer(_ offer: AgentSetupOffer, name: String = "claude") -> NSView {
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
+        let toasts = AgentSetupToasts(toasts: { presenter }, offer: { offer })
+        offers.append(toasts)
+        offer.identified(name) { agent, startup in
+            toasts.showStartup(startup, for: agent)
+        }
+        return host
     }
 
-    private func toast(titled title: String, in c: WindowController) -> ToastView? {
-        guard let content = c.window.contentView else { return nil }
-        return descendants(of: content).compactMap { $0 as? ToastView }.first {
+    private func offerToast(in host: NSView?) -> ToastView? {
+        toast(titled: Self.offerTitle, in: host)
+    }
+
+    private func toast(titled title: String, in host: NSView?) -> ToastView? {
+        guard let host else { return nil }
+        return descendants(of: host).compactMap { $0 as? ToastView }.first {
             !$0.isDismissing && descendants(of: $0).contains { ($0 as? NSTextField)?.stringValue == title }
         }
     }
 
     private func install(skill: Data) throws {
-        let setup = ClaudeSetup(configRoot: try claudeRoot(), files: files)
+        let setup = AgentSetup(.claude, files: files, environment: ["CLAUDE_CONFIG_DIR": try claudeRoot().path])
         _ = try setup.install()
-        try skill.write(to: setup.skillURL)
+        try skill.write(to: claudeRoot().appendingPathComponent("skills/zen/SKILL.md"))
     }
 
     private func installedSkill() throws -> Data {
-        try Data(contentsOf: ClaudeSetup(configRoot: try claudeRoot(), files: files).skillURL)
+        try Data(contentsOf: claudeRoot().appendingPathComponent("skills/zen/SKILL.md"))
     }
 
-    private func state() throws -> ClaudeSetup.State {
-        try ClaudeSetup(configRoot: try claudeRoot(), files: files).state()
+    private func state() throws -> AgentSetupState {
+        try AgentSetup(.claude, files: files, environment: ["CLAUDE_CONFIG_DIR": try claudeRoot().path]).state()
     }
 
     private func descendants(of view: NSView) -> [NSView] {
@@ -101,7 +114,7 @@ final class ClaudeSetupOfferTests: WindowTestCase {
 
     private func waitForTheSetupCheck() {
         var checked = false
-        DispatchQueue.main.async { ClaudeCodeSetup.refresh { _ in checked = true } }
+        DispatchQueue.main.async { AgentCodeSetup.refresh(.claude) { _ in checked = true } }
         waitUntil(checked, "a setup check queued after the one Claude starting asked for")
     }
 
@@ -110,52 +123,47 @@ final class ClaudeSetupOfferTests: WindowTestCase {
         button.performClick(nil)
     }
 
-    private func claudeRoot() throws -> URL { try XCTUnwrap(ClaudeCodeSetup.configRootOverrideForTesting) }
+    private func claudeRoot() throws -> URL {
+        try URL(fileURLWithPath: XCTUnwrap(AgentCodeSetup.testEnvironments[.claude]?["CLAUDE_CONFIG_DIR"]))
+    }
 
     func test_claudeStartingWithoutSetupOffersIt() throws {
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
+        let c = makeWindow(offer: AgentSetupOffer(defaults: defaults))
 
         try start("claude", in: c)
 
-        waitUntil(offerToast(in: c) != nil, "the setup offer")
+        waitUntil(offerToast(in: c.window.contentView) != nil, "the setup offer")
     }
 
-    func test_claudeTypedAtAShellPromptOffersIt() throws {
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        let surface = try surface(in: c)
+    func test_claudeTitleOffersSetup() throws {
+        let agent = try XCTUnwrap(AgentRules.agentName(matching: "\u{2733} Claude Code"))
+        let host = startOffer(AgentSetupOffer(defaults: defaults), name: agent)
 
-        surface.delegate?.surface(surface, titleDidChange: "\u{2733} Claude Code")
-
-        waitUntil(offerToast(in: c) != nil, "the setup offer")
+        waitUntil(offerToast(in: host) != nil, "the setup offer")
     }
 
-    func test_anotherAgentStartingOffersNothing() throws {
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("codex", in: c)
+    func test_anotherAgentStartingOffersNothing() {
+        let host = startOffer(AgentSetupOffer(defaults: defaults), name: "aider")
         waitForTheSetupCheck()
 
-        XCTAssertNil(offerToast(in: c))
+        XCTAssertFalse(descendants(of: host).contains { $0 is ToastView })
     }
 
-    func test_itOffersOnceALaunchAcrossWindows() throws {
-        let offer = ClaudeSetupOffer(defaults: defaults)
-        let first = makeWindow(offer: offer)
-        try start("claude", in: first)
+    func test_itOffersOnceALaunchAcrossPresenters() throws {
+        let offer = AgentSetupOffer(defaults: defaults)
+        let first = startOffer(offer)
         waitUntil(offerToast(in: first) != nil, "the setup offer")
         let toast = try XCTUnwrap(offerToast(in: first))
         toast.onClose?()
 
-        let second = makeWindow(offer: offer)
-        try start("claude", in: second)
+        let second = startOffer(offer)
         waitForTheSetupCheck()
 
         XCTAssertNil(offerToast(in: second))
     }
 
     func test_notNowAsksAgainOnALaterLaunch() throws {
-        let first = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: first)
+        let first = startOffer(AgentSetupOffer(defaults: defaults))
         waitUntil(offerToast(in: first) != nil, "the setup offer")
         let close = try XCTUnwrap(
             descendants(of: try XCTUnwrap(offerToast(in: first))).compactMap { $0 as? IconButton }.first {
@@ -163,54 +171,45 @@ final class ClaudeSetupOfferTests: WindowTestCase {
             })
         close.onClick()
 
-        let later = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: later)
+        let later = startOffer(AgentSetupOffer(defaults: defaults))
 
         waitUntil(offerToast(in: later) != nil, "the setup offer on a later launch")
-        XCTAssertFalse(defaults.bool(forKey: ClaudeSetupOffer.declinedKey))
+        XCTAssertFalse(defaults.bool(forKey: "ClaudeSetupOfferDeclined"))
     }
 
     func test_dontAskAgainStopsItForGood() throws {
-        let first = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: first)
+        let first = startOffer(AgentSetupOffer(defaults: defaults))
         waitUntil(offerToast(in: first) != nil, "the setup offer")
         try press("Don't Ask Again", on: try XCTUnwrap(offerToast(in: first)))
 
-        let later = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: later)
+        let later = startOffer(AgentSetupOffer(defaults: defaults))
         waitForTheSetupCheck()
 
         XCTAssertNil(offerToast(in: later))
-        XCTAssertTrue(defaults.bool(forKey: ClaudeSetupOffer.declinedKey))
+        XCTAssertTrue(defaults.bool(forKey: "ClaudeSetupOfferDeclined"))
     }
 
     func test_anInstalledSetupIsNeverOffered() throws {
-        _ = try ClaudeSetup(configRoot: try claudeRoot(), files: files).install()
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
+        _ = try AgentSetup(.claude, files: files, environment: ["CLAUDE_CONFIG_DIR": try claudeRoot().path]).install()
+        let c = startOffer(AgentSetupOffer(defaults: defaults))
         waitForTheSetupCheck()
 
         XCTAssertNil(offerToast(in: c))
     }
 
     func test_anInstallDeclinedEarlierStillUpdatesWhatIsInstalled() throws {
-        defaults.set(true, forKey: ClaudeSetupOffer.declinedKey)
+        defaults.set(true, forKey: "ClaudeSetupOfferDeclined")
         try install(skill: Data("older".utf8))
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
+        let c = startOffer(AgentSetupOffer(defaults: defaults))
 
         waitUntil(toast(titled: Self.updatedTitle, in: c) != nil, "the update notice")
         XCTAssertEqual(try state(), .current)
     }
 
     func test_anEditedSetupIsNotOfferedOnceSetupWasDeclined() throws {
-        defaults.set(true, forKey: ClaudeSetupOffer.declinedKey)
+        defaults.set(true, forKey: "ClaudeSetupOfferDeclined")
         try install(skill: edited)
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
+        let c = startOffer(AgentSetupOffer(defaults: defaults))
         waitForTheSetupCheck()
 
         XCTAssertNil(toast(titled: Self.updateTitle, in: c))
@@ -218,37 +217,33 @@ final class ClaudeSetupOfferTests: WindowTestCase {
     }
 
     func test_aSetupALaterBuildInstalledIsLeftQuietly() throws {
-        let later = ClaudeSetupFiles(skill: Data("later skill".utf8), hook: files.hook, build: 20)
-        _ = try ClaudeSetup(configRoot: try claudeRoot(), files: later).install()
-        ClaudeCodeSetup.filesOverrideForTesting = ClaudeSetupFiles(
-            skill: files.skill, hook: files.hook, shippedDigests: files.shippedDigests, build: 10)
-        let c = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-
-        try start("claude", in: c)
+        let later = BundledAgentFiles([Data("later skill".utf8), files.contents[1]], build: 20)
+        _ = try AgentSetup(.claude, files: later, environment: ["CLAUDE_CONFIG_DIR": try claudeRoot().path]).install()
+        AgentCodeSetup.testFiles[.claude] = BundledAgentFiles(
+            [files.contents[0], files.contents[1]], shippedDigests: files.shippedDigests, build: 10)
+        let c = startOffer(AgentSetupOffer(defaults: defaults))
         waitForTheSetupCheck()
 
         XCTAssertNil(toast(titled: Self.updateTitle, in: c))
         XCTAssertNil(toast(titled: Self.updatedTitle, in: c))
-        XCTAssertEqual(try installedSkill(), later.skill)
+        XCTAssertEqual(try installedSkill(), later.contents[0])
     }
 
     func test_skipThisVersionStopsTheOfferUntilTheFilesChange() throws {
         try install(skill: edited)
-        let first = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: first)
+        let first = startOffer(AgentSetupOffer(defaults: defaults))
         waitUntil(toast(titled: Self.updateTitle, in: first) != nil, "the update offer")
         try press("Skip This Version", on: try XCTUnwrap(toast(titled: Self.updateTitle, in: first)))
+        XCTAssertEqual(defaults.string(forKey: "ClaudeSetupUpdateSkippedVersion"), files.version)
 
-        let later = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: later)
+        let later = startOffer(AgentSetupOffer(defaults: defaults))
         waitForTheSetupCheck()
         XCTAssertNil(toast(titled: Self.updateTitle, in: later))
         XCTAssertEqual(try installedSkill(), edited)
 
-        ClaudeCodeSetup.filesOverrideForTesting = ClaudeSetupFiles(
-            skill: Data("newer skill".utf8), hook: files.hook, shippedDigests: files.shippedDigests)
-        let newerBuild = makeWindow(offer: ClaudeSetupOffer(defaults: defaults))
-        try start("claude", in: newerBuild)
+        AgentCodeSetup.testFiles[.claude] = BundledAgentFiles(
+            [Data("newer skill".utf8), files.contents[1]], shippedDigests: files.shippedDigests)
+        let newerBuild = startOffer(AgentSetupOffer(defaults: defaults))
         waitUntil(toast(titled: Self.updateTitle, in: newerBuild) != nil, "the offer for a newer build")
         XCTAssertEqual(try installedSkill(), edited)
     }
