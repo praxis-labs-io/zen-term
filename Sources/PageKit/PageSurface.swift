@@ -522,8 +522,17 @@ public final class PageSurface: NSObject, ServedPage {
                 coordinates = []
             }
             guard !self.hasEnded, self.fileLoad == nil, self.coverLoading == nil,
-                self.awaited === previous, made.url == shown, !self.isNavigating, !made.isLoading
+                self.tunnelOpening == nil, let current = made.url
             else { return }
+            if current != shown {
+                if current.absoluteString.prefix(while: { $0 != "#" })
+                    == shown.absoluteString.prefix(while: { $0 != "#" })
+                {
+                    self.servedFolderChanged(folder)
+                }
+                return
+            }
+            guard self.awaited === previous, !self.isNavigating, !made.isLoading else { return }
             let offset = coordinates.count == 2 ? CGPoint(x: coordinates[0], y: coordinates[1]) : nil
             self.reload(preservingScroll: offset)
         }
