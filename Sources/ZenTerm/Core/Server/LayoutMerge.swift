@@ -146,15 +146,3 @@ nonisolated enum LayoutMerge {
         return shared.subtracting(kept)
     }
 }
-
-extension LayoutDocument.Pane {
-    fileprivate func removing(_ addresses: Set<String>) -> LayoutDocument.Pane? {
-        switch self {
-        case .leaf(let terminal): return terminal.terminal.map(addresses.contains) == true ? nil : self
-        case .split(let axis, let ratio, let a, let b):
-            guard let a = a.removing(addresses) else { return b.removing(addresses) }
-            guard let b = b.removing(addresses) else { return a }
-            return .split(axis: axis, ratio: ratio, a: a, b: b)
-        }
-    }
-}
