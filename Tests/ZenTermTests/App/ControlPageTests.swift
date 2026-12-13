@@ -104,6 +104,16 @@ final class ControlPageTests: WindowTestCase {
         let answer = try XCTUnwrap(
             try send(.pageEval, ControlArgs(pane: .token(token), script: "return 1 + 1")).get() as? PageEvalResult)
         XCTAssertEqual(answer, PageEvalResult(pane: token, value: .number(2)))
+
+        let window = try XCTUnwrap(controllers.first)
+        let handle = try XCTUnwrap(window.pages().first { $0.page.token == token }?.page)
+        handle.page.load(folder.appending(path: "missing.html"))
+        guard
+            case .failure(let error) = try send(
+                .pageEval, ControlArgs(pane: .token(token), script: "return 7"))
+        else { return XCTFail("eval answered after the page failed to load") }
+        XCTAssertEqual(error.code, .refused)
+        XCTAssertEqual(error.message, handle.page.failure)
     }
 
     func test_aConsoleReadAnswersWhatThePageLogged() throws {

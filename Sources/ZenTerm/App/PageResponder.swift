@@ -129,7 +129,8 @@ struct PageResponder {
         let page = place.page.page
         let waits = waits
         Task { @MainActor in
-            _ = await page.settled(within: waits.settle)
+            let load = await page.settled(within: waits.settle)
+            if let error = load.error { return reply(.failure(ControlError(.refused, error))) }
             do {
                 let json = try await page.evaluate(script, within: waits.script)
                 let value = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
