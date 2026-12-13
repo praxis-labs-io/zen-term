@@ -313,7 +313,7 @@
   <li>The reload keeps the scroll position.</li>
   <li>A burst of writes reloads once.</li>
 </ul>
-<p>As built: the server's <code>folder.watch</code> is a long poll on a served folder. It answers the folder's stamp, a hash of each entry's path, size and modified time, at once without <code>since</code>, else once the stamp differs from <code>since</code> and has held for one 200 ms read, or unchanged at <code>timeout</code>. It polls, so it needs no dependency; hidden entries and those past the first 5,000 are not watched. It takes <code>on</code>. <code>PageFolders</code> holds one watch per served folder, and a page reloads with WebKit's own reload, which keeps the scroll position. A folder on another machine is watched with <code>on</code> naming it, so its page reloads the same way.</p>
+<p>As built: the server's <code>folder.watch</code> is a long poll on a served folder. It answers the folder's stamp, a hash of each entry's path, size and modified time, at once without <code>since</code>, else once the stamp differs from <code>since</code> and has held for one 200 ms read, or unchanged at <code>timeout</code>. It polls, so it needs no dependency; hidden entries and those past the first 5,000 are not watched. It takes <code>on</code>. <code>PageFolders</code> holds one watch per served folder. Before reloading, the page reads the DOM scroll offset and restores it when the reload finishes. A folder on another machine is watched with <code>on</code> naming it, so its page reloads the same way.</p>
 </section>
 
 <section class="card">

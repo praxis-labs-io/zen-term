@@ -358,8 +358,9 @@ its event with `waitUntil` from `ZenTermTestSupport`. A check that nothing more 
 
 **Wait for an async state before asserting it.** Never read it straight after the event that causes it.
 
-**WebKit reports a DOM scroll before it records the scroll in history.** In a reload or restore test,
-wait for `PageSurface.sessionState` to change after `scrollTo()` before starting the navigation.
+**WebKit reports a DOM scroll before it records the scroll in history.** A session-restore test waits for
+`PageSurface.sessionState` to change after `scrollTo()` before saving it. A file-triggered reload reads the DOM
+offset and restores it after navigation.
 
 **A test that runs past the limit in `bin/check-test-times` fails the gate.** The gate runs tests with
 `--no-parallel`, because a parallel Swift Testing duration includes time spent behind other tests.
