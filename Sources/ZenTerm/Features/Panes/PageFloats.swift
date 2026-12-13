@@ -116,7 +116,9 @@ final class PageFloats: NSObject {
 
 extension PageFloats: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
-        entries.first { $0.page === page }?.overlay.header?.content = PaneCanvasController.pageHeaderContent(page)
+        guard let header = entries.first(where: { $0.page === page })?.overlay.header else { return }
+        header.content = PaneCanvasController.pageHeaderContent(page)
+        header.address = page.source?.path ?? page.url?.absoluteString
     }
 
     func pageWantsFocus(_ page: PageSurface) {}
