@@ -16,6 +16,7 @@ struct PageTunnelTests {
         }
         var opened: [URL] = []
         var refusal: String?
+        var otherForward: URL?
         var closed = false
         private var pages: [URL: URL] = [:]
 
@@ -30,7 +31,7 @@ struct PageTunnelTests {
         }
 
         func remote(_ url: URL) -> URL { pages[url] ?? url }
-        func carries(_ url: URL) -> Bool { pages[url] != nil }
+        func carries(_ url: URL) -> Bool { pages[url] != nil || url == otherForward }
         func close() { closed = true }
 
         struct Refusal: LocalizedError {
@@ -137,6 +138,7 @@ struct PageTunnelTests {
         defer { page.end() }
         try page.load("localhost:3000")
         _ = await page.settled(within: 10)
+        tunnel.otherForward = URL(string: "http://localhost:4000/next")
         _ = try? await page.evaluate("location.href = 'http://localhost:4000/next'", within: 5)
         #expect(await page.waitForText("Through http://localhost:4000/next", within: 10))
         #expect(tunnel.opened.last == URL(string: "http://localhost:4000/next")!)

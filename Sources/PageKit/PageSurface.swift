@@ -880,8 +880,18 @@ extension PageSurface: WKNavigationDelegate {
             navigationDownloadPolicy = policy
             carryMarkdown(for: url)
         }
-        guard let tunnel, mainFrame, let url, PageAddress.isLoopback(url), !tunnel.carries(url)
+        guard let tunnel, mainFrame, let url, PageAddress.isLoopback(url), native == nil
         else { return .allow }
+        let source = navigationAction.sourceFrame.request.url
+        let defaultPort = url.scheme == "https" ? 443 : 80
+        let sameOrigin =
+            source?.scheme == url.scheme && source?.host() == url.host()
+            && (source?.port ?? defaultPort) == (url.port ?? defaultPort)
+        if tunnel.carries(url),
+            sameOrigin || navigationAction.navigationType == .backForward || navigationAction.navigationType == .reload
+        {
+            return .allow
+        }
         restoring = nil
         failure = nil
         pendingURL = url
