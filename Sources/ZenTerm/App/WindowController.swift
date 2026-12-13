@@ -3573,7 +3573,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let previous = self.agentStates.title(of: surface)
             self.agentStates.noteTitle(title, of: surface)
             var joined = false
-            if !self.agents.contains(surface), let name = AgentRules.agentName(matching: title) {
+            if let name = AgentRules.agentName(matching: title, for: self.agents.agents[surface]) {
                 self.identifyAgent(surface, name: name, source: .signal)
                 joined = true
             }

@@ -569,7 +569,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   surface that sends an OSC 7501 report joins on it, named by its `app`, as does one that
   sends indeterminate OSC 9;4, an OSC 777 whose title names a known or listed agent as a
   whole token, and a title an agent's identification pattern recognises. Title patterns
-  identify hand-launched Claude, Codex and Gemini before other signals arrive. An OSC
+  identify hand-launched Claude, Codex and Gemini, including panes that joined on progress. An OSC
   7501 name takes precedence over title and notification guesses. An agent
   leaves when its surface is released, when its command finishes, or when its busy reading falls (the program exited to the
   shell), once its wait is answered. Only a *fall* from busy counts: a surface polled

@@ -11,8 +11,9 @@ enum AgentRules {
         }
     }
 
-    static func agentName(matching title: String) -> String? {
-        identifiers.first { $0.match.matches(title) }?.name
+    static func agentName(matching title: String, for agent: AgentRoster.Agent? = nil) -> String? {
+        guard agent?.name == nil, agent?.hasExited != true else { return nil }
+        return identifiers.first { $0.match.matches(title) }?.name
     }
 
     private static let identifiers: [(name: String, match: RuleMatcher)] = [

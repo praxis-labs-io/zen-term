@@ -47,6 +47,17 @@ final class AgentRulesTests: XCTestCase {
         }
     }
 
+    func test_aGeminiTitleCanNameALiveAgentThatJoinedUnnamed() {
+        let title = "✋ Action Required (repo)"
+        let unnamed = AgentRoster.Agent(name: nil, source: .signal)
+        let named = AgentRoster.Agent(name: "antigravity", source: .status)
+        let exited = AgentRoster.Agent(name: nil, source: .signal, hasExited: true)
+
+        XCTAssertEqual(AgentRules.agentName(matching: title, for: unnamed), "gemini")
+        XCTAssertNil(AgentRules.agentName(matching: title, for: named))
+        XCTAssertNil(AgentRules.agentName(matching: title, for: exited))
+    }
+
     func test_antigravityUsesProgressUntilItsOwnStatusArrives() {
         for name in ["agy", "antigravity"] {
             let rules = AgentRules.rules(for: name)
