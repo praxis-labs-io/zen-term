@@ -35,8 +35,14 @@ fingerprint() {
             shopt -s nullglob
             local inputs=(bin/build-zenterm-server bin/build-ghosttykit mise.toml bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
             shopt -u nullglob
+            local payload_files=() arch payload_digest
+            for arch in "${LINUX_ARCHES[@]}"; do
+                payload_files+=("Server/linux/$arch/zenterm-server" "Server/linux/$arch/terminfo/xterm-ghostty.terminfo")
+            done
+            payload_digest="$(digest "${payload_files[@]}")" || return 1
             printf 'zen-server %s\nghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/zen-server)" \
                 "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
+            printf 'linux %s\n' "$payload_digest"
             ;;
     esac
 }
@@ -46,7 +52,7 @@ verify_one() {
     shift 3
     local artifact
     for artifact in "$@"; do
-        if [[ ! -e "$artifact" ]]; then
+        if [[ ! -d "$artifact" ]]; then
             echo "✗ $name is missing: build it with $builder" >&2
             exit 1
         fi
@@ -54,7 +60,7 @@ verify_one() {
     local stamp
     stamp="$(stamp_path "$kind")"
     if [[ ! -f "$stamp" ]] || [[ "$(cat "$stamp")" != "$(fingerprint "$kind")" ]]; then
-        echo "✗ $name is stale: an input it was built from changed since" >&2
+        echo "✗ $name does not match its build stamp" >&2
         echo "  rebuild it with $builder" >&2
         exit 1
     fi
@@ -65,7 +71,6 @@ verify_ghosttykit() {
 }
 
 verify_zenterm_server() {
-    verify_one zenterm-server "ZenTerm Server" bin/build-zenterm-server "$SERVER_APP"
     local arch payload executable terminfo integration
     integration="$GHOSTTY_RESOURCES/ghostty/shell-integration"
     for arch in "${LINUX_ARCHES[@]}"; do
@@ -79,6 +84,7 @@ verify_zenterm_server() {
             exit 1
         fi
     done
+    verify_one zenterm-server "ZenTerm Server" bin/build-zenterm-server "$SERVER_APP"
 }
 
 case "${1:-} ${2:-}" in
