@@ -148,9 +148,10 @@ struct SetupKeepEditsTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let target = root.appendingPathComponent("managed-config")
-        try prepare(.outdated, for: agent, in: target)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         let alias = root.appendingPathComponent("config")
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+        try prepare(.outdated, for: agent, in: alias)
 
         let result = try setup(agent, in: alias, build: 10, skill: skill, arguments: ["--keep-edits"])
 
