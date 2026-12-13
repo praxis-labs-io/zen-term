@@ -82,10 +82,7 @@ public enum PageAddress {
     }
 
     private static func existingFile(_ typed: String, folder: URL?) -> URL? {
-        guard
-            typed.hasPrefix("/") || typed.hasPrefix("~") || typed.hasPrefix(".") || typed.contains("/")
-                || typed.hasSuffix(".html") || typed.hasSuffix(".htm")
-        else { return nil }
+        guard !typed.contains("://") else { return nil }
         let expanded = (typed as NSString).expandingTildeInPath
         let url =
             expanded.hasPrefix("/")

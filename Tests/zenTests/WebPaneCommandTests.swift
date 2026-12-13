@@ -72,7 +72,8 @@ final class WebPaneCommandTests: XCTestCase {
     }
 
     func test_aDestinationPathPassesThroughWithoutLocalValidationOrExpansion() throws {
-        for address in ["./missing.html", "/nowhere/missing.html", "~/notes.html"] {
+        try Data().write(to: folder.appending(path: "notes.md"))
+        for address in ["./missing.html", "/nowhere/missing.html", "~/notes.html", "notes.md"] {
             XCTAssertEqual(try WebPane.absolute(address, folder: folder.path, checkingFile: false), address)
         }
     }

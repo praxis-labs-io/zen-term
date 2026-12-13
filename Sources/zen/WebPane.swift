@@ -8,7 +8,7 @@ enum WebPane {
     static func absolute(
         _ address: String, folder: String = FileManager.default.currentDirectoryPath, checkingFile: Bool = true
     ) throws(ZenFailure) -> String {
-        guard !address.contains("://"), checkingFile || !PagePath.isPathShaped(address) else { return address }
+        guard checkingFile, !address.contains("://") else { return address }
         let expanded = (address as NSString).expandingTildeInPath
         let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder, isDirectory: true))
             .standardizedFileURL.path
