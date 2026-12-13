@@ -147,7 +147,7 @@ nonisolated enum LayoutMerge {
     }
 }
 
-extension LayoutDocument.Pane {
+nonisolated extension LayoutDocument.Pane {
     fileprivate func removing(_ addresses: Set<String>) -> LayoutDocument.Pane? {
         switch self {
         case .leaf(let terminal): return terminal.terminal.map(addresses.contains) == true ? nil : self
