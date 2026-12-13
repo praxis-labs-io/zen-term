@@ -4,7 +4,11 @@ import TerminalKit
 
 enum AgentRules {
     static func rules(for agentName: String?) -> [AgentStateRule] {
-        AgentKey.of(agentName) == "codex" ? codex : progressOnly
+        switch AgentKey.of(agentName) {
+        case "codex": codex
+        case "gemini": gemini
+        default: progressOnly
+        }
     }
 
     static func agentName(matching title: String) -> String? {
@@ -21,6 +25,7 @@ enum AgentRules {
             ])
         ),
         ("claude", .regex(claudeLaunchTitle)),
+        ("gemini", .regex(#"^(?:◇ Ready|[✦⏲] Working…|✋ Action Required|Gemini CLI) \(.+\) *$"#)),
     ]
 
     // Claude's later titles carry only the tool name, so the one that names it is the one it opens with.
@@ -70,6 +75,18 @@ enum AgentRules {
         AgentStateRule(
             id: "codex_title_working", state: .working, priority: 1_050, region: .oscTitle,
             match: .regex("(?:^| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)")),
+    ]
+
+    private static let gemini: [AgentStateRule] = [
+        AgentStateRule(
+            id: "gemini_title_blocked", state: .blocked, priority: 1_100, region: .oscTitle,
+            match: .regex("^✋")),
+        AgentStateRule(
+            id: "gemini_title_working", state: .working, priority: 1_050, region: .oscTitle,
+            match: .regex("^[✦⏲]")),
+        AgentStateRule(
+            id: "gemini_title_idle", state: .idle, priority: 250, region: .oscTitle,
+            match: .regex("^◇")),
     ]
 
     // Without OSC 7501 Claude's title flickers to idle mid-turn while progress holds working, so progress is its state.

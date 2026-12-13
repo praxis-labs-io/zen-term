@@ -10,5 +10,5 @@ public enum AgentKey {
     /// The word an agent is listed by: its key, else the name it reported.
     public static func listed(_ reported: String) -> String { of(reported) ?? reported }
 
-    private static let known = ["claude", "codex"]
+    private static let known = ["claude", "codex", "gemini"]
 }

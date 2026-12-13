@@ -337,12 +337,21 @@ final class SidebarAgentsTests: WindowTestCase {
     func test_aLaunchedAgent_isListedIdleFromLaunch_andOtherProgramsAreNot() throws {
         let c = makeWindow()
 
-        c.openWorkspaceForTesting(recipe("zen-review", right: "claude --resume"))
+        c.openWorkspaceForTesting(recipe("zen-review", right: "agy --resume"))
+        let agent = try focusedAgent(c)
         c.openWorkspaceForTesting(recipe("notes", right: "vim"))
 
-        XCTAssertEqual(items(c).map(\.summary), ["claude"])
+        XCTAssertEqual(items(c).map(\.summary), ["agy"])
         XCTAssertEqual(items(c).map(\.detail), ["zen-review"])
         XCTAssertEqual(items(c).map(\.state), [.idle])
+        XCTAssertEqual(items(c).first?.process.mark, "antigravity")
+
+        agent.surface.delegate?.surface(
+            agent.surface, programStatusDidChange: TerminalProgramStatus(state: .working, app: "antigravity"))
+        drainMainQueue()
+
+        XCTAssertEqual(items(c).map(\.state), [.working])
+        XCTAssertEqual(items(c).first?.process.mark, "antigravity")
     }
 
     func test_anAgentsReportedTitle_winsOverItsPaneTitle_untilTheReportClears() throws {
@@ -447,18 +456,17 @@ final class SidebarAgentsTests: WindowTestCase {
     }
 
     func test_anAgentThatDoesNotTitleItsPane_showsItsName_overTheShellsTitle() throws {
-        var config = GeneralConfig.current
-        config.agents = ["gemini"]
-        GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
         c.openWorkspaceForTesting(recipe("zen-review", right: "gemini --yolo"))
         let agent = try XCTUnwrap(rows(c).first?.itemForTesting)
         let surface = try XCTUnwrap(spawned.last)
 
+        surface.foreground = .job("node", "/opt/gemini-cli/index.js")
         surface.delegate?.surface(surface, titleDidChange: "gemini --yolo")
         drainMainQueue()
 
         XCTAssertEqual(c.agentRowForTesting(agent.id)?.summary, "gemini")
+        XCTAssertEqual(c.agentRowForTesting(agent.id)?.process.mark, "gemini-color")
 
         surface.delegate?.surface(
             surface, programStatusDidChange: TerminalProgramStatus(state: .working, title: "Fix the login bug"))
@@ -546,14 +554,14 @@ final class SidebarAgentsTests: WindowTestCase {
 
     func test_aListedProgram_joinsOnLaunch_andByItsNotificationTitle() throws {
         var config = GeneralConfig.current
-        config.agents = ["gemini"]
+        config.agents = ["opencode"]
         GeneralConfig.setCurrentForTesting(config)
         let c = makeWindow()
-        c.openWorkspaceForTesting(recipe("zen-review", right: "gemini --yolo"))
-        XCTAssertEqual(items(c).map(\.summary), ["gemini"])
+        c.openWorkspaceForTesting(recipe("zen-review", right: "opencode"))
+        XCTAssertEqual(items(c).map(\.summary), ["opencode"])
 
         let shell = try split(c)
-        notify(shell, "Waiting for input", title: "gemini")
+        notify(shell, "Waiting for input", title: "opencode")
 
         XCTAssertEqual(items(c).count, 2)
     }
