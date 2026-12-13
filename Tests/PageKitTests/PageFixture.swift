@@ -1,18 +1,14 @@
-import AppKit
+import Foundation
 import PageKit
 
 // A page loaded from HTML written to a file of its own, with no window, for reading it the way a pane would.
 @MainActor
 final class PageFixture {
-    let page: PageSurface
+    let page = PageSurface()
     let folder: URL
 
-    init(
-        _ html: String, files: [String: String] = [:], size: NSSize = .zero
-    ) async throws {
+    init(_ html: String, files: [String: String] = [:]) async throws {
         folder = FileManager.default.temporaryDirectory.appending(path: "PageKitTests-\(UUID().uuidString)")
-        page = PageSurface()
-        page.view.setFrameSize(size)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, contents) in files {
             try contents.write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
