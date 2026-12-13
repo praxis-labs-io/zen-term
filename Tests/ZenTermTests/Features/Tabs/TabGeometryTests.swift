@@ -31,11 +31,12 @@ final class TabGeometryTests {
 
         let geometry = tab.geometry(in: mounted.root)
         let placed = try #require(geometry.byToken[drawer])
+        let canvas = try #require(geometry.canvas)
         let content = mounted.root.bounds.width - 2 * ChromeMetrics.windowGutter
 
         #expect(placed.inWindow)
         #expect(geometry.byToken[pane]?.inWindow == false)
-        #expect(abs(geometry.canvas.width + ChromeMetrics.panelGap + placed.frame.width - content) <= 0.5)
+        #expect(abs(canvas.width + ChromeMetrics.panelGap + placed.frame.width - content) <= 0.5)
         #expect(abs(placed.frame.maxX - (mounted.root.bounds.width - ChromeMetrics.windowGutter)) <= 0.5)
         #expect(placed.frame.minY == ChromeMetrics.windowGutter, "a window frame's origin is top left")
     }
@@ -59,12 +60,13 @@ final class TabGeometryTests {
 
         let geometry = tab.geometry(in: mounted.root)
 
+        #expect(geometry.size == nil)
         #expect(geometry.byToken[pane] == nil)
         #expect(geometry.byToken[drawer] != nil)
     }
 
-    @Test func anUnmountedTab_laidOutAgain_reportsTheNewCanvas() {
-        let before = tab.geometry().canvas
+    @Test func anUnmountedTab_laidOutAgain_reportsTheNewCanvas() throws {
+        let before = try #require(tab.geometry().canvas)
 
         tab.layOutUnmounted(in: NSRect(x: 0, y: 0, width: 900, height: 500))
 
@@ -83,7 +85,8 @@ final class TabGeometryTests {
 
         let reached = try tab.resize(token: pane, axis: .vertical, to: .fraction(0.5)).get()
         #expect(reached == tab.geometry(in: mounted.root).byToken[pane]?.frame)
-        #expect(abs(reached.width - tab.geometry().canvas.width / 2) <= 1)
+        let canvas = try #require(tab.geometry().canvas)
+        #expect(abs(reached.width - canvas.width / 2) <= 1)
         #expect(throws: TabController.ResizeRefusal.drawer) {
             try tab.resize(token: drawer, axis: .vertical, to: .fraction(0.5)).get()
         }

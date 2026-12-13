@@ -8,10 +8,12 @@ struct PaneGeometry {
         let inWindow: Bool
     }
 
-    let canvas: CGSize
+    let canvas: CGSize?
     let byToken: [Int: Placed]
 
-    var size: ListResult.Size { ListResult.Size(width: Double(canvas.width), height: Double(canvas.height)) }
+    var size: ListResult.Size? {
+        canvas.map { ListResult.Size(width: Double($0.width), height: Double($0.height)) }
+    }
 
     func placing(_ pane: ListResult.Pane) -> ListResult.Pane {
         guard let token = pane.token, let placed = byToken[token] else { return pane }

@@ -1154,8 +1154,9 @@ final class TabController: NSObject {
     // A drawer or float is measured in `root`, the window's content view unless a test passes its own.
     func geometry(in root: NSView? = nil) -> PaneGeometry {
         view.layoutSubtreeIfNeeded()
+        let drawsCanvas = canvas.superview != nil
         var byToken = [Int: PaneGeometry.Placed]()
-        if canvas.superview != nil {
+        if drawsCanvas {
             byToken = paneCanvas.paneFrames().mapValues { PaneGeometry.Placed(frame: $0, inWindow: false) }
         }
         if let root = root ?? view.window?.contentView {
@@ -1166,7 +1167,7 @@ final class TabController: NSObject {
                 byToken[pane.token] = PaneGeometry.Placed(frame: PaneGeometry.flipped(chrome, in: root), inWindow: true)
             }
         }
-        return PaneGeometry(canvas: canvas.bounds.size, byToken: byToken)
+        return PaneGeometry(canvas: drawsCanvas ? canvas.bounds.size : nil, byToken: byToken)
     }
 
     enum ResizeRefusal: Error {

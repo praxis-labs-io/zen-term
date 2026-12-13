@@ -218,7 +218,8 @@ or a server `zen` can't read, keeps the app's:
   `tab.rename` or `tab = <name>` in the workspaces file. Absent while the tab's title follows its panes.
 - `size`: a tab's canvas, the area its split panes share, in points. A drawer takes its width or
   height and a gap from the canvas. A tab that is not showing is laid out to the canvas of the
-  one showing before the app answers, so a window resize or the sidebar reaches it.
+  one showing before the app answers, so a window resize or the sidebar reaches it. A tab
+  omits `size` when a drawer takes the canvas's place in Focus Mode.
 - `bounds`: the pane's frame in points, origin top left: within its tab's canvas for a split
   pane, within the window's content for a drawer or a float pane, which also carry
   `bounds_in: "window"`. In Focus Mode only the pane shown has `bounds`, the whole canvas for a
