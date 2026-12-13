@@ -129,17 +129,23 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     }
 
     /// The variables of `environment` to overwrite so that no colon-separated list in it, such as `PATH` or a version
-    /// manager's saved copy of it, names the binaries folder of the ZenTerm whose pane started this one, when that is
-    /// not `own`. Empty when there is nothing to remove.
+    /// manager's saved copy of it, names the binaries folder of the ZenTerm whose pane started this one, and
+    /// `GHOSTTY_BIN_DIR` names `own`. Empty unless the inherited `GHOSTTY_BIN_DIR` is not `own` and `holdsZen` says it
+    /// holds a `zen`, which a folder Ghostty set does not.
     public static func environmentWithoutLaunchingApp(
-        in environment: [String: String], own: String?
+        in environment: [String: String], own: String?,
+        holdsZen: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0 + "/zen") }
     ) -> [String: String] {
-        guard let outer = environment["GHOSTTY_BIN_DIR"], outer != own else { return [:] }
-        return environment.compactMapValues { value in
+        guard let outer = environment["GHOSTTY_BIN_DIR"], !outer.isEmpty, outer != own, holdsZen(outer) else {
+            return [:]
+        }
+        var changed = environment.compactMapValues { value in
             let entries = value.split(separator: ":", omittingEmptySubsequences: false)
             let kept = entries.filter { $0 != outer }
             return kept.count == entries.count || kept.isEmpty ? nil : kept.joined(separator: ":")
         }
+        changed["GHOSTTY_BIN_DIR"] = own
+        return changed
     }
 
     private static func appending(_ value: String, to current: String) -> String {

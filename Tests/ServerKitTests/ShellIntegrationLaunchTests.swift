@@ -19,6 +19,7 @@ final class ShellIntegrationLaunchTests: XCTestCase {
 
     func test_aZenTermStartedFromAnotherZenTermsPane_dropsThatAppsBinariesFromEveryPathList() {
         let outer = "/Applications/ZenTerm.app/Contents/MacOS"
+        let own = "/repo/.build/out/Products/Debug"
         let environment = [
             "PATH": "/usr/bin:/opt/zen/bin:\(outer):/bin",
             "__MISE_ORIG_PATH": "/usr/bin:\(outer)",
@@ -27,24 +28,22 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         ]
 
         XCTAssertEqual(
-            ShellIntegrationLaunch.environmentWithoutLaunchingApp(
-                in: environment, own: "/repo/.build/out/Products/Debug"),
-            ["PATH": "/usr/bin:/opt/zen/bin:/bin", "__MISE_ORIG_PATH": "/usr/bin"])
+            ShellIntegrationLaunch.environmentWithoutLaunchingApp(in: environment, own: own) { $0 == outer },
+            ["PATH": "/usr/bin:/opt/zen/bin:/bin", "__MISE_ORIG_PATH": "/usr/bin", "GHOSTTY_BIN_DIR": own])
     }
 
-    func test_aZenTermStartedOutsideZenTerm_orFromItsOwnPane_keepsItsEnvironment() {
+    func test_aZenTermStartedOutsideAnotherZenTermsPane_keepsItsEnvironment() {
         let own = "/Applications/ZenTerm.app/Contents/MacOS"
         let path = "/usr/bin:/opt/zen/bin:\(own)"
+        let ghostty = "/Applications/Ghostty.app/Contents/MacOS"
+        func removed(_ environment: [String: String]) -> [String: String] {
+            ShellIntegrationLaunch.environmentWithoutLaunchingApp(in: environment, own: own) { $0 != ghostty }
+        }
 
-        XCTAssertEqual(ShellIntegrationLaunch.environmentWithoutLaunchingApp(in: ["PATH": path], own: own), [:])
-        XCTAssertEqual(
-            ShellIntegrationLaunch.environmentWithoutLaunchingApp(
-                in: ["PATH": path, "GHOSTTY_BIN_DIR": own], own: own),
-            [:])
-        XCTAssertEqual(
-            ShellIntegrationLaunch.environmentWithoutLaunchingApp(
-                in: ["PATH": path, "GHOSTTY_BIN_DIR": "/gone"], own: own),
-            [:])
+        XCTAssertEqual(removed(["PATH": path]), [:])
+        XCTAssertEqual(removed(["PATH": path, "GHOSTTY_BIN_DIR": own]), [:])
+        XCTAssertEqual(removed(["PATH": path + ":" + ghostty, "GHOSTTY_BIN_DIR": ghostty]), [:])
+        XCTAssertEqual(removed(["PATH": path, "MANPATH": ":/opt/man", "GHOSTTY_BIN_DIR": ""]), [:])
     }
 
     func test_aShellOnAnotherMachineGetsNoPathAndNoAppBinaries() {
