@@ -106,6 +106,9 @@ struct PageAddressListTests {
         suggestions.query("3001")
         #expect(suggestions.matches.map(\.row.title) == ["Projects"])
 
+        suggestions.query("localhost:3000/settings")
+        #expect(suggestions.matches.map(\.row.title) == ["Settings"])
+
         suggestions.query("getting started")
         #expect(suggestions.matches.map(\.row.title) == ["Getting Started"])
 

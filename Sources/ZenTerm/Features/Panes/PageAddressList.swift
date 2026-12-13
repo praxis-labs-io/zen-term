@@ -53,7 +53,7 @@ struct PageAddressList: Equatable {
             let address = content.address?.shown ?? ""
             let title = content.name.isEmpty ? address : content.name
             return FieldSuggestions.Suggestion(
-                id: picks.count - 1, text: [content.name, content.address?.full ?? ""].joined(separator: " "),
+                id: picks.count - 1, text: [content.name, address, content.address?.full ?? ""].joined(separator: " "),
                 row: ListRow.Content(
                     title: title, note: mark, titleSuffix: content.name.isEmpty ? nil : address,
                     leading: .process(content.process)))
