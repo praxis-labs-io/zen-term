@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spec: Shared agent setup, Antigravity integration, process icons, and Gemini promotion</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #14161a;
+    --fg: #e6e6e6;
+    --muted: #9aa0a6;
+    --card: #1d2026;
+    --line: #2c3038;
+    --accent: #7aa2f7;
+    --ok: #73daca;
+    --warn: #e0b46a;
+    --bad: #f7768e;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f7f7f5;
+      --fg: #1d1d1f;
+      --muted: #5f6368;
+      --card: #ffffff;
+      --line: #e2e2de;
+      --accent: #3559c7;
+      --ok: #137333;
+      --warn: #9a6a12;
+      --bad: #b3261e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 25px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 34px 0 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 0 0 12px; }
+  .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
+  .tag.p1 { color: var(--accent); border-color: currentColor; }
+  .tag.ok { color: var(--ok); border-color: currentColor; }
+  .tag.open { color: var(--warn); border-color: currentColor; }
+  p { margin: 4px 0 10px; }
+  ul, ol { margin: 4px 0 10px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font: 13px ui-monospace, Menlo, monospace; }
+  pre { margin: 6px 0 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font: 12.5px/1.5 ui-monospace, Menlo, monospace; overflow-x: auto; white-space: pre-wrap; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 12px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  .dw { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 4px; font-weight: 600; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 10px 0 14px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 10px 0 6px; }
+  .chip-sample { display: flex; align-items: center; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  .chip-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+  .chip-meta span { color: var(--muted); font-size: 11.5px; }
+  .badge { display: inline-flex; align-items: center; justify-content: center; position: relative; overflow: hidden; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.12); }
+  .badge.reg { width: 28px; height: 28px; border-radius: 7px; }
+  .badge.sm { width: 16px; height: 16px; border-radius: 4px; }
+  .badge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0) 60%); pointer-events: none; }
+  .badge.reg svg { width: 14.4px; height: 14.4px; position: relative; z-index: 1; }
+  .badge.sm svg { width: 9px; height: 9px; position: relative; z-index: 1; }
+  .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  .flow-box { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; font-size: 13px; flex: 1 1 170px; }
+  .flow-box b { display: block; font-size: 12.5px; margin-bottom: 2px; color: var(--accent); }
+  .flow-arrow { color: var(--muted); font-size: 14px; font-weight: 600; }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+  .toc a { color: var(--muted); text-decoration: none; font-size: 13px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 99px; }
+  .toc a:hover { color: var(--fg); border-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Spec: Shared agent setup, Antigravity integration, process icons, and Gemini promotion</h1>
+<p class="sub">Unify the four-agent setup pipeline (Claude Code, Codex, Pi, Antigravity), add Codex's missing startup toast, ship first-class Antigravity CLI (<code>agy</code>) support, and fix Antigravity and Gemini process icons.</p>
+
+<nav class="toc">
+  <a href="#goal">Goal and gaps</a>
+  <a href="#verified">Verified facts</a>
+  <a href="#shared">Shared 4-agent architecture</a>
+  <a href="#icons">Process icons and Gemini</a>
+  <a href="#parity">Parity matrix</a>
+  <a href="#decisions">Decisions</a>
+  <a href="#prototypes">Pre-build checks</a>
+  <a href="#contracts">Contracts</a>
+  <a href="#tickets">Tickets</a>
+</nav>
+
+<h2 id="goal">Goal and current gaps</h2>
+<p>Google moved free, Pro, and Ultra terminal users from Gemini CLI (<code>gemini</code>) to Antigravity CLI (<code>agy</code>) on June 18, 2026, leaving <code>gemini</code> mainly for enterprise Gemini Code Assist and BYOK API users. Adding Antigravity brings ZenTerm to four managed coding agents (Claude Code, Codex, Pi, and Antigravity). Rather than adding a fourth copy of the setup, offer, toast, and Settings plumbing, this epic factors a clean shared core with thin per-agent specs on top, adds Codex's startup offer toast, ships <code>agy</code> support, and fixes missing Antigravity and Gemini process icons.</p>
+
+<table>
+  <tr><th>Gap</th><th>What happens today (verified in code and live session)</th></tr>
+  <tr>
+    <td>No Antigravity process icon</td>
+    <td><code>ProcessIcon.agents</code> omits <code>agy</code> and <code>antigravity</code>, and <code>Resources/</code> has no Antigravity SVG. After OSC 7501 reports <code>app=antigravity</code>, <code>ProcessIcon.forAgent("antigravity")</code> falls back to <code>.unknownAgent</code> (purple bot). Before OSC 7501 arrives, <code>argv[0]</code> is <code>antigravity</code>, which falls back to <code>.shell</code>.</td>
+  </tr>
+  <tr>
+    <td>Gemini CLI icon misses in live panes</td>
+    <td><code>gemini-color.svg</code> exists in <code>ProcessIcon.swift</code>, but <code>gemini</code> is not in <code>AgentRoster.knownAgents</code> and has no title matcher in <code>AgentRules.swift</code>. Without manual <code>agents = gemini</code> in config, <code>WindowController.program</code> falls back to <code>ProcessIcon.running(in:)</code>, sees <code>node .../index.js</code>, and draws Node.js.</td>
+  </tr>
+  <tr>
+    <td>Setup plumbing is duplicated across 3 agents</td>
+    <td><code>SessionHookSetup</code> has 10+ <code>isCodex</code> branches; <code>PiSetup</code> duplicates digest, build-stamp, and atomic file logic; <code>ClaudeCodeSetup</code> / <code>CodexCodeSetup</code> / <code>PiCodeSetup</code>, <code>ClaudeSetupOffer</code> / <code>PiSetupOffer</code>, <code>AgentSetupToasts</code>, and <code>SettingsGeneralSection</code> repeat the same setup, offer, and UI rows per agent.</td>
+  </tr>
+  <tr>
+    <td>Codex has no startup offer toast</td>
+    <td>Users running <code>codex</code> in ZenTerm never see an offer to set up <code>zen</code> unless they discover the row in Settings &rarr; General.</td>
+  </tr>
+  <tr>
+    <td>No <code>zen setup agy</code> or sandbox launcher</td>
+    <td>Antigravity sessions start without the <code>zen</code> skill or <code>SessionStart</code> hook, and <code>agy</code>'s default macOS Seatbelt sandbox returns <code>Operation not permitted</code> on ZenTerm's Unix sockets.</td>
+  </tr>
+</table>
+
+<h2 id="verified">Live verified facts</h2>
+<div class="grid-2">
+  <section class="card">
+    <h3>Live <code>zen pane get</code> on this <code>agy</code> pane <span class="tag ok">verified</span></h3>
+    <pre>{
+  "address": "t67t",
+  "agent": {
+    "msg": "Gemini Antigravity Repo Integration",
+    "name": "antigravity",
+    "state": "working",
+    "status": "working"
+  },
+  "process": { "pid": 82079, "program": "antigravity" },
+  "title": "agy"
+}</pre>
+    <p><code>agy</code> natively speaks <b>OSC 7501</b> (queries support with <code>\x1b]7501;?\x1b\\</code>, sends <code>app=antigravity</code>, state, and conversation title) and <b>OSC 9;4</b> (<code>AGY_CLI_OSC94</code>). <code>zen-server</code> already gets live state, <code>zen wait</code> turn stops, and <code>--task</code> first-task readiness with zero title scraping.</p>
+  </section>
+
+  <section class="card">
+    <h3>Homebrew launch and Seatbelt probe <span class="tag ok">verified</span></h3>
+    <pre># /opt/homebrew/bin/agy wrapper:
+AGY_CLI_DISABLE_AUTO_UPDATE="true" \
+  exec ".../antigravity" "$@"
+
+# Inside agy default Seatbelt sandbox:
+zen context                   -&gt; operation not permitted
+ls "$HC_TERMINAL_SOCKET"      -&gt; Operation not permitted
+ls "$ZEN_CONTROL_SOCK"        -&gt; Operation not permitted
+ls /Applications/ZenTerm.app/Contents/MacOS/zen -&gt; OK
+ls ~/Applications/ZenTerm\ Dev.app/.../zen      -&gt; denied</pre>
+    <p><code>SessionStart</code> hooks run on the host outside Seatbelt, so context injection succeeds. In-session <code>run_command</code> calls to <code>zen</code> need sandbox bypass or an invocation-only <code>--settings</code> allow rule.</p>
+  </section>
+</div>
+
+<h2 id="shared">Shared 4-agent setup architecture</h2>
+<p>One shared core across <code>AgentSetup</code>, <code>zen</code>, and <code>ZenTerm</code> handles every invariant (digests, build stamps, newer-build guards, background queue, startup offers, toasts, Settings rows), while each agent supplies a thin spec for only what genuinely differs.</p>
+
+<section class="card">
+  <h3>Layer breakdown: shared core vs. per-agent spec</h3>
+  <table>
+    <tr><th>Layer</th><th>Shared core (built once)</th><th>Per-agent specialization</th></tr>
+    <tr>
+      <td><b><code>Sources/AgentSetup/</code></b></td>
+      <td>
+        <code>AgentSetupState</code> (<code>notInstalled</code>, <code>outdated</code>, <code>edited</code>, <code>newer</code>, <code>current</code>)<br>
+        <code>AgentSetupError</code> (replaces identical <code>ClaudeSetupError</code> &amp; <code>PiSetupError</code>)<br>
+        <code>BundledAgentFiles</code> (loads <code>ZenTerm_AgentSetup.bundle/&lt;Folder&gt;</code>, SHA-256 digests, <code>CFBundleVersion</code>, composite <code>version</code>)<br>
+        <code>AgentSetup</code> (atomic place/delete, stamp file, newer-build check, edit policy, optional legacy file migration, optional hook registration)
+      </td>
+      <td>
+        <b>Claude:</b> <code>$CLAUDE_CONFIG_DIR</code> / <code>~/.claude</code>, 2 owned files, <code>settings.json</code> <code>SessionStart</code> registration, overwrites edits on explicit install.<br>
+        <b>Codex:</b> <code>$CODEX_HOME</code> / <code>~/.codex</code>, 2 owned files, <code>hooks.json</code> <code>SessionStart</code> registration, migrates shipped <code>~/.agents/skills/zen/SKILL.md</code>, refuses overwriting edited files.<br>
+        <b>Pi:</b> <code>$PI_CODING_AGENT_DIR</code> / <code>~/.pi/agent</code>, 2 owned files (<code>SKILL.md</code> + <code>zenterm.js</code>), no JSON registration.<br>
+        <b>Antigravity:</b> <code>~/.gemini/config</code>, plugin bundle under <code>plugins/zen/</code> (<code>plugin.json</code>, <code>hooks.json</code>, hook script, <code>SKILL.md</code>), no shared JSON registration.
+      </td>
+    </tr>
+    <tr>
+      <td><b><code>Sources/zen/</code></b></td>
+      <td>
+        <code>SetupCommands</code> shared runner (<code>install</code> / <code>remove</code> / empty-state messages / error wrapping)<br>
+        <code>ContextCommand</code> with <code>--agent</code> + <code>--hook-json</code><br>
+        Shared <code>execv</code> + <code>PATH</code> launcher helper for sandbox wrappers
+      </td>
+      <td>
+        Subcommands: <code>zen setup claude|codex|pi|agy [--remove]</code> with optional post-install note (Codex <code>/hooks</code>, Antigravity <code>zen agy</code>).<br>
+        Sandbox wrappers only where needed: <code>zen codex --workspace-access</code> and <code>zen agy</code>.
+      </td>
+    </tr>
+    <tr>
+      <td><b><code>Sources/ZenTerm/Features/Agents/</code></b></td>
+      <td>
+        <code>ManagedAgent</code> enum (<code>claude</code>, <code>codex</code>, <code>pi</code>, <code>agy</code>) holding display name, folder, <code>UserDefaults</code> keys, toast copy, and edit-overwrite policy.<br>
+        <code>AgentCodeSetup</code> (one serial queue, <code>refresh</code>, <code>started</code>)<br>
+        <code>AgentSetupOffer</code> (one <code>[ManagedAgent: Bool]</code> guard, preserves existing <code>ClaudeSetupOfferDeclined</code> / <code>PiSetupOfferDeclined</code> keys)<br>
+        <code>AgentSetupToasts</code> (one prompt/update/failure flow parameterized by <code>ManagedAgent</code>)
+      </td>
+      <td>
+        <b>Claude, Pi, Antigravity:</b> offer on <code>.notInstalled</code>, silent auto-update on <code>.outdated</code>, offer overwrite on <code>.edited</code>.<br>
+        <b>Codex:</b> offer on <code>.notInstalled</code> with post-install toast reminding user to run <code>/hooks</code>; silent auto-update on <code>.outdated</code>; skip <code>.edited</code> startup toast when local edits exist so no button dead-ends on <code>checkCodexFiles()</code>.
+      </td>
+    </tr>
+    <tr>
+      <td><b><code>SettingsGeneralSection</code> &amp; <code>WindowController</code></b></td>
+      <td>
+        One <code>addAgentSetupRows(for: ManagedAgent)</code> builder (replaces ~200 lines of 3 copied row builders).<br>
+        Single <code>agentSetupOffer</code> property and single <code>identifyAgent</code> dispatch in <code>WindowController.swift</code>.
+      </td>
+      <td>
+        Per-agent row caption, beta label (Pi), and status-aware description (Codex <code>/hooks</code> line).<br>
+        <b>Important constraint:</b> <code>WindowController.swift</code> is in <code>bin/oversized-types.txt</code> (must not grow vs. <code>origin/main</code>). Collapsing two offer properties and branches into one <b>shrinks</b> <code>WindowController.swift</code>.
+      </td>
+    </tr>
+  </table>
+</section>
+
+<h2 id="icons">Process icons and Gemini promotion</h2>
+<section class="card">
+  <h3>Chip preview (recommended dark Antigravity brand chip beside existing Gemini) <span class="tag p1">Ticket 1</span></h3>
+  <p>Codex, Gemini, and Ollama already sit on <code>#FFFFFF</code> tiles. Putting Antigravity on a dark <code>#0F1117</code> tile with a white template glyph separates it immediately from both Gemini and Codex in the tab bar and sidebar, reads sharply at 16pt, and stays independent of <code>icon-style</code> (<code>specs/icon-style.md</code>).</p>
+
+  <div class="chip-row">
+    <div class="chip-sample">
+      <span class="badge reg" style="background:#0F1117;color:#FFFFFF;">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.94 20.59c1.09.82 2.73.27 1.23-1.23C16.67 15 17.62 3 12.03 3S7.39 15 2.89 19.36c-1.64 1.64.14 2.05 1.23 1.23c4.23-2.86 3.95-7.91 7.91-7.91s3.68 5.05 7.91 7.91"/></svg>
+      </span>
+      <span class="badge sm" style="background:#0F1117;color:#FFFFFF;">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.94 20.59c1.09.82 2.73.27 1.23-1.23C16.67 15 17.62 3 12.03 3S7.39 15 2.89 19.36c-1.64 1.64.14 2.05 1.23 1.23c4.23-2.86 3.95-7.91 7.91-7.91s3.68 5.05 7.91 7.91"/></svg>
+      </span>
+      <div class="chip-meta">
+        <b>Antigravity (recommended)</b>
+        <span><code>brand("Antigravity", "antigravity", 0x0F1117, 0xFFFFFF)</code></span>
+      </div>
+    </div>
+
+    <div class="chip-sample">
+      <span class="badge reg" style="background:#FFFFFF;">
+        <svg viewBox="0 0 24 24"><defs><linearGradient id="g1" x1="0" y1="24" x2="24" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1C7DFF"/><stop offset=".52" stop-color="#9B72CB"/><stop offset="1" stop-color="#E06C6C"/></linearGradient></defs><path fill="url(#g1)" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg>
+      </span>
+      <span class="badge sm" style="background:#FFFFFF;">
+        <svg viewBox="0 0 24 24"><defs><linearGradient id="g2" x1="0" y1="24" x2="24" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1C7DFF"/><stop offset=".52" stop-color="#9B72CB"/><stop offset="1" stop-color="#E06C6C"/></linearGradient></defs><path fill="url(#g2)" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg>
+      </span>
+      <div class="chip-meta">
+        <b>Gemini (existing, now promoted)</b>
+        <span><code>artwork("Gemini", "gemini-color", 0xFFFFFF)</code></span>
+      </div>
+    </div>
+  </div>
+
+  <ul>
+    <li><b>Multi-name agent mapping in <code>ProcessIcon.swift</code>:</b> Change <code>agents</code> to <code>(names: [String], icon: ProcessIcon)</code>, matching <code>programs</code>. Map <code>["agy", "antigravity"]</code> to the Antigravity chip so <code>forAgent</code>, <code>forProgram</code>, and <code>forCommand</code> resolve every spelling consistently.</li>
+    <li><b>Promote <code>agy</code>, <code>antigravity</code>, and <code>gemini</code> in <code>AgentRoster.swift</code>:</b> Expand <code>knownAgents</code> to <code>["claude", "codex", "pi", "agy", "antigravity", "gemini"]</code>. Update Settings &rarr; General blurb/placeholder (placeholder becomes <code>opencode, aider</code>) and <code>docs/config/config</code>.</li>
+    <li><b>Gemini title rules in <code>AgentKey.swift</code> and <code>AgentRules.swift</code>:</b> Add <code>"gemini"</code> to <code>AgentKey.known</code> and map Gemini CLI's dynamic window title glyphs (<code>✋</code> blocked, <code>✦</code> working, <code>◇</code> idle) so Gemini panes show live state and never fall back to Node.js.</li>
+    <li><b>Icon picker and notices:</b> Add <code>"antigravity"</code> to <code>IconCatalog.brands</code> and record the SVG source in <code>Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md</code>.</li>
+  </ul>
+</section>
+
+<h2 id="parity">Agent parity matrix</h2>
+<table>
+  <tr>
+    <th>Capability</th>
+    <th>Claude Code</th>
+    <th>Codex</th>
+    <th>Pi</th>
+    <th>Antigravity (<code>agy</code>)</th>
+    <th>Gemini CLI (<code>gemini</code>)</th>
+  </tr>
+  <tr>
+    <td>Built-in detection &amp; chip</td>
+    <td>Yes</td>
+    <td>Yes</td>
+    <td>Yes</td>
+    <td><b>Add</b> (<code>agy</code>, <code>antigravity</code>)</td>
+    <td><b>Promote</b> (<code>gemini</code>)</td>
+  </tr>
+  <tr>
+    <td>Live state signal</td>
+    <td>OSC 7501 + 9;4</td>
+    <td>OSC title regex</td>
+    <td>OSC 7501 (ext)</td>
+    <td><b>Native OSC 7501 + 9;4</b></td>
+    <td><b>Add</b> OSC title glyphs</td>
+  </tr>
+  <tr>
+    <td>Auto <code>--task</code> &amp; <code>zen wait</code></td>
+    <td>Yes</td>
+    <td>No</td>
+    <td>Yes</td>
+    <td><b>Yes</b> (native OSC 7501)</td>
+    <td>No (no OSC 7501)</td>
+  </tr>
+  <tr>
+    <td><code>zen setup &lt;agent&gt;</code></td>
+    <td><code>~/.claude</code></td>
+    <td><code>$CODEX_HOME</code></td>
+    <td><code>$PI_CODING_AGENT_DIR</code></td>
+    <td><b>Add</b> <code>~/.gemini/config/plugins/zen</code></td>
+    <td>Out of scope for now</td>
+  </tr>
+  <tr>
+    <td>Startup offer &amp; auto-update toast</td>
+    <td>Yes</td>
+    <td><b>Add</b> (with <code>/hooks</code> note)</td>
+    <td>Yes</td>
+    <td><b>Add</b> (shared flow)</td>
+    <td>No</td>
+  </tr>
+  <tr>
+    <td>Sandbox launcher</td>
+    <td>None needed</td>
+    <td><code>zen codex --workspace-access</code></td>
+    <td>None needed</td>
+    <td><b>Add</b> <code>zen agy [args...]</code></td>
+    <td>None needed</td>
+  </tr>
+  <tr>
+    <td>Draft stash key</td>
+    <td><code>ctrl+s</code></td>
+    <td>None</td>
+    <td>None</td>
+    <td>None</td>
+    <td>None</td>
+  </tr>
+</table>
+
+<h2 id="decisions">Decisions</h2>
+<ul>
+  <li><b>Unified 4-agent setup core.</b> Replace <code>ClaudeSetup</code> / <code>PiSetup</code> duplication with one <code>AgentSetup</code> engine parameterized by owned files, edit policy, optional legacy migration, and optional JSON hook registration. Replace <code>ClaudeCodeSetup</code> / <code>CodexCodeSetup</code> / <code>PiCodeSetup</code>, <code>ClaudeSetupOffer</code> / <code>PiSetupOffer</code>, and per-agent toast and Settings blocks with one <code>ManagedAgent</code>-driven pipeline. Preserve existing <code>UserDefaults</code> keys (<code>ClaudeSetupOfferDeclined</code>, <code>PiSetupOfferDeclined</code>, etc.) verbatim.</li>
+  <li><b>Startup offer toast for all 4 managed agents, including Codex.</b> Every managed agent gets first-launch discovery and silent auto-update for untouched outdated installs. Codex's post-install toast names <code>/hooks</code>, and Codex skips the <code>.edited</code> startup toast when local edits exist so no toast button fails on <code>checkCodexFiles()</code>.</li>
+  <li><b>Native plugin layout for Antigravity (<code>~/.gemini/config/plugins/zen/</code>).</b> Matches Pi's zero-shared-JSON cleanliness, avoids touching the user's <code>~/.gemini/config/hooks.json</code>, and preserves user enable/disable state in Antigravity's <code>config.json</code>. Fall back to global <code>~/.gemini/config/hooks.json</code> + <code>skills/zen/SKILL.md</code> only if Pre-build Check 1 finds plugin skill namespacing or trust friction.</li>
+  <li><b><code>zen context --agent agy --hook-json</code> emits strict protojson directly.</b> Keeps the shipped bash hook free of <code>jq</code> and <code>python3</code> and creates a clean hook-JSON format path for future agents.</li>
+  <li><b>Plain <code>zen agy [args...]</code> launcher (no forced flag), no global <code>settings.json</code> edits.</b> Unlike <code>zen codex --workspace-access</code>, allowing <code>command(zen)</code> via <code>agy --settings</code> leaves Seatbelt active for every other command and grants no extra workspace write scope. Plain <code>agy</code> also keeps working through <code>auto</code> mode or a one-time "always allow <code>zen</code>" prompt. Reject building an MCP server to bypass Seatbelt.</li>
+  <li><b>Dark brand chip for Antigravity (<code>0x0F1117</code> tile, white glyph).</b> Visually distinct from Codex, Gemini, and Ollama's white tiles.</li>
+  <li><b>Full setup for Antigravity; detection, icon, and title rules only for Gemini CLI.</b></li>
+</ul>
+
+<h2 id="prototypes">Pre-build checks (two quick live probes)</h2>
+<p>Ticket 1 and Ticket 2 have no external unknowns and can start immediately. Run these two 2-minute live probes before coding Tickets 3 and 4:</p>
+
+<section class="card">
+  <h3>Check 1: Antigravity plugin skill naming and <code>SessionStart</code> auto-run <span class="tag open">before Ticket 3</span></h3>
+  <p>Drop a test plugin into <code>~/.gemini/config/plugins/zen/</code> and launch <code>agy</code> in a ZenTerm pane. Confirm: (a) whether the skill loads as <code>zen</code> or <code>zen:zen</code>, and (b) whether <code>SessionStart</code> injects <code>injectSteps</code> automatically with no manual trust prompt. If either fails, switch Ticket 3's registration spec to global <code>~/.gemini/config/hooks.json</code> + <code>skills/zen/SKILL.md</code>.</p>
+</section>
+
+<section class="card">
+  <h3>Check 2: <code>agy --settings</code> allow rule for <code>zen</code> <span class="tag open">before Ticket 4</span></h3>
+  <p>Launch <code>agy --settings '{"permissions":{"allow":["command(zen)"]}}'</code> inside a ZenTerm pane in both <code>auto</code> and <code>default</code> (<code>request-review</code>) modes and run <code>zen list --pretty</code> and <code>zen pane get</code>. Verify whether prefix matching on <code>command(zen)</code> covers every subcommand or needs <code>command(regex:zen( .*)?)</code>, and whether adding <code>unsandboxed(zen)</code> (for enterprise accounts) is accepted cleanly on personal accounts.</p>
+</section>
+
+<h2 id="contracts">Contracts</h2>
+<div class="flow">
+  <div class="flow-box"><b>1. Launch</b><code>agy</code> or <code>zen agy</code> starts in a pane. <code>AgentRoster</code> marks it immediately with the Antigravity chip.</div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-box"><b>2. OSC 7501</b><code>agy</code> reports <code>app=antigravity</code>, states, and title. <code>zen-server</code> drives turns and <code>first_task</code>.</div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-box"><b>3. SessionStart</b>Plugin hook runs on host, calls <code>zen context --agent agy --hook-json</code>, returns strict protojson <code>injectSteps</code>.</div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-box"><b>4. Tool calls</b><code>Agy/SKILL.md</code> instructs <code>BypassSandbox: true</code> for <code>zen</code> (auto-allowed under <code>zen agy</code>) without wasting a sandboxed retry.</div>
+</div>
+
+<section class="card">
+  <h3>Antigravity plugin bundle and hook script</h3>
+  <pre># ~/.gemini/config/plugins/zen/plugin.json
+{ "name": "zen" }
+
+# ~/.gemini/config/plugins/zen/hooks.json
+{
+  "zenterm": {
+    "SessionStart": [
+      { "type": "command", "command": "bash ./hooks/zenterm-agy-context.sh", "timeout": 5 }
+    ]
+  }
+}
+
+# ~/.gemini/config/plugins/zen/hooks/zenterm-agy-context.sh
+#!/bin/bash
+[ -n "$HC_TERMINAL_ID" ] || exit 0
+command -v zen &gt;/dev/null 2&gt;&amp;1 || exit 0
+zen context --agent agy --hook-json 2&gt;/dev/null || exit 0</pre>
+</section>
+
+<section class="card">
+  <h3><code>zen agy</code> launcher and Gemini title rules</h3>
+  <pre># zen agy (replaces zen via execv, refuses outside a ZenTerm pane):
+agy --settings '{"permissions":{"allow":["command(zen)"]}}' [arguments...]</pre>
+  <table>
+    <tr><th>Rule ID</th><th>Region</th><th>Pattern</th><th>State</th><th>Priority</th></tr>
+    <tr><td><code>gemini_title_blocked</code></td><td><code>.oscTitle</code></td><td><code>^✋</code></td><td><code>.blocked</code></td><td>1,100</td></tr>
+    <tr><td><code>gemini_title_working</code></td><td><code>.oscTitle</code></td><td><code>^✦</code></td><td><code>.working</code></td><td>1,050</td></tr>
+    <tr><td><code>gemini_title_idle</code></td><td><code>.oscTitle</code></td><td><code>^◇</code></td><td><code>.idle</code></td><td>250</td></tr>
+  </table>
+</section>
+
+<h2 id="tickets">Tickets</h2>
+<p>Four PR-sized tickets. Tickets 1 and 2 can run in parallel; Tickets 3 and 4 build cleanly on Ticket 2's shared core.</p>
+
+<section class="card">
+  <h3>1. Add Antigravity process icon, promote Gemini and Antigravity to built-in agents, and add Gemini title rules <span class="tag p1">first</span></h3>
+  <p>Changes <code>ProcessIcon.agents</code> to multi-name entries (<code>["agy", "antigravity"]</code>), bundles <code>antigravity.svg</code> (dark <code>0x0F1117</code> brand chip), adds <code>"antigravity"</code> to <code>IconCatalog.brands</code> and <code>THIRD-PARTY-NOTICES.md</code>, promotes <code>agy</code>, <code>antigravity</code>, and <code>gemini</code> into <code>AgentRoster.knownAgents</code>, and adds Gemini title rules in <code>AgentKey.swift</code> and <code>AgentRules.swift</code>.</p>
+  <div class="dw">Done when</div>
+  <ul>
+    <li>A pane running <code>agy</code> displays the Antigravity chip in the sidebar, tab bar, pane header, and agent picker before and after OSC 7501 arrives.</li>
+    <li>A pane launching <code>gemini</code> (with no <code>agents = gemini</code> config) displays the Gemini color chip and appears in the Agents sidebar instead of falling back to Node.js.</li>
+    <li><code>ProcessIconTests</code>, <code>IconCatalogTests</code>, <code>AgentRosterTests</code>, and <code>AgentRulesTests</code> cover <code>agy</code>, <code>antigravity</code>, and <code>gemini</code>.</li>
+    <li>Settings &rarr; General blurb/placeholder and <code>docs/config/config</code> reflect the updated built-in agents.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>2. Unify the agent setup core and add Codex's startup offer toast <span class="tag p1">first</span></h3>
+  <p>Factors <code>AgentSetup</code>, <code>BundledAgentFiles</code>, <code>AgentSetupState</code>, and <code>AgentSetupError</code> in <code>Sources/AgentSetup/</code> (migrating Claude, Codex, and Pi and deleting duplicate error/setup types); unifies <code>AgentCodeSetup</code>, <code>AgentSetupOffer</code>, <code>AgentSetupToasts</code>, and <code>SettingsGeneralSection</code>'s setup rows around <code>ManagedAgent</code>; wires Codex into the startup offer and auto-update toast flow (with its <code>/hooks</code> confirmation note and edit-refusal guard).</p>
+  <div class="dw">Done when</div>
+  <ul>
+    <li>Claude, Codex, and Pi setups pass all existing <code>AgentSetupTests</code>, <code>SetupCommandTests</code>, <code>SettingsGeneralSectionTests</code>, and offer/toast tests with zero behavior regressions and preserved <code>UserDefaults</code> keys.</li>
+    <li>Launching <code>codex</code> when not installed shows the setup offer toast once per launch, and clicking Set Up installs and shows the <code>/hooks</code> confirmation toast.</li>
+    <li>Launching <code>codex</code> with locally edited files does not show a failing Update toast, while untouched outdated copies auto-update cleanly.</li>
+    <li><code>WindowController.swift</code> is shorter than on <code>origin/main</code> (<code>bin/check-type-sizes</code> / <code>bin/lint</code> passes).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>3. Add Antigravity setup (<code>zen setup agy</code>, <code>zen context --hook-json</code>, Settings row, and startup toast) <span class="tag">depends on 1, 2 &amp; Check 1</span></h3>
+  <p>Adds <code>Sources/AgentSetup/Agy/</code> (<code>SKILL.md</code>, <code>zenterm-agy-context.sh</code>, <code>plugin.json</code>, <code>hooks.json</code>, <code>shipped-digests.txt</code>), adds <code>--hook-json</code> to <code>zen context</code>, registers <code>ManagedAgent.agy</code> in the unified setup, CLI, Settings, and startup offer pipeline, and updates <code>docs/control-protocol.md</code>, <code>docs/releasing.md</code>, and <code>README.md</code>.</p>
+  <div class="dw">Done when</div>
+  <ul>
+    <li><code>zen context --agent agy --hook-json</code> emits strict Antigravity protojson <code>injectSteps</code> for root and helper panes and exits 1 outside a pane.</li>
+    <li><code>zen setup agy</code> installs cleanly, reports no-op on rerun, guards local edits and newer builds, and <code>--remove</code> removes only ZenTerm-owned files.</li>
+    <li>Settings &rarr; General and the startup offer toast manage Antigravity through the shared pipeline.</li>
+    <li>Live check in a fresh <code>agy</code> pane confirms turn-1 context injection and <code>zen</code> skill activation.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>4. Add <code>zen agy</code> sandbox launcher <span class="tag">depends on 3 &amp; Check 2</span></h3>
+  <p>Factors the shared <code>execv</code> + <code>PATH</code> launcher helper from <code>CodexCommand.swift</code>, adds <code>Sources/zen/AgyCommand.swift</code> passing invocation-only <code>--settings</code> for <code>zen</code>, updates <code>Agy/SKILL.md</code> (and <code>shipped-digests.txt</code>) with <code>BypassSandbox: true</code> and <code>zen agy</code> helper examples, and documents <code>zen agy</code> in <code>docs/control-protocol.md</code> and <code>README.md</code>.</p>
+  <div class="dw">Done when</div>
+  <ul>
+    <li><code>zen agy</code> refuses outside a ZenTerm pane and forwards extra arguments verbatim to <code>agy</code>.</li>
+    <li>Inside a live <code>zen agy</code> pane, <code>zen list --pretty</code> and <code>zen pane get</code> succeed without permission prompts while unrelated commands remain in Seatbelt.</li>
+    <li><code>AgyCommandTests</code> cover argument construction, JSON encoding, and refusal outside a pane.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

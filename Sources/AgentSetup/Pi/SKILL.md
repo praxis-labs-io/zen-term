@@ -186,6 +186,10 @@ zen pane close app                             # once you have what you need
 - A page that renders after it loads, such as a dev server's app, needs
   `--wait-for "<text>"` on `open` or `navigate`: they answer once its text
   shows, or exit 1 after 15 seconds.
+- A local file opens over HTTP through ZenTerm Server. The server watches the
+  file's containing folder and reloads the page when anything there changes, so
+  unrelated writes in that folder can reload it too. Use an isolated folder when
+  unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
