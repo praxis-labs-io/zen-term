@@ -25,6 +25,12 @@ extension PaneCommands {
         @Flag(help: "Open it in a tab behind this one.")
         var tab = false
 
+        @Flag(
+            help: ArgumentHelp(
+                "Open it in a float over this pane's tab and show it at once, for a page a person acts on, such as a "
+                    + "login. zen does not read it, run script in it or capture it while it is open."))
+        var float = false
+
         @Option(help: "The pane to open beside, or whose workspace gets the tab. This pane by default.")
         var pane: ControlAddress.Pane?
 
@@ -46,6 +52,13 @@ extension PaneCommands {
         func validate() throws {
             try WebPane.validate(waitFor: waitFor)
             if split != nil, tab { throw ValidationError("Pass --split or --tab, not both.") }
+            if float, split != nil || tab || width != nil || height != nil {
+                throw ValidationError(
+                    "--float takes no --split, --tab, --width or --height: a float covers its tab at the float's size.")
+            }
+            if float, waitFor != nil {
+                throw ValidationError("A web float waits for its URL with zen wait --url.")
+            }
             if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
             if width != nil, split != .right {
                 throw ValidationError("--width sizes a page opened with --split right.")
@@ -64,7 +77,8 @@ extension PaneCommands {
             let address = try WebPane.absolute(address, checkingFile: route.isRelay)
             let args = ControlArgs(
                 focus: focus ? true : nil, pane: pane, dir: split, name: name, address: address,
-                newTab: split == nil ? true : nil, waitFor: waitFor, width: width, height: height)
+                newTab: split == nil && !float ? true : nil, waitFor: waitFor, width: width, height: height,
+                float: float ? true : nil)
             try WebPane.print(
                 try await route.send(.pageOpen, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }

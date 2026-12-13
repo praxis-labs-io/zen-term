@@ -52,7 +52,8 @@ public final class PageSurface: NSObject, ServedPage {
 
     /// What the page has logged, kept across its loads.
     public internal(set) var console = PageConsole()
-
+    /// The main-frame URLs the page has gone to, as `url` reads them, including one it could not load.
+    public let visits = PageVisits()
     /// The files the page has downloaded into `downloadsFolder`.
     public private(set) var downloads = PageDownloads()
     public let downloadsFolder: URL
@@ -242,6 +243,14 @@ public final class PageSurface: NSObject, ServedPage {
         let moved: @Sendable (Any, Any) -> Void = { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.url.map(self.visits.record)
+                self.delegate?.pageDidChange(self)
+                self.settleWithinDocumentSoon()
+            }
+        }
+        let loadingChanged: @Sendable (Any, Any) -> Void = { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
                 self.delegate?.pageDidChange(self)
                 self.settleWithinDocumentSoon()
             }
@@ -256,7 +265,7 @@ public final class PageSurface: NSObject, ServedPage {
                 moved(view, change)
             },
             webView.observe(\.title, changeHandler: changed),
-            webView.observe(\.isLoading, changeHandler: moved),
+            webView.observe(\.isLoading, changeHandler: loadingChanged),
             webView.observe(\.canGoBack, changeHandler: changed),
             webView.observe(\.canGoForward, changeHandler: changed),
         ]
@@ -683,6 +692,7 @@ public final class PageSurface: NSObject, ServedPage {
         made?.stopLoading()
         cancelTunnelOpening()
         tunnel?.close()
+        visits.end()
         for (download, _, destination) in downloading {
             download.delegate = nil
             download.cancel { _ in
@@ -941,7 +951,7 @@ public final class PageSurface: NSObject, ServedPage {
         let seen = awaited
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, let seen, self.isNavigating, seen === self.awaited, !self.webView.isLoading
+                guard let self, let seen, self.isNavigating, seen === self.awaited, self.made?.isLoading != true
                 else { return }
                 self.resumeWaiters()
             }

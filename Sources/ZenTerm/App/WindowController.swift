@@ -1508,7 +1508,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
                     agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
                     machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
-            },
+            }, folder: sessionCWD, local: activeWorkspace.machineID == nil,
             onRun: { [weak self] action in self?.runPaletteAction(action) },
             onDismiss: { [weak self] in self?.closeModal() }
         )
@@ -2044,6 +2044,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func runPaletteAction(_ action: PaletteCommand.Action) {
         switch action {
         case .chord(let chord): runCommand(chord)
+        case .openPage(let address, let placement):
+            closeModal()
+            openWebPane(address, at: placement)
         case .addMachine, .machine:
             guard let host = machineCardHost() else { return }
             MachineCards.run(action.machine, host: host)
@@ -2256,6 +2259,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return controller(tab)?.pageHandles.first.map { (tab, $0.token) }
     }
 
+    func page(token: Int) -> (tab: TabID, page: PageHandle)? {
+        pages().first { $0.page.token == token }
+    }
+
     func pages() -> [(tab: TabID, page: PageHandle)] {
         tabs.flatMap { tab in tab.tab.pageHandles.map { (tab.id, $0) } }
     }
@@ -2264,6 +2271,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         _ address: String, beside token: Int, in tab: TabID, toward side: Direction, cwd: URL?, record: PaneRecord
     ) -> Int? {
         controller(tab)?.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
+    }
+
+    // An empty address opens a blank page with its address field taking the keyboard.
+    private func openWebPane(_ address: String, at placement: WebPanePlacement) {
+        if let side = placement.side {
+            if floats.isOpen { return toastFloatBlocked() }
+            activeController?.openWebPane(address, toward: side)
+            return
+        }
+        guard let opened = openPageTab(in: activeWorkspace.id, address: address, cwd: sessionCWD, record: PaneRecord())
+        else { return }
+        focusPage(opened.pane, in: opened.tab)
+        if address.isEmpty { controller(opened.tab)?.editAddress(ofPage: opened.pane) }
     }
 
     func focusPage(_ token: Int, in tab: TabID) {
@@ -2275,8 +2295,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func listing(of page: PageHandle) -> ListResult.Pane {
         let parent = page.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
         return ListResult.Pane(
-            token: page.token, drawer: nil, title: page.page.title, cwd: nil, busy: false, agent: nil,
-            name: page.record.name, parent: parent,
+            token: page.token, drawer: nil, float: page.isFloat ? true : nil, title: page.page.title, cwd: nil,
+            busy: false, agent: nil, name: page.record.name, parent: parent,
             parentAddress: parent.flatMap(familyPane(token:)).flatMap { terminalServer?.address(of: $0.pane.surface) },
             kind: "web", url: page.page.url?.absoluteString)
     }
@@ -2356,45 +2376,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             floats: children.floatTitles + (children.closesWindow ? floats.runningTitles(scope: nil) : []))
     }
 
-    private struct FamilyTab: Hashable {
-        let window: ObjectIdentifier
-        let tab: TabID
-    }
-
-    private struct FamilyPane {
-        let window: WindowController
-        let tab: TabID
-        let pane: PaneHandle
-
-        var key: FamilyTab { FamilyTab(window: ObjectIdentifier(window), tab: tab) }
-    }
-
-    private struct ChildStakes {
-        let running: [FamilyPane]
-        let floats: [(window: WindowController, title: String)]
-        let closesWindow: Bool
-        let otherWindows: [WindowController]
-
-        var isRunning: Bool { !running.isEmpty || !floats.isEmpty }
-        var floatTitles: [String] { floats.map(\.title) }
-        var listings: [ListResult.Pane] { running.map { $0.window.listing(of: $0.pane, in: $0.tab) } }
-        var names: [String] { names(of: running) + floatTitles }
-
-        func names(outside window: WindowController) -> [String] {
-            names(of: running.filter { $0.window !== window }) + floats.filter { $0.window !== window }.map(\.title)
-        }
-
-        func held(by window: WindowController) -> ChildStakes {
-            ChildStakes(
-                running: running.filter { $0.window === window }, floats: floats.filter { $0.window === window },
-                closesWindow: closesWindow, otherWindows: [])
-        }
-
-        private func names(of panes: [FamilyPane]) -> [String] {
-            panes.map(\.pane).map(CloseWarning.paneName)
-        }
-    }
-
     private var familyWindows: [WindowController] {
         let windows = appWindows?() ?? []
         return windows.contains { $0 === self } ? windows : [self] + windows
@@ -2403,7 +2384,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func childStakes(closing tabs: Set<TabID>, panes: Set<Int> = [], sparingWorkOf spared: Int? = nil)
         -> ChildStakes
     {
-        let closing = Set(tabs.map { FamilyTab(window: ObjectIdentifier(self), tab: $0) })
+        let closing = Set(tabs.map { ChildStakes.Tab(window: ObjectIdentifier(self), tab: $0) })
         return familyStakes(closing: closing, panes: panes, sparingWorkOf: spared)
     }
 
@@ -2411,7 +2392,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func removalStakes(atPath path: URL) -> ChildStakes {
         let closing = familyWindows.flatMap { window in
             window.allTabIDs.filter { window.isClosedByRemoval($0, atPath: path) }.map {
-                FamilyTab(window: ObjectIdentifier(window), tab: $0)
+                ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0)
             }
         }
         return familyStakes(closing: Set(closing), panes: [], sparingWorkOf: nil).held(by: self)
@@ -2419,28 +2400,32 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // Children close after their parent, wherever they are in any window, so the warning has to count them first.
     // A child that is its tab's last pane takes the tab, with its drawers and floats, so those count too.
-    private func familyStakes(closing tabs: Set<FamilyTab>, panes: Set<Int>, sparingWorkOf spared: Int?)
+    private func familyStakes(closing tabs: Set<ChildStakes.Tab>, panes: Set<Int>, sparingWorkOf spared: Int?)
         -> ChildStakes
     {
         let windows = familyWindows
         let every = windows.flatMap { window in
             window.workspaces.flatMap { workspace in
                 workspace.tabIDs.flatMap { id in
-                    (workspace.controller(id)?.paneHandles ?? []).map { FamilyPane(window: window, tab: id, pane: $0) }
+                    (workspace.controller(id)?.paneHandles ?? []).map {
+                        ChildStakes.Pane(window: window, tab: id, pane: $0)
+                    }
                 }
             }
         }
         let pages = windows.flatMap { window in
-            window.pages().map { (key: FamilyTab(window: ObjectIdentifier(window), tab: $0.tab), page: $0.page) }
+            window.pages().map { (key: ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0.tab), page: $0.page) }
         }
         var closing = panes.union(every.filter { tabs.contains($0.key) }.map(\.pane.token))
-        var children: [FamilyPane] = []
+        var children: [ChildStakes.Pane] = []
         var lineage: Set<Int> = spared.map { [$0] } ?? []
-        var cascadedTabs: [FamilyTab] = []
-        let tabCloses = { (key: FamilyTab) in
+        var cascadedTabs: [ChildStakes.Tab] = []
+        let tabCloses = { (key: ChildStakes.Tab) in
             tabs.contains(key)
                 || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
-                    + pages.filter { $0.key == key }.map(\.page.token)).allSatisfy { closing.contains($0) }
+                    + pages.filter { $0.key == key && !$0.page.isFloat }.map(\.page.token)).allSatisfy {
+                        closing.contains($0)
+                    }
         }
         var grew = true
         while grew {
@@ -2471,7 +2456,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let empties = { (window: WindowController) in
             !window.workspaces.isEmpty
                 && window.workspaces.allSatisfy {
-                    $0.tabIDs.allSatisfy { tabCloses(FamilyTab(window: ObjectIdentifier(window), tab: $0)) }
+                    $0.tabIDs.allSatisfy { tabCloses(ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0)) }
                 }
         }
         let otherWindows = windows.filter { $0 !== self && empties($0) }
@@ -2868,13 +2853,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
                 .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
-                .nextWaitingAgent:
+                .nextWaitingAgent, .newWebPane:
                 break
             default:
                 return
             }
         }
         switch chord {
+        case .newWebPane(let placement): openWebPane("", at: placement)
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
             if !offline.refuses(activeWorkspace, .split) { active?.split(.vertical) }
@@ -3086,6 +3072,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func requestClosePane() {
         guard let active = activeController, let tab = activeWorkspace.activeID else { return }
+        if active.closePageFloat() { return }
         if active.isDrawerFocused {
             guard !offline.refuses(activeWorkspace, .close) else { return }
             guard active.focusedDrawerIsBusy else { return active.closeFocusedDrawer() }

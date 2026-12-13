@@ -158,6 +158,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var onAddressBegin: (() -> Void)?
     var onAddressEnd: (() -> Void)?
 
+    func editAddress() {
+        guard holdsAddress else { return }
+        pathField.window?.makeFirstResponder(pathField)
+    }
+
     private func beginAddressEdit() {
         pathField.applyThemedEditor()
         pathField.font = Self.pathFont

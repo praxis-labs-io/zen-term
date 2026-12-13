@@ -10,6 +10,19 @@ extension ControlResponder {
             return reply(.failure(ControlError(.badRequest, "page.open needs an address.")))
         }
         let folder = request.caller?.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let args = request.args
+        if args.float == true, args.waitFor != nil {
+            return reply(
+                .failure(ControlError(.badRequest, "A web float waits for its URL with page.wait.")))
+        }
+        if args.float == true, args.dir != nil || args.newTab == true || args.width != nil || args.height != nil {
+            return reply(
+                .failure(
+                    ControlError(
+                        .badRequest,
+                        "page.open takes float without dir, new_tab, width or height: a float covers its tab at "
+                            + "the float's size.")))
+        }
         let sizing: (axis: SplitAxis, size: PaneExtent)?
         switch Self.pageSize(request.args) {
         case .failure(let error): return reply(.failure(error))
@@ -17,7 +30,9 @@ extension ControlResponder {
         }
         let record = PaneRecord(name: request.args.name, parent: request.caller?.pane)
         let opened: Result<(WindowController, TabID, Int), ControlError>
-        if request.args.newTab == true || request.args.dir == nil {
+        if request.args.float == true {
+            opened = openFloatPage(address, cwd: folder, record: record, for: request)
+        } else if request.args.newTab == true || request.args.dir == nil {
             opened = tabAnchor(request).flatMap { context in
                 let workspace = context.window.runningWorkspaces().first { $0.id == context.workspace }
                 let local = workspace?.machine == nil
@@ -59,7 +74,7 @@ extension ControlResponder {
         switch opened {
         case .failure(let error): reply(.failure(error))
         case .success(let (window, tab, token)):
-            if request.args.focus == true {
+            if request.args.float == true || request.args.focus == true {
                 window.focusPage(token, in: tab)
                 raise(window)
             }
@@ -88,6 +103,25 @@ extension ControlResponder {
                 return .failure(ControlError(.badRequest, "page.open takes a \(flag) only with dir \(dir)."))
             }
             return .success((sizing.0, sizing.1))
+        }
+    }
+
+    // A float opens over its caller's tab, or the tab `pane` names.
+    private func openFloatPage(
+        _ address: String, cwd: URL?, record: PaneRecord, for request: ControlRequest
+    ) -> Result<(WindowController, TabID, Int), ControlError> {
+        let place: Result<(window: WindowController, tab: TabID?), ControlError> =
+            request.args.pane == nil
+            ? caller(request).map { ($0.window, $0.tab) } : splitAnchor(request).map { ($0.window, $0.tab) }
+        return place.flatMap { place in
+            guard let tab = place.tab, let controller = place.window.controller(tab) else {
+                return .failure(ControlError(.refused, "No tab could open a float here."))
+            }
+            let local = controller.machine().name == nil
+            let folder = local ? cwd ?? controller.sessionCWD : controller.sessionCWD
+            return Self.pageAddress(address, in: folder, local: local).map { address in
+                (place.window, tab, controller.openFloatPage(address, cwd: folder, record: record))
+            }
         }
     }
 
