@@ -1427,8 +1427,11 @@ reports none.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
-  `MachineFacts`: its home, the integration folder and `bin`, the folder of its app's binaries,
-  that its server reports in `hello`. This Mac
+  `MachineFacts`: its home, its OS, the integration folder, `terminfo` and `bin`, the folder of
+  its app's binaries, that its server reports in `hello`. A machine that reports no OS is a Mac.
+  A Mac's `/bin/bash` is bash 3.2, which the bash integration cannot run, so it runs plain there.
+  A Mac's `TERMINFO` is the app's `terminfo` beside its integration folder. On another OS it is
+  the folder the `terminfo` fact names, or unset, since a set `TERMINFO` hides `~/.terminfo`. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
   marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
