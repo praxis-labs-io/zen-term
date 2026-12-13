@@ -401,7 +401,7 @@ agy --settings '{"permissions":{"allow":["command(zen)"]}}' [arguments...]</pre>
 <p>Four PR-sized tickets. Tickets 1 and 2 can run in parallel; Tickets 3 and 4 build cleanly on Ticket 2's shared core.</p>
 
 <section class="card">
-  <h3>1. Add Antigravity process icon, promote Gemini and Antigravity to built-in agents, and add Gemini title rules <span class="tag p1">first</span></h3>
+  <h3>1. ZEN-1295: Add Antigravity process icon, promote Gemini and Antigravity to built-in agents, and add Gemini title rules <span class="tag p1">first</span></h3>
   <p>Changes <code>ProcessIcon.agents</code> to multi-name entries (<code>["agy", "antigravity"]</code>), bundles <code>antigravity.svg</code> (dark <code>0x0F1117</code> brand chip), adds <code>"antigravity"</code> to <code>IconCatalog.brands</code> and <code>THIRD-PARTY-NOTICES.md</code>, promotes <code>agy</code>, <code>antigravity</code>, and <code>gemini</code> into <code>AgentRoster.knownAgents</code>, and adds Gemini title rules in <code>AgentKey.swift</code> and <code>AgentRules.swift</code>.</p>
   <div class="dw">Done when</div>
   <ul>
@@ -413,7 +413,7 @@ agy --settings '{"permissions":{"allow":["command(zen)"]}}' [arguments...]</pre>
 </section>
 
 <section class="card">
-  <h3>2. Unify the agent setup core and add Codex's startup offer toast <span class="tag p1">first</span></h3>
+  <h3>2. ZEN-1296: Unify the agent setup core and add Codex's startup offer toast <span class="tag p1">first</span></h3>
   <p>Factors <code>AgentSetup</code>, <code>BundledAgentFiles</code>, <code>AgentSetupState</code>, and <code>AgentSetupError</code> in <code>Sources/AgentSetup/</code> (migrating Claude, Codex, and Pi and deleting duplicate error/setup types); unifies <code>AgentCodeSetup</code>, <code>AgentSetupOffer</code>, <code>AgentSetupToasts</code>, and <code>SettingsGeneralSection</code>'s setup rows around <code>ManagedAgent</code>; wires Codex into the startup offer and auto-update toast flow (with its <code>/hooks</code> confirmation note and edit-refusal guard).</p>
   <div class="dw">Done when</div>
   <ul>
@@ -425,7 +425,7 @@ agy --settings '{"permissions":{"allow":["command(zen)"]}}' [arguments...]</pre>
 </section>
 
 <section class="card">
-  <h3>3. Add Antigravity setup (<code>zen setup agy</code>, <code>zen context --hook-json</code>, Settings row, and startup toast) <span class="tag">depends on 1 &amp; 2</span></h3>
+  <h3>3. ZEN-1297: Add Antigravity setup (<code>zen setup agy</code>, <code>zen context --hook-json</code>, Settings row, and startup toast) <span class="tag">depends on ZEN-1295 &amp; ZEN-1296</span></h3>
   <p>Adds <code>Sources/AgentSetup/Agy/</code> (<code>SKILL.md</code>, <code>zenterm-agy-context.sh</code>, <code>plugin.json</code>, <code>hooks.json</code>, <code>shipped-digests.txt</code>), adds <code>--hook-json</code> to <code>zen context</code>, registers <code>ManagedAgent.agy</code> in the unified setup, CLI, Settings, and startup offer pipeline, and updates <code>docs/control-protocol.md</code>, <code>docs/releasing.md</code>, and <code>README.md</code>.</p>
   <div class="dw">Done when</div>
   <ul>
@@ -437,7 +437,7 @@ agy --settings '{"permissions":{"allow":["command(zen)"]}}' [arguments...]</pre>
 </section>
 
 <section class="card">
-  <h3>4. Add <code>zen agy</code> sandbox launcher <span class="tag">depends on 3</span></h3>
+  <h3>4. ZEN-1298: Add <code>zen agy</code> sandbox launcher <span class="tag">depends on ZEN-1297</span></h3>
   <p>Factors the shared <code>execv</code> + <code>PATH</code> launcher helper from <code>CodexCommand.swift</code>, adds <code>Sources/zen/AgyCommand.swift</code> passing invocation-only <code>--settings</code> for <code>zen</code>, updates <code>Agy/SKILL.md</code> (and <code>shipped-digests.txt</code>) with <code>BypassSandbox: true</code> and <code>zen agy</code> helper examples, and documents <code>zen agy</code> in <code>docs/control-protocol.md</code> and <code>README.md</code>.</p>
   <div class="dw">Done when</div>
   <ul>

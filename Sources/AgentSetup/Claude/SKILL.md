@@ -186,10 +186,13 @@ zen pane close app                             # once you have what you need
 - A page that renders after it loads, such as a dev server's app, needs
   `--wait-for "<text>"` on `open` or `navigate`: they answer once its text
   shows, or exit 1 after 15 seconds.
-- A local file opens over HTTP through ZenTerm Server. The server watches the
-  file's containing folder and reloads the page when anything there changes, so
-  unrelated writes in that folder can reload it too. Use an isolated folder when
-  unrelated writes are expected.
+- A file opens over http: ZenTerm Server serves its folder, so the page can
+  `fetch` the files beside it and import their modules. Don't start an http
+  server for it. `url` is the served address; the header shows the file.
+  The page reloads on its own when a file in its folder changes, keeping
+  its scroll position. The watch skips hidden entries and reads up to
+  5,000 entries in the folder. Unrelated writes in that folder can reload the
+  page too; use an isolated folder when unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
@@ -197,6 +200,14 @@ zen pane close app                             # once you have what you need
   last lines; `--since-task` does not apply to a page.
 - `zen pane read <page> --links` also prints its visible links, one per line:
   text, a tab, the URL. Pass a URL to `zen pane navigate` to follow it.
+- A download the app requests saves to `~/Downloads`. A download the page
+  requests needs the person to confirm it. Downloads from subframes are
+  blocked. The page stays. `zen pane read` prints `Downloads:` after the text,
+  one line per file: its path, a tab, and `in progress`, `done` or `failed`
+  with the reason.
+- When the page is wider than its pane, `zen pane read` ends with an
+  `Overflow:` line giving both widths in CSS pixels: the page scrolls
+  sideways, which its overlay scroll bars hide until it scrolls.
 - `zen pane eval <page> '<script>'` runs the script as an async function's
   body in the page, with its globals, and prints what it returns. Use it to
   measure or check a page you are building.
@@ -220,16 +231,22 @@ building in a web pane beside you, when the user would scan it rather than
 read it top to bottom. Keep answers, short lists and status in chat.
 
 ```sh
-zen pane open ./spec.html --split right --name spec   # write the page, then show it
-zen pane navigate spec --reload                       # reload it after each change
+zen pane open ./status.html --split right --width 440pt --name status   # write the file, then show it
+zen pane open ./spec.md --split right --width 800pt --name spec         # a document that belongs in the repo
+zen pane navigate spec --reload                                         # reload a page that is not a file
 ```
 
-- Write it as one self-contained HTML file: in the repo when it belongs
-  there, such as a spec, else in a temporary folder.
+- Write a view the user scans, such as a status board, a comparison or a
+  dashboard, as a styled HTML page in a temporary folder. Lay it out for
+  scanning, with tables, color for state and the conclusion first.
+- Write a document that belongs in a repo, such as a spec, as Markdown in the
+  repo. A `.md` or `.markdown` file renders in the theme, with its tables,
+  task lists, code and the images beside it, and `zen pane read` returns the
+  rendered text.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
-- Show one page per piece of work and reload it as it changes, instead of
-  opening another.
+- Show one page per piece of work and change it in place, instead of opening
+  another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
 
@@ -246,7 +263,7 @@ targets, not rules.
 | A web app or site preview | 1024 pt or more | `--split right`, or a tab |
 | A page you read once | none | a tab behind |
 
-- Size the page as it opens: `zen pane open spec.html --split right --width 440pt`.
+- Size the page as it opens: `zen pane open spec.md --split right --width 440pt`.
   `--height` sizes a `--split down` page. The answer's `bounds` is the size it
   reached.
 - Leave your own pane about 600 pt, near 80 columns. `zen pane get` gives

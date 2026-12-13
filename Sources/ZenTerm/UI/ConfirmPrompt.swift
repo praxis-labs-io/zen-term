@@ -16,6 +16,7 @@ struct ConfirmPrompt {
     var cancelLabel = "Cancel"
     let confirmLabel: String
     var start = Start.unfocused
+    var confirmVariant = AppButton.Variant.destructive
 
     static let unsavedChanges = ConfirmPrompt(
         title: "Unsaved Changes", body: .message("Closing now discards your changes."),

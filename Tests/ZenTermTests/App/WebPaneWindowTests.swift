@@ -48,7 +48,8 @@ final class WebPaneWindowTests: WindowTestCase {
 
     private func makeWindow() -> WindowController {
         // swiftlint:disable:next window_controller_in_tests - the wiring of the page commands and the page header
-        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: folder)
+        let c = WindowController(
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: folder, pageFolders: nil)
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controller = c
@@ -276,7 +277,8 @@ final class WebPaneWindowTests: WindowTestCase {
         let caller = try shell(of: a)
         _ = try split(caller, in: a)
         // swiftlint:disable:next window_controller_in_tests - a page whose parent is in another window
-        let b = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: folder)
+        let b = WindowController(
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700), initialCWD: folder, pageFolders: nil)
         b.mountAndStart()
         others = [b]
         for c in [a, b] { c.appWindows = { [weak a, weak b] in [a, b].compactMap(\.self) } }

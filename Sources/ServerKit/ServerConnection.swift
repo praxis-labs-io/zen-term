@@ -398,6 +398,44 @@ public final class ServerConnection: @unchecked Sendable {
         return try await call("file.read", params, as: Read.self).text
     }
 
+    /// The URL that serves `folder`, an absolute folder on machine `machine` (nil: the server's own), over http on that
+    /// machine's 127.0.0.1, ending in `/`. Serving a folder already served answers its URL again.
+    @concurrent
+    public func serveFolder(_ folder: String, on machine: String?) async throws -> URL {
+        struct Served: Decodable { let url: String }
+        var params: [String: Any] = ["folder": folder]
+        if let machine { params["on"] = machine }
+        let served = try await call("folder.serve", params, as: Served.self).url
+        guard let url = URL(string: served) else { throw ServerError.malformedReply("folder.serve: \(served)") }
+        return url
+    }
+
+    /// Waits through `folder.watch` for the files of `folder`, served on machine `machine` (nil: the server's own), to
+    /// change from `since`, up to `timeout` seconds. Answers the folder's stamp, at once when `since` is nil, and
+    /// whether it changed. Throws `not_found` once the folder is no longer served.
+    @concurrent
+    public func watchFolder(_ folder: String, on machine: String?, since: String?, timeout: TimeInterval) async throws
+        -> (stamp: String, changed: Bool)
+    {
+        struct Watched: Decodable {
+            let stamp: String
+            let changed: Bool
+        }
+        var params: [String: Any] = ["folder": folder, "timeout": timeout]
+        if let machine { params["on"] = machine }
+        if let since { params["since"] = since }
+        let watched = try await call("folder.watch", params, as: Watched.self)
+        return (watched.stamp, watched.changed)
+    }
+
+    /// Stops serving `folder` on machine `machine` (nil: the server's own), closing its port.
+    @concurrent
+    public func stopServing(_ folder: String, on machine: String?) async throws {
+        var params: [String: Any] = ["folder": folder]
+        if let machine { params["on"] = machine }
+        _ = try await call("folder.stop", params)
+    }
+
     /// Writes `data` to a file named `name` beside the terminal at `address`, on its machine, and returns its path
     /// there. Types nothing. The server takes 8 MB at most.
     @concurrent
