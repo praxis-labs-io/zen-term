@@ -3073,6 +3073,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func requestClosePane() {
         guard let active = activeController, let tab = activeWorkspace.activeID else { return }
+        if active.closePageFloat() { return }
         if active.isDrawerFocused {
             guard !offline.refuses(activeWorkspace, .close) else { return }
             guard active.focusedDrawerIsBusy else { return active.closeFocusedDrawer() }

@@ -68,10 +68,12 @@ final class ControlPageTests: WindowTestCase {
         return responder
     }
 
-    private func send(_ cmd: ControlCommand, _ args: ControlArgs, relayedFrom terminal: String? = nil) throws
-        -> ControlReply
-    {
+    private func send(
+        _ cmd: ControlCommand, _ args: ControlArgs, relayedFrom terminal: String? = nil,
+        bringForward: @escaping (WindowController) -> Void = { _ in }
+    ) throws -> ControlReply {
         var responder = responder
+        responder.bringForward = bringForward
         responder.terminalAddress = { $0 is RecordingSurface ? "work-dev/t5" : nil }
         let caller = terminal.map { ControlCaller(pane: nil, cwd: nil, terminal: $0) }
         var reply: ControlReply?
@@ -183,6 +185,21 @@ final class ControlPageTests: WindowTestCase {
         let after = try XCTUnwrap(try send(.view, ControlArgs()).get() as? ViewResult)
         XCTAssertEqual(
             after.windows.flatMap { $0.workspaces.flatMap(\.tabs) }.count, 1, "closing a float leaves its tab")
+    }
+
+    func test_openingAFloatRaisesItsWindow_andClosePaneClosesTheFloat() throws {
+        let window = makeWindow()
+        let file = folder.appending(path: "login.html")
+        try "<p>Sign in</p>".write(to: file, atomically: true, encoding: .utf8)
+        var raised = false
+        let response = try send(.pageOpen, ControlArgs(address: file.path, float: true)) { raised = $0 === window }
+        let opened = try XCTUnwrap(try response.get() as? PageResult)
+        XCTAssertTrue(raised)
+
+        window.handle(.closePane)
+
+        XCTAssertNil(window.page(token: opened.pane))
+        XCTAssertEqual(window.tabOrderForTesting.count, 1)
     }
 
     func test_aReadThatAsksForLinksAnswersThePagesLinks() throws {

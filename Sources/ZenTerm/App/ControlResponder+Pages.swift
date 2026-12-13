@@ -70,8 +70,7 @@ extension ControlResponder {
         switch opened {
         case .failure(let error): reply(.failure(error))
         case .success(let (window, tab, token)):
-            if request.args.float == true { window.focusPage(token, in: tab) }
-            if request.args.focus == true {
+            if request.args.float == true || request.args.focus == true {
                 window.focusPage(token, in: tab)
                 raise(window)
             }

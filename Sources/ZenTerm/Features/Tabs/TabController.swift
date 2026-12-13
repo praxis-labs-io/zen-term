@@ -529,6 +529,8 @@ final class TabController: NSObject {
 
     var pageHandles: [PageHandle] { paneCanvas.pageHandles + pageFloats.handles }
 
+    func closePageFloat() -> Bool { pageFloats.closeTopmost() }
+
     func openFloatPage(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
         pageFloats.open(address, cwd: cwd ?? sessionCWD, record: record)
     }

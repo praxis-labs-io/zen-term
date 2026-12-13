@@ -68,6 +68,12 @@ final class PageFloats: NSObject {
         entry.page.focus()
     }
 
+    func closeTopmost() -> Bool {
+        guard let token = entries.last?.token else { return false }
+        close(token: token)
+        return true
+    }
+
     func close(token: Int) {
         guard let index = entries.firstIndex(where: { $0.token == token }) else { return }
         let entry = entries.remove(at: index)
