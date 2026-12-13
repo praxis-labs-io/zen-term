@@ -17,12 +17,17 @@ struct PageTunnelTests {
         var opened: [URL] = []
         var refusal: String?
         var otherForward: URL?
+        var destinations: [URL: URL] = [:]
         var closed = false
         private var pages: [URL: URL] = [:]
 
         func open(_ url: URL) async throws -> URL {
             opened.append(url)
             if let refusal { throw Refusal(errorDescription: refusal) }
+            if let local = destinations[url] {
+                pages[local] = url
+                return local
+            }
             let html = "<html><title>\(url.port ?? 0)</title><body>Through \(url.absoluteString)</body></html>"
             let local = URL(
                 string: "data:text/html," + html.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)!
@@ -143,6 +148,32 @@ struct PageTunnelTests {
         #expect(await page.waitForText("Through http://localhost:4000/next", within: 10))
         #expect(tunnel.opened.last == URL(string: "http://localhost:4000/next")!)
         #expect(page.url == URL(string: "http://localhost:4000/next")!)
+    }
+
+    @Test func aFormNavigationKeepsItsMethodAndBodyThroughTheForward() async throws {
+        let tunnel = FakeTunnel()
+        let page = page(through: tunnel)
+        defer { page.end() }
+        let source = try #require(URL(string: "http://localhost:3000/"))
+        let destination = try #require(URL(string: "http://localhost:4000/posted"))
+        let site = try await LoopbackSite([
+            "/": .init(
+                status: 200,
+                html: """
+                    <form method="post" action="http://localhost:4000/posted">
+                      <input name="name" value="preview">
+                    </form>
+                    """),
+            "/posted": .init(status: 200, html: "<p>Posted</p>", method: "POST", body: "name=preview"),
+        ])
+        defer { site.stop() }
+        tunnel.destinations[source] = site.url("/")
+        tunnel.destinations[destination] = site.url("/posted")
+        page.load(source)
+        _ = await page.settled(within: 5)
+        _ = try? await page.evaluate("document.forms[0].submit()", within: 2)
+        #expect(await page.waitForText("Posted", within: 4))
+        #expect(page.url == destination)
     }
 
     @Test func aReloadOpensTheTunnelAgain() async throws {

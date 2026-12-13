@@ -239,7 +239,7 @@ public final class PageSurface: NSObject, ServedPage {
             apply(state, else: url, served: served, refused: refused, in: webView)
         } else if let url = deferredLoad {
             deferredLoad = nil
-            start(url, in: webView, downloadPolicy: .automatic)
+            start(URLRequest(url: url), in: webView, downloadPolicy: .automatic)
         }
     }
 
@@ -287,25 +287,26 @@ public final class PageSurface: NSObject, ServedPage {
         pendingURL = url
         isNavigating = true
         if let made, coverLoading == nil {
-            start(url, in: made, downloadPolicy: .automatic)
+            start(URLRequest(url: url), in: made, downloadPolicy: .automatic)
         } else {
             deferredRestore = nil
             deferredLoad = url
         }
     }
 
-    private func start(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy = .confirm) {
+    private func start(_ request: URLRequest, in webView: WKWebView, downloadPolicy: PageDownloadPolicy = .confirm) {
+        guard let url = request.url else { return }
         fileLoad = nil
         awaited = nil
         nativeDownloadRequest = nil
         tunnelOpening?.cancel()
         if let tunnel, PageAddress.isLoopback(url) {
-            open(url, through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
+            open(request, through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
         } else if url.isFileURL, let folders {
             webView.stopLoading()
             loadServed(url, from: folders, downloadPolicy: downloadPolicy)
         } else {
-            loadRequest(URLRequest(url: url), in: webView, downloadPolicy: downloadPolicy)
+            loadRequest(request, in: webView, downloadPolicy: downloadPolicy)
         }
     }
 
@@ -385,7 +386,7 @@ public final class PageSurface: NSObject, ServedPage {
         if let served {
             loadServedURL(served, in: webView, downloadPolicy: .confirm)
         } else {
-            start(url, in: webView)
+            start(URLRequest(url: url), in: webView)
         }
     }
 
@@ -431,7 +432,7 @@ public final class PageSurface: NSObject, ServedPage {
     private func loadServedURL(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
         if let tunnel {
             tunnelOpening?.cancel()
-            open(url, through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
+            open(URLRequest(url: url), through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
         } else {
             loadRequest(URLRequest(url: url), in: webView, downloadPolicy: downloadPolicy)
         }
@@ -544,17 +545,19 @@ public final class PageSurface: NSObject, ServedPage {
         awaited = nil
         if let tunnel, let url, PageAddress.isLoopback(url) {
             tunnelOpening?.cancel()
-            open(url, through: tunnel, reloading: true)
+            open(URLRequest(url: url), through: tunnel, reloading: true)
         } else if made.url == nil, let pendingURL {
-            start(pendingURL, in: made)
+            start(URLRequest(url: pendingURL), in: made)
         } else {
             awaited = made.reload()
         }
     }
 
     private func open(
-        _ url: URL, through tunnel: PageTunnel, reloading: Bool, downloadPolicy: PageDownloadPolicy = .confirm
+        _ request: URLRequest, through tunnel: PageTunnel, reloading: Bool,
+        downloadPolicy: PageDownloadPolicy = .confirm
     ) {
+        guard let url = request.url else { return }
         tunnelOpening = Task { [weak self] in
             do {
                 let local = try await tunnel.open(url)
@@ -562,7 +565,9 @@ public final class PageSurface: NSObject, ServedPage {
                 if reloading, local == self.webView.url {
                     self.awaited = self.webView.reload()
                 } else {
-                    self.loadRequest(URLRequest(url: local), in: self.webView, downloadPolicy: downloadPolicy)
+                    var forwarded = request
+                    forwarded.url = local
+                    self.loadRequest(forwarded, in: self.webView, downloadPolicy: downloadPolicy)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -896,7 +901,7 @@ extension PageSurface: WKNavigationDelegate {
         failure = nil
         pendingURL = url
         isNavigating = true
-        start(url, in: webView, downloadPolicy: policy)
+        start(navigationAction.request, in: webView, downloadPolicy: policy)
         return .cancel
     }
 
