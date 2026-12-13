@@ -14,7 +14,11 @@ final class PaneSurfaceLauncher {
         self.reattachments = reattachments
     }
 
-    func usesAppProfile(_ surface: TerminalSurface) -> Bool { appProfileSurfaces.contains(surface) }
+    func usesAppProfile(_ surface: TerminalSurface) -> Bool {
+        guard surface.isStarted, appProfileSurfaces.contains(surface) else { return false }
+        guard let terminalServer, terminalServer.serves(surface) else { return true }
+        return terminalServer.address(of: surface) != nil
+    }
 
     func startDirect(_ surface: TerminalSurface, _ launch: TerminalSurfaceConfig) {
         recordProfile(for: surface, launch: launch)
@@ -38,22 +42,14 @@ final class PaneSurfaceLauncher {
                 let isAdoption = reattachments?.takeAdoption(of: address) == true
                 terminalServer.reattach(
                     surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption,
-                    rerun: rerunForSurface(surface, pane: pane, rerun: rerun))
+                    onFreshLaunch: { [weak self, weak surface] launch in
+                        if let surface { self?.recordProfile(for: surface, launch: launch) }
+                    },
+                    rerun: pane.flatMap { pane in rerun.map { rerun in { await rerun(pane) } } })
             } else {
                 recordProfile(for: surface, launch: launch)
                 terminalServer.start(surface, config, labels: labels)
             }
-        }
-    }
-
-    private func rerunForSurface(
-        _ surface: TerminalSurface, pane: Int?, rerun: (@MainActor (Int) async -> TerminalSurfaceConfig?)?
-    ) -> (@MainActor () async -> TerminalSurfaceConfig?)? {
-        guard let pane, let rerun else { return nil }
-        return { [weak self, weak surface] in
-            guard let launch = await rerun(pane) else { return nil }
-            if let surface { self?.recordProfile(for: surface, launch: launch) }
-            return launch
         }
     }
 

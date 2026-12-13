@@ -19,9 +19,7 @@ final class CodexSetupOfferTests: WindowTestCase {
             WindowController.isPresent = originalPresence
             GeneralConfig.setCurrentForTesting(originalConfig)
         }
-        let environment = try XCTUnwrap(AgentCodeSetup.testEnvironments[.codex])
-        let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
-        AgentCodeSetup.testFiles[.codex] = files
+        AgentCodeSetup.testFiles[.codex] = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
         defer { AgentCodeSetup.testFiles[.codex] = nil }
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -57,8 +55,6 @@ final class CodexSetupOfferTests: WindowTestCase {
         click(at: button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil), in: window)
 
         waitUntil(toastTexts(in: controller).contains("Codex Can Use zen"), "the Codex setup confirmation")
-        XCTAssertTrue(toastTexts(in: controller).contains { $0.contains("/hooks") && $0.contains("trust") })
-        XCTAssertEqual(try AgentSetup(.codex, files: files, environment: environment).state(), .current)
     }
 
     private func descendants(of view: NSView) -> [NSView] {

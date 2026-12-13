@@ -134,14 +134,18 @@ public final class TerminalServer {
         }
     }
 
-    /// Shows the terminal at `address` in `surface`. One whose program exited or was killed shows what it left and
-    /// ends the surface, unless `rerun` answers a config to run in its place. One the server lost or has no record of
-    /// is replaced by `config` in a new terminal labeled `labels`. With `startingFreshWhenGone` false, either just ends.
+    /// Shows the terminal at `address` in `surface`; `rerun` may restart a program that ended.
+    /// `startingFreshWhenGone` allows a new terminal with `config` and `labels` when the terminal is gone.
+    /// `onFreshLaunch` receives the config of a replacement.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
-        startingFreshWhenGone: Bool = true, rerun: (() async -> TerminalSurfaceConfig?)? = nil
+        startingFreshWhenGone: Bool = true, onFreshLaunch: ((TerminalSurfaceConfig) -> Void)? = nil,
+        rerun: (() async -> TerminalSurfaceConfig?)? = nil
     ) {
-        guard let ghostty = surface as? GhosttySurface, !isDetaching else { return Self.startDirect(surface, config) }
+        guard let ghostty = surface as? GhosttySurface, !isDetaching else {
+            onFreshLaunch?(config)
+            return Self.startDirect(surface, config)
+        }
         let pane = Self.pane(labels)
         relaunching += 1
         let link = ServerTerminalLink(
@@ -177,15 +181,14 @@ public final class TerminalServer {
                     surface.delegate?.surfaceDidExit(surface, code: nil)
                     return
                 }
+                onFreshLaunch?(config)
                 return start(surface, config, labels: labels, relaunching: true)
             }
-            let fresh =
-                startingFreshWhenGone
-                ? config.command.map { runRequest(running: $0, for: config, labels: labels) } : nil
+            let fresh = startingFreshWhenGone ? replacement(for: config, labels: labels, onLaunch: onFreshLaunch) : nil
             let rerunning = rerun.map { rerun in
-                { () async -> TerminalRunRequest? in
-                    guard let config = await rerun(), let command = config.command else { return nil }
-                    return self.runRequest(running: command, for: config, labels: labels)
+                { () async -> Replacement? in
+                    guard let config = await rerun() else { return nil }
+                    return self.replacement(for: config, labels: labels, onLaunch: onFreshLaunch)
                 }
             }
             launched(
@@ -514,11 +517,21 @@ public final class TerminalServer {
         }
     }
 
+    private typealias Replacement = (request: TerminalRunRequest, didStart: () -> Void)
+
+    private func replacement(
+        for config: TerminalSurfaceConfig, labels: [String: String],
+        onLaunch: ((TerminalSurfaceConfig) -> Void)?
+    ) -> Replacement? {
+        guard let command = config.command else { return nil }
+        return (runRequest(running: command, for: config, labels: labels), { onLaunch?(config) })
+    }
+
     // A terminal this app just ran ends with its pane's failure; one it reattached to outlived the last app, and is kept.
     private func launched(
         _ address: String, size recorded: (columns: Int, rows: Int)?, in link: ServerTerminalLink,
-        config: TerminalSurfaceConfig, isReattach: Bool, fresh: TerminalRunRequest?,
-        rerun: (() async -> TerminalRunRequest?)?
+        config: TerminalSurfaceConfig, isReattach: Bool, fresh: Replacement?,
+        rerun: (() async -> Replacement?)?
     ) {
         guard links[link.key] === link, let surface = link.surface, surface.closer == nil else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
@@ -567,7 +580,7 @@ public final class TerminalServer {
     // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
     private func attach(
         _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool,
-        fresh: TerminalRunRequest?, rerun: (() async -> TerminalRunRequest?)?
+        fresh: Replacement?, rerun: (() async -> Replacement?)?
     ) async {
         var address = address
         var target = terminalKey(address)
@@ -626,7 +639,10 @@ public final class TerminalServer {
                         continue
                     } catch {}
                 }
-                guard let request, let terminal = await run(request, inPlaceOf: address, in: link) else { return }
+                guard let request, let terminal = await run(request.request, inPlaceOf: address, in: link) else {
+                    return
+                }
+                request.didStart()
                 address = terminal.address
                 target = terminalKey(address)
                 recorded = (terminal.columns, terminal.rows)

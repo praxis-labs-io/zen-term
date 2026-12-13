@@ -53,6 +53,22 @@ final class CodexSetupToastsTests {
         #expect(startups == [.notInstalled, .notInstalled])
     }
 
+    @Test func setUpInstallsAndShowsTheTrustReminder() async throws {
+        let offer = AgentSetupOffer(defaults: defaults)
+        let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
+        let toasts = AgentSetupToasts(toasts: { presenter }, offer: { offer })
+        offer.started(.codex) { toasts.showStartup($0, for: .codex) }
+        await drainSetupQueue()
+
+        let button = try #require(descendants(of: host).compactMap { $0 as? AppButton }.first { $0.title == "Set Up" })
+        button.performClick(nil)
+        await drainSetupQueue()
+
+        #expect(try setup.state() == .current)
+        #expect(labels(in: host).contains("Codex Can Use zen"))
+        #expect(labels(in: host).contains { $0.contains("/hooks") && $0.contains("trust") })
+    }
+
     @Test(arguments: [true, false])
     func editedFilesStayQuiet(registered: Bool) async throws {
         if registered {

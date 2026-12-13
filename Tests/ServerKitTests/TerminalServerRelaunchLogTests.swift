@@ -66,11 +66,11 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         var askedToRerun: [String] = []
         for (index, address) in addresses.enumerated() {
             server.reattach(
-                surfaces[index], to: address, config, labels: [ServerLabel.pane: "\(41 + index)", "owner": tag]
-            ) {
-                askedToRerun.append(address)
-                return nil
-            }
+                surfaces[index], to: address, config, labels: [ServerLabel.pane: "\(41 + index)", "owner": tag],
+                rerun: {
+                    askedToRerun.append(address)
+                    return nil
+                })
         }
 
         let summary = "relaunch: 1 reattached, 2 started fresh, 0 ran directly, 1 closed, 0 failed"
@@ -143,12 +143,16 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         recipe.command = "/bin/sh"
         recipe.args = ["-c", "echo RERUN-$((40 + 2)); exec sleep 300"]
         var reruns = 0
+        var replacements: [[String]] = []
         let surface = mountedSurface(delegate: nil)
 
-        server.reattach(surface, to: exited.address, shell, labels: [ServerLabel.pane: "9", "owner": tag]) {
-            reruns += 1
-            return recipe
-        }
+        server.reattach(
+            surface, to: exited.address, shell, labels: [ServerLabel.pane: "9", "owner": tag],
+            onFreshLaunch: { replacements.append($0.args) },
+            rerun: {
+                reruns += 1
+                return recipe
+            })
         await waitUntil("an attach while the stand-in is offline", timeout: Self.serverTimeout) {
             (server.linkForTesting(of: surface)?.attemptsForTesting ?? 0) > 0
         }
@@ -163,6 +167,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         #expect(rerun.hasPrefix("standin/") && rerun != exited.address)
         #expect(try await connection.terminal(rerun).isLive)
         #expect(reruns == 1)
+        #expect(replacements == [recipe.args])
         #expect(logged().contains { $0.contains("relaunch: pane 9 started fresh: \(rerun)") })
     }
 
