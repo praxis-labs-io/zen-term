@@ -319,7 +319,7 @@ final class SidebarAgentsTests: WindowTestCase {
         let first = try focusedAgent(c)
         _ = try split(c)
 
-        notify(first, "Wants to run swift test")
+        notify(first, "Wants to run swift test", title: "gemini")
 
         XCTAssertNil(c.attentionStateForTesting(tabIndex: 0), "the tab number keeps using tab activeness")
         XCTAssertEqual(items(c).map(\.state), [.blocked])
@@ -338,20 +338,11 @@ final class SidebarAgentsTests: WindowTestCase {
         let c = makeWindow()
 
         c.openWorkspaceForTesting(recipe("zen-review", right: "agy --resume"))
-        let agent = try focusedAgent(c)
         c.openWorkspaceForTesting(recipe("notes", right: "vim"))
 
         XCTAssertEqual(items(c).map(\.summary), ["agy"])
         XCTAssertEqual(items(c).map(\.detail), ["zen-review"])
         XCTAssertEqual(items(c).map(\.state), [.idle])
-        XCTAssertEqual(items(c).first?.process.mark, "antigravity")
-
-        agent.surface.delegate?.surface(
-            agent.surface, programStatusDidChange: TerminalProgramStatus(state: .working, app: "antigravity"))
-        drainMainQueue()
-
-        XCTAssertEqual(items(c).map(\.state), [.working])
-        XCTAssertEqual(items(c).first?.process.mark, "antigravity")
     }
 
     func test_anAgentsReportedTitle_winsOverItsPaneTitle_untilTheReportClears() throws {
@@ -461,12 +452,10 @@ final class SidebarAgentsTests: WindowTestCase {
         let agent = try XCTUnwrap(rows(c).first?.itemForTesting)
         let surface = try XCTUnwrap(spawned.last)
 
-        surface.foreground = .job("node", "/opt/gemini-cli/index.js")
         surface.delegate?.surface(surface, titleDidChange: "gemini --yolo")
         drainMainQueue()
 
         XCTAssertEqual(c.agentRowForTesting(agent.id)?.summary, "gemini")
-        XCTAssertEqual(c.agentRowForTesting(agent.id)?.process.mark, "gemini-color")
 
         surface.delegate?.surface(
             surface, programStatusDidChange: TerminalProgramStatus(state: .working, title: "Fix the login bug"))

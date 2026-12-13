@@ -75,9 +75,17 @@ final class AgentRosterTests: XCTestCase {
     func test_antigravityReportKeepsAgyLaunchIdentity() {
         let roster = AgentRoster()
         roster.identify(id, name: AgentRoster.agentName(launching: "agy", listed: []), source: .launch)
-        roster.identify(id, name: "antigravity", source: .signal)
+        roster.identify(id, name: "antigravity", source: .status)
 
         XCTAssertEqual(roster.live(id)?.name, "agy")
+    }
+
+    func test_antigravityReportSupersedesANameInferredFromATitle() {
+        let roster = AgentRoster()
+        roster.identify(id, name: "gemini", source: .signal)
+        roster.identify(id, name: "antigravity", source: .status)
+
+        XCTAssertEqual(roster.live(id)?.name, "antigravity")
     }
 
     func test_aNotificationTitle_namingNoAgent_isNoAgent() {

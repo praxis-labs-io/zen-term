@@ -25,7 +25,7 @@ enum AgentRules {
             ])
         ),
         ("claude", .regex(claudeLaunchTitle)),
-        ("gemini", .regex(#"^(?:◇ Ready|[✦⏲] Working…|✋ Action Required|Gemini CLI) \(.+\) *$"#)),
+        ("gemini", .regex(#"^(?:◇ +Ready|✦ +.+|⏲ +Working…|✋ +Action Required|Gemini CLI) \(.+\) *$"#)),
     ]
 
     // Claude's later titles carry only the tool name, so the one that names it is the one it opens with.
@@ -77,17 +77,18 @@ enum AgentRules {
             match: .regex("(?:^| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)")),
     ]
 
-    private static let gemini: [AgentStateRule] = [
-        AgentStateRule(
-            id: "gemini_title_blocked", state: .blocked, priority: 1_100, region: .oscTitle,
-            match: .regex("^✋")),
-        AgentStateRule(
-            id: "gemini_title_working", state: .working, priority: 1_050, region: .oscTitle,
-            match: .regex("^[✦⏲]")),
-        AgentStateRule(
-            id: "gemini_title_idle", state: .idle, priority: 250, region: .oscTitle,
-            match: .regex("^◇")),
-    ]
+    private static let gemini: [AgentStateRule] =
+        [
+            AgentStateRule(
+                id: "gemini_title_blocked", state: .blocked, priority: 2_100, region: .oscTitle,
+                match: .regex("^✋")),
+            AgentStateRule(
+                id: "gemini_title_working", state: .working, priority: 2_050, region: .oscTitle,
+                match: .regex("^[✦⏲]")),
+            AgentStateRule(
+                id: "gemini_title_idle", state: .idle, priority: 1_250, region: .oscTitle,
+                match: .regex("^◇")),
+        ] + progressOnly
 
     // Without OSC 7501 Claude's title flickers to idle mid-turn while progress holds working, so progress is its state.
     private static let progressOnly: [AgentStateRule] = [

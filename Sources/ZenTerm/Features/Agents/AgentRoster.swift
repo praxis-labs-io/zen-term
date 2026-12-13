@@ -3,7 +3,7 @@ import Foundation
 // Which surfaces in one window run an agent, which agent, and what it last said. Main-thread only.
 final class AgentRoster {
     enum Source: Int, Comparable {
-        case signal, launch
+        case signal, status, launch
 
         static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
     }

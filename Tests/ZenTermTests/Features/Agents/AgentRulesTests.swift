@@ -19,7 +19,7 @@ final class AgentRulesTests: XCTestCase {
             ("✦ Reading files (repo)", .working, "gemini_title_working"),
             ("◇ Ready (repo)", .idle, "gemini_title_idle"),
         ] {
-            let outcome = AgentStateEngine.evaluate(rules, title: title, progress: AgentRules.clearedProgress)
+            let outcome = AgentStateEngine.evaluate(rules, title: title, progress: "4;3")
             XCTAssertEqual(outcome, .matched(state, ruleID: ruleID))
             XCTAssertEqual(tracker.publish(id, outcome), state)
         }
@@ -28,12 +28,23 @@ final class AgentRulesTests: XCTestCase {
     func test_geminiIsRecognizedByItsTerminalTitle() {
         XCTAssertEqual(AgentKey.of("Gemini CLI"), "gemini")
         for title in [
-            "◇ Ready (repo)  ", "✦ Working… (repo)", "⏲ Working… (repo)", "✋ Action Required (repo)",
+            "◇ Ready (repo)  ", "✦ Reading files (repo)", "✦ Working… (repo)", "⏲ Working… (repo)",
+            "✋ Action Required (repo)",
             "Gemini CLI (repo)",
         ] {
             XCTAssertEqual(AgentRules.agentName(matching: title), "gemini", title)
         }
         XCTAssertNil(AgentRules.agentName(matching: "✦ release build"))
+    }
+
+    func test_progressStillWorksWithoutGeminiStateTitles() {
+        XCTAssertEqual(AgentKey.of("gemini-cli"), "gemini")
+        XCTAssertNil(AgentKey.of("mygemini"))
+        for name in ["gemini", "mygemini"] {
+            let rules = AgentRules.rules(for: name)
+            let outcome = AgentStateEngine.evaluate(rules, title: name, progress: "4;3")
+            XCTAssertEqual(outcome, .matched(.working, ruleID: "progress_working"), name)
+        }
     }
 
     func test_antigravityUsesProgressUntilItsOwnStatusArrives() {
