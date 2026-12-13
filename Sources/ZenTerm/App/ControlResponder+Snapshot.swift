@@ -13,6 +13,9 @@ extension ControlResponder {
         if let place = pages.page(request.args.pane, for: request) {
             target = (place.page.token, place.page.page.view, place.window)
         } else {
+            guard request.caller?.terminal == nil else {
+                return reply(.failure(ControlError(.notFound, "The web pane is closed.")))
+            }
             switch pane(request.args.pane, for: request) {
             case .failure(let error): return reply(.failure(error))
             case .success(let place): target = (place.pane.token, place.pane.surface.view, place.window)

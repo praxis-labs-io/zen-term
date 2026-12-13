@@ -86,8 +86,17 @@ final class ControlPageTests: WindowTestCase {
         let others = try XCTUnwrap(try send(.pageOpen, ControlArgs(address: closed, newTab: true)).get() as? PageResult)
 
         let opened = try XCTUnwrap(
-            try send(.pageOpen, ControlArgs(dir: .right, address: closed), relayedFrom: "work-dev/t5").get()
-                as? PageResult)
+            try send(.pageOpen, ControlArgs(dir: .right, name: "relayed", address: closed), relayedFrom: "work-dev/t5")
+                .get() as? PageResult)
+        var routing = responder
+        routing.terminalAddress = { $0 is RecordingSurface ? "work-dev/t5" : nil }
+        let admitted = try routing.admitted(
+            ControlRequest(
+                id: 2, cmd: .pageRead, args: ControlArgs(workspace: "/unused", pane: .name("relayed")),
+                caller: ControlCaller(pane: nil, cwd: nil, terminal: "work-dev/t5"))
+        ).get()
+        XCTAssertEqual(admitted.args.pane, .token(opened.pane))
+        XCTAssertNil(admitted.args.workspace)
         let read = try XCTUnwrap(
             try send(.pageRead, ControlArgs(pane: .token(opened.pane)), relayedFrom: "work-dev/t5").get()
                 as? PageResult)

@@ -13,9 +13,15 @@ extension ControlResponder {
         let caller = ControlCaller(pane: shown.pane.token, cwd: nil, terminal: terminal)
         let relayed = ControlRequest(id: request.id, cmd: request.cmd, args: request.args, caller: caller, v: request.v)
         let target = request.args.pane.flatMap { _ in pages.page(request.args.pane, for: relayed) }
-        let refusal = RelayedCallerScope.refusal(
+        if let refusal = RelayedCallerScope.refusal(
             of: request.cmd, pane: request.args.pane, targetParent: target?.page.record.parent,
             caller: shown.pane.token)
-        return refusal.map { .failure($0) } ?? .success(relayed)
+        {
+            return .failure(refusal)
+        }
+        var args = request.args
+        args.workspace = nil
+        args.pane = target.map { .token($0.page.token) }
+        return .success(ControlRequest(id: request.id, cmd: request.cmd, args: args, caller: caller, v: request.v))
     }
 }

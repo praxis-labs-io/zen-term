@@ -40,7 +40,14 @@ struct ControlResponder {
         case .tabClose: reply(closeTab(request))
         case .paneCanSplit: reply(checkSplit(request))
         case .paneFocus: reply(pages.focusPageIfAddressed(request) ?? focusPane(request))
-        case .paneClose: reply(pages.closePageIfAddressed(request) ?? closePane(request))
+        case .paneClose:
+            if let closed = pages.closePageIfAddressed(request) {
+                reply(closed)
+            } else if request.caller?.terminal != nil {
+                reply(.failure(ControlError(.notFound, "The web pane is closed.")))
+            } else {
+                reply(closePane(request))
+            }
         case .panePlace: placePane(request, reply: reply)
         case .paneSnapshot: snapshotPane(request, reply: reply)
         case .paneResize: reply(resizePane(request))
