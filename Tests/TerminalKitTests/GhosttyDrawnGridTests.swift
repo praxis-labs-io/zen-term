@@ -8,9 +8,10 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.serialized, .leakChecked)
 final class GhosttyDrawnGridTests: SurfaceHostSuite {
-    private func started() throws -> (GhosttySurface, TerminalGrid) {
-        let surface = mount(GhosttySurface())
-        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "seq 200; sleep 100"]))
+    private func started(_ script: String = "exec sleep 100") throws -> (GhosttySurface, TerminalGrid) {
+        let surface = hold(GhosttySurface())
+        surface.view.frame = Self.surfaceFrame
+        surface.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", script], backingScale: 2))
         try requireStarted(surface)
         let grid = surface.grid
         return (surface, try #require(grid))
@@ -45,14 +46,20 @@ final class GhosttyDrawnGridTests: SurfaceHostSuite {
     }
 
     @Test func aTallerGridKeepsItsCursorRowInsideThePane() async throws {
-        let (surface, grid) = try started()
+        let (surface, grid) = try started("read -r row; printf '\\033[%s;1H' \"$row\"; exec sleep 100")
         let fitted = surface.hostView.placement.fitted
         let drawn = GridPlacement.Size(columns: fitted.columns, rows: fitted.rows + 10)
         surface.hostView.drawnGrid = drawn
         await waitUntil("libghostty to take \(drawn)", timeout: .seconds(5)) { self.size(grid) == drawn }
 
-        surface.hostView.layoutCanvas()
+        surface.paste(String(drawn.rows))
+        surface.submit()
+        await waitUntil("the cursor to reach the last drawn row", timeout: .seconds(5)) {
+            grid.cursorPoint?.row == grid.screenTop + drawn.rows - 1
+        }
+
         let host = surface.hostView
+        host.layoutCanvas()
         let cursorBottom = try #require(host.placement.cursorBottom)
         let rowBottom = host.canvas.frame.maxY - cursorBottom
         #expect(host.canvas.frame.maxY > host.bounds.height, "the grid never shifted up")
