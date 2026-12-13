@@ -39,9 +39,11 @@ the user can act in those sessions, as `pane.send` lets it type into any termina
 
 ZenTerm Server relays a request from a terminal on another machine with `caller.terminal`, the
 terminal's address as this Mac's server names it. Any process on that machine can send one, so it
-reaches only the pane showing that terminal: `page.open` beside it or in its workspace, and
-`page.navigate`, `page.read`, `page.eval`, `page.console`, `pane.snapshot` and
-`pane.close` on the web panes that pane opened. Any other command is `refused`, and another pane's page is `not_found`.
+reaches only the pane showing that terminal. `page.open` opens beside it or in its workspace
+when the tab belongs to that terminal's machine. A remote float in a tab belonging to another
+machine has to use a tab on its own machine to open a page. `page.navigate`, `page.read`,
+`page.eval`, `page.console`, `pane.snapshot` and `pane.close` reach only pages that pane opened
+on its machine. Any other command is `refused`, and another pane's page is `not_found`.
 
 A served folder listens on `127.0.0.1` only, where any process and any browser page on the Mac
 can connect. Its URL's first path segment is a random token, and a request without it answers
