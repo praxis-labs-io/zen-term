@@ -1092,7 +1092,7 @@ extension PaneCanvasController: PageSurfaceDelegate {
     func pageDidFinishLoad(_ page: PageSurface) {
         guard let id = pageByLeaf.first(where: { $0.value === page })?.key, let token = tokenByLeaf[id] else { return }
         let store = pageImages
-        Task { await store.keepImage(of: page, token: token) }
+        Task { await store.keepImage(for: token, drawing: page.drawnImage) }
     }
 
     private func coverWithLastImage(_ page: PageSurface, token: Int) {

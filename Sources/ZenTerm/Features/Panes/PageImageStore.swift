@@ -1,7 +1,6 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import PageKit
 import ServerKit
 import UniformTypeIdentifiers
 
@@ -17,6 +16,7 @@ actor PageImageStore {
     private static let pointsPerInch: CGFloat = 72
 
     private let folder: URL?
+    private var captures: [Int: UUID] = [:]
 
     init(folder: URL?) {
         self.folder = folder
@@ -48,13 +48,21 @@ actor PageImageStore {
         try? (data as Data).write(to: file, options: .atomic)
     }
 
-    // Nonisolated, so the page draws on the main actor and only the encode and write run here.
-    nonisolated func keepImage(of page: PageSurface, token: Int) async {
-        guard let drawn = await page.drawnImage() else { return }
-        await save(drawn.image, scale: drawn.scale, for: token)
+    func keepImage(
+        for token: Int, drawing draw: @MainActor @Sendable () async -> (image: CGImage, scale: CGFloat)?
+    ) async {
+        guard folder != nil else { return }
+        let capture = UUID()
+        captures[token] = capture
+        let drawn = await draw()
+        guard captures[token] == capture else { return }
+        captures[token] = nil
+        guard let drawn else { return }
+        save(drawn.image, scale: drawn.scale, for: token)
     }
 
     func discard(_ token: Int) {
+        captures[token] = nil
         guard let file = file(for: token) else { return }
         try? FileManager.default.removeItem(at: file)
     }

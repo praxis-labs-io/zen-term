@@ -308,7 +308,7 @@ public final class PageSurface: NSObject {
     /// What the page shows, with its pixels per point. Nil when it shows in no window, is still covered, or WebKit
     /// cannot draw it.
     public func drawnImage() async -> (image: CGImage, scale: CGFloat)? {
-        guard let made, made.window != nil, cover == nil, made.bounds.width > 0, made.bounds.height > 0,
+        guard !hasEnded, let made, made.window != nil, cover == nil, made.bounds.width > 0, made.bounds.height > 0,
             let shown = try? await made.takeSnapshot(configuration: nil),
             let image = shown.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
