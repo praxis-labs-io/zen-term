@@ -522,6 +522,7 @@ public final class PageSurface: NSObject, ServedPage {
     @discardableResult
     public func goBack() -> Bool {
         guard let navigation = webView.goBack() else { return false }
+        cancelTunnelOpening()
         awaited = navigation
         isNavigating = true
         return true
@@ -530,6 +531,7 @@ public final class PageSurface: NSObject, ServedPage {
     @discardableResult
     public func goForward() -> Bool {
         guard let navigation = webView.goForward() else { return false }
+        cancelTunnelOpening()
         awaited = navigation
         isNavigating = true
         return true

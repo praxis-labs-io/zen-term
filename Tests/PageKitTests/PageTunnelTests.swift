@@ -16,6 +16,7 @@ struct PageTunnelTests {
         }
         var opened: [URL] = []
         var refusal: String?
+        var pauseOpen: (() async -> Void)?
         var otherForward: URL?
         var destinations: [URL: URL] = [:]
         var closed = false
@@ -23,6 +24,7 @@ struct PageTunnelTests {
 
         func open(_ url: URL) async throws -> URL {
             opened.append(url)
+            await pauseOpen?()
             if let refusal { throw Refusal(errorDescription: refusal) }
             if let local = destinations[url] {
                 pages[local] = url
@@ -197,6 +199,30 @@ struct PageTunnelTests {
         let load = await restored.settled(within: 5)
         #expect(second.opened == [machineURL])
         #expect(load.url == machineURL.absoluteString)
+    }
+
+    @Test func goingBackCancelsAPendingTunnelLoad() async throws {
+        let tunnel = FakeTunnel()
+        let page = page(through: tunnel)
+        defer { page.end() }
+        let first = try #require(URL(string: "data:text/html,<p>First</p>"))
+        let second = try #require(URL(string: "data:text/html,<p>Second</p>"))
+        page.load(first)
+        _ = await page.settled(within: 5)
+        page.load(second)
+        _ = await page.settled(within: 5)
+
+        let (held, release) = AsyncStream<Void>.makeStream()
+        defer { release.finish() }
+        tunnel.pauseOpen = {
+            for await _ in held { return }
+        }
+        try page.load("localhost:3000")
+        await waitUntil("the forward starts") { !tunnel.opened.isEmpty }
+        #expect(page.goBack())
+        let back = await page.settled(within: 1)
+        #expect(back.error == nil)
+        #expect(back.url == first.absoluteString)
     }
 
     @Test func aReloadOpensTheTunnelAgain() async throws {
