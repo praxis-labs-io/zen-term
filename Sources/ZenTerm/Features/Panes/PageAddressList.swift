@@ -4,7 +4,7 @@ import PageKit
 // What a web pane's address list holds: the pane's own history, then the pages open in other tabs and workspaces.
 struct PageAddressList: Equatable {
     enum Pick: Equatable {
-        case history(offset: Int)
+        case history(UUID)
         case page(token: Int)
     }
 
@@ -27,7 +27,7 @@ struct PageAddressList: Equatable {
             history.map { entry in
                 let content = PaneCanvasController.pageHeaderContent(
                     title: entry.title, url: entry.url, file: entry.file, workspace: workspace)
-                return (content, entry.offset == 0 ? Self.currentMark : nil, .history(offset: entry.offset))
+                return (content, entry.offset == 0 ? Self.currentMark : nil, .history(entry.id))
             }
         }
         addSection("Open Pages") {
@@ -61,7 +61,7 @@ struct PageAddressList: Equatable {
     @MainActor
     static func take(_ pick: Pick, in page: PageSurface, focusing focus: (Int) -> Void) {
         switch pick {
-        case .history(let offset): page.goToHistoryEntry(at: offset)
+        case .history(let id): page.goToHistoryEntry(id)
         case .page(let token): focus(token)
         }
     }

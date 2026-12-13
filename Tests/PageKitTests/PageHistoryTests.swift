@@ -53,7 +53,7 @@ struct PageHistoryTests {
         #expect(page.history.map(\.title) == ["Three", "Two", "One"])
         #expect(page.history.map(\.url) == ["/three", "/two", "/one"].map(site.url))
 
-        page.goToHistoryEntry(at: -1)
+        page.goToHistoryEntry(try #require(page.history.last).id)
         let load = await page.settled(within: 5)
 
         #expect(load.title == "One")

@@ -8,6 +8,8 @@ import ZenTermTestSupport
 final class PaneHeaderWindowTests: WindowTestCase {
     private let shell = PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev/zen-term")
     private var chosen: [PaneHeader.Control] = []
+    private let previousEntry = PageHistoryEntry(
+        offset: -1, url: URL(string: "https://example.com/")!, title: "Example Domain")
 
     override func setUp() {
         super.setUp()
@@ -88,11 +90,11 @@ final class PaneHeaderWindowTests: WindowTestCase {
             process: .web, name: "Getting Started", address: HeaderAddress.site(try XCTUnwrap(URL(string: full))))
         header.onAddressSubmit = { _ in true }
         header.onAddressEnd = { window.makeFirstResponder(nil) }
-        header.addressList = {
+        header.addressList = { [previousEntry] in
             PageAddressList(
                 history: [
                     PageHistoryEntry(offset: 0, url: URL(string: full)!, title: "Getting Started"),
-                    PageHistoryEntry(offset: -1, url: URL(string: "https://example.com/")!, title: "Example Domain"),
+                    previousEntry,
                 ],
                 openPages: [], workspace: nil)
         }
@@ -161,7 +163,7 @@ final class PaneHeaderWindowTests: WindowTestCase {
         window.sendEvent(try TypedKey.arrowDown.event(in: window))
         window.sendEvent(try TypedKey.returnKey.event(in: window))
 
-        XCTAssertEqual(picks(), [.history(offset: -1)])
+        XCTAssertEqual(picks(), [.history(previousEntry.id)])
         XCTAssertFalse(header.addressSuggestionsForTesting.isOpen)
         XCTAssertNil(header.addressFieldForTesting.text.currentEditor())
     }

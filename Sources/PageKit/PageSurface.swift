@@ -111,6 +111,7 @@ public final class PageSurface: NSObject, ServedPage {
     private var response: (url: URL?, status: Int?, contentType: String?)?
     private let statuses = NSMapTable<WKBackForwardListItem, NSNumber>.weakToStrongObjects()
     private let contentTypes = NSMapTable<WKBackForwardListItem, NSString>.weakToStrongObjects()
+    private let historyIDs = NSMapTable<WKBackForwardListItem, NSUUID>.weakToStrongObjects()
     private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
     // WebKit never answers a script whose document a load replaced, so a commit ends each race in flight.
@@ -625,15 +626,23 @@ public final class PageSurface: NSObject, ServedPage {
             + list.backList.reversed().enumerated().map { (-$0.offset - 1, $0.element) }
         return items.map { offset, item in
             let shown = tunnel?.remote(item.url) ?? item.url
+            let id = historyIDs.object(forKey: item) ?? NSUUID()
+            historyIDs.setObject(id, forKey: item)
             return PageHistoryEntry(
-                offset: offset, url: shown, title: item.title ?? "",
+                id: id as UUID, offset: offset, url: shown, title: item.title ?? "",
                 file: shown.isFileURL ? shown : servedFile(at: shown))
         }
     }
 
-    /// Moves through history to the entry at `offset`, as that many Back or Forward presses would.
-    public func goToHistoryEntry(at offset: Int) {
-        guard offset != 0, let made, let item = made.backForwardList.item(at: offset) else { return }
+    /// Moves to the history entry with `id` if it is still in the back or forward list.
+    public func goToHistoryEntry(_ id: UUID) {
+        guard let made else { return }
+        let list = made.backForwardList
+        guard
+            let item = (list.backList + list.forwardList).first(where: {
+                historyIDs.object(forKey: $0) as UUID? == id
+            })
+        else { return }
         cancelTunnelOpening()
         awaited = made.go(to: item)
         isNavigating = awaited != nil
