@@ -1,4 +1,4 @@
-import CryptoKit
+import Digests
 import Foundation
 
 public typealias ClaudeSetupFiles = SessionHookFiles
@@ -29,7 +29,7 @@ public struct SessionHookFiles: Equatable, Sendable {
     }
 
     static func digest(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        SHA256Digest(data).hex()
     }
 
     func isShipped(_ data: Data) -> Bool {
@@ -68,7 +68,8 @@ public struct SessionHookFiles: Equatable, Sendable {
     }
 
     private static func build(of contents: URL) -> Int? {
-        let info = NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist"))
-        return (info?["CFBundleVersion"] as? String).flatMap { Int($0) }
+        let plist = (try? Data(contentsOf: contents.appendingPathComponent("Info.plist")))
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
+        return (plist?["CFBundleVersion"] as? String).flatMap { Int($0) }
     }
 }

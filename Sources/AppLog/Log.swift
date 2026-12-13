@@ -1,6 +1,9 @@
 import Foundation
 import Synchronization
-import os
+
+#if canImport(os)
+    import os
+#endif
 
 /// The `os.Logger` category and the `[name]` tag in the file line.
 public struct LogCategory: Hashable, Sendable {
@@ -22,7 +25,7 @@ public struct LogCategory: Hashable, Sendable {
     public static let drawers = LogCategory("drawers")
 }
 
-/// Writes each line to `os.Logger` (subsystem `com.drucial.ZenTerm`) and to `fileSink`.
+/// Writes each line to `os.Logger` (subsystem `com.drucial.ZenTerm`) where it exists, and to `fileSink`.
 public enum Log {
     /// Seeded from `ZENTERM_LOG_VERBOSE=1`; the app overrides it from config at launch.
     public static var isVerbose: Bool {
@@ -55,7 +58,9 @@ public enum Log {
     }
 
     private static func write(_ level: LogLevel, _ text: String, _ category: LogCategory) {
-        logger(for: category).log(level: level.osLogType, "\(text, privacy: .public)")
+        #if canImport(os)
+            logger(for: category).log(level: level.osLogType, "\(text, privacy: .public)")
+        #endif
         let entry = LogEntry(level: level, category: category.name, message: text, timestamp: Date())
         fileSink?.writeLine(entry.fileLine())
     }
@@ -65,17 +70,21 @@ public enum Log {
     private struct State {
         var isVerbose = ProcessInfo.processInfo.environment["ZENTERM_LOG_VERBOSE"] == "1"
         var fileSink: LogFileSink?
-        var loggers: [String: Logger] = [:]
+        #if canImport(os)
+            var loggers: [String: Logger] = [:]
+        #endif
     }
 
     private static let state = Mutex(State())
 
-    private static func logger(for category: LogCategory) -> Logger {
-        state.withLock { state in
-            if let existing = state.loggers[category.name] { return existing }
-            let logger = Logger(subsystem: subsystem, category: category.name)
-            state.loggers[category.name] = logger
-            return logger
+    #if canImport(os)
+        private static func logger(for category: LogCategory) -> Logger {
+            state.withLock { state in
+                if let existing = state.loggers[category.name] { return existing }
+                let logger = Logger(subsystem: subsystem, category: category.name)
+                state.loggers[category.name] = logger
+                return logger
+            }
         }
-    }
+    #endif
 }

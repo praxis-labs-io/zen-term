@@ -117,16 +117,18 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         ]
     }
 
-    /// The folder of the running program's executable, with links resolved, as libghostty reads it for
-    /// `GHOSTTY_BIN_DIR`.
-    public static var executableDirectory: String? {
-        var size: UInt32 = 0
-        _ = _NSGetExecutablePath(nil, &size)
-        var raw = [CChar](repeating: 0, count: Int(size))
-        guard _NSGetExecutablePath(&raw, &size) == 0, let real = realpath(raw, nil) else { return nil }
-        defer { free(real) }
-        return (String(cString: real) as NSString).deletingLastPathComponent
-    }
+    #if canImport(Darwin)
+        /// The folder of the running program's executable, with links resolved, as libghostty reads it for
+        /// `GHOSTTY_BIN_DIR`.
+        public static var executableDirectory: String? {
+            var size: UInt32 = 0
+            _ = _NSGetExecutablePath(nil, &size)
+            var raw = [CChar](repeating: 0, count: Int(size))
+            guard _NSGetExecutablePath(&raw, &size) == 0, let real = realpath(raw, nil) else { return nil }
+            defer { free(real) }
+            return (String(cString: real) as NSString).deletingLastPathComponent
+        }
+    #endif
 
     /// The variables of `environment`, inherited from a ZenTerm pane, to overwrite so that no colon-separated list in
     /// it, such as `PATH` or a version manager's saved copy of it, names the binaries folder of the ZenTerm that ran

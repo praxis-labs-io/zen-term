@@ -1,5 +1,8 @@
 import Foundation
-import os
+
+#if canImport(os)
+    import os
+#endif
 
 public enum LogLevel: String, Sendable {
     case debug, info, warning, error
@@ -13,15 +16,17 @@ public enum LogLevel: String, Sendable {
         }
     }
 
-    // `OSLogType` has no warning level, so `warning` maps to `.default`.
-    var osLogType: OSLogType {
-        switch self {
-        case .debug: return .debug
-        case .info: return .info
-        case .warning: return .default
-        case .error: return .error
+    #if canImport(os)
+        // `OSLogType` has no warning level, so `warning` maps to `.default`.
+        var osLogType: OSLogType {
+            switch self {
+            case .debug: return .debug
+            case .info: return .info
+            case .warning: return .default
+            case .error: return .error
+            }
         }
-    }
+    #endif
 }
 
 public struct LogEntry: Equatable, Sendable {

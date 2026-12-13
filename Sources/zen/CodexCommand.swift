@@ -1,6 +1,13 @@
 import ArgumentParser
-import Darwin
 import Foundation
+
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Musl)
+    import Musl
+#elseif canImport(Glibc)
+    import Glibc
+#endif
 
 struct CodexCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -70,6 +77,9 @@ struct CodexCommand: ParsableCommand {
         command += ["codex"] + (try launchArguments(environment: environment))
         var argv = command.map { strdup($0) } + [nil]
         defer { for argument in argv { free(argument) } }
+        #if os(Linux)
+            signal(SIGPIPE, SIG_DFL)
+        #endif
         _ = execv(command[0], &argv)
         let error = errno
         throw ZenFailure.app("Couldn't start Codex: \(String(cString: strerror(error))).")

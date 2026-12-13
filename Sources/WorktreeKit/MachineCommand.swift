@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 // Blocking by design: callers own the hop off the main thread.
 public nonisolated enum MachineCommand {
@@ -49,7 +49,7 @@ public nonisolated enum MachineCommand {
         var homeOverride: URL?
     }
 
-    private static let state = OSAllocatedUnfairLock(initialState: State())
+    private static let state = Mutex(State())
     private static let homeTimeout: TimeInterval = 30
     private static let fileCheckTimeout: TimeInterval = 30
     // Past the server's own deadline at the default `machine_timeout` (30 s to dial, 30 s plus the exec's to answer).
@@ -133,7 +133,7 @@ public nonisolated enum MachineCommand {
     private static func wait(for invocation: Invocation, through transport: @escaping RemoteTransport)
         -> Result<Subprocess.Output, Error>
     {
-        let answer = OSAllocatedUnfairLock<Result<Subprocess.Output, Error>?>(initialState: nil)
+        let answer = Answer()
         // swiftlint:disable:next dispatch_semaphore - blocking by design: git callers are synchronous and run off-main
         let answered = DispatchSemaphore(value: 0)
         Task {
@@ -143,12 +143,17 @@ public nonisolated enum MachineCommand {
             } catch {
                 result = .failure(error)
             }
-            answer.withLock { $0 = result }
+            answer.result.withLock { $0 = result }
             answered.signal()
         }
         guard answered.wait(timeout: .now() + invocation.timeout + wedgedServerGuard) == .success else {
             return .failure(Subprocess.TimedOut())
         }
-        return answer.withLock { $0 } ?? .failure(NoServer(machine: invocation.machine.name))
+        return answer.result.withLock { $0 } ?? .failure(NoServer(machine: invocation.machine.name))
+    }
+
+    // A `Mutex` cannot be copied into the transport's Task, so the Task shares this reference to it.
+    private final class Answer: Sendable {
+        let result = Mutex<Result<Subprocess.Output, Error>?>(nil)
     }
 }
