@@ -314,7 +314,9 @@ loopback host, a followed main-frame link to one, and a reload, through it. The 
 `PageForwards.shared`, which calls ZenTerm Server's `machine.forward`: the server adds `ssh -O
 forward` to the machine's ControlMaster login, or opens a batch-mode one, and answers with this
 Mac's port. `PageSurface.url` maps the local port back, so the layout and the control socket hold
-the machine's address. `PageForwards` counts the panes riding each forward and calls
+the machine's address. Remote panes restore that address through a new forward. WebKit history
+is saved for this Mac's panes only because it can contain ports assigned to forwards.
+`PageForwards` counts the panes riding each forward and calls
 `machine.unforward` when the last one ends. A subresource on another loopback port loads on this
 Mac. A file path in such a page is the machine's: `PageAddress` reads text shaped like a path
 without looking at this Mac's disk, `PageFolders` keys each folder by its machine and sends

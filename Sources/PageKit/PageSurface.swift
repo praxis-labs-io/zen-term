@@ -323,17 +323,19 @@ public final class PageSurface: NSObject, ServedPage {
     /// WebKit's opaque record of the page's history and scroll position, for `restore(_:else:refused:)` in a later
     /// launch. A page with no web view yet reports the state it was given.
     public var sessionState: Data? {
+        guard tunnel == nil else { return nil }
         if let restoring { return restoring }
         return made?.interactionState as? Data
     }
 
     /// Restores the page and serves any folders its saved history holds.
     public func restore(
-        _ state: Data?, else url: URL, serving savedFolders: [URL: URL] = [:],
+        _ savedState: Data?, else url: URL, serving savedFolders: [URL: URL] = [:],
         refused: @escaping @MainActor () -> Void = {}
     ) {
         fileLoad = nil
         tunnelOpening?.cancel()
+        let state = tunnel == nil ? savedState : nil
         restoring = state
         failure = nil
         pendingURL = url

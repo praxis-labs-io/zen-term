@@ -176,6 +176,29 @@ struct PageTunnelTests {
         #expect(page.url == destination)
     }
 
+    @Test func restoringARemotePageUsesItsMachineAddressInsteadOfASavedForward() async throws {
+        let site = try await LoopbackSite(["/": .init(status: 200, html: "<p>Loaded</p>")])
+        defer { site.stop() }
+        let machineURL = try #require(URL(string: "http://localhost:3000/"))
+        let first = FakeTunnel()
+        first.destinations[machineURL] = site.url("/")
+        let original = page(through: first)
+        defer { original.end() }
+        original.load(machineURL)
+        _ = await original.settled(within: 5)
+        let view = try #require(original.view.subviews.first as? WKWebView)
+        let legacyState = try #require(view.interactionState as? Data)
+        #expect(original.sessionState == nil)
+
+        let second = FakeTunnel()
+        let restored = page(through: second)
+        defer { restored.end() }
+        restored.restore(legacyState, else: machineURL)
+        let load = await restored.settled(within: 5)
+        #expect(second.opened == [machineURL])
+        #expect(load.url == machineURL.absoluteString)
+    }
+
     @Test func aReloadOpensTheTunnelAgain() async throws {
         let tunnel = FakeTunnel()
         let page = page(through: tunnel)
