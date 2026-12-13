@@ -83,12 +83,17 @@ public final class TerminalServer {
 
     /// Runs `config`'s command in a new terminal labeled `labels` and shows it in `surface`. Starts `config` directly
     /// when it names no command or the server cannot run it. A surface terminated later ends its terminal.
-    public func start(_ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String]) {
-        start(surface, config, labels: labels, relaunching: false)
+    /// `onStart` runs after a terminal starts.
+    public func start(
+        _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String],
+        onStart: (() -> Void)? = nil
+    ) {
+        start(surface, config, labels: labels, relaunching: false, onStart: onStart)
     }
 
     private func start(
-        _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String], relaunching: Bool
+        _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String], relaunching: Bool,
+        onStart: (() -> Void)?
     ) {
         let pane = Self.pane(labels)
         guard let ghostty = surface as? GhosttySurface, !isDetaching, let command = config.command else {
@@ -98,14 +103,14 @@ public final class TerminalServer {
                     isDetaching ? "the app is detaching" : served ? "it names no command" : "its surface is not served"
                 settle(config.machine == nil ? .direct : .failed, pane: pane, detail: detail)
             }
-            return Self.startDirect(surface, config)
+            return Self.startDirect(surface, config, onStart: onStart)
         }
         let link = ServerTerminalLink(
             surface: ghostty, server: self, pane: pane, token: labels[ServerLabel.pane],
             awaitsRelaunchOutcome: relaunching, inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         if let machine = config.machine {
-            return start(link, on: machine, running: command, for: config, labels: labels)
+            return start(link, on: machine, running: command, for: config, labels: labels, onStart: onStart)
         }
         unsettled += 1
         Task {
@@ -119,7 +124,7 @@ public final class TerminalServer {
                 let terminal = try await connection.run(request)
                 launched(
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
-                    isReattach: false, fresh: nil, rerun: nil)
+                    isReattach: false, fresh: nil, rerun: nil, onStart: onStart)
             } catch {
                 directStarts += 1
                 lastDirectStartReason = error.localizedDescription
@@ -128,20 +133,26 @@ public final class TerminalServer {
                 settle(link, .direct, detail: "the server terminal did not start")
                 forget(link)
                 ghostty.start(config)
-                if ghostty.isStarted { report(.direct, to: ghostty) }
+                if ghostty.isStarted {
+                    onStart?()
+                    report(.direct, to: ghostty)
+                }
                 if let sentRun { await endStrandedRun(of: sentRun, for: link, ghostty) }
             }
         }
     }
 
-    /// Shows the terminal at `address` in `surface`. One whose program exited or was killed shows what it left and
-    /// ends the surface, unless `rerun` answers a config to run in its place. One the server lost or has no record of
-    /// is replaced by `config` in a new terminal labeled `labels`. With `startingFreshWhenGone` false, either just ends.
+    /// Shows the terminal at `address` in `surface`; `rerun` may restart a program that ended.
+    /// `startingFreshWhenGone` allows a new terminal with `config` and `labels` when the terminal is gone.
+    /// `onFreshLaunch` receives the config of a replacement.
     public func reattach(
         _ surface: TerminalSurface, to address: String, _ config: TerminalSurfaceConfig, labels: [String: String],
-        startingFreshWhenGone: Bool = true, rerun: (() async -> TerminalSurfaceConfig?)? = nil
+        startingFreshWhenGone: Bool = true, onFreshLaunch: ((TerminalSurfaceConfig) -> Void)? = nil,
+        rerun: (() async -> TerminalSurfaceConfig?)? = nil
     ) {
-        guard let ghostty = surface as? GhosttySurface, !isDetaching else { return Self.startDirect(surface, config) }
+        guard let ghostty = surface as? GhosttySurface, !isDetaching else {
+            return Self.startDirect(surface, config, onStart: { onFreshLaunch?(config) })
+        }
         let pane = Self.pane(labels)
         relaunching += 1
         let link = ServerTerminalLink(
@@ -177,15 +188,13 @@ public final class TerminalServer {
                     surface.delegate?.surfaceDidExit(surface, code: nil)
                     return
                 }
-                return start(surface, config, labels: labels, relaunching: true)
+                return start(surface, config, labels: labels, relaunching: true, onStart: { onFreshLaunch?(config) })
             }
-            let fresh =
-                startingFreshWhenGone
-                ? config.command.map { runRequest(running: $0, for: config, labels: labels) } : nil
+            let fresh = startingFreshWhenGone ? replacement(for: config, labels: labels, onLaunch: onFreshLaunch) : nil
             let rerunning = rerun.map { rerun in
-                { () async -> TerminalRunRequest? in
-                    guard let config = await rerun(), let command = config.command else { return nil }
-                    return self.runRequest(running: command, for: config, labels: labels)
+                { () async -> Replacement? in
+                    guard let config = await rerun() else { return nil }
+                    return self.replacement(for: config, labels: labels, onLaunch: onFreshLaunch)
                 }
             }
             launched(
@@ -341,6 +350,24 @@ public final class TerminalServer {
         if let refused = MachineRefused.unconnected(reported: view) { throw refused }
     }
 
+    /// This Mac's port carrying loopback `host:port` on added machine `machine`, by its name or id, over its shared ssh
+    /// login. Throws `MachineRefused` with the server's reason, such as a machine reached through a command, which has
+    /// no ssh login.
+    public func forward(_ host: String, port: Int, on machine: String) async throws -> Int {
+        try await connection.connect()
+        do {
+            return try await connection.forward(host, port: port, on: machine)
+        } catch ServerError.refused(let kind, let message, _) {
+            throw MachineRefused(kind: kind, message: message)
+        }
+    }
+
+    /// Ends the forward `forward(_:port:on:)` added.
+    public func unforward(_ host: String, port: Int, on machine: String) async throws {
+        try await connection.connect()
+        try await connection.unforward(host, port: port, on: machine)
+    }
+
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.
     public func detachAll() {
         isDetaching = true
@@ -417,7 +444,7 @@ public final class TerminalServer {
     // the run then carries the laid-out size, and the first prompt never draws at the server's default grid.
     private func start(
         _ link: ServerTerminalLink, on machine: String, running command: String, for config: TerminalSurfaceConfig,
-        labels: [String: String]
+        labels: [String: String], onStart: (() -> Void)?
     ) {
         guard let surface = link.surface else {
             settle(link, .failed, detail: "its pane closed before it ran")
@@ -460,6 +487,7 @@ public final class TerminalServer {
                 return
             }
             link.address = terminal.address
+            onStart?()
             resolveChildren(of: terminal.address, token: link.token)
             onAddressesChanged?()
             report(foregrounds[terminal.address], to: surface)
@@ -480,10 +508,16 @@ public final class TerminalServer {
     }
 
     // Another machine's shell cannot run on this Mac, so its pane ends instead of starting here.
-    static func startDirect(_ surface: TerminalSurface, _ config: TerminalSurfaceConfig) {
-        guard let machine = config.machine else { return surface.start(config) }
-        Log.error("a pane on \(machine) cannot start without the server", category: .surface)
-        surface.delegate?.surfaceDidExit(surface, code: nil)
+    static func startDirect(
+        _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, onStart: (() -> Void)? = nil
+    ) {
+        if let machine = config.machine {
+            Log.error("a pane on \(machine) cannot start without the server", category: .surface)
+            surface.delegate?.surfaceDidExit(surface, code: nil)
+            return
+        }
+        surface.start(config)
+        if surface.isStarted { onStart?() }
     }
 
     // Only a pane that runs its own restart shell saves that shell's integration variables for the restart.
@@ -514,11 +548,21 @@ public final class TerminalServer {
         }
     }
 
+    private typealias Replacement = (request: TerminalRunRequest, didStart: () -> Void)
+
+    private func replacement(
+        for config: TerminalSurfaceConfig, labels: [String: String],
+        onLaunch: ((TerminalSurfaceConfig) -> Void)?
+    ) -> Replacement? {
+        guard let command = config.command else { return nil }
+        return (runRequest(running: command, for: config, labels: labels), { onLaunch?(config) })
+    }
+
     // A terminal this app just ran ends with its pane's failure; one it reattached to outlived the last app, and is kept.
     private func launched(
         _ address: String, size recorded: (columns: Int, rows: Int)?, in link: ServerTerminalLink,
-        config: TerminalSurfaceConfig, isReattach: Bool, fresh: TerminalRunRequest?,
-        rerun: (() async -> TerminalRunRequest?)?
+        config: TerminalSurfaceConfig, isReattach: Bool, fresh: Replacement?,
+        rerun: (() async -> Replacement?)?, onStart: (() -> Void)? = nil
     ) {
         guard links[link.key] === link, let surface = link.surface, surface.closer == nil else {
             settle(link, .failed, detail: "its pane closed before \(address) attached")
@@ -540,6 +584,7 @@ public final class TerminalServer {
             if !isReattach { end(address, by: .agent) }
             return
         }
+        onStart?()
         report(foregrounds[address], to: surface)
         Task {
             await attach(address, to: link, recorded: recorded, isReattach: isReattach, fresh: fresh, rerun: rerun)
@@ -567,7 +612,7 @@ public final class TerminalServer {
     // The server paints at the attach size with hard line breaks, so an attach at any other size splits wider lines.
     private func attach(
         _ address: String, to link: ServerTerminalLink, recorded: (columns: Int, rows: Int)?, isReattach: Bool,
-        fresh: TerminalRunRequest?, rerun: (() async -> TerminalRunRequest?)?
+        fresh: Replacement?, rerun: (() async -> Replacement?)?
     ) async {
         var address = address
         var target = terminalKey(address)
@@ -737,10 +782,11 @@ public final class TerminalServer {
     }
 
     // The pane's surface already started on the external backend, so it cannot fall back to running directly.
-    private func run(_ request: TerminalRunRequest, inPlaceOf gone: String, in link: ServerTerminalLink) async
+    private func run(_ replacement: Replacement, inPlaceOf gone: String, in link: ServerTerminalLink) async
         -> ServerTerminal?
     {
         Log.info("\(link.pane): server terminal \(gone) is gone, starting a fresh one", category: .surface)
+        let request = replacement.request
         var delays = attachRetryDelays[...]
         var linkDownAttempt = 0
         while true {
@@ -750,7 +796,8 @@ public final class TerminalServer {
             }
             do {
                 let terminal: ServerTerminal
-                if let stranded = try await strandedRun(of: request) {
+                let stranded = try await strandedRun(of: request)
+                if let stranded {
                     terminal = stranded
                 } else {
                     terminal = try await connection.run(request)
@@ -762,6 +809,7 @@ public final class TerminalServer {
                 }
                 link.dropUnsentInput()
                 link.address = terminal.address
+                if stranded == nil { replacement.didStart() }
                 resolveChildren(of: terminal.address, token: link.token)
                 onAddressesChanged?()
                 report(foregrounds[terminal.address], to: surface)

@@ -7,72 +7,48 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct SetupKeepEditsTests {
-    enum Agent: String, CaseIterable {
-        case claude, codex, pi
-
-        var name: String {
-            switch self {
-            case .claude: "Claude Code"
-            case .codex: "Codex"
-            case .pi: "Pi"
-            }
-        }
-
-        var integrationPaths: [String] {
-            switch self {
-            case .claude: ["hooks/zenterm-context.sh", "hooks/zenterm-context.build", "settings.json"]
-            case .codex: ["hooks/zenterm-codex-context.sh", "hooks/zenterm-codex-context.build", "hooks.json"]
-            case .pi: ["extensions/zenterm.js", "extensions/zenterm.build"]
-            }
-        }
-
-        func setup(in root: URL, build: Int, skill: Data, arguments: [String] = []) throws -> [String] {
-            let environment = [
-                "HOME": root.path, "CLAUDE_CONFIG_DIR": root.path, "CODEX_HOME": root.path,
-                "PI_CODING_AGENT_DIR": root.path,
-            ]
-            let hook = Data("session integration".utf8)
-            let digests: Set<String> = ["b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"]
-            let command = try Zen.parseAsRoot(["setup", rawValue] + arguments)
-            let files = SessionHookFiles(skill: skill, hook: hook, shippedDigests: digests, build: build)
-            switch command {
-            case let claude as SetupCommands.Claude:
-                return try claude.changes(environment: environment, files: files)
-            case let codex as SetupCommands.Codex:
-                return try codex.changes(environment: environment, files: files)
-            case let pi as SetupCommands.PiAgent:
-                let files = PiSetupFiles(skill: skill, extensionFile: hook, shippedDigests: digests, build: build)
-                return try pi.changes(environment: environment, files: files)
-            default:
-                throw ZenFailure.app("Unexpected setup command.")
-            }
-        }
-    }
-
     private let skill = Data("current skill".utf8)
 
-    private func prepare(_ state: AgentSetupState, for agent: Agent, in root: URL) throws {
+    private func setup(
+        _ agent: ManagedAgent, in root: URL, build: Int, skill: Data, arguments: [String] = []
+    ) throws -> [String] {
+        let environment = ["HOME": root.path, agent.configEnvironmentKey: root.path]
+        let digests: Set<String> = ["b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"]
+        let files = BundledAgentFiles([skill, Data("session integration".utf8)], shippedDigests: digests, build: build)
+        let command = try #require(
+            try Zen.parseAsRoot(["setup", agent.rawValue] + arguments) as? any AgentSetupCommand)
+        return try command.changes(environment: environment, files: files)
+    }
+
+    private func installedPaths(in root: URL) throws -> [URL] {
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
+        return try (files?.allObjects as? [URL] ?? [])
+            .filter { try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true }
+            .sorted { $0.path < $1.path }
+    }
+
+    private func prepare(_ state: AgentSetupState, for agent: ManagedAgent, in root: URL) throws {
         switch state {
         case .notInstalled: break
-        case .outdated: _ = try agent.setup(in: root, build: 9, skill: Data("older skill".utf8))
+        case .outdated: _ = try setup(agent, in: root, build: 9, skill: Data("older skill".utf8))
         case .edited:
-            _ = try agent.setup(in: root, build: 10, skill: skill)
+            _ = try setup(agent, in: root, build: 10, skill: skill)
             try Data([0xff, 0x00, 0x0a]).write(to: root.appendingPathComponent("skills/zen/SKILL.md"))
-        case .newer: _ = try agent.setup(in: root, build: 11, skill: Data("newer skill".utf8))
-        case .current: _ = try agent.setup(in: root, build: 10, skill: skill)
+        case .newer: _ = try setup(agent, in: root, build: 11, skill: Data("newer skill".utf8))
+        case .current: _ = try setup(agent, in: root, build: 10, skill: skill)
         }
     }
 
-    @Test(arguments: Agent.allCases, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
-    func setupWithKeepEdits(agent: Agent, state: AgentSetupState) throws {
+    @Test(arguments: ManagedAgent.allCases, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
+    func setupWithKeepEdits(agent: ManagedAgent, state: AgentSetupState) throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try prepare(state, for: agent, in: root)
         let skillPath = root.appendingPathComponent("skills/zen/SKILL.md")
-        let paths = [skillPath] + agent.integrationPaths.map { root.appendingPathComponent($0) }
-        let original = paths.map { try? Data(contentsOf: $0) }
-        let result = try agent.setup(in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+        let paths = try installedPaths(in: root)
+        let original = try paths.map { try Data(contentsOf: $0) }
+        let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
         switch state {
         case .notInstalled, .outdated:
             let verb = state == .notInstalled ? "Installed" : "Updated"
@@ -80,25 +56,26 @@ struct SetupKeepEditsTests {
             #expect(try Data(contentsOf: skillPath) == skill)
         case .edited, .newer, .current:
             #expect(result.count == 1)
-            #expect(result.first?.hasPrefix("Skipped \(agent.name) setup: \(state). ") == true)
-            #expect(paths.map { try? Data(contentsOf: $0) } == original)
+            #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: \(state). ") == true)
+            #expect(try installedPaths(in: root) == paths)
+            #expect(try paths.map { try Data(contentsOf: $0) } == original)
         }
     }
 
-    @Test(arguments: Agent.allCases, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
-    func setupWithoutKeepEdits(agent: Agent, state: AgentSetupState) throws {
+    @Test(arguments: ManagedAgent.allCases, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
+    func setupWithoutKeepEdits(agent: ManagedAgent, state: AgentSetupState) throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try prepare(state, for: agent, in: root)
         let skillPath = root.appendingPathComponent("skills/zen/SKILL.md")
         if agent == .codex, state == .edited || state == .newer {
-            let paths = [skillPath] + agent.integrationPaths.map { root.appendingPathComponent($0) }
+            let paths = try installedPaths(in: root)
             let original = try paths.map { try Data(contentsOf: $0) }
-            #expect(throws: ZenFailure.self) { try agent.setup(in: root, build: 10, skill: skill) }
+            #expect(throws: ZenFailure.self) { try setup(agent, in: root, build: 10, skill: skill) }
             #expect(try paths.map { try Data(contentsOf: $0) } == original)
         } else {
-            let result = try agent.setup(in: root, build: 10, skill: skill)
+            let result = try setup(agent, in: root, build: 10, skill: skill)
             let prefix =
                 switch state {
                 case .notInstalled: "Installed"
@@ -119,15 +96,38 @@ struct SetupKeepEditsTests {
         let edited = Data("personal skill".utf8)
         try edited.write(to: path)
 
-        let result = try Agent.codex.setup(in: root, build: 10, skill: Data(), arguments: ["--keep-edits"])
+        let result = try setup(.codex, in: root, build: 10, skill: Data(), arguments: ["--keep-edits"])
         #expect(result.count == 1)
         #expect(result.first?.hasPrefix("Skipped Codex setup: edited. ") == true)
         #expect(try Data(contentsOf: path) == edited)
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hooks.json").path))
     }
 
-    @Test(arguments: Agent.allCases)
-    func removeAndKeepEditsAreMutuallyExclusive(agent: Agent) {
+    @Test(arguments: ManagedAgent.allCases, [false, true])
+    func setupPreservesSymbolicLinks(agent: ManagedAgent, targetExists: Bool) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("skills/zen/SKILL.md")
+        let target = root.appendingPathComponent("managed-skill.md")
+        if targetExists {
+            try prepare(.outdated, for: agent, in: root)
+            try FileManager.default.moveItem(at: path, to: target)
+        } else {
+            try FileManager.default.createDirectory(
+                at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
+
+        let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(result.count == 1)
+        #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: path.path) == target.path)
+        #expect(FileManager.default.fileExists(atPath: target.path) == targetExists)
+    }
+
+    @Test(arguments: ManagedAgent.allCases)
+    func removeAndKeepEditsAreMutuallyExclusive(agent: ManagedAgent) {
         #expect(throws: (any Error).self) {
             try Zen.parseAsRoot(["setup", agent.rawValue, "--remove", "--keep-edits"])
         }

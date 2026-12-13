@@ -21,48 +21,22 @@ struct SetupCommands: ParsableCommand {
         }
     }
 
-    struct Claude: ParsableCommand {
+    struct Claude: AgentSetupCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen skill and session hook for Claude Code, and print what changed.",
             discussion: """
                 Writes skills/zen/SKILL.md and hooks/zenterm-context.sh in $CLAUDE_CONFIG_DIR, or ~/.claude \
                 when it is unset, and adds the hook under hooks.SessionStart in settings.json. Every other \
                 entry in settings.json stays. ZenTerm updates both when Claude starts after an app update, \
-                and asks first when either has edits. Use --keep-edits to preserve edited integrations.
+                and asks first when either has edits. This command replaces them without asking.
                 """)
 
         @OptionGroup var options: Options
 
-        func run() throws {
-            let lines = try changes(
-                environment: ProcessInfo.processInfo.environment, files: ClaudeSetupFiles.bundled())
-            for line in lines { print(line) }
-        }
-
-        func changes(environment: [String: String], files: ClaudeSetupFiles?) throws(ZenFailure) -> [String] {
-            guard let files else {
-                throw .app(
-                    "zen can't find the skill it ships with. Run the zen inside ZenTerm, at "
-                        + "ZenTerm.app/Contents/MacOS/zen.")
-            }
-            let setup = ClaudeSetup(configRoot: ClaudeSetup.configRoot(environment: environment), files: files)
-            do {
-                if options.remove {
-                    let removed = try setup.remove()
-                    return removed.isEmpty ? ["Nothing to remove: zen isn't set up for Claude Code."] : removed
-                }
-                if options.keepEdits, let reason = try setup.state().skipReason {
-                    return ["Skipped Claude Code setup: \(reason)"]
-                }
-                let changed = try setup.install()
-                return changed.isEmpty ? ["Nothing to change: zen is set up for Claude Code."] : changed
-            } catch {
-                throw .app(error.message)
-            }
-        }
+        static let agent = ManagedAgent.claude
     }
 
-    struct Codex: ParsableCommand {
+    struct Codex: AgentSetupCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen skill and session hook for Codex.",
             discussion: """
@@ -72,74 +46,73 @@ struct SetupCommands: ParsableCommand {
 
         @OptionGroup var options: Options
 
-        func run() throws {
-            let lines = try changes(
-                environment: ProcessInfo.processInfo.environment, files: SessionHookFiles.bundledCodex())
-            for line in lines { print(line) }
-        }
-
-        func changes(environment: [String: String], files: SessionHookFiles?) throws(ZenFailure) -> [String] {
-            guard let files else {
-                throw .app(
-                    "zen can't find the Codex setup it ships with. Run the zen inside ZenTerm, at "
-                        + "ZenTerm.app/Contents/MacOS/zen.")
-            }
-            let setup = SessionHookSetup.codex(environment: environment, files: files)
-            do {
-                if options.remove {
-                    let removed = try setup.remove()
-                    return removed.isEmpty ? ["Nothing to remove: zen isn't set up for Codex."] : removed
-                }
-                if options.keepEdits, let reason = try setup.state(includingUnregisteredFiles: true).skipReason {
-                    return ["Skipped Codex setup: \(reason)"]
-                }
-                let changed = try setup.install()
-                let result = changed.isEmpty ? ["Nothing to change: zen is set up for Codex."] : changed
-                return result + ["In Codex, open /hooks to review and trust the ZenTerm session hook."]
-            } catch {
-                throw .app(error.message)
-            }
-        }
+        static let agent = ManagedAgent.codex
     }
 
-    struct PiAgent: ParsableCommand {
+    struct PiAgent: AgentSetupCommand {
         static let configuration = CommandConfiguration(
             commandName: "pi",
             abstract: "Install or update the zen skill and extension for Pi, and print what changed.",
             discussion: """
                 Writes skills/zen/SKILL.md and extensions/zenterm.js in $PI_CODING_AGENT_DIR, or ~/.pi/agent \
                 when it is unset. ZenTerm updates both when Pi starts after an app update, and asks first when \
-                either has edits. Use --keep-edits to preserve edited integrations.
+                either has edits. This command replaces them without asking.
                 """)
 
         @OptionGroup var options: Options
 
-        func run() throws {
-            let lines = try changes(
-                environment: ProcessInfo.processInfo.environment, files: PiSetupFiles.bundled())
-            for line in lines { print(line) }
-        }
+        static let agent = ManagedAgent.pi
+    }
+}
 
-        func changes(environment: [String: String], files: PiSetupFiles?) throws(ZenFailure) -> [String] {
-            guard let files else {
-                throw .app(
-                    "zen can't find the Pi setup it ships with. Run the zen inside ZenTerm, at "
-                        + "ZenTerm.app/Contents/MacOS/zen.")
+protocol AgentSetupCommand: ParsableCommand {
+    static var agent: ManagedAgent { get }
+    var options: SetupCommands.Options { get }
+}
+
+extension AgentSetupCommand {
+    func run() throws {
+        let lines = try changes(
+            environment: ProcessInfo.processInfo.environment, files: BundledAgentFiles.bundled(for: Self.agent))
+        for line in lines { print(line) }
+    }
+
+    func changes(environment: [String: String], files: BundledAgentFiles?) throws(ZenFailure) -> [String] {
+        let agent = Self.agent
+        guard let files else {
+            let item = agent == .claude ? "skill" : "\(agent.displayName) setup"
+            throw .app(
+                "zen can't find the \(item) it ships with. Run the zen inside ZenTerm, at "
+                    + "ZenTerm.app/Contents/MacOS/zen.")
+        }
+        let setup = AgentSetup(agent, files: files, environment: environment)
+        do {
+            if options.remove {
+                let changes = try setup.remove()
+                return changes.isEmpty ? ["Nothing to remove: zen isn't set up for \(agent.displayName)."] : changes
             }
-            let setup = PiSetup(configRoot: PiSetup.configRoot(environment: environment), files: files)
-            do {
-                if options.remove {
-                    let removed = try setup.remove()
-                    return removed.isEmpty ? ["Nothing to remove: zen isn't set up for Pi."] : removed
-                }
-                if options.keepEdits, let reason = try setup.state().skipReason {
-                    return ["Skipped Pi setup: \(reason)"]
-                }
-                let changed = try setup.install()
-                return changed.isEmpty ? ["Nothing to change: zen is set up for Pi."] : changed
-            } catch {
-                throw .app(error.message)
+            if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason {
+                return ["Skipped \(agent.displayName) setup: \(reason)"]
             }
+            let changes = try setup.install()
+            let result = changes.isEmpty ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes
+            if agent == .codex {
+                return result + ["In Codex, open /hooks to review and trust the ZenTerm session hook."]
+            }
+            return result
+        } catch {
+            throw .app(error.message)
+        }
+    }
+}
+
+extension AgentSetupState {
+    fileprivate var skipReason: String? {
+        switch self {
+        case .notInstalled, .outdated: nil
+        case .edited: "edited. Files or hook settings differ from the shipped integration."
+        case .newer: "newer. A newer ZenTerm build installed this integration."
+        case .current: "current. The installed integration matches this build."
         }
     }
 }

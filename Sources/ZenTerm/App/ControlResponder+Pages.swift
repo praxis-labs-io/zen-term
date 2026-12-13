@@ -9,12 +9,7 @@ extension ControlResponder {
         guard let address = request.args.address, !address.trimmingCharacters(in: .whitespaces).isEmpty else {
             return reply(.failure(ControlError(.badRequest, "page.open needs an address.")))
         }
-        let folder = request.caller?.cwd.map { URL(fileURLWithPath: $0) }
-        do {
-            _ = try PageAddress.url(from: address, folder: folder)
-        } catch {
-            return reply(.failure(ControlError(.badRequest, error.message)))
-        }
+        let folder = request.caller?.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let sizing: (axis: SplitAxis, size: PaneExtent)?
         switch Self.pageSize(request.args) {
         case .failure(let error): return reply(.failure(error))
@@ -24,11 +19,16 @@ extension ControlResponder {
         let opened: Result<(WindowController, TabID, Int), ControlError>
         if request.args.newTab == true || request.args.dir == nil {
             opened = tabAnchor(request).flatMap { context in
-                guard
-                    let (tab, token) = context.window.openPageTab(
-                        in: context.workspace, address: address, cwd: folder, record: record)
-                else { return .failure(ControlError(.refused, "No tab could open here.")) }
-                return .success((context.window, tab, token))
+                let workspace = context.window.runningWorkspaces().first { $0.id == context.workspace }
+                let local = workspace?.machine == nil
+                let cwd = local ? folder ?? workspace?.folder : workspace?.folder
+                return Self.pageAddress(address, in: cwd, local: local).flatMap { address in
+                    guard
+                        let (tab, token) = context.window.openPageTab(
+                            in: context.workspace, address: address, cwd: cwd, record: record)
+                    else { return .failure(ControlError(.refused, "No tab could open here.")) }
+                    return .success((context.window, tab, token))
+                }
             }
         } else {
             opened = splitAnchor(request).flatMap { anchor in
@@ -42,14 +42,18 @@ extension ControlResponder {
                         ControlError(
                             .refused, "Pane \(anchor.token)'s tab is in Focus Mode. Exit Focus Mode to resize."))
                 }
-                guard
-                    let token = anchor.window.openPage(
-                        address, beside: anchor.token, in: anchor.tab,
-                        toward: request.args.dir == .down ? .down : .right,
-                        cwd: folder ?? anchor.cwd,
-                        record: record)
-                else { return .failure(ControlError(.refused, "Pane \(anchor.token) has no room to split.")) }
-                return .success((anchor.window, anchor.tab, token))
+                let tab = anchor.window.controller(anchor.tab)
+                let local = tab?.machine().name == nil
+                let targetFolder = anchor.cwd ?? tab?.sessionCWD
+                let cwd = local ? folder ?? targetFolder : targetFolder
+                return Self.pageAddress(address, in: cwd, local: local).flatMap { address in
+                    guard
+                        let token = anchor.window.openPage(
+                            address, beside: anchor.token, in: anchor.tab,
+                            toward: request.args.dir == .down ? .down : .right, cwd: cwd, record: record)
+                    else { return .failure(ControlError(.refused, "Pane \(anchor.token) has no room to split.")) }
+                    return .success((anchor.window, anchor.tab, token))
+                }
             }
         }
         switch opened {
@@ -61,6 +65,15 @@ extension ControlResponder {
             }
             let sized = sizing.map { sizePane(token, in: tab, of: window, axis: $0.axis, to: $0.size) }
             pages.answerSettled(token, waitingFor: request.args.waitFor, sized: sized, reply: reply)
+        }
+    }
+
+    private static func pageAddress(_ address: String, in folder: URL?, local: Bool) -> Result<String, ControlError> {
+        do {
+            let url = try PageAddress.url(from: address, folder: folder, local: local, requiringFile: true)
+            return .success(url.isFileURL ? url.absoluteString : address)
+        } catch {
+            return .failure(ControlError(.badRequest, error.message))
         }
     }
 

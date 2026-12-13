@@ -294,6 +294,7 @@ final class PaneCanvasController: NSObject {
             let page = PageSurface(folders: pageFolders, markdown: MarkdownPage.renderer)
             page.markdownTheme = MarkdownPage.theme()
             page.delegate = self
+            page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
             pageByLeaf[id] = page
             let token = registerNavToken(for: id)
             if restoredPageLeaves.remove(id) != nil { coverWithLastImage(page, token: token) }
@@ -311,7 +312,7 @@ final class PaneCanvasController: NSObject {
         -> Bool
     {
         guard let stored, stored.sessionState != nil || stored.servedFolders != nil,
-            let url = try? PageAddress.url(from: address, folder: folder)
+            let url = try? PageAddress.url(from: address, folder: folder, local: page.tunnel == nil)
         else { return false }
         page.restore(stored.sessionState, else: url, serving: stored.servedFolders ?? [:]) {
             Log.warning(

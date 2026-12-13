@@ -1,6 +1,6 @@
 import Foundation
 
-/// The server refused to add or change a machine. `kind` is its stable error kind, such as `machine_unknown` or
+/// The server refused to add, change or reach a machine. `kind` is its stable error kind, such as `machine_unknown` or
 /// `hc_missing`, and the description is its message.
 public struct MachineRefused: LocalizedError, Equatable, Sendable {
     public let kind: String

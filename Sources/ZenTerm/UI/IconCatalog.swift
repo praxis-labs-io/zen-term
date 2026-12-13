@@ -29,9 +29,9 @@ enum IconCatalog {
     static let brands: [String] = [
         "git", "github", "linear", "neovim",
         "vim", "emacs", "helix", "claude",
-        "openai", "gemini", "copilot", "opencode",
-        "ollama", "docker", "kubernetes", "postgres",
-        "sqlite", "slack", "spotify",
+        "openai", "antigravity", "gemini", "copilot",
+        "opencode", "ollama", "docker", "kubernetes",
+        "postgres", "sqlite", "slack", "spotify",
     ]
 
     static let all: [String] = symbols + brands

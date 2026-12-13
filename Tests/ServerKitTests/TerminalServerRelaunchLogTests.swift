@@ -66,11 +66,11 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         var askedToRerun: [String] = []
         for (index, address) in addresses.enumerated() {
             server.reattach(
-                surfaces[index], to: address, config, labels: [ServerLabel.pane: "\(41 + index)", "owner": tag]
-            ) {
-                askedToRerun.append(address)
-                return nil
-            }
+                surfaces[index], to: address, config, labels: [ServerLabel.pane: "\(41 + index)", "owner": tag],
+                rerun: {
+                    askedToRerun.append(address)
+                    return nil
+                })
         }
 
         let summary = "relaunch: 1 reattached, 2 started fresh, 0 ran directly, 1 closed, 0 failed"
@@ -117,6 +117,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
 
         #expect(pane.exited, Comment(rawValue: pane.lines.joined(separator: "\n")))
         #expect(pane.address == nil)
+        #expect(pane.freshStarts == 0)
         #expect(
             pane.lines.contains { $0.contains("relaunch: pane 9 closed: \(exited.address) ended before it attached") },
             Comment(rawValue: pane.lines.joined(separator: "\n")))
@@ -143,12 +144,16 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         recipe.command = "/bin/sh"
         recipe.args = ["-c", "echo RERUN-$((40 + 2)); exec sleep 300"]
         var reruns = 0
+        var replacements: [[String]] = []
         let surface = mountedSurface(delegate: nil)
 
-        server.reattach(surface, to: exited.address, shell, labels: [ServerLabel.pane: "9", "owner": tag]) {
-            reruns += 1
-            return recipe
-        }
+        server.reattach(
+            surface, to: exited.address, shell, labels: [ServerLabel.pane: "9", "owner": tag],
+            onFreshLaunch: { replacements.append($0.args) },
+            rerun: {
+                reruns += 1
+                return recipe
+            })
         await waitUntil("an attach while the stand-in is offline", timeout: Self.serverTimeout) {
             (server.linkForTesting(of: surface)?.attemptsForTesting ?? 0) > 0
         }
@@ -163,6 +168,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         #expect(rerun.hasPrefix("standin/") && rerun != exited.address)
         #expect(try await connection.terminal(rerun).isLive)
         #expect(reruns == 1)
+        #expect(replacements == [recipe.args])
         #expect(logged().contains { $0.contains("relaunch: pane 9 started fresh: \(rerun)") })
     }
 
@@ -193,6 +199,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         let pane = try await relaunchedOnceAnUnreachableServerAnswers(reattachingTo: "t9zzzz", config)
 
         #expect(pane.address == stranded.address, Comment(rawValue: pane.lines.joined(separator: "\n")))
+        #expect(pane.freshStarts == 0)
         let live = try await connection.terminals(labels: labels).filter(\.isLive)
         #expect(live.map(\.address) == [stranded.address])
     }
@@ -207,6 +214,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         let log = pane.lines.joined(separator: "\n")
         #expect(!pane.exited, "the restored pane ended instead of starting fresh", sourceLocation: sourceLocation)
         #expect(pane.state == .connected, sourceLocation: sourceLocation)
+        #expect(pane.freshStarts == 1, sourceLocation: sourceLocation)
         let started = try #require(pane.address, "the pane shows no terminal", sourceLocation: sourceLocation)
         #expect(started != address, sourceLocation: sourceLocation)
         let isLive = try await connection.terminal(started).isLive
@@ -221,6 +229,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         var state: TerminalLinkState?
         var address: String?
         var lines: [String]
+        var freshStarts: Int
     }
 
     // The server's executable fails until `reachable` exists, so the relaunch lookup ends in a link error.
@@ -243,7 +252,10 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         let recorder = LinkStateRecorder()
         let surface = mountedSurface(delegate: recorder)
 
-        server.reattach(surface, to: address, config, labels: [ServerLabel.pane: "9", "owner": tag])
+        var freshStarts = 0
+        server.reattach(
+            surface, to: address, config, labels: [ServerLabel.pane: "9", "owner": tag],
+            onFreshLaunch: { _ in freshStarts += 1 })
         await waitUntil("the lookup to fail on the link", timeout: Self.serverTimeout) {
             recorder.states.last == .reconnecting
         }
@@ -264,7 +276,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
             !shows("typed-for-the-gone-terminal", surface), "input typed for the gone terminal reached the fresh one")
         let pane = RelaunchedPane(
             exited: recorder.exited, state: recorder.states.last, address: server.address(of: surface),
-            lines: logged())
+            lines: logged(), freshStarts: freshStarts)
         server.close()
         return pane
     }
