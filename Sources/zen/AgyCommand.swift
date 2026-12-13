@@ -7,9 +7,9 @@ struct AgyCommand: ParsableCommand {
         abstract: "Launch Antigravity with access to this pane's ZenTerm sockets.",
         discussion: """
             Run inside a ZenTerm pane. Passes an invocation-only --settings permission rule (command(zen)) \
-            so Antigravity can run zen against this pane's ZenTerm sockets without weakening the terminal \
-            sandbox for other commands or editing ~/.gemini/antigravity-cli/settings.json. Arguments pass \
-            through to agy.
+            so Antigravity can run zen commands without prompting or editing ~/.gemini/antigravity-cli/settings.json. \
+            Programs launched in ZenTerm panes run with the pane shell's permissions; other Antigravity commands \
+            stay in its sandbox. Arguments pass through to agy, except --settings.
             """)
 
     @Argument(parsing: .captureForPassthrough, help: "Arguments to pass to Antigravity.")
@@ -21,9 +21,17 @@ struct AgyCommand: ParsableCommand {
     }
 
     func launchArguments(environment: [String: String]) throws -> [String] {
-        _ = try AgentLauncher.paneServerSocket(in: environment, command: "zen agy")
+        guard let pane = environment[MachineServer.callerKey], !pane.isEmpty else {
+            throw ZenFailure.app("Run zen agy inside a ZenTerm pane.")
+        }
+        let forwarded = AgentLauncher.forwardedArguments(arguments)
+        if Self.passesSettingsFlag(forwarded) {
+            throw ZenFailure.app(
+                #"zen agy passes --settings for command(zen). Run agy with your --settings and include "command(zen)" in permissions.allow."#
+            )
+        }
         let settings = try Self.encodedSettings()
-        return ["--settings", settings] + AgentLauncher.forwardedArguments(arguments)
+        return ["--settings", settings] + forwarded
     }
 
     func run() throws {
@@ -39,6 +47,18 @@ struct AgyCommand: ParsableCommand {
         }
 
         let permissions: Permissions
+    }
+
+    private static func passesSettingsFlag(_ arguments: [String]) -> Bool {
+        for argument in arguments {
+            if argument == "--" { return false }
+            if argument == "--settings" || argument == "-settings"
+                || argument.hasPrefix("--settings=") || argument.hasPrefix("-settings=")
+            {
+                return true
+            }
+        }
+        return false
     }
 
     private static func encodedSettings() throws -> String {

@@ -656,9 +656,10 @@ Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The
 permissions profile that allows the ZenTerm Server socket and the app socket when present.
 It forwards arguments to Codex. Legacy Codex sandbox settings take precedence over profiles.
 `zen agy [arguments...]` launches Antigravity from a pane with an invocation-only `--settings`
-permission rule (`command(zen)`) that allows `zen` to reach this pane's ZenTerm sockets without
-weakening the terminal sandbox for other commands or changing `~/.gemini/antigravity-cli/settings.json`.
-It forwards arguments to `agy`.
+permission rule (`command(zen)`) that allows `zen` commands without prompting or changing
+`~/.gemini/antigravity-cli/settings.json`. Programs launched in ZenTerm panes run with the pane
+shell's permissions; other Antigravity commands stay in its sandbox. It forwards arguments to
+`agy` and refuses a caller-supplied `--settings`.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this

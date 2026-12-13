@@ -28,7 +28,11 @@ struct CodexCommand: ParsableCommand {
         guard workspaceAccess else {
             throw ZenFailure.app("Use zen codex --workspace-access to grant workspace write access and pane control.")
         }
-        let server = try AgentLauncher.paneServerSocket(in: environment, command: "zen codex")
+        guard let pane = environment[MachineServer.callerKey], !pane.isEmpty,
+            let server = environment["HC_TERMINAL_SOCKET"], server.hasPrefix("/")
+        else {
+            throw ZenFailure.app("Run zen codex inside a ZenTerm pane with a server socket.")
+        }
 
         var sockets = [server]
         if let app = try? resolveAppSocket(environment), app != server {
@@ -50,7 +54,7 @@ struct CodexCommand: ParsableCommand {
             "-c", "permissions.zen-term.network.enabled=true",
             "-c", "permissions.zen-term.network.domains={}",
             "-c", "permissions.zen-term.network.unix_sockets={\(allowed)}",
-        ] + arguments
+        ] + AgentLauncher.forwardedArguments(arguments)
     }
 
     func run() throws {

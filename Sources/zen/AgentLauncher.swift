@@ -2,15 +2,6 @@ import Darwin
 import Foundation
 
 enum AgentLauncher {
-    static func paneServerSocket(in environment: [String: String], command: String) throws(ZenFailure) -> String {
-        guard let pane = environment[MachineServer.callerKey], !pane.isEmpty,
-            let server = environment["HC_TERMINAL_SOCKET"], server.hasPrefix("/")
-        else {
-            throw .app("Run \(command) inside a ZenTerm pane with a server socket.")
-        }
-        return server
-    }
-
     static func forwardedArguments(_ arguments: [String]) -> [String] {
         arguments.first == "--" ? Array(arguments.dropFirst()) : arguments
     }
