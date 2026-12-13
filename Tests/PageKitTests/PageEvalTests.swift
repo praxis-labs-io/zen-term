@@ -47,6 +47,25 @@ struct PageEvalTests {
                 == .unencodable("JSON.stringify cannot serialize cyclic structures."))
     }
 
+    @Test func closingAPageReleasesItWhileItsScriptIsStillPending() async throws {
+        var fixture: PageFixture? = try await PageFixture("<p>Hi</p>")
+        weak var released: PageSurface?
+        released = fixture?.page
+        let eval = Task { [page = try #require(fixture?.page)] in
+            try await page.evaluate(
+                """
+                console.warn('script started');
+                return await (window.pendingEval = new Promise(() => {}));
+                """, within: 5)
+        }
+        await waitUntil("the script to start") { fixture?.page.console.entries.count == 1 }
+        fixture?.end()
+        fixture = nil
+
+        await #expect(throws: PageScriptError.replaced) { try await eval.value }
+        await waitUntil("the page to release") { released == nil }
+    }
+
     @Test func aScriptThatNeverFinishesTimesOut_andThePageStillAnswers() async throws {
         let fixture = try await PageFixture("<p>Hi</p>")
         defer { fixture.end() }

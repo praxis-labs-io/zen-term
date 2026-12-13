@@ -195,8 +195,10 @@ public final class PageSurface: NSObject {
         let error =
             failure
             ?? (isNavigating || webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil)
-        let shown = try? await race(within: Self.titleWait) {
-            try await self.webView.evaluateJavaScript("document.title") as? String ?? ""
+        let shown: String? = try? await race(within: Self.titleWait) { complete in
+            webView.evaluateJavaScript("document.title", in: nil, in: .page) {
+                complete($0.map { $0 as? String ?? "" })
+            }
         }
         let title = shown.flatMap { $0.isEmpty ? nil : $0 } ?? self.title
         return PageLoad(url: url?.absoluteString, title: title, status: status, error: error)
@@ -205,8 +207,10 @@ public final class PageSurface: NSObject {
     /// The page's visible text, as its body's `innerText` reads. Throws `PageScriptError.timedOut` when the page
     /// does not answer within `seconds`, as when a script holds it in a loop.
     public func text(within seconds: Double) async throws -> String {
-        let value = try await race(within: .seconds(seconds)) {
-            try await self.webView.evaluateJavaScript("document.body ? document.body.innerText : ''") as? String ?? ""
+        let value: String? = try await race(within: .seconds(seconds)) { complete in
+            webView.evaluateJavaScript("document.body ? document.body.innerText : ''", in: nil, in: .page) {
+                complete($0.map { $0 as? String ?? "" })
+            }
         }
         guard let value else { throw PageScriptError.timedOut(seconds) }
         return value
@@ -218,9 +222,10 @@ public final class PageSurface: NSObject {
     public func evaluate(_ script: String, within seconds: Double) async throws -> String {
         let body = "const value = await (async () => {\n\(script)\n})();\n" + Self.returnsJSON
         do {
-            let answer = try await race(within: .seconds(seconds)) {
-                PageEvalAnswer(
-                    try await self.webView.callAsyncJavaScript(body, arguments: [:], in: nil, contentWorld: .page))
+            let answer: PageEvalAnswer? = try await race(within: .seconds(seconds)) { complete in
+                webView.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) {
+                    complete($0.map(PageEvalAnswer.init))
+                }
             }
             switch answer {
             case nil: throw PageScriptError.timedOut(seconds)
@@ -239,9 +244,12 @@ public final class PageSurface: NSObject {
     /// The page's rendered links in document order, each with an http, https or file URL, the ones that
     /// load in a web pane. Throws `PageScriptError.timedOut` past `seconds`.
     public func links(within seconds: Double) async throws -> [PageLink] {
-        let found = try await race(within: .seconds(seconds)) {
-            try await self.webView.callAsyncJavaScript(
-                Self.collectsLinks, arguments: [:], in: nil, contentWorld: .defaultClient) as? [[String: String]] ?? []
+        let found: [[String: String]]? = try await race(within: .seconds(seconds)) { complete in
+            webView.callAsyncJavaScript(
+                Self.collectsLinks, arguments: [:], in: nil, in: .defaultClient
+            ) {
+                complete($0.map { $0 as? [[String: String]] ?? [] })
+            }
         }
         guard let found else { throw PageScriptError.timedOut(seconds) }
         return found.compactMap { link in
@@ -257,10 +265,12 @@ public final class PageSurface: NSObject {
         while ContinuousClock.now < deadline, !Task.isCancelled {
             if !isNavigating, !webView.isLoading {
                 do {
-                    let shown = try await race(within: ContinuousClock.now.duration(to: deadline)) {
-                        try await self.webView.callAsyncJavaScript(
-                            Self.showsText, arguments: ["target": text], in: nil, contentWorld: .defaultClient)
-                            as? Bool == true
+                    let shown: Bool? = try await race(within: ContinuousClock.now.duration(to: deadline)) { complete in
+                        webView.callAsyncJavaScript(
+                            Self.showsText, arguments: ["target": text], in: nil, in: .defaultClient
+                        ) {
+                            complete($0.map { $0 as? Bool == true })
+                        }
                     }
                     if shown != false { return shown == true }
                 } catch PageScriptError.replaced {
@@ -276,25 +286,26 @@ public final class PageSurface: NSObject {
         return false
     }
 
-    // A task group would wait for a script whose promise never settles, so the first to finish resumes alone.
+    // WebKit can keep a pending script's callback without keeping the page or its view alive.
     private func race<Value: Sendable>(
-        within limit: Duration, _ operation: @escaping @MainActor () async throws -> Value
+        within limit: Duration, _ operation: (@escaping @MainActor (Result<Value, Error>) -> Void) -> Void
     ) async throws -> Value? {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Value?, Error>) in
             let finish = PageRaceFinish(continuation)
             let id = UUID()
-            raceEnds[id] = { finish.resume(with: .failure(PageScriptError.replaced)) }
             let deadline = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: limit)
                 self?.raceEnds.removeValue(forKey: id)
                 finish.resume(with: .success(nil))
             }
-            Task { @MainActor [weak self] in
-                let outcome: Result<Value?, Error>
-                do { outcome = .success(try await operation()) } catch { outcome = .failure(error) }
+            raceEnds[id] = {
+                deadline.cancel()
+                finish.resume(with: .failure(PageScriptError.replaced))
+            }
+            operation { [weak self] outcome in
                 deadline.cancel()
                 self?.raceEnds.removeValue(forKey: id)
-                finish.resume(with: outcome)
+                finish.resume(with: outcome.map(Optional.some))
             }
         }
     }
