@@ -390,8 +390,8 @@ load files beside it. The answer's `url` is that http URL, while the pane's head
 layout keep the file's path. Every web pane loading files from
 one folder shares its server, which stops when the last of them closes or leaves the folder's
 history. A web pane showing a file of a served folder reloads when a file in the folder changes,
-at its scroll position, once for a burst of writes. A folder the server cannot serve answers
-`error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
+at its scroll position, once for a burst of writes. The watch skips hidden entries and reads up to
+5,000 entries per folder. A folder the server cannot serve answers `error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
 `page.read` returns the rendered text.
 
 The answer waits until the load settles, about 15 seconds at most:
