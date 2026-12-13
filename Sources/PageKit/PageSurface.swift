@@ -57,6 +57,8 @@ public final class PageSurface: NSObject {
     private var restoring: Data?
     private var coverLoading: Task<Void, Never>?
     private var cover: PageCoverView?
+    private var coverTimeout: Task<Void, Never>?
+    private var finishedBehindCover = false
     private var hasPainted = false
     private var hasEnded = false
     private var pendingURL: URL?
@@ -290,6 +292,8 @@ public final class PageSurface: NSObject {
         hasEnded = true
         coverLoading?.cancel()
         coverLoading = nil
+        coverTimeout?.cancel()
+        coverTimeout = nil
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
         made?.stopLoading()
         resumeWaiters()
@@ -311,7 +315,7 @@ public final class PageSurface: NSObject {
     public func waitForCover() async { await coverLoading?.value }
 
     /// Shows `image`, at `scale` pixels per point from the top left and never stretched, until the page first paints
-    /// or a load ends. Does nothing once the page has painted.
+    /// or WebKit finishes without reporting a paint. Does nothing once the page has painted.
     public func cover(with image: CGImage, scale: CGFloat) {
         guard !hasPainted, cover == nil, scale > 0 else { return }
         let cover = PageCoverView(image, scale: scale)
@@ -325,6 +329,12 @@ public final class PageSurface: NSObject {
         hasPainted = true
         cover?.removeFromSuperview()
         cover = nil
+        coverTimeout?.cancel()
+        coverTimeout = nil
+        if finishedBehindCover {
+            finishedBehindCover = false
+            delegate?.pageDidFinishLoad(self)
+        }
     }
 
     /// What the page shows, with its pixels per point. Nil when it shows in no window, is still covered, or WebKit
@@ -542,15 +552,26 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        finishedBehindCover = false
+        coverTimeout?.cancel()
+        coverTimeout = nil
         endRaces()
         recordStatus(of: webView)
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         failure = nil
-        uncover()
+        if cover != nil, webView.window?.isVisible == true {
+            finishedBehindCover = true
+            coverTimeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                self?.uncover()
+            }
+        } else {
+            uncover()
+            delegate?.pageDidFinishLoad(self)
+        }
         delegate?.pageDidChange(self)
-        delegate?.pageDidFinishLoad(self)
         resumeWaiters()
     }
 

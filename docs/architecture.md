@@ -307,10 +307,11 @@ given, and applies it when it makes one.
 first time its view enters a window or a call reads the page, so a web pane in a tab that is not
 showing costs no web view, and a load asked for before then waits for it. `PageImageStore` keeps
 each web pane's last image by token in the caches folder. Only the instance holding its build
-flavor's control socket uses the cache. A page saves one after each finished load, and quit saves each showing page's
-before it tears the panes down. Restore covers the page with its image, drawn top left at its own
-size, until a client-world script reports two animation frames after the document is parsed, or
-the load ends. The image never goes in a server document, which each write rewrites whole.
+flavor's control socket uses the cache. A page saves one after each finished load, and quit saves
+each showing page's before it tears the panes down. Restore reads the image before starting
+navigation and draws it top left at its own size. A client-world script removes the image two
+animation frames after the document is parsed. A failed load clears the image, and a finished
+load with no paint report clears it after a second. The image never goes in a server document, which each write rewrites whole.
 Closing a web pane deletes its image. The images stay when the app keeps the layout for reopening.
 
 ## Windows, workspaces and tabs
