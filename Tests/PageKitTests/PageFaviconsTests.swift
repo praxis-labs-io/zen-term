@@ -84,6 +84,32 @@ struct PageFaviconsTests {
         #expect(fetch.urls == [ico, ico])
     }
 
+    @Test func aLookupWhosePageClosed_doesNotCacheAMiss() async {
+        let fetch = FaviconBytes.Fetch([ico: FaviconBytes.png()])
+        let favicons = favicons(fetch)
+        let abandoned = await favicons.icon(
+            for: "site", at: page, isCurrent: { false }, resolve: { _ in nil }, links: { [] })
+        let active = await favicons.icon(for: "site", at: page) { [] }
+
+        #expect(abandoned == nil)
+        #expect(active != nil)
+        #expect(fetch.urls == [ico])
+    }
+
+    @Test func anAbsoluteRedirectUsesThePagesForward() async throws {
+        let remote = URL(string: "http://localhost:3000/icon.svg")!
+        let local = try await LoopbackSite([
+            "/favicon.ico": .init(status: 302, html: "", headers: ["Location": remote.absoluteString]),
+            "/icon.svg": .init(status: 200, html: String(decoding: FaviconBytes.svg, as: UTF8.self)),
+        ])
+        defer { local.stop() }
+        let favicons = PageFavicons(side: 16)
+        let icon = await favicons.icon(
+            for: "remote", at: local.url("/"), resolve: { $0 == remote ? local.url("/icon.svg") : $0 }, links: { [] })
+
+        #expect(icon != nil)
+    }
+
     @Test func forgettingAMiss_keepsAFaviconAlreadyFound() async {
         let fetch = FaviconBytes.Fetch([ico: FaviconBytes.png()])
         let favicons = favicons(fetch)

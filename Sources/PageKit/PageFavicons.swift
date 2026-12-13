@@ -5,19 +5,26 @@ import AppKit
 public final class PageFavicons {
     private let side: CGFloat
     private let pixels: Int
-    private let fetch: @Sendable (URL) async -> Data?
+    private let fetch: (@Sendable (URL) async -> Data?)?
     // A site looked up and found to have no usable icon holds nil, so it is not fetched again until a reload.
     private var found: [String: NSImage?] = [:]
     private var lookups: [String: Task<Void, Never>] = [:]
 
-    private nonisolated static let session = URLSession(configuration: .ephemeral)
+    private nonisolated static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
     private nonisolated static let fetchLimit: TimeInterval = 10
     private nonisolated static let largestIcon = 1 << 20
 
     /// Favicons drawn `side` points wide at `scale` pixels a point. `fetch` answers a URL's bytes, nil when it has
     /// none.
     public init(
-        side: CGFloat, scale: CGFloat = 2, fetch: @escaping @Sendable (URL) async -> Data? = PageFavicons.download
+        side: CGFloat, scale: CGFloat = 2, fetch: (@Sendable (URL) async -> Data?)? = nil
     ) {
         self.side = side
         pixels = Int((side * scale).rounded(.up))
@@ -46,19 +53,22 @@ public final class PageFavicons {
 
     // `page` is the URL this Mac loads, so a page on another machine fetches through its forward.
     func icon(
-        for site: String, at page: URL, resolve: @escaping @MainActor (URL) async -> URL? = { $0 },
+        for site: String, at page: URL, isCurrent: @escaping @MainActor () -> Bool = { true },
+        resolve: @escaping @MainActor (URL) async -> URL? = { $0 },
         links: @escaping @MainActor () async -> [PageIconLink]
     ) async -> NSImage? {
         if let known = found[site] { return known }
-        if let lookup = lookups[site] {
+        while let lookup = lookups[site] {
             await lookup.value
-            return cached(for: site)
+            if let known = found[site] { return known }
+            guard !Task.isCancelled, isCurrent() else { return nil }
         }
         let lookup = Task { [pixels, fetch, side] in
+            defer { lookups[site] = nil }
             let candidates = PageIconLink.candidates(among: await links(), at: page, pixels: pixels)
             let drawn = await Self.firstIcon(among: candidates, pixels: pixels, resolve: resolve, fetch: fetch)
+            guard isCurrent() else { return }
             found[site] = .some(drawn.map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) })
-            lookups[site] = nil
         }
         lookups[site] = lookup
         await lookup.value
@@ -67,24 +77,43 @@ public final class PageFavicons {
 
     @concurrent
     private nonisolated static func firstIcon(
-        among candidates: [URL], pixels: Int, resolve: @MainActor (URL) async -> URL?,
-        fetch: @Sendable (URL) async -> Data?
+        among candidates: [URL], pixels: Int, resolve: @escaping @MainActor (URL) async -> URL?,
+        fetch: (@Sendable (URL) async -> Data?)?
     ) async -> CGImage? {
         for url in candidates {
-            if let address = await resolve(url), let data = await fetch(address),
-                let icon = decode(data, pixels: pixels)
-            {
-                return icon
-            }
+            guard let address = await resolve(url) else { continue }
+            let data = if let fetch { await fetch(address) } else { await download(address, resolve: resolve) }
+            if let data, let icon = decode(data, pixels: pixels) { return icon }
         }
         return nil
     }
 
-    /// The bytes at `url`, nil for a failed load, a status outside 2xx, or more than an icon holds.
-    @concurrent
-    public nonisolated static func download(_ url: URL) async -> Data? {
+    private final class Redirects: NSObject, URLSessionTaskDelegate {
+        let resolve: @MainActor (URL) async -> URL?
+
+        init(resolve: @escaping @MainActor (URL) async -> URL?) { self.resolve = resolve }
+
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            Task {
+                guard let url = request.url, let scheme = url.scheme?.lowercased(),
+                    scheme == "http" || scheme == "https", let destination = await resolve(url)
+                else { return completionHandler(nil) }
+                var redirected = request
+                redirected.url = destination
+                completionHandler(redirected)
+            }
+        }
+    }
+
+    private nonisolated static func download(
+        _ url: URL, resolve: @escaping @MainActor (URL) async -> URL?
+    ) async -> Data? {
         let request = URLRequest(url: url, timeoutInterval: fetchLimit)
-        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        let redirects = Redirects(resolve: resolve)
+        guard let (bytes, response) = try? await session.bytes(for: request, delegate: redirects) else { return nil }
         defer { bytes.task.cancel() }
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) { return nil }
         guard response.expectedContentLength <= largestIcon else { return nil }

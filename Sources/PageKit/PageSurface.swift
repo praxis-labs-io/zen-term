@@ -1013,8 +1013,9 @@ public final class PageSurface: NSObject, ServedPage {
         faviconLookup = Task { [weak self] in
             let icon = await favicons.icon(
                 for: site, at: local,
+                isCurrent: { [weak self] in self?.faviconSite == site && self?.hasEnded == false },
                 resolve: { [weak self] url in
-                    guard let self, !self.hasEnded else { return nil }
+                    guard let self, !self.hasEnded, self.faviconSite == site else { return nil }
                     guard let tunnel = self.tunnel, PageAddress.isLoopback(url), !tunnel.carries(url) else {
                         return url
                     }
