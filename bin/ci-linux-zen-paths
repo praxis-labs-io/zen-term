@@ -13,6 +13,7 @@ paths = {
     "Package.resolved",
     "Package.swift",
     "bin/ci-linux-zen-paths",
+    "bin/lib/app-build.sh",
     "bin/lib/linux-swift.sh",
     "bin/linux-zen",
 }
