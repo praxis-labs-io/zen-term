@@ -164,6 +164,24 @@ struct LayoutMergeTests {
         #expect(merged.flatMap(\.tabs) == [mine])
     }
 
+    @Test(arguments: [true, false])
+    func concurrentWaitingFloatsJoinAnExistingReopenedTab(removalIsLocal: Bool) {
+        let tab = Self.tab("/a", key: LayoutRestore.Orphan.reopenedKey(of: UUID()))
+        var base = Self.workspace("/a", tabs: [tab])
+        let leaving = LayoutDocument.Float(pane: .init(cwd: "/a", terminal: "t1"))
+        let local = LayoutDocument.Float(pane: .init(cwd: "/a", terminal: "t2"))
+        let remote = LayoutDocument.Float(pane: .init(cwd: "/a", terminal: "t3"))
+        base.tabs[0].floats = [leaving]
+        var mine = base
+        mine.tabs[0].floats = removalIsLocal ? [local] : [leaving, local]
+        var stored = base
+        stored.tabs[0].floats = removalIsLocal ? [leaving, remote] : [remote]
+
+        let tabs = Self.merged(base: [base], mine: [mine], stored: [stored]).flatMap(\.tabs)
+
+        #expect(tabs.map(\.floats) == [[local, remote]])
+    }
+
     @Test func aRemovalElsewhereBeatsAChangeHere() {
         let tab = Self.tab("/b/1")
         let kept = Self.tab("/b/2")

@@ -111,7 +111,13 @@ nonisolated enum LayoutMerge {
     ) -> LayoutDocument.Tab {
         let layout: LayoutDocument.Tab
         if let base {
-            layout = base.withoutPageSessionStates == mine.withoutPageSessionStates ? stored : mine
+            if base.withoutPageSessionStates == mine.withoutPageSessionStates {
+                layout = stored
+            } else if LayoutRestore.Orphan.isReopenedKey(mine.key) {
+                layout = mergingReopenedFloats(base: base, mine: mine, stored: stored)
+            } else {
+                layout = mine
+            }
         } else {
             guard LayoutRestore.Orphan.isReopenedKey(mine.key) else { return mine }
             layout = addingReopenedPanes(from: stored, to: mine)
@@ -132,6 +138,19 @@ nonisolated enum LayoutMerge {
             }
             return terminal
         }
+    }
+
+    private static func mergingReopenedFloats(
+        base: LayoutDocument.Tab, mine: LayoutDocument.Tab, stored: LayoutDocument.Tab
+    ) -> LayoutDocument.Tab {
+        let baseAddresses = Set(base.terminals.compactMap(\.terminal))
+        let storedAddresses = Set(stored.terminals.compactMap(\.terminal))
+        let removed = baseAddresses.subtracting(storedAddresses)
+        let known = baseAddresses.union(mine.terminals.compactMap(\.terminal))
+        var tab = mine
+        tab.floats.removeAll { $0.pane.terminal.map(removed.contains) == true }
+        tab.floats += stored.floats.filter { $0.pane.terminal.map { !known.contains($0) } == true }
+        return tab
     }
 
     private static func addingReopenedPanes(from other: LayoutDocument.Tab, to preferred: LayoutDocument.Tab)
