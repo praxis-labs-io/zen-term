@@ -1,5 +1,4 @@
 import ArgumentParser
-import Darwin
 import Foundation
 
 struct CodexCommand: ParsableCommand {
@@ -29,11 +28,7 @@ struct CodexCommand: ParsableCommand {
         guard workspaceAccess else {
             throw ZenFailure.app("Use zen codex --workspace-access to grant workspace write access and pane control.")
         }
-        guard let pane = environment[MachineServer.callerKey], !pane.isEmpty,
-            let server = environment["HC_TERMINAL_SOCKET"], server.hasPrefix("/")
-        else {
-            throw ZenFailure.app("Run zen codex inside a ZenTerm pane with a server socket.")
-        }
+        let server = try AgentLauncher.paneServerSocket(in: environment, command: "zen codex")
 
         var sockets = [server]
         if let app = try? resolveAppSocket(environment), app != server {
@@ -58,20 +53,10 @@ struct CodexCommand: ParsableCommand {
         ] + arguments
     }
 
-    // Replaces zen so Codex owns the same terminal, signals and exit status.
     func run() throws {
         let environment = ProcessInfo.processInfo.environment
-        var command = ["/usr/bin/env"]
-        if let executable = Bundle.main.executableURL {
-            let folder = executable.resolvingSymlinksInPath().deletingLastPathComponent().path
-            let path = environment["PATH"] ?? "/usr/bin:/bin"
-            command.append("PATH=\(folder):\(path)")
-        }
-        command += ["codex"] + (try launchArguments(environment: environment))
-        var argv = command.map { strdup($0) } + [nil]
-        defer { for argument in argv { free(argument) } }
-        _ = execv(command[0], &argv)
-        let error = errno
-        throw ZenFailure.app("Couldn't start Codex: \(String(cString: strerror(error))).")
+        try AgentLauncher.exec(
+            "codex", displayName: "Codex", arguments: try launchArguments(environment: environment),
+            environment: environment)
     }
 }
