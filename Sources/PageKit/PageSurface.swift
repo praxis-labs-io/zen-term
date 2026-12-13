@@ -397,6 +397,8 @@ public final class PageSurface: NSObject {
     /// Waits until the page's visible text contains `text`, at most `seconds`, across loads that replace the
     /// document. False at the deadline.
     public func waitForText(_ text: String, within seconds: Double) async -> Bool {
+        guard seconds > 0, !Task.isCancelled else { return false }
+        let webView = webView
         let deadline = ContinuousClock.now + .seconds(seconds)
         while ContinuousClock.now < deadline, !Task.isCancelled {
             if !isNavigating, !webView.isLoading {
