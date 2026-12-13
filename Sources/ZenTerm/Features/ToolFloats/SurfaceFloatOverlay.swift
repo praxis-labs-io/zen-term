@@ -12,6 +12,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     private let blur = NSVisualEffectView()
     private var dismiss = DismissGate()
     let header: PaneHeader?
+    var cardView: NSView { card }
 
     // Lazy only so its callback can capture self: `init` builds it, since it pins the content and mounts the header.
     private lazy var chrome = ModeChrome(

@@ -1,0 +1,118 @@
+import AppKit
+import ControlProtocol
+import TerminalKit
+import XCTest
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+final class ControlPageTests: WindowTestCase {
+    private var originalOverride: (() -> TerminalSurface)?
+    private var originalConfig: GeneralConfig!
+    private var controllers: [WindowController] = []
+    private var folder: URL!
+    private let originalPresence = WindowController.isPresent
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        WindowController.isPresent = { _ in true }
+        originalOverride = TerminalSurfaceFactory.makeOverride
+        originalConfig = GeneralConfig.current
+        TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        GeneralConfig.setCurrentForTesting(.builtIn)
+        folder = FileManager.default.temporaryDirectory.appending(path: "ControlPageTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        for c in controllers {
+            c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+            AttentionCenter.shared.forget(windowID: c.windowID)
+        }
+        controllers = []
+        try? FileManager.default.removeItem(at: folder)
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        GeneralConfig.setCurrentForTesting(originalConfig)
+        WindowController.isPresent = originalPresence
+        try super.tearDownWithError()
+    }
+
+    private func makeWindow() -> WindowController {
+        // swiftlint:disable:next window_controller_in_tests - the wiring tests for the page commands' args reaching a page
+        let c = WindowController(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            initialCWD: FileManager.default.temporaryDirectory)
+        c.mountAndStart()
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        controllers.append(c)
+        return c
+    }
+
+    private var pageWaits = PageResponder.Waits()
+
+    private var responder: ControlResponder {
+        var responder = ControlResponder(
+            windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first })
+        responder.pageWaits = pageWaits
+        return responder
+    }
+
+    private func send(_ cmd: ControlCommand, _ args: ControlArgs) throws -> ControlReply {
+        var reply: ControlReply?
+        responder.respond(to: ControlRequest(id: 1, cmd: cmd, args: args)) { reply = $0 }
+        waitUntil(reply != nil, "\(cmd.rawValue) to answer", timeout: 10)
+        return try XCTUnwrap(reply)
+    }
+
+    private func page(_ html: String) throws -> Int {
+        let file = folder.appending(path: "index.html")
+        try html.write(to: file, atomically: true, encoding: .utf8)
+        let opened = try XCTUnwrap(
+            try send(.pageOpen, ControlArgs(address: file.path, newTab: true)).get() as? PageResult)
+        XCTAssertNil(opened.error)
+        return opened.pane
+    }
+
+    func test_aReadThatAsksForLinksAnswersThePagesLinks() throws {
+        _ = makeWindow()
+        let token = try page(#"<p>Hi</p><a href="https://example.com/docs">Docs</a>"#)
+
+        let read = try XCTUnwrap(
+            try send(.pageRead, ControlArgs(pane: .token(token), links: true)).get() as? PageResult)
+        XCTAssertEqual(read.links, [PageResult.Link(text: "Docs", url: "https://example.com/docs")])
+
+        let plain = try XCTUnwrap(try send(.pageRead, ControlArgs(pane: .token(token))).get() as? PageResult)
+        XCTAssertNil(plain.links)
+    }
+
+    func test_aLoadWaitingForTextThatNeverShowsAnswersAnErrorWithItsPane() throws {
+        _ = makeWindow()
+        let token = try page("<p>Loading</p>")
+        pageWaits.text = 0
+
+        let answer = try XCTUnwrap(
+            try send(.pageNavigate, ControlArgs(pane: .token(token), navigation: .reload, waitFor: "Ready")).get()
+                as? PageResult)
+        XCTAssertEqual(answer.pane, token)
+        XCTAssertEqual(answer.error, "The page did not show \"Ready\" within 0 seconds.")
+    }
+
+    func test_anEvalAnswersTheScriptsValue() throws {
+        _ = makeWindow()
+        let token = try page("<p>Hi</p>")
+
+        let answer = try XCTUnwrap(
+            try send(.pageEval, ControlArgs(pane: .token(token), script: "return 1 + 1")).get() as? PageEvalResult)
+        XCTAssertEqual(answer, PageEvalResult(pane: token, value: .number(2)))
+    }
+
+    func test_aConsoleReadAnswersWhatThePageLogged() throws {
+        _ = makeWindow()
+        let token = try page("<script>console.error('broke')</script>")
+        let answer = try XCTUnwrap(try send(.pageConsole, ControlArgs(pane: .token(token))).get() as? PageConsoleResult)
+        XCTAssertEqual(answer.entries, [PageConsoleResult.Entry(seq: 1, kind: .error, text: "broke")])
+        let later = try XCTUnwrap(
+            try send(.pageConsole, ControlArgs(pane: .token(token), after: 1)).get() as? PageConsoleResult)
+        XCTAssertEqual(later.entries, [])
+    }
+}

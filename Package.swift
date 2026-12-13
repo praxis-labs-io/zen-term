@@ -74,6 +74,7 @@ let package = Package(
         ),
         .target(
             name: "PageKit",
+            dependencies: ["ControlProtocol"],
             swiftSettings: warningsAsErrors,
             linkerSettings: [.linkedFramework("WebKit")]
         ),

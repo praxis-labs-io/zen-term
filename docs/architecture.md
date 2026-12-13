@@ -273,8 +273,16 @@ search. `PaneCanvasController` keeps web pane leaves in `pageByLeaf`, beside the
 so a terminal-only call site reads no surface for them. A web pane has a nav token and a
 `PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back, forward and
 reload, and its path slot is the address, editable on click. The control socket reaches it through
-`page.open`, `page.navigate` and `page.read`, which `PageResponder` answers, as it answers
-`pane.focus` and `pane.close` addressed to a web pane.
+`page.open`, `page.navigate`, `page.read`, `page.eval` and `page.console`, which
+`PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
+
+**`pane.snapshot` captures the app's own window with ScreenCaptureKit.** `PaneSnapshot` asks
+`SCShareableContent.currentProcess` for the window, which lists only this process's windows and
+needs no Screen Recording permission, captures the whole frame, and crops it to the pane's chrome:
+its `PanelHostView`, or a float's card. The other paths fail: `cacheDisplay` draws the terminal's
+Metal layer black, `WKWebView.takeSnapshot` has no header or clip, and `CGWindowListCreateImage` is
+unavailable to Swift. A pane must be in the listing's active tab and drawn in the window, because a
+tab that slid out of an occluded window stays in it until the slide's completion runs.
 
 **A web pane survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot

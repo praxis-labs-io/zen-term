@@ -26,4 +26,19 @@ final class ControlResizeTests: XCTestCase {
         XCTAssertEqual(answer(ControlArgs(pane: pane, width: .fraction(1)))?.code, .notFound)
         XCTAssertEqual(answer(ControlArgs(pane: pane, width: .points(440)))?.code, .notFound)
     }
+
+    func test_aPageOpensSized_onlyAlongTheSplitItOpens() {
+        for args in [
+            ControlArgs(address: "localhost", width: .points(440)),
+            ControlArgs(address: "localhost", newTab: true, width: .points(440)),
+            ControlArgs(dir: .down, address: "localhost", width: .points(440)),
+            ControlArgs(dir: .right, address: "localhost", height: .fraction(0.5)),
+            ControlArgs(dir: .right, address: "localhost", width: .points(-1)),
+        ] {
+            XCTAssertEqual(answer(args, cmd: .pageOpen)?.code, .badRequest, "\(args)")
+        }
+        XCTAssertNotEqual(
+            answer(ControlArgs(dir: .right, address: "localhost", width: .points(440)), cmd: .pageOpen)?.code,
+            .badRequest)
+    }
 }

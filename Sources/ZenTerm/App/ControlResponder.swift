@@ -16,6 +16,7 @@ struct ControlResponder {
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
     var placeTerminal: (String, WindowController?, @escaping () -> Void) -> Void = { $2() }
+    var pageWaits = PageResponder.Waits()
 
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
@@ -37,10 +38,13 @@ struct ControlResponder {
         case .paneFocus: reply(pages.focusPageIfAddressed(request) ?? focusPane(request))
         case .paneClose: reply(pages.closePageIfAddressed(request) ?? closePane(request))
         case .panePlace: placePane(request, reply: reply)
+        case .paneSnapshot: snapshotPane(request, reply: reply)
         case .paneResize: reply(resizePane(request))
         case .pageOpen: openPage(request, reply: reply)
         case .pageNavigate: pages.navigatePage(request, reply: reply)
         case .pageRead: pages.readPage(request, reply: reply)
+        case .pageEval: pages.evalPage(request, reply: reply)
+        case .pageConsole: reply(pages.consolePage(request))
         case .worktreeOpen: openWorktree(request, reply: reply)
         case .worktreeClose: reply(closeWorktree(request))
         case .action: reply(performAction(request))
@@ -48,7 +52,7 @@ struct ControlResponder {
         }
     }
 
-    var pages: PageResponder { PageResponder(windows: windows, raise: { [self] in raise($0) }) }
+    var pages: PageResponder { PageResponder(windows: windows, raise: { [self] in raise($0) }, waits: pageWaits) }
 
     func locate(pane token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {

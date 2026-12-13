@@ -12,10 +12,15 @@ struct PagePlace {
 // Answers the `page.*` commands, and `pane.focus` and `pane.close` when they address a web pane.
 @MainActor
 struct PageResponder {
+    struct Waits {
+        var settle = 15.0
+        var text = 15.0
+        var script = 10.0
+    }
+
     let windows: () -> [WindowController]
     let raise: (WindowController) -> Void
-    private let settleSeconds = 15.0
-    private let readSeconds = 10.0
+    var waits = Waits()
 
     func locate(page token: Int) -> PagePlace? {
         for window in windows() {
@@ -77,7 +82,7 @@ struct PageResponder {
         default:
             return reply(.failure(ControlError(.badRequest, "page.navigate takes an address or one navigation.")))
         }
-        answerSettled(place.page.token, reply: reply)
+        answerSettled(place.page.token, waitingFor: request.args.waitFor, reply: reply)
     }
 
     func readPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
@@ -86,22 +91,77 @@ struct PageResponder {
         }
         let token = place.page.token
         let page = place.page.page
-        let (settleSeconds, readSeconds) = (settleSeconds, readSeconds)
+        let waits = waits
+        let wantsLinks = request.args.links == true
         Task { @MainActor in
-            let load = await page.settled(within: settleSeconds)
+            let load = await page.settled(within: waits.settle)
             do {
-                let text = try await page.text(within: readSeconds)
+                let text = try await page.text(within: waits.script)
+                let links =
+                    wantsLinks
+                    ? try await page.links(within: waits.script).map { PageResult.Link(text: $0.text, url: $0.url) }
+                    : nil
                 reply(
-                    .success(PageResult(pane: token, url: load.url, title: load.title, error: load.error, text: text)))
-            } catch PageReadError.timedOut(let seconds) {
+                    .success(
+                        PageResult(
+                            pane: token, url: load.url, title: load.title, status: load.status, error: load.error,
+                            text: text, links: links)))
+            } catch PageScriptError.timedOut(let seconds) {
                 reply(.failure(ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")))
-            } catch PageReadError.replaced {
+            } catch PageScriptError.replaced {
                 reply(.failure(ControlError(.refused, "The page loaded another document before its text was read.")))
             } catch {
                 reply(
                     .failure(ControlError(.refused, "The page's text could not be read: \(error.localizedDescription)"))
                 )
             }
+        }
+    }
+
+    func evalPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
+        guard let script = request.args.script else {
+            return reply(.failure(ControlError(.badRequest, "page.eval needs a script.")))
+        }
+        guard let place = page(request.args.pane, for: request) else {
+            return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
+        }
+        let token = place.page.token
+        let page = place.page.page
+        let waits = waits
+        Task { @MainActor in
+            _ = await page.settled(within: waits.settle)
+            do {
+                let json = try await page.evaluate(script, within: waits.script)
+                let value = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+                reply(.success(PageEvalResult(pane: token, value: value)))
+            } catch let error as PageScriptError {
+                reply(.failure(ControlError(.refused, Self.describe(error))))
+            } catch {
+                reply(
+                    .failure(
+                        ControlError(.refused, "The script's value could not be read: \(error.localizedDescription)")))
+            }
+        }
+    }
+
+    // Answers at once without waiting for a load: the console is what the page has logged so far.
+    func consolePage(_ request: ControlRequest) -> ControlReply {
+        guard let place = page(request.args.pane, for: request) else {
+            return .failure(ControlError(.notFound, "No web pane answers to that address."))
+        }
+        let entries = place.page.page.console.entries(after: request.args.after ?? 0).map { entry in
+            PageConsoleResult.Entry(
+                seq: entry.seq, kind: PageConsoleResult.Entry.Kind(entry.kind), text: entry.text, source: entry.source)
+        }
+        return .success(PageConsoleResult(pane: place.page.token, entries: entries))
+    }
+
+    private static func describe(_ error: PageScriptError) -> String {
+        switch error {
+        case .threw(let message): "The script threw: \(message)"
+        case .unencodable(let reason): "The script's value cannot be returned as JSON: \(reason)"
+        case .timedOut(let seconds): "The script did not finish within \(Int(seconds)) seconds."
+        case .replaced: "The page loaded another document before the script finished."
         }
     }
 
@@ -122,15 +182,45 @@ struct PageResponder {
         return .success(NoPayload())
     }
 
-    func answerSettled(_ token: Int, reply: @escaping (ControlReply) -> Void) {
+    func answerSettled(
+        _ token: Int, waitingFor text: String?, sized: Result<PaneBoundsResult, ControlError>? = nil,
+        reply: @escaping (ControlReply) -> Void
+    ) {
         guard let place = locate(page: token) else {
             return reply(.failure(ControlError(.notFound, "Web pane \(token) closed before its page loaded.")))
         }
         let page = place.page.page
-        let settleSeconds = settleSeconds
+        let waits = waits
         Task { @MainActor in
-            let load = await page.settled(within: settleSeconds)
-            reply(.success(PageResult(pane: token, url: load.url, title: load.title, error: load.error)))
+            let bounds = try? sized?.get().bounds
+            let sizeError: String? =
+                if case .failure(let error)? = sized { error.message } else { nil }
+            let load = await page.settled(within: waits.settle)
+            guard let text, load.error == nil else {
+                return reply(
+                    .success(
+                        PageResult(
+                            pane: token, url: load.url, title: load.title, status: load.status,
+                            error: load.error ?? sizeError, bounds: bounds)))
+            }
+            let shown = await page.waitForText(text, within: waits.text)
+            let error = shown ? nil : "The page did not show \"\(text)\" within \(Int(waits.text)) seconds."
+            reply(
+                .success(
+                    PageResult(
+                        pane: token, url: page.url?.absoluteString, title: page.title, status: page.status,
+                        error: error ?? sizeError, bounds: bounds)))
+        }
+    }
+}
+
+extension PageConsoleResult.Entry.Kind {
+    init(_ kind: PageConsole.Kind) {
+        switch kind {
+        case .warning: self = .warning
+        case .error: self = .error
+        case .exception: self = .exception
+        case .load: self = .load
         }
     }
 }

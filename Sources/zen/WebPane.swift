@@ -10,7 +10,8 @@ enum WebPane {
     {
         guard !address.contains("://") else { return address }
         let expanded = (address as NSString).expandingTildeInPath
-        let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder)).standardizedFileURL.path
+        let path = URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: folder, isDirectory: true))
+            .standardizedFileURL.path
         var isFolder: ObjCBool = false
         if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue { return path }
         let first = address.split(separator: "/", maxSplits: 1).first.map(String.init) ?? address
@@ -49,12 +50,20 @@ enum WebPane {
                 + "Use `zen pane navigate` to load another page, or `zen pane read` to read it.")
     }
 
-    // A load settles in the app within about 15 seconds, past the client's default wait.
-    static func client(_ client: ControlClient) -> ControlClient {
+    // A tab parts the text from the URL, so a URL holding a space stays one field.
+    static func linkLines(_ links: [PageResult.Link]) -> String {
+        links.map { "\($0.text)\t\($0.url)" }.joined(separator: "\n")
+    }
+
+    // A load settles in the app within about 15 seconds, past the client's default wait, and a wait for text takes
+    // up to 15 more.
+    static func client(_ client: ControlClient, waitingForText: Bool = false) -> ControlClient {
         var client = client
-        client.replyTimeout = 30
+        client.replyTimeout = replyTimeout(waitingForText: waitingForText)
         return client
     }
+
+    static func replyTimeout(waitingForText: Bool) -> time_t { waitingForText ? 45 : 30 }
 }
 
 extension ServerPaneVerbs {

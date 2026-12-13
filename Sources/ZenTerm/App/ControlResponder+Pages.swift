@@ -15,6 +15,11 @@ extension ControlResponder {
         } catch {
             return reply(.failure(ControlError(.badRequest, error.message)))
         }
+        let sizing: (axis: SplitAxis, size: PaneExtent)?
+        switch Self.pageSize(request.args) {
+        case .failure(let error): return reply(.failure(error))
+        case .success(let size): sizing = size
+        }
         let record = PaneRecord(name: request.args.name, parent: request.caller?.pane)
         let opened: Result<(WindowController, TabID, Int), ControlError>
         if request.args.newTab == true || request.args.dir == nil {
@@ -31,6 +36,11 @@ extension ControlResponder {
                     return .failure(
                         ControlError(
                             .refused, "Pane \(anchor.token) is \(held), which a page can't split. Open it with --tab."))
+                }
+                if sizing != nil, anchor.window.controller(anchor.tab)?.isZoomed == true {
+                    return .failure(
+                        ControlError(
+                            .refused, "Pane \(anchor.token)'s tab is in Focus Mode. Exit Focus Mode to resize."))
                 }
                 guard
                     let token = anchor.window.openPage(
@@ -49,7 +59,22 @@ extension ControlResponder {
                 window.focusPage(token, in: tab)
                 raise(window)
             }
-            pages.answerSettled(token, reply: reply)
+            let sized = sizing.map { sizePane(token, in: tab, of: window, axis: $0.axis, to: $0.size) }
+            pages.answerSettled(token, waitingFor: request.args.waitFor, sized: sized, reply: reply)
+        }
+    }
+
+    // A width sizes a page split off to the right, and a height one split off below: the split it opens is the one
+    // that size moves.
+    private static func pageSize(_ args: ControlArgs) -> Result<(axis: SplitAxis, size: PaneExtent)?, ControlError> {
+        paneSize(args, verb: "page.open").flatMap { sizing in
+            guard let sizing else { return .success(nil) }
+            let splits = args.newTab != true && args.dir == (sizing.0 == .vertical ? .right : .down)
+            guard splits else {
+                let (flag, dir) = sizing.0 == .vertical ? ("width", "right") : ("height", "down")
+                return .failure(ControlError(.badRequest, "page.open takes a \(flag) only with dir \(dir)."))
+            }
+            return .success((sizing.0, sizing.1))
         }
     }
 
