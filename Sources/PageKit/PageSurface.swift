@@ -276,6 +276,7 @@ public final class PageSurface: NSObject, ServedPage {
         fileLoad = nil
         awaited = nil
         if url.isFileURL, let folders {
+            webView.stopLoading()
             loadServed(url, from: folders)
         } else if url.isFileURL {
             awaited = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -729,6 +730,7 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func failed(_ error: Error, in navigation: WKNavigation? = nil) {
+        guard fileLoad == nil else { return }
         let error = error as NSError
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
@@ -822,6 +824,7 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+        guard fileLoad == nil else { return }
         failure = nil
         if cover != nil, webView.window?.isVisible == true {
             finishedBehindCover = true
