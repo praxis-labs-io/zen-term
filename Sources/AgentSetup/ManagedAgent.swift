@@ -28,13 +28,17 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
     }
 
     public func configRoot(environment: [String: String]) -> URL {
+        configRoots(environment: environment).resolved
+    }
+
+    func configRoots(environment: [String: String]) -> (configured: URL, resolved: URL) {
         let root: URL
         if let folder = environment[configEnvironmentKey], !folder.isEmpty {
             root = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
         } else {
             root = Self.home(in: environment).appendingPathComponent(String(defaultConfigFolder.dropFirst(2)))
         }
-        return self == .codex ? root.resolvingSymlinksInPath() : root
+        return (root, self == .codex ? root.resolvingSymlinksInPath() : root)
     }
 
     private static func home(in environment: [String: String]) -> URL {

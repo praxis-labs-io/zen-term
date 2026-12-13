@@ -143,6 +143,22 @@ struct SetupKeepEditsTests {
         #expect(try Data(contentsOf: target.appendingPathComponent("SKILL.md")) == Data("older skill".utf8))
     }
 
+    @Test(arguments: ManagedAgent.allCases)
+    func setupPreservesFilesInASymbolicConfigRoot(agent: ManagedAgent) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = root.appendingPathComponent("managed-config")
+        try prepare(.outdated, for: agent, in: target)
+        let alias = root.appendingPathComponent("config")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
+
+        let result = try setup(agent, in: alias, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == target.path)
+        #expect(try Data(contentsOf: target.appendingPathComponent("skills/zen/SKILL.md")) == Data("older skill".utf8))
+    }
+
     @Test(arguments: [ManagedAgent.claude, .codex])
     func setupSkipsLinkedSettingsBeforeParsing(agent: ManagedAgent) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -9,6 +9,7 @@ public struct AgentSetup: Sendable {
     }
 
     private let agent: ManagedAgent
+    private let configuredRoot: URL
     private let configRoot: URL
     private let legacySkill: URL?
     private let copies: [OwnedCopy]
@@ -21,16 +22,17 @@ public struct AgentSetup: Sendable {
     ) {
         self.agent = agent
         self.files = files
-        let root = agent.configRoot(environment: environment)
-        configRoot = root
+        let roots = agent.configRoots(environment: environment)
+        configuredRoot = roots.configured
+        configRoot = roots.resolved
         let owned = agent.ownedFiles
         precondition(owned.count == files.contents.count)
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
-                url: root.appendingPathComponent(file.path), contents: data, label: file.label,
+                url: roots.resolved.appendingPathComponent(file.path), contents: data, label: file.label,
                 pruneParent: file.pruneParent)
         }
-        stampURL = root.appendingPathComponent(agent.stampPath)
+        stampURL = roots.resolved.appendingPathComponent(agent.stampPath)
         legacySkill = agent.legacySkill(in: environment)
     }
 
@@ -46,7 +48,7 @@ public struct AgentSetup: Sendable {
     private func state(forStartup: Bool, preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
         if preservingLinks {
             let destinations = copies.map(\.url) + [stampURL, agent.registrationURL(in: configRoot)].compactMap { $0 }
-            if destinations.contains(where: followsSymbolicLink) { return .edited }
+            if isSymbolicLink(configuredRoot) || destinations.contains(where: followsSymbolicLink) { return .edited }
         }
         let registration = try agent.readRegistration(in: configRoot)
         let installed = try installedCopies()
@@ -68,10 +70,14 @@ public struct AgentSetup: Sendable {
         var location = url
         let rootDepth = configRoot.pathComponents.count
         while location.pathComponents.count > rootDepth {
-            if (try? FileManager.default.destinationOfSymbolicLink(atPath: location.path)) != nil { return true }
+            if isSymbolicLink(location) { return true }
             location.deleteLastPathComponent()
         }
         return false
+    }
+
+    private func isSymbolicLink(_ url: URL) -> Bool {
+        (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
     }
 
     public func install(preservingLegacySkill: Bool = false) throws(AgentSetupError) -> [String] {
