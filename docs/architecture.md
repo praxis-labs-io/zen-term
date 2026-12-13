@@ -298,18 +298,20 @@ with no terminal and start a shell over it, so it reads schema 3 as newer and ne
 WebKit's version, so restore loads the URL instead when WebKit keeps no current item from it, and
 logs that. A scroll never writes the layout: nothing records on a scroll, and `LayoutRecorder`
 compares documents without session states when it decides whether the layout is settled or may
-take another writer's change. Any write carries the states, so quit's last write holds the scroll. A
-page with no web view yet keeps the state it was given, and applies it when it makes one.
+take another writer's change. A merge keeps a local scroll change on the matching page when it
+takes another writer's tab. The recorder keeps the stored session state as its baseline, so the
+next write includes the scroll shown here. A page with no web view yet keeps the state it was
+given, and applies it when it makes one.
 
 **A restored page shows its last image until it paints.** `PageSurface` makes its `WKWebView` the
 first time its view enters a window or a call reads the page, so a web pane in a tab that is not
 showing costs no web view, and a load asked for before then waits for it. `PageImageStore` keeps
-each web pane's last image by token in the caches folder, per build flavor, since two builds mint
-the same tokens. A page saves one after each finished load, and quit saves each showing page's
+each web pane's last image by token in the caches folder. Only the instance holding its build
+flavor's control socket uses the cache. A page saves one after each finished load, and quit saves each showing page's
 before it tears the panes down. Restore covers the page with its image, drawn top left at its own
 size, until a client-world script reports two animation frames after the document is parsed, or
 the load ends. The image never goes in a server document, which each write rewrites whole.
-Closing a web pane deletes its image, and quit keeps them all.
+Closing a web pane deletes its image. The images stay when the app keeps the layout for reopening.
 
 ## Windows, workspaces and tabs
 

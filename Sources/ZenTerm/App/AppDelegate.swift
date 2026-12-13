@@ -249,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controlSocket = control
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
+        PageImageStore.shared = control.holdsFlavorPath ? .persistent : PageImageStore(folder: nil)
 
         menuBar = MenuBarPresence(
             showsWithWindows: GeneralConfig.current.menuBarWithWindows,

@@ -205,7 +205,7 @@ final class PaneCanvasControllerTests {
 
         restored.apply(Self.leaf("t1"), address: address, detach: { _ in })
 
-        let file = await store.file(for: token)
+        let file = try #require(await store.file(for: token))
         await waitUntil("the closed page's image to be deleted") { !FileManager.default.fileExists(atPath: file.path) }
     }
 
