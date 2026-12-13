@@ -25,7 +25,23 @@ enum PaneSnapshot {
 
     static func isShowing(_ chrome: NSView, in window: NSWindow) -> Bool {
         chrome.window === window && !chrome.isHiddenOrHasHiddenAncestor && !chrome.visibleRect.isEmpty
-            && window.isVisible && !window.isMiniaturized
+            && window.isVisible && !window.isMiniaturized && !isCoveredByFloat(chrome)
+    }
+
+    static func isCoveredByFloat(_ chrome: NSView) -> Bool {
+        let rect = chrome.convert(chrome.bounds, to: nil)
+        var branch = chrome
+        while let parent = branch.superview {
+            let above = parent.subviews.drop(while: { $0 !== branch }).dropFirst()
+            if above.contains(where: {
+                $0 is SurfaceFloatOverlay && !$0.isHiddenOrHasHiddenAncestor
+                    && $0.convert($0.bounds, to: nil).intersects(rect)
+            }) {
+                return true
+            }
+            branch = parent
+        }
+        return false
     }
 
     // `rect` is in window coordinates, whose origin is the frame's bottom left; the image's origin is its top left.

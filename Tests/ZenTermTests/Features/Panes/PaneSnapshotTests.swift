@@ -67,6 +67,24 @@ struct PaneSnapshotTests {
         #expect(chrome !== overlay)
     }
 
+    @Test func aFloatCoversTheCanvasButRemainsCapturable() {
+        let frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        let root = NSView(frame: frame)
+        let canvas = NSView(frame: frame)
+        let panel = PanelHostView(content: NSView(), onFocusRequest: {})
+        panel.frame = frame
+        canvas.addSubview(panel)
+        root.addSubview(canvas)
+        let overlay = SurfaceFloatOverlay(card: ToolFloat.paneCard, content: NSView(), header: header()) {}
+        overlay.frame = frame
+        root.addSubview(overlay)
+
+        #expect(PaneSnapshot.isCoveredByFloat(panel))
+        #expect(!PaneSnapshot.isCoveredByFloat(overlay.cardView))
+        overlay.removeFromSuperview()
+        #expect(!PaneSnapshot.isCoveredByFloat(panel))
+    }
+
     @Test func aPaneNotInTheWindow_answersNotShowing_andWritesNoFile() async throws {
         let content = NSView()
         let panel = PanelHostView(content: content, onFocusRequest: {})
