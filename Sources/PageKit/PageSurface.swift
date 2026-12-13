@@ -246,14 +246,20 @@ public final class PageSurface: NSObject {
         pendingURL = current.url
     }
 
-    public func goBack() {
-        awaited = made?.goBack()
-        isNavigating = awaited != nil
+    @discardableResult
+    public func goBack() -> Bool {
+        guard let navigation = webView.goBack() else { return false }
+        awaited = navigation
+        isNavigating = true
+        return true
     }
 
-    public func goForward() {
-        awaited = made?.goForward()
-        isNavigating = awaited != nil
+    @discardableResult
+    public func goForward() -> Bool {
+        guard let navigation = webView.goForward() else { return false }
+        awaited = navigation
+        isNavigating = true
+        return true
     }
 
     public func reload() {

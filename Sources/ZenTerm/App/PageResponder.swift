@@ -66,17 +66,15 @@ struct PageResponder {
                 return reply(.failure(ControlError(.badRequest, error.message)))
             }
         case (nil, .back?):
-            guard page.canGoBack else {
+            guard page.goBack() else {
                 return reply(
                     .failure(ControlError(.refused, "Web pane \(place.page.token) has no page to go back to.")))
             }
-            page.goBack()
         case (nil, .forward?):
-            guard page.canGoForward else {
+            guard page.goForward() else {
                 return reply(
                     .failure(ControlError(.refused, "Web pane \(place.page.token) has no page to go forward to.")))
             }
-            page.goForward()
         case (nil, .reload?):
             page.reload()
         default:

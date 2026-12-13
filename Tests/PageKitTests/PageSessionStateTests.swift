@@ -37,6 +37,22 @@ struct PageSessionStateTests {
         }
     }
 
+    @Test func backRestoresHistoryBeforeMoving() async throws {
+        let fixture = try await PageFixture("<p>First</p>", files: ["second.html": "<p>Second</p>"])
+        defer { fixture.end() }
+        let second = fixture.folder.appending(path: "second.html")
+        fixture.page.load(second)
+        #expect(await fixture.page.settled(within: 10).error == nil)
+        let state = try #require(fixture.page.sessionState)
+        let restored = PageSurface()
+        defer { restored.end() }
+        restored.restore(state, else: second)
+
+        #expect(restored.goBack())
+        #expect(await restored.settled(within: 10).error == nil)
+        #expect(restored.url?.lastPathComponent == "index.html")
+    }
+
     @Test func aStateWebKitRefusesLoadsTheURLAndSaysSo() async throws {
         let fixture = try await PageFixture("<p>First</p>", files: ["second.html": "<p>Second</p>"])
         defer { fixture.end() }
