@@ -6,6 +6,41 @@ import PaneKit
 /// keeps none, since each is done once the person is.
 @MainActor
 final class PageFloats: NSObject {
+    private final class WindowVisibility {
+        var overlays: Set<ObjectIdentifier> = []
+        var revision = 0
+    }
+
+    private final class Overlay: SurfaceFloatOverlay {
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if let window, window !== newWindow {
+                let visibility = PageFloats.visibility(in: window)
+                visibility.overlays.remove(ObjectIdentifier(self))
+                visibility.revision += 1
+            }
+            if let newWindow, newWindow !== window {
+                let visibility = PageFloats.visibility(in: newWindow)
+                visibility.overlays.insert(ObjectIdentifier(self))
+                visibility.revision += 1
+            }
+            super.viewWillMove(toWindow: newWindow)
+        }
+    }
+
+    private static let windowVisibility = NSMapTable<NSWindow, WindowVisibility>.weakToStrongObjects()
+
+    static func snapshotRevision(in window: NSWindow) -> Int? {
+        let visibility = Self.visibility(in: window)
+        return visibility.overlays.isEmpty ? visibility.revision : nil
+    }
+
+    private static func visibility(in window: NSWindow) -> WindowVisibility {
+        if let visibility = windowVisibility.object(forKey: window) { return visibility }
+        let visibility = WindowVisibility()
+        windowVisibility.setObject(visibility, forKey: window)
+        return visibility
+    }
+
     private struct Entry {
         let token: Int
         let page: PageSurface
@@ -44,7 +79,7 @@ final class PageFloats: NSObject {
         page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
         let token = NavRegistry.shared.mintToken(restoring: nil)
         NavRegistry.shared.register(token: token) { _ in }
-        let overlay = SurfaceFloatOverlay(
+        let overlay = Overlay(
             card: ToolFloat.paneCard, content: page.view, header: header(of: page, token: token, cwd: cwd)
         ) { [weak self] in self?.close(token: token) }
         entries.append(Entry(token: token, page: page, record: record, overlay: overlay))

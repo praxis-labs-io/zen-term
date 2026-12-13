@@ -23,12 +23,9 @@ extension ControlResponder {
             case .success(let place): target = (place.pane.token, place.pane.surface.view, place.window, place.tab)
             }
         }
-        let coversSnapshot = {
-            target.window.pages().contains {
-                $0.page.isFloat && ($0.tab == target.tab || $0.page.page.view.window === target.window.window)
-            }
-        }
-        if coversSnapshot() {
+        guard let floatRevision = PageFloats.snapshotRevision(in: target.window.window),
+            !target.window.pages().contains(where: { $0.tab == target.tab && $0.page.isFloat })
+        else {
             return reply(
                 .failure(
                     ControlError(
@@ -44,7 +41,7 @@ extension ControlResponder {
                     path: relayed ? nil : request.args.path
                 ) {
                     PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
-                        && !coversSnapshot()
+                        && PageFloats.snapshotRevision(in: target.window.window) == floatRevision
                 }
                 reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
             } catch let error as ControlError {
