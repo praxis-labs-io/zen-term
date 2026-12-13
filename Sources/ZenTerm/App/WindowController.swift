@@ -3837,7 +3837,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func offerAgentSetup(_ id: SurfaceID) {
         agentSetupOffer?.identified(
-            agents.live(id)?.name, onAppProfile: terminalSurface(id).map(paneLauncher.usesAppProfile) == true
+            agents.live(id)?.name, profile: paneLauncher.agentSetupProfile(for: terminalSurface(id))
         ) { [weak self] in self?.agentSetupToasts.showStartup($1, for: $0) }
     }
 

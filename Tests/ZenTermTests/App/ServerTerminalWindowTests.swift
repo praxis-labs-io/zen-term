@@ -50,10 +50,11 @@ final class ServerTerminalWindowTests {
         _ = FakeRunner.install()
         WorktreeStore.isRemovedOverrideForTesting = { _ in false }
         for agent in ManagedAgent.allCases {
-            AgentCodeSetup.testEnvironments[agent] = [
-                agent.configEnvironmentKey: agentFolders.appendingPathComponent(agent.rawValue).path,
-                "HOME": agentFolders.path,
-            ]
+            var environment = ["HOME": agentFolders.path]
+            if let key = agent.configEnvironmentKey {
+                environment[key] = agentFolders.appendingPathComponent(agent.rawValue).path
+            }
+            AgentCodeSetup.testEnvironments[agent] = environment
         }
     }
 

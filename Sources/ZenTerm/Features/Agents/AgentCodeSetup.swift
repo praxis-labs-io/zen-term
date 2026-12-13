@@ -21,8 +21,8 @@ enum AgentCodeSetup {
 
     static func folderName(for agent: ManagedAgent) -> String {
         let environment = environment(for: agent)
-        if agent == .codex {
-            let folder = environment[agent.configEnvironmentKey].flatMap { $0.isEmpty ? nil : $0 }
+        if agent == .codex, let key = agent.configEnvironmentKey {
+            let folder = environment[key].flatMap { $0.isEmpty ? nil : $0 }
             return PathDisplay.abbreviatingHome(folder ?? agent.defaultConfigFolder)
         }
         return PathDisplay.abbreviatingHome(agent.configRoot(environment: environment).path)
