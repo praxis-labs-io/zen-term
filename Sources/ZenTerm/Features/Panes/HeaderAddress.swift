@@ -85,7 +85,7 @@ struct HeaderAddress: Equatable {
         guard measure(shown) > width else { return self }
         let (lead, folders) = Self.split(folder)
         guard folders.count > 1 else { return self }
-        var kept = 1
+        var kept = 0
         while kept < folders.count - 1 {
             let longer = Self.collapsed(lead, folders, keepingLast: kept + 1)
             guard measure(longer + name) <= width else { break }

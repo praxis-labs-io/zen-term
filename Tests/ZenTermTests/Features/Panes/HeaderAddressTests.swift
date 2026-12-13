@@ -78,7 +78,9 @@ struct HeaderAddressTests {
         #expect(long.fitted(within: 100, measure: byCharacter) == long)
         #expect(long.fitted(within: 35, measure: byCharacter).shown == "/Applications/…/docs/index.html")
         #expect(long.fitted(within: 41, measure: byCharacter).shown == "/Applications/…/Resources/docs/index.html")
-        #expect(long.fitted(within: 4, measure: byCharacter).shown == "/Applications/…/docs/index.html")
+        #expect(long.fitted(within: 4, measure: byCharacter).shown == "/Applications/…/index.html")
+        let twoFolders = file("/Applications/LongFolder/index.html")
+        #expect(twoFolders.fitted(within: 27, measure: byCharacter).shown == "/Applications/…/index.html")
     }
 
     @Test func editing_holdsTheFullAddress() throws {
