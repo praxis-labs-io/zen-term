@@ -36,7 +36,7 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 ```
 
-`zen setup claude` and `zen setup pi` teach Claude Code and Pi to use `zen`.
+`zen setup claude`, `zen setup codex`, and `zen setup pi` teach these agents to use `zen`.
 Each installs a zen skill plus its agent integration, and the same command with
 `--remove` takes it out again. The skill shows the agent how to start helpers and
 long-running commands in panes and wait on them. ZenTerm offers setup when it
@@ -145,7 +145,14 @@ on you or finished its turn.
 
 An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
 The helper runs in a float you open from its row, so you can watch it or step in.
-`zen setup claude` and `zen setup pi` teach Claude Code and Pi to work this way.
+`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
+and session integration. You can also set up Codex in Settings → General → Agents.
+For Codex CLI, open `/hooks` after setup to review and
+trust the session hook. Launch Codex from a ZenTerm pane with `zen codex` to
+let Codex reach the pane's ZenTerm sockets under its workspace sandbox.
+The launcher applies a permissions profile for that invocation. Codex's
+legacy sandbox settings, including `--sandbox`, take precedence over the
+profile. Use `zen setup codex --remove` to uninstall the hook and skill.
 
 ![The Keep Awake popover from the sidebar footer, holding the Mac awake until the working agent finishes](docs/images/keep-awake.png)
 

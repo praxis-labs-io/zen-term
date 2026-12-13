@@ -426,7 +426,7 @@ argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's 
 the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm` it exits 1
 without asking, which ssh reads as no; with `none`, a notice, it exits 0. Any failure exits 1,
 or 3 without an instance, and prints neither prompt nor answer.
-`zen context [--agent claude|pi]` prints, as text, what an agent in this pane is told when its
+`zen context [--agent claude|codex|pi]` prints, as text, what an agent in this pane is told when its
 session starts: its pane (the token, or the terminal address in a pane no app here numbered), its
 machine's name from the server's hello, and for a helper, its parent and the `zen pane send`
 command that reaches it. A parent on a Mac that added this machine is named by the address this
@@ -435,11 +435,14 @@ taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reac
 those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
-`zen setup claude` and `zen setup claude --remove` edit Claude Code's config, while
-`zen setup pi` and `zen setup pi --remove` edit Pi's agent folder. They do not edit the app
-and never open the socket. A command
-that returns something prints it as JSON, except `zen pane read`, which prints the text; the
-rest print nothing. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
+`zen setup claude`, `zen setup codex`, and `zen setup pi` install a user skill and session
+integration for their agent. Each takes `--remove`. Codex uses `~/.agents/skills/zen`
+and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/hooks`
+before Codex runs it.
+`zen codex [arguments...]` launches Codex from a pane with an invocation-only workspace
+permissions profile that allows the ZenTerm Server socket and the app socket when present.
+It forwards arguments to Codex. Legacy Codex sandbox settings take precedence over profiles.
+A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this
 pane without one. `zen pane send` reads two arguments as the pane and the text, and one as the text.

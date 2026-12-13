@@ -111,7 +111,7 @@ let package = Package(
         ),
         .target(
             name: "AgentSetup",
-            resources: [.copy("Claude"), .copy("Pi")],
+            resources: [.copy("Claude"), .copy("Codex"), .copy("Pi")],
             swiftSettings: swift6
         ),
         .executableTarget(

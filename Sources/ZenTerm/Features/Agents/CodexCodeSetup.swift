@@ -1,0 +1,41 @@
+import AgentSetup
+import Foundation
+
+enum CodexCodeSetup {
+    enum Change { case install, remove }
+
+    #if DEBUG
+        static var environmentOverrideForTesting: [String: String]?
+        static var filesOverrideForTesting: SessionHookFiles?
+    #endif
+
+    private static let queue = DispatchQueue(label: "com.zenterm.codex-setup", qos: .userInitiated)
+
+    static func refresh(
+        applying change: Change? = nil,
+        completion: @escaping (Result<SessionHookSetup.State, ClaudeSetupError>) -> Void
+    ) {
+        var environment = ProcessInfo.processInfo.environment
+        var files: SessionHookFiles?
+        #if DEBUG
+            environment = environmentOverrideForTesting ?? environment
+            files = filesOverrideForTesting
+        #endif
+        queue.async { [environment, files] in
+            let result = Result { () throws(ClaudeSetupError) -> SessionHookSetup.State in
+                guard let files = files ?? SessionHookFiles.bundledCodex() else {
+                    throw ClaudeSetupError(
+                        message: "ZenTerm can't find the Codex setup it ships with. Reinstall ZenTerm.")
+                }
+                let setup = SessionHookSetup.codex(environment: environment, files: files)
+                switch change {
+                case .install: _ = try setup.install()
+                case .remove: _ = try setup.remove()
+                case nil: break
+                }
+                return try setup.state()
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+}

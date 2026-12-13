@@ -4,7 +4,7 @@ import ArgumentParser
 // parent.
 struct AgentContext: Equatable {
     enum Agent: String, CaseIterable, ExpressibleByArgument {
-        case claude, pi
+        case claude, codex, pi
     }
 
     struct Helper: Equatable {
@@ -30,7 +30,12 @@ struct AgentContext: Equatable {
     func text(for agent: Agent?) -> String {
         let named = paneIsZenPane ? "ZenTerm pane \(pane) (`$ZEN_PANE`)" : "ZenTerm pane \(pane)"
         let machine = machine.map { ", on the machine `\($0)`" } ?? ""
-        let skill = agent == .claude ? "the /zen skill" : "the `zen` skill"
+        let skill =
+            switch agent {
+            case .claude: "the /zen skill"
+            case .codex: "the `$zen` skill"
+            default: "the `zen` skill"
+            }
         return """
             This session runs in \(named), the user's terminal\(machine). The `zen` CLI controls it.\(helperLines(agent))
 

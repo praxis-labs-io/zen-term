@@ -1,8 +1,10 @@
 import CryptoKit
 import Foundation
 
-/// The zen skill and the SessionStart hook script, as `ClaudeSetup` writes them.
-public struct ClaudeSetupFiles: Equatable, Sendable {
+public typealias ClaudeSetupFiles = SessionHookFiles
+
+/// The zen skill and its shipped SessionStart hook script.
+public struct SessionHookFiles: Equatable, Sendable {
     // Hand-kept because asking `Bundle.module` for it can `fatalError` in a packaged app.
     static let bundleName = "ZenTerm_AgentSetup"
     static let shippedDigestsFileName = "shipped-digests.txt"
@@ -35,7 +37,16 @@ public struct ClaudeSetupFiles: Equatable, Sendable {
     }
 
     /// Reads the copies shipped beside `executable`, following a symlink to it; nil when none are there.
-    public static func bundled(beside executable: URL? = Bundle.main.executableURL) -> ClaudeSetupFiles? {
+    public static func bundled(beside executable: URL? = Bundle.main.executableURL) -> Self? {
+        bundled(beside: executable, folder: "Claude", hook: SessionHookSetup.hookFileName)
+    }
+
+    public static func bundledCodex(beside executable: URL? = Bundle.main.executableURL) -> Self? {
+        bundled(beside: executable, folder: "Codex", hook: SessionHookSetup.codexHookFileName)
+    }
+
+    private static func bundled(beside executable: URL?, folder resourceFolder: String, hook hookName: String) -> Self?
+    {
         guard let folder = executable?.resolvingSymlinksInPath().deletingLastPathComponent() else { return nil }
         let contents = folder.deletingLastPathComponent()
         let candidates = [
@@ -43,15 +54,15 @@ public struct ClaudeSetupFiles: Equatable, Sendable {
             folder.appendingPathComponent("\(bundleName).bundle"),
         ]
         for candidate in candidates {
-            guard let resources = Bundle(url: candidate)?.resourceURL?.appendingPathComponent("Claude"),
+            guard let resources = Bundle(url: candidate)?.resourceURL?.appendingPathComponent(resourceFolder),
                 let skill = try? Data(contentsOf: resources.appendingPathComponent("SKILL.md")),
-                let hook = try? Data(contentsOf: resources.appendingPathComponent(ClaudeSetup.hookFileName)),
+                let hook = try? Data(contentsOf: resources.appendingPathComponent(hookName)),
                 let digests = try? String(
                     contentsOf: resources.appendingPathComponent(shippedDigestsFileName), encoding: .utf8)
             else { continue }
             let shipped = Set(
                 digests.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
-            return ClaudeSetupFiles(skill: skill, hook: hook, shippedDigests: shipped, build: build(of: contents))
+            return Self(skill: skill, hook: hook, shippedDigests: shipped, build: build(of: contents))
         }
         return nil
     }
