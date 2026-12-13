@@ -11,9 +11,15 @@ final class PageFolders: PageFolderServer {
         var errorDescription: String? { "ZenTerm Server is not running." }
     }
 
+    // A folder on another machine is that machine's server's to serve, so the same path there is another folder.
+    struct Folder: Hashable {
+        let machine: String?
+        let path: URL
+    }
+
     private struct Holder {
         weak var page: ServedPage?
-        var folders: Set<URL>
+        var folders: Set<Folder>
     }
 
     // Each watch is one long call that the server answers early on a change.
@@ -22,44 +28,49 @@ final class PageFolders: PageFolderServer {
     // A restarted server takes a moment to answer, and a folder held for good is worth asking for again and again.
     var serveAgainDelays: [Duration] = [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(5)]
 
-    var serveFolder: ((URL) async throws -> URL)?
-    var stopServing: ((URL) async throws -> Void)?
-    var watchFolder: ((URL, String?, TimeInterval) async throws -> (stamp: String, changed: Bool))?
+    var serveFolder: ((Folder) async throws -> URL)?
+    var stopServing: ((Folder) async throws -> Void)?
+    var watchFolder: ((Folder, String?, TimeInterval) async throws -> (stamp: String, changed: Bool))?
 
     private var holders: [ObjectIdentifier: Holder] = [:]
-    private var canonicalByPath: [URL: URL] = [:]
-    private var served: [URL: URL] = [:]
-    private var serving: [URL: Task<URL, Error>] = [:]
-    private var watches: [URL: Task<Void, Never>] = [:]
-    private var stopping: [URL: Task<Void, Never>] = [:]
+    private var canonicalByPath: [Folder: Folder] = [:]
+    private var served: [Folder: URL] = [:]
+    private var serving: [Folder: Task<URL, Error>] = [:]
+    private var watches: [Folder: Task<Void, Never>] = [:]
+    private var stopping: [Folder: Task<Void, Never>] = [:]
     private var stopWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     // A folder joins once its first stamp answers, since a change before that has nothing to differ from.
-    private(set) var watchedFolders: Set<URL> = []
+    private(set) var watchedFolders: Set<Folder> = []
 
-    func serve(_ path: URL, for page: ServedPage) async throws -> URL {
+    func serve(_ path: URL, on machine: String?, for page: ServedPage) async throws -> URL {
+        let folder = Folder(machine: machine, path: path)
         let id = ObjectIdentifier(page)
-        holders[id, default: Holder(page: page, folders: [])].folders.insert(path)
-        let canonical: URL
-        if let known = canonicalByPath[path] {
+        holders[id, default: Holder(page: page, folders: [])].folders.insert(folder)
+        let canonical: Folder
+        if let known = canonicalByPath[folder] {
             canonical = known
         } else {
-            canonical = await Self.canonicalFolder(path)
-            guard holders[id]?.folders.contains(path) == true else { throw CancellationError() }
-            canonicalByPath[path] = canonical
+            canonical = await Self.canonicalFolder(folder)
+            guard holders[id]?.folders.contains(folder) == true else { throw CancellationError() }
+            canonicalByPath[folder] = canonical
         }
         if let stop = stopping[canonical] { await stop.value }
-        guard holders[id]?.folders.contains(path) == true else { throw CancellationError() }
+        guard holders[id]?.folders.contains(folder) == true else { throw CancellationError() }
         if let base = served[canonical] { return base }
         return try await requestFolder(canonical)
     }
 
-    @concurrent private static func canonicalFolder(_ folder: URL) async -> URL {
-        guard let resolved = realpath(folder.path, nil) else { return folder.standardizedFileURL }
+    @concurrent private static func canonicalFolder(_ folder: Folder) async -> Folder {
+        guard folder.machine == nil else { return folder }
+        guard let resolved = realpath(folder.path.path, nil) else {
+            return Folder(machine: nil, path: folder.path.standardizedFileURL)
+        }
         defer { free(resolved) }
-        return URL(fileURLWithFileSystemRepresentation: resolved, isDirectory: true, relativeTo: nil)
+        return Folder(
+            machine: nil, path: URL(fileURLWithFileSystemRepresentation: resolved, isDirectory: true, relativeTo: nil))
     }
 
-    private func requestFolder(_ folder: URL) async throws -> URL {
+    private func requestFolder(_ folder: Folder) async throws -> URL {
         if let existing = serving[folder] { return try await existing.value }
         guard let serveFolder else { throw NoServer() }
         let request = Task {
@@ -83,8 +94,10 @@ final class PageFolders: PageFolderServer {
         return try await request.value
     }
 
-    func keep(_ folders: Set<URL>, for page: ServedPage) {
+    func keep(_ paths: Set<URL>, for page: ServedPage) {
         let id = ObjectIdentifier(page)
+        let machine = holders[id]?.folders.first?.machine
+        let folders = Set(paths.map { Folder(machine: machine, path: $0) })
         holders[id] = folders.isEmpty ? nil : Holder(page: page, folders: folders)
         let requested = Set(holders.values.filter { $0.page != nil }.flatMap(\.folders))
         canonicalByPath = canonicalByPath.filter { requested.contains($0.key) }
@@ -96,22 +109,22 @@ final class PageFolders: PageFolderServer {
         }
     }
 
-    var servedFolders: Set<URL> { Set(served.keys) }
+    var servedFolders: Set<Folder> { Set(served.keys) }
 
-    private func isHeld(_ folder: URL) -> Bool {
+    private func isHeld(_ folder: Folder) -> Bool {
         holders.values.contains { holder in
             holder.page != nil && holder.folders.contains { canonicalByPath[$0] == folder }
         }
     }
 
-    private func notify(_ folder: URL, send: (ServedPage, URL) -> Void) {
+    private func notify(_ folder: Folder, send: (ServedPage, URL) -> Void) {
         for holder in holders.values {
             guard let page = holder.page else { continue }
-            for path in holder.folders where canonicalByPath[path] == folder { send(page, path) }
+            for path in holder.folders where canonicalByPath[path] == folder { send(page, path.path) }
         }
     }
 
-    private func watch(_ folder: URL) -> Task<Void, Never> {
+    private func watch(_ folder: Folder) -> Task<Void, Never> {
         Task { [weak self] in
             var since: String?
             while !Task.isCancelled, let watchFolder = self?.watchFolder {
@@ -123,7 +136,7 @@ final class PageFolders: PageFolderServer {
                     since = answer.stamp
                 } catch {
                     guard !Task.isCancelled else { return }
-                    Log.info("lost the watch on \(folder.path), serving it again: \(error)", category: .server)
+                    Log.info("lost the watch on \(folder.described), serving it again: \(error)", category: .server)
                     self?.watchedFolders.remove(folder)
                     guard await self?.serveAgain(folder) == true else { return }
                     since = nil
@@ -133,7 +146,7 @@ final class PageFolders: PageFolderServer {
     }
 
     // A watch fails when the server restarted, and the new server serves the folder at another port and token.
-    private func serveAgain(_ folder: URL) async -> Bool {
+    private func serveAgain(_ folder: Folder) async -> Bool {
         var attempt = 0
         while !Task.isCancelled, isHeld(folder) {
             do {
@@ -148,7 +161,7 @@ final class PageFolders: PageFolderServer {
         return false
     }
 
-    private func stop(_ folder: URL) {
+    private func stop(_ folder: Folder) {
         guard stopping[folder] == nil, let stopServing else { return }
         let pendingServe = serving[folder]
         stopping[folder] = Task {
@@ -156,7 +169,7 @@ final class PageFolders: PageFolderServer {
             do {
                 try await stopServing(folder)
             } catch {
-                Log.warning("could not stop serving \(folder.path): \(error)", category: .server)
+                Log.warning("could not stop serving \(folder.described): \(error)", category: .server)
             }
             stopping[folder] = nil
             if stopping.isEmpty {
@@ -178,4 +191,8 @@ final class PageFolders: PageFolderServer {
             }
         }
     }
+}
+
+extension PageFolders.Folder {
+    fileprivate var described: String { machine.map { "\(path.path) on \($0)" } ?? path.path }
 }

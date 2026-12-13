@@ -3,7 +3,7 @@ import ControlProtocol
 import Foundation
 
 extension PaneCommands {
-    struct Open: ParsableCommand {
+    struct Open: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Open a web page in a new pane, out of sight, and print the pane and its page as JSON.",
             discussion: "The address is a URL, a file, a host such as localhost:3000, or else words to search for. "
@@ -59,16 +59,17 @@ extension PaneCommands {
             }
         }
 
-        func run() throws {
+        func run() async throws {
             let args = ControlArgs(
                 focus: focus ? true : nil, pane: pane, dir: split, name: name, address: try WebPane.absolute(address),
                 newTab: split == nil ? true : nil, waitFor: waitFor, width: width, height: height)
-            let client = WebPane.client(try WebPane.app(connection, verb: "open"), waitingForText: waitFor != nil)
-            try WebPane.print(try client.send(.pageOpen, args, expecting: PageResult.self))
+            let route = try await PageRoute.pick(connection, command: "zen pane open")
+            try WebPane.print(
+                try await route.send(.pageOpen, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }
     }
 
-    struct Navigate: ParsableCommand {
+    struct Navigate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Load another page in a web pane, or move back, forward or reload, and print its page as JSON.",
             usage: "zen pane navigate <pane> (<address> | --back | --forward | --reload)",
@@ -96,18 +97,19 @@ extension PaneCommands {
             }
         }
 
-        func run() throws {
+        func run() async throws {
             let args = ControlArgs(
                 pane: pane, address: try address.map { try WebPane.absolute($0) }, navigation: navigation,
                 waitFor: waitFor)
-            let client = WebPane.client(try WebPane.app(connection, verb: "navigate"), waitingForText: waitFor != nil)
-            try WebPane.print(try client.send(.pageNavigate, args, expecting: PageResult.self))
+            let route = try await PageRoute.pick(connection, command: "zen pane navigate")
+            try WebPane.print(
+                try await route.send(.pageNavigate, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }
     }
 }
 
 extension PaneCommands {
-    struct Eval: ParsableCommand {
+    struct Eval: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Run a script in a web pane's page and print what it returns as JSON.",
             discussion: "The script is the body of an async function in the page's own world, so it reads the "
@@ -127,17 +129,17 @@ extension PaneCommands {
             if script.allSatisfy(\.isWhitespace) { throw ValidationError("Name a script to run.") }
         }
 
-        func run() throws {
-            let client = WebPane.client(try WebPane.app(connection, verb: "eval"))
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane eval")
             let args = ControlArgs(pane: pane, script: script)
-            let answer = try client.send(.pageEval, args, expecting: PageEvalResult.self)
+            let answer = try await route.send(.pageEval, args, expecting: PageEvalResult.self)
             print(try JSONOutput.text(answer))
         }
     }
 }
 
 extension PaneCommands {
-    struct Console: ParsableCommand {
+    struct Console: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Print a web pane's console as JSON: its warnings, errors, uncaught exceptions and failed loads.",
             discussion: "Entries come oldest first, each with a sequence number. The pane keeps its last 200 across "
@@ -156,9 +158,9 @@ extension PaneCommands {
             if let after, after < 0 { throw ValidationError("--after must be 0 or more.") }
         }
 
-        func run() throws {
-            let client = try WebPane.app(connection, verb: "console")
-            let answer = try client.send(
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane console")
+            let answer = try await route.send(
                 .pageConsole, ControlArgs(pane: pane, after: after), expecting: PageConsoleResult.self)
             print(try JSONOutput.text(answer))
         }
@@ -172,13 +174,6 @@ extension WebPane {
 
     static func validate(waitFor: String?) throws {
         if let waitFor, waitFor.isEmpty { throw ValidationError("--wait-for needs text to wait for.") }
-    }
-
-    static func app(_ connection: ConnectionOptions, verb: String) throws(ZenFailure) -> ControlClient {
-        guard let client = try connection.runningClient() else {
-            throw .noInstance("ZenTerm is not running on this Mac. `zen pane \(verb)` needs its window.")
-        }
-        return client
     }
 
     // A load that failed, or whose text never showed, still prints the pane, so the agent that opened it can close it.

@@ -100,6 +100,18 @@ enum PaneSnapshot {
         return (image, scale)
     }
 
+    // A caller on another machine can't read this Mac's file, so its answer carries the bytes.
+    @concurrent nonisolated static func carryingBytes(_ result: SnapshotResult) async throws -> SnapshotResult {
+        do {
+            let png = try Data(contentsOf: URL(fileURLWithPath: result.path))
+            return SnapshotResult(
+                pane: result.pane, path: result.path, width: result.width, height: result.height, scale: result.scale,
+                png: png)
+        } catch {
+            throw ControlError(.failed, "The snapshot could not be read back: \(error.localizedDescription)")
+        }
+    }
+
     @concurrent nonisolated static func write(
         _ image: CGImage, token: Int, to path: String?, in folder: URL = folder, now: Date = Date()
     ) async throws -> URL {

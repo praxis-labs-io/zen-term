@@ -14,13 +14,7 @@ enum WebPane {
             .standardizedFileURL.path
         var isFolder: ObjCBool = false
         if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue { return path }
-        let first = address.split(separator: "/", maxSplits: 1).first.map(String.init) ?? address
-        let namesHost =
-            address.contains("/") && (first.contains(":") || first.contains(".") || first.lowercased() == "localhost")
-        let pathShaped =
-            ["/", "./", "../", "~"].contains { address.hasPrefix($0) }
-            || (!namesHost && [".html", ".htm"].contains { address.lowercased().hasSuffix($0) })
-        if pathShaped { throw .app("No file at \(path).") }
+        if PagePath.isPathShaped(address) { throw .app("No file at \(path).") }
         return address
     }
 

@@ -21,7 +21,11 @@ struct ControlResponder {
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
     ) {
-        respellingWorkspaceFolder(of: request) { dispatch($0, hangup: hangup, reply: reply) }
+        switch admitted(request) {
+        case .failure(let error): reply(.failure(error))
+        case .success(let request):
+            respellingWorkspaceFolder(of: request) { dispatch($0, hangup: hangup, reply: reply) }
+        }
     }
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {

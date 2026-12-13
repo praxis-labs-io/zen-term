@@ -51,4 +51,25 @@ struct PageAddressTests {
         #expect(try PageAddress.page(from: "settings") == nil)
         #expect(throws: PageAddress.Refusal.empty) { try PageAddress.page(from: " ") }
     }
+
+    @Test func aPathOnAnotherMachineNamesAFileThereWithoutLookingAtThisMacsDisk() throws {
+        let folder = URL(fileURLWithPath: "/home/drew/site", isDirectory: true)
+        let absolute = "/home/drew/notes/index.html"
+        #expect(try PageAddress.url(from: absolute, local: true).host() == "duckduckgo.com")
+        #expect(try PageAddress.url(from: absolute, local: false) == URL(fileURLWithPath: absolute))
+        #expect(
+            try PageAddress.url(from: "./page.html", folder: folder, local: false)
+                == URL(fileURLWithPath: "/home/drew/site/page.html"))
+        #expect(
+            try PageAddress.url(from: "report.html", folder: folder, local: false)
+                == URL(fileURLWithPath: "/home/drew/site/report.html"))
+        #expect(try PageAddress.url(from: "localhost:3000", local: false).absoluteString == "http://localhost:3000")
+        #expect(try PageAddress.url(from: "swift concurrency", local: false).host() == "duckduckgo.com")
+    }
+
+    @Test func aHomePathOnAnotherMachineIsRefused_sinceThisMacKnowsNotItsHome() {
+        #expect(throws: PageAddress.Refusal.homeOnAnotherMachine) {
+            try PageAddress.url(from: "~/notes.html", local: false)
+        }
+    }
 }

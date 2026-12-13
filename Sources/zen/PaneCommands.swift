@@ -215,7 +215,7 @@ struct PaneCommands: ParsableCommand {
         }
     }
 
-    struct Snapshot: ParsableCommand {
+    struct Snapshot: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
             discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
@@ -244,10 +244,27 @@ struct PaneCommands: ParsableCommand {
             return ControlArgs(path: path, pane: pane)
         }
 
-        func run() throws {
-            let result = try connection.client(for: .paneSnapshot).send(
-                .paneSnapshot, args(), expecting: SnapshotResult.self)
-            print(try JSONOutput.text(result))
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane snapshot")
+            let asked = args()
+            let sent = route.isRelay ? ControlArgs(pane: pane) : asked
+            let result = try await route.send(.paneSnapshot, sent, expecting: SnapshotResult.self)
+            print(try JSONOutput.text(try Self.kept(result, at: asked.path)))
+        }
+
+        // A snapshot relayed from another machine's app carries its bytes, which land in a file here.
+        static func kept(_ result: SnapshotResult, at path: String?) throws(ZenFailure) -> SnapshotResult {
+            guard let png = result.png else { return result }
+            let file =
+                path.map { URL(fileURLWithPath: $0) }
+                ?? FileManager.default.temporaryDirectory.appendingPathComponent(
+                    "zen-snapshot-\(result.pane)-\(Int(Date().timeIntervalSince1970 * 1000)).png")
+            do {
+                try png.write(to: file, options: .atomic)
+            } catch {
+                throw .app("The snapshot could not be written to \(file.path): \(error.localizedDescription)")
+            }
+            return result.written(to: file.path)
         }
     }
 
@@ -305,6 +322,8 @@ struct PaneCommands: ParsableCommand {
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
                 return
             }
+            let args = ControlArgs(force: force ? true : nil, pane: pane)
+            if try await PageRoute.relayed(.paneClose, args, connection, expecting: NoPayload.self) != nil { return }
             let server = verbs.server
             guard let app = verbs.app else {
                 return try await server.call { connection in
@@ -492,6 +511,13 @@ struct PaneCommands: ParsableCommand {
                 let args = ControlArgs(pane: .token(token), links: links ? true : nil)
                 return try Self.printPage(
                     try WebPane.client(app).send(.pageRead, args, expecting: PageResult.self), lines: lines)
+            }
+            if !sinceTask,
+                let read = try await PageRoute.relayed(
+                    .pageRead, ControlArgs(pane: pane, links: links ? true : nil), connection,
+                    expecting: PageResult.self)
+            {
+                return try Self.printPage(read, lines: lines)
             }
             if links { throw ZenFailure.app("`--links` applies to a web pane.") }
             let read = try await verbs.read(pane, lines: lines, sinceTask: sinceTask)

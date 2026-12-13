@@ -1,0 +1,129 @@
+import Foundation
+import PageKit
+import Testing
+import ZenTermTestSupport
+
+@Suite(.leakChecked)
+@MainActor
+struct PageTunnelTests {
+    @MainActor
+    private final class FakeTunnel: PageTunnel {
+        let machine = "rohan"
+        var opened: [URL] = []
+        var refusal: String?
+        var closed = false
+        private var pages: [URL: URL] = [:]
+
+        func open(_ url: URL) async throws -> URL {
+            opened.append(url)
+            if let refusal { throw Refusal(errorDescription: refusal) }
+            let html = "<html><title>\(url.port ?? 0)</title><body>Through \(url.absoluteString)</body></html>"
+            let local = URL(
+                string: "data:text/html," + html.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)!
+            pages[local] = url
+            return local
+        }
+
+        func remote(_ url: URL) -> URL { pages[url] ?? url }
+        func carries(_ url: URL) -> Bool { pages[url] != nil }
+        func close() { closed = true }
+
+        struct Refusal: LocalizedError {
+            let errorDescription: String?
+        }
+    }
+
+    @MainActor
+    private final class FakeFolders: PageFolderServer {
+        var served: [(folder: URL, machine: String?)] = []
+
+        func serve(_ folder: URL, on machine: String?, for page: ServedPage) async throws -> URL {
+            served.append((folder, machine))
+            return URL(string: "http://127.0.0.1:4100/token/")!
+        }
+
+        func keep(_ folders: Set<URL>, for page: ServedPage) {}
+    }
+
+    private func page(through tunnel: FakeTunnel, folders: PageFolderServer? = nil) -> PageSurface {
+        let page = PageSurface(folders: folders)
+        page.tunnel = tunnel
+        return page
+    }
+
+    @Test func aLoopbackAddressLoadsThroughTheTunnelAndReportsTheMachinesURL() async throws {
+        let tunnel = FakeTunnel()
+        let page = page(through: tunnel)
+        defer { page.end() }
+        try page.load("localhost:3000")
+        let load = await page.settled(within: 10)
+        #expect(load.error == nil)
+        #expect(tunnel.opened == [URL(string: "http://localhost:3000")!])
+        #expect(load.url == "http://localhost:3000")
+        #expect(try await page.text(within: 5) == "Through http://localhost:3000")
+    }
+
+    @Test func anAddressOffLoopbackSkipsTheTunnel() async throws {
+        let tunnel = FakeTunnel()
+        let page = page(through: tunnel)
+        defer { page.end() }
+        page.load(URL(string: "data:text/html,<p>Here</p>")!)
+        _ = await page.settled(within: 10)
+        #expect(tunnel.opened.isEmpty)
+    }
+
+    @Test func aPageThatGoesToAnotherLoopbackPortOpensItThroughTheTunnel() async throws {
+        let tunnel = FakeTunnel()
+        let page = page(through: tunnel)
+        defer { page.end() }
+        try page.load("localhost:3000")
+        _ = await page.settled(within: 10)
+        _ = try? await page.evaluate("location.href = 'http://localhost:4000/next'", within: 5)
+        #expect(await page.waitForText("Through http://localhost:4000/next", within: 10))
+        #expect(tunnel.opened.last == URL(string: "http://localhost:4000/next")!)
+        #expect(page.url == URL(string: "http://localhost:4000/next")!)
+    }
+
+    @Test func aReloadOpensTheTunnelAgain() async throws {
+        let tunnel = FakeTunnel()
+        let page = page(through: tunnel)
+        defer { page.end() }
+        try page.load("localhost:3000")
+        _ = await page.settled(within: 10)
+        page.reload()
+        _ = await page.settled(within: 10)
+        #expect(tunnel.opened.count == 2)
+    }
+
+    @Test func aTunnelThatRefusesFailsTheLoadWithItsReason() async throws {
+        let tunnel = FakeTunnel()
+        tunnel.refusal = "rohan is reached through a command, which has no shared ssh login to carry a forward"
+        let page = page(through: tunnel)
+        defer { page.end() }
+        try page.load("localhost:3000")
+        let load = await page.settled(within: 10)
+        #expect(load.error == tunnel.refusal)
+    }
+
+    @Test func endingThePageClosesItsTunnel() {
+        let tunnel = FakeTunnel()
+        let page = page(through: tunnel)
+        page.end()
+        #expect(tunnel.closed)
+    }
+
+    @Test func aFileOnTheMachineIsServedThereAndLoadsThroughTheTunnel() async throws {
+        let tunnel = FakeTunnel()
+        let folders = FakeFolders()
+        let page = page(through: tunnel, folders: folders)
+        defer { page.end() }
+        try page.load("/home/drew/site/index.html")
+        let load = await page.settled(within: 10)
+        #expect(load.error == nil)
+        #expect(folders.served.map(\.folder) == [URL(fileURLWithPath: "/home/drew/site/")])
+        #expect(folders.served.map(\.machine) == ["rohan"])
+        #expect(tunnel.opened == [URL(string: "http://127.0.0.1:4100/token/index.html")!])
+        #expect(page.url == URL(string: "http://127.0.0.1:4100/token/index.html")!)
+        #expect(page.source == URL(fileURLWithPath: "/home/drew/site/index.html"))
+    }
+}

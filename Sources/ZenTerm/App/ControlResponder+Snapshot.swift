@@ -20,13 +20,14 @@ extension ControlResponder {
         }
         Task { @MainActor in
             do {
+                let relayed = request.caller?.terminal != nil
                 let result = try await PaneSnapshot.take(
                     token: target.token, content: target.content, window: target.window.window,
-                    path: request.args.path
+                    path: relayed ? nil : request.args.path
                 ) {
                     PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
                 }
-                reply(.success(result))
+                reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
             } catch let error as ControlError {
                 reply(.failure(error))
             } catch {

@@ -195,6 +195,11 @@ zen pane close app                             # once you have what you need
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
+- A page split beside a pane on another machine (`--split` with `--pane`)
+  belongs to that machine, so `localhost` is that machine's. It loads through
+  a forward on the machine's ssh login, and its `url` keeps the machine's
+  address. A machine added with a command has no ssh login, so that load
+  fails and says why.
 - `zen pane read` prints the page's text, not its HTML. `--lines` keeps the
   last lines; `--since-task` does not apply to a page.
 - `zen pane read <page> --links` also prints its visible links, one per line:
@@ -319,6 +324,13 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 - A helper on another machine is still yours: `zen wait`, `zen pane read`,
   `zen pane send` and its notes work as for a helper here. It reports to you
   by your address as its machine reaches you, which its `zen context` names.
+- In a pane a Mac's app started on another machine, `zen pane open` opens
+  the page in that Mac's app, even when that machine runs an app of its own, beside your pane or in a
+  tab behind it, and `localhost` is your machine's, through a forward. A
+  file is your machine's too: its server serves the folder.
+  `navigate`, `read`, `eval`, `console`, `snapshot` and `close` reach the
+  pages your pane opened, and a snapshot lands in your machine's temporary
+  folder unless `--out` names a file.
 
 ## Verbs that need the app
 

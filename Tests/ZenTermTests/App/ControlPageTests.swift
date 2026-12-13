@@ -57,9 +57,14 @@ final class ControlPageTests: WindowTestCase {
         return responder
     }
 
-    private func send(_ cmd: ControlCommand, _ args: ControlArgs) throws -> ControlReply {
+    private func send(_ cmd: ControlCommand, _ args: ControlArgs, relayedFrom terminal: String? = nil) throws
+        -> ControlReply
+    {
+        var responder = responder
+        responder.terminalAddress = { $0 is RecordingSurface ? "work-dev/t5" : nil }
+        let caller = terminal.map { ControlCaller(pane: nil, cwd: nil, terminal: $0) }
         var reply: ControlReply?
-        responder.respond(to: ControlRequest(id: 1, cmd: cmd, args: args)) { reply = $0 }
+        responder.respond(to: ControlRequest(id: 1, cmd: cmd, args: args, caller: caller)) { reply = $0 }
         waitUntil(reply != nil, "\(cmd.rawValue) to answer", timeout: 10)
         return try XCTUnwrap(reply)
     }
@@ -71,6 +76,32 @@ final class ControlPageTests: WindowTestCase {
             try send(.pageOpen, ControlArgs(address: file.path, newTab: true)).get() as? PageResult)
         XCTAssertNil(opened.error)
         return opened.pane
+    }
+
+    // A closed loopback port: the pane opens and answers whether or not its page loads.
+    func test_aRelayedCallerOpensAPageBesideItsPane_andReachesOnlyThePagesItOpened() throws {
+        _ = makeWindow()
+        pageWaits.settle = 2
+        let closed = "http://127.0.0.1:9/"
+        let others = try XCTUnwrap(try send(.pageOpen, ControlArgs(address: closed, newTab: true)).get() as? PageResult)
+
+        let opened = try XCTUnwrap(
+            try send(.pageOpen, ControlArgs(dir: .right, address: closed), relayedFrom: "work-dev/t5").get()
+                as? PageResult)
+        let read = try XCTUnwrap(
+            try send(.pageRead, ControlArgs(pane: .token(opened.pane)), relayedFrom: "work-dev/t5").get()
+                as? PageResult)
+        XCTAssertEqual(read.pane, opened.pane)
+
+        let code = { (reply: ControlReply) -> ControlErrorCode? in
+            if case .failure(let error) = reply { return error.code }
+            return nil
+        }
+        XCTAssertEqual(
+            code(try send(.pageRead, ControlArgs(pane: .token(others.pane)), relayedFrom: "work-dev/t5")), .notFound)
+        XCTAssertEqual(code(try send(.view, ControlArgs(), relayedFrom: "work-dev/t5")), .refused)
+        XCTAssertEqual(
+            code(try send(.pageRead, ControlArgs(pane: .token(opened.pane)), relayedFrom: "work-dev/t9")), .notShown)
     }
 
     func test_aReadThatAsksForLinksAnswersThePagesLinks() throws {

@@ -1,0 +1,121 @@
+import Foundation
+import ServerKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+@MainActor
+final class PageForwardsTests {
+    @MainActor
+    final class Recorder {
+        var forwarded: [String] = []
+        var unforwarded: [String] = []
+        var localPort = 4100
+        var refuses = false
+
+        var transport: PageForwards.Transport {
+            PageForwards.Transport(
+                forward: { host, port, machine in
+                    self.forwarded.append("\(machine) \(host):\(port)")
+                    if self.refuses { throw CancellationError() }
+                    return self.localPort
+                },
+                unforward: { host, port, machine in self.unforwarded.append("\(machine) \(host):\(port)") })
+        }
+    }
+
+    private let recorder = Recorder()
+    private var forwarded: [String] { recorder.forwarded }
+    private var unforwarded: [String] { recorder.unforwarded }
+    private lazy var forwards = PageForwards(transport: recorder.transport)
+
+    private func settle() async {
+        for _ in 0..<5 { await Task.yield() }
+    }
+
+    @Test func aPageLoadsThisMacsPortAndReportsTheMachinesOwn() async throws {
+        let tunnel = forwards.tunnel(on: "rohan")
+        let local = try await tunnel.open(URL(string: "http://localhost:3000/app?x=1")!)
+        #expect(forwarded == ["rohan localhost:3000"])
+        #expect(local == URL(string: "http://localhost:4100/app?x=1")!)
+        #expect(tunnel.carries(local))
+        #expect(tunnel.remote(local) == URL(string: "http://localhost:3000/app?x=1")!)
+        #expect(!tunnel.carries(URL(string: "http://localhost:3000/")!))
+        tunnel.close()
+    }
+
+    @Test func theSamePortHereKeepsTheURL() async throws {
+        recorder.localPort = 3000
+        let tunnel = forwards.tunnel(on: "rohan")
+        let url = URL(string: "http://localhost:3000/")!
+        #expect(try await tunnel.open(url) == url)
+        #expect(tunnel.remote(url) == url)
+        tunnel.close()
+    }
+
+    @Test func aForwardEndsWithTheLastPageThatRodeIt() async throws {
+        let first = forwards.tunnel(on: "rohan")
+        let second = forwards.tunnel(on: "rohan")
+        _ = try await first.open(URL(string: "http://localhost:3000/")!)
+        _ = try await second.open(URL(string: "http://localhost:3000/other")!)
+        first.close()
+        await settle()
+        #expect(unforwarded.isEmpty)
+        #expect(second.carries(URL(string: "http://localhost:4100/")!))
+        second.close()
+        await settle()
+        #expect(unforwarded == ["rohan localhost:3000"])
+        #expect(!second.carries(URL(string: "http://localhost:4100/")!))
+    }
+
+    @Test func anotherMachinesForwardIsNotThisPagesToCarry() async throws {
+        let rohan = forwards.tunnel(on: "rohan")
+        let gondor = forwards.tunnel(on: "gondor")
+        _ = try await rohan.open(URL(string: "http://localhost:3000/")!)
+        #expect(!gondor.carries(URL(string: "http://localhost:4100/")!))
+        rohan.close()
+        gondor.close()
+    }
+}
+
+@Suite(.leakChecked, .serialized)
+@MainActor
+final class PageForwardsCanvasTests {
+    private let recorder = PageForwardsTests.Recorder()
+    private var forwarded: [String] { recorder.forwarded }
+
+    init() {
+        recorder.refuses = true
+        PageForwards.shared.transport = recorder.transport
+    }
+
+    deinit {
+        MainActor.assumeIsolated { PageForwards.shared.transport = nil }
+    }
+
+    private func canvas(on machine: ShellMachine) -> PaneCanvasController {
+        PaneCanvasController(
+            initialPage: PageLaunch(address: "localhost:3000", record: PaneRecord()), machine: { machine },
+            makeSurface: { RecordingSurface() },
+            startSurface: { _, _, _, _ in })
+    }
+
+    @Test func aWebPaneOnAnotherMachineLoadsItsLoopbackThroughAForward() async throws {
+        let canvas = canvas(on: .machine("rohan", MachineFacts(home: nil, shell: nil, integration: nil)))
+        canvas.start()
+        defer { canvas.shutdown(by: .agent) }
+        let page = try #require(canvas.pageHandles.first?.page)
+        _ = await page.settled(within: 1)
+        #expect(forwarded == ["rohan localhost:3000"])
+    }
+
+    @Test func aWebPaneOnThisMacLoadsItsLoopbackDirectly() throws {
+        let canvas = canvas(on: .thisMac)
+        canvas.start()
+        defer { canvas.shutdown(by: .agent) }
+        let page = try #require(canvas.pageHandles.first?.page)
+        #expect(page.tunnel == nil)
+    }
+}

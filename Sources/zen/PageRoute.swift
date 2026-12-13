@@ -1,0 +1,70 @@
+import ControlProtocol
+import Foundation
+
+// Where a page verb goes: this machine's app, else, in a pane another Mac's app started, that app through the servers.
+enum PageRoute {
+    case app(ControlClient)
+    case relay(AppRelay)
+
+    static func pick(_ connection: ConnectionOptions, command: String) async throws(ZenFailure) -> PageRoute {
+        let local = Result { () throws(ZenFailure) in try connection.runningClient() }
+        let found = (try? local.get()) ?? nil
+        let find: () async throws(ZenFailure) -> AppRelay? = { () async throws(ZenFailure) in try await AppRelay.find()
+        }
+        if let route = try await choose(found: found, named: connection.socket != nil, relay: find) { return route }
+        _ = try local.get()
+        throw .noInstance("ZenTerm is not running on this Mac. `\(command)` needs its window.")
+    }
+
+    // An app found by search that does not show this pane, such as that machine's own, yields to the app that started
+    // it. `--socket` names its app outright.
+    static func choose(
+        found: ControlClient?, named: Bool, relay: () async throws(ZenFailure) -> AppRelay?
+    ) async throws(ZenFailure) -> PageRoute? {
+        if let found, named || found.caller != nil { return .app(found) }
+        if !named, let relay = try await relay() { return .relay(relay) }
+        return found.map(PageRoute.app)
+    }
+
+    // A page this pane opened through a relay, which a name or token reaches before a terminal: nil when there is no
+    // relay, or the app knows no such page.
+    static func relayed<Payload: ControlPayload>(
+        _ cmd: ControlCommand, _ args: ControlArgs, _ connection: ConnectionOptions, expecting: Payload.Type
+    ) async throws(ZenFailure) -> Payload? {
+        guard args.pane != nil, connection.socket == nil, (try? connection.runningClient())??.caller == nil,
+            let relay = try await AppRelay.find()
+        else { return nil }
+        switch try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self) {
+        case .success(let answer): return answer
+        case .failure(let error) where error.code == .notFound: return nil
+        case .failure(let error): throw ControlClient.failure(error)
+        }
+    }
+
+    var isRelay: Bool {
+        if case .relay = self { return true }
+        return false
+    }
+
+    func answer<Payload: ControlPayload>(
+        _ cmd: ControlCommand, _ args: ControlArgs, expecting: Payload.Type, waitingForText: Bool = false
+    ) async throws(ZenFailure) -> Result<Payload, ControlError> {
+        let seconds = WebPane.replyTimeout(waitingForText: waitingForText)
+        switch self {
+        case .app(var client):
+            client.replyTimeout = seconds
+            return try client.answer(cmd, args, expecting: Payload.self)
+        case .relay(let relay):
+            return try await relay.answer(cmd, args, expecting: Payload.self, within: seconds)
+        }
+    }
+
+    func send<Payload: ControlPayload>(
+        _ cmd: ControlCommand, _ args: ControlArgs, expecting: Payload.Type, waitingForText: Bool = false
+    ) async throws(ZenFailure) -> Payload {
+        switch try await answer(cmd, args, expecting: Payload.self, waitingForText: waitingForText) {
+        case .success(let answer): return answer
+        case .failure(let error): throw ControlClient.failure(error)
+        }
+    }
+}
