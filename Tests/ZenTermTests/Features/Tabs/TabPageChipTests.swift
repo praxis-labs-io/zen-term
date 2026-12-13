@@ -18,7 +18,7 @@ final class TabPageChipTests: WindowTestCase {
             initialCWD: URL(fileURLWithPath: "/work/app"),
             initialPage: PageLaunch(address: address, record: PaneRecord()), makeSurface: { RecordingSurface() })
         built.append(tab)
-        return tab.focusedPageChip
+        return tab.tabChip
     }
 
     func test_anUnmountedPageTab_takesItsFilesKind_byTheAddressesShape() {
@@ -33,9 +33,11 @@ final class TabPageChipTests: WindowTestCase {
         XCTAssertEqual(chip(ofUnmounted: "localhost:3000"), .web)
     }
 
-    func test_aTerminalTab_hasNoPageChip() {
+    func test_aTerminalTab_takesItsProcessChip() {
         let tab = TabController(initialCWD: nil, makeSurface: { RecordingSurface() })
         built.append(tab)
-        XCTAssertNil(tab.focusedPageChip)
+        tab.running = { _, _ in PaneIdentity.Running(process: .shell, name: "Shell") }
+        tab.start()
+        XCTAssertEqual(tab.tabChip, .shell)
     }
 }

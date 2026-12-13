@@ -201,12 +201,13 @@ final class TabController: NSObject {
 
     var isDrawerFocused: Bool { focusedPanel != .pane }
 
-    // The pane the tab is named for, which a focused drawer does not change.
-    var focusedPaneSurfaceID: SurfaceID? { paneCanvas.focusedSurfaceID }
-
     var focusesPage: Bool { paneCanvas.focusesPage }
 
-    var focusedPageChip: ProcessIcon? { paneCanvas.focusedPageChip }
+    var tabChip: ProcessIcon? {
+        if let chip = paneCanvas.focusedPageChip { return chip }
+        guard let id = paneCanvas.focusedSurfaceID, let surface = paneCanvas.surface(id) else { return nil }
+        return running(id, surface).process
+    }
 
     var focusedSurfaceID: SurfaceID? {
         switch focusedPanel {
