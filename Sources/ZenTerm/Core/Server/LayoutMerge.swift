@@ -14,7 +14,7 @@ nonisolated enum LayoutMerge {
             workspaces: workspaces, core: changed(base: base.core, mine: mine.core, stored: stored.core))
     }
 
-    // A Mac reopens a tab it reads as gone while another Mac may still hold that tab unwritten, so the tab wins here.
+    // An app reopens a tab it reads as gone while another app may still hold that tab unwritten, so the tab wins here.
     private static func returningReopenedTerminals(_ workspaces: [LayoutDocument.Workspace])
         -> [LayoutDocument.Workspace]
     {

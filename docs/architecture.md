@@ -1769,31 +1769,30 @@ reports none.
   unplaced while its tab is not here, until a layout brings that tab, since a tab made here
   under the key would replace the real one's panes when the document merges. `workspace` makes
   an unconfigured workspace under its `zen.workspace` key, and those place first, so a tab `zen`
-  opened in it before an app attached joins it. Only the Mac the
-  terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
-  its own layout document is current and holds no change this Mac has not written
+  opened in it before an app attached joins it. Every app that shows a
+  machine's document decides alone that a tab there is gone (`OrphanPlacer.reopening`), for its own
+  machine's terminals and an added machine's alike: its placements failed, the layout document of the
+  terminal's machine is current and holds no change this app has not written
   (`LayoutSync.settling`), no current document holds the tab, the one holding its `zen.workspace`
-  lacks it or, with none holding that workspace, every added machine's document is current
+  lacks it or, with none holding that workspace, every other document is current
   (`OrphanPlacer.fate`), and `LayoutRecorder.longestWait` has
-  passed since the terminal was first seen, since another Mac's write of a new tab lands that
-  late. It then opens as a new tab in its `zen.workspace` when the document holds it and a window
-  here has it open, else in the document's first workspace open here, else in Recovered. A missing document holds no tabs. A version heard
+  passed since the terminal was first seen, since another app's write of a new tab lands that
+  late. It then opens as a new tab in the one workspace that document names: the terminal's
+  `zen.workspace` when the document holds it, else the document's first. An app with no window
+  showing that workspace leaves the terminal unshown until the document brings the tab. A document
+  with no workspace opens the tab in Recovered on the terminal's own machine, and nowhere on another.
+  A missing document holds no tabs. A version heard
   of but not yet read holds the decision like an unwritten change. `LayoutSync` rereads a
   document whose read or write failed, and the pass rechecks, each with backoff while either is
   out. An unreadable document, or one a newer app wrote, decides nothing
   and waits for a document change without polling. That tab's key is hashed from the gone one's
-  (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and every
-  other Mac joins the reopened tab under that key. A machine that reports an operating system
-  other than macOS runs no app (`Machine.runsNoApp`), so every Mac that added it decides for its
-  terminals, by that machine's document in place of its own. Each opens the tab only in the workspace
-  the document names: the terminal's `zen.workspace` when the document holds it, else the document's
-  first. A Mac that does not show that workspace, or a document with no workspace, leaves the
-  terminal unshown, never in Recovered. Two Macs that decide at once make the same tab under the same
-  key, and the tab-level merge keeps one. `LayoutMerge` also returns a terminal to the tab it waited
-  for: when a merged document holds a tab and the tab reopened from its key, the reopened tab loses
-  each terminal the first holds, and goes when its pane tree empties. So a tab another Mac writes
-  after the wait takes its terminal back. A machine that reports macOS, or no operating system,
-  keeps the decision for its own app, so its terminal stays unshown while that app is closed.
+  (`Orphan.reopeningItsGoneTab`), so a late copy of the gone tab never merges over it, and apps
+  that decide at once make the same tab in the same workspace, which the tab-level merge keeps
+  once. No app sees another's unwritten tab, so `LayoutMerge` returns a terminal to the tab it
+  waited for: when a merged document holds a tab and the tab reopened from its key, the reopened
+  tab loses each terminal the first holds, and goes when its pane tree empties. A helper whose
+  parent's tab is in another machine's document gets no such return, since no merge reads two
+  documents.
   `workspace` opens as a new tab in
   the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
   workspace under that key, at the terminal's folder and named by its `zen.title` label, with the

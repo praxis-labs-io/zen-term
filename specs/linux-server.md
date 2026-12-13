@@ -25,14 +25,14 @@ Done when a Mac adds a Linux machine with Add Machine, installs ZenTerm Server a
 
 ## A terminal on a machine no app runs on
 
-Only the Mac a terminal runs on may decide that the tab a float or split waits for is gone (`OrphanPlacer.reopening`). That keeps two Macs from reopening one tab twice. A Linux machine runs no app, so no Mac is its own.
+Only the terminal's own app used to decide that the tab a float or split waits for is gone. A Linux machine runs no app today, so nothing decided, and such a terminal stayed unshown.
 
-No Mac owns the decision. A Mac cannot see which other Macs added a machine: the server keeps its connected peers to itself, so an owner chosen by lowest attached id needs a zen-server change. It would also not settle a handover, since two Macs can each read themselves as the owner until the peer list reaches both. The machine's document is the one thing every Mac reads and writes at a version, so it arbitrates:
+No app owns the decision, and none is asked which operating system a machine runs, since a Linux app is planned. An app cannot see which apps are attached to a machine: the server keeps its connected peers and clients to itself, so an owner chosen by lowest attached id, or a rule that asks whether the machine's own app is attached, needs a zen-server change. Either would still race at an attach or a detach. The machine's document is the one thing every app reads and writes at a version, so it arbitrates:
 
-- A machine that reports an operating system other than macOS runs no app (`Machine.runsNoApp`). Every Mac that added it decides for its terminals, by that machine's document.
-- Every Mac opens the tab under the same key, hashed from the gone tab's, in the same workspace: the terminal's `zen.workspace` when the document holds it, else the document's first. Two Macs that decide at once write the same tab, and the tab-level merge keeps one.
-- A Mac that does not show that workspace waits for the document. A document with no workspace leaves the terminal unshown. Recovered is one Mac's own, so it is never used.
-- A tab another Mac saves after the wait takes its terminal back: when a merge finds a tab and the tab reopened from its key in one document, the reopened tab loses each terminal the first holds (`LayoutMerge`). Each of the two tabs is one Mac's addition, so every write that would hold both passes through a merge. This covers a Mac's own terminals too.
+- Every app showing a machine's document decides alone from that document (`OrphanPlacer.reopening`), for every machine, its own included.
+- Every app opens the tab under the same key, hashed from the gone tab's, in the same workspace: the terminal's `zen.workspace` when the document holds it, else the document's first. Apps that decide at once write the same tab, and the tab-level merge keeps one.
+- An app that does not show that workspace waits for the document. A document with no workspace opens the tab in Recovered on the terminal's own machine, and leaves it unshown elsewhere.
+- A tab another app saves after the wait takes its terminal back: when a merge finds a tab and the tab reopened from its key in one document, the reopened tab loses each terminal the first holds (`LayoutMerge`). Each of the two tabs is one app's addition, so every write that would hold both passes through a merge.
 
 Not covered: a helper whose parent's tab is in another machine's document. Its tab and the reopened tab are in two documents, which no merge reads together.
 

@@ -132,10 +132,11 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.itsWorkspace])
     }
 
-    @Test func aFloatOrSplitWhoseTabIsGone_opensATabInItsWorkspace_elseTheDocumentsFirstWorkspaceOpenHere() {
+    @Test func aFloatOrSplitWhoseTabIsGone_opensATabInItsWorkspace_elseTheDocumentsFirstWorkspace() {
         let (gone, first, workspace, active, closed) = (UUID(), UUID(), UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()
         window.workspaces = [first, workspace, active]
+        window.holdsRecoveredWorkspace = true
 
         place(
             [
@@ -144,9 +145,7 @@ struct OrphanPlacementTests {
                 LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "right:t3", tab: gone)),
                 LiveTerminal(address: "t11", cwd: "/", labels: labels(place: "float", tab: gone, workspace: closed)),
             ], in: window,
-            settledLayout: Self.layout([
-                (closed, [UUID()]), (first, [UUID()]), (workspace, [UUID()]), (active, [UUID()]),
-            ]),
+            settledLayout: Self.layout([(first, [UUID()]), (workspace, [UUID()]), (active, [UUID()])]),
             afterTheWait: true)
 
         #expect(
@@ -154,7 +153,7 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.itsWorkspace, .itsWorkspace, .itsWorkspace])
         #expect(
             window.placed.map(\.workspace) == [workspace, first, first],
-            "a Mac's focus or window order, or a workspace not open here, picked the workspace")
+            "an app's focus or window order, or a workspace its document lacks, picked the workspace")
         let key = window.placed.first?.tab
         #expect(key != nil && key != gone, "the tab took the gone tab's key, so a late copy of it would merge over it")
         #expect(window.placed.map(\.tab) == [key, key, key], "two Macs, or two terminals, would key the tab apart")
@@ -200,6 +199,19 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.tab) == [missing])
     }
 
+    @Test func aFloatWhoseTabIsGone_staysUnshownWhileNoWindowShowsTheWorkspaceEveryAppPicks() {
+        let (first, second) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [second]
+        window.holdsRecoveredWorkspace = true
+
+        place(
+            [LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "float", tab: UUID()))], in: window,
+            settledLayout: Self.layout([(first, [UUID()]), (second, [UUID()])]), afterTheWait: true)
+
+        #expect(window.placed.isEmpty, "this app opened the tab where another app deciding alone would not")
+    }
+
     @Test func aFloatWhoseTabIsGoneFromAnEmptyDocument_opensInRecovered() {
         let window = RecordingOrphanAdopter()
         window.holdsRecoveredWorkspace = true
@@ -211,7 +223,7 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.recoveredWorkspace])
     }
 
-    @Test func anotherMachinesTerminal_neverDecidesItsTabIsGone_butJoinsTheTabItsOwnMacReopened() {
+    @Test func anotherMachinesTerminal_joinsItsReopenedTab_andNeverOpensInRecovered() {
         server.machinesChanged([ServerMachine(id: "air-core", name: "air", state: "connected")], at: 0)
         let (gone, other) = (UUID(), UUID())
         let window = RecordingOrphanAdopter()
@@ -228,7 +240,7 @@ struct OrphanPlacementTests {
                 LiveTerminal(address: "air/t10", cwd: "/", labels: labels(place: "float", tab: other)),
             ], in: window, settledLayout: LayoutDocument(workspaces: []), afterTheWait: true)
 
-        #expect(Set(window.placed.map(\.address)) == ["air/t9"], "this Mac decided another machine's tab was gone")
+        #expect(Set(window.placed.map(\.address)) == ["air/t9"], "another machine's terminal opened in Recovered")
         #expect(window.placed.first?.placement == .itsTab)
         #expect(window.placed.first?.tab == reopened)
     }

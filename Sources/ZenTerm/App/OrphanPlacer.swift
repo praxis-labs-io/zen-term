@@ -156,10 +156,11 @@ final class OrphanPlacer {
             if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly, core: core)) { continue }
             if Self.waitsForItsTab(found, core: core) {
                 if adopt(found.reopeningItsGoneTab(into: found.workspace), [.itsTab]) { continue }
-                guard !intoItsTabOnly, let into = reopening(found) else { continue }
-                if into.contains(where: { adopt(found.reopeningItsGoneTab(into: $0), [.itsWorkspace]) })
-                    || found.machineID == nil
-                        && recovered?.adopt(found.reopeningItsGoneTab(into: nil), into: .recoveredWorkspace) == true
+                guard !intoItsTabOnly, case .gone(let into) = reopening(found) else { continue }
+                if let workspace = into {
+                    if adopt(found.reopeningItsGoneTab(into: workspace), [.itsWorkspace]) { continue }
+                } else if found.machineID == nil,
+                    recovered?.adopt(found.reopeningItsGoneTab(into: nil), into: .recoveredWorkspace) == true
                 {
                     continue
                 }
@@ -197,41 +198,44 @@ final class OrphanPlacer {
         }
     }
 
-    // A machine no app runs on has no Mac of its own to decide, so every Mac reads the same workspace from its document.
-    private func reopening(_ orphan: LayoutRestore.Orphan) -> [UUID]? {
-        let machines = server()?.machines ?? []
-        guard let key = orphan.tab, let address = orphan.terminal.terminal, let since = firstSeen[address],
-            orphan.machineID.map({ id in machines.contains { $0.id == id && $0.runsNoApp } }) ?? true
-        else { return nil }
+    enum Reopening: Equatable {
+        case waits
+        // The workspace its tab reopens in, nil when its machine's document holds none.
+        case gone(into: UUID?)
+    }
+
+    // Every app decides alone from the terminal's own machine's document, so each picks the same workspace from it.
+    private func reopening(_ orphan: LayoutRestore.Orphan) -> Reopening {
+        guard let key = orphan.tab, let address = orphan.terminal.terminal, let since = firstSeen[address] else {
+            return .waits
+        }
         let layout: LayoutDocument
         switch settling(orphan.machineID) {
         case .settled(let settled): layout = settled
         case .catchingUp:
             recheckWithBackoff()
-            return nil
-        case .unknown: return nil
+            return .waits
+        case .unknown: return .waits
         }
-        let others = ([nil] + machines.map(\.id)).filter { $0 != orphan.machineID }
+        let others = ([nil] + (server()?.machines ?? []).map(\.id)).filter { $0 != orphan.machineID }
         let elsewhere = orphan.parentElsewhere ? others.map(settling) : []
         switch Self.fate(
             ofTab: key, in: orphan.workspace, here: layout, elsewhere: elsewhere,
             parentElsewhere: orphan.parentElsewhere)
         {
-        case .held, .unknown: return nil
+        case .held, .unknown: return .waits
         case .catchingUp:
             recheckWithBackoff()
-            return nil
+            return .waits
         case .gone: break
         }
         let due = since.addingTimeInterval(LayoutRecorder.longestWait)
         guard clock.now >= due else {
             recheck(at: due)
-            return nil
+            return .waits
         }
         let held = layout.workspaces.map(\.key)
-        let keys = held.filter { $0 == orphan.workspace } + held
-        if orphan.machineID != nil { return Array(keys.prefix(1)) }
-        return orphan.parentElsewhere ? [] : keys
+        return .gone(into: held.first { $0 == orphan.workspace } ?? held.first)
     }
 
     enum TabFate: Equatable {

@@ -12,19 +12,15 @@ public struct ServerMachineFacts: Sendable, Equatable {
     public let integration: String?
     /// The folder holding its app's binaries, `zen` among them. Nil when its server is not inside the app.
     public let bin: String?
-    /// Its operating system as Rust names it: `macos`, `linux`, `windows`.
-    public let os: String?
 
     public init(
-        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil,
-        os: String? = nil
+        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil
     ) {
         self.home = home
         self.shell = shell
         self.configuredShell = configuredShell
         self.integration = integration
         self.bin = bin
-        self.os = os
     }
 
     init(json fields: [String: Any]) {
@@ -32,6 +28,6 @@ public struct ServerMachineFacts: Sendable, Equatable {
         func argv(_ key: String) -> [String]? { (fields[key] as? [String]).flatMap { $0.isEmpty ? nil : $0 } }
         self.init(
             home: text("home"), shell: argv("shell"), integration: text("integration"), bin: text("bin"),
-            configuredShell: argv("configured_shell"), os: text("os"))
+            configuredShell: argv("configured_shell"))
     }
 }
