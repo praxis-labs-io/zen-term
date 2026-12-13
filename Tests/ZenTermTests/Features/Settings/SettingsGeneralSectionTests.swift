@@ -8,6 +8,7 @@ import ZenTermTestSupport
 final class SettingsGeneralSectionTests: WindowTestCase {
     private var tempRoot: URL!
     private var section: SettingsFormSection?
+    private var detail: NSView?
     private var hostWindow: NSWindow?
 
     override func setUpWithError() throws {
@@ -16,34 +17,35 @@ final class SettingsGeneralSectionTests: WindowTestCase {
             .appendingPathComponent("zenterm-general-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
         ConfigLoader.defaultRootOverrideForTesting = tempRoot
-        ClaudeCodeSetup.configRootOverrideForTesting = tempRoot.appendingPathComponent("claude")
-        ClaudeCodeSetup.filesOverrideForTesting = ClaudeSetupFiles(
-            skill: Data("skill".utf8), hook: Data("hook".utf8),
+        AgentCodeSetup.testEnvironments[.claude] = ["CLAUDE_CONFIG_DIR": tempRoot.appendingPathComponent("claude").path]
+        AgentCodeSetup.testFiles[.claude] = BundledAgentFiles(
+            [Data("skill".utf8), Data("hook".utf8)],
             shippedDigests: [
-                ClaudeSetupFiles.digest(of: Data("older".utf8)), ClaudeSetupFiles.digest(of: Data("hook".utf8)),
+                BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("hook".utf8)),
             ])
-        CodexCodeSetup.environmentOverrideForTesting = codexEnvironment
-        CodexCodeSetup.filesOverrideForTesting = codexFiles
-        PiCodeSetup.configRootOverrideForTesting = tempRoot.appendingPathComponent("pi")
-        PiCodeSetup.filesOverrideForTesting = PiSetupFiles(
-            skill: Data("pi skill".utf8), extensionFile: Data("pi extension".utf8),
+        AgentCodeSetup.testEnvironments[.codex] = codexEnvironment
+        AgentCodeSetup.testFiles[.codex] = codexFiles
+        AgentCodeSetup.testEnvironments[.pi] = ["PI_CODING_AGENT_DIR": tempRoot.appendingPathComponent("pi").path]
+        AgentCodeSetup.testFiles[.pi] = BundledAgentFiles(
+            [Data("pi skill".utf8), Data("pi extension".utf8)],
             shippedDigests: [
-                PiSetupFiles.digest(of: Data("older pi skill".utf8)),
-                PiSetupFiles.digest(of: Data("pi extension".utf8)),
+                BundledAgentFiles.digest(of: Data("older pi skill".utf8)),
+                BundledAgentFiles.digest(of: Data("pi extension".utf8)),
             ])
         AppConfig.reload()
     }
 
     override func tearDownWithError() throws {
         section = nil
+        detail = nil
         hostWindow = nil
         ConfigReset.toBuiltIn()
-        ClaudeCodeSetup.configRootOverrideForTesting = nil
-        ClaudeCodeSetup.filesOverrideForTesting = nil
-        CodexCodeSetup.environmentOverrideForTesting = nil
-        CodexCodeSetup.filesOverrideForTesting = nil
-        PiCodeSetup.configRootOverrideForTesting = nil
-        PiCodeSetup.filesOverrideForTesting = nil
+        AgentCodeSetup.testEnvironments[.claude] = nil
+        AgentCodeSetup.testFiles[.claude] = nil
+        AgentCodeSetup.testEnvironments[.codex] = nil
+        AgentCodeSetup.testFiles[.codex] = nil
+        AgentCodeSetup.testEnvironments[.pi] = nil
+        AgentCodeSetup.testFiles[.pi] = nil
         try? FileManager.default.removeItem(at: tempRoot)
         try super.tearDownWithError()
     }
@@ -53,10 +55,12 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     @discardableResult
-    private func mount() -> NSView {
+    private func mount(inWindow: Bool = true) -> NSView {
         let section = SettingsGeneralSection()
         self.section = section
         let detail = section.makeDetailView()
+        self.detail = detail
+        guard inWindow else { return detail }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 620, height: 400),
             styleMask: [.borderless], backing: .buffered, defer: false)
@@ -196,15 +200,16 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
     private var claudeRoot: URL { tempRoot.appendingPathComponent("claude") }
 
-    private func claudeSetupButton() throws -> AppButton {
-        _ = mountSegments()
-        let button = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.claudeSetupKey) as? AppButton)
+    private func claudeSetupButton(inWindow: Bool = false) throws -> AppButton {
+        mount(inWindow: inWindow)
+        let button = try XCTUnwrap(
+            section?.controlForTesting(SettingsGeneralSection.setupKey(for: .claude)) as? AppButton)
         waitUntil(button.isEnabled, "the Claude Code setup state to load")
         return button
     }
 
     private func claudeSetupMessage() -> String? {
-        section?.rowFor(SettingsGeneralSection.claudeSetupKey)?.renderedMessageForTesting
+        section?.rowFor(SettingsGeneralSection.setupKey(for: .claude))?.renderedMessageForTesting
     }
 
     private func flip(_ control: ToggleSwitch) {
@@ -213,7 +218,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     private func clickSetup(_ button: AppButton, waitingFor description: String) {
-        activate(button)
+        button.performClick(nil)
         waitUntil(button.isEnabled, description)
     }
 
@@ -235,7 +240,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
     func test_claudeSetup_namesTheFolderItInstallsTo() throws {
         _ = try claudeSetupButton()
-        let detail = try XCTUnwrap(hostWindow?.contentView)
+        let detail = try XCTUnwrap(detail)
 
         let texts = descendants(of: detail).compactMap { ($0 as? NSTextField)?.stringValue }
 
@@ -245,9 +250,10 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     func test_claudeSetup_setUpInstalls_andRemoveUninstalls() throws {
-        let button = try claudeSetupButton()
+        let button = try claudeSetupButton(inWindow: true)
 
-        clickSetup(button, waitingFor: "the Claude Code setup to install")
+        activate(button)
+        waitUntil(button.isEnabled, "the keyboard setup to finish")
 
         XCTAssertEqual(button.title, "Remove")
         XCTAssertTrue(
@@ -265,21 +271,22 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         ["HOME": tempRoot.path, "CODEX_HOME": tempRoot.appendingPathComponent("codex").path]
     }
 
-    private var codexFiles: SessionHookFiles {
-        SessionHookFiles(
-            skill: Data("codex skill".utf8), hook: Data("codex hook".utf8),
-            shippedDigests: [SessionHookFiles.digest(of: Data("older codex skill".utf8))])
+    private var codexFiles: BundledAgentFiles {
+        BundledAgentFiles(
+            [Data("codex skill".utf8), Data("codex hook".utf8)],
+            shippedDigests: [BundledAgentFiles.digest(of: Data("older codex skill".utf8))])
     }
 
     private func codexSetupButton() throws -> AppButton {
-        mount()
-        let button = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.codexSetupKey) as? AppButton)
+        mount(inWindow: false)
+        let button = try XCTUnwrap(
+            section?.controlForTesting(SettingsGeneralSection.setupKey(for: .codex)) as? AppButton)
         waitUntil(button.isEnabled, "the Codex setup state to load")
         return button
     }
 
     func test_codexSetup_installsAndRemovesSkillAndHook() throws {
-        let setup = SessionHookSetup.codex(environment: codexEnvironment, files: codexFiles)
+        let setup = AgentSetup(.codex, files: codexFiles, environment: codexEnvironment)
         let button = try codexSetupButton()
         XCTAssertEqual(button.title, "Set Up")
 
@@ -287,10 +294,10 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
         XCTAssertEqual(button.title, "Remove")
         XCTAssertEqual(try setup.state(), .current)
-        let window = try XCTUnwrap(hostWindow?.contentView)
-        let descriptions = descendants(of: window).compactMap { ($0 as? NSTextField)?.stringValue }
+        let detail = try XCTUnwrap(detail)
+        let descriptions = descendants(of: detail).compactMap { ($0 as? NSTextField)?.stringValue }
         XCTAssertTrue(descriptions.contains { $0.contains("Review the session hook in Codex with /hooks.") })
-        XCTAssertTrue(descriptions.contains { $0.contains(CodexCodeSetup.folderName) })
+        XCTAssertTrue(descriptions.contains { $0.contains(AgentCodeSetup.folderName(for: .codex)) })
 
         clickSetup(button, waitingFor: "the Codex setup to be removed")
 
@@ -299,35 +306,36 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     func test_codexUpdate_refreshesAnOlderSkill() throws {
-        let older = SessionHookFiles(skill: Data("older codex skill".utf8), hook: codexFiles.hook)
-        _ = try SessionHookSetup.codex(environment: codexEnvironment, files: older).install()
+        let older = BundledAgentFiles([Data("older codex skill".utf8), codexFiles.contents[1]])
+        _ = try AgentSetup(.codex, files: older, environment: codexEnvironment).install()
         _ = try codexSetupButton()
-        let update = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.codexUpdateKey) as? AppButton)
+        let update = try XCTUnwrap(
+            section?.controlForTesting(SettingsGeneralSection.updateKey(for: .codex)) as? AppButton)
         XCTAssertFalse(update.isHidden)
 
-        activate(update)
+        update.performClick(nil)
         waitUntil(update.isHidden, "the Codex update to finish")
 
-        let updated = SessionHookSetup.codex(environment: codexEnvironment, files: codexFiles)
+        let updated = AgentSetup(.codex, files: codexFiles, environment: codexEnvironment)
         XCTAssertEqual(try updated.state(), .current)
     }
 
     private var piRoot: URL { tempRoot.appendingPathComponent("pi") }
 
     private func piSetupButton() throws -> AppButton {
-        _ = mountSegments()
-        let button = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.piSetupKey) as? AppButton)
+        mount(inWindow: false)
+        let button = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.setupKey(for: .pi)) as? AppButton)
         waitUntil(button.isEnabled, "the Pi setup state to load")
         return button
     }
 
     private func piSetupMessage() -> String? {
-        section?.rowFor(SettingsGeneralSection.piSetupKey)?.renderedMessageForTesting
+        section?.rowFor(SettingsGeneralSection.setupKey(for: .pi))?.renderedMessageForTesting
     }
 
     func test_piSetup_namesTheFolderItInstallsTo() throws {
         _ = try piSetupButton()
-        let detail = try XCTUnwrap(hostWindow?.contentView)
+        let detail = try XCTUnwrap(detail)
         let texts = descendants(of: detail).compactMap { ($0 as? NSTextField)?.stringValue }
 
         XCTAssertTrue(
@@ -338,8 +346,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     func test_piSetup_setUpInstalls_andRemoveUninstalls() throws {
         let button = try piSetupButton()
 
-        activate(button, characters: " ", keyCode: 49)
-        waitUntil(button.isEnabled, "the Pi setup to install")
+        clickSetup(button, waitingFor: "the Pi setup to install")
 
         XCTAssertEqual(button.title, "Remove")
         XCTAssertTrue(
@@ -355,29 +362,28 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     func test_piSetup_newerBuildShowsRemoveWithoutChangingIt() throws {
-        let later = PiSetupFiles(
-            skill: Data("later skill".utf8), extensionFile: Data("later extension".utf8), build: 20)
-        _ = try PiSetup(configRoot: piRoot, files: later).install()
-        PiCodeSetup.filesOverrideForTesting = PiSetupFiles(
-            skill: Data("pi skill".utf8), extensionFile: Data("pi extension".utf8), build: 10)
+        let later = BundledAgentFiles([Data("later skill".utf8), Data("later extension".utf8)], build: 20)
+        _ = try AgentSetup(.pi, files: later, environment: ["PI_CODING_AGENT_DIR": piRoot.path]).install()
+        AgentCodeSetup.testFiles[.pi] = BundledAgentFiles(
+            [Data("pi skill".utf8), Data("pi extension".utf8)], build: 10)
         let button = try piSetupButton()
 
         XCTAssertEqual(button.title, "Remove")
-        XCTAssertEqual(try Data(contentsOf: piRoot.appendingPathComponent("skills/zen/SKILL.md")), later.skill)
+        XCTAssertEqual(try Data(contentsOf: piRoot.appendingPathComponent("skills/zen/SKILL.md")), later.contents[0])
         XCTAssertEqual(
-            try Data(contentsOf: piRoot.appendingPathComponent("extensions/zenterm.js")), later.extensionFile)
+            try Data(contentsOf: piRoot.appendingPathComponent("extensions/zenterm.js")), later.contents[1])
     }
 
     private func claudeUpdateButton() throws -> AppButton {
-        try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.claudeUpdateKey) as? AppButton)
+        try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.updateKey(for: .claude)) as? AppButton)
     }
 
     private func piUpdateButton() throws -> AppButton {
-        try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.piUpdateKey) as? AppButton)
+        try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.updateKey(for: .pi)) as? AppButton)
     }
 
-    private var updateRow: LayoutRow? { section?.rowFor(SettingsGeneralSection.claudeUpdateKey) }
-    private var piUpdateRow: LayoutRow? { section?.rowFor(SettingsGeneralSection.piUpdateKey) }
+    private var updateRow: LayoutRow? { section?.rowFor(SettingsGeneralSection.updateKey(for: .claude)) }
+    private var piUpdateRow: LayoutRow? { section?.rowFor(SettingsGeneralSection.updateKey(for: .pi)) }
 
     private func updateRowTexts() -> [String] {
         updateRow.map { descendants(of: $0).compactMap { ($0 as? NSTextField)?.stringValue } } ?? []
@@ -397,20 +403,20 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
     private func clickUpdate() throws {
         let update = try claudeUpdateButton()
-        activate(update)
+        update.performClick(nil)
         waitUntil(update.isHidden && update.isEnabled, "the update to land")
     }
 
     private func clickPiUpdate() throws {
         let update = try piUpdateButton()
-        activate(update)
+        update.performClick(nil)
         waitUntil(update.isHidden && update.isEnabled, "the Pi update to land")
     }
 
     func test_piSetup_anEditedInstallIsReplacedByUpdate() throws {
-        _ = try PiSetup(
-            configRoot: piRoot,
-            files: PiSetupFiles(skill: Data("mine".utf8), extensionFile: Data("pi extension".utf8))
+        _ = try AgentSetup(
+            .pi, files: BundledAgentFiles([Data("mine".utf8), Data("pi extension".utf8)]),
+            environment: ["PI_CODING_AGENT_DIR": piRoot.path]
         ).install()
         let button = try piSetupButton()
 
@@ -426,9 +432,9 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     func test_piSetup_anOlderInstallIsUpdatedByUpdate() throws {
-        _ = try PiSetup(
-            configRoot: piRoot,
-            files: PiSetupFiles(skill: Data("older pi skill".utf8), extensionFile: Data("pi extension".utf8))
+        _ = try AgentSetup(
+            .pi, files: BundledAgentFiles([Data("older pi skill".utf8), Data("pi extension".utf8)]),
+            environment: ["PI_CODING_AGENT_DIR": piRoot.path]
         ).install()
         _ = try piSetupButton()
 
@@ -456,8 +462,8 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     private func installOlder() throws {
-        let older = ClaudeSetupFiles(skill: Data("older".utf8), hook: Data("hook".utf8))
-        _ = try ClaudeSetup(configRoot: claudeRoot, files: older).install()
+        let older = BundledAgentFiles([Data("older".utf8), Data("hook".utf8)])
+        _ = try AgentSetup(.claude, files: older, environment: ["CLAUDE_CONFIG_DIR": claudeRoot.path]).install()
     }
 
     func test_claudeSetup_offersNoUpdateWhenNothingIsInstalledOrItIsCurrent() throws {
@@ -472,8 +478,9 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     func test_claudeSetup_anEditedInstallIsReplacedByUpdate() throws {
-        _ = try ClaudeSetup(
-            configRoot: claudeRoot, files: ClaudeSetupFiles(skill: Data("mine".utf8), hook: Data("hook".utf8))
+        _ = try AgentSetup(
+            .claude, files: BundledAgentFiles([Data("mine".utf8), Data("hook".utf8)]),
+            environment: ["CLAUDE_CONFIG_DIR": claudeRoot.path]
         )
         .install()
         let button = try claudeSetupButton()
@@ -503,30 +510,32 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     }
 
     func test_claudeSetup_newerBuildShowsRemoveWithoutChangingIt() throws {
-        let later = ClaudeSetupFiles(skill: Data("later skill".utf8), hook: Data("later hook".utf8), build: 20)
-        _ = try ClaudeSetup(configRoot: claudeRoot, files: later).install()
-        ClaudeCodeSetup.filesOverrideForTesting = ClaudeSetupFiles(
-            skill: Data("skill".utf8), hook: Data("hook".utf8), build: 10)
+        let later = BundledAgentFiles([Data("later skill".utf8), Data("later hook".utf8)], build: 20)
+        _ = try AgentSetup(.claude, files: later, environment: ["CLAUDE_CONFIG_DIR": claudeRoot.path]).install()
+        AgentCodeSetup.testFiles[.claude] = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)], build: 10)
         let button = try claudeSetupButton()
 
         XCTAssertEqual(button.title, "Remove")
         XCTAssertEqual(updateRow?.isHidden, true)
-        XCTAssertEqual(try installedSkill(), later.skill)
+        XCTAssertEqual(try installedSkill(), later.contents[0])
     }
 
     func test_claudeSetup_tabSkipsTheUpdateRowOnceUpdated() throws {
         try installOlder()
-        let button = try claudeSetupButton()
+        let button = try claudeSetupButton(inWindow: true)
         activate(button, characters: "\t", keyCode: 48)
         XCTAssertTrue(KeyboardFocus.isFocused(try claudeUpdateButton(), in: hostWindow))
 
-        try clickUpdate()
+        let update = try claudeUpdateButton()
+        activate(update)
+        waitUntil(update.isHidden, "the keyboard update to finish")
         activate(button, characters: "\t", keyCode: 48)
 
-        let codexSetup = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.codexSetupKey) as? AppButton)
+        let codexSetup = try XCTUnwrap(
+            section?.controlForTesting(SettingsGeneralSection.setupKey(for: .codex)) as? AppButton)
         XCTAssertTrue(KeyboardFocus.isFocused(codexSetup, in: hostWindow))
         activate(codexSetup, characters: "\t", keyCode: 48)
-        let piSetup = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.piSetupKey) as? AppButton)
+        let piSetup = try XCTUnwrap(section?.controlForTesting(SettingsGeneralSection.setupKey(for: .pi)) as? AppButton)
         XCTAssertTrue(KeyboardFocus.isFocused(piSetup, in: hostWindow))
     }
 

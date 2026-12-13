@@ -265,16 +265,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var keepAwakeMenu: KeepAwakeMenu?
     var onWorkingAgentsChanged: (() -> Void)?
 
-    var claudeSetupOffer: ClaudeSetupOffer?
-
-    var piSetupOffer: PiSetupOffer?
+    var agentSetupOffer: AgentSetupOffer?
 
     // Another writer's document says which panes leave, so a parent it removes never closes the children it keeps.
     private var appliesElsewhere = false
 
     private lazy var agentSetupToasts = AgentSetupToasts(
-        toasts: { [weak self] in self?.toasts }, claudeOffer: { [weak self] in self?.claudeSetupOffer },
-        piOffer: { [weak self] in self?.piSetupOffer })
+        toasts: { [weak self] in self?.toasts }, offer: { [weak self] in self?.agentSetupOffer })
 
     func tabCount(atPath path: URL) -> Int {
         allTabIDs.filter { isClosedByRemoval($0, atPath: path) }.count
@@ -3850,11 +3847,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
         agents.identify(surface, name: name, source: source)
-        let name = agents.agents[surface]?.name
-        if AgentKey.of(name) == "claude" {
-            claudeSetupOffer?.claudeStarted { [weak self] in self?.agentSetupToasts.showClaudeStartup($0) }
-        } else if name.flatMap({ AgentRoster.agentName(notifying: $0, listed: []) }) == "pi" {
-            piSetupOffer?.piStarted { [weak self] in self?.agentSetupToasts.showPiStartup($0) }
+        agentSetupOffer?.identified(agents.agents[surface]?.name) { [weak self] in
+            self?.agentSetupToasts.showStartup($1, for: $0)
         }
     }
 

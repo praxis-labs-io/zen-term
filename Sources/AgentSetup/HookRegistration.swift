@@ -1,31 +1,34 @@
 import Foundation
 
-// The JSON hook configuration, edited only under `hooks.SessionStart`.
-struct ClaudeSettings {
-    private(set) var root: [String: Any]
-    let codexHook: URL?
+struct HookRegistration {
+    enum Matching { case filename, resolvedPath }
 
-    static func read(at url: URL, codexHook: URL? = nil) throws(ClaudeSetupError) -> ClaudeSettings {
+    private var root: [String: Any]
+    let url: URL
+    let script: URL
+    let matching: Matching
+
+    static func read(at url: URL, script: URL, matching: Matching) throws(AgentSetupError) -> HookRegistration {
         let data: Data
         do {
             data = try Data(contentsOf: url)
         } catch CocoaError.fileReadNoSuchFile {
-            return ClaudeSettings(root: [:], codexHook: codexHook)
+            return HookRegistration(root: [:], url: url, script: script, matching: matching)
         } catch {
             throw .unreadable(url, error)
         }
         if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
-            return ClaudeSettings(root: [:], codexHook: codexHook)
+            return HookRegistration(root: [:], url: url, script: script, matching: matching)
         }
         guard let object = try? JSONSerialization.jsonObject(with: data), let root = object as? [String: Any] else {
             throw .malformed(url, "isn't a JSON object")
         }
-        let settings = ClaudeSettings(root: root, codexHook: codexHook)
+        let settings = HookRegistration(root: root, url: url, script: script, matching: matching)
         _ = try settings.sessionStart(at: url)
         return settings
     }
 
-    func write(to url: URL) throws(ClaudeSetupError) {
+    func write() throws(AgentSetupError) {
         let target = url.resolvingSymlinksInPath()
         do {
             var data = try JSONSerialization.data(
@@ -39,10 +42,10 @@ struct ClaudeSettings {
         }
     }
 
-    func isRegistered(command: String) -> Bool {
-        if codexHook != nil { return hasOwnEntry() }
+    func isRegistered() -> Bool {
+        if matching == .resolvedPath { return hasOwnEntry() }
         var copy = self
-        return !copy.register(command: command)
+        return !copy.register()
     }
 
     func hasOwnEntry() -> Bool {
@@ -51,8 +54,9 @@ struct ClaudeSettings {
         }
     }
 
-    mutating func register(command: String) -> Bool {
-        if codexHook != nil, hasOwnEntry() { return false }
+    mutating func register() -> Bool {
+        if matching == .resolvedPath, hasOwnEntry() { return false }
+        let command = Self.command(for: script)
         let own: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": Self.timeout]]]
         var placed = false
         var groups: [Any] = []
@@ -94,18 +98,17 @@ struct ClaudeSettings {
         return replaceSessionStart(with: groups)
     }
 
-    // Recognized by the script's file name, so an entry wired by hand before `zen setup` is adopted, not duplicated.
     private func isOwn(_ hook: Any) -> Bool {
         guard let command = (hook as? [String: Any])?["command"] as? String else { return false }
-        if let codexHook {
+        if matching == .resolvedPath {
             guard command.hasPrefix("bash '"), command.hasSuffix("'") else { return false }
             let path = command.dropFirst(6).dropLast().replacingOccurrences(of: "'\\''", with: "'")
             guard path.hasPrefix("/") else { return false }
-            let script = URL(fileURLWithPath: path)
-            return command == Self.command(for: script)
-                && script.resolvingSymlinksInPath().path == codexHook.resolvingSymlinksInPath().path
+            let commandScript = URL(fileURLWithPath: path)
+            return command == Self.command(for: commandScript)
+                && commandScript.resolvingSymlinksInPath().path == script.resolvingSymlinksInPath().path
         }
-        return command.contains("/\(ClaudeSetup.hookFileName)")
+        return command.contains("/\(script.lastPathComponent)")
     }
 
     static func command(for script: URL) -> String {
@@ -118,7 +121,7 @@ struct ClaudeSettings {
         (root["hooks"] as? [String: Any])?["SessionStart"] as? [Any] ?? []
     }
 
-    private func sessionStart(at url: URL) throws(ClaudeSetupError) -> [Any] {
+    private func sessionStart(at url: URL) throws(AgentSetupError) -> [Any] {
         guard let hooks = root["hooks"] else { return [] }
         guard let events = hooks as? [String: Any] else {
             throw .malformed(url, "has a \"hooks\" that isn't an object")
