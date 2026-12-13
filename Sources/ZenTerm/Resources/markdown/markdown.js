@@ -28,7 +28,7 @@
         const grammar = Prism.languages[language.toLowerCase()];
         return grammar ? Prism.highlight(code, grammar, language.toLowerCase()) : '';
     };
-    const md = markdownit({ html: true, linkify: true, highlight }).use(taskLists);
+    const md = markdownit({ linkify: true, highlight }).use(taskLists);
     const stylesheet = document.createElement('style');
     stylesheet.textContent = setup.stylesheet;
     const variables = document.createElement('style');

@@ -97,6 +97,15 @@ final class MarkdownPageTests {
         #expect(!text.contains("| ----"), "the read returned the table's source: \(text)")
     }
 
+    @Test func rawHTMLRendersAsText() async throws {
+        try "<iframe src='about:blank'></iframe>".write(
+            to: folder.appending(path: "markup.md"), atomically: true, encoding: .utf8)
+        let page = try await open("markup.md")
+
+        #expect(try await value("document.querySelector('iframe') === null", in: page) == "true")
+        #expect(try await page.text(within: 5).contains("<iframe"))
+    }
+
     @Test func aTextFileStaysText() async throws {
         try "# not a heading".write(to: folder.appending(path: "plain.txt"), atomically: true, encoding: .utf8)
         let page = try await open("plain.txt")
