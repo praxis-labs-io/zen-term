@@ -8,6 +8,8 @@ public protocol PageSurfaceDelegate: AnyObject {
     func pageDidChange(_ page: PageSurface)
     /// The person clicked into the page, so its pane takes focus.
     func pageWantsFocus(_ page: PageSurface)
+    /// A download saved its file, or failed.
+    func page(_ page: PageSurface, ended download: PageDownloads.Item)
     /// A load finished, so what the page shows is worth keeping.
     func pageDidFinishLoad(_ page: PageSurface)
 }
@@ -25,12 +27,13 @@ public struct PageLoad: Sendable, Equatable {
 /// A web pane's page: a WKWebView, its history and the reads an agent makes of it. The WKWebView is made the first
 /// time `view` enters a window or a call reads the page, and a load asked for before then starts once it is.
 @MainActor
-public final class PageSurface: NSObject {
+public final class PageSurface: NSObject, ServedPage {
     public weak var delegate: PageSurfaceDelegate?
     public var view: NSView { frame }
     public var url: URL? { made?.url ?? pendingURL }
     public var title: String {
-        made?.title.flatMap { $0.isEmpty ? nil : $0 } ?? url?.host() ?? url?.lastPathComponent ?? ""
+        made?.title.flatMap { $0.isEmpty ? nil : $0 } ?? servedFile?.lastPathComponent ?? url?.host()
+            ?? url?.lastPathComponent ?? ""
     }
     public var isLoading: Bool { made?.isLoading ?? false }
     public var canGoBack: Bool { made?.canGoBack ?? false }
@@ -45,6 +48,18 @@ public final class PageSurface: NSObject {
     /// What the page has logged, kept across its loads.
     public internal(set) var console = PageConsole()
 
+    /// The files the page has downloaded into `downloadsFolder`.
+    public private(set) var downloads = PageDownloads()
+    public let downloadsFolder: URL
+    /// The CSS variables a rendered Markdown file takes its colors, fonts and sizes from. Setting it restyles the page
+    /// shown, without a reload.
+    public var markdownTheme: [String: String] = [:] {
+        didSet {
+            guard markdownTheme != oldValue else { return }
+            restyleMarkdown()
+        }
+    }
+
     // A page a script holds in a loop never answers, so its title falls back to the one WebKit last reported.
     private static let titleWait = Duration.seconds(2)
     var pauseBetweenTextProbes: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -53,7 +68,8 @@ public final class PageSurface: NSObject {
     private var made: PageWebView?
     private var webView: PageWebView { made ?? makeWebView() }
     private var deferredLoad: URL?
-    private var deferredRestore: (state: Data, url: URL, refused: @MainActor () -> Void)?
+    private var deferredRestore: (state: Data, url: URL, served: URL?, refused: @MainActor () -> Void)?
+    // The state a restore holds until it applies, so a layout written while its folder is served first still keeps it.
     private var restoring: Data?
     private var coverLoading: Task<Void, Never>?
     private var cover: PageCoverView?
@@ -61,6 +77,13 @@ public final class PageSurface: NSObject {
     private var finishedBehindCover = false
     private var hasPainted = false
     private var hasEnded = false
+    // The renderer is over 100 KB of source WebKit takes on every load, so only a load of a Markdown file carries it.
+    private var carriesMarkdown = false
+    private let folders: PageFolderServer?
+    private let markdown: PageMarkdown?
+    // Each folder this page loaded a file from, and the URL that serves it.
+    private var servedBases: [URL: URL] = [:]
+    private var fileLoad: UUID?
     private var pendingURL: URL?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     private var isNavigating = false
@@ -74,15 +97,7 @@ public final class PageSurface: NSObject {
     // WebKit never answers a script whose document a load replaced, so a commit ends each race in flight.
     private var raceEnds: [UUID: () -> Void] = [:]
 
-    // A pane scrolls like a terminal, with no scroller; the page still scrolls by trackpad, wheel and keys.
-    private static let hidesScrollbars = WKUserScript(
-        source: """
-            const style = document.createElement('style');
-            style.textContent = '* { scrollbar-width: none !important; }'
-                + '::-webkit-scrollbar { display: none !important; }';
-            document.documentElement.appendChild(style);
-            """,
-        injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .defaultClient)
+    private var downloading: [(download: WKDownload, id: Int)] = []
 
     // Runs in the client world, so a page that patches the DOM's prototypes cannot change the list.
     private static let collectsLinks = """
@@ -101,6 +116,12 @@ public final class PageSurface: NSObject {
         return links;
         """
 
+    // The scrolling element is the root in standards mode and the body in quirks mode; each reads the viewport's width.
+    private static let measuresWidths = """
+        const scroller = document.scrollingElement || document.documentElement;
+        return [scroller.scrollWidth, scroller.clientWidth];
+        """
+
     private static let showsText = """
         const body = document.body;
         if (!body || !document.documentElement.checkVisibility()) return false;
@@ -117,7 +138,16 @@ public final class PageSurface: NSObject {
         return json;
         """
 
-    public override init() {
+    /// A page that saves its downloads in `downloadsFolder`, the user's Downloads folder unless given. `folders`
+    /// serves the folder of a file the page loads; without one, a file loads as a file URL. With `markdown`, a
+    /// Markdown file renders; without it, it shows as text.
+    public init(
+        downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil
+    ) {
+        self.downloadsFolder =
+            downloadsFolder ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
+        self.folders = folders
+        self.markdown = markdown
         super.init()
         frame.onWindow = { [weak self] in
             guard let self, !self.hasEnded else { return }
@@ -130,9 +160,7 @@ public final class PageSurface: NSObject {
         configuration.websiteDataStore = .default()
         configuration.applicationNameForUserAgent = PageUserAgent.current
         let scripts = configuration.userContentController
-        scripts.addUserScript(Self.hidesScrollbars)
-        scripts.addUserScript(PageConsoleRelay.forwardsConsole)
-        scripts.addUserScript(PagePaintRelay.reportsPaint)
+        addUserScripts(to: scripts)
         let relay = PageConsoleRelay()
         scripts.add(relay, contentWorld: .page, name: PageConsoleRelay.name)
         let paint = PagePaintRelay()
@@ -182,13 +210,44 @@ public final class PageSurface: NSObject {
 
     private func startDeferredNavigation(in webView: WKWebView) {
         guard coverLoading == nil else { return }
-        if let (state, url, refused) = deferredRestore {
+        if let (state, url, served, refused) = deferredRestore {
             deferredRestore = nil
-            apply(state, else: url, refused: refused, in: webView)
+            apply(state, else: url, served: served, refused: refused, in: webView)
         } else if let url = deferredLoad {
             deferredLoad = nil
             start(url, in: webView)
         }
+    }
+
+    private func addUserScripts(to scripts: WKUserContentController) {
+        scripts.addUserScript(PageConsoleRelay.forwardsConsole)
+        scripts.addUserScript(PagePaintRelay.reportsPaint)
+        if carriesMarkdown, let markdown { scripts.addUserScript(markdown.userScript(theme: markdownTheme)) }
+    }
+
+    /// Whether the page's next document runs the Markdown renderer: only while it loads a Markdown file.
+    public var carriesMarkdownRenderer: Bool {
+        made?.configuration.userContentController.userScripts.contains { $0.source.contains(PageMarkdown.marker) }
+            ?? false
+    }
+
+    private func carryMarkdown(for url: URL?) {
+        let carries = markdown != nil && url.map(PageMarkdown.names) == true
+        guard carries != carriesMarkdown, let made else { return }
+        carriesMarkdown = carries
+        let scripts = made.configuration.userContentController
+        scripts.removeAllUserScripts()
+        addUserScripts(to: scripts)
+    }
+
+    // WebKit reads a user script's source only when it adds it, so a new theme replaces the scripts for later loads.
+    private func restyleMarkdown() {
+        guard markdown != nil, let made else { return }
+        let scripts = made.configuration.userContentController
+        scripts.removeAllUserScripts()
+        addUserScripts(to: scripts)
+        made.callAsyncJavaScript(
+            PageMarkdown.appliesTheme, arguments: ["values": markdownTheme], in: nil, in: PageMarkdown.world)
     }
 
     /// Loads what was typed, as `PageAddress` reads it. Throws, loading nothing, when it names nothing to load.
@@ -197,6 +256,7 @@ public final class PageSurface: NSObject {
     }
 
     public func load(_ url: URL) {
+        fileLoad = nil
         restoring = nil
         failure = nil
         pendingURL = url
@@ -210,8 +270,11 @@ public final class PageSurface: NSObject {
     }
 
     private func start(_ url: URL, in webView: WKWebView) {
+        fileLoad = nil
         awaited = nil
-        if url.isFileURL {
+        if url.isFileURL, let folders {
+            loadServed(url, from: folders)
+        } else if url.isFileURL {
             awaited = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
             awaited = webView.load(URLRequest(url: url))
@@ -226,23 +289,33 @@ public final class PageSurface: NSObject {
     }
 
     /// Loads the history and scroll position `sessionState` recorded, once the page has its web view. When WebKit
-    /// refuses the state, as it may one another WebKit version wrote, the page loads `url` and calls `refused`.
+    /// refuses the state, as it may one another WebKit version wrote, the page loads `url` and calls `refused`. A file
+    /// `url` has its folder served first; a state whose page that folder no longer serves loads `url` instead.
     public func restore(_ state: Data, else url: URL, refused: @escaping @MainActor () -> Void = {}) {
+        fileLoad = nil
         restoring = state
         failure = nil
         pendingURL = url
         isNavigating = true
         deferredLoad = nil
         deferredRestore = nil
+        guard url.isFileURL, let folders else { return restore(state, else: url, served: nil, refused: refused) }
+        let folder = Self.folder(of: url)
+        serve(folder, from: folders) { [weak self] base in
+            self?.restore(state, else: url, served: base, refused: refused)
+        }
+    }
+
+    private func restore(_ state: Data, else url: URL, served: URL?, refused: @escaping @MainActor () -> Void) {
         if let made, coverLoading == nil {
-            apply(state, else: url, refused: refused, in: made)
+            apply(state, else: url, served: served, refused: refused, in: made)
         } else {
-            deferredRestore = (state, url, refused)
+            deferredRestore = (state, url, served, refused)
         }
     }
 
     private func apply(
-        _ state: Data, else url: URL, refused: @MainActor () -> Void, in webView: WKWebView
+        _ state: Data, else url: URL, served: URL?, refused: @MainActor () -> Void, in webView: WKWebView
     ) {
         awaited = nil
         restoring = nil
@@ -251,7 +324,91 @@ public final class PageSurface: NSObject {
             refused()
             return start(url, in: webView)
         }
+        if let served, !current.url.absoluteString.hasPrefix(served.absoluteString) {
+            return start(url, in: webView)
+        }
         pendingURL = current.url
+    }
+
+    /// The file the page shows, whether loaded as a file URL or served from its folder, else nil.
+    public var source: URL? {
+        guard let shown = url else { return nil }
+        return shown.isFileURL ? shown : servedFile
+    }
+
+    private var servedFile: URL? { url.flatMap(servedFile(at:)) }
+
+    private func servedFile(at shown: URL) -> URL? {
+        servedBases.lazy.compactMap { folder, base in Self.file(at: shown, under: base, in: folder) }.first
+    }
+
+    private static func folder(of file: URL) -> URL {
+        file.hasDirectoryPath ? file : file.deletingLastPathComponent()
+    }
+
+    private func loadServed(_ file: URL, from folders: PageFolderServer) {
+        serve(Self.folder(of: file), from: folders) { [weak self] base in
+            guard let self else { return }
+            let served = file.hasDirectoryPath ? base : base.appending(path: file.lastPathComponent)
+            self.awaited = self.webView.load(URLRequest(url: served))
+        }
+    }
+
+    private func serve(_ folder: URL, from folders: PageFolderServer, then loads: @escaping @MainActor (URL) -> Void) {
+        let load = UUID()
+        fileLoad = load
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let base = try await folders.serve(folder, for: self)
+                guard self.fileLoad == load else { return }
+                self.fileLoad = nil
+                self.servedBases[folder] = base
+                loads(base)
+            } catch {
+                guard self.fileLoad == load else { return }
+                self.fileLoad = nil
+                self.failure = "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)"
+                self.delegate?.pageDidChange(self)
+                self.resumeWaiters()
+                self.keepServedInHistory()
+            }
+        }
+    }
+
+    // A folder stays served while the page shows or can go back or forward to one of its files.
+    private func keepServedInHistory() {
+        guard let folders, let made else { return }
+        let list = made.backForwardList
+        let shown = ([made.url] + (list.backList + list.forwardList).map(\.url)).compactMap { $0 }
+        servedBases = servedBases.filter { _, base in
+            shown.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
+        }
+        folders.keep(Set(servedBases.keys), for: self)
+    }
+
+    /// Reloads the page when it shows a file in `folder`. WebKit's reload keeps the scroll position.
+    public func servedFolderChanged(_ folder: URL) {
+        guard !hasEnded, fileLoad == nil, let base = servedBases[folder], let shown = url,
+            shown.absoluteString.hasPrefix(base.absoluteString)
+        else { return }
+        reload()
+    }
+
+    /// Loads the file the page shows at `folder`'s new `base`, since the page's URL went with the old one.
+    public func servedFolderMoved(_ folder: URL, to base: URL) {
+        guard !hasEnded, let old = servedBases[folder], old != base else { return }
+        servedBases[folder] = base
+        guard fileLoad == nil, let shown = url, let file = Self.file(at: shown, under: old, in: folder) else { return }
+        load(file)
+    }
+
+    nonisolated static func file(at url: URL, under base: URL, in folder: URL) -> URL? {
+        let shown = url.absoluteString
+        guard shown.hasPrefix(base.absoluteString) else { return nil }
+        let rest = shown.dropFirst(base.absoluteString.count).prefix { $0 != "?" && $0 != "#" }
+        guard let path = String(rest).removingPercentEncoding else { return nil }
+        return path.isEmpty ? folder : folder.appending(path: path)
     }
 
     @discardableResult
@@ -290,6 +447,9 @@ public final class PageSurface: NSObject {
 
     public func end() {
         hasEnded = true
+        fileLoad = nil
+        servedBases.removeAll()
+        folders?.keep([], for: self)
         coverLoading?.cancel()
         coverLoading = nil
         coverTimeout?.cancel()
@@ -426,6 +586,21 @@ public final class PageSurface: NSObject {
         }
     }
 
+    /// The document's width past the viewport's, in CSS pixels, nil when it fits. Throws `PageScriptError.timedOut`
+    /// past `seconds`.
+    public func sidewaysOverflow(within seconds: Double) async throws -> PageOverflow? {
+        let measured: [Int]? = try await race(within: .seconds(seconds)) { complete in
+            webView.callAsyncJavaScript(
+                Self.measuresWidths, arguments: [:], in: nil, in: .defaultClient
+            ) {
+                complete($0.map { $0 as? [Int] ?? [] })
+            }
+        }
+        guard let measured else { throw PageScriptError.timedOut(seconds) }
+        guard measured.count == 2, measured[0] > measured[1] else { return nil }
+        return PageOverflow(documentWidth: measured[0], viewportWidth: measured[1])
+    }
+
     /// Waits until the page's visible text contains `text`, at most `seconds`, across loads that replace the
     /// document. False at the deadline.
     public func waitForText(_ text: String, within seconds: Double) async -> Bool {
@@ -495,6 +670,7 @@ public final class PageSurface: NSObject {
 
     private func failed(_ error: Error, in navigation: WKNavigation? = nil) {
         let error = error as NSError
+        guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
         uncover()
         failure = error.localizedDescription
@@ -543,12 +719,37 @@ public final class PageSurface: NSObject {
 
 extension PageSurface: WKNavigationDelegate {
     public func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
+    ) async -> WKNavigationActionPolicy {
+        if navigationAction.shouldPerformDownload { return .download }
+        if navigationAction.targetFrame?.isMainFrame != false { carryMarkdown(for: navigationAction.request.url) }
+        return .allow
+    }
+
+    public func webView(
         _ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse
     ) async -> WKNavigationResponsePolicy {
         if navigationResponse.isForMainFrame {
-            response = (navigationResponse.response.url, (navigationResponse.response as? HTTPURLResponse)?.statusCode)
+            let answer = navigationResponse.response
+            response = (answer.url, (answer as? HTTPURLResponse)?.statusCode)
+            carryMarkdown(for: answer.url)
         }
-        return .allow
+        let disposition = (navigationResponse.response as? HTTPURLResponse)?
+            .value(forHTTPHeaderField: "Content-Disposition")
+        let attachment = disposition?.lowercased().hasPrefix("attachment") == true
+        return navigationResponse.canShowMIMEType && !attachment ? .allow : .download
+    }
+
+    public func webView(
+        _ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload
+    ) {
+        adopt(download)
+    }
+
+    public func webView(
+        _ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload
+    ) {
+        adopt(download)
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
@@ -557,6 +758,7 @@ extension PageSurface: WKNavigationDelegate {
         coverTimeout = nil
         endRaces()
         recordStatus(of: webView)
+        keepServedInHistory()
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
@@ -583,6 +785,72 @@ extension PageSurface: WKNavigationDelegate {
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error
     ) {
         failed(error, in: navigation)
+    }
+}
+
+extension PageSurface: WKDownloadDelegate {
+    public func download(
+        _ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String
+    ) async -> URL? {
+        let file = downloads.destination(for: suggestedFilename, in: downloadsFolder) {
+            FileManager.default.fileExists(atPath: $0.path)
+        }
+        downloading.append((download, downloads.start(file)))
+        do {
+            try FileManager.default.createDirectory(at: downloadsFolder, withIntermediateDirectories: true)
+        } catch {
+            downloadFailed(download, reason: error.localizedDescription)
+            return nil
+        }
+        return file
+    }
+
+    public func downloadDidFinish(_ download: WKDownload) {
+        guard let id = release(download), let item = downloads.end(id) else { return }
+        Self.quarantine(item.file, from: download.originalRequest?.url)
+        delegate?.page(self, ended: item)
+    }
+
+    public func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadFailed(download, reason: error.localizedDescription)
+    }
+}
+
+extension PageSurface {
+    // WebKit ends the navigation that turned into a download with this error, though the page it was on stays.
+    fileprivate static func becameDownload(_ error: NSError) -> Bool {
+        error.domain == "WebKitErrorDomain" && error.code == frameLoadInterruptedByPolicyChange
+    }
+
+    // WebKit's legacy error, which WKError does not name.
+    private static let frameLoadInterruptedByPolicyChange = 102
+
+    // Marked as Safari marks a download, so Gatekeeper checks a launchable file before it first runs.
+    private static func quarantine(_ file: URL, from origin: URL?) {
+        var file = file
+        var values = URLResourceValues()
+        var properties: [String: Any] = [
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload,
+            kLSQuarantineAgentNameKey as String: "ZenTerm",
+        ]
+        if let origin { properties[kLSQuarantineDataURLKey as String] = origin }
+        values.quarantineProperties = properties
+        try? file.setResourceValues(values)
+    }
+
+    private func adopt(_ download: WKDownload) {
+        download.delegate = self
+        resumeWaiters()
+    }
+
+    private func release(_ download: WKDownload) -> Int? {
+        guard let index = downloading.firstIndex(where: { $0.download === download }) else { return nil }
+        return downloading.remove(at: index).id
+    }
+
+    private func downloadFailed(_ download: WKDownload, reason: String) {
+        guard let id = release(download), let item = downloads.end(id, failure: reason) else { return }
+        delegate?.page(self, ended: item)
     }
 }
 

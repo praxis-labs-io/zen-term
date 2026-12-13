@@ -3,6 +3,7 @@ import AppKit
 import AppLog
 import ControlProtocol
 import LayoutKit
+import PageKit
 import PaneKit
 import ServerKit
 import TabKit
@@ -222,6 +223,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var revealWorkspaceInAnotherWindow: ((URL) -> Bool)?
 
     var listMachines: (() -> [TerminalKit.Machine])?
+    private let pageFolders: PageFolderServer?
     private lazy var offline = OfflineMachineGate(
         machines: { [weak self] in self?.listMachines?() ?? [] }, show: { [weak self] in self?.toasts.show($0) })
     var newerLayoutMachines: (() -> Set<String>)?
@@ -423,9 +425,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     init(
-        contentRect: NSRect, initialCWD: URL?, terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil
+        contentRect: NSRect, initialCWD: URL?, terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil,
+        pageFolders: PageFolderServer? = PageFolders.shared
     ) {
         self.terminalServer = terminalServer
+        self.pageFolders = pageFolders
         window = HostWindow(contentRect: contentRect)
         windowID = WindowController.nextWindowID
         WindowController.nextWindowID += 1
@@ -889,7 +893,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
             startSurface: paneLauncher.start(
                 labels: ServerLabel.forPane(tab: key, workspace: workspace.key),
-                rerun: MachineRecipes.rerun(tab: key, of: workspace)))
+                rerun: MachineRecipes.rerun(tab: key, of: workspace)),
+            pageFolders: pageFolders)
         c.takeRecipe(tab, at: index)
         c.pinnedTitle = tab?.name
         return c

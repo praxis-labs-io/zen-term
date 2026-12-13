@@ -142,6 +142,25 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertEqual(WebPane.linkLines(links), "Docs\thttp://localhost:3000/docs\n\tfile:///tmp/a%20b.html")
     }
 
+    func test_overflowLineGivesBothWidths() {
+        XCTAssertEqual(
+            WebPane.overflowLine(PageResult.Overflow(document: 1029, viewport: 1000)),
+            "Overflow: the page is 1029 px wide in a 1000 px viewport, so it scrolls sideways.")
+    }
+
+    func test_downloadLinesNameEachFileItsStateAndWhyOneFailed() {
+        let downloads = [
+            PageResult.Download(path: "/Users/a/Downloads/ZenTerm 2.dmg", state: .done),
+            PageResult.Download(path: "/Users/a/Downloads/big.zip", state: .inProgress),
+            PageResult.Download(
+                path: "/Users/a/Downloads/gone.zip", state: .failed, error: "The network connection was lost."),
+        ]
+        XCTAssertEqual(
+            WebPane.downloadLines(downloads),
+            "Downloads:\n/Users/a/Downloads/ZenTerm 2.dmg\tdone\n/Users/a/Downloads/big.zip\tin progress\n"
+                + "/Users/a/Downloads/gone.zip\tfailed\tThe network connection was lost.")
+    }
+
     func test_openAndNavigateTakeWaitFor_andRefuseEmptyText() throws {
         let open = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--wait-for", "Ready"]) as? PaneCommands.Open)

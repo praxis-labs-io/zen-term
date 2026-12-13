@@ -41,7 +41,7 @@ final class ControlPageTests: WindowTestCase {
         // swiftlint:disable:next window_controller_in_tests - the wiring tests for the page commands' args reaching a page
         let c = WindowController(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
-            initialCWD: FileManager.default.temporaryDirectory)
+            initialCWD: FileManager.default.temporaryDirectory, pageFolders: nil)
         c.mountAndStart()
         c.window.contentView?.layoutSubtreeIfNeeded()
         controllers.append(c)

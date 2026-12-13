@@ -1,0 +1,172 @@
+import AppKit
+import Foundation
+import PageKit
+import ServerTestSupport
+import TerminalKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+// A page opened from a file loads over http from ZenTerm Server, so its own data and modules load beside it.
+@Suite(
+    .leakChecked,
+    .serialized,
+    .enabled(
+        if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path),
+        "build ZenTerm Server with bin/build-zenterm-server to run the server tests"),
+    .testServer)
+@MainActor
+final class ServedPageTests {
+    private let root: TestServerRoot
+    private let folders = PageFolders()
+    private let site: URL
+    private let server: TerminalServer
+
+    init() throws {
+        root = try #require(TestServerRoot.current)
+        let server = root.terminalServer()
+        self.server = server
+        folders.serveFolder = { try await server.serveFolder($0) }
+        folders.stopServing = { try await server.stopServing($0) }
+        folders.watchFolder = { try await server.watchFolder($0, since: $1, timeout: $2) }
+        site = root.scratch.appending(path: "site")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        let files = [
+            "index.html": """
+            <p id="data">waiting</p><p id="module">waiting</p>
+            <script type="module" src="module.js"></script>
+            <script>
+            fetch('data.json').then(r => r.json()).then(d => { document.getElementById('data').textContent = d.said; })
+            </script>
+            """,
+            "data.json": #"{"said": "fetched"}"#,
+            "module.js": "import { word } from './word.js'; document.getElementById('module').textContent = word;",
+            "word.js": "export const word = 'imported';",
+        ]
+        for (name, text) in files { try text.write(to: site.appending(path: name), atomically: true, encoding: .utf8) }
+    }
+
+    @Test func aFilePageFetchesItsDataAndRunsItsModules_andItsFolderStopsWithThePage() async throws {
+        let page = PageSurface(folders: folders)
+        page.load(site.appending(path: "index.html"))
+
+        let load = await page.settled(within: 10)
+        #expect(load.error == nil)
+        let served = try #require(page.url)
+        #expect(served.scheme == "http" && served.host() == "127.0.0.1")
+        #expect(page.source == site.appending(path: "index.html"))
+        #expect(await page.waitForText("fetched", within: 5))
+        #expect(await page.waitForText("imported", within: 5))
+
+        page.end()
+        await waitUntil("the folder to stop", timeout: TestServerRoot.answerTimeout) {
+            (try? await URLSession.shared.data(from: served)) == nil
+        }
+        #expect(folders.servedFolders.isEmpty)
+    }
+
+    @Test func writingAFileInTheFolderReloadsThePage_atItsScrollPosition() async throws {
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        let tall = site.appending(path: "tall.html")
+        try #"<body style="height: 5000px"><p>before</p><script src="said.js"></script></body>"#
+            .write(to: tall, atomically: true, encoding: .utf8)
+        try "document.body.append('one');".write(to: site.appending(path: "said.js"), atomically: true, encoding: .utf8)
+        page.load(tall)
+        #expect(await page.settled(within: 10).error == nil)
+        #expect(await page.waitForText("one", within: 5))
+        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
+        await waitUntil("WebKit to record the scroll") {
+            (try? await page.evaluate("return scrollY", within: 5)) == "1200"
+        }
+        await waitUntil("the folder to be watched", timeout: TestServerRoot.answerTimeout) {
+            !folders.watchedFolders.isEmpty
+        }
+
+        try "document.body.append('two');".write(to: site.appending(path: "said.js"), atomically: true, encoding: .utf8)
+
+        #expect(await page.waitForText("two", within: 5))
+        await waitUntil("the reload to keep its scroll") {
+            (try? await page.evaluate("return scrollY", within: 5)) == "1200"
+        }
+    }
+
+    private func copy(of site: URL, saying said: String) throws -> URL {
+        let copy = root.scratch.appending(path: "copy-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: site, to: copy)
+        try #"{"said": "\#(said)"}"#.write(to: copy.appending(path: "data.json"), atomically: true, encoding: .utf8)
+        return copy
+    }
+
+    @Test func aRestoredPageServesItsFolderAgain_soItsSourceIsStillTheFile() async throws {
+        let index = site.appending(path: "index.html")
+        let first = PageSurface(folders: folders)
+        first.load(index)
+        #expect(await first.settled(within: 10).error == nil)
+        let state = try #require(first.sessionState)
+        first.end()
+
+        let restored = PageSurface(folders: folders)
+        defer { restored.end() }
+        restored.restore(state, else: index)
+
+        #expect(await restored.settled(within: 10).error == nil)
+        #expect(restored.source == index)
+        #expect(await restored.waitForText("fetched", within: 5))
+    }
+
+    @Test func aRestoreWhoseFolderIsServedElsewhereNowLoadsTheFileThere() async throws {
+        let index = site.appending(path: "index.html")
+        let first = PageSurface(folders: folders)
+        first.load(index)
+        #expect(await first.settled(within: 10).error == nil)
+        let state = try #require(first.sessionState)
+        first.end()
+        let elsewhere = try copy(of: site, saying: "elsewhere")
+        let server = server
+        let moved = PageFolders()
+        let here = { (folder: URL) in folder.lastPathComponent == "site" ? elsewhere : folder }
+        moved.serveFolder = { try await server.serveFolder(here($0)) }
+        moved.stopServing = { try await server.stopServing(here($0)) }
+
+        let restored = PageSurface(folders: moved)
+        defer { restored.end() }
+        restored.restore(state, else: index)
+
+        #expect(await restored.waitForText("elsewhere", within: 10))
+        #expect(restored.source == index)
+    }
+
+    @Test func aPageWhoseServerStopsServingItsFolderFollowsItToItsNewURL() async throws {
+        let index = site.appending(path: "index.html")
+        let elsewhere = try copy(of: site, saying: "moved")
+        let server = server
+        var hasMoved = false
+        let moving = PageFolders()
+        moving.serveAgainDelays = [.zero]
+        let here = { (folder: URL) in
+            hasMoved && folder.lastPathComponent == "site" ? elsewhere : folder
+        }
+        moving.serveFolder = { try await server.serveFolder(here($0)) }
+        moving.stopServing = { try await server.stopServing(here($0)) }
+        moving.watchFolder = { try await server.watchFolder(here($0), since: $1, timeout: $2) }
+        let page = PageSurface(folders: moving)
+        defer { page.end() }
+        page.load(index)
+        #expect(await page.settled(within: 10).error == nil)
+        #expect(await page.waitForText("fetched", within: 5))
+        await waitUntil("the folder to be watched", timeout: TestServerRoot.answerTimeout) {
+            !moving.watchedFolders.isEmpty
+        }
+
+        hasMoved = true
+        try await server.stopServing(site)
+
+        #expect(await page.waitForText("moved", within: 10))
+        let base = try await server.serveFolder(elsewhere)
+        #expect(page.url?.absoluteString.hasPrefix(base.absoluteString) == true)
+        #expect(page.source == index)
+    }
+}

@@ -106,6 +106,7 @@ final class PaneCanvasControllerTests {
         let original = PaneCanvasController(
             restoring: Self.pageLeaf(first.absoluteString, token: token), makeSurface: { RecordingSurface() },
             startSurface: { _, _, _, _ in })
+        original.pageFolders = nil
         mount(original)
         defer { original.shutdown(by: .agent) }
         let page = try #require(original.pageHandles.first).page
@@ -127,6 +128,7 @@ final class PaneCanvasControllerTests {
         let restored = PaneCanvasController(
             restoring: Self.pageLeaf(first.absoluteString, token: token + 1, sessionState: state),
             makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        restored.pageFolders = nil
         mount(restored)
         defer { restored.shutdown(by: .agent) }
         let back = try #require(restored.pageHandles.first).page
@@ -137,6 +139,7 @@ final class PaneCanvasControllerTests {
         let refused = PaneCanvasController(
             restoring: Self.pageLeaf(first.absoluteString, token: token + 2, sessionState: Data("stale".utf8)),
             makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        refused.pageFolders = nil
         mount(refused)
         defer { refused.shutdown(by: .agent) }
         let loaded = try #require(refused.pageHandles.first).page
@@ -247,6 +250,28 @@ final class PaneCanvasControllerTests {
             return
         }
         #expect(leaf.page != nil, "the page is on the wrong side")
+    }
+
+    @Test func aThemeChangeReachesAWebPanesMarkdownTheme() throws {
+        let original = Theme.current
+        defer { Theme.setCurrentForTesting(original) }
+        let canvas = PaneCanvasController(
+            restoring: Self.pageLeaf("about:blank", token: 90_000 + Int.random(in: 0..<10_000)),
+            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        canvas.pageFolders = nil
+        mount(canvas)
+        defer { canvas.shutdown(by: .agent) }
+        let page = try #require(canvas.pageHandles.first).page
+        #expect(page.markdownTheme == MarkdownPage.theme(), "a new web pane took no Markdown theme")
+        var terminal = Theme.zenInk
+        terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
+        terminal.foreground = TerminalColor(red: 20, green: 20, blue: 30)
+        Theme.setCurrentForTesting(AppTheme(terminal: terminal))
+
+        canvas.canvasView.reapplyThemeTree()
+
+        #expect(page.markdownTheme["--zen-background"] == Theme.current.chrome.background.hex)
+        #expect(page.markdownTheme == MarkdownPage.theme(), "the theme change never reached the web pane")
     }
 
     @Test func aBlankPageIsStoredAsAPage_andRestoresBlank() throws {

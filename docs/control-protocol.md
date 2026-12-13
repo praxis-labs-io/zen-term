@@ -37,6 +37,12 @@ Web panes share one website data store, so a page holds the sessions of any site
 in to inside a ZenTerm web pane. `page.eval` runs script in any web pane's page, so any process of
 the user can act in those sessions, as `pane.send` lets it type into any terminal.
 
+A served folder listens on `127.0.0.1` only, where any process and any browser page on the Mac
+can connect. Its URL's first path segment is a random token, and a request without it answers
+404. So does a `Host` other than `127.0.0.1` or `localhost` with the port, which stops a DNS
+rebinding page, and any path above the folder, a symlink out of it included. Anyone who holds
+the URL reads every file below the folder while it is served.
+
 ## Discovery
 
 Every pane, drawer and float pane shell on this Mac gets:
@@ -378,6 +384,16 @@ answer then carries the `bounds` it reached; a size with any other `dir`, or wit
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
 440pt` sends it.
 
+A file loads over http, never as a `file:` URL. ZenTerm Server serves the file's folder
+on `127.0.0.1`, so the page has a real origin and its `fetch`, XHR and module scripts
+load files beside it. The answer's `url` is that http URL, while the pane's header and its saved
+layout keep the file's path. Every web pane loading files from
+one folder shares its server, which stops when the last of them closes or leaves the folder's
+history. A web pane showing a file of a served folder reloads when a file in the folder changes,
+at its scroll position, once for a burst of writes. A folder the server cannot serve answers
+`error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
+`page.read` returns the rendered text.
+
 The answer waits until the load settles, about 15 seconds at most:
 
 ```json
@@ -412,6 +428,27 @@ answers `links`, each rendered link in document order with its `text` and absolu
 ```json
 {"pane":41,"url":"http://localhost:3000/","title":"My app","text":"…","links":[{"text":"Docs","url":"http://localhost:3000/docs"}]}
 ```
+
+Once the page has downloaded a file it also answers `downloads`, oldest first, each with the
+`path` it saves to, its `state` (`in_progress`, `done` or `failed`) and, when failed, its
+`error`. A page that has downloaded nothing leaves `downloads` out:
+
+```json
+{"pane":41,"url":"https://example.com/","title":"Example","text":"…","downloads":[{"path":"/Users/me/Downloads/app 2.dmg","state":"done"}]}
+```
+
+When the document is wider than the viewport it also answers `overflow`, both widths in CSS
+pixels, so a page that scrolls sideways is visible to an agent though macOS's overlay scroll
+bars hide it at rest. A page that fits leaves `overflow` out:
+
+```json
+{"pane":41,"url":"http://localhost:3000/","title":"My app","text":"…","overflow":{"document":1029,"viewport":1000}}
+```
+
+A response WebKit cannot show, one sent as an attachment, and a link with the `download`
+attribute each download to `~/Downloads` instead of loading, and the pane stays on its page. A
+name already taken there, on disk or by a download in progress, takes the lowest free number
+before its extension, `app 2.dmg`. A web pane keeps its downloads for as long as it is open.
 
 A rendered link has a box: one under `display: none` or `visibility: hidden` is left out, and
 one scrolled out of view is kept. Only `http`, `https` and `file` URLs are listed, the ones a web
@@ -705,6 +742,10 @@ caller's children first, then any pane's:
   option. `--since-task` exits 1. `--links` sends `links: true` and prints, after the text, a
   blank line and one line per link: its text, a tab, its URL. On a terminal pane `--links`
   exits 1.
+  When `downloads` is present it prints a blank line, `Downloads:`, and one line per download:
+  its path, a tab, `in progress`, `done` or `failed`, and for a failure a tab and its `error`.
+  When `overflow` is present it prints a blank line and `Overflow: the page is <document> px wide
+  in a <viewport> px viewport, so it scrolls sideways.`
 - `zen pane get` prints the pane from the `view`, with `canvas`, its tab's `size`.
 - `zen pane close` sends `pane.close` by its token, with `force`.
 - `zen pane send`, `keys` and `interrupt`, and `zen wait`, exit 1 and send nothing.

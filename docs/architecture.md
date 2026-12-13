@@ -276,6 +276,36 @@ reload, and its path slot is the address, editable on click. The control socket 
 `page.open`, `page.navigate`, `page.read`, `page.eval` and `page.console`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
 
+**A file loads over http from ZenTerm Server.** WebKit's `loadFileURL` gives a page no origin, so
+its `fetch` of a file beside it fails and its module scripts never run. `PageSurface` asks its
+`PageFolderServer` for the folder's URL, which `folder.serve` answers from a listener on
+`127.0.0.1` with a random token as its first path segment, and loads the file under it. The page
+keeps a folder while its current page or its back and forward lists hold one of the folder's
+URLs, and `source` maps a served URL back to the file, so the header and the layout keep the
+path and a relaunch serves the folder again. A restore serves the folder before it applies WebKit's
+saved history, and loads the file instead when the history's page is under another URL. `PageFolders` is the app's one holder: it counts
+holds per page across every window and sends `folder.stop` when none is left, and a quit, which
+ends every page, waits for those stops. The server serves a folder stopped earlier in its run at the
+port and token it had while that port is free, so a relaunch keeps the page's origin and history. While it serves a
+folder it holds one `folder.watch` call to the server, a long poll that answers once the folder's
+files change and a burst of writes has settled, and tells each page holding the folder, which
+reloads when it shows one of its files. A watch that fails while a page holds its folder, as when
+the server restarted, serves the folder again, and each page holding it loads its file at the new
+URL, since a new server run serves it at another port and token. The server polls rather than watching through each
+platform's own file events, so it needs no dependency and works the same on every machine.
+
+**A Markdown file renders in place.** ZenTerm Server sends a `.md` or `.markdown` file as plain text, and the
+web pane loads it at its own URL like any served file, so history, reload on change and restore
+need nothing of their own. A user script in the `markdown` content world, which the page's
+scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and replaces the body
+with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
+response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
+the app's resources and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
+knows takes the terminal's ANSI palette. The stylesheet reads every color, font, size and radius
+from `--zen-*` variables, which `MarkdownPage.theme` builds from `Theme.current` and the chrome's
+tokens. `PageSurface.markdownTheme` holds them: a page host's `reapplyTheme` sets it, which
+restyles the shown page in place and replaces the user script for later loads.
+
 **`pane.snapshot` captures the app's own window with ScreenCaptureKit.** `PaneSnapshot` asks
 `SCShareableContent.currentProcess` for the window, which lists only this process's windows and
 needs no Screen Recording permission, captures the whole frame, and crops it to the pane's chrome:

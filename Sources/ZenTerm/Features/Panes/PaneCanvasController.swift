@@ -29,6 +29,7 @@ final class PaneCanvasController: NSObject {
     private var pageSessionStateByLeaf: [PaneID: Data] = [:]
     private var restoredPageLeaves: Set<PaneID> = []
     var pageImages = PageImageStore.shared
+    var pageFolders: PageFolderServer? = PageFolders.shared
     var workspaceEnv: [String: String]
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
@@ -94,6 +95,7 @@ final class PaneCanvasController: NSObject {
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) }
 
     var onSurfaceStartFailed: ((_ retry: @escaping () -> Void, _ close: @escaping () -> Void) -> Void)?
+    var onRequestToast: ((ToastContent) -> Void)?
 
     private func clearZoomIfLeafGone() {
         if let z = zoomedLeaf, !tree.leafIDs.contains(z) {
@@ -288,7 +290,8 @@ final class PaneCanvasController: NSObject {
         restoredPageLeaves.formIntersection(leaves)
         var opened: [PaneID] = []
         for (id, address) in pageAddressByLeaf {
-            let page = PageSurface()
+            let page = PageSurface(folders: pageFolders, markdown: MarkdownPage.renderer)
+            page.markdownTheme = MarkdownPage.theme()
             page.delegate = self
             pageByLeaf[id] = page
             let token = registerNavToken(for: id)
@@ -429,6 +432,7 @@ final class PaneCanvasController: NSObject {
             guard let self, let host else { return }
             self.refreshHeaderControls(of: id, host)
         }
+        host.onThemeChange = { [weak page] in page?.markdownTheme = MarkdownPage.theme() }
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
         refreshHeader(of: id)
@@ -446,7 +450,8 @@ final class PaneCanvasController: NSObject {
     }
 
     private func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
-        PaneHeader.Content(process: .web, name: page.title, path: page.url.map { Self.shownAddress($0) } ?? "")
+        PaneHeader.Content(
+            process: .web, name: page.title, path: (page.source ?? page.url).map { Self.shownAddress($0) } ?? "")
     }
 
     // At rest an address reads without its scheme; a file reads as its path.
@@ -470,7 +475,7 @@ final class PaneCanvasController: NSObject {
     private func refreshHeader(of id: PaneID) {
         if let page = pageByLeaf[id], let header = hostByLeaf[id]?.header {
             header.content = pageHeaderContent(page)
-            header.address = page.url?.absoluteString
+            header.address = page.source?.path ?? page.url?.absoluteString
             header.setEnabled(page.canGoBack, .back)
             header.setEnabled(page.canGoForward, .forward)
             return
@@ -634,7 +639,7 @@ final class PaneCanvasController: NSObject {
     // A blank page stores an empty URL, so it restores as a blank page rather than a shell.
     private func storedPage(of id: PaneID) -> LayoutDocument.Page? {
         if let page = pageByLeaf[id] {
-            let url = page.url?.absoluteString ?? ""
+            let url = (page.source ?? page.url)?.absoluteString ?? ""
             return LayoutDocument.Page(url: url, token: tokenByLeaf[id], sessionState: page.sessionState)
         }
         return pageAddressByLeaf[id].map {
@@ -1087,6 +1092,21 @@ extension PaneCanvasController: PageSurfaceDelegate {
     func pageWantsFocus(_ page: PageSurface) {
         guard let id = pageByLeaf.first(where: { $0.value === page })?.key, id != tree.focusedLeaf else { return }
         focus(id)
+    }
+
+    func page(_ page: PageSurface, ended download: PageDownloads.Item) {
+        onRequestToast?(Self.downloadEndedToast(download))
+    }
+
+    static func downloadEndedToast(_ download: PageDownloads.Item) -> ToastContent {
+        let name = download.file.lastPathComponent
+        let folder = download.file.deletingLastPathComponent().lastPathComponent
+        return switch download.state {
+        case .failed(let reason):
+            ToastContent(variant: .warning, title: "Download Failed", message: "\(name) did not download. \(reason)")
+        case .done, .inProgress:
+            ToastContent(variant: .positive, title: "Download Saved", message: "\(name) is in \(folder).")
+        }
     }
 
     func pageDidFinishLoad(_ page: PageSurface) {

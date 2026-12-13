@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import LayoutKit
+import PageKit
 import PaneKit
 import TerminalKit
 import WorktreeKit
@@ -347,7 +348,8 @@ final class TabController: NSObject {
         machine: @escaping () -> ShellMachine = { .thisMac },
         floatMachine: @escaping (String) -> ShellMachine? = { _ in nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
-        startSurface: @escaping SurfaceStart = startSurfaceNow
+        startSurface: @escaping SurfaceStart = startSurfaceNow,
+        pageFolders: PageFolderServer? = PageFolders.shared
     ) {
         self.key = key
         workspaceEnv = env
@@ -363,6 +365,7 @@ final class TabController: NSObject {
             focusedPane: focusedPane, mainPane: initialPage == nil ? mainPane : nil, backingScale: backingScale,
             initialPage: initialPage, isToolFloatOpen: isToolFloatOpen,
             machine: machine, makeSurface: makeSurface, startSurface: startSurface)
+        paneCanvas.pageFolders = pageFolders
         paneFloats = PaneFloats(
             env: env, backingScale: backingScale, machine: machine, makeSurface: makeSurface,
             startSurface: startSurface)
@@ -399,6 +402,7 @@ final class TabController: NSObject {
             self?.onSurfaceEvent?(surface, event)
         }
         paneCanvas.onSurfaceStartFailed = { [weak self] retry, close in self?.onPaneStartFailed?(retry, close) }
+        paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
         wireFloats()
     }
 
