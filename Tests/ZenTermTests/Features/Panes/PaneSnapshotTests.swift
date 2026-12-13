@@ -131,18 +131,24 @@ struct PaneSnapshotTests {
         #expect(try attributes(folder.path)[.posixPermissions] as? Int == 0o700)
     }
 
-    @Test func onlyTheNewestSnapshotsAreKept() async throws {
+    @Test func onlyAutomaticSnapshotsCountTowardRetention() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let pixels = try image()
         for stamp in 1...PaneSnapshot.kept {
-            try Data().write(to: folder.appendingPathComponent("3-\(stamp).png"))
+            _ = try await PaneSnapshot.write(
+                pixels, token: 3, to: nil, in: folder, now: Date(timeIntervalSince1970: Double(stamp)))
         }
-
-        let file = try await PaneSnapshot.write(try image(), token: 4, to: nil, in: folder)
+        let explicit = try await PaneSnapshot.write(
+            pixels, token: 3, to: folder.appendingPathComponent("3-1000.png").path, in: folder)
+        _ = try await PaneSnapshot.write(
+            pixels, token: 4, to: nil, in: folder, now: Date(timeIntervalSince1970: 100))
+        let file = try await PaneSnapshot.write(
+            pixels, token: 4, to: nil, in: folder, now: Date(timeIntervalSince1970: 101))
 
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-        #expect(names.count == PaneSnapshot.kept)
-        #expect(!names.contains("3-1.png"))
+        #expect(names.count == PaneSnapshot.kept + 1)
+        #expect(names.contains(explicit.lastPathComponent))
+        #expect(!names.contains("3-2000.png"))
         #expect(names.contains(file.lastPathComponent))
     }
 

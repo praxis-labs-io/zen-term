@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 // layer, which `cacheDisplay` draws black.
 enum PaneSnapshot {
     nonisolated static let kept = 64
+    private nonisolated static let automaticSaveAttribute = "com.zenterm.automatic-snapshot"
 
     nonisolated static var folder: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -129,8 +130,17 @@ enum PaneSnapshot {
             let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
             guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-            try handle.write(contentsOf: data)
-            try handle.close()
+            do {
+                try handle.write(contentsOf: data)
+                var marker: UInt8 = 1
+                guard fsetxattr(fd, automaticSaveAttribute, &marker, 1, 0, 0) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                try handle.close()
+            } catch {
+                try? FileManager.default.removeItem(at: file)
+                throw error
+            }
         } catch {
             throw ControlError(.failed, "The snapshot could not be saved: \(error.localizedDescription)")
         }
@@ -141,7 +151,10 @@ enum PaneSnapshot {
     private nonisolated static func prune(_ folder: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         let saved = names.compactMap { name -> (String, Int)? in
-            guard name.hasSuffix(".png"), let stamp = name.dropLast(4).split(separator: "-").last else { return nil }
+            let path = folder.appendingPathComponent(name).path
+            guard name.hasSuffix(".png"), let stamp = name.dropLast(4).split(separator: "-").last,
+                getxattr(path, automaticSaveAttribute, nil, 0, 0, XATTR_NOFOLLOW) == 1
+            else { return nil }
             return Int(stamp).map { (name, $0) }
         }
         for (name, _) in saved.sorted(by: { $0.1 < $1.1 }).dropLast(kept) {

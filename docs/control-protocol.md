@@ -335,9 +335,8 @@ refused over its work. An agent that quits while its pane stays open closes noth
 
 Writes a PNG of the pane as it shows, a terminal or a web pane, header and corners included, at the
 window's backing scale. It writes to `path`, which must be absolute, or else to a new file in
-`Caches/ZenTerm/snapshots`, which keeps the newest 64, readable only by the user. A pane that is not
-showing, such as one in a tab behind the active one or in a hidden float, is `refused` and writes
-nothing.
+`Caches/ZenTerm/snapshots`, which keeps the newest 64 automatic saves, readable only by the user.
+A hidden pane or one covered by a float is `refused` and writes nothing.
 
 ```json
 {"pane":55,"path":"/Users/me/Library/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}
