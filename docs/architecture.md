@@ -1426,6 +1426,10 @@ reports none.
   own over them: the machine's server supplies its base environment. On this Mac it also sends
   the app's `PATH` with the app's own binaries' folder appended, since this Mac's server
   inherited the app's environment, so `zen` is on `PATH` in a shell with no integration too.
+  An app launched from another ZenTerm's pane first removes the folder its inherited
+  `GHOSTTY_BIN_DIR` names from every colon-separated variable, `PATH` and mise's
+  `__MISE_ORIG_PATH` among them, before the server or libghostty copies the environment, so
+  its shells find its own `zen`.
   A run on another machine sends none of the pane's `ZEN_CONTROL_SOCK`, `ZEN_SOCK` and
   `ZEN_PANE`, which name this Mac's app. `PaneEnvironment.leavingThisMac` drops them after the
   run's `zen.pane` label is read from them.

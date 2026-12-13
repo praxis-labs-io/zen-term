@@ -128,6 +128,20 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         return (String(cString: real) as NSString).deletingLastPathComponent
     }
 
+    /// The variables of `environment` to overwrite so that no colon-separated list in it, such as `PATH` or a version
+    /// manager's saved copy of it, names the binaries folder of the ZenTerm whose pane started this one, when that is
+    /// not `own`. Empty when there is nothing to remove.
+    public static func environmentWithoutLaunchingApp(
+        in environment: [String: String], own: String?
+    ) -> [String: String] {
+        guard let outer = environment["GHOSTTY_BIN_DIR"], outer != own else { return [:] }
+        return environment.compactMapValues { value in
+            let entries = value.split(separator: ":", omittingEmptySubsequences: false)
+            let kept = entries.filter { $0 != outer }
+            return kept.count == entries.count || kept.isEmpty ? nil : kept.joined(separator: ":")
+        }
+    }
+
     private static func appending(_ value: String, to current: String) -> String {
         current.isEmpty ? value : current + ":" + value
     }
