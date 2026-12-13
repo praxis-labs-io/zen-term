@@ -28,7 +28,7 @@ final class AgySetupTests: XCTestCase {
         for (path, contents) in zip(paths, files.contents) {
             XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(path)), contents, path)
             if path != "shipped-digests.txt" {
-                XCTAssertTrue(files.isShipped(contents), path)
+                XCTAssertTrue(files.isShipped(contents, at: path), path)
             }
         }
         let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: files.contents[4]) as? [String: String])
@@ -59,9 +59,30 @@ final class AgySetupTests: XCTestCase {
         XCTAssertThrowsError(try first.install()) { error in
             XCTAssertTrue(String(describing: error).contains("newer ZenTerm"))
         }
-        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")), updated)
-        XCTAssertEqual(try first.remove().count, paths.count)
+        let skill = root.appendingPathComponent("skills/zen/SKILL.md")
+        XCTAssertEqual(try Data(contentsOf: skill), updated)
+        try FileManager.default.removeItem(at: skill)
+        XCTAssertEqual(try first.state(), .newer)
+        XCTAssertThrowsError(try first.install())
+        XCTAssertEqual(try first.remove().count, paths.count - 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+    }
+
+    func test_repairsAnOlderPluginAfterTheEditedFileIsMovedAside() throws {
+        let older = try XCTUnwrap(shipped)
+        let first = AgentSetup(.agy, files: older, environment: environment)
+        _ = try first.install()
+        let updated = BundledAgentFiles(
+            [Data("updated digest list".utf8), Data("updated skill".utf8)] + older.contents.dropFirst(2))
+        let second = AgentSetup(.agy, files: updated, environment: environment)
+        let skill = root.appendingPathComponent("skills/zen/SKILL.md")
+        try Data("local skill".utf8).write(to: skill)
+        XCTAssertEqual(try second.startupState(), .edited)
+        XCTAssertThrowsError(try second.install())
+
+        try FileManager.default.moveItem(at: skill, to: home.appendingPathComponent("edited-skill.md"))
+        XCTAssertEqual(try second.install().count, 2)
+        XCTAssertEqual(try second.state(), .current)
     }
 
     func test_installRefusesEditsAndRemovePreservesThemAndUnownedFiles() throws {
@@ -74,14 +95,17 @@ final class AgySetupTests: XCTestCase {
         let editedList = root.appendingPathComponent("shipped-digests.txt")
         let extra = root.appendingPathComponent("hooks/user-hook.sh")
         let local = Data("local contents".utf8)
-        try local.write(to: edited)
+        let misplacedManifest = files.contents[4]
+        try misplacedManifest.write(to: edited)
+        XCTAssertEqual(try setup.state(), .edited)
+        XCTAssertThrowsError(try setup.install())
         try local.write(to: editedList)
         try local.write(to: extra)
 
         XCTAssertEqual(try setup.state(), .edited)
         XCTAssertThrowsError(try setup.install())
         XCTAssertEqual(try setup.remove().count, paths.count - 2)
-        XCTAssertEqual(try Data(contentsOf: edited), local)
+        XCTAssertEqual(try Data(contentsOf: edited), misplacedManifest)
         XCTAssertEqual(try Data(contentsOf: editedList), local)
         XCTAssertEqual(try Data(contentsOf: extra), local)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("zenterm.build").path))

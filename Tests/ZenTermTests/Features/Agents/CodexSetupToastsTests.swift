@@ -135,7 +135,7 @@ final class CodexSetupToastsTests {
         launcher.startDirect(remote, .init(machine: "air"))
         launcher.startDirect(custom, .init(environment: ["CODEX_HOME": root.path]))
         for surface in [remote, untracked, custom] {
-            offer.identified("codex", onAppProfile: launcher.usesAppProfile(surface)) { agent, _ in
+            offer.identified("codex", profile: launcher.agentSetupProfile(for: surface)) { agent, _ in
                 startups.append(agent)
             }
         }
@@ -144,7 +144,9 @@ final class CodexSetupToastsTests {
 
         let local = RecordingSurface()
         launcher.startDirect(local, .init())
-        offer.identified("codex", onAppProfile: launcher.usesAppProfile(local)) { agent, _ in startups.append(agent) }
+        offer.identified("codex", profile: launcher.agentSetupProfile(for: local)) { agent, _ in
+            startups.append(agent)
+        }
         await drainSetupQueue()
         #expect(startups == [.codex])
     }

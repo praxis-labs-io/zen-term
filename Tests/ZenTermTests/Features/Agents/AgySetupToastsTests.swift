@@ -39,14 +39,18 @@ final class AgySetupToastsTests {
         launcher.startDirect(remote, .init(machine: "air"))
         launcher.startDirect(customHome, .init(environment: ["HOME": root.path]))
         for surface in [remote, customHome] {
-            offer.identified("antigravity", onAppProfile: launcher.usesAppProfile(surface)) { _, startup in
+            offer.identified("antigravity", profile: launcher.agentSetupProfile(for: surface)) { _, startup in
                 startups.append(startup)
             }
         }
         await drainSetupQueue()
         #expect(startups.isEmpty)
 
-        offer.identified("antigravity") { _, startup in startups.append(startup) }
+        let customCodex = RecordingSurface()
+        launcher.startDirect(customCodex, .init(environment: ["CODEX_HOME": root.path]))
+        offer.identified("antigravity", profile: launcher.agentSetupProfile(for: customCodex)) { _, startup in
+            startups.append(startup)
+        }
         await drainSetupQueue()
         #expect(startups == [.notInstalled])
         offer.identified("agy") { _, startup in startups.append(startup) }

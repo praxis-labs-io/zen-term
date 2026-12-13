@@ -30,7 +30,8 @@ the app's `CFBundleVersion` and uses its `shipped-digests.txt` to recognize earl
 The app updates untouched older setups when their agents start. It asks before updating
 Claude and Pi setups with edits. Codex and Antigravity setup refuse to overwrite edited files
 and leave them in place on removal. An older app build leaves a newer build's untouched copies alone.
-Antigravity installs its digest list with the plugin and uses the build stamp to verify the installed list on update.
+Antigravity records the build and each installed file's digest in its build stamp. Its shipped digest list
+identifies earlier copies by path.
 
 ## ZenTerm Server ships inside the app
 

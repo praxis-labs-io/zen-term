@@ -3,6 +3,10 @@ import ControlProtocol
 import Foundation
 
 final class AgentSetupOffer {
+    enum Profile {
+        case app, customCodex, external
+    }
+
     private let defaults: UserDefaults
     private var checked: Set<ManagedAgent> = []
 
@@ -11,7 +15,7 @@ final class AgentSetupOffer {
     }
 
     func identified(
-        _ name: String?, onAppProfile: @autoclosure () -> Bool = true,
+        _ name: String?, profile: Profile = .app,
         show: @escaping (ManagedAgent, AgentCodeSetup.Startup) -> Void
     ) {
         guard let name else { return }
@@ -19,14 +23,16 @@ final class AgentSetupOffer {
         guard let program, let agent = ManagedAgent(rawValue: program == "antigravity" ? "agy" : program) else {
             return
         }
-        started(agent, onAppProfile: onAppProfile) { show(agent, $0) }
+        started(agent, profile: profile) { show(agent, $0) }
     }
 
     func started(
-        _ agent: ManagedAgent, onAppProfile: () -> Bool = { true },
+        _ agent: ManagedAgent, profile: Profile = .app,
         show: @escaping (AgentCodeSetup.Startup) -> Void
     ) {
-        guard !checked.contains(agent), (agent != .codex && agent != .agy) || onAppProfile() else { return }
+        guard !checked.contains(agent) else { return }
+        if agent == .codex, profile != .app { return }
+        if agent == .agy, profile == .external { return }
         checked.insert(agent)
         AgentCodeSetup.started(agent) { [weak self] result in
             guard let self, case .success(let startup) = result, isShown(startup, for: agent) else { return }

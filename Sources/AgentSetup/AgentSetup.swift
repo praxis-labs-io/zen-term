@@ -2,10 +2,24 @@ import Foundation
 
 public struct AgentSetup: Sendable {
     private struct OwnedCopy {
+        let path: String
         let url: URL
         let contents: Data
         let label: String
         let pruneParent: Bool
+    }
+
+    private struct PluginStamp {
+        static let owner = "ZenTerm Antigravity"
+        let build: Int
+        let digests: Set<String>
+
+        init?(_ data: Data) {
+            let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+            guard lines.count > 2, lines[0] == Self.owner, let build = Int(lines[1]), build >= 0 else { return nil }
+            self.build = build
+            digests = Set(lines.dropFirst(2).map(String.init))
+        }
     }
 
     private let agent: ManagedAgent
@@ -14,9 +28,6 @@ public struct AgentSetup: Sendable {
     private let copies: [OwnedCopy]
     private let stampURL: URL
     public let files: BundledAgentFiles
-
-    private var runningBuild: Int? { files.build ?? (agent == .agy ? 0 : nil) }
-    private var stampPrefix: String { agent == .agy ? "ZenTerm Antigravity\n" : "" }
 
     public init(
         _ agent: ManagedAgent, files: BundledAgentFiles,
@@ -30,7 +41,7 @@ public struct AgentSetup: Sendable {
         precondition(owned.count == files.contents.count)
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
-                url: root.appendingPathComponent(file.path), contents: data, label: file.label,
+                path: file.path, url: root.appendingPathComponent(file.path), contents: data, label: file.label,
                 pruneParent: file.pruneParent)
         }
         stampURL = root.appendingPathComponent(agent.stampPath)
@@ -49,10 +60,11 @@ public struct AgentSetup: Sendable {
     private func state(forStartup: Bool) throws(AgentSetupError) -> AgentSetupState {
         let registration = try agent.readRegistration(in: configRoot)
         let installed = try installedCopies()
+        let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
-        let recognized = zip(installed, copies).map(recognizes)
-        if protectEdits, try isFromNewerBuild(installed) { return .newer }
-        if try hasEditedStamp() { return .edited }
+        let recognized = zip(installed, copies).map { recognizes($0, $1, plugin: plugin.stamp) }
+        if protectEdits, try isFromNewerBuild(installed, plugin: plugin.stamp) { return .newer }
+        if plugin.edited { return .edited }
         if registration?.hasOwnEntry() != true {
             if installed.allSatisfy({ $0 == nil }) { return .notInstalled }
             if agent == .codex, !recognized.contains(true) { return forStartup ? .edited : .notInstalled }
@@ -61,7 +73,6 @@ public struct AgentSetup: Sendable {
         guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
         if installed == files.contents.map(Optional.some) { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
-        if agent == .agy, try installedBuild(for: installed) != nil { return .outdated }
         return recognized.allSatisfy { $0 } ? .outdated : .edited
     }
 
@@ -83,8 +94,12 @@ public struct AgentSetup: Sendable {
                 changes.append("\(verb) the SessionStart entry in \(hook.url.path)")
             }
         }
-        if let build = runningBuild {
-            _ = try place(Data("\(stampPrefix)\(build) \(files.version)\n".utf8), at: stampURL)
+        if agent == .agy {
+            let digests = copies.map { BundledAgentFiles.digestEntry(of: $0.contents, at: $0.path) }
+            let lines = [PluginStamp.owner, String(files.build ?? 0)] + digests
+            _ = try place(Data((lines.joined(separator: "\n") + "\n").utf8), at: stampURL)
+        } else if let build = files.build {
+            _ = try place(Data("\(build) \(files.version)\n".utf8), at: stampURL)
         }
         if let legacy, try delete(legacy) {
             _ = rmdir(legacy.deletingLastPathComponent().path)
@@ -96,16 +111,16 @@ public struct AgentSetup: Sendable {
     public func remove() throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)
         let legacy = try installedLegacySkill(registration: registration)
-        let editedStamp = try hasEditedStamp()
+        let plugin = try readPluginStamp()
         let removable: [OwnedCopy]
         if agent.permitsReplacingEdits {
             removable = copies
         } else {
             let installed = try installedCopies()
-            if try installedBuild(for: installed) != nil {
+            if agent != .agy, try installedBuild(for: installed) != nil {
                 removable = copies
             } else {
-                removable = zip(installed, copies).filter(recognizes).map(\.1)
+                removable = zip(installed, copies).filter { recognizes($0, $1, plugin: plugin.stamp) }.map(\.1)
             }
         }
         var changes: [String] = []
@@ -114,20 +129,23 @@ public struct AgentSetup: Sendable {
             changes.append("Removed the SessionStart entry from \(hook.url.path)")
         }
         for copy in removable where try delete(copy.url) {
-            if copy.pruneParent { _ = rmdir(copy.url.deletingLastPathComponent().path) }
+            if copy.pruneParent, agent != .agy { _ = rmdir(copy.url.deletingLastPathComponent().path) }
             changes.append("Removed \(copy.label) from \(copy.url.path)")
         }
         if let legacy, try delete(legacy) {
             _ = rmdir(legacy.deletingLastPathComponent().path)
             changes.append("Removed the zen skill from \(legacy.path)")
         }
-        if editedStamp {
-            changes.append("Kept the local file at \(stampURL.path)")
-        }
-        let removedStamp = editedStamp ? false : try delete(stampURL)
+        let removedStamp = plugin.edited ? false : try delete(stampURL)
         if agent == .agy, removedStamp || !changes.isEmpty {
+            for copy in copies where copy.pruneParent {
+                _ = rmdir(copy.url.deletingLastPathComponent().path)
+            }
             _ = rmdir(configRoot.appendingPathComponent("skills").path)
             _ = rmdir(configRoot.path)
+        }
+        if plugin.edited {
+            changes.append("Kept the local file at \(stampURL.path)")
         }
         return changes
     }
@@ -143,59 +161,50 @@ public struct AgentSetup: Sendable {
 
     private func checkProtectedCopies() throws(AgentSetupError) {
         let installed = try installedCopies()
-        if try isFromNewerBuild(installed) {
+        let plugin = try readPluginStamp()
+        if try isFromNewerBuild(installed, plugin: plugin.stamp) {
             throw AgentSetupError(
                 message: "A newer ZenTerm installed this \(agent.displayName) integration. Run setup with that version."
             )
         }
-        if agent == .agy, try installedBuild(for: installed) != nil { return }
-        let editedCopy = zip(installed, copies).first { data, copy in data != nil && !recognizes(data, copy) }
-        let editedStamp = try hasEditedStamp() ? stampURL : nil
+        let editedCopy = zip(installed, copies).first { data, copy in
+            data != nil && !recognizes(data, copy, plugin: plugin.stamp)
+        }
+        let editedStamp = plugin.edited ? stampURL : nil
         if let url = editedCopy?.1.url ?? editedStamp {
             throw AgentSetupError(message: "Setup found a local edit at \(url.path). Move it aside, then rerun setup.")
         }
     }
 
-    private func recognizes(_ installed: Data?, _ copy: OwnedCopy) -> Bool {
+    private func recognizes(_ installed: Data?, _ copy: OwnedCopy, plugin: PluginStamp? = nil) -> Bool {
         guard let installed else { return false }
-        return installed == copy.contents || files.isShipped(installed)
+        if installed == copy.contents { return true }
+        let entry = BundledAgentFiles.digestEntry(of: installed, at: agent == .agy ? copy.path : nil)
+        return files.shippedDigests.contains(entry) || plugin?.digests.contains(entry) == true
     }
 
     private func installedCopies() throws(AgentSetupError) -> [Data?] {
         try copies.map { (copy) throws(AgentSetupError) in try contents(of: copy.url) }
     }
 
-    private func isFromNewerBuild(_ installed: [Data?]) throws(AgentSetupError) -> Bool {
-        guard let running = runningBuild, let installer = try installedBuild(for: installed) else { return false }
+    private func isFromNewerBuild(_ installed: [Data?], plugin: PluginStamp? = nil) throws(AgentSetupError) -> Bool {
+        if agent == .agy { return (plugin?.build ?? 0) > (files.build ?? 0) }
+        guard let running = files.build, let installer = try installedBuild(for: installed) else { return false }
         return installer > running
     }
 
     private func installedBuild(for installed: [Data?]) throws(AgentSetupError) -> Int? {
         let data = installed.compactMap { $0 }
-        guard data.count == copies.count, let stamp = try stamp(),
-            stamp.version == BundledAgentFiles.version(of: data)
-        else { return nil }
-        return stamp.build
+        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return nil }
+        let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        guard fields.count == 2, fields[1] == BundledAgentFiles.version(of: data) else { return nil }
+        return Int(fields[0])
     }
 
-    private func stamp() throws(AgentSetupError) -> (build: Int, version: Substring)? {
-        guard let data = try contents(of: stampURL) else { return nil }
-        return parseStamp(data)
-    }
-
-    private func hasEditedStamp() throws(AgentSetupError) -> Bool {
-        guard agent == .agy, let data = try contents(of: stampURL) else { return false }
-        return parseStamp(data) == nil
-    }
-
-    private func parseStamp(_ data: Data) -> (build: Int, version: Substring)? {
-        let text = String(decoding: data, as: UTF8.self)
-        guard text.hasPrefix(stampPrefix) else { return nil }
-        let fields = text.dropFirst(stampPrefix.count).split(whereSeparator: \.isWhitespace)
-        guard fields.count == 2, let build = Int(fields[0]), fields[1].utf8.count == 64,
-            fields[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
-        else { return nil }
-        return (build, fields[1])
+    private func readPluginStamp() throws(AgentSetupError) -> (stamp: PluginStamp?, edited: Bool) {
+        guard agent == .agy, let data = try contents(of: stampURL) else { return (nil, false) }
+        let stamp = PluginStamp(data)
+        return (stamp, stamp == nil)
     }
 
     private func contents(of url: URL) throws(AgentSetupError) -> Data? {
