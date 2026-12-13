@@ -65,16 +65,20 @@ struct PageResponder {
             } catch {
                 return reply(.failure(ControlError(.badRequest, error.message)))
             }
-        case (nil, .back?):
-            guard page.goBack() else {
-                return reply(
-                    .failure(ControlError(.refused, "Web pane \(place.page.token) has no page to go back to.")))
+        case (nil, .back?), (nil, .forward?):
+            let back = request.args.navigation == .back
+            Task {
+                await page.waitForCover()
+                guard back ? page.goBack() : page.goForward() else {
+                    let direction = back ? "back" : "forward"
+                    return reply(
+                        .failure(
+                            ControlError(
+                                .refused, "Web pane \(place.page.token) has no page to go \(direction) to.")))
+                }
+                answerSettled(place.page.token, waitingFor: request.args.waitFor, reply: reply)
             }
-        case (nil, .forward?):
-            guard page.goForward() else {
-                return reply(
-                    .failure(ControlError(.refused, "Web pane \(place.page.token) has no page to go forward to.")))
-            }
+            return
         case (nil, .reload?):
             page.reload()
         default:

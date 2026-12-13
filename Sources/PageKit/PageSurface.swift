@@ -55,6 +55,7 @@ public final class PageSurface: NSObject {
     private var deferredLoad: URL?
     private var deferredRestore: (state: Data, url: URL, refused: @MainActor () -> Void)?
     private var restoring: Data?
+    private var coverLoading: Task<Void, Never>?
     private var cover: PageCoverView?
     private var hasPainted = false
     private var hasEnded = false
@@ -173,6 +174,12 @@ public final class PageSurface: NSObject {
             webView.observe(\.canGoForward, changeHandler: changed),
         ]
         frame.fill(with: webView, below: cover)
+        startDeferredNavigation(in: webView)
+        return webView
+    }
+
+    private func startDeferredNavigation(in webView: WKWebView) {
+        guard coverLoading == nil else { return }
         if let (state, url, refused) = deferredRestore {
             deferredRestore = nil
             apply(state, else: url, refused: refused, in: webView)
@@ -180,7 +187,6 @@ public final class PageSurface: NSObject {
             deferredLoad = nil
             start(url, in: webView)
         }
-        return webView
     }
 
     /// Loads what was typed, as `PageAddress` reads it. Throws, loading nothing, when it names nothing to load.
@@ -193,7 +199,7 @@ public final class PageSurface: NSObject {
         failure = nil
         pendingURL = url
         isNavigating = true
-        if let made {
+        if let made, coverLoading == nil {
             start(url, in: made)
         } else {
             deferredRestore = nil
@@ -226,7 +232,7 @@ public final class PageSurface: NSObject {
         isNavigating = true
         deferredLoad = nil
         deferredRestore = nil
-        if let made {
+        if let made, coverLoading == nil {
             apply(state, else: url, refused: refused, in: made)
         } else {
             deferredRestore = (state, url, refused)
@@ -263,6 +269,7 @@ public final class PageSurface: NSObject {
     }
 
     public func reload() {
+        guard coverLoading == nil else { return }
         guard let made else {
             _ = webView
             return
@@ -281,12 +288,27 @@ public final class PageSurface: NSObject {
 
     public func end() {
         hasEnded = true
+        coverLoading?.cancel()
+        coverLoading = nil
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
         made?.stopLoading()
         resumeWaiters()
         endRaces()
         observations.removeAll()
     }
+
+    /// Reads the cached image before starting a pending restore or load.
+    public func prepareCover(reading image: @escaping @MainActor () async -> (image: CGImage, scale: CGFloat)?) {
+        coverLoading = Task { [weak self] in
+            let cached = await image()
+            guard let self, !Task.isCancelled else { return }
+            self.coverLoading = nil
+            if let cached { self.cover(with: cached.image, scale: cached.scale) }
+            if let made = self.made { self.startDeferredNavigation(in: made) }
+        }
+    }
+
+    public func waitForCover() async { await coverLoading?.value }
 
     /// Shows `image`, at `scale` pixels per point from the top left and never stretched, until the page first paints
     /// or a load ends. Does nothing once the page has painted.

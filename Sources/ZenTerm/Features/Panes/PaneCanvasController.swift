@@ -1097,10 +1097,7 @@ extension PaneCanvasController: PageSurfaceDelegate {
 
     private func coverWithLastImage(_ page: PageSurface, token: Int) {
         let store = pageImages
-        Task { [weak page] in
-            guard let last = await store.image(for: token) else { return }
-            page?.cover(with: last.image, scale: last.scale)
-        }
+        page.prepareCover { await store.image(for: token) }
     }
 
     private func discardImage(of token: Int) {

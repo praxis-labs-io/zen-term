@@ -50,6 +50,29 @@ struct PageViewTests {
         #expect(page.hasWebView, "a page shown in a window made no web view")
     }
 
+    @Test func navigationWaitsForThePendingCover() async throws {
+        let file = try Self.file("<p>Hi</p>")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let page = PageSurface()
+        defer { page.end() }
+        let cover = try Self.image()
+        let (released, release) = AsyncStream<Void>.makeStream()
+        page.prepareCover {
+            for await _ in released { return (cover, 2) }
+            return nil
+        }
+        page.load(file)
+        let load = Task { await page.settled(within: 5) }
+
+        await waitUntil("the web view to exist") { page.hasWebView }
+        #expect(!page.isLoading)
+        release.yield(())
+        release.finish()
+        await page.waitForCover()
+        #expect(page.isCovered)
+        #expect(await load.value.error == nil)
+    }
+
     @Test func aCoverShowsUntilThePageLoads_andNoneTakesAfter() async throws {
         let file = try Self.file("<p>Hi</p>")
         defer { try? FileManager.default.removeItem(at: file) }
