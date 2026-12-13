@@ -87,6 +87,7 @@ BIN=".build/release/ZenTerm"
 ZEN_BIN=".build/release/zen"
 SERVER_APP="Server/ZenTerm Server.app"
 SERVER_ENTITLEMENTS="Server/entitlements.plist"
+SERVER_LINUX="Server/linux"
 
 # SwiftPM resource bundles (brand SVGs, ghostty runtime resources). They ride in
 # Contents/Resources, which is Bundle.main.resourceURL at runtime: the location
@@ -232,6 +233,9 @@ for notice in LICENSE NOTICE crates/herdr-core/THIRD-PARTY-NOTICES; do
     }
     cp "$SERVER_SRC/$notice" "$BUNDLED_SERVER/Contents/Resources/$(basename "$notice")"
 done
+
+# The Linux servers zen-server's install copies to a Linux machine, sealed by the outer signature as plain files.
+ditto "$SERVER_LINUX" "$STAGE/Contents/Resources/linux"
 
 # Dev omits every Sparkle key: with no feed the updater never checks, which is
 # correct. A dev build is replaced by re-running this script, not by an update.

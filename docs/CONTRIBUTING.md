@@ -23,12 +23,16 @@ worktree needs `Frameworks/GhosttyKit.xcframework` and
 checkout or the build fails.
 
 `bin/build-zenterm-server` inits the `vendor/zen-server` submodule and builds
-`Server/ZenTerm Server.app` from it, with the Rust and Zig that `mise.toml` names.
-mise installs those under its own folder, and nothing installs globally. The
-script stops when zen-server's ghostty pin differs from the app's, and applies the
-same ghostty patches to the server's ghostty. `bin/run` and `bin/check` stop when
-the server is missing or one of its inputs changed: the zen-server pin, the ghostty
-pin, `mise.toml`, a patch, `bin/lib/ghostty-patches.sh`, or the script. A fresh worktree needs
+`Server/ZenTerm Server.app` from it, plus a static Linux server for aarch64 and
+x86_64 in `Server/linux`, with the Rust, its musl targets and the Zig that
+`mise.toml` names. mise installs those under its own folder, and nothing installs
+globally. Run `bin/build-ghosttykit` first: the Linux payloads take ghostty's
+terminfo and shell integration from its build. The script stops when zen-server's
+ghostty pin differs from the app's, and applies the same ghostty patches to the
+server's ghostty. `bin/run` and `bin/check` stop when the server or a payload is
+missing or one of its inputs changed: the zen-server pin, the ghostty pin,
+`mise.toml`, a patch, `bin/lib/ghostty-patches.sh`, `bin/build-ghosttykit`, or the
+script. A fresh worktree needs
 `Server` copied or symlinked in from the main checkout, or its own build.
 
 You need Xcode 26 or later. The manifest declares `swift-tools-version: 6.2`, so

@@ -51,8 +51,9 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   `bin/release` refuse a GhosttyKit built from other inputs (`bin/build-stamp`).
 - `bin/build-zenterm-server` once per machine, and again whenever the zen-server pin,
   the ghostty pin, `mise.toml`, a `patches/ghostty-*.patch`, `bin/lib/ghostty-patches.sh`,
-  or the script changes. Needs
-  `mise`. The same three scripts refuse a missing server or one built from other inputs.
+  `bin/build-ghosttykit`, or the script changes. Needs `mise` and a current GhosttyKit.
+  It builds the Mac server and the Linux payloads. The same three scripts refuse a
+  missing server or payload, or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
 - `bin/check` is **the full local gate** (mirrors CI): `bin/lint`, then build and
   test. Between those two, `bin/check-warnings` fails on any compiler warning from

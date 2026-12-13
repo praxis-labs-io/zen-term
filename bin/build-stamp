@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Records which inputs GhosttyKit and ZenTerm Server were built from, and refuses a missing or stale one.
-# Usage: bin/build-stamp write ghosttykit|zenterm-server | verify
+# Usage: bin/build-stamp write ghosttykit|zenterm-server | verify [ghosttykit]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -8,6 +8,7 @@ XCFRAMEWORK="$ROOT/Frameworks/GhosttyKit.xcframework"
 GHOSTTY_RESOURCES="$ROOT/Sources/TerminalKit/Resources/ghostty-resources"
 SERVER_DIR="$ROOT/Server"
 SERVER_APP="$SERVER_DIR/ZenTerm Server.app"
+LINUX_ARCHES=(aarch64 x86_64)
 
 # Inside the artifact's folder so a worktree's copy and CI's artifact cache carry it along.
 stamp_path() {
@@ -32,7 +33,7 @@ fingerprint() {
             ;;
         zenterm-server)
             shopt -s nullglob
-            local inputs=(bin/build-zenterm-server mise.toml bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
+            local inputs=(bin/build-zenterm-server bin/build-ghosttykit mise.toml bin/lib/ghostty-patches.sh patches/ghostty-*.patch)
             shopt -u nullglob
             printf 'zen-server %s\nghostty %s\ninputs %s\n' "$(git rev-parse HEAD:vendor/zen-server)" \
                 "$(git rev-parse HEAD:vendor/ghostty)" "$(digest "${inputs[@]}")"
@@ -45,7 +46,7 @@ verify_one() {
     shift 3
     local artifact
     for artifact in "$@"; do
-        if [[ ! -d "$artifact" ]]; then
+        if [[ ! -e "$artifact" ]]; then
             echo "✗ $name is missing: build it with $builder" >&2
             exit 1
         fi
@@ -59,13 +60,22 @@ verify_one() {
     fi
 }
 
-verify() {
+verify_ghosttykit() {
     verify_one ghosttykit GhosttyKit bin/build-ghosttykit "$XCFRAMEWORK" "$GHOSTTY_RESOURCES"
-    verify_one zenterm-server "ZenTerm Server" bin/build-zenterm-server "$SERVER_APP"
+}
+
+verify_zenterm_server() {
+    local artifacts=("$SERVER_APP") arch
+    for arch in "${LINUX_ARCHES[@]}"; do
+        artifacts+=("$SERVER_DIR/linux/$arch/zenterm-server" "$SERVER_DIR/linux/$arch/terminfo/xterm-ghostty.terminfo"
+            "$SERVER_DIR/linux/$arch/shell-integration")
+    done
+    verify_one zenterm-server "ZenTerm Server" bin/build-zenterm-server "${artifacts[@]}"
 }
 
 case "${1:-} ${2:-}" in
     "write ghosttykit" | "write zenterm-server") fingerprint "$2" > "$(stamp_path "$2")" ;;
-    "verify ") verify ;;
-    *) echo "usage: bin/build-stamp write ghosttykit|zenterm-server | verify" >&2; exit 2 ;;
+    "verify ") verify_ghosttykit; verify_zenterm_server ;;
+    "verify ghosttykit") verify_ghosttykit ;;
+    *) echo "usage: bin/build-stamp write ghosttykit|zenterm-server | verify [ghosttykit]" >&2; exit 2 ;;
 esac
