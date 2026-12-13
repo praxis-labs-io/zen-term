@@ -1790,9 +1790,9 @@ reports none.
   from concurrent reopens. If app snapshots name different workspaces, the saved workspace keeps
   the tab. A late save of the original tab takes back the terminals it holds. A remaining drawer
   or float becomes a tree pane if the handoff empties the tree. The reopened tab closes when it
-  has no panes left. A helper whose
-  parent's tab is in another machine's document gets no such return, since no merge reads two
-  documents.
+  has no panes left. An older app's merge can leave both tabs in the document until a current app
+  merges a write. A helper whose parent's tab is in another machine's document gets no such return,
+  since no merge reads two documents.
   `workspace` opens as a new tab in
   the workspace its `zen.workspace` key names when one is open, else as a new unconfigured
   workspace under that key, at the terminal's folder and named by its `zen.title` label, with the

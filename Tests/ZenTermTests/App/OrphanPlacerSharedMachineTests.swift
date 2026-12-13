@@ -258,8 +258,10 @@ struct OrphanPlacerSharedMachineTests {
         #expect(b.storedForm == documents.document)
     }
 
-    @Test(arguments: [true, false])
-    func reopensRacingWithDifferentPanes_keepBothCaptures(firstWriterHasThePage: Bool) async throws {
+    @Test(arguments: [true, false], [true, false])
+    func reopensRacingWithDifferentPanes_keepBothCaptures(firstWriterHasThePage: Bool, pagesShareToken: Bool)
+        async throws
+    {
         let (gone, workspace) = (UUID(), UUID())
         let (documents, a, b) = try await apps(showing: [Self.workspace(workspace)], theMachineRunsItsOwnApp: false)
         a.live = [a.float(inTab: gone, workspace: workspace)]
@@ -271,11 +273,18 @@ struct OrphanPlacerSharedMachineTests {
         let key = Self.reopened(gone)
         let index = try #require(aWorkspace.tabs.firstIndex { $0.key == key })
         let page = LayoutDocument.Page(url: "https://example.com", token: 1201, sessionState: Data([1]))
+        let otherPage = LayoutDocument.Page(url: "https://example.org", token: 1201, sessionState: Data([2]))
         aWorkspace.tabs[index].panes = .split(
             axis: .vertical, ratio: 0.5, a: aWorkspace.tabs[index].panes, b: .leaf(.init(cwd: nil, page: page)))
+        let terminal = LayoutDocument.Pane.leaf(.init(cwd: "/", terminal: "t10"))
+        let otherPane =
+            pagesShareToken
+            ? LayoutDocument.Pane.split(
+                axis: .vertical, ratio: 0.5, a: terminal, b: .leaf(.init(cwd: nil, page: otherPage)))
+            : terminal
         bWorkspace.tabs[index].panes = .split(
             axis: .horizontal, ratio: 0.5, a: bWorkspace.tabs[index].panes,
-            b: .leaf(.init(cwd: "/", terminal: "t10")))
+            b: otherPane)
         a.shown = LayoutDocument(workspaces: [aWorkspace])
         b.shown = LayoutDocument(workspaces: [bWorkspace])
 
@@ -287,7 +296,11 @@ struct OrphanPlacerSharedMachineTests {
         let tabs = documents.document?.workspaces.flatMap(\.tabs).filter { $0.key == key } ?? []
         let tab = try #require(tabs.count == 1 ? tabs.first : nil)
         #expect(tab.panes.terminals.compactMap(\.terminal).sorted() == [Self.terminal, "t10"].sorted())
-        #expect(tab.panes.terminals.compactMap(\.page) == [page])
+        let pages = tab.panes.terminals.compactMap(\.page).sorted { $0.url < $1.url }
+        #expect(pages.map(\.url) == (pagesShareToken ? [page.url, otherPage.url] : [page.url]))
+        let states = pagesShareToken ? [page.sessionState, otherPage.sessionState] : [page.sessionState]
+        #expect(pages.map(\.sessionState) == states)
+        #expect(pages.map(\.token) == (pagesShareToken ? [nil, nil] : [page.token]))
         #expect(a.storedForm == documents.document)
         #expect(b.storedForm == documents.document)
     }

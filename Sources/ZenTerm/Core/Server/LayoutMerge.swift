@@ -138,12 +138,21 @@ nonisolated enum LayoutMerge {
         -> LayoutDocument.Tab
     {
         let addresses = Set(preferred.terminals.compactMap(\.terminal))
-        let pages = Set(preferred.terminals.compactMap { $0.page?.token })
+        let collisions = Set(preferred.pagesByToken.keys).intersection(other.pagesByToken.keys)
         func isNew(_ pane: LayoutDocument.Terminal) -> Bool {
-            pane.terminal.map(addresses.contains) != true && pane.page?.token.map(pages.contains) != true
+            pane.terminal.map(addresses.contains) != true
         }
 
-        var tab = preferred
+        func clearingCollision(_ pane: LayoutDocument.Terminal) -> LayoutDocument.Terminal {
+            guard let page = pane.page, let token = page.token, collisions.contains(token) else { return pane }
+            var pane = pane
+            pane.page = LayoutDocument.Page(
+                url: page.url, token: nil, sessionState: page.sessionState, servedFolders: page.servedFolders)
+            return pane
+        }
+
+        var tab = preferred.mapTerminals(clearingCollision)
+        let other = other.mapTerminals(clearingCollision)
         if let extra = other.panes.keepingTerminals(where: isNew) {
             tab.panes = .split(axis: .vertical, ratio: 0.5, a: tab.panes, b: extra)
         }
