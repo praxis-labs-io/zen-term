@@ -96,6 +96,7 @@ final class PaneCanvasController: NSObject {
 
     var onSurfaceStartFailed: ((_ retry: @escaping () -> Void, _ close: @escaping () -> Void) -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
+    var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
 
     private func clearZoomIfLeafGone() {
         if let z = zoomedLeaf, !tree.leafIDs.contains(z) {
@@ -1099,6 +1100,14 @@ extension PaneCanvasController: PageSurfaceDelegate {
     func pageWantsFocus(_ page: PageSurface) {
         guard let id = pageByLeaf.first(where: { $0.value === page })?.key, id != tree.focusedLeaf else { return }
         focus(id)
+    }
+
+    func page(_ page: PageSurface, confirmDownload name: String, from site: String, answer: @escaping (Bool) -> Void) {
+        guard let onConfirmPageDownload else { return answer(false) }
+        onConfirmPageDownload(
+            ConfirmPrompt(
+                title: "Download File", body: .message("Save \(name) from \(site) to Downloads?"),
+                confirmLabel: "Download", confirmVariant: .primary), answer)
     }
 
     func page(_ page: PageSurface, ended download: PageDownloads.Item) {

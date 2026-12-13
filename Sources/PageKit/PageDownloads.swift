@@ -57,7 +57,7 @@ public struct PageDownloads: Sendable, Equatable {
     }
 
     // A server's name could climb out of the folder or hide the file, so only its last component is kept, unhidden.
-    private static func fileName(_ suggested: String) -> String {
+    static func fileName(_ suggested: String) -> String {
         let last = suggested.split(separator: "/").last.map(String.init) ?? ""
         let shown = String(last.drop { $0 == "." }).trimmingCharacters(in: .whitespacesAndNewlines)
         return shown.isEmpty ? "Download" : shown

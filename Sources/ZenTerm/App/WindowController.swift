@@ -3304,6 +3304,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onOverlayStateChanged = { [weak self] in self?.renderDock() }
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
+        c.onConfirmPageDownload = { [weak self] prompt, answer in
+            guard let self, !self.didTearDown, !self.isConfirmOpen else { return answer(false) }
+            self.presentConfirm(prompt, onConfirm: { answer(true) }, onCancel: { answer(false) })
+        }
         c.onPaneStartFailed = { [weak self] retry, close in
             guard let self else { return }
             SurfaceFailureToast.show(in: toasts, retry: retry, close: close)

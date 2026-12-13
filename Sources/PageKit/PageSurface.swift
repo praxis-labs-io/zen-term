@@ -10,6 +10,8 @@ public protocol PageSurfaceDelegate: AnyObject {
     func pageWantsFocus(_ page: PageSurface)
     /// A download saved its file, or failed.
     func page(_ page: PageSurface, ended download: PageDownloads.Item)
+    /// Asks whether the person wants to save the named download from the given site.
+    func page(_ page: PageSurface, confirmDownload name: String, from site: String, answer: @escaping (Bool) -> Void)
     /// A load finished, so what the page shows is worth keeping.
     func pageDidFinishLoad(_ page: PageSurface)
 }
@@ -102,7 +104,11 @@ public final class PageSurface: NSObject, ServedPage {
 
     private var committedURL: URL?
     private var downloadPageURL: URL?
-    private var downloadRequests: [ObjectIdentifier: URL] = [:]
+    private var nativeDownloadRequest: (url: URL, policy: PageDownloadPolicy)?
+    private var navigationDownloadPolicy = PageDownloadPolicy.confirm
+    private var automaticDownloadResponse: URL?
+    private var downloadRequests: [ObjectIdentifier: (url: URL?, policy: PageDownloadPolicy)] = [:]
+    private var downloadConfirmations: [ObjectIdentifier: CheckedContinuation<Bool, Never>] = [:]
     private var downloading: [(download: WKDownload, id: Int, destination: PageDownloadDestinations.Reservation)] = []
 
     // Runs in the client world, so a page that patches the DOM's prototypes cannot change the list.
@@ -221,7 +227,7 @@ public final class PageSurface: NSObject, ServedPage {
             apply(state, else: url, served: served, refused: refused, in: webView)
         } else if let url = deferredLoad {
             deferredLoad = nil
-            start(url, in: webView)
+            start(url, in: webView, downloadPolicy: .automatic)
         }
     }
 
@@ -268,23 +274,32 @@ public final class PageSurface: NSObject, ServedPage {
         pendingURL = url
         isNavigating = true
         if let made, coverLoading == nil {
-            start(url, in: made)
+            start(url, in: made, downloadPolicy: .automatic)
         } else {
             deferredRestore = nil
             deferredLoad = url
         }
     }
 
-    private func start(_ url: URL, in webView: WKWebView) {
+    private func start(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy = .confirm) {
         fileLoad = nil
         awaited = nil
+        nativeDownloadRequest = nil
         if url.isFileURL, let folders {
             webView.stopLoading()
-            loadServed(url, from: folders)
-        } else if url.isFileURL {
+            loadServed(url, from: folders, downloadPolicy: downloadPolicy)
+        } else {
+            loadRequest(URLRequest(url: url), in: webView, downloadPolicy: downloadPolicy)
+        }
+    }
+
+    private func loadRequest(_ request: URLRequest, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
+        guard let url = request.url else { return }
+        nativeDownloadRequest = (url, downloadPolicy)
+        if url.isFileURL {
             awaited = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
-            awaited = webView.load(URLRequest(url: url))
+            awaited = webView.load(request)
         }
     }
 
@@ -350,7 +365,11 @@ public final class PageSurface: NSObject, ServedPage {
                 refused()
             }
         }
-        if let served { awaited = webView.load(URLRequest(url: served)) } else { start(url, in: webView) }
+        if let served {
+            loadRequest(URLRequest(url: served), in: webView, downloadPolicy: .confirm)
+        } else {
+            start(url, in: webView)
+        }
     }
 
     /// Folder origins registered for the current page and its history.
@@ -383,11 +402,12 @@ public final class PageSurface: NSObject, ServedPage {
         }
     }
 
-    private func loadServed(_ file: URL, from folders: PageFolderServer) {
+    private func loadServed(_ file: URL, from folders: PageFolderServer, downloadPolicy: PageDownloadPolicy) {
         let folder = Self.folder(of: file)
         serve([folder], required: folder, from: folders) { [weak self] bases in
             guard let self, let base = bases[folder] else { return }
-            self.awaited = self.webView.load(URLRequest(url: Self.servedURL(of: file, in: folder, at: base)))
+            let served = Self.servedURL(of: file, in: folder, at: base)
+            self.loadRequest(URLRequest(url: served), in: self.webView, downloadPolicy: downloadPolicy)
         }
     }
 
@@ -433,7 +453,7 @@ public final class PageSurface: NSObject, ServedPage {
         guard let made else { return releaseStaleFolderHolds() }
         let list = made.backForwardList
         let shown = ([url] + (list.backList + list.forwardList).map(\.url)).compactMap { $0 }
-        let needed = shown + downloadRequests.values
+        let needed = shown + downloadRequests.values.compactMap(\.url)
         servedBases = servedBases.filter { _, base in
             needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
@@ -455,7 +475,8 @@ public final class PageSurface: NSObject, ServedPage {
         guard fileLoad == nil, let shown = url, let file = Self.file(at: shown, under: old, in: folder) else { return }
         failure = nil
         isNavigating = true
-        awaited = webView.load(URLRequest(url: Self.servedURL(of: file, in: folder, at: base)))
+        let served = Self.servedURL(of: file, in: folder, at: base)
+        loadRequest(URLRequest(url: served), in: webView, downloadPolicy: .confirm)
     }
 
     nonisolated static func file(at url: URL, under base: URL, in folder: URL) -> URL? {
@@ -522,6 +543,8 @@ public final class PageSurface: NSObject, ServedPage {
         }
         downloading.removeAll()
         downloadRequests.removeAll()
+        for confirmation in downloadConfirmations.values { confirmation.resume(returning: false) }
+        downloadConfirmations.removeAll()
         resumeWaiters()
         endRaces()
         observations.removeAll()
@@ -788,8 +811,20 @@ extension PageSurface: WKNavigationDelegate {
     public func webView(
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
-        if navigationAction.shouldPerformDownload { return .download }
-        if navigationAction.targetFrame?.isMainFrame != false { carryMarkdown(for: navigationAction.request.url) }
+        let mainFrame = navigationAction.targetFrame?.isMainFrame != false
+        let url = navigationAction.request.url
+        let native = nativeDownloadRequest.flatMap { $0.url == url ? $0.policy : nil }
+        let remainsBlocked = navigationDownloadPolicy == .block && navigationAction.navigationType == .other
+        let policy = PageDownloadPolicy(
+            sourceIsMain: navigationAction.sourceFrame.isMainFrame && native != .block
+                && (native != nil || !remainsBlocked),
+            targetIsMain: mainFrame, requestedByApp: native == .automatic)
+        if mainFrame { nativeDownloadRequest = nil }
+        if navigationAction.shouldPerformDownload { return policy == .block ? .cancel : .download }
+        if mainFrame {
+            navigationDownloadPolicy = policy
+            carryMarkdown(for: url)
+        }
         return .allow
     }
 
@@ -804,23 +839,37 @@ extension PageSurface: WKNavigationDelegate {
         let disposition = (navigationResponse.response as? HTTPURLResponse)?
             .value(forHTTPHeaderField: "Content-Disposition")
         let attachment = disposition?.lowercased().hasPrefix("attachment") == true
-        return navigationResponse.canShowMIMEType && !attachment ? .allow : .download
+        guard !navigationResponse.canShowMIMEType || attachment else { return .allow }
+        guard navigationResponse.isForMainFrame else { return .cancel }
+        guard navigationDownloadPolicy != .block else {
+            preservePageForDownload()
+            return .cancel
+        }
+        automaticDownloadResponse = navigationDownloadPolicy == .automatic ? navigationResponse.response.url : nil
+        return .download
     }
 
     public func webView(
         _ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload
     ) {
-        adopt(download)
+        adopt(download, policy: .confirm)
     }
 
     public func webView(
         _ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload
     ) {
-        adopt(download)
+        let automatic =
+            automaticDownloadResponse != nil
+            && navigationResponse.response.url == automaticDownloadResponse
+        automaticDownloadResponse = nil
+        adopt(download, policy: automatic ? .automatic : .confirm)
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         downloadPageURL = nil
+        nativeDownloadRequest = nil
+        navigationDownloadPolicy = .confirm
+        automaticDownloadResponse = nil
         committedURL = webView.url
         finishedBehindCover = false
         coverTimeout?.cancel()
@@ -862,6 +911,16 @@ extension PageSurface: WKDownloadDelegate {
     public func download(
         _ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String
     ) async -> URL? {
+        let id = ObjectIdentifier(download)
+        guard let request = downloadRequests[id], !hasEnded else { return nil }
+        if request.policy == .confirm {
+            let site = response.url?.host() ?? committedURL?.host() ?? "this Mac"
+            let confirmed = await confirmDownload(id, name: PageDownloads.fileName(suggestedFilename), from: site)
+            guard confirmed, !hasEnded else {
+                _ = release(download)
+                return nil
+            }
+        }
         let destinations = PageDownloadDestinations.shared
         switch await destinations.reserve(suggestedFilename, in: downloadsFolder, downloads: downloads) {
         case .success(let reservation):
@@ -904,18 +963,34 @@ extension PageSurface {
     // WebKit's legacy error, which WKError does not name.
     private static let frameLoadInterruptedByPolicyChange = 102
 
-    private func adopt(_ download: WKDownload) {
+    private func adopt(_ download: WKDownload, policy: PageDownloadPolicy) {
         guard !hasEnded else { return download.cancel(nil) }
-        downloadPageURL = committedURL
-        downloadRequests[ObjectIdentifier(download)] = download.originalRequest?.url
+        downloadRequests[ObjectIdentifier(download)] = (download.originalRequest?.url, policy)
         download.delegate = self
+        preservePageForDownload()
+    }
+
+    private func preservePageForDownload() {
+        downloadPageURL = committedURL
         keepServedInHistory()
         delegate?.pageDidChange(self)
         resumeWaiters()
     }
 
+    private func confirmDownload(_ id: ObjectIdentifier, name: String, from site: String) async -> Bool {
+        guard let delegate else { return false }
+        return await withCheckedContinuation { answer in
+            downloadConfirmations[id] = answer
+            delegate.page(self, confirmDownload: name, from: site) { [weak self] confirmed in
+                self?.downloadConfirmations.removeValue(forKey: id)?.resume(returning: confirmed)
+            }
+        }
+    }
+
     private func release(_ download: WKDownload) -> (Int, PageDownloadDestinations.Reservation)? {
-        downloadRequests.removeValue(forKey: ObjectIdentifier(download))
+        let id = ObjectIdentifier(download)
+        downloadRequests.removeValue(forKey: id)
+        downloadConfirmations.removeValue(forKey: id)?.resume(returning: false)
         keepServedInHistory()
         guard let index = downloading.firstIndex(where: { $0.download === download }) else { return nil }
         let record = downloading.remove(at: index)
@@ -935,7 +1010,10 @@ extension PageSurface: WKUIDelegate {
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+        if navigationAction.targetFrame == nil {
+            let policy: PageDownloadPolicy = navigationAction.sourceFrame.isMainFrame ? .confirm : .block
+            loadRequest(navigationAction.request, in: webView, downloadPolicy: policy)
+        }
         return nil
     }
 }

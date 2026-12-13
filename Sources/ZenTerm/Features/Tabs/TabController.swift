@@ -279,6 +279,9 @@ final class TabController: NSObject {
     var onOverlayStateChanged: (() -> Void)?
 
     var onRequestToast: ((ToastContent) -> Void)?
+    var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
+        didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
+    }
 
     var onPaneStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 

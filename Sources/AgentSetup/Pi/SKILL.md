@@ -199,8 +199,9 @@ zen pane close app                             # once you have what you need
   last lines; `--since-task` does not apply to a page.
 - `zen pane read <page> --links` also prints its visible links, one per line:
   text, a tab, the URL. Pass a URL to `zen pane navigate` to follow it.
-- A link to a file the page cannot show downloads it to `~/Downloads`, and
-  the page stays. `zen pane read` then prints `Downloads:` after the text,
+- A download the app requests saves to `~/Downloads`. A download the page
+  requests needs the person to confirm it. Downloads from subframes are
+  blocked. The page stays. `zen pane read` prints `Downloads:` after the text,
   one line per file: its path, a tab, and `in progress`, `done` or `failed`
   with the reason.
 - When the page is wider than its pane, `zen pane read` ends with an

@@ -446,9 +446,11 @@ bars hide it at rest. A page that fits leaves `overflow` out:
 ```
 
 A response WebKit cannot show, one sent as an attachment, and a link with the `download`
-attribute each download to `~/Downloads` instead of loading, and the pane stays on its page. A
-name already taken there, on disk or by a download in progress, takes the lowest free number
-before its extension, `app 2.dmg`. A web pane keeps its downloads for as long as it is open.
+attribute can save to `~/Downloads`. ZenTerm blocks downloads from subframes. An app-requested
+download saves on its own. For a download the page requests, a confirmation names the file and
+site. Download saves the file. Cancel keeps the page open. A name already taken on disk or by
+a download in progress takes the lowest free number before its extension, `app 2.dmg`.
+A web pane keeps its downloads for as long as it is open.
 
 A rendered link has a box: one under `display: none` or `visibility: hidden` is left out, and
 one scrolled out of view is kept. Only `http`, `https` and `file` URLs are listed, the ones a web
