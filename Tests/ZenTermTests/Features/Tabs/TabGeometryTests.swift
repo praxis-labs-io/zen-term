@@ -1,0 +1,100 @@
+import AppKit
+import ControlProtocol
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked, .serialized)
+@MainActor
+final class TabGeometryTests {
+    private let originalConfig = GeneralConfig.current
+    private let mounted: MountedTab
+
+    init() {
+        GeneralConfig.setCurrentForTesting(.builtIn)
+        mounted = MountedTab()
+    }
+
+    isolated deinit {
+        mounted.shutdown()
+        GeneralConfig.setCurrentForTesting(originalConfig)
+    }
+
+    private var tab: TabController { mounted.tab }
+
+    @Test func anOpenDrawer_isMeasuredInTheWindow_andTheCanvasGivesUpItsWidthAndTheGap() throws {
+        let pane = try #require(tab.paneHandles.first?.token)
+        tab.toggleRightDrawer()
+        mounted.settle()
+        let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
+
+        let geometry = tab.geometry(in: mounted.root)
+        let placed = try #require(geometry.byToken[drawer])
+        let canvas = try #require(geometry.canvas)
+        let content = mounted.root.bounds.width - 2 * ChromeMetrics.windowGutter
+
+        #expect(placed.inWindow)
+        #expect(geometry.byToken[pane]?.inWindow == false)
+        #expect(abs(canvas.width + ChromeMetrics.panelGap + placed.frame.width - content) <= 0.5)
+        #expect(abs(placed.frame.maxX - (mounted.root.bounds.width - ChromeMetrics.windowGutter)) <= 0.5)
+        #expect(placed.frame.minY == ChromeMetrics.windowGutter, "a window frame's origin is top left")
+    }
+
+    @Test func aClosedDrawer_hasNoBounds() throws {
+        tab.toggleRightDrawer()
+        mounted.settle()
+        let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
+        tab.toggleRightDrawer()
+        mounted.settle()
+
+        #expect(tab.geometry(in: mounted.root).byToken[drawer] == nil)
+    }
+
+    @Test func aDrawerInFocusMode_leavesTheCanvasPanesUndrawn() throws {
+        let pane = try #require(tab.paneHandles.first?.token)
+        tab.toggleRightDrawer()
+        tab.toggleZoom()
+        mounted.settle()
+        let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
+
+        let geometry = tab.geometry(in: mounted.root)
+
+        #expect(geometry.size == nil)
+        #expect(geometry.byToken[pane] == nil)
+        #expect(geometry.byToken[drawer] != nil)
+    }
+
+    @Test func anUnmountedTab_laidOutAgain_reportsTheNewCanvas() throws {
+        let before = try #require(tab.geometry().canvas)
+
+        tab.layOutUnmounted(in: NSRect(x: 0, y: 0, width: 900, height: 500))
+
+        #expect(before.width == 1200 - 2 * ChromeMetrics.windowGutter)
+        #expect(
+            tab.geometry().canvas
+                == CGSize(width: 900 - 2 * ChromeMetrics.windowGutter, height: 500 - ChromeMetrics.windowGutter))
+    }
+
+    @Test func aResize_refusesADrawerAndFocusMode_andAnswersTheBoundsItReached() throws {
+        let pane = try #require(tab.paneHandles.first?.token)
+        tab.split(.vertical)
+        tab.toggleRightDrawer()
+        mounted.settle()
+        let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
+
+        let reached = try tab.resize(token: pane, axis: .vertical, to: .fraction(0.5)).get()
+        #expect(reached == tab.geometry(in: mounted.root).byToken[pane]?.frame)
+        let canvas = try #require(tab.geometry().canvas)
+        #expect(abs(reached.width - canvas.width / 2) <= 1)
+        #expect(throws: TabController.ResizeRefusal.drawer) {
+            try tab.resize(token: drawer, axis: .vertical, to: .fraction(0.5)).get()
+        }
+        tab.toggleRightDrawer()
+        tab.toggleZoom()
+        mounted.settle()
+        #expect(throws: TabController.ResizeRefusal.focusMode) {
+            try tab.resize(token: pane, axis: .vertical, to: .fraction(0.5)).get()
+        }
+    }
+}

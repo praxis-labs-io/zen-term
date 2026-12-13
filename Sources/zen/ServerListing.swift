@@ -38,7 +38,7 @@ enum ServerListing {
             tabs: shown.tabs.map { tab in
                 ListResult.Tab(
                     id: tab.id, title: tab.title, active: tab.active,
-                    panes: tab.panes.map { pane(of: $0, in: layout) })
+                    panes: tab.panes.map { pane(of: $0, in: layout) }, size: tab.size)
             })
     }
 

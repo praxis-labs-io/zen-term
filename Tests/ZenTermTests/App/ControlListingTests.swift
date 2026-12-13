@@ -98,12 +98,14 @@ final class ControlListingTests: WindowTestCase {
         let backgroundTab = try XCTUnwrap(background.tabs.first)
         XCTAssertEqual(backgroundTab.id, "w\(c.windowID).t1")
         XCTAssertTrue(backgroundTab.active, "the active tab of a workspace in the background")
+        let canvas = try XCTUnwrap(backgroundTab.size)
         XCTAssertEqual(
             backgroundTab.panes,
             [
                 ListResult.Pane(
                     token: try token(of: backgroundPane), drawer: nil, title: "vim notes.md", cwd: "/tmp/notes",
-                    busy: true, agent: ListResult.Agent(name: "Claude Code", state: .waiting))
+                    busy: true, agent: ListResult.Agent(name: "Claude Code", state: .waiting),
+                    bounds: ListResult.Bounds(x: 0, y: 0, width: canvas.width, height: canvas.height))
             ])
 
         let active = window.workspaces[1]
@@ -132,6 +134,42 @@ final class ControlListingTests: WindowTestCase {
         XCTAssertEqual(shown.pane?.token, drawer)
         XCTAssertEqual(shown.pane?.drawer, .bottom)
         XCTAssertEqual(workspace.tabs[0].panes.count, 1)
+    }
+
+    func test_aHiddenTab_reportsTheCanvasOfTheWindowAsItIsNow_andAOnePaneViewKeepsItsSize() throws {
+        let c = makeWindow()
+        let hidden = try token(of: try XCTUnwrap(spawned.first))
+        c.newTabForTesting()
+        c.window.setContentSize(NSSize(width: 1300, height: 850))
+        c.window.contentView?.layoutSubtreeIfNeeded()
+
+        let tabs = try XCTUnwrap(try view(c).windows.first?.workspaces.first?.tabs)
+        let shown = try view(c, of: .token(hidden))
+
+        XCTAssertEqual(tabs.count, 2)
+        XCTAssertNotNil(tabs[1].size)
+        XCTAssertEqual(tabs[0].size, tabs[1].size, "the hidden tab is laid out to the canvas the window has now")
+        XCTAssertEqual(
+            tabs[0].panes.first?.bounds?.width, tabs[0].size?.width, "a tab's one pane spans its canvas")
+        XCTAssertEqual(shown.windows.first?.workspaces.first?.tabs.first?.size, tabs[0].size)
+        XCTAssertEqual(shown.pane?.bounds, tabs[0].panes.first?.bounds)
+        let listed = ListResult.Workspace(try XCTUnwrap(shown.windows.first?.workspaces.first))
+        XCTAssertEqual(listed.tabs.first?.size, tabs[0].size)
+    }
+
+    func test_viewOmitsBoundsWhileAClosedDrawerSlidesOut() throws {
+        let window = makeWindow()
+        window.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(spawned.last)
+        let address = ControlAddress.Pane.token(try token(of: drawer))
+        XCTAssertNotNil(try view(window, of: address).pane?.bounds)
+
+        Motion.isReduceMotionEnabled = { false }
+        window.handle(.toggleBottomDrawer)
+
+        XCTAssertNotNil(drawer.view.window)
+        XCTAssertNil(try view(window, of: address).pane?.bounds)
+        landings.land()
     }
 
     func test_viewOfAPaneNoWindowShows_isNotFound() {

@@ -41,6 +41,12 @@ extension PaneTree {
             ?? root.nearestSplit(to: leaf, axis: axis, onSideA: !positive)
     }
 
+    /// The split on `axis` nearest above `leaf`, and whether `leaf` is on its `a` side. Nil when it has none.
+    public func enclosingSplit(of leaf: PaneID, axis: SplitAxis) -> (split: SplitID, onSideA: Bool)? {
+        guard root.contains(leaf) else { return nil }
+        return root.enclosingSplit(of: leaf, axis: axis)
+    }
+
     public func ratio(of split: SplitID) -> Double? { root.ratio(of: split) }
 }
 
@@ -104,6 +110,13 @@ extension PaneNode {
         let child = inA ? a : b
         if let deeper = child.nearestSplit(to: leaf, axis: axis, onSideA: onSideA) { return deeper }
         return (ax == axis && inA == onSideA) ? id : nil
+    }
+
+    func enclosingSplit(of leaf: PaneID, axis: SplitAxis) -> (split: SplitID, onSideA: Bool)? {
+        guard case .split(let id, let ax, _, let a, let b) = self else { return nil }
+        let inA = a.contains(leaf)
+        if let deeper = (inA ? a : b).enclosingSplit(of: leaf, axis: axis) { return deeper }
+        return ax == axis ? (id, inA) : nil
     }
 
     func ratio(of id: SplitID) -> Double? {

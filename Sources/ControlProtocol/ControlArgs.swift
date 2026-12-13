@@ -32,6 +32,10 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var navigation: PageNavigation?
     /// `page.open` opens the page in a new tab, else beside its pane.
     public var newTab: Bool?
+    /// How wide `pane.resize` makes a pane.
+    public var width: PaneExtent?
+    /// How tall `pane.resize` makes a pane.
+    public var height: PaneExtent?
 
     public init(
         workspace: String? = nil, path: String? = nil, tab: String? = nil, title: String? = nil, focus: Bool? = nil,
@@ -40,7 +44,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         since: PaneReadSince? = nil,
         name: String? = nil,
         token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, dryRun: Bool? = nil, address: String? = nil,
-        navigation: PageNavigation? = nil, newTab: Bool? = nil
+        navigation: PageNavigation? = nil, newTab: Bool? = nil, width: PaneExtent? = nil,
+        height: PaneExtent? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -63,6 +68,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.address = address
         self.navigation = navigation
         self.newTab = newTab
+        self.width = width
+        self.height = height
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -70,7 +77,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case name, token, prompt
         case sshPID = "ssh_pid"
         case dryRun = "dry_run"
-        case address, navigation
+        case address, navigation, width, height
         case newTab = "new_tab"
     }
 }

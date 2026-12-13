@@ -91,6 +91,29 @@ final class PaneTreeOpsTests: XCTestCase {
         XCTAssertEqual(ratio, 0.3)
     }
 
+    func test_enclosingSplit_isTheNearestOnTheAxis_fromEitherSide_pastAPerpendicularSplit() throws {
+        let tree = PaneTree(singleLeaf: PaneID(1))
+            .splitting(PaneID(1), axis: .vertical, newLeaf: PaneID(2), newSplit: SplitID(1))
+            .splitting(PaneID(2), axis: .vertical, newLeaf: PaneID(3), newSplit: SplitID(2))
+            .splitting(PaneID(3), axis: .horizontal, newLeaf: PaneID(4), newSplit: SplitID(3))
+
+        let first = try XCTUnwrap(tree.enclosingSplit(of: PaneID(1), axis: .vertical))
+        let middle = try XCTUnwrap(tree.enclosingSplit(of: PaneID(2), axis: .vertical))
+        let last = try XCTUnwrap(tree.enclosingSplit(of: PaneID(4), axis: .vertical))
+        let below = try XCTUnwrap(tree.enclosingSplit(of: PaneID(4), axis: .horizontal))
+
+        XCTAssertEqual(first.split, SplitID(1))
+        XCTAssertTrue(first.onSideA)
+        XCTAssertEqual(middle.split, SplitID(2))
+        XCTAssertTrue(middle.onSideA)
+        XCTAssertEqual(last.split, SplitID(2))
+        XCTAssertFalse(last.onSideA, "the split above the perpendicular one, with the pane on its b side")
+        XCTAssertEqual(below.split, SplitID(3))
+        XCTAssertFalse(below.onSideA)
+        XCTAssertNil(tree.enclosingSplit(of: PaneID(1), axis: .horizontal))
+        XCTAssertNil(tree.enclosingSplit(of: PaneID(9), axis: .vertical))
+    }
+
     func test_edgeSplitID_sharedDivider_sameSplit_regardlessOfFocus() {
         var tree = PaneTree(singleLeaf: PaneID(1))
             .splitting(PaneID(1), axis: .vertical, newLeaf: PaneID(2), newSplit: SplitID(1))

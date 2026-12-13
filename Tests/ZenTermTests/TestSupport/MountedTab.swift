@@ -11,7 +11,7 @@ final class MountedTab {
     }
 
     let tab: TabController
-    private let root: NSView
+    let root: NSView
     private let spawns = Spawns()
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private(set) var toasts: [ToastContent] = []

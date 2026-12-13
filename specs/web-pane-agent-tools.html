@@ -125,7 +125,7 @@
 
 <section class="card">
 <h3><code>pane.resize</code></h3>
-<p>In <code>docs/control-protocol.md</code>. <code>width</code> or <code>height</code> is a number for a fraction of the canvas or a string such as <code>"440pt"</code> for points. A drawer or float pane is a <code>bad_request</code>, and a tab in Focus Mode is <code>refused</code>. <code>page.open</code> takes the same <code>width</code> with <code>dir</code> <code>right</code>, or <code>height</code> with <code>dir</code> <code>down</code>, and its answer then carries the <code>bounds</code> it reached.</p>
+<p>In <code>docs/control-protocol.md</code>. <code>width</code> or <code>height</code> is a number for a fraction of the canvas or a string such as <code>"440pt"</code> for points. A drawer or float pane is a <code>bad_request</code>, and a tab in Focus Mode is <code>refused</code>.</p>
 </section>
 
 <section class="card">
@@ -362,7 +362,7 @@
   <li><code>zen pane resize &lt;pane&gt; --width 800pt</code> does the same for a pane that is already open, and a fraction behaves as before.</li>
   <li>A size past a split's minimum stops at the minimum and answers the bounds it reached, as a fraction does.</li>
 </ul>
-<p>As built: <code>PaneExtent</code> in ControlProtocol is the one size type, parsed the same from the flag and the wire: a number is a fraction and a string ending in <code>pt</code> is points. The canvas's resize takes it and turns either into points, and the split's minimum stops a size past it. <code>page.open</code> sizes only along the split it opens, a width with <code>right</code> and a height with <code>down</code>, so the split it moves is the one it made and the resize cannot fail after the page opens; anything else is a <code>bad_request</code>, and a tab in Focus Mode is refused before the page opens. The page is sized before its load settles, and the answer carries <code>bounds</code>. No server change: zen-server relays <code>page.open</code>'s arguments unread.</p>
+<p>As built: <code>PaneExtent</code> in ControlProtocol is the one size type, parsed the same from the flag and the wire: a number is a fraction and a string ending in <code>pt</code> is points. The canvas's resize takes it and turns either into points, and the split's minimum stops a size past it.</p>
 </section>
 <section class="card">
 <h3>18. Web floats for logins and config pages</h3>

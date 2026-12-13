@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import LayoutKit
 import PaneKit
 import ServerKit
@@ -260,6 +261,149 @@ final class PaneCanvasControllerTests {
 
         let expected = 0.54 * 900 - ChromeMetrics.panelGap / 2
         #expect(abs((controller.hostsForTesting[first]?.bounds.width ?? 0) - expected) <= 1)
+    }
+
+    @Test(.reducedMotion) func paneFrames_twoPanesSideBySide_fillTheCanvasWithTheGapBetween() throws {
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        layout()
+        let b = try #require(controller.focusedPaneToken)
+
+        let frames = controller.paneFrames()
+        let left = try #require(frames[a])
+        let right = try #require(frames[b])
+
+        #expect(abs(left.width + ChromeMetrics.panelGap + right.width - 900) <= 0.5)
+        #expect(abs(right.minX - (left.width + ChromeMetrics.panelGap)) <= 0.5)
+        #expect(left.minX == 0 && left.minY == 0 && left.height == 600 && right.height == 600)
+    }
+
+    @Test(.reducedMotion) func paneFrames_nested_lieInsideTheCanvasWithTopLeftOrigin() throws {
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        let b = try #require(controller.focusedPaneToken)
+        controller.split(.horizontal)
+        layout()
+        let c = try #require(controller.focusedPaneToken)
+
+        let frames = controller.paneFrames()
+        let canvas = CGRect(x: 0, y: 0, width: 900, height: 600)
+
+        #expect(Set(frames.keys) == [a, b, c])
+        for frame in frames.values { #expect(canvas.contains(frame)) }
+        for (x, y) in [(a, b), (a, c), (b, c)] {
+            #expect(try !#require(frames[x]).intersects(try #require(frames[y])))
+        }
+        #expect(try #require(frames[b]).minY == 0, "the pane split from above keeps the top of the canvas")
+        #expect(try #require(frames[c]).minY > 0)
+    }
+
+    @Test(.reducedMotion) func paneFrames_inFocusMode_holdOnlyTheZoomedPane_atTheWholeCanvas() throws {
+        controller.split(.vertical)
+        layout()
+        let zoomed = try #require(controller.focusedPaneToken)
+        controller.zoomFocusedLeaf()
+        layout()
+
+        #expect(controller.paneFrames() == [zoomed: CGRect(x: 0, y: 0, width: 900, height: 600)])
+    }
+
+    private func width(_ token: Int) -> CGFloat { controller.paneFrames()[token]?.width ?? -1 }
+
+    private func widen() {
+        controller.canvasView.frame = NSRect(x: 0, y: 0, width: 2000, height: 1200)
+        layout()
+    }
+
+    @Test(.reducedMotion) func resizeToFraction_twoPanes_bringsEitherSideWithinAPointOfIt() throws {
+        widen()
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        layout()
+        let b = try #require(controller.focusedPaneToken)
+
+        #expect(controller.resize(token: b, axis: .vertical, to: .fraction(0.25)))
+        #expect(abs(width(b) - 500) <= 1)
+        #expect(controller.resize(token: a, axis: .vertical, to: .fraction(0.3)))
+        #expect(abs(width(a) - 600) <= 1)
+    }
+
+    @Test(.reducedMotion) func resizeToFraction_threePanes_bringsTheOuterAndAnInnerPaneWithinAPoint() throws {
+        widen()
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        controller.split(.vertical)
+        layout()
+        let c = try #require(controller.focusedPaneToken)
+
+        #expect(controller.resize(token: a, axis: .vertical, to: .fraction(0.3)))
+        #expect(controller.resize(token: c, axis: .vertical, to: .fraction(0.25)))
+
+        #expect(abs(width(a) - 600) <= 1, "sizing the inner pane leaves the outer divider where it was")
+        #expect(abs(width(c) - 500) <= 1)
+    }
+
+    @Test(.reducedMotion) func resizeToPoints_aPageJustOpened_comesWithinAPointOfIt() throws {
+        widen()
+        let anchor = try #require(controller.focusedPaneToken)
+        let page = try #require(controller.openPage("", beside: anchor, toward: .right, cwd: nil, record: PaneRecord()))
+
+        #expect(controller.resize(token: page, axis: .vertical, to: .points(440)))
+
+        #expect(abs(width(page) - 440) <= 1)
+    }
+
+    @Test(.reducedMotion) func resizeToPoints_pastTheCanvas_stopsAtTheOtherPanesMinimum() throws {
+        widen()
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        layout()
+        let b = try #require(controller.focusedPaneToken)
+
+        #expect(controller.resize(token: b, axis: .vertical, to: .points(5000)))
+
+        #expect(abs(width(a) - 240) <= 1)
+    }
+
+    @Test(.reducedMotion) func resizeToPoints_keepsBothPanesInTheSiblingSplitAtTheirMinimum() throws {
+        widen()
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        let b = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        let c = try #require(controller.focusedPaneToken)
+        layout()
+
+        #expect(controller.resize(token: a, axis: .vertical, to: .points(5000)))
+
+        #expect(abs(width(b) - 240) <= 1)
+        #expect(abs(width(c) - 240) <= 1)
+    }
+
+    @Test(.reducedMotion) func resizeToFraction_pastTheMinimum_stopsAtIt_andLeavesFocusUnannounced() throws {
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        layout()
+        let focused = controller.focusedLeafID
+        var focusMoves = 0
+        controller.onFocusChanged = { focusMoves += 1 }
+
+        #expect(controller.resize(token: a, axis: .vertical, to: .fraction(0.05)))
+
+        #expect(abs(width(a) - 240) <= 1)
+        #expect(controller.focusedLeafID == focused)
+        #expect(focusMoves == 0)
+    }
+
+    @Test(.reducedMotion) func resizeToFraction_withNoSplitOnTheAxis_orInFocusMode_doesNothing() throws {
+        let a = try #require(controller.focusedPaneToken)
+        #expect(!controller.resize(token: a, axis: .vertical, to: .fraction(0.5)))
+        controller.split(.vertical)
+        layout()
+        #expect(!controller.resize(token: a, axis: .horizontal, to: .fraction(0.5)))
+        controller.zoomFocusedLeaf()
+        layout()
+        #expect(!controller.resize(token: a, axis: .vertical, to: .fraction(0.3)))
     }
 
     @Test func resize_clampsAtMinExtent() {

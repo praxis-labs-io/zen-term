@@ -167,12 +167,14 @@ or a server `zen` can't read, keeps the app's:
   "title":"zen-term: feat-x","folder":"/Users/me/.zenterm/worktrees/zen-term/feat-x",
   "configured":true,"active":true,
   "worktree":{"name":"feat-x","parent":"/Users/me/src/zen-term"},
-  "tabs":[{"id":"w1.t3","title":"zen-term","active":true,"panes":[
+  "tabs":[{"id":"w1.t3","title":"zen-term","active":true,"size":{"width":2072,"height":880},"panes":[
     {"token":31,"title":"claude","cwd":"/Users/me/.zenterm/worktrees/zen-term/feat-x","busy":true,
+     "bounds":{"x":0,"y":0,"width":2072,"height":880},
      "process":{"pid":81234,"program":"claude"},
      "agent":{"name":"claude","state":"waiting","status":"blocked","kind":"permission",
               "msg":"Claude needs your permission to use Bash","title":"Fix the build"}},
-    {"token":32,"drawer":"bottom","title":"","busy":false},
+    {"token":32,"drawer":"bottom","title":"","busy":false,
+     "bounds":{"x":16,"y":938,"width":2072,"height":290},"bounds_in":"window"},
     {"token":34,"title":"claude","busy":true,"name":"review","parent":31,"first_task":{"sent":true}}]}]}]}]}
 ```
 
@@ -214,6 +216,15 @@ or a server `zen` can't read, keeps the app's:
   `zen pane run --wait`, as the run's answer about its task.
 - `tab_named`: `true` when the pane's tab has a name someone gave it, with Rename Tab,
   `tab.rename` or `tab = <name>` in the workspaces file. Absent while the tab's title follows its panes.
+- `size`: a tab's canvas, the area its split panes share, in points. A drawer takes its width or
+  height and a gap from the canvas. A tab that is not showing is laid out to the canvas of the
+  one showing before the app answers, so a window resize or the sidebar reaches it. A tab
+  omits `size` when a drawer takes the canvas's place in Focus Mode.
+- `bounds`: the pane's frame in points, origin top left: within its tab's canvas for a split
+  pane, within the window's content for a drawer or a float pane, which also carry
+  `bounds_in: "window"`. In Focus Mode only the pane shown has `bounds`, the whole canvas for a
+  split pane. A float pane that is hidden, a drawer that is closed, and any drawer or float pane
+  of a tab that is not showing have none.
 - `kind`: `web` for a web pane, a pane that shows a web page instead of a terminal. Absent for a
   terminal. A web pane has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
   page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
@@ -314,6 +325,24 @@ has no `parent`. A float pane also closes once no agent runs in its parent or an
 so the agent above it exiting closes it even when that agent's pane stays open; that close is not
 refused over its work. An agent that quits while its pane stays open closes nothing else.
 
+### `pane.resize`
+
+`args`: `pane`, and `width` or `height`: a number is a fraction of its tab's canvas above 0 and
+at most 1, and a string such as `"440pt"` is points above 0.
+
+Sets the ratio of the split nearest above the pane on that axis, so the pane spans that size as
+nearly as the split's minimum sizes allow, and answers with the pane's token and its new
+`bounds`, as `view` gives them.
+Focus stays where it is. Both or neither of `width` and `height`, or a size out of range, is a
+`bad_request`, and so is a drawer or a float pane. A tab in Focus Mode is `refused`, and a pane
+with no split on that axis `failed`. A hidden tab is laid out to the canvas first, as `view`
+does. `zen pane resize <pane> --width 0.25` or `--width 440pt` sends it, needs the app and
+prints the answer.
+
+```json
+{"pane":55,"bounds":{"x":1554,"y":0,"width":518,"height":1180}}
+```
+
 ### `page.open`
 
 `args`: `address` (required), `pane`, `dir`, `new_tab`, `name`, `focus`.
@@ -395,7 +424,8 @@ closes its connection withdraws the question.
 ## `zen`
 
 `zen list` prints the result as JSON. `zen list --pretty` prints an
-indented tree instead. Exit codes: 0 ok, 1 the app or the server answered with an error or didn't
+indented tree instead, with each drawn pane's `bounds` as `550×1180`, followed by `in window`
+for a drawer or float pane. Exit codes: 0 ok, 1 the app or the server answered with an error or didn't
 answer within 10 seconds (5 minutes for `worktree.open` and `worktree.close`, 10 minutes 10 seconds as askpass, and
 for a wait on this machine's server its `--timeout` plus 15 seconds), 2 usage,
 3 no instance or the connection failed. A command that needs the app exits 3 with
@@ -522,7 +552,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   another machine, or one another Mac's app started here has no `token`. An agent is named by the app's word, `claude` for the
   `claude-code` it reports. While the app answers, `zen pane get` and `zen wait` use the server its
   `view` names, and each pane the view shows keeps the app's facts, with `token`, `process`,
-  `name`, `parent` and `parent_address` from the server, as `zen list` does.
+  `name`, `parent` and `parent_address` from the server, as `zen list` does. Such a pane also
+  carries `canvas`, its tab's `size`.
 - `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
   the last that many lines of the screen and the history above it. `--since-task` sends
   `since: "task"`.
@@ -581,7 +612,7 @@ caller's children first, then any pane's:
 
 - `zen pane read` sends `page.read` and prints its `text`, the last `--lines` lines with that
   option. `--since-task` exits 1.
-- `zen pane get` prints the pane from the `view`.
+- `zen pane get` prints the pane from the `view`, with `canvas`, its tab's `size`.
 - `zen pane close` sends `pane.close` by its token, with `force`.
 - `zen pane send`, `keys` and `interrupt`, and `zen wait`, exit 1 and send nothing.
 

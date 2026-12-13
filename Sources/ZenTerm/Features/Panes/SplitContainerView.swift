@@ -4,8 +4,8 @@ import PaneKit
 final class SplitContainerView: NSView {
     // A multiplier is immutable, so `setRatio` swaps the constraint.
     private var ratioConstraint: NSLayoutConstraint?
-    private var firstChild: NSView?
-    private var secondChild: NSView?
+    private var firstChild: SplitContainerView?
+    private var secondChild: SplitContainerView?
     private var secondFollowsFirst: NSLayoutConstraint?
     private var splitAxis: SplitAxis?
     private var gutter: CGFloat = 0
@@ -43,6 +43,27 @@ final class SplitContainerView: NSView {
         let next = makeRatioConstraint(ratio, first: firstChild, axis: splitAxis)
         next.isActive = true
         ratioConstraint = next
+    }
+
+    func ratioFittingPanes(_ proposed: CGFloat, minimum: CGFloat) -> CGFloat? {
+        guard let axis = splitAxis, let firstChild, let secondChild else { return nil }
+        let extent = axis == .vertical ? bounds.width : bounds.height
+        guard extent > 0 else { return nil }
+        let firstMinimum = firstChild.minimumExtent(on: axis, paneMinimum: minimum)
+        let secondMinimum = secondChild.minimumExtent(on: axis, paneMinimum: minimum)
+        let lower = (firstMinimum + gutter / 2) / extent
+        let upper = 1 - (secondMinimum + gutter / 2) / extent
+        guard lower <= upper else { return nil }
+        return min(max(proposed, lower), upper)
+    }
+
+    private func minimumExtent(on axis: SplitAxis, paneMinimum: CGFloat) -> CGFloat {
+        guard let splitAxis, let ratioConstraint, let firstChild, let secondChild else { return paneMinimum }
+        let first = firstChild.minimumExtent(on: axis, paneMinimum: paneMinimum)
+        let second = secondChild.minimumExtent(on: axis, paneMinimum: paneMinimum)
+        guard splitAxis == axis else { return max(first, second) }
+        let ratio = ratioConstraint.multiplier
+        return max((first + gutter / 2) / ratio, (second + gutter / 2) / (1 - ratio))
     }
 
     private func settleSplitIn() {

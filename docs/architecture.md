@@ -367,7 +367,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   the float, then selects, activates or remounts. A new tab is appended behind the active one
   (`TabList.append`), started unmounted, and laid out at the mounted canvas's frame, with
   `TerminalSurfaceConfig.backingScale` standing in for the window it does not have yet, so its
-  programs start on the grid they will mount into rather than libghostty's default. Focus
+  programs start on the grid they will mount into rather than libghostty's default. `view` lays
+  each unmounted tab out again before it reads the tab's `TabController.geometry()`, so a hidden
+  tab's sizes follow the window and the sidebar, and its programs get that grid then. Focus
   moving inside a tab that is not active is not the user's, so it cancels nothing.
   Pane verbs take a token: `PaneCanvasController.split(token:axis:command:)` and
   `close(token:)` leave focus on the pane that had it, and put back the keyboard focus the

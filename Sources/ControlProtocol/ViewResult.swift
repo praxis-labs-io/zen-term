@@ -60,7 +60,7 @@ public struct ViewResult: ControlPayload, Equatable {
         }
     }
 
-    /// `id` is the tab's `w1.t3` address.
+    /// `id` is the tab's `w1.t3` address. `size` is its canvas in points.
     public struct Tab: Codable, Equatable, Sendable {
         public let key: UUID
         public let id: String
@@ -69,10 +69,11 @@ public struct ViewResult: ControlPayload, Equatable {
         public let panes: [ListResult.Pane]
         /// The variables its workspace's config gives a pane it opens, nil when it gives none.
         public let environment: [String: String]?
+        public let size: ListResult.Size?
 
         public init(
             key: UUID, id: String, title: String, active: Bool, panes: [ListResult.Pane],
-            environment: [String: String]? = nil
+            environment: [String: String]? = nil, size: ListResult.Size? = nil
         ) {
             self.key = key
             self.id = id
@@ -80,6 +81,7 @@ public struct ViewResult: ControlPayload, Equatable {
             self.active = active
             self.panes = panes
             self.environment = environment
+            self.size = size
         }
     }
 
@@ -91,6 +93,17 @@ public struct ViewResult: ControlPayload, Equatable {
 
     /// The pane the app numbers `token`, nil when no window shows it.
     public func pane(token: Int) -> ListResult.Pane? { panes.first { $0.token == token } }
+
+    /// The tab holding `pane`, found by its address, else its token; nil when no window shows it.
+    public func tab(holding pane: ListResult.Pane) -> Tab? {
+        tabs.first { tab in
+            tab.panes.contains { shown in
+                pane.address.map { shown.address == $0 } ?? (pane.token != nil && shown.token == pane.token)
+            }
+        }
+    }
+
+    private var tabs: [Tab] { windows.flatMap { $0.workspaces.flatMap(\.tabs) } }
 
     private var panes: [ListResult.Pane] {
         windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
