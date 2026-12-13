@@ -26,7 +26,7 @@ final class AgentSetupOffer {
         _ agent: ManagedAgent, onAppProfile: () -> Bool = { true },
         show: @escaping (AgentCodeSetup.Startup) -> Void
     ) {
-        guard !checked.contains(agent), agent != .codex || onAppProfile() else { return }
+        guard !checked.contains(agent), (agent != .codex && agent != .agy) || onAppProfile() else { return }
         checked.insert(agent)
         AgentCodeSetup.started(agent) { [weak self] result in
             guard let self, case .success(let startup) = result, isShown(startup, for: agent) else { return }

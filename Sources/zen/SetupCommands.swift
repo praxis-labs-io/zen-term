@@ -57,7 +57,8 @@ struct SetupCommands: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen plugin for Antigravity.",
             discussion: """
-                Installs the zen skill and SessionStart hook in ~/.gemini/config/plugins/zen. +                Setup preserves local edits and newer installs.
+                Installs the zen skill and SessionStart hook in ~/.gemini/config/plugins/zen.
+                Setup preserves local edits and newer installs.
                 """)
 
         @Flag(help: "Remove what setup installed instead.")

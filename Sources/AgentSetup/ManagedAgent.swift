@@ -75,10 +75,10 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         case .pi: return [skill, OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
         case .agy:
             return [
+                OwnedFile(path: BundledAgentFiles.shippedDigestsFileName, label: "the shipped digests"),
                 skill,
                 OwnedFile(path: "hooks/zenterm-agy-context.sh", label: "the session hook", pruneParent: true),
                 OwnedFile(path: "hooks.json", label: "the hook manifest"),
-                OwnedFile(path: BundledAgentFiles.shippedDigestsFileName, label: "the shipped digests"),
                 OwnedFile(path: "plugin.json", label: "the plugin manifest"),
             ]
         }

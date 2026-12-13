@@ -15,6 +15,9 @@ public struct AgentSetup: Sendable {
     private let stampURL: URL
     public let files: BundledAgentFiles
 
+    private var runningBuild: Int? { files.build ?? (agent == .agy ? 0 : nil) }
+    private var stampPrefix: String { agent == .agy ? "ZenTerm Antigravity\n" : "" }
+
     public init(
         _ agent: ManagedAgent, files: BundledAgentFiles,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -58,6 +61,7 @@ public struct AgentSetup: Sendable {
         guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
         if installed == files.contents.map(Optional.some) { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
+        if agent == .agy, try installedBuild(for: installed) != nil { return .outdated }
         return recognized.allSatisfy { $0 } ? .outdated : .edited
     }
 
@@ -79,8 +83,8 @@ public struct AgentSetup: Sendable {
                 changes.append("\(verb) the SessionStart entry in \(hook.url.path)")
             }
         }
-        if let build = files.build {
-            _ = try place(Data("\(build) \(files.version)\n".utf8), at: stampURL)
+        if let build = runningBuild {
+            _ = try place(Data("\(stampPrefix)\(build) \(files.version)\n".utf8), at: stampURL)
         }
         if let legacy, try delete(legacy) {
             _ = rmdir(legacy.deletingLastPathComponent().path)
@@ -92,7 +96,7 @@ public struct AgentSetup: Sendable {
     public func remove() throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)
         let legacy = try installedLegacySkill(registration: registration)
-        let removeStamp = agent == .agy ? try stamp() != nil : true
+        let editedStamp = try hasEditedStamp()
         let removable: [OwnedCopy]
         if agent.permitsReplacingEdits {
             removable = copies
@@ -117,10 +121,11 @@ public struct AgentSetup: Sendable {
             _ = rmdir(legacy.deletingLastPathComponent().path)
             changes.append("Removed the zen skill from \(legacy.path)")
         }
-        if removeStamp {
-            _ = try delete(stampURL)
+        if editedStamp {
+            changes.append("Kept the local file at \(stampURL.path)")
         }
-        if agent == .agy, !changes.isEmpty {
+        let removedStamp = editedStamp ? false : try delete(stampURL)
+        if agent == .agy, removedStamp || !changes.isEmpty {
             _ = rmdir(configRoot.appendingPathComponent("skills").path)
             _ = rmdir(configRoot.path)
         }
@@ -143,6 +148,7 @@ public struct AgentSetup: Sendable {
                 message: "A newer ZenTerm installed this \(agent.displayName) integration. Run setup with that version."
             )
         }
+        if agent == .agy, try installedBuild(for: installed) != nil { return }
         let editedCopy = zip(installed, copies).first { data, copy in data != nil && !recognizes(data, copy) }
         let editedStamp = try hasEditedStamp() ? stampURL : nil
         if let url = editedCopy?.1.url ?? editedStamp {
@@ -160,7 +166,7 @@ public struct AgentSetup: Sendable {
     }
 
     private func isFromNewerBuild(_ installed: [Data?]) throws(AgentSetupError) -> Bool {
-        guard let running = files.build, let installer = try installedBuild(for: installed) else { return false }
+        guard let running = runningBuild, let installer = try installedBuild(for: installed) else { return false }
         return installer > running
     }
 
@@ -174,16 +180,18 @@ public struct AgentSetup: Sendable {
 
     private func stamp() throws(AgentSetupError) -> (build: Int, version: Substring)? {
         guard let data = try contents(of: stampURL) else { return nil }
-        return Self.parseStamp(data)
+        return parseStamp(data)
     }
 
     private func hasEditedStamp() throws(AgentSetupError) -> Bool {
         guard agent == .agy, let data = try contents(of: stampURL) else { return false }
-        return Self.parseStamp(data) == nil
+        return parseStamp(data) == nil
     }
 
-    private static func parseStamp(_ data: Data) -> (build: Int, version: Substring)? {
-        let fields = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+    private func parseStamp(_ data: Data) -> (build: Int, version: Substring)? {
+        let text = String(decoding: data, as: UTF8.self)
+        guard text.hasPrefix(stampPrefix) else { return nil }
+        let fields = text.dropFirst(stampPrefix.count).split(whereSeparator: \.isWhitespace)
         guard fields.count == 2, let build = Int(fields[0]), fields[1].utf8.count == 64,
             fields[1].utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { return nil }

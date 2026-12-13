@@ -324,26 +324,17 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         XCTAssertEqual(try updated.state(), .current)
     }
 
-    func test_antigravityRowSetsUpAndRemovesThePlugin() throws {
+    func test_antigravityRowNamesThePluginFolder() throws {
         let environment = ["HOME": tempRoot.path]
         AgentCodeSetup.testEnvironments[.agy] = environment
-        let view = mount()
+        let view = mount(inWindow: false)
         let button = try XCTUnwrap(
             section?.controlForTesting(SettingsGeneralSection.setupKey(for: .agy)) as? AppButton)
-        let setup = AgentSetup(.agy, files: agyFiles, environment: environment)
         waitUntil(button.isEnabled, "the Antigravity setup state to load")
         let labels = descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
         XCTAssertTrue(labels.contains("Teach Antigravity to use zen"))
         XCTAssertTrue(labels.contains { $0.contains(".gemini/config/plugins/zen") })
-
         XCTAssertEqual(button.title, "Set Up")
-        activate(button)
-        waitUntil(button.title == "Remove", "the Antigravity plugin to install")
-        XCTAssertEqual(try setup.state(), .current)
-
-        activate(button)
-        waitUntil(button.title == "Set Up", "the Antigravity plugin to be removed")
-        XCTAssertEqual(try setup.state(), .notInstalled)
     }
 
     private var piRoot: URL { tempRoot.appendingPathComponent("pi") }

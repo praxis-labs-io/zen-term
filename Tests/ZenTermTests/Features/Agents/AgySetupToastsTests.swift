@@ -25,14 +25,27 @@ final class AgySetupToastsTests {
     }
 
     @Test func antigravityOffersOnceAndUpdatesAnOlderPluginOnNextLaunch() async throws {
-        let copies = ["skill", "script", "hooks", "digests", "manifest"].map { Data($0.utf8) }
-        let files = BundledAgentFiles(copies, shippedDigests: [BundledAgentFiles.digest(of: copies[0])])
+        let copies = ["digests", "skill", "script", "hooks", "manifest"].map { Data($0.utf8) }
+        let files = BundledAgentFiles(copies)
         let environment = ["HOME": root.path]
         let defaults = try #require(UserDefaults(suiteName: suite))
         AgentCodeSetup.testEnvironments[.agy] = environment
         AgentCodeSetup.testFiles[.agy] = files
         let offer = AgentSetupOffer(defaults: defaults)
         var startups: [AgentCodeSetup.Startup] = []
+        let launcher = PaneSurfaceLauncher(terminalServer: nil, reattachments: nil)
+        let remote = RecordingSurface()
+        let customHome = RecordingSurface()
+        launcher.startDirect(remote, .init(machine: "air"))
+        launcher.startDirect(customHome, .init(environment: ["HOME": root.path]))
+        for surface in [remote, customHome] {
+            offer.identified("antigravity", onAppProfile: launcher.usesAppProfile(surface)) { _, startup in
+                startups.append(startup)
+            }
+        }
+        await drainSetupQueue()
+        #expect(startups.isEmpty)
+
         offer.identified("antigravity") { _, startup in startups.append(startup) }
         await drainSetupQueue()
         #expect(startups == [.notInstalled])
@@ -41,8 +54,7 @@ final class AgySetupToastsTests {
         #expect(startups == [.notInstalled])
 
         _ = try AgentSetup(.agy, files: files, environment: environment).install()
-        let replacement = BundledAgentFiles(
-            [Data("new skill".utf8)] + files.contents.dropFirst(), shippedDigests: files.shippedDigests)
+        let replacement = BundledAgentFiles([Data("new digests".utf8), Data("new skill".utf8)] + copies.dropFirst(2))
         AgentCodeSetup.testFiles[.agy] = replacement
         let nextLaunch = AgentSetupOffer(defaults: defaults)
         nextLaunch.identified("agy") { _, startup in startups.append(startup) }

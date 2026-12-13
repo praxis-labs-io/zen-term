@@ -41,9 +41,8 @@ Each installs a zen skill plus its agent integration, and the same command with
 `--remove` takes it out again. The skill shows the agent how to start helpers and
 long-running commands in panes and wait on them. ZenTerm offers setup when it
 sees one of these agents start in a pane, and Settings > General installs or removes each setup.
-Codex offers apply to panes ZenTerm starts with this Mac's app profile. To set up a
-reattached pane, another machine, or a custom Codex profile, run `zen setup codex`
-in that pane.
+Codex and Antigravity offers apply to panes ZenTerm starts with this Mac's app profile.
+For a reattached pane, another machine, or a custom profile, run that agent's setup command in the pane.
 
 The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
 
@@ -148,6 +147,8 @@ on you or finished its turn.
 
 An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
 The helper runs in a float you open from its row, so you can watch it or step in.
+`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` install the zen skill
+and session integration for their agents.
 For Antigravity, `zen setup agy` installs the zen plugin in `~/.gemini/config/plugins/zen`.
 New Antigravity sessions load the `zen` skill and receive pane context on their first turn.
 Use `zen setup agy --remove` to remove the plugin's shipped files.

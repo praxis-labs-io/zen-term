@@ -65,7 +65,8 @@ class WindowTestCase: XCTestCase {
         GitRepoStatus.resetForTesting()
         PointerRest.resetForTesting()
         for agent in ManagedAgent.allCases {
-            if let folder = AgentCodeSetup.testEnvironments.removeValue(forKey: agent)?["HOME"] {
+            let key = agent.configEnvironmentKey ?? "HOME"
+            if let folder = AgentCodeSetup.testEnvironments.removeValue(forKey: agent)?[key] {
                 try? FileManager.default.removeItem(atPath: folder)
             }
         }
