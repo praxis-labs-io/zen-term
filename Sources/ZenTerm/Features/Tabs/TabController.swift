@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import LayoutKit
 import PaneKit
 import TerminalKit
@@ -1148,10 +1149,47 @@ final class TabController: NSObject {
         return extent / axis
     }
 
-    private func flippedFrame(of panel: NSView) -> CGRect {
-        let f = panel.convert(panel.bounds, to: content)
-        let h = content.bounds.height
-        return CGRect(x: f.minX, y: h - f.maxY, width: f.width, height: f.height)
+    private func flippedFrame(of panel: NSView) -> CGRect { PaneGeometry.flipped(panel, in: content) }
+
+    // A drawer or float is measured in `root`, the window's content view unless a test passes its own.
+    func geometry(in root: NSView? = nil) -> PaneGeometry {
+        view.layoutSubtreeIfNeeded()
+        var byToken = [Int: PaneGeometry.Placed]()
+        if canvas.superview != nil {
+            byToken = paneCanvas.paneFrames().mapValues { PaneGeometry.Placed(frame: $0, inWindow: false) }
+        }
+        if let root = root ?? view.window?.contentView {
+            for pane in paneHandles where pane.location != .tree {
+                guard let chrome = PaneGeometry.chrome(of: pane.surface.view), chrome.isDescendant(of: root) else {
+                    continue
+                }
+                byToken[pane.token] = PaneGeometry.Placed(frame: PaneGeometry.flipped(chrome, in: root), inWindow: true)
+            }
+        }
+        return PaneGeometry(canvas: canvas.bounds.size, byToken: byToken)
+    }
+
+    enum ResizeRefusal: Error {
+        case focusMode, noSplit, drawer, float
+    }
+
+    func resize(token: Int, axis: SplitAxis, to size: PaneExtent) -> Result<CGRect, ResizeRefusal> {
+        switch paneHandles.first(where: { $0.token == token })?.location {
+        case .drawer?: return .failure(.drawer)
+        case .float?: return .failure(.float)
+        case .tree?, nil: break
+        }
+        guard !isZoomed else { return .failure(.focusMode) }
+        guard paneCanvas.resize(token: token, axis: axis, to: size),
+            let placed = geometry().byToken[token]
+        else { return .failure(.noSplit) }
+        return .success(placed.frame)
+    }
+
+    func layOutUnmounted(in frame: CGRect) {
+        guard view.window == nil, !frame.isEmpty else { return }
+        view.frame = frame
+        view.layoutSubtreeIfNeeded()
     }
 
     private func zoomedView(_ ref: PanelRef) -> NSView? {

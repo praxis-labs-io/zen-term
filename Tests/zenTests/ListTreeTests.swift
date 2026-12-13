@@ -163,4 +163,37 @@ final class ListTreeTests: XCTestCase {
                 t4  you
             """)
     }
+
+    func test_aDrawnPanePrintsItsSize_andADrawerSaysItIsMeasuredInTheWindow() {
+        let list = ListResult(windows: [
+            .init(
+                id: "w1", key: true,
+                workspaces: [
+                    .init(
+                        title: "app", folder: "/src/app", configured: false, worktree: nil, active: true,
+                        tabs: [
+                            .init(
+                                id: "w1.t4", title: "", active: true,
+                                panes: [
+                                    .init(
+                                        token: 9, drawer: nil, title: "zsh", cwd: nil, busy: false, agent: nil,
+                                        bounds: .init(x: 1522, y: 0, width: 549.6, height: 1180)),
+                                    .init(
+                                        token: 10, drawer: .right, title: "", cwd: nil, busy: false, agent: nil,
+                                        bounds: .init(x: 1600, y: 16, width: 400, height: 1180), boundsIn: .window),
+                                ], size: .init(width: 2072, height: 1180))
+                        ])
+                ])
+        ])
+
+        XCTAssertEqual(
+            ListTree.text(list),
+            """
+            w1  key
+              app  /src/app  active
+                w1.t4  active
+                  9  zsh  550×1180
+                  10  right drawer  400×1180  in window
+            """)
+    }
 }

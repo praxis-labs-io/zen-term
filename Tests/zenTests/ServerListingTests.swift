@@ -61,10 +61,13 @@ final class ServerListingTests: XCTestCase {
                                         busy: true, process: ListResult.Process(pid: 81, program: "claude"),
                                         agent: ListResult.Agent(
                                             name: "claude", state: .waiting, status: .blocked, kind: .permission,
-                                            msg: "Allow?")),
+                                            msg: "Allow?"),
+                                        bounds: ListResult.Bounds(x: 0, y: 0, width: 1512, height: 1180)),
                                     ListResult.Pane(
                                         token: 32, address: "t2", drawer: .bottom, title: "", cwd: "/src/app",
-                                        busy: false, process: ListResult.Process(pid: 82, program: "zsh"), agent: nil),
+                                        busy: false, process: ListResult.Process(pid: 82, program: "zsh"), agent: nil,
+                                        bounds: ListResult.Bounds(x: 16, y: 900, width: 2072, height: 300),
+                                        boundsIn: .window),
                                     ListResult.Pane(
                                         token: 34, address: "t3", drawer: nil, float: true, title: "claude",
                                         cwd: "/src/app", busy: true,
@@ -74,7 +77,7 @@ final class ServerListingTests: XCTestCase {
                                     ListResult.Pane(
                                         token: 35, drawer: nil, title: "vim", cwd: "/src/app", busy: true,
                                         process: ListResult.Process(pid: 85, program: "vim"), agent: nil, name: "notes"),
-                                ])
+                                ], size: ListResult.Size(width: 2072, height: 880))
                         ]),
                     ListResult.Workspace(
                         title: "site", folder: "/home/me/site", machine: "air", configured: false, worktree: nil,
@@ -111,7 +114,7 @@ final class ServerListingTests: XCTestCase {
                             tabs: workspace.tabs.map { tab in
                                 ViewResult.Tab(
                                     key: UUID(), id: tab.id, title: tab.title, active: tab.active ?? false,
-                                    panes: tab.panes.map(shown))
+                                    panes: tab.panes.map(shown), size: tab.size)
                             })
                     })
             })
@@ -179,6 +182,10 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(tab.panes.map(\.name), [nil, nil, "review", "direct"])
         XCTAssertEqual(tab.panes[2].parent, 31)
         XCTAssertEqual(tab.panes[2].parentAddress, "t1")
+        let json = String(decoding: try JSONEncoder().encode(listed), as: UTF8.self)
+        XCTAssertFalse(json.contains("bounds"), "nothing draws a pane with no app")
+        XCTAssertFalse(json.contains("\"size\""))
+        XCTAssertFalse(json.contains("canvas"))
         let airTabListed = try XCTUnwrap(window.workspaces[1].tabs.first)
         XCTAssertEqual(airTabListed.title, "dev")
         XCTAssertEqual(airTabListed.panes.map(\.address), ["air/t7"])

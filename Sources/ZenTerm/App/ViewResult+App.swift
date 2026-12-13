@@ -31,7 +31,7 @@ extension ViewResult.Window {
                     ? nil
                     : ViewResult.Tab(
                         key: tab.key, id: tab.id, title: tab.title, active: tab.active, panes: panes,
-                        environment: tab.environment)
+                        environment: tab.environment, size: tab.size)
             }
             return tabs.isEmpty
                 ? nil
@@ -49,6 +49,8 @@ extension ListResult.Workspace {
         self.init(
             title: view.title, folder: view.folder, machine: view.machine, configured: view.configured,
             worktree: view.worktree, active: view.active,
-            tabs: view.tabs.map { ListResult.Tab(id: $0.id, title: $0.title, active: $0.active, panes: $0.panes) })
+            tabs: view.tabs.map {
+                ListResult.Tab(id: $0.id, title: $0.title, active: $0.active, panes: $0.panes, size: $0.size)
+            })
     }
 }

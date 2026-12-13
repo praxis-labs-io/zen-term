@@ -413,7 +413,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         attention.tab(of: surface).flatMap(workspace(of:))
     }
 
-    private func controller(_ id: TabID) -> TabController? { workspace(of: id)?.controller(id) }
+    func controller(_ id: TabID) -> TabController? { workspace(of: id)?.controller(id) }
 
     private func title(of id: TabID) -> String { workspace(of: id)?.title(id) ?? "shell" }
 
@@ -1184,12 +1184,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // An unmounted tab gets no layout pass, so its programs would start on libghostty's default grid.
-    private func layOutUnmounted(_ c: TabController) {
-        guard c.view.window == nil else { return }
-        let frame = mountedCanvas?.frame ?? canvasHost.bounds
-        guard !frame.isEmpty else { return }
-        c.view.frame = frame
-        c.view.layoutSubtreeIfNeeded()
+    func layOutUnmounted(_ c: TabController) {
+        c.layOutUnmounted(in: mountedCanvas?.frame ?? canvasHost.bounds)
     }
 
     private func select(_ id: TabID, slideFrom: SlideEdge? = nil) {
@@ -2155,12 +2151,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func listing(of workspace: WorkspaceController) -> ViewResult.Workspace {
         let tabs = workspace.tabIDs.compactMap { id -> ViewResult.Tab? in
             guard let tab = workspace.controller(id) else { return nil }
+            layOutUnmounted(tab)
+            let geometry = tab.geometry()
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
-                panes: tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
-                    + tab.pageHandles.map(listing(of:)),
-                environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv)
+                panes: (tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
+                    + tab.pageHandles.map(listing(of:))).map(geometry.placing),
+                environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv, size: geometry.size)
         }
         return ViewResult.Workspace(
             key: workspace.key, title: workspace.name, folder: workspace.folder.path,

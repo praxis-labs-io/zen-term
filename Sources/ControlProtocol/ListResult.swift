@@ -53,26 +53,60 @@ public struct ListResult: ControlPayload, Equatable {
         }
     }
 
-    /// `id` is the tab's `w1.t3` address, or with no app its key.
+    /// `id` is the tab's `w1.t3` address, or with no app its key. `size` is its canvas in points, absent with no app.
     public struct Tab: Codable, Equatable, Sendable {
         public let id: String
         public let title: String
         public let active: Bool?
         public let panes: [Pane]
+        public let size: Size?
 
-        public init(id: String, title: String, active: Bool?, panes: [Pane]) {
+        public init(id: String, title: String, active: Bool?, panes: [Pane], size: Size? = nil) {
             self.id = id
             self.title = title
             self.active = active
             self.panes = panes
+            self.size = size
         }
+    }
+
+    /// A width and height in points.
+    public struct Size: Codable, Equatable, Sendable {
+        public let width: Double
+        public let height: Double
+
+        public init(width: Double, height: Double) {
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// A frame in points, origin top left.
+    public struct Bounds: Codable, Equatable, Sendable {
+        public let x: Double
+        public let y: Double
+        public let width: Double
+        public let height: Double
+
+        public init(x: Double, y: Double, width: Double, height: Double) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// What a pane's `bounds` are measured in when it is not its tab's canvas.
+    public enum BoundsSpace: String, Codable, Sendable {
+        case window
     }
 
     /// One pane or drawer, as `zen list` and `pane.get` report it. `token` is its `$ZEN_PANE` number, absent for a terminal
     /// with no `zen.pane` label. `address` is its terminal's (`t7`, `air/t7`), absent for a pane with no terminal.
     /// `drawer` is set for a drawer, `float` for a float pane, and `tabNamed` when its tab carries a name someone gave
     /// it. `process` is absent when the program cannot be read. `name`, `parent` (the live pane that ran it, by token
-    /// and by `parentAddress`) and `firstTask` are set by `pane.run`.
+    /// and by `parentAddress`) and `firstTask` are set by `pane.run`. `bounds` is its frame in its tab's canvas, or in
+    /// the window when `boundsIn` says so, absent when nothing draws it. `canvas` is its tab's canvas, set by `pane get`.
     public struct Pane: ControlPayload, Equatable {
         public let token: Int?
         public let address: String?
@@ -92,12 +126,15 @@ public struct ListResult: ControlPayload, Equatable {
         public let kind: String?
         /// The page a web pane shows.
         public let url: String?
+        public let bounds: Bounds?
+        public let boundsIn: BoundsSpace?
+        public let canvas: Size?
 
         public init(
             token: Int?, address: String? = nil, drawer: Drawer?, float: Bool? = nil, title: String, cwd: String?,
             busy: Bool, process: Process? = nil, agent: Agent?, name: String? = nil, parent: Int? = nil,
             parentAddress: String? = nil, firstTask: FirstTask? = nil, tabNamed: Bool? = nil, kind: String? = nil,
-            url: String? = nil
+            url: String? = nil, bounds: Bounds? = nil, boundsIn: BoundsSpace? = nil, canvas: Size? = nil
         ) {
             self.token = token
             self.address = address
@@ -115,6 +152,9 @@ public struct ListResult: ControlPayload, Equatable {
             self.tabNamed = tabNamed
             self.kind = kind
             self.url = url
+            self.bounds = bounds
+            self.boundsIn = boundsIn
+            self.canvas = canvas
         }
 
         /// What zen takes as this pane's argument: its token, else its address.
@@ -127,7 +167,8 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
+                canvas: canvas)
         }
 
         /// The pane with `firstTask` in place of its own.
@@ -135,11 +176,32 @@ public struct ListResult: ControlPayload, Equatable {
             Pane(
                 token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
                 process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
-                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url)
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
+                canvas: canvas)
+        }
+
+        /// The pane drawn at `bounds`, measured in `boundsIn`, in place of its own.
+        public func placing(bounds: Bounds?, boundsIn: BoundsSpace?) -> Pane {
+            Pane(
+                token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
+                process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
+                canvas: canvas)
+        }
+
+        /// The pane with its tab's `canvas` in place of its own.
+        public func carrying(canvas: Size?) -> Pane {
+            Pane(
+                token: token, address: address, drawer: drawer, float: float, title: title, cwd: cwd, busy: busy,
+                process: process, agent: agent, name: name, parent: parent, parentAddress: parentAddress,
+                firstTask: firstTask, tabNamed: tabNamed, kind: kind, url: url, bounds: bounds, boundsIn: boundsIn,
+                canvas: canvas)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent, kind, url
+            case token, address, drawer, float, title, cwd, busy, process, agent, name, parent, kind, url, bounds
+            case canvas
+            case boundsIn = "bounds_in"
             case parentAddress = "parent_address"
             case firstTask = "first_task"
             case tabNamed = "tab_named"

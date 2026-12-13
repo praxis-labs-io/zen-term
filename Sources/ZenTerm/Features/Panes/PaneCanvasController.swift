@@ -567,13 +567,15 @@ final class PaneCanvasController: NSObject {
     func focusActivePane() { focus(tree.focusedLeaf) }
 
     func leafFrames(in target: NSView) -> [PaneID: CGRect] {
-        let h = target.bounds.height
-        var frames: [PaneID: CGRect] = [:]
-        for (id, host) in hostByLeaf {
-            let f = host.convert(host.bounds, to: target)
-            frames[id] = CGRect(x: f.minX, y: h - f.maxY, width: f.width, height: f.height)
-        }
-        return frames
+        hostByLeaf.filter { $0.value.isDescendant(of: canvasView) }.mapValues { PaneGeometry.flipped($0, in: target) }
+    }
+
+    // By token, so a page and a terminal read alike. Only a mounted host has a frame: in Focus Mode, the zoomed one.
+    func paneFrames() -> [Int: CGRect] {
+        Dictionary(
+            uniqueKeysWithValues: leafFrames(in: canvasView).compactMap { id, frame in
+                tokenByLeaf[id].map { ($0, frame) }
+            })
     }
 
     var focusedLeafID: PaneID { tree.focusedLeaf }
@@ -767,6 +769,26 @@ final class PaneCanvasController: NSObject {
             NSSound.beep()
             return
         }
+    }
+
+    // Sets the ratio of the split nearest above the pane on `axis` so the pane spans `size`, as near as the split's
+    // minimums allow. Focus stays. False when the pane has no split on that axis.
+    func resize(token: Int, axis: SplitAxis, to size: PaneExtent) -> Bool {
+        guard zoomedLeaf == nil, let leaf = leafID(token: token),
+            let (split, onSideA) = tree.enclosingSplit(of: leaf, axis: axis), let container = splitViewByID[split]
+        else { return false }
+        let canvas = Double(axis == .vertical ? canvasView.bounds.width : canvasView.bounds.height)
+        let extent = axis == .vertical ? container.bounds.width : container.bounds.height
+        guard extent > 0 else { return false }
+        let span =
+            switch size {
+            case .fraction(let fraction): fraction * canvas
+            case .points(let points): points
+            }
+        let side = (span + Double(ChromeMetrics.panelGap) / 2) / Double(extent)
+        applyRatio(onSideA ? side : 1 - side, to: split, axis: axis)
+        canvasView.layoutSubtreeIfNeeded()
+        return true
     }
 
     @discardableResult

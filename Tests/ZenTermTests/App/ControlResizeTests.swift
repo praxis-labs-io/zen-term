@@ -1,0 +1,29 @@
+import ControlProtocol
+import XCTest
+
+@testable import ZenTerm
+
+@MainActor
+final class ControlResizeTests: XCTestCase {
+    private func answer(_ args: ControlArgs, cmd: ControlCommand = .paneResize) -> ControlError? {
+        var reply: ControlReply?
+        ControlResponder(windows: { [] }, keyWindow: { nil }).respond(
+            to: ControlRequest(id: 1, cmd: cmd, args: args)
+        ) { reply = $0 }
+        guard case .failure(let error)? = reply else { return nil }
+        return error
+    }
+
+    func test_aResizeTakesOneAxis_asAFractionAboveZeroAndAtMostOne_orPointsAboveZero() {
+        let pane = ControlAddress.Pane.token(5)
+        for args in [
+            ControlArgs(pane: pane), ControlArgs(pane: pane, width: .fraction(0.5), height: .fraction(0.5)),
+            ControlArgs(pane: pane, width: .fraction(0)), ControlArgs(pane: pane, height: .fraction(1.5)),
+            ControlArgs(pane: pane, width: .points(0)),
+        ] {
+            XCTAssertEqual(answer(args)?.code, .badRequest, "\(args)")
+        }
+        XCTAssertEqual(answer(ControlArgs(pane: pane, width: .fraction(1)))?.code, .notFound)
+        XCTAssertEqual(answer(ControlArgs(pane: pane, width: .points(440)))?.code, .notFound)
+    }
+}

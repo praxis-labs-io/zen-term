@@ -61,6 +61,51 @@ final class ControlResponseTests: XCTestCase {
         XCTAssertTrue(decoded.ok)
     }
 
+    func test_sizesEncodeWithSnakeKeys_andAreAbsentWhenUnknown() throws {
+        let drawn = ListResult.Pane(
+            token: 31, drawer: .right, title: "", cwd: nil, busy: false, agent: nil,
+            bounds: .init(x: 1522, y: 0, width: 550, height: 1180), boundsIn: .window,
+            canvas: .init(width: 2072, height: 1180))
+        let tab = ListResult.Tab(
+            id: "w1.t2", title: "", active: true, panes: [drawn], size: .init(width: 2072, height: 1180))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(tab)) as? [String: Any])
+        let pane = try XCTUnwrap((json["panes"] as? [[String: Any]])?.first)
+
+        XCTAssertEqual(json["size"] as? [String: Double], ["width": 2072, "height": 1180])
+        XCTAssertEqual(pane["bounds"] as? [String: Double], ["x": 1522, "y": 0, "width": 550, "height": 1180])
+        XCTAssertEqual(pane["bounds_in"] as? String, "window")
+        XCTAssertEqual(pane["canvas"] as? [String: Double], ["width": 2072, "height": 1180])
+        XCTAssertEqual(try JSONDecoder().decode(ListResult.Tab.self, from: JSONEncoder().encode(tab)), tab)
+
+        let undrawn = ListResult.Pane(token: 31, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
+        let bare = String(decoding: try JSONEncoder().encode(undrawn), as: UTF8.self)
+        XCTAssertFalse(bare.contains("bounds") || bare.contains("canvas"))
+    }
+
+    func test_aViewFindsThePanesTab_byAddressElseToken() {
+        func pane(_ token: Int?, _ address: String?) -> ListResult.Pane {
+            ListResult.Pane(token: token, address: address, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
+        }
+        func tab(_ id: String, _ panes: [ListResult.Pane]) -> ViewResult.Tab {
+            ViewResult.Tab(key: UUID(), id: id, title: "", active: true, panes: panes)
+        }
+        let view = ViewResult(windows: [
+            .init(
+                id: "w1", key: true,
+                workspaces: [
+                    .init(
+                        key: UUID(), title: "", folder: "/", machine: nil, configured: false, worktree: nil,
+                        active: true,
+                        tabs: [tab("w1.t1", [pane(7, "t1")]), tab("w1.t2", [pane(8, "t2"), pane(9, nil)])])
+                ])
+        ])
+
+        XCTAssertEqual(view.tab(holding: pane(99, "t2"))?.id, "w1.t2", "an address outranks a token")
+        XCTAssertEqual(view.tab(holding: pane(9, nil))?.id, "w1.t2")
+        XCTAssertNil(view.tab(holding: pane(7, "t5")))
+        XCTAssertNil(view.tab(holding: pane(nil, nil)))
+    }
+
     func test_tabAddressCarriesWindowAndTab() {
         XCTAssertEqual(ControlAddress.tab(window: 1, tab: 14), "w1.t14")
         XCTAssertEqual(ControlAddress.window(3), "w3")

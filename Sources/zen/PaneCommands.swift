@@ -8,7 +8,7 @@ struct PaneCommands: ParsableCommand {
         commandName: "pane",
         abstract: "Run programs in, split, focus, close, type into, interrupt, read and inspect panes.",
         subcommands: [
-            Run.self, Split.self, Open.self, Navigate.self, Focus.self, Close.self, Send.self, Keys.self,
+            Run.self, Split.self, Open.self, Navigate.self, Focus.self, Resize.self, Close.self, Send.self, Keys.self,
             Interrupt.self, Read.self, Get.self,
         ])
 
@@ -212,6 +212,38 @@ struct PaneCommands: ParsableCommand {
         func run() throws {
             _ = try connection.client(for: .paneFocus).send(
                 .paneFocus, ControlArgs(pane: pane), expecting: NoPayload.self)
+        }
+    }
+
+    struct Resize: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Size a pane to a fraction of its tab's canvas or to points, and print its new bounds as JSON.",
+            discussion: "Moves the divider nearest the pane across (--width) or down (--height), as far as the panes "
+                + "beside it allow. Focus stays where it is.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @OptionGroup var target: PaneTarget
+
+        @Option(help: PaneSizeHelp.width)
+        var width: PaneExtent?
+
+        @Option(help: PaneSizeHelp.height)
+        var height: PaneExtent?
+
+        var pane: ControlAddress.Pane? { target.pane }
+
+        func validate() throws {
+            _ = try target.required()
+            guard (width == nil) != (height == nil) else {
+                throw ValidationError("Pass --width or --height, not both.")
+            }
+        }
+
+        func run() throws {
+            let result = try connection.client(for: .paneResize).send(
+                .paneResize, ControlArgs(pane: pane, width: width, height: height), expecting: PaneBoundsResult.self)
+            print(try JSONOutput.text(result))
         }
     }
 
@@ -448,8 +480,9 @@ struct PaneCommands: ParsableCommand {
 
         func run() async throws {
             let verbs = try ServerPaneVerbs.showing(connection)
-            if let (_, page) = verbs.webPane(pane) { return print(try JSONOutput.text(page)) }
-            print(try JSONOutput.text(try await verbs.get(pane)))
+            let shown: ListResult.Pane
+            if let (_, page) = verbs.webPane(pane) { shown = page } else { shown = try await verbs.get(pane) }
+            print(try JSONOutput.text(shown.carrying(canvas: verbs.shown?.tab(holding: shown)?.size)))
         }
     }
 }
@@ -460,6 +493,22 @@ extension WaitChildren: ExpressibleByArgument {}
 
 extension ControlAddress.Pane: ExpressibleByArgument {
     public init?(argument: String) { self.init(argument) }
+}
+
+extension PaneExtent: ExpressibleByArgument {
+    public init?(argument: String) {
+        guard let extent = PaneExtent(argument), extent.isValid else { return nil }
+        self = extent
+    }
+}
+
+enum PaneSizeHelp {
+    static let width = ArgumentHelp(
+        "The width: a fraction of the canvas above 0 and at most 1, such as 0.3, or points, such as 440pt.",
+        valueName: "size")
+    static let height = ArgumentHelp(
+        "The height: a fraction of the canvas above 0 and at most 1, such as 0.5, or points, such as 300pt.",
+        valueName: "size")
 }
 
 extension PaneKey: ExpressibleByArgument {

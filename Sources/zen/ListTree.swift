@@ -41,8 +41,13 @@ enum ListTree {
                 pane.argument, pane.argument == caller ? "you" : nil,
                 pane.drawer.map { "\($0.rawValue) drawer" },
                 pane.float == true ? "float" : nil, pane.kind, pane.name.map { "named \($0)" }, pane.title,
-                pane.url, pane.cwd, pane.busy ? "busy" : nil, agent,
+                pane.bounds.map(size), pane.boundsIn == .window ? "in window" : nil, pane.url, pane.cwd,
+                pane.busy ? "busy" : nil, agent,
             ])
+    }
+
+    private static func size(_ bounds: ListResult.Bounds) -> String {
+        "\(Int(bounds.width.rounded()))×\(Int(bounds.height.rounded()))"
     }
 
     private static func line(_ depth: Int, _ fields: [String?]) -> String {

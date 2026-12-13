@@ -33,6 +33,12 @@ this machine, or this machine's ZenTerm Server can't be reached.
 - `zen list --pretty` prints every window, workspace, tab, pane and drawer as a
   tree, with each pane's name, and marks your pane `you`. `zen list` prints the
   tree as JSON, without the `you` mark.
+- Sizes are in points. `zen list` gives each tab its canvas `size`, and each
+  pane on screen its `bounds` in that canvas, origin top left, or in the window
+  for a drawer or float (`bounds_in`). `zen pane get` adds its tab's `canvas`.
+- `zen pane resize <pane> --width 0.25` sizes a pane to a quarter of its tab's
+  canvas, and `--width 440pt` to 440 points (`--height` for down), as far as
+  the panes beside it allow, and keeps focus where it is.
 - Addresses: a pane is its token (`31`), its terminal address (`t7`, or
   `air/t7` for a pane on the machine `air`) or its name (`tests`). A tab is
   `w1.t3`, a workspace is its folder (starting with `/`, `~` or `.`) or its
