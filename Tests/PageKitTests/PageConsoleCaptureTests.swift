@@ -33,6 +33,19 @@ struct PageConsoleCaptureTests {
         #expect(!entries.contains { $0.text.contains("quiet") })
     }
 
+    @Test func anUnprintableValueLeavesThePagesConsoleWorking() async throws {
+        let fixture = try await PageFixture("<p>Waiting</p>")
+        defer { fixture.end() }
+        let result = try await fixture.page.evaluate(
+            """
+            const unprintable = Object.create(null);
+            unprintable.self = unprintable;
+            console.error(unprintable);
+            return 'continued';
+            """, within: 5)
+        #expect(result == #""continued""#)
+    }
+
     @Test func aReloadKeepsTheEntriesBeforeIt() async throws {
         let fixture = try await PageFixture("<script>console.error('once')</script>")
         defer { fixture.end() }

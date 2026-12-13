@@ -23,7 +23,7 @@ final class PageConsoleRelay: NSObject, WKScriptMessageHandler {
                 for (const [name, kind] of [['warn', 'warning'], ['error', 'error']]) {
                     const original = console[name];
                     console[name] = function (...values) {
-                        post(kind, describe(values));
+                        try { post(kind, describe(values)); } catch {}
                         return original.apply(this, values);
                     };
                 }
