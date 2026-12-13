@@ -143,7 +143,7 @@ breaking someone's config costs a major.
 ## Notes
 
 Notes live in `docs/release-notes/vX.Y.Z.md`, one file per version, curated from the
-git log into copy for the person downloading (the copy rules in `CLAUDE.md`). Write the file, then cut the release pointed at it:
+git log into copy for the person downloading (the copy rules in `AGENTS.md`). Write the file, then cut the release pointed at it:
 
 ```
 bin/release --notes-file docs/release-notes/vX.Y.Z.md

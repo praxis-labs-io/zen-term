@@ -280,7 +280,7 @@ Two things that flow does not decide for you:
   In Review and Done on its own once a PR is ready or merged, so do not set those by
   hand.
 
-For a docs-only change (`CLAUDE.md`, `docs/`, `specs/`, a skill) or a genuinely
+For a docs-only change (`AGENTS.md`, `docs/`, `specs/`, a skill) or a genuinely
 trivial tweak (a one-line constant), skip the ceremony entirely and commit straight
 to main.
 

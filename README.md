@@ -212,7 +212,7 @@ Release notes, documentation, and guides live at
 ## Contributing
 
 Read [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md). The short version: `bin/check`
-is the gate, one branch is one pull request, and `CLAUDE.md` holds the rules an
+is the gate, one branch is one pull request, and `AGENTS.md` holds the rules an
 agent working in this repo follows. Report a vulnerability privately through
 the repo's Security tab; [`SECURITY.md`](SECURITY.md) says how.
 
