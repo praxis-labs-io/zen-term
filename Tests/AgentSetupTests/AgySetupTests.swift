@@ -109,6 +109,8 @@ final class AgySetupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: editedList), local)
         XCTAssertEqual(try Data(contentsOf: extra), local)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("zenterm.build").path))
+        XCTAssertEqual(try setup.state(), .notInstalled)
+        XCTAssertEqual(try setup.startupState(), .edited)
     }
 
     func test_unknownPluginAndStampStayInPlace() throws {
@@ -118,13 +120,16 @@ final class AgySetupTests: XCTestCase {
         let stamp = root.appendingPathComponent("zenterm.build")
         let local = Data("user's contents".utf8)
         let unmarkedStamp = Data("99 \(files.version)\n".utf8)
+        let malformedStamp = Data("ZenTerm Antigravity\n99\ninvalid digest entry\n".utf8)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try unmarkedStamp.write(to: stamp)
-        XCTAssertEqual(try setup.startupState(), .edited)
-        XCTAssertThrowsError(try setup.install())
-        try local.write(to: manifest)
-        XCTAssertEqual(try setup.remove(), ["Kept the local file at \(stamp.path)"])
-        XCTAssertEqual(try Data(contentsOf: manifest), local)
-        XCTAssertEqual(try Data(contentsOf: stamp), unmarkedStamp)
+        for contents in [unmarkedStamp, malformedStamp] {
+            try contents.write(to: stamp)
+            XCTAssertEqual(try setup.startupState(), .edited)
+            XCTAssertThrowsError(try setup.install())
+            try local.write(to: manifest)
+            XCTAssertEqual(try setup.remove(), ["Kept the local file at \(stamp.path)"])
+            XCTAssertEqual(try Data(contentsOf: manifest), local)
+            XCTAssertEqual(try Data(contentsOf: stamp), contents)
+        }
     }
 }

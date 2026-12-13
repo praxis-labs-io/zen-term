@@ -17,8 +17,10 @@ public struct AgentSetup: Sendable {
         init?(_ data: Data) {
             let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
             guard lines.count > 2, lines[0] == Self.owner, let build = Int(lines[1]), build >= 0 else { return nil }
+            let records = lines.dropFirst(2)
+            guard records.allSatisfy({ $0.wholeMatch(of: /[a-f0-9]{64}  \S+/) != nil }) else { return nil }
             self.build = build
-            digests = Set(lines.dropFirst(2).map(String.init))
+            digests = Set(records.map(String.init))
         }
     }
 
@@ -64,11 +66,13 @@ public struct AgentSetup: Sendable {
         let protectEdits = !agent.permitsReplacingEdits
         let recognized = zip(installed, copies).map { recognizes($0, $1, plugin: plugin.stamp) }
         if protectEdits, try isFromNewerBuild(installed, plugin: plugin.stamp) { return .newer }
-        if plugin.edited { return .edited }
         if registration?.hasOwnEntry() != true {
-            if installed.allSatisfy({ $0 == nil }) { return .notInstalled }
-            if agent == .codex, !recognized.contains(true) { return forStartup ? .edited : .notInstalled }
+            if installed.allSatisfy({ $0 == nil }) { return forStartup && plugin.edited ? .edited : .notInstalled }
+            if agent == .codex || agent == .agy && plugin.stamp == nil, !recognized.contains(true) {
+                return forStartup ? .edited : .notInstalled
+            }
         }
+        if plugin.edited { return .edited }
         if forStartup, try installedLegacySkill(registration: registration) != nil { return .outdated }
         guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
         if installed == files.contents.map(Optional.some) { return .current }
