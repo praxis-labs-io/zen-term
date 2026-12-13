@@ -33,6 +33,14 @@ and stops an update when it finds an edited file. Removing the setup unregisters
 hook and leaves edited files in place. An older app build leaves a
 newer build's untouched copies alone.
 
+**A static Linux `zen` ships for each Linux CPU.** `bin/release` runs `bin/linux-zen build`,
+which builds `zen` with the swift.org toolchain and its static Linux SDK and puts it, with
+`ZenTerm_AgentSetup.bundle`, in `Server/linux/<arch>/` beside that arch's server. The app
+carries the folder in `Contents/Resources/linux`. After packaging, `bin/linux-zen check`
+runs each `zen` against the `zenterm-server` beside it in a Linux container, and runs
+`zen setup claude` and `zen setup pi` there. A Linux `zen` has no `Info.plist` above it,
+so `zen --version` prints `0.0.0+src`.
+
 ## ZenTerm Server ships inside the app
 
 `bin/package-app` copies `Server/ZenTerm Server.app` to
@@ -183,6 +191,11 @@ xcrun notarytool store-credentials zenterm-notary --apple-id <id> --team-id <tea
 ```
 
 with an app-specific password, plus `gh auth login` with push access to this repo.
+
+The Linux `zen` needs the swift.org toolchain and static Linux SDK that `bin/linux-zen`
+names, installed through swiftly, and a running Docker for its check. Xcode's toolchain
+cannot build with the SDK. `bin/linux-zen preflight`, which `bin/release` runs before the
+gate, prints the install commands for whatever is missing.
 
 Keychain reachability from the tool shell is not a fixed property: password items
 are ACL-gated to the requesting context and the grant persists once made, so try the
