@@ -842,6 +842,7 @@ extension PageSurface: WKNavigationDelegate {
         guard !navigationResponse.canShowMIMEType || attachment else { return .allow }
         guard navigationResponse.isForMainFrame else { return .cancel }
         guard navigationDownloadPolicy != .block else {
+            navigationDownloadPolicy = .confirm
             preservePageForDownload()
             return .cancel
         }

@@ -116,6 +116,23 @@ final class ControlPageTests: WindowTestCase {
         XCTAssertEqual(error.message, handle.page.failure)
     }
 
+    func test_downloadConfirmationAnswersThroughTheWindow() throws {
+        let window = makeWindow()
+        let token = try page("<p>Download</p>")
+        let page = try XCTUnwrap(window.pages().first { $0.page.token == token }?.page.page)
+        let delegate = try XCTUnwrap(page.delegate)
+        var approved: Bool?
+
+        delegate.page(page, confirmDownload: "report.pdf", from: "example.com") { approved = $0 }
+
+        XCTAssertTrue(window.isConfirmOpen)
+        XCTAssertTrue(confirmTexts(in: window).contains("Save report.pdf from example.com to Downloads?"))
+        try sendKeys([.tab, .tab, .returnKey], to: window)
+
+        XCTAssertEqual(approved, true)
+        XCTAssertFalse(window.isConfirmOpen)
+    }
+
     func test_aConsoleReadAnswersWhatThePageLogged() throws {
         _ = makeWindow()
         let token = try page("<script>console.error('broke')</script>")
