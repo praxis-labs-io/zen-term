@@ -59,3 +59,33 @@ nonisolated extension LayoutDocument.Tab {
         ) { first, _ in first }
     }
 }
+
+nonisolated extension LayoutDocument {
+    var withoutPageSessionStates: Self {
+        let workspaces = workspaces.map { workspace in
+            var workspace = workspace
+            workspace.tabs = workspace.tabs.map(\.withoutPageSessionStates)
+            return workspace
+        }
+        return Self(workspaces: workspaces, core: core)
+    }
+
+    func takingPageSessionStates(from stored: Self) -> Self {
+        let storedTabs = Dictionary(stored.workspaces.flatMap(\.tabs).map { ($0.key, $0) }) { first, _ in first }
+        let workspaces = workspaces.map { workspace in
+            var workspace = workspace
+            workspace.tabs = workspace.tabs.map { tab in
+                let pages = storedTabs[tab.key]?.pagesByToken ?? [:]
+                return tab.mapTerminals { terminal in
+                    guard let page = terminal.page else { return terminal }
+                    let saved = page.token.flatMap { pages[$0] }
+                    var terminal = terminal
+                    terminal.page?.sessionState = saved?.url == page.url ? saved?.sessionState : nil
+                    return terminal
+                }
+            }
+            return workspace
+        }
+        return Self(workspaces: workspaces, core: core)
+    }
+}
