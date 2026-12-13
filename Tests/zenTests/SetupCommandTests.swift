@@ -39,10 +39,10 @@ final class SetupCommandTests: XCTestCase {
             ["Nothing to remove: zen isn't set up for Claude Code."])
     }
 
-    func test_codexSetupPreservesOtherHooksAndUsesTheUserSkillFolder() throws {
+    func test_codexSetupPreservesOtherHooksAndUsesItsOwnSkillFolder() throws {
         let config = root.appendingPathComponent("codex")
         let settings = config.appendingPathComponent("hooks.json")
-        let skill = root.appendingPathComponent(".agents/skills/zen/SKILL.md")
+        let skill = config.appendingPathComponent("skills/zen/SKILL.md")
         let environment = ["HOME": root.path, "CODEX_HOME": config.path]
         let existing: [String: Any] = [
             "hooks": ["SessionStart": [["hooks": [["type": "command", "command": "echo other"]]]]]
@@ -67,7 +67,7 @@ final class SetupCommandTests: XCTestCase {
     }
 
     func test_codexSetupLeavesAnExistingUserSkillIntact() throws {
-        let skill = root.appendingPathComponent(".agents/skills/zen/SKILL.md")
+        let skill = root.appendingPathComponent(".codex/skills/zen/SKILL.md")
         try FileManager.default.createDirectory(
             at: skill.deletingLastPathComponent(), withIntermediateDirectories: true)
         let userSkill = Data("user skill".utf8)
@@ -76,7 +76,9 @@ final class SetupCommandTests: XCTestCase {
         let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "codex", "--remove"]) as? SetupCommands.Codex)
 
         XCTAssertThrowsError(try install.changes(environment: ["HOME": root.path], files: files))
-        XCTAssertThrowsError(try remove.changes(environment: ["HOME": root.path], files: files))
+        XCTAssertEqual(
+            try remove.changes(environment: ["HOME": root.path], files: files),
+            ["Nothing to remove: zen isn't set up for Codex."])
         XCTAssertEqual(try Data(contentsOf: skill), userSkill)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".codex/hooks.json").path))
     }

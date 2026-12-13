@@ -27,26 +27,26 @@ public struct SessionHookSetup: Sendable {
     private let isCodex: Bool
 
     public init(configRoot: URL, files: SessionHookFiles) {
-        self.init(configRoot: configRoot, skillRoot: configRoot, files: files, isCodex: false)
+        self.init(configRoot: configRoot, files: files, isCodex: false)
     }
 
-    private init(configRoot: URL, skillRoot: URL, files: SessionHookFiles, isCodex: Bool) {
+    private init(configRoot: URL, files: SessionHookFiles, isCodex: Bool) {
         self.configRoot = configRoot
         self.files = files
-        self.skillURL = skillRoot.appendingPathComponent("skills/zen/SKILL.md")
+        self.skillURL = configRoot.appendingPathComponent("skills/zen/SKILL.md")
         self.isCodex = isCodex
     }
 
     public static func codex(environment: [String: String], files: SessionHookFiles) -> Self {
+        Self(configRoot: codexConfigRoot(environment: environment), files: files, isCodex: true)
+    }
+
+    public static func codexConfigRoot(environment: [String: String]) -> URL {
+        if let folder = environment["CODEX_HOME"], !folder.isEmpty {
+            return URL(fileURLWithPath: (folder as NSString).expandingTildeInPath).resolvingSymlinksInPath()
+        }
         let home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
-        let homeURL = URL(fileURLWithPath: home)
-        let configRoot =
-            environment["CODEX_HOME"].flatMap { folder in
-                folder.isEmpty ? nil : URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
-            } ?? homeURL.appendingPathComponent(".codex")
-        return Self(
-            configRoot: configRoot, skillRoot: homeURL.appendingPathComponent(".agents"),
-            files: files, isCodex: true)
+        return URL(fileURLWithPath: home).appendingPathComponent(".codex").resolvingSymlinksInPath()
     }
 
     /// The folder Claude Code reads: `$CLAUDE_CONFIG_DIR` when set, else `.claude` in `$HOME`.
@@ -68,18 +68,24 @@ public struct SessionHookSetup: Sendable {
             : configRoot.appendingPathComponent("hooks/\(Self.stampFileName)")
     }
 
-    var hookCommand: String { "bash '\(hookURL.path.replacingOccurrences(of: "'", with: "'\\''"))'" }
+    var hookCommand: String { ClaudeSettings.command(for: hookURL) }
 
     /// Reads what is installed; throws when settings.json cannot be read or is not the shape Claude Code reads.
     public func state() throws(ClaudeSetupError) -> State {
         let settings = try readSettings()
         let skill = try contents(of: skillURL)
         let hook = try contents(of: hookURL)
-        if skill == nil, hook == nil, !settings.hasOwnEntry() { return .notInstalled }
+        if !settings.hasOwnEntry() {
+            if isCodex, !recognizes(skill, as: files.skill), !recognizes(hook, as: files.hook) {
+                return .notInstalled
+            }
+            if skill == nil, hook == nil { return .notInstalled }
+        }
         guard let skill, let hook, settings.isRegistered(command: hookCommand) else { return .edited }
-        if skill == files.skill, hook == files.hook { return .current }
-        if try isFromNewerBuild(skill: skill, hook: hook) { return .newer }
-        let isShipped = [(skill, files.skill), (hook, files.hook)].allSatisfy { $0 == $1 || files.isShipped($0) }
+        let isCurrent = skill == files.skill && hook == files.hook
+        if isCodex || !isCurrent, try isFromNewerBuild(skill: skill, hook: hook) { return .newer }
+        if isCurrent { return .current }
+        let isShipped = recognizes(skill, as: files.skill) && recognizes(hook, as: files.hook)
         return isShipped ? .outdated : .edited
     }
 
@@ -111,17 +117,24 @@ public struct SessionHookSetup: Sendable {
     /// Refuses before deleting anything when settings.json is malformed.
     public func remove() throws(ClaudeSetupError) -> [String] {
         var settings = try readSettings()
-        if isCodex { try checkCodexFiles() }
+        let skill = try isCodex ? contents(of: skillURL) : nil
+        let hook = try isCodex ? contents(of: hookURL) : nil
+        let ownsStampedFiles: Bool
+        if let skill, let hook {
+            ownsStampedFiles = try installedBuild(version: SessionHookFiles(skill: skill, hook: hook).version) != nil
+        } else {
+            ownsStampedFiles = false
+        }
         var changes: [String] = []
         if settings.unregister() {
             try settings.write(to: settingsURL)
             changes.append("Removed the SessionStart entry from \(settingsURL.path)")
         }
-        if try delete(skillURL) {
+        if !isCodex || ownsStampedFiles || recognizes(skill, as: files.skill), try delete(skillURL) {
             _ = rmdir(skillURL.deletingLastPathComponent().path)
             changes.append("Removed the zen skill from \(skillURL.path)")
         }
-        if try delete(hookURL) {
+        if !isCodex || ownsStampedFiles || recognizes(hook, as: files.hook), try delete(hookURL) {
             changes.append("Removed the session hook from \(hookURL.path)")
         }
         _ = try delete(stampURL)
@@ -129,7 +142,7 @@ public struct SessionHookSetup: Sendable {
     }
 
     private func readSettings() throws(ClaudeSetupError) -> ClaudeSettings {
-        try ClaudeSettings.read(at: settingsURL, ownedCommand: isCodex ? hookCommand : nil)
+        try ClaudeSettings.read(at: settingsURL, codexHook: isCodex ? hookURL : nil)
     }
 
     // Codex skills share the user skill directory. Check both paths before writing or deleting either.
@@ -141,18 +154,30 @@ public struct SessionHookSetup: Sendable {
                 message: "A newer ZenTerm installed this Codex integration. Run setup with that version.")
         }
         for (url, existing, shipped) in [(skillURL, skill, files.skill), (hookURL, hook, files.hook)] {
-            if let existing, existing != shipped, !files.isShipped(existing) {
+            if let existing, !recognizes(existing, as: shipped) {
                 throw ClaudeSetupError(
                     message: "Setup found a local edit at \(url.path). Move it aside, then rerun setup.")
             }
         }
     }
 
+    private func recognizes(_ existing: Data?, as shipped: Data) -> Bool {
+        guard let existing else { return false }
+        return existing == shipped || files.isShipped(existing)
+    }
+
     private func isFromNewerBuild(skill: Data, hook: Data) throws(ClaudeSetupError) -> Bool {
-        guard let running = files.build, let stamp = try contents(of: stampURL) else { return false }
+        guard let running = files.build,
+            let installer = try installedBuild(version: SessionHookFiles(skill: skill, hook: hook).version)
+        else { return false }
+        return installer > running
+    }
+
+    private func installedBuild(version: String) throws(ClaudeSetupError) -> Int? {
+        guard let stamp = try contents(of: stampURL) else { return nil }
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
-        guard fields.count == 2, let installer = Int(fields[0]) else { return false }
-        return installer > running && fields[1] == SessionHookFiles(skill: skill, hook: hook).version
+        guard fields.count == 2, fields[1] == version else { return nil }
+        return Int(fields[0])
     }
 
     private func contents(of url: URL) throws(ClaudeSetupError) -> Data? {

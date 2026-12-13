@@ -192,17 +192,17 @@ final class SettingsGeneralSection: SettingsFormSection {
         }
         let description =
             switch codexSetupState {
-            case .notInstalled: "The zen skill and a session hook"
-            case .newer: "A newer version of ZenTerm installed this setup."
-            default: "Review the session hook in Codex with /hooks."
+            case .notInstalled: "The zen skill and a session hook in \(CodexCodeSetup.folderName)"
+            case .newer: "A newer version of ZenTerm installed this setup in \(CodexCodeSetup.folderName)."
+            default: "Review the session hook in Codex with /hooks. The files are in \(CodexCodeSetup.folderName)."
             }
         row?.setDescription(description)
         codexSetupButton?.setTitle(codexSetupState == .notInstalled ? "Set Up" : "Remove")
-        codexSetupButton?.isEnabled = codexSetupState != .newer
+        codexSetupButton?.isEnabled = true
         let updateDescription =
             switch codexSetupState {
             case .outdated: "An older version is installed."
-            case .edited: "Repair missing setup files while keeping local edits."
+            case .edited: "Repair missing files. Move edited files aside before updating."
             default: ""
             }
         let updateRow = rowFor(Self.codexUpdateKey)

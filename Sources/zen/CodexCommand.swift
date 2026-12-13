@@ -1,5 +1,4 @@
 import ArgumentParser
-import ControlProtocol
 import Darwin
 import Foundation
 
@@ -8,15 +7,26 @@ struct CodexCommand: ParsableCommand {
         commandName: "codex",
         abstract: "Launch Codex with access to this pane’s ZenTerm sockets.",
         discussion: """
-            Run inside a ZenTerm pane. Selects an invocation-only Codex permissions profile that extends workspace \
-            access and allows the pane’s ZenTerm Server and app sockets. Arguments are passed through to Codex. \
-            Legacy Codex sandbox settings take precedence over permission profiles.
+            Run inside a ZenTerm pane. Requires an opt-in to workspace write access and the pane’s ZenTerm sockets. \
+            The profile applies to this invocation. Arguments pass through to Codex. Legacy Codex sandbox settings \
+            take precedence over permission profiles.
             """)
+
+    @Flag(help: "Use workspace write access and let Codex control ZenTerm panes.")
+    var workspaceAccess = false
 
     @Argument(parsing: .captureForPassthrough, help: "Arguments to pass to Codex.")
     var arguments: [String] = []
 
-    func launchArguments(environment: [String: String]) throws -> [String] {
+    func launchArguments(
+        environment: [String: String],
+        resolveAppSocket: ([String: String]) throws -> String? = {
+            try SocketDiscovery.resolve(explicit: nil, environment: $0)
+        }
+    ) throws -> [String] {
+        guard workspaceAccess else {
+            throw ZenFailure.app("Use zen codex --workspace-access to grant workspace write access and pane control.")
+        }
         guard let pane = environment[MachineServer.callerKey], !pane.isEmpty,
             let server = environment["HC_TERMINAL_SOCKET"], server.hasPrefix("/")
         else {
@@ -24,7 +34,7 @@ struct CodexCommand: ParsableCommand {
         }
 
         var sockets = [server]
-        if let app = environment[ControlEndpoint.environmentKey], app.hasPrefix("/"), app != server {
+        if let app = try? resolveAppSocket(environment), app != server {
             sockets.append(app)
         }
 
@@ -40,10 +50,12 @@ struct CodexCommand: ParsableCommand {
             "-c", "features.network_proxy=true",
             "-c", "permissions.zen-term.extends=\":workspace\"",
             "-c", "permissions.zen-term.network.enabled=true",
+            "-c", "permissions.zen-term.network.domains={}",
             "-c", "permissions.zen-term.network.unix_sockets={\(allowed)}",
         ] + arguments
     }
 
+    // Replaces zen so Codex owns the same terminal, signals and exit status.
     func run() throws {
         let environment = ProcessInfo.processInfo.environment
         var command = ["/usr/bin/env"]
@@ -53,7 +65,6 @@ struct CodexCommand: ParsableCommand {
             command.append("PATH=\(folder):\(path)")
         }
         command += ["codex"] + (try launchArguments(environment: environment))
-        // Replace zen so Codex owns the same terminal, signals and exit status.
         var argv = command.map { strdup($0) } + [nil]
         defer { for argument in argv { free(argument) } }
         _ = execv(command[0], &argv)

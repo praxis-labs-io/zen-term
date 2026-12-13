@@ -3,24 +3,24 @@ import Foundation
 // The JSON hook configuration, edited only under `hooks.SessionStart`.
 struct ClaudeSettings {
     private(set) var root: [String: Any]
-    let ownedCommand: String?
+    let codexHook: URL?
 
-    static func read(at url: URL, ownedCommand: String? = nil) throws(ClaudeSetupError) -> ClaudeSettings {
+    static func read(at url: URL, codexHook: URL? = nil) throws(ClaudeSetupError) -> ClaudeSettings {
         let data: Data
         do {
             data = try Data(contentsOf: url)
         } catch CocoaError.fileReadNoSuchFile {
-            return ClaudeSettings(root: [:], ownedCommand: ownedCommand)
+            return ClaudeSettings(root: [:], codexHook: codexHook)
         } catch {
             throw .unreadable(url, error)
         }
         if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
-            return ClaudeSettings(root: [:], ownedCommand: ownedCommand)
+            return ClaudeSettings(root: [:], codexHook: codexHook)
         }
         guard let object = try? JSONSerialization.jsonObject(with: data), let root = object as? [String: Any] else {
             throw .malformed(url, "isn't a JSON object")
         }
-        let settings = ClaudeSettings(root: root, ownedCommand: ownedCommand)
+        let settings = ClaudeSettings(root: root, codexHook: codexHook)
         _ = try settings.sessionStart(at: url)
         return settings
     }
@@ -40,6 +40,7 @@ struct ClaudeSettings {
     }
 
     func isRegistered(command: String) -> Bool {
+        if codexHook != nil { return hasOwnEntry() }
         var copy = self
         return !copy.register(command: command)
     }
@@ -51,6 +52,7 @@ struct ClaudeSettings {
     }
 
     mutating func register(command: String) -> Bool {
+        if codexHook != nil, hasOwnEntry() { return false }
         let own: [String: Any] = ["hooks": [["type": "command", "command": command, "timeout": Self.timeout]]]
         var placed = false
         var groups: [Any] = []
@@ -95,8 +97,19 @@ struct ClaudeSettings {
     // Recognized by the script's file name, so an entry wired by hand before `zen setup` is adopted, not duplicated.
     private func isOwn(_ hook: Any) -> Bool {
         guard let command = (hook as? [String: Any])?["command"] as? String else { return false }
-        if let ownedCommand { return command == ownedCommand }
+        if let codexHook {
+            guard command.hasPrefix("bash '"), command.hasSuffix("'") else { return false }
+            let path = command.dropFirst(6).dropLast().replacingOccurrences(of: "'\\''", with: "'")
+            guard path.hasPrefix("/") else { return false }
+            let script = URL(fileURLWithPath: path)
+            return command == Self.command(for: script)
+                && script.resolvingSymlinksInPath().path == codexHook.resolvingSymlinksInPath().path
+        }
         return command.contains("/\(ClaudeSetup.hookFileName)")
+    }
+
+    static func command(for script: URL) -> String {
+        "bash '\(script.path.replacingOccurrences(of: "'", with: "'\\''"))'"
     }
 
     private static let timeout = 5

@@ -11,14 +11,24 @@ enum CodexCodeSetup {
 
     private static let queue = DispatchQueue(label: "com.zenterm.codex-setup", qos: .userInitiated)
 
+    private static var environment: [String: String] {
+        #if DEBUG
+            if let environmentOverrideForTesting { return environmentOverrideForTesting }
+        #endif
+        return ProcessInfo.processInfo.environment
+    }
+
+    static var folderName: String {
+        PathDisplay.abbreviatingHome(SessionHookSetup.codexConfigRoot(environment: environment).path)
+    }
+
     static func refresh(
         applying change: Change? = nil,
         completion: @escaping (Result<SessionHookSetup.State, ClaudeSetupError>) -> Void
     ) {
-        var environment = ProcessInfo.processInfo.environment
+        let environment = environment
         var files: SessionHookFiles?
         #if DEBUG
-            environment = environmentOverrideForTesting ?? environment
             files = filesOverrideForTesting
         #endif
         queue.async { [environment, files] in

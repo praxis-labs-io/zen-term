@@ -29,7 +29,8 @@ symlink resolves. Moving or renaming the binary breaks every installed link.
 the app's `CFBundleVersion` and uses its `shipped-digests.txt` to recognize earlier copies.
 The app can update the Claude and Pi integrations when they start, and asks first when
 files or hook configuration have edits. Codex setup in Settings or the CLI updates shipped copies
-and stops when it finds an edited skill or hook script. An older app build leaves a
+and stops an update when it finds an edited file. Removing the setup unregisters its
+hook and leaves edited files in place. An older app build leaves a
 newer build's untouched copies alone.
 
 ## ZenTerm Server ships inside the app

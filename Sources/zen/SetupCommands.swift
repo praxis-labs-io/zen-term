@@ -50,7 +50,7 @@ struct SetupCommands: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen skill and session hook for Codex.",
             discussion: """
-                Installs the skill in ~/.agents/skills/zen and registers a SessionStart hook in hooks.json in \
+                Installs skills/zen/SKILL.md and registers a SessionStart hook in hooks.json in \
                 $CODEX_HOME (default ~/.codex). Open /hooks in Codex to review and trust the hook.
                 """)
 

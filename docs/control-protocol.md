@@ -436,10 +436,10 @@ those verbs naming it fetch it from that Mac. It reads this machine's server alo
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
 `zen setup claude`, `zen setup codex`, and `zen setup pi` install a user skill and session
-integration for their agent. Each takes `--remove`. Codex uses `~/.agents/skills/zen`
+integration for their agent. Each takes `--remove`. Codex uses `skills/zen/SKILL.md`
 and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/hooks`
 before Codex runs it.
-`zen codex [arguments...]` launches Codex from a pane with an invocation-only workspace
+`zen codex --workspace-access [arguments...]` launches Codex from a pane with an invocation-only workspace
 permissions profile that allows the ZenTerm Server socket and the app socket when present.
 It forwards arguments to Codex. Legacy Codex sandbox settings take precedence over profiles.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
