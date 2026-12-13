@@ -98,20 +98,19 @@ struct PageResponder {
         Task { @MainActor in
             let load = await page.settled(within: waits.settle)
             do {
-                let text = try await page.text(within: waits.script)
-                let links =
-                    wantsLinks
-                    ? try await page.links(within: waits.script).map { PageResult.Link(text: $0.text, url: $0.url) }
-                    : nil
-                let overflow = try await page.sidewaysOverflow(within: waits.script).map {
-                    PageResult.Overflow(document: $0.documentWidth, viewport: $0.viewportWidth)
-                }
+                async let text = page.text(within: waits.script)
+                async let links = wantsLinks ? page.links(within: waits.script) : nil
+                async let overflow = page.sidewaysOverflow(within: waits.script)
+                let (shown, found, widths) = try await (text, links, overflow)
                 reply(
                     .success(
                         PageResult(
                             pane: token, url: load.url, title: load.title, status: load.status, error: load.error,
-                            text: text, links: links,
-                            downloads: Self.downloads(page.downloads), overflow: overflow)))
+                            text: shown, links: found?.map { PageResult.Link(text: $0.text, url: $0.url) },
+                            downloads: Self.downloads(page.downloads),
+                            overflow: widths.map {
+                                PageResult.Overflow(document: $0.documentWidth, viewport: $0.viewportWidth)
+                            })))
             } catch PageScriptError.timedOut(let seconds) {
                 reply(.failure(ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")))
             } catch PageScriptError.replaced {
