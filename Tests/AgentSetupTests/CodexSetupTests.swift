@@ -81,14 +81,46 @@ final class CodexSetupTests: XCTestCase {
             String(decoding: try Data(contentsOf: installed.settingsURL), as: UTF8.self).contains("SessionStart"))
     }
 
+    func test_existingHookMigratesOnlyAShippedLegacySkill() throws {
+        let installed = setup(in: root.appendingPathComponent("codex"))
+        _ = try installed.install()
+        let legacy = root.appendingPathComponent(".agents/skills/zen/SKILL.md")
+        try FileManager.default.createDirectory(
+            at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: installed.skillURL, to: legacy)
+
+        _ = try installed.install()
+
+        XCTAssertEqual(try installed.state(), .current)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+    }
+
+    func test_migrationKeepsAnEditedLegacySkill() throws {
+        let installed = setup(in: root.appendingPathComponent("codex"))
+        _ = try installed.install()
+        let legacy = root.appendingPathComponent(".agents/skills/zen/SKILL.md")
+        try FileManager.default.createDirectory(
+            at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: installed.skillURL, to: legacy)
+        let edit = Data("my skill".utf8)
+        try edit.write(to: legacy)
+
+        _ = try installed.install()
+        _ = try installed.remove()
+
+        XCTAssertEqual(try Data(contentsOf: legacy), edit)
+    }
+
     func test_olderBuildCanRemoveANewerVerifiedInstallation() throws {
         let home = root.appendingPathComponent("codex")
         let newer = SessionHookFiles(skill: Data("new skill".utf8), hook: Data("new hook".utf8), build: 20)
         _ = try setup(in: home, files: newer).install()
         let installed = setup(in: home)
         XCTAssertEqual(try installed.state(), .newer)
+        try FileManager.default.removeItem(at: installed.settingsURL)
+        XCTAssertEqual(try installed.state(), .newer)
 
-        XCTAssertEqual(try installed.remove().count, 3)
+        XCTAssertEqual(try installed.remove().count, 2)
 
         XCTAssertEqual(try installed.state(), .notInstalled)
     }

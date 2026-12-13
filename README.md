@@ -150,7 +150,8 @@ and session integration. You can also set up Codex in the Agents group of Genera
 For Codex CLI, open `/hooks` after setup to review and
 trust the session hook. Launch Codex from a ZenTerm pane with
 `zen codex --workspace-access` to opt in to workspace writes and ZenTerm pane control
-for that session. Programs launched in ZenTerm panes run with the pane shell’s permissions. Codex's
+for that session. Codex uses a local server for each pane. Programs launched in ZenTerm
+panes run with the pane shell’s permissions. Codex's
 legacy sandbox settings, including `--sandbox`, take precedence over the
 profile. Use `zen setup codex --remove` to uninstall the hook and skill.
 

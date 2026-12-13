@@ -24,29 +24,37 @@ public struct SessionHookSetup: Sendable {
     public let configRoot: URL
     public let files: SessionHookFiles
     public let skillURL: URL
-    private let isCodex: Bool
+    private let legacyCodexSkill: URL?
+
+    private var isCodex: Bool { legacyCodexSkill != nil }
 
     public init(configRoot: URL, files: SessionHookFiles) {
-        self.init(configRoot: configRoot, files: files, isCodex: false)
+        self.init(configRoot: configRoot, files: files, legacyCodexSkill: nil)
     }
 
-    private init(configRoot: URL, files: SessionHookFiles, isCodex: Bool) {
+    private init(configRoot: URL, files: SessionHookFiles, legacyCodexSkill: URL?) {
         self.configRoot = configRoot
         self.files = files
         self.skillURL = configRoot.appendingPathComponent("skills/zen/SKILL.md")
-        self.isCodex = isCodex
+        self.legacyCodexSkill = legacyCodexSkill
     }
 
     public static func codex(environment: [String: String], files: SessionHookFiles) -> Self {
-        Self(configRoot: codexConfigRoot(environment: environment), files: files, isCodex: true)
+        Self(
+            configRoot: codexConfigRoot(environment: environment), files: files,
+            legacyCodexSkill: homeURL(environment).appendingPathComponent(".agents/skills/zen/SKILL.md"))
     }
 
     public static func codexConfigRoot(environment: [String: String]) -> URL {
         if let folder = environment["CODEX_HOME"], !folder.isEmpty {
             return URL(fileURLWithPath: (folder as NSString).expandingTildeInPath).resolvingSymlinksInPath()
         }
+        return homeURL(environment).appendingPathComponent(".codex").resolvingSymlinksInPath()
+    }
+
+    private static func homeURL(_ environment: [String: String]) -> URL {
         let home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
-        return URL(fileURLWithPath: home).appendingPathComponent(".codex").resolvingSymlinksInPath()
+        return URL(fileURLWithPath: home)
     }
 
     /// The folder Claude Code reads: `$CLAUDE_CONFIG_DIR` when set, else `.claude` in `$HOME`.
@@ -75,6 +83,7 @@ public struct SessionHookSetup: Sendable {
         let settings = try readSettings()
         let skill = try contents(of: skillURL)
         let hook = try contents(of: hookURL)
+        if isCodex, let skill, let hook, try isFromNewerBuild(skill: skill, hook: hook) { return .newer }
         if !settings.hasOwnEntry() {
             if isCodex, !recognizes(skill, as: files.skill), !recognizes(hook, as: files.hook) {
                 return .notInstalled
@@ -83,7 +92,7 @@ public struct SessionHookSetup: Sendable {
         }
         guard let skill, let hook, settings.isRegistered(command: hookCommand) else { return .edited }
         let isCurrent = skill == files.skill && hook == files.hook
-        if isCodex || !isCurrent, try isFromNewerBuild(skill: skill, hook: hook) { return .newer }
+        if !isCodex, !isCurrent, try isFromNewerBuild(skill: skill, hook: hook) { return .newer }
         if isCurrent { return .current }
         let isShipped = recognizes(skill, as: files.skill) && recognizes(hook, as: files.hook)
         return isShipped ? .outdated : .edited
@@ -93,6 +102,7 @@ public struct SessionHookSetup: Sendable {
     /// Refuses before writing anything when settings.json is malformed.
     public func install() throws(ClaudeSetupError) -> [String] {
         var settings = try readSettings()
+        let legacySkill = try installedLegacyCodexSkill(settings: settings)
         if isCodex { try checkCodexFiles() }
         var changes: [String] = []
         if let verb = try place(files.skill, at: skillURL) {
@@ -110,6 +120,10 @@ public struct SessionHookSetup: Sendable {
         if let build = files.build {
             _ = try place(Data("\(build) \(files.version)\n".utf8), at: stampURL)
         }
+        if let legacySkill, try delete(legacySkill) {
+            _ = rmdir(legacySkill.deletingLastPathComponent().path)
+            changes.append("Moved the zen skill from \(legacySkill.path)")
+        }
         return changes
     }
 
@@ -117,6 +131,7 @@ public struct SessionHookSetup: Sendable {
     /// Refuses before deleting anything when settings.json is malformed.
     public func remove() throws(ClaudeSetupError) -> [String] {
         var settings = try readSettings()
+        let legacySkill = try installedLegacyCodexSkill(settings: settings)
         let skill = try isCodex ? contents(of: skillURL) : nil
         let hook = try isCodex ? contents(of: hookURL) : nil
         let ownsStampedFiles: Bool
@@ -137,8 +152,20 @@ public struct SessionHookSetup: Sendable {
         if !isCodex || ownsStampedFiles || recognizes(hook, as: files.hook), try delete(hookURL) {
             changes.append("Removed the session hook from \(hookURL.path)")
         }
+        if let legacySkill, try delete(legacySkill) {
+            _ = rmdir(legacySkill.deletingLastPathComponent().path)
+            changes.append("Removed the zen skill from \(legacySkill.path)")
+        }
         _ = try delete(stampURL)
         return changes
+    }
+
+    private func installedLegacyCodexSkill(settings: ClaudeSettings) throws(ClaudeSetupError) -> URL? {
+        guard let legacyCodexSkill, settings.hasOwnEntry(),
+            try contents(of: skillURL) == nil, try recognizes(contents(of: hookURL), as: files.hook),
+            try recognizes(contents(of: legacyCodexSkill), as: files.skill)
+        else { return nil }
+        return legacyCodexSkill
     }
 
     private func readSettings() throws(ClaudeSetupError) -> ClaudeSettings {

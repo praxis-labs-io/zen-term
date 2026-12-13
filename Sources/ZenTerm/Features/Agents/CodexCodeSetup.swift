@@ -19,7 +19,8 @@ enum CodexCodeSetup {
     }
 
     static var folderName: String {
-        PathDisplay.abbreviatingHome(SessionHookSetup.codexConfigRoot(environment: environment).path)
+        let path = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "~/.codex"
+        return PathDisplay.abbreviatingHome(path)
     }
 
     static func refresh(

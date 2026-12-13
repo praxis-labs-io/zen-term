@@ -15,6 +15,7 @@ final class CodexCommandTests: XCTestCase {
         let arguments = try command.launchArguments(environment: environment) {
             $0["ZEN_CONTROL_SOCK"]
         }
+        XCTAssertEqual(arguments.first, "--no-daemon")
         XCTAssertTrue(arguments.contains("default_permissions=\"zen-term\""))
         XCTAssertTrue(arguments.contains("permissions.zen-term.extends=\":workspace\""))
         XCTAssertTrue(
@@ -27,7 +28,7 @@ final class CodexCommandTests: XCTestCase {
     func test_serverOnlyPaneDoesNotNeedAnAppSocket() throws {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
         let arguments = try command.launchArguments(
-            environment: ["HC_TERMINAL_ID": "t7", "HC_TERMINAL_SOCKET": "/tmp/server.sock"]) { _ in nil }
+            environment: ["HC_TERMINAL_ID": "codex-fixture-no-app", "HC_TERMINAL_SOCKET": "/tmp/server.sock"])
         XCTAssertTrue(arguments.contains(#"permissions.zen-term.network.unix_sockets={"/tmp/server.sock" = "allow"}"#))
     }
 

@@ -8,8 +8,8 @@ struct CodexCommand: ParsableCommand {
         abstract: "Launch Codex with access to this pane’s ZenTerm sockets.",
         discussion: """
             Run inside a ZenTerm pane. Requires an opt-in to workspace write access and the pane’s ZenTerm sockets. \
-            The profile applies to this invocation. Arguments pass through to Codex. Legacy Codex sandbox settings \
-            take precedence over permission profiles.
+            The profile applies to this invocation, with a dedicated Codex server for the pane. Arguments pass \
+            through to Codex. Legacy Codex sandbox settings take precedence over permission profiles.
             """)
 
     @Flag(help: "Use workspace write access and let Codex control ZenTerm panes.")
@@ -21,7 +21,9 @@ struct CodexCommand: ParsableCommand {
     func launchArguments(
         environment: [String: String],
         resolveAppSocket: ([String: String]) throws -> String? = {
-            try SocketDiscovery.resolve(explicit: nil, environment: $0)
+            let app = try ConnectionOptions.runningApp(socket: nil, environment: $0)
+            guard let client = app?.client, client.caller != nil else { return nil }
+            return client.path
         }
     ) throws -> [String] {
         guard workspaceAccess else {
@@ -46,6 +48,7 @@ struct CodexCommand: ParsableCommand {
             return "\(quoted) = \"allow\""
         }.joined(separator: ", ")
         return [
+            "--no-daemon",
             "-c", "default_permissions=\"zen-term\"",
             "-c", "features.network_proxy=true",
             "-c", "permissions.zen-term.extends=\":workspace\"",

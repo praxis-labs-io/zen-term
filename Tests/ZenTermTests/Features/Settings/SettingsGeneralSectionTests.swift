@@ -290,7 +290,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         let window = try XCTUnwrap(hostWindow?.contentView)
         let descriptions = descendants(of: window).compactMap { ($0 as? NSTextField)?.stringValue }
         XCTAssertTrue(descriptions.contains { $0.contains("Review the session hook in Codex with /hooks.") })
-        XCTAssertTrue(descriptions.contains { $0.contains(setup.configRoot.path) })
+        XCTAssertTrue(descriptions.contains { $0.contains(CodexCodeSetup.folderName) })
 
         clickSetup(button, waitingFor: "the Codex setup to be removed")
 
