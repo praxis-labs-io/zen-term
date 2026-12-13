@@ -565,6 +565,7 @@ final class TabController: NSObject {
 
     func focusPane(token: Int) {
         if pageFloats.contains(token: token) { return pageFloats.focus(token: token) }
+        if zoomedPanel != .pane || paneCanvas.focusedPaneToken != token { exitZoomIfNeeded(animated: false) }
         paneCanvas.focus(token: token)
     }
 
