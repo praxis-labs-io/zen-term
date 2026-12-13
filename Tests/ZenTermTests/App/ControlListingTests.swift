@@ -157,6 +157,21 @@ final class ControlListingTests: WindowTestCase {
         XCTAssertEqual(listed.tabs.first?.size, tabs[0].size)
     }
 
+    func test_viewOmitsBoundsWhileAClosedDrawerSlidesOut() throws {
+        let window = makeWindow()
+        window.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(spawned.last)
+        let address = ControlAddress.Pane.token(try token(of: drawer))
+        XCTAssertNotNil(try view(window, of: address).pane?.bounds)
+
+        Motion.isReduceMotionEnabled = { false }
+        window.handle(.toggleBottomDrawer)
+
+        XCTAssertNotNil(drawer.view.window)
+        XCTAssertNil(try view(window, of: address).pane?.bounds)
+        landings.land()
+    }
+
     func test_viewOfAPaneNoWindowShows_isNotFound() {
         let c = makeWindow()
         var reply: ControlReply?

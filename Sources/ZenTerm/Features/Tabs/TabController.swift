@@ -1152,7 +1152,7 @@ final class TabController: NSObject {
     private func flippedFrame(of panel: NSView) -> CGRect { PaneGeometry.flipped(panel, in: content) }
 
     // A drawer or float is measured in `root`, the window's content view unless a test passes its own.
-    func geometry(in root: NSView? = nil) -> PaneGeometry {
+    func geometry(in root: NSView? = nil, shownFloat: SurfaceID? = nil) -> PaneGeometry {
         view.layoutSubtreeIfNeeded()
         let drawsCanvas = canvas.superview != nil
         var byToken = [Int: PaneGeometry.Placed]()
@@ -1160,8 +1160,15 @@ final class TabController: NSObject {
             byToken = paneCanvas.paneFrames().mapValues { PaneGeometry.Placed(frame: $0, inWindow: false) }
         }
         if let root = root ?? view.window?.contentView {
-            for pane in paneHandles where pane.location != .tree {
-                guard let chrome = PaneGeometry.chrome(of: pane.surface.view), chrome.isDescendant(of: root) else {
+            for pane in paneHandles {
+                let isDrawn =
+                    switch pane.location {
+                    case .tree: false
+                    case .drawer: isOnScreen(pane.surfaceID)
+                    case .float: pane.surfaceID == shownFloat
+                    }
+                guard isDrawn, let chrome = PaneGeometry.chrome(of: pane.surface.view), chrome.isDescendant(of: root)
+                else {
                     continue
                 }
                 byToken[pane.token] = PaneGeometry.Placed(frame: PaneGeometry.flipped(chrome, in: root), inWindow: true)

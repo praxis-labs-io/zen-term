@@ -2152,7 +2152,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let tabs = workspace.tabIDs.compactMap { id -> ViewResult.Tab? in
             guard let tab = workspace.controller(id) else { return nil }
             layOutUnmounted(tab)
-            let geometry = tab.geometry()
+            let geometry = tab.geometry(shownFloat: floats.shownPaneSurface)
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: windowID, tab: id.raw), title: title(of: id),
                 active: id == workspace.activeID,
