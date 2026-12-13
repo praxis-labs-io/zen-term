@@ -293,6 +293,24 @@ workspace loads its URL on the Mac that shows it. A document holding a page is w
 3, and one without in schema 2. An app that predates web panes would read a page leaf as a pane
 with no terminal and start a shell over it, so it reads schema 3 as newer and never writes it.
 
+**A restored page keeps its history and scroll.** The page leaf also stores `sessionState`,
+`WKWebView.interactionState`, read whenever the layout is captured. It is opaque and tied to
+WebKit's version, so restore loads the URL instead when WebKit keeps no current item from it, and
+logs that. A scroll never writes the layout: nothing records on a scroll, and `LayoutRecorder`
+compares documents without session states when it decides whether the layout is settled or may
+take another writer's change. Any write carries the states, so quit's last write holds the scroll. A
+page with no web view yet keeps the state it was given, and applies it when it makes one.
+
+**A restored page shows its last image until it paints.** `PageSurface` makes its `WKWebView` the
+first time its view enters a window or a call reads the page, so a web pane in a tab that is not
+showing costs no web view, and a load asked for before then waits for it. `PageImageStore` keeps
+each web pane's last image by token in the caches folder, per build flavor, since two builds mint
+the same tokens. A page saves one after each finished load, and quit saves each showing page's
+before it tears the panes down. Restore covers the page with its image, drawn top left at its own
+size, until a client-world script reports two animation frames after the document is parsed, or
+the load ends. The image never goes in a server document, which each write rewrites whole.
+Closing a web pane deletes its image, and quit keeps them all.
+
 ## Windows, workspaces and tabs
 
 `TabList` (TabKit) holds `order` and `activeIndex` for one workspace and always holds at

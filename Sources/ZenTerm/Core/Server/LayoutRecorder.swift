@@ -76,12 +76,17 @@ final class LayoutRecorder {
 
     var pendingWrite: Task<Void, Never>? { writing }
 
-    var isSettled: Bool { unsaved == 0 && cancelSettling == nil && capture() == written }
+    var isSettled: Bool {
+        unsaved == 0 && cancelSettling == nil
+            && Self.withoutSessionStates(capture()) == written.map(Self.withoutSessionStates)
+    }
 
     // Runs `change`, which shows another writer's document, and returns what the app then shows, now taken as written.
     // A change of this Mac's not yet written skips it and writes instead, and that write's merge is shown in its place.
     func applying(duringItsOwnSave: Bool = false, _ change: () -> Void) -> LayoutDocument? {
-        guard !isFinished, unsaved <= (duringItsOwnSave ? 1 : 0), capture() == written else {
+        guard !isFinished, unsaved <= (duringItsOwnSave ? 1 : 0),
+            Self.withoutSessionStates(capture()) == written.map(Self.withoutSessionStates)
+        else {
             layoutChanged()
             return nil
         }
@@ -89,6 +94,15 @@ final class LayoutRecorder {
         let shown = capture()
         written = shown
         return shown
+    }
+
+    // A page's session state changes on every scroll, so it unsettles nothing and waits for the next write.
+    nonisolated private static func withoutSessionStates(_ document: LayoutDocument) -> LayoutDocument {
+        document.mappingTerminals(core: document.core) { terminal in
+            var terminal = terminal
+            terminal.page?.sessionState = nil
+            return terminal
+        }
     }
 
     func finish(within timeout: TimeInterval, then completion: @escaping () -> Void) {

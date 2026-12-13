@@ -8,6 +8,8 @@ public protocol PageSurfaceDelegate: AnyObject {
     func pageDidChange(_ page: PageSurface)
     /// The person clicked into the page, so its pane takes focus.
     func pageWantsFocus(_ page: PageSurface)
+    /// A load finished, so what the page shows is worth keeping.
+    func pageDidFinishLoad(_ page: PageSurface)
 }
 
 /// How a load ended.
@@ -20,18 +22,22 @@ public struct PageLoad: Sendable, Equatable {
     public let error: String?
 }
 
-/// A web pane's page: a WKWebView, its history and the reads an agent makes of it.
+/// A web pane's page: a WKWebView, its history and the reads an agent makes of it. The WKWebView is made the first
+/// time `view` enters a window or a call reads the page, and a load asked for before then starts once it is.
 @MainActor
 public final class PageSurface: NSObject {
     public weak var delegate: PageSurfaceDelegate?
-    public var view: NSView { webView }
-    public var url: URL? { webView.url ?? pendingURL }
+    public var view: NSView { frame }
+    public var url: URL? { made?.url ?? pendingURL }
     public var title: String {
-        webView.title.flatMap { $0.isEmpty ? nil : $0 } ?? url?.host() ?? url?.lastPathComponent ?? ""
+        made?.title.flatMap { $0.isEmpty ? nil : $0 } ?? url?.host() ?? url?.lastPathComponent ?? ""
     }
-    public var isLoading: Bool { webView.isLoading }
-    public var canGoBack: Bool { webView.canGoBack }
-    public var canGoForward: Bool { webView.canGoForward }
+    public var isLoading: Bool { made?.isLoading ?? false }
+    public var canGoBack: Bool { made?.canGoBack ?? false }
+    public var canGoForward: Bool { made?.canGoForward ?? false }
+    public var hasWebView: Bool { made != nil }
+    /// True while the image `cover(with:scale:)` set still shows.
+    public var isCovered: Bool { cover != nil }
     public private(set) var failure: String?
     /// The HTTP status of the main document shown, nil for one not loaded over http.
     public private(set) var status: Int?
@@ -43,7 +49,15 @@ public final class PageSurface: NSObject {
     private static let titleWait = Duration.seconds(2)
     var pauseBetweenTextProbes: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
-    private let webView: PageWebView
+    private let frame = PageFrameView()
+    private var made: PageWebView?
+    private var webView: PageWebView { made ?? makeWebView() }
+    private var deferredLoad: URL?
+    private var deferredRestore: (state: Data, url: URL, refused: @MainActor () -> Void)?
+    private var restoring: Data?
+    private var cover: PageCoverView?
+    private var hasPainted = false
+    private var hasEnded = false
     private var pendingURL: URL?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     private var isNavigating = false
@@ -101,16 +115,29 @@ public final class PageSurface: NSObject {
         """
 
     public override init() {
+        super.init()
+        frame.onWindow = { [weak self] in
+            guard let self, !self.hasEnded else { return }
+            _ = self.webView
+        }
+    }
+
+    private func makeWebView() -> PageWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.applicationNameForUserAgent = PageUserAgent.current
-        configuration.userContentController.addUserScript(Self.hidesScrollbars)
-        configuration.userContentController.addUserScript(PageConsoleRelay.forwardsConsole)
+        let scripts = configuration.userContentController
+        scripts.addUserScript(Self.hidesScrollbars)
+        scripts.addUserScript(PageConsoleRelay.forwardsConsole)
+        scripts.addUserScript(PagePaintRelay.reportsPaint)
         let relay = PageConsoleRelay()
-        configuration.userContentController.add(relay, contentWorld: .page, name: PageConsoleRelay.name)
-        webView = PageWebView(frame: .zero, configuration: configuration)
-        super.init()
+        scripts.add(relay, contentWorld: .page, name: PageConsoleRelay.name)
+        let paint = PagePaintRelay()
+        scripts.add(paint, contentWorld: .defaultClient, name: PagePaintRelay.name)
+        let webView = PageWebView(frame: frame.bounds, configuration: configuration)
+        made = webView
         relay.page = self
+        paint.page = self
         #if DEBUG
             webView.isInspectable = true
         #endif
@@ -145,6 +172,15 @@ public final class PageSurface: NSObject {
             webView.observe(\.canGoBack, changeHandler: changed),
             webView.observe(\.canGoForward, changeHandler: changed),
         ]
+        frame.fill(with: webView, below: cover)
+        if let (state, url, refused) = deferredRestore {
+            deferredRestore = nil
+            apply(state, else: url, refused: refused, in: webView)
+        } else if let url = deferredLoad {
+            deferredLoad = nil
+            start(url, in: webView)
+        }
+        return webView
     }
 
     /// Loads what was typed, as `PageAddress` reads it. Throws, loading nothing, when it names nothing to load.
@@ -153,9 +189,19 @@ public final class PageSurface: NSObject {
     }
 
     public func load(_ url: URL) {
+        restoring = nil
         failure = nil
         pendingURL = url
         isNavigating = true
+        if let made {
+            start(url, in: made)
+        } else {
+            deferredRestore = nil
+            deferredLoad = url
+        }
+    }
+
+    private func start(_ url: URL, in webView: WKWebView) {
         awaited = nil
         if url.isFileURL {
             awaited = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -164,36 +210,108 @@ public final class PageSurface: NSObject {
         }
     }
 
+    /// WebKit's opaque record of the page's history and scroll position, for `restore(_:else:refused:)` in a later
+    /// launch. A page with no web view yet reports the state it was given.
+    public var sessionState: Data? {
+        if let restoring { return restoring }
+        return made?.interactionState as? Data
+    }
+
+    /// Loads the history and scroll position `sessionState` recorded, once the page has its web view. When WebKit
+    /// refuses the state, as it may one another WebKit version wrote, the page loads `url` and calls `refused`.
+    public func restore(_ state: Data, else url: URL, refused: @escaping @MainActor () -> Void = {}) {
+        restoring = state
+        failure = nil
+        pendingURL = url
+        isNavigating = true
+        deferredLoad = nil
+        deferredRestore = nil
+        if let made {
+            apply(state, else: url, refused: refused, in: made)
+        } else {
+            deferredRestore = (state, url, refused)
+        }
+    }
+
+    private func apply(
+        _ state: Data, else url: URL, refused: @MainActor () -> Void, in webView: WKWebView
+    ) {
+        awaited = nil
+        restoring = nil
+        webView.interactionState = state
+        guard let current = webView.backForwardList.currentItem else {
+            refused()
+            return start(url, in: webView)
+        }
+        pendingURL = current.url
+    }
+
     public func goBack() {
-        awaited = webView.goBack()
+        awaited = made?.goBack()
         isNavigating = awaited != nil
     }
 
     public func goForward() {
-        awaited = webView.goForward()
+        awaited = made?.goForward()
         isNavigating = awaited != nil
     }
 
     public func reload() {
-        if webView.url == nil, let pendingURL { return load(pendingURL) }
+        guard let made else {
+            _ = webView
+            return
+        }
+        if made.url == nil, let pendingURL { return load(pendingURL) }
         failure = nil
         awaited = nil
-        awaited = webView.reload()
+        awaited = made.reload()
         isNavigating = awaited != nil
     }
 
-    public func focus() { webView.window?.makeFirstResponder(webView) }
+    public func focus() {
+        guard let made else { return }
+        made.window?.makeFirstResponder(made)
+    }
 
     public func end() {
-        webView.configuration.userContentController.removeAllScriptMessageHandlers()
-        webView.stopLoading()
+        hasEnded = true
+        made?.configuration.userContentController.removeAllScriptMessageHandlers()
+        made?.stopLoading()
         resumeWaiters()
         endRaces()
         observations.removeAll()
     }
 
+    /// Shows `image`, at `scale` pixels per point from the top left and never stretched, until the page first paints
+    /// or a load ends. Does nothing once the page has painted.
+    public func cover(with image: CGImage, scale: CGFloat) {
+        guard !hasPainted, cover == nil, scale > 0 else { return }
+        let cover = PageCoverView(image, scale: scale)
+        cover.frame = frame.bounds
+        cover.autoresizingMask = [.width, .height]
+        frame.addSubview(cover)
+        self.cover = cover
+    }
+
+    func uncover() {
+        hasPainted = true
+        cover?.removeFromSuperview()
+        cover = nil
+    }
+
+    /// What the page shows, with its pixels per point. Nil when it shows in no window, is still covered, or WebKit
+    /// cannot draw it.
+    public func drawnImage() async -> (image: CGImage, scale: CGFloat)? {
+        guard let made, made.window != nil, cover == nil, made.bounds.width > 0, made.bounds.height > 0,
+            let shown = try? await made.takeSnapshot(configuration: nil),
+            let image = shown.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else { return nil }
+        return (image, CGFloat(image.width) / made.bounds.width)
+    }
+
     /// Waits for the page in flight to finish, at most `seconds`, then reads its title, at most 2 seconds more.
     public func settled(within seconds: Double) async -> PageLoad {
+        let webView = webView
         if isNavigating || webView.isLoading {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 let id = UUID()
@@ -338,6 +456,7 @@ public final class PageSurface: NSObject {
     private func failed(_ error: Error, in navigation: WKNavigation? = nil) {
         let error = error as NSError
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
+        uncover()
         failure = error.localizedDescription
         delegate?.pageDidChange(self)
         resumeWaiters()
@@ -375,7 +494,8 @@ public final class PageSurface: NSObject {
     // A page restored from the back-forward cache with a request in flight ends in a cancel, never a finish. A cancel
     // that a later load caused leaves the wait to that load.
     private func cancelled(_ navigation: WKNavigation?) {
-        guard let navigation, navigation === awaited, !webView.isLoading else { return }
+        guard let navigation, navigation === awaited, made?.isLoading != true else { return }
+        uncover()
         delegate?.pageDidChange(self)
         resumeWaiters()
     }
@@ -398,7 +518,9 @@ extension PageSurface: WKNavigationDelegate {
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         failure = nil
+        uncover()
         delegate?.pageDidChange(self)
+        delegate?.pageDidFinishLoad(self)
         resumeWaiters()
     }
 

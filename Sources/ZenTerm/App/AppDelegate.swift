@@ -9,7 +9,7 @@ import WorktreeKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var windows: [WindowController] = []
+    private(set) var windows: [WindowController] = []
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let machineLogins = MachineLogins()
     private let serverAgents = ServerAgents()
@@ -965,6 +965,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
+        keepPageImages { self.tearDownKeptWindows(then: completion) }
+    }
+
+    private func tearDownKeptWindows(then completion: @escaping () -> Void) {
         let written = finishLayout()
         for wc in windows { wc.endToolFloats() }
         terminalServer?.detachAll()
