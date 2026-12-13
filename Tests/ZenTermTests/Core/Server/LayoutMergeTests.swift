@@ -179,7 +179,31 @@ struct LayoutMergeTests {
 
         let tabs = Self.merged(base: [base], mine: [mine], stored: [stored]).flatMap(\.tabs)
 
-        #expect(tabs.map(\.floats) == [[local, remote]])
+        #expect(tabs.map { Set($0.floats.compactMap(\.pane.terminal)) } == [Set(["t2", "t3"])])
+    }
+
+    @Test func aConcurrentFloatDoesNotReplaceThePanePromotedDuringHandoff() throws {
+        let original = UUID()
+        let returned = LayoutDocument.Terminal(cwd: "/a", terminal: "t1")
+        let promoted = LayoutDocument.Terminal(cwd: "/a", terminal: "t2")
+        let added = LayoutDocument.Terminal(cwd: "/a", terminal: "t3")
+        var reopened = Self.tab("/a", key: LayoutRestore.Orphan.reopenedKey(of: original))
+        reopened.panes = .leaf(returned)
+        let base = Self.workspace("/a", tabs: [reopened])
+        var late = Self.tab("/a", key: original)
+        late.panes = .leaf(returned)
+        var first = base
+        first.tabs[0].floats = [.init(pane: promoted)]
+        first.tabs.append(late)
+        let stored = Self.merged(base: [base], mine: [first], stored: [base])
+        var mine = base
+        mine.tabs[0].floats = [.init(pane: added)]
+
+        let tabs = Self.merged(base: [base], mine: [mine], stored: stored).flatMap(\.tabs)
+        let remaining = try #require(tabs.first { $0.key == reopened.key })
+
+        #expect(remaining.panes == .leaf(promoted))
+        #expect(remaining.floats == [.init(pane: added)])
     }
 
     @Test func aRemovalElsewhereBeatsAChangeHere() {

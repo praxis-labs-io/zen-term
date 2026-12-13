@@ -143,13 +143,17 @@ nonisolated enum LayoutMerge {
     private static func mergingReopenedFloats(
         base: LayoutDocument.Tab, mine: LayoutDocument.Tab, stored: LayoutDocument.Tab
     ) -> LayoutDocument.Tab {
+        let baseWithoutPageState = base.withoutPageSessionStates
+        var mineWithoutFloatChanges = mine.withoutPageSessionStates
+        mineWithoutFloatChanges.floats = baseWithoutPageState.floats
+        let (preferred, other) = mineWithoutFloatChanges == baseWithoutPageState ? (stored, mine) : (mine, stored)
         let baseAddresses = Set(base.terminals.compactMap(\.terminal))
-        let storedAddresses = Set(stored.terminals.compactMap(\.terminal))
-        let removed = baseAddresses.subtracting(storedAddresses)
-        let known = baseAddresses.union(mine.terminals.compactMap(\.terminal))
-        var tab = mine
+        let otherAddresses = Set(other.terminals.compactMap(\.terminal))
+        let removed = baseAddresses.subtracting(otherAddresses)
+        let known = baseAddresses.union(preferred.terminals.compactMap(\.terminal))
+        var tab = preferred
         tab.floats.removeAll { $0.pane.terminal.map(removed.contains) == true }
-        tab.floats += stored.floats.filter { $0.pane.terminal.map { !known.contains($0) } == true }
+        tab.floats += other.floats.filter { $0.pane.terminal.map { !known.contains($0) } == true }
         return tab
     }
 
