@@ -93,6 +93,9 @@ TerminalKit          the only source target that imports GhosttyKit
 machine runs the same `zen`. They import no Apple-only module without a `#if canImport` guard:
 `Digests` stands in for CryptoKit and `Mutex` for `OSAllocatedUnfairLock`. Only `bin/linux-zen`
 compiles the Linux side, so a Mac build does not catch a break there.
+The app bundles each Linux CLI as `Contents/Resources/linux/<arch>/zen.gz`, beside its
+server and `ZenTerm_AgentSetup.bundle`. ZenTerm Server expands `zen.gz` on the Mac and
+installs the executable beside `zenterm-server` on Linux.
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
 ghostty type. The package graph does not stop another target from importing `GhosttyKit`; the

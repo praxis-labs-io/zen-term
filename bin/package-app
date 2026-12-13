@@ -87,6 +87,7 @@ BIN=".build/release/ZenTerm"
 ZEN_BIN=".build/release/zen"
 SERVER_APP="Server/ZenTerm Server.app"
 SERVER_ENTITLEMENTS="Server/entitlements.plist"
+SERVER_LINUX="Server/linux"
 
 # SwiftPM resource bundles (brand SVGs, ghostty runtime resources). They ride in
 # Contents/Resources, which is Bundle.main.resourceURL at runtime: the location
@@ -106,13 +107,25 @@ SERVER_ENTITLEMENTS="Server/entitlements.plist"
 # bundle is a resource copy, not a relink.
 EXPECTED_BUNDLES=(ZenTerm_TerminalKit.bundle ZenTerm_ZenTerm.bundle ZenTerm_AgentSetup.bundle)
 
+for arch in aarch64 x86_64; do
+    payload="$SERVER_LINUX/$arch"
+    if [[ -e "$payload/zen" || -L "$payload/zen" ]]; then
+        echo "✗ $payload contains an unpacked zen: rebuild it with bin/linux-zen build" >&2
+        exit 1
+    fi
+    if [[ "$VARIANT" == "release" && ! -f "$payload/zen.gz" ]]; then
+        echo "✗ $payload/zen.gz is missing: build it with bin/linux-zen build" >&2
+        exit 1
+    fi
+done
+
 # Filters libghostty's linker noise like bin/check; `|| true` inside covers only grep, so pipefail fails a failed build.
 LINKER_NOISE='could not find symbol .* in object file'
 filter_noise() { grep --line-buffered -vE "$LINKER_NOISE" || true; }
 bin/build-stamp verify
 echo "▸ Building release…"
 rm -rf .build/release/*.bundle
-swift build -c release 2>&1 | filter_noise || {
+swift build -c release --jobs "${SWIFT_BUILD_JOBS:-4}" 2>&1 | filter_noise || {
     echo "✗ swift build -c release failed" >&2
     exit 1
 }
@@ -232,6 +245,9 @@ for notice in LICENSE NOTICE crates/herdr-core/THIRD-PARTY-NOTICES; do
     }
     cp "$SERVER_SRC/$notice" "$BUNDLED_SERVER/Contents/Resources/$(basename "$notice")"
 done
+
+# The Linux servers zen-server's install copies to a Linux machine, sealed by the outer signature as plain files.
+ditto "$SERVER_LINUX" "$STAGE/Contents/Resources/linux"
 
 # Dev omits every Sparkle key: with no feed the updater never checks, which is
 # correct. A dev build is replaced by re-running this script, not by an update.

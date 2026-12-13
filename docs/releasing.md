@@ -34,12 +34,13 @@ hook and leaves edited files in place. An older app build leaves a
 newer build's untouched copies alone.
 
 **A static Linux `zen` ships for each Linux CPU.** `bin/release` runs `bin/linux-zen build`,
-which builds `zen` with the swift.org toolchain and its static Linux SDK and puts it, with
-`ZenTerm_AgentSetup.bundle`, in `Server/linux/<arch>/` beside that arch's server. The app
-carries the folder in `Contents/Resources/linux`. After packaging, `bin/linux-zen check`
-runs each `zen` against the `zenterm-server` beside it in a Linux container, and runs
-`zen setup claude` and `zen setup pi` there. A Linux `zen` has no `Info.plist` above it,
-so `zen --version` prints `0.0.0+src`.
+which builds `zen` with the swift.org toolchain and its static Linux SDK. It puts `zen.gz`
+and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside that arch's server.
+`bin/package-app` copies those folders into `Contents/Resources/linux`. After packaging,
+`bin/linux-zen check` expands each `zen.gz` on the Mac. It runs `zen list`,
+`zen setup claude`, `zen setup pi` and `zen pane run --wait` against the matching
+`zenterm-server` in a Linux container. A Linux `zen` has no `Info.plist` above it, so
+`zen --version` prints `0.0.0+src`.
 
 ## ZenTerm Server ships inside the app
 
