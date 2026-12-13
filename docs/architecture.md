@@ -297,8 +297,8 @@ URL, since a new server run serves it at another port and token. The server poll
 platform's own file events, so it needs no dependency and works the same on every machine.
 
 **A Markdown file renders in place.** ZenTerm Server sends a `.md` or `.markdown` file as plain text, and the
-web pane loads it at its own URL like any served file, so history, reload on change and restore
-need nothing of their own. A user script in the `markdown` content world, which the page's
+web pane loads it at its own URL like any served file, so history, reload on change and restore and a
+forward need nothing of their own. A user script in the `markdown` content world, which the page's
 scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and replaces the body
 with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
@@ -307,6 +307,35 @@ knows takes the terminal's ANSI palette. The stylesheet reads every color, font,
 from `--zen-*` variables, which `MarkdownPage.theme` builds from `Theme.current` and the chrome's
 tokens. `PageSurface.markdownTheme` holds them: a page host's `reapplyTheme` sets it, which
 restyles the shown page in place and replaces the user script for later loads.
+
+**A web pane on another machine reaches its loopback through a forward.** A page in a tab whose
+machine is another one gets a `MachinePageTunnel`, and `PageSurface` sends each http load to a
+loopback host, a followed main-frame link to one, and a reload, through it. The tunnel asks
+`PageForwards.shared`, which calls ZenTerm Server's `machine.forward`: the server adds `ssh -O
+forward` to the machine's ControlMaster login, or opens a batch-mode one, and answers with this
+Mac's port. `PageSurface.url` maps the local port back, so the layout and the control socket hold
+the machine's address. Remote panes restore that address through a new forward. WebKit history
+is saved for this Mac's panes only because it can contain ports assigned to forwards.
+`PageForwards` counts the panes riding each forward and calls
+`machine.unforward` when the last one ends. A subresource on another loopback port loads on this
+Mac. A file path in such a page is the machine's: `PageAddress` reads text shaped like a path
+without looking at this Mac's disk, `PageFolders` keys each folder by its machine and sends
+`folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
+served URL through its tunnel.
+
+**Web panes on the same machine share their sign-ins.** `PageSurface` uses WebKit's default
+store for this Mac. Remote pages use a persistent `WKWebsiteDataStore` identified by their
+machine's stable ID. A restore chooses the same store from the tab's machine. WebKit keeps
+each store's cookies and website data separate on this Mac.
+
+**zen on another machine reaches this Mac's app through both servers.** The app registers its
+control socket with its own server (`app.register`) at launch. A pane this app started on another
+machine carries `zen.started-by`, this Mac's server id, so `zen` there sends a page verb as `app.call`
+to that id unless an app it finds there shows the pane (`PageRoute.choose`). That machine's server routes it over the line this
+Mac's server dialed, and this Mac's server writes it to the registered socket with the line's
+terminal as `caller.terminal`. `ControlResponder.admitted` turns that into the pane showing the
+terminal and keeps it to `RelayedCallerScope`: a page it opens, and the pages it opened. The reply
+line travels back unparsed, so neither server reads the app's protocol.
 
 **`pane.snapshot` captures the app's own window with ScreenCaptureKit.** `PaneSnapshot` asks
 `SCShareableContent.currentProcess` for the window, which lists only this process's windows and

@@ -341,6 +341,24 @@ public final class TerminalServer {
         if let refused = MachineRefused.unconnected(reported: view) { throw refused }
     }
 
+    /// This Mac's port carrying loopback `host:port` on added machine `machine`, by its name or id, over its shared ssh
+    /// login. Throws `MachineRefused` with the server's reason, such as a machine reached through a command, which has
+    /// no ssh login.
+    public func forward(_ host: String, port: Int, on machine: String) async throws -> Int {
+        try await connection.connect()
+        do {
+            return try await connection.forward(host, port: port, on: machine)
+        } catch ServerError.refused(let kind, let message, _) {
+            throw MachineRefused(kind: kind, message: message)
+        }
+    }
+
+    /// Ends the forward `forward(_:port:on:)` added.
+    public func unforward(_ host: String, port: Int, on machine: String) async throws {
+        try await connection.connect()
+        try await connection.unforward(host, port: port, on: machine)
+    }
+
     /// Stops every stream and leaves every terminal running. A surface terminated after this detaches, never ends.
     public func detachAll() {
         isDetaching = true

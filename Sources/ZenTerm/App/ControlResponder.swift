@@ -21,7 +21,11 @@ struct ControlResponder {
     func respond(
         to request: ControlRequest, hangup: ControlHangup = ControlHangup(), reply: @escaping (ControlReply) -> Void
     ) {
-        respellingWorkspaceFolder(of: request) { dispatch($0, hangup: hangup, reply: reply) }
+        switch admitted(request) {
+        case .failure(let error): reply(.failure(error))
+        case .success(let request):
+            respellingWorkspaceFolder(of: request) { dispatch($0, hangup: hangup, reply: reply) }
+        }
     }
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
@@ -36,7 +40,14 @@ struct ControlResponder {
         case .tabClose: reply(closeTab(request))
         case .paneCanSplit: reply(checkSplit(request))
         case .paneFocus: reply(pages.focusPageIfAddressed(request) ?? focusPane(request))
-        case .paneClose: reply(pages.closePageIfAddressed(request) ?? closePane(request))
+        case .paneClose:
+            if let closed = pages.closePageIfAddressed(request) {
+                reply(closed)
+            } else if request.caller?.terminal != nil {
+                reply(.failure(ControlError(.notFound, "The web pane is closed.")))
+            } else {
+                reply(closePane(request))
+            }
         case .panePlace: placePane(request, reply: reply)
         case .paneSnapshot: snapshotPane(request, reply: reply)
         case .paneResize: reply(resizePane(request))

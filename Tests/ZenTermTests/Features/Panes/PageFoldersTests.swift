@@ -10,12 +10,14 @@ import ZenTermTestSupport
 struct PageFoldersTests {
     private let site = URL(fileURLWithPath: "/tmp/site", isDirectory: true)
     private let other = URL(fileURLWithPath: "/tmp/other", isDirectory: true)
+    private var siteHere: PageFolders.Folder { .init(machine: nil, path: site) }
+    private var otherHere: PageFolders.Folder { .init(machine: nil, path: other) }
 
     private final class Server {
-        var served: [URL] = []
-        var stopped: [URL] = []
-        var watches: [(folder: URL, since: String?)] = []
-        var answers: [URL: CheckedContinuation<(stamp: String, changed: Bool), Error>] = [:]
+        var served: [PageFolders.Folder] = []
+        var stopped: [PageFolders.Folder] = []
+        var watches: [(folder: PageFolders.Folder, since: String?)] = []
+        var answers: [PageFolders.Folder: CheckedContinuation<(stamp: String, changed: Bool), Error>] = [:]
         var run = 1
         var holdsStops = false
         var heldStops: [CheckedContinuation<Void, Never>] = []
@@ -26,8 +28,8 @@ struct PageFoldersTests {
             answers.removeAll()
         }
 
-        func answer(_ folder: URL, _ stamp: String, changed: Bool) {
-            answers.removeValue(forKey: folder)?.resume(returning: (stamp, changed))
+        func answer(_ folder: URL, on machine: String? = nil, _ stamp: String, changed: Bool) {
+            answers.removeValue(forKey: .init(machine: machine, path: folder))?.resume(returning: (stamp, changed))
         }
     }
 
@@ -43,7 +45,7 @@ struct PageFoldersTests {
         folders.serveAgainDelays = [.zero]
         folders.serveFolder = { folder in
             server.served.append(folder)
-            let name = folder.lastPathComponent
+            let name = "\(folder.machine ?? "here")/\(folder.path.lastPathComponent)"
             return URL(string: "http://127.0.0.1:\(4000 + server.run)/\(name)/")!
         }
         folders.stopServing = { folder in
@@ -68,16 +70,16 @@ struct PageFoldersTests {
         let first = Page()
         let second = Page()
 
-        let base = try await folders.serve(site, for: first)
-        #expect(try await folders.serve(site, for: second) == base)
+        let base = try await folders.serve(site, on: nil, for: first)
+        #expect(try await folders.serve(site, on: nil, for: second) == base)
         folders.keep([], for: first)
         await settle()
-        #expect(server.served == [site])
+        #expect(server.served == [siteHere])
         #expect(server.stopped.isEmpty)
 
         folders.keep([], for: second)
         await settle()
-        #expect(server.stopped == [site])
+        #expect(server.stopped == [siteHere])
         #expect(folders.servedFolders.isEmpty)
     }
 
@@ -86,19 +88,19 @@ struct PageFoldersTests {
         let folders = folders(server)
         let page = Page()
 
-        _ = try await folders.serve(site, for: page)
-        _ = try await folders.serve(other, for: page)
+        _ = try await folders.serve(site, on: nil, for: page)
+        _ = try await folders.serve(other, on: nil, for: page)
         folders.keep([other], for: page)
         await settle()
 
-        #expect(server.stopped == [site])
-        #expect(folders.servedFolders == [other])
+        #expect(server.stopped == [siteHere])
+        #expect(folders.servedFolders == [otherHere])
     }
 
     @Test func withoutAServerAServeThrowsAndHoldsNothingServed() async {
         let folders = PageFolders()
 
-        await #expect(throws: PageFolders.NoServer.self) { try await folders.serve(site, for: Page()) }
+        await #expect(throws: PageFolders.NoServer.self) { try await folders.serve(site, on: nil, for: Page()) }
         #expect(folders.servedFolders.isEmpty)
     }
 
@@ -109,9 +111,9 @@ struct PageFoldersTests {
         let second = Page()
         let elsewhere = Page()
 
-        _ = try await folders.serve(site, for: first)
-        _ = try await folders.serve(site, for: second)
-        _ = try await folders.serve(other, for: elsewhere)
+        _ = try await folders.serve(site, on: nil, for: first)
+        _ = try await folders.serve(site, on: nil, for: second)
+        _ = try await folders.serve(other, on: nil, for: elsewhere)
         await waitUntil("both folders to wait on a change") { server.answers.count == 2 }
 
         server.answer(site, "quiet", changed: false)
@@ -123,7 +125,7 @@ struct PageFoldersTests {
         #expect(first.changed == [site])
         #expect(second.changed == [site])
         #expect(elsewhere.changed.isEmpty)
-        #expect(server.watches.filter { $0.folder == site }.map(\.since) == [nil, "first", "quiet", "written"])
+        #expect(server.watches.filter { $0.folder == siteHere }.map(\.since) == [nil, "first", "quiet", "written"])
 
         folders.keep([], for: first)
         folders.keep([], for: second)
@@ -136,23 +138,54 @@ struct PageFoldersTests {
         #expect(server.watches.count == 6, "a stopped folder watches no more")
     }
 
+    @Test func aFolderOnAnotherMachineIsThatMachinesToServeWatchAndStop_apartFromTheSamePathHere() async throws {
+        let server = Server()
+        let folders = folders(server)
+        let here = Page()
+        let there = Page()
+        let onRohan = PageFolders.Folder(machine: "rohan", path: site)
+
+        let local = try await folders.serve(site, on: nil, for: here)
+        let remote = try await folders.serve(site, on: "rohan", for: there)
+        #expect(local != remote)
+        #expect(server.served == [siteHere, onRohan])
+        await waitUntil("both folders to wait on a change") { server.answers.count == 2 }
+
+        server.answer(site, on: "rohan", "written", changed: true)
+        await waitUntil("rohan's folder to watch again") {
+            server.watches.contains { $0.folder == onRohan && $0.since == "written" }
+        }
+        #expect(there.changed == [site])
+        #expect(here.changed.isEmpty)
+
+        folders.keep([site], for: there)
+        folders.keep([], for: there)
+        await settle()
+        #expect(server.stopped == [onRohan])
+        #expect(folders.servedFolders == [siteHere])
+        folders.keep([], for: here)
+        await settle()
+        server.answer(site, "late", changed: false)
+        server.answer(site, on: "rohan", "late", changed: false)
+    }
+
     @Test func aFolderWhoseServerRestartedIsServedAgain_andEachPageHoldingItMovesToItsNewURL() async throws {
         let server = Server()
         let folders = folders(server)
         let first = Page()
         let second = Page()
-        _ = try await folders.serve(site, for: first)
-        _ = try await folders.serve(site, for: second)
+        _ = try await folders.serve(site, on: nil, for: first)
+        _ = try await folders.serve(site, on: nil, for: second)
         await waitUntil("the folder to wait on a change") { server.answers.count == 1 }
 
         server.restart()
 
-        let moved = try #require(URL(string: "http://127.0.0.1:4002/site/"))
+        let moved = try #require(URL(string: "http://127.0.0.1:4002/here/site/"))
         await waitUntil("each page to move") { first.moved == [moved] && second.moved == [moved] }
-        #expect(server.served == [site, site])
-        #expect(try await folders.serve(site, for: first) == moved, "a later serve answers the new URL")
+        #expect(server.served == [siteHere, siteHere])
+        #expect(try await folders.serve(site, on: nil, for: first) == moved, "a later serve answers the new URL")
         await waitUntil("the new server's folder to be watched") { server.answers.count == 1 }
-        #expect(folders.watchedFolders == [site])
+        #expect(folders.watchedFolders == [siteHere])
 
         folders.keep([], for: first)
         folders.keep([], for: second)
@@ -173,8 +206,8 @@ struct PageFoldersTests {
         folders.watchFolder = nil
         let first = Page()
         let second = Page()
-        let firstBase = try await folders.serve(target, for: first)
-        #expect(try await folders.serve(alias, for: second) == firstBase)
+        let firstBase = try await folders.serve(target, on: nil, for: first)
+        #expect(try await folders.serve(alias, on: nil, for: second) == firstBase)
         #expect(server.served.count == 1)
 
         folders.keep([], for: first)
@@ -190,19 +223,19 @@ struct PageFoldersTests {
         let folders = folders(server)
         folders.watchFolder = nil
         let first = Page()
-        _ = try await folders.serve(site, for: first)
+        _ = try await folders.serve(site, on: nil, for: first)
         folders.keep([], for: first)
         await waitUntil("the stop to reach the server") { server.heldStops.count == 1 }
 
         let second = Page()
-        let reopening = Task { try await folders.serve(site, for: second) }
+        let reopening = Task { try await folders.serve(site, on: nil, for: second) }
         await settle()
-        #expect(server.served == [site])
+        #expect(server.served == [siteHere])
 
         server.holdsStops = false
         server.heldStops.removeFirst().resume()
         _ = try await reopening.value
-        #expect(server.served == [site, site])
+        #expect(server.served == [siteHere, siteHere])
         folders.keep([], for: second)
         await folders.settleStops(within: .seconds(1))
     }
@@ -211,7 +244,7 @@ struct PageFoldersTests {
         let server = Server()
         let folders = folders(server)
         let page = Page()
-        _ = try await folders.serve(site, for: page)
+        _ = try await folders.serve(site, on: nil, for: page)
         server.holdsStops = true
         folders.keep([], for: page)
         await waitUntil("the stop to reach the server") { server.heldStops.count == 1 }

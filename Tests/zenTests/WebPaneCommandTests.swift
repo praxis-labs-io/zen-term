@@ -71,6 +71,13 @@ final class WebPaneCommandTests: XCTestCase {
         }
     }
 
+    func test_aDestinationPathPassesThroughWithoutLocalValidationOrExpansion() throws {
+        try Data().write(to: folder.appending(path: "notes.md"))
+        for address in ["./missing.html", "/nowhere/missing.html", "~/notes.html", "notes.md"] {
+            XCTAssertEqual(try WebPane.absolute(address, folder: folder.path, checkingFile: false), address)
+        }
+    }
+
     func test_aNameReachesTheCallersPageBeforeAnotherPanes() {
         let view = Self.view([Self.page(40, name: "app", parent: 7), Self.page(41, name: "app", parent: 3)])
 

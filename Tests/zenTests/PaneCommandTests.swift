@@ -67,6 +67,20 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "snapshot"]))
     }
 
+    func test_aRelayedSnapshotsBytesLandInTheFileAskedFor_andALocalOneIsKeptAsWritten() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "relayed-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        let relayed = SnapshotResult(pane: 7, path: "/mac/7.png", width: 20, height: 10, scale: 2, png: png)
+
+        let kept = try PaneCommands.Snapshot.kept(relayed, at: file.path)
+
+        XCTAssertEqual(kept, SnapshotResult(pane: 7, path: file.path, width: 20, height: 10, scale: 2))
+        XCTAssertEqual(try Data(contentsOf: file), png)
+        let local = SnapshotResult(pane: 7, path: "/mac/7.png", width: 20, height: 10, scale: 2)
+        XCTAssertEqual(try PaneCommands.Snapshot.kept(local, at: file.path), local)
+    }
+
     func test_aPaneArgumentTakesAName() throws {
         let focus = try XCTUnwrap(try Zen.parseAsRoot(["pane", "focus", "review"]) as? PaneCommands.Focus)
         XCTAssertEqual(focus.pane, .name("review"))
