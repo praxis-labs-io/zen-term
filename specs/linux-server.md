@@ -58,7 +58,7 @@ Not covered: a helper whose parent's tab is in another machine's document. Its t
    - After installing on a Linux machine, the install runs `zen setup claude` and `zen setup pi` there.
 4. **ZEN-1201: Show a waiting float or split whose tab is gone on a machine no Mac runs on.** zen-term, M. Reachable in practice once ZEN-1126 lands.
    - A float or split on a machine with no ZenTerm of its own, whose labeled tab is gone, opens as a tab on the attached Macs exactly once. The document holds it once.
-   - With two Macs attached to that machine, they never both reopen it.
+   - With two apps showing that machine's document, the document never holds two tabs for it. Both may open the tab locally, under one key in one workspace, and the merge keeps one.
    - A tab another Mac saves more than `LayoutRecorder.longestWait` after its terminal started gets no duplicate.
    - Tested below the window, including two Macs racing.
 
