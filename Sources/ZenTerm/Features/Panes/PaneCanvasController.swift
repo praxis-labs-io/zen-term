@@ -786,7 +786,9 @@ final class PaneCanvasController: NSObject {
             case .points(let points): points
             }
         let side = (span + Double(ChromeMetrics.panelGap) / 2) / Double(extent)
-        applyRatio(onSideA ? side : 1 - side, to: split, axis: axis)
+        if let ratio = container.ratioFittingPanes(CGFloat(onSideA ? side : 1 - side), minimum: Self.minSplitExtent) {
+            applyRatio(Double(ratio), to: split, axis: axis)
+        }
         canvasView.layoutSubtreeIfNeeded()
         return true
     }

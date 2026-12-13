@@ -365,6 +365,21 @@ final class PaneCanvasControllerTests {
         #expect(abs(width(a) - 240) <= 1)
     }
 
+    @Test(.reducedMotion) func resizeToPoints_keepsBothPanesInTheSiblingSplitAtTheirMinimum() throws {
+        widen()
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        let b = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        let c = try #require(controller.focusedPaneToken)
+        layout()
+
+        #expect(controller.resize(token: a, axis: .vertical, to: .points(5000)))
+
+        #expect(abs(width(b) - 240) <= 1)
+        #expect(abs(width(c) - 240) <= 1)
+    }
+
     @Test(.reducedMotion) func resizeToFraction_pastTheMinimum_stopsAtIt_andLeavesFocusUnannounced() throws {
         let a = try #require(controller.focusedPaneToken)
         controller.split(.vertical)
