@@ -7,10 +7,10 @@ extension AppDelegate {
     // Before quit tears the panes down, each showing page keeps what it shows, so a relaunch can show it.
     func keepPageImages(then completion: @escaping () -> Void) {
         let pages = windows.flatMap { $0.pages().map { (token: $0.page.token, page: $0.page.page) } }
+        guard !pages.isEmpty else { return completion() }
         let store = PageImageStore.shared
         let finish = QuitStep(completion)
         Task {
-            guard !pages.isEmpty else { return finish.run() }
             Task {
                 try? await Task.sleep(for: Self.quitImagesBudget)
                 finish.run()
