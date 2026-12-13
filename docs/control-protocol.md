@@ -581,7 +581,9 @@ those verbs naming it fetch it from that Mac. It reads this machine's server alo
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
 `zen setup claude`, `zen setup codex`, and `zen setup pi` install a user skill and session
-integration for their agent. Each takes `--remove`. Codex uses `skills/zen/SKILL.md`
+integration for their agent. Each takes `--remove`. Use `--keep-edits` to install
+missing or outdated integrations. The command reports why it skipped an edited,
+newer, or current integration and exits successfully. Codex uses `skills/zen/SKILL.md`
 and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/hooks`
 before Codex runs it.
 `zen codex --workspace-access [arguments...]` launches Codex from a pane with an invocation-only workspace

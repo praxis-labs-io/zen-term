@@ -4,17 +4,7 @@ public typealias ClaudeSetup = SessionHookSetup
 
 /// Installs, refreshes and removes the zen skill and a JSON SessionStart hook.
 public struct SessionHookSetup: Sendable {
-    public enum State: Equatable, Sendable {
-        case notInstalled
-        /// Every part is installed, and each file differs from this build's only as an earlier build shipped it.
-        case outdated
-        /// A file holds edits no build shipped, a part is missing, or the SessionStart entry is not the one setup
-        /// writes, so updating would undo the user's change.
-        case edited
-        /// A later build installed these files and they are untouched, so this build must not replace them.
-        case newer
-        case current
-    }
+    public typealias State = AgentSetupState
 
     static let hookFileName = "zenterm-context.sh"
     static let stampFileName = "zenterm-context.build"
@@ -78,14 +68,16 @@ public struct SessionHookSetup: Sendable {
 
     var hookCommand: String { ClaudeSettings.command(for: hookURL) }
 
-    /// Reads what is installed; throws when settings.json cannot be read or is not the shape Claude Code reads.
-    public func state() throws(ClaudeSetupError) -> State {
+    /// Reads the integration state, optionally treating unregistered files at the Codex install paths as edits.
+    public func state(includingUnregisteredFiles: Bool = false) throws(ClaudeSetupError) -> State {
         let settings = try readSettings()
         let skill = try contents(of: skillURL)
         let hook = try contents(of: hookURL)
         if isCodex, let skill, let hook, try isFromNewerBuild(skill: skill, hook: hook) { return .newer }
         if !settings.hasOwnEntry() {
-            if isCodex, !recognizes(skill, as: files.skill), !recognizes(hook, as: files.hook) {
+            if isCodex, !includingUnregisteredFiles, !recognizes(skill, as: files.skill),
+                !recognizes(hook, as: files.hook)
+            {
                 return .notInstalled
             }
             if skill == nil, hook == nil { return .notInstalled }

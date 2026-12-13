@@ -2,16 +2,7 @@ import Foundation
 
 /// Installs, refreshes and removes the zen skill and extension in one Pi agent folder.
 public struct PiSetup: Sendable {
-    public enum State: Equatable, Sendable {
-        case notInstalled
-        /// Every part is installed, and each file differs from this build's only as an earlier build shipped it.
-        case outdated
-        /// A file holds edits no build shipped, or a part is missing, so updating would undo the user's change.
-        case edited
-        /// A later build installed these files and they are untouched, so this build must not replace them.
-        case newer
-        case current
-    }
+    public typealias State = AgentSetupState
 
     static let extensionFileName = "zenterm.js"
     static let stampFileName = "zenterm.build"

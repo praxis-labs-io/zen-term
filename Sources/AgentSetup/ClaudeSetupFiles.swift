@@ -62,13 +62,19 @@ public struct SessionHookFiles: Equatable, Sendable {
             else { continue }
             let shipped = Set(
                 digests.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
-            return Self(skill: skill, hook: hook, shippedDigests: shipped, build: build(of: contents))
+            return Self(
+                skill: skill, hook: hook, shippedDigests: shipped, build: build(contents: contents, bundle: candidate))
         }
         return nil
     }
 
-    private static func build(of contents: URL) -> Int? {
-        let plist = (try? Data(contentsOf: contents.appendingPathComponent("Info.plist")))
+    static func build(contents: URL, bundle: URL) -> Int? {
+        #if os(Linux)
+            let folder = bundle
+        #else
+            let folder = contents
+        #endif
+        let plist = (try? Data(contentsOf: folder.appendingPathComponent("Info.plist")))
             .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
         return (plist?["CFBundleVersion"] as? String).flatMap { Int($0) }
     }

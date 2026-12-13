@@ -7,6 +7,20 @@ struct SetupCommands: ParsableCommand {
         commandName: "setup", abstract: "Teach a coding agent to use zen.",
         subcommands: [Claude.self, Codex.self, PiAgent.self])
 
+    struct Options: ParsableArguments {
+        @Flag(help: "Remove what setup installed instead.")
+        var remove = false
+
+        @Flag(help: "Install only missing or outdated integrations. Skip edited, newer, and current integrations.")
+        var keepEdits = false
+
+        func validate() throws {
+            if remove && keepEdits {
+                throw ValidationError("Use --keep-edits for installation only.")
+            }
+        }
+    }
+
     struct Claude: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen skill and session hook for Claude Code, and print what changed.",
@@ -14,11 +28,10 @@ struct SetupCommands: ParsableCommand {
                 Writes skills/zen/SKILL.md and hooks/zenterm-context.sh in $CLAUDE_CONFIG_DIR, or ~/.claude \
                 when it is unset, and adds the hook under hooks.SessionStart in settings.json. Every other \
                 entry in settings.json stays. ZenTerm updates both when Claude starts after an app update, \
-                and asks first when either has edits. This command replaces them without asking.
+                and asks first when either has edits. Use --keep-edits to preserve edited integrations.
                 """)
 
-        @Flag(help: "Remove what setup installed instead.")
-        var remove = false
+        @OptionGroup var options: Options
 
         func run() throws {
             let lines = try changes(
@@ -34,9 +47,12 @@ struct SetupCommands: ParsableCommand {
             }
             let setup = ClaudeSetup(configRoot: ClaudeSetup.configRoot(environment: environment), files: files)
             do {
-                if remove {
+                if options.remove {
                     let removed = try setup.remove()
                     return removed.isEmpty ? ["Nothing to remove: zen isn't set up for Claude Code."] : removed
+                }
+                if options.keepEdits, let reason = try setup.state().skipReason {
+                    return ["Skipped Claude Code setup: \(reason)"]
                 }
                 let changed = try setup.install()
                 return changed.isEmpty ? ["Nothing to change: zen is set up for Claude Code."] : changed
@@ -54,8 +70,7 @@ struct SetupCommands: ParsableCommand {
                 $CODEX_HOME (default ~/.codex). Open /hooks in Codex to review and trust the hook.
                 """)
 
-        @Flag(help: "Remove what setup installed instead.")
-        var remove = false
+        @OptionGroup var options: Options
 
         func run() throws {
             let lines = try changes(
@@ -71,9 +86,12 @@ struct SetupCommands: ParsableCommand {
             }
             let setup = SessionHookSetup.codex(environment: environment, files: files)
             do {
-                if remove {
+                if options.remove {
                     let removed = try setup.remove()
                     return removed.isEmpty ? ["Nothing to remove: zen isn't set up for Codex."] : removed
+                }
+                if options.keepEdits, let reason = try setup.state(includingUnregisteredFiles: true).skipReason {
+                    return ["Skipped Codex setup: \(reason)"]
                 }
                 let changed = try setup.install()
                 let result = changed.isEmpty ? ["Nothing to change: zen is set up for Codex."] : changed
@@ -91,11 +109,10 @@ struct SetupCommands: ParsableCommand {
             discussion: """
                 Writes skills/zen/SKILL.md and extensions/zenterm.js in $PI_CODING_AGENT_DIR, or ~/.pi/agent \
                 when it is unset. ZenTerm updates both when Pi starts after an app update, and asks first when \
-                either has edits. This command replaces them without asking.
+                either has edits. Use --keep-edits to preserve edited integrations.
                 """)
 
-        @Flag(help: "Remove what setup installed instead.")
-        var remove = false
+        @OptionGroup var options: Options
 
         func run() throws {
             let lines = try changes(
@@ -111,9 +128,12 @@ struct SetupCommands: ParsableCommand {
             }
             let setup = PiSetup(configRoot: PiSetup.configRoot(environment: environment), files: files)
             do {
-                if remove {
+                if options.remove {
                     let removed = try setup.remove()
                     return removed.isEmpty ? ["Nothing to remove: zen isn't set up for Pi."] : removed
+                }
+                if options.keepEdits, let reason = try setup.state().skipReason {
+                    return ["Skipped Pi setup: \(reason)"]
                 }
                 let changed = try setup.install()
                 return changed.isEmpty ? ["Nothing to change: zen is set up for Pi."] : changed

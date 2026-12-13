@@ -51,14 +51,9 @@ public struct PiSetupFiles: Equatable, Sendable {
             let shipped = Set(
                 digests.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
             return PiSetupFiles(
-                skill: skill, extensionFile: extensionFile, shippedDigests: shipped, build: build(of: contents))
+                skill: skill, extensionFile: extensionFile, shippedDigests: shipped,
+                build: SessionHookFiles.build(contents: contents, bundle: candidate))
         }
         return nil
-    }
-
-    private static func build(of contents: URL) -> Int? {
-        let plist = (try? Data(contentsOf: contents.appendingPathComponent("Info.plist")))
-            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
-        return (plist?["CFBundleVersion"] as? String).flatMap { Int($0) }
     }
 }
