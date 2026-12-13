@@ -299,7 +299,7 @@ public final class PageSurface: NSObject, ServedPage {
         fileLoad = nil
         awaited = nil
         nativeDownloadRequest = nil
-        tunnelOpening?.cancel()
+        cancelTunnelOpening()
         if let tunnel, PageAddress.isLoopback(url) {
             open(request, through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
         } else if url.isFileURL, let folders {
@@ -334,7 +334,7 @@ public final class PageSurface: NSObject, ServedPage {
         refused: @escaping @MainActor () -> Void = {}
     ) {
         fileLoad = nil
-        tunnelOpening?.cancel()
+        cancelTunnelOpening()
         let state = tunnel == nil ? savedState : nil
         restoring = state
         failure = nil
@@ -433,7 +433,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     private func loadServedURL(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
         if let tunnel {
-            tunnelOpening?.cancel()
+            cancelTunnelOpening()
             open(URLRequest(url: url), through: tunnel, reloading: false, downloadPolicy: downloadPolicy)
         } else {
             loadRequest(URLRequest(url: url), in: webView, downloadPolicy: downloadPolicy)
@@ -546,7 +546,7 @@ public final class PageSurface: NSObject, ServedPage {
         isNavigating = true
         awaited = nil
         if let tunnel, let url, PageAddress.isLoopback(url) {
-            tunnelOpening?.cancel()
+            cancelTunnelOpening()
             open(URLRequest(url: url), through: tunnel, reloading: true)
         } else if made.url == nil, let pendingURL {
             start(URLRequest(url: pendingURL), in: made)
@@ -555,15 +555,23 @@ public final class PageSurface: NSObject, ServedPage {
         }
     }
 
+    private func cancelTunnelOpening() {
+        tunnelOpening?.cancel()
+        tunnelOpening = nil
+    }
+
     private func open(
         _ request: URLRequest, through tunnel: PageTunnel, reloading: Bool,
         downloadPolicy: PageDownloadPolicy = .confirm
     ) {
         guard let url = request.url else { return }
+        awaited = nil
+        made?.stopLoading()
         tunnelOpening = Task { [weak self] in
             do {
                 let local = try await tunnel.open(url)
                 guard let self, !Task.isCancelled else { return }
+                self.tunnelOpening = nil
                 if reloading, local == self.webView.url {
                     self.awaited = self.webView.reload()
                 } else {
@@ -572,8 +580,9 @@ public final class PageSurface: NSObject, ServedPage {
                     self.loadRequest(forwarded, in: self.webView, downloadPolicy: downloadPolicy)
                 }
             } catch {
-                guard !Task.isCancelled else { return }
-                self?.failed(error)
+                guard !Task.isCancelled, let self else { return }
+                self.tunnelOpening = nil
+                self.failed(error)
             }
         }
     }
@@ -594,7 +603,7 @@ public final class PageSurface: NSObject, ServedPage {
         coverTimeout = nil
         made?.configuration.userContentController.removeAllScriptMessageHandlers()
         made?.stopLoading()
-        tunnelOpening?.cancel()
+        cancelTunnelOpening()
         tunnel?.close()
         for (download, _, destination) in downloading {
             download.delegate = nil
@@ -820,7 +829,8 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func failed(_ error: Error, in navigation: WKNavigation? = nil) {
-        guard fileLoad == nil else { return }
+        guard fileLoad == nil, tunnelOpening == nil else { return }
+        if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         let error = error as NSError
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
@@ -946,6 +956,8 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        guard tunnelOpening == nil else { return }
+        if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         downloadPageURL = nil
         nativeDownloadRequest = nil
         navigationDownloadPolicy = .confirm
@@ -960,7 +972,8 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
-        guard fileLoad == nil else { return }
+        guard fileLoad == nil, tunnelOpening == nil else { return }
+        if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         failure = nil
         if cover != nil, webView.window?.isVisible == true {
             finishedBehindCover = true
