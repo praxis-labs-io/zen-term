@@ -308,7 +308,7 @@ final class PaneCanvasController: NSObject {
         else { return false }
         page.restore(state, else: url) {
             Log.warning(
-                "WebKit refused the \(state.count) byte session state of \(address), so the page loads "
+                "WebKit refused a \(state.count) byte session state, so the page loads "
                     + "its URL without its history or scroll",
                 category: .surface)
         }
