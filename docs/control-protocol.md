@@ -791,8 +791,9 @@ its own, sends each request through `app.call` to that server, which hands it to
 pane's terminal as `caller.terminal`. `zen pane open`, `navigate`, `eval`, `console` and
 `snapshot` go that way, and so do `zen pane read` and `close` naming a pane, before they look for
 a terminal: a page the app does not know as one this pane opened falls through to the terminal
-of that name. `zen pane open` there takes no `--pane`. A server with no app, or a pane the app no
-longer shows, exits 3 with why.
+of that name. They also try the terminal when the app is unavailable or no longer shows the
+caller. `zen pane open` there takes no `--pane`. `open`, `navigate`, `eval`, `console` and
+`snapshot` exit 3 with why when the app is unavailable or no longer shows the caller.
 
 ### `zen pane run`
 

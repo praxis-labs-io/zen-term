@@ -31,7 +31,9 @@ struct AppRelay: Sendable {
         let reply = try await server.call { connection in
             do {
                 return try await connection.callApp(request, from: terminal, on: core, timeout: TimeInterval(seconds))
-            } catch ServerError.refused(kind: "unavailable", let message, _) {
+            } catch ServerError.refused(let kind, let message, _)
+                where kind == "unavailable" || kind == "machine_unknown"
+            {
                 throw ZenFailure.noInstance("zen can't reach the app that shows this pane: \(message).")
             }
         }
