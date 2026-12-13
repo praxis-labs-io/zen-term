@@ -38,7 +38,7 @@ final class PageForwardsTests {
     @Test func aPageLoadsThisMacsPortAndReportsTheMachinesOwn() async throws {
         let tunnel = forwards.tunnel(on: "rohan")
         let local = try await tunnel.open(URL(string: "http://localhost:3000/app?x=1")!)
-        #expect(forwarded == ["rohan localhost:3000"])
+        #expect(forwarded == ["rohan 127.0.0.1:3000"])
         #expect(local == URL(string: "http://localhost:4100/app?x=1")!)
         #expect(tunnel.carries(local))
         #expect(tunnel.remote(local) == URL(string: "http://localhost:3000/app?x=1")!)
@@ -59,14 +59,15 @@ final class PageForwardsTests {
         let first = forwards.tunnel(on: "rohan")
         let second = forwards.tunnel(on: "rohan")
         _ = try await first.open(URL(string: "http://localhost:3000/")!)
-        _ = try await second.open(URL(string: "http://localhost:3000/other")!)
+        let alias = try await second.open(URL(string: "http://127.0.0.1:3000/other")!)
+        #expect(alias.host() == "127.0.0.1")
         first.close()
         await settle()
         #expect(unforwarded.isEmpty)
         #expect(second.carries(URL(string: "http://localhost:4100/")!))
         second.close()
         await settle()
-        #expect(unforwarded == ["rohan localhost:3000"])
+        #expect(unforwarded == ["rohan 127.0.0.1:3000"])
         #expect(!second.carries(URL(string: "http://localhost:4100/")!))
     }
 
@@ -102,7 +103,7 @@ final class PageForwardsCanvasTests {
         defer { canvas.shutdown(by: .agent) }
         let page = try #require(canvas.pageHandles.first?.page)
         _ = await page.settled(within: 1)
-        #expect(recorder.forwarded == ["rohan localhost:3000"])
+        #expect(recorder.forwarded == ["rohan 127.0.0.1:3000"])
     }
 
     @Test func aWebPaneOnThisMacLoadsItsLoopbackDirectly() throws {

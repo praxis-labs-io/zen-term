@@ -14,9 +14,11 @@ final class MachinePageTunnel: PageTunnel {
     }
 
     func open(_ url: URL) async throws -> URL {
-        guard let forwards, let host = url.host(percentEncoded: false) else { return url }
+        guard let forwards, let host = url.host(percentEncoded: false)?.lowercased() else { return url }
+        let destination =
+            host == "localhost" || host.hasSuffix(".localhost") ? "127.0.0.1" : host == "[::1]" ? "::1" : host
         let local = try await forwards.open(
-            PageForwards.Key(machine: machine, host: host, port: Self.port(of: url)), for: self)
+            PageForwards.Key(machine: machine, host: destination, port: Self.port(of: url)), for: self)
         if isClosed { forwards.release(self) }
         return Self.url(url, port: local)
     }
