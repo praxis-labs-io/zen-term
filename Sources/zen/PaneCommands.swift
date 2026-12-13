@@ -316,14 +316,18 @@ struct PaneCommands: ParsableCommand {
         func validate() throws { _ = try target.required() }
 
         func run() async throws {
-            let verbs = try ServerPaneVerbs.showing(connection)
+            let args = ControlArgs(force: force ? true : nil, pane: pane)
+            let relayed = try await PageRoute.relayed(.paneClose, args, connection, expecting: NoPayload.self)
+            if relayed.page != nil { return }
+            let verbs =
+                relayed.attempted
+                ? ServerPaneVerbs(server: MachineServer.resolve())
+                : try ServerPaneVerbs.showing(connection)
             if let (app, page) = verbs.webPane(pane), let token = page.token {
                 let args = ControlArgs(force: force ? true : nil, pane: .token(token))
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
                 return
             }
-            let args = ControlArgs(force: force ? true : nil, pane: pane)
-            if try await PageRoute.relayed(.paneClose, args, connection, expecting: NoPayload.self) != nil { return }
             let server = verbs.server
             guard let app = verbs.app else {
                 return try await server.call { connection in
@@ -502,7 +506,14 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            let verbs = try ServerPaneVerbs.showing(connection)
+            let relayed = try await PageRoute.relayed(
+                .pageRead, ControlArgs(pane: pane, links: links ? true : nil), connection,
+                expecting: PageResult.self, sending: !sinceTask)
+            if let page = relayed.page { return try Self.printPage(page, lines: lines) }
+            let verbs =
+                relayed.attempted
+                ? ServerPaneVerbs(server: MachineServer.resolve())
+                : try ServerPaneVerbs.showing(connection)
             if let (app, page) = verbs.webPane(pane), let token = page.token {
                 if sinceTask {
                     throw ZenFailure.app(
@@ -511,13 +522,6 @@ struct PaneCommands: ParsableCommand {
                 let args = ControlArgs(pane: .token(token), links: links ? true : nil)
                 return try Self.printPage(
                     try WebPane.client(app).send(.pageRead, args, expecting: PageResult.self), lines: lines)
-            }
-            if !sinceTask,
-                let read = try await PageRoute.relayed(
-                    .pageRead, ControlArgs(pane: pane, links: links ? true : nil), connection,
-                    expecting: PageResult.self)
-            {
-                return try Self.printPage(read, lines: lines)
             }
             if links { throw ZenFailure.app("`--links` applies to a web pane.") }
             let read = try await verbs.read(pane, lines: lines, sinceTask: sinceTask)

@@ -29,19 +29,20 @@ enum PageRoute {
     // A page this pane opened through a relay, which a name or token reaches before a terminal: nil when there is no
     // relay, or the app knows no such page.
     static func relayed<Payload: ControlPayload>(
-        _ cmd: ControlCommand, _ args: ControlArgs, _ connection: ConnectionOptions, expecting: Payload.Type
-    ) async throws(ZenFailure) -> Payload? {
-        guard args.pane != nil, connection.socket == nil, (try? connection.runningClient())??.caller == nil,
-            let relay = try await AppRelay.find()
-        else { return nil }
+        _ cmd: ControlCommand, _ args: ControlArgs, _ connection: ConnectionOptions, expecting: Payload.Type,
+        sending: Bool = true
+    ) async throws(ZenFailure) -> (attempted: Bool, page: Payload?) {
+        guard args.pane != nil, connection.socket == nil, let relay = try await AppRelay.find()
+        else { return (false, nil) }
+        if !sending { return (true, nil) }
         do throws(ZenFailure) {
             switch try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self) {
-            case .success(let answer): return answer
-            case .failure(let error) where error.code == .notFound || error.code == .notShown: return nil
+            case .success(let answer): return (true, answer)
+            case .failure(let error) where error.code == .notFound || error.code == .notShown: return (true, nil)
             case .failure(let error): throw ControlClient.failure(error)
             }
         } catch let failure where failure.exitCode == ZenFailure.noInstanceCode {
-            return nil
+            return (true, nil)
         }
     }
 
