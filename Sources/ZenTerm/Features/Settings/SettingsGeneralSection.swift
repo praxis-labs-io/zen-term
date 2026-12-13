@@ -27,7 +27,8 @@ final class SettingsGeneralSection: SettingsFormSection {
                 blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
             self.addTextRow(
                 key: "agents", caption: "Agent programs",
-                blurb: "claude, codex and pi are built in", placeholder: "gemini, opencode",
+                blurb: "claude, codex, pi, agy, antigravity and gemini are built in",
+                placeholder: "opencode, aider",
                 read: { $0.agents.joined(separator: ", ") })
             self.addToggleRow(
                 key: "agent-processes", caption: "List agent processes",

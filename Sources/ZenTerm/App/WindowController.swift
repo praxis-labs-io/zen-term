@@ -3573,7 +3573,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let previous = self.agentStates.title(of: surface)
             self.agentStates.noteTitle(title, of: surface)
             var joined = false
-            if !self.agents.contains(surface), let name = AgentRules.agentName(matching: title) {
+            if let name = AgentRules.agentName(matching: title, for: self.agents.agents[surface]) {
                 self.identifyAgent(surface, name: name, source: .signal)
                 joined = true
             }
@@ -3615,7 +3615,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard self.agents.agents[surface]?.hasExited != true else { return }
             if let status {
                 let name = status.app.map(AgentKey.listed)
-                self.identifyAgent(surface, name: name, source: .signal)
+                self.identifyAgent(surface, name: name, source: .status)
             }
             guard self.agents.contains(surface) else { return }
             let previous = self.agentStates.status(of: surface)
@@ -3643,7 +3643,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return false
         }
         Log.info("agent \(agent.name ?? AgentRoster.unnamed): \(outcome.label)", category: .workspace)
-        if attention.agentWait(of: surface) != nil, wasBlocked || resumesAfterAsking(next, agent: agent) {
+        if attention.agentWait(of: surface) != nil, wasBlocked || (next == .working && AgentKey.of(agent.name) != nil) {
             answerAgent(surface)
         }
         applyDerived(next, to: surface)
@@ -3825,13 +3825,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // An arrow key at a prompt sends nothing, so an agent that signals its own answer is never answered by a key.
     private func awaitsSignalAnswer(_ surface: SurfaceID) -> Bool {
-        guard let agent = agents.live(surface) else { return false }
-        let signalsItsAnswer = AgentKey.of(agent.name) != nil || agentStates.status(of: surface) != nil
-        return signalsItsAnswer && attention.agentWait(of: surface) == .ask
-    }
-
-    private func resumesAfterAsking(_ next: AgentSignalState, agent: AgentRoster.Agent) -> Bool {
-        next == .working && AgentKey.of(agent.name) != nil
+        guard let agent = agents.live(surface), attention.agentWait(of: surface) == .ask else { return false }
+        if agentStates.status(of: surface) != nil { return true }
+        let key = AgentKey.of(agent.name)
+        return key == "gemini" ? agentStates.state(of: surface) == .blocked : key != nil
     }
 
     // The row takes its tone from the store and its words from the roster, so both clear here or the row lies.

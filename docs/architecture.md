@@ -520,9 +520,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   priority wins, a tie keeps the first). The regions are the two pushed signals, `oscTitle`
   and `oscProgress`. **No match falls back to `idle`, never `blocked`**: a false alarm costs
   more than a quiet row, so an agent we ship no rules for reads idle and still gets working
-  from OSC 9;4. Codex emits no progress at all and its title carries all three states;
-  Claude's title flickers to idle mid-turn while progress holds working, so without a report
-  Claude's title is read for the row's message and never for its state.
+  from OSC 9;4. Codex uses its title for state. Gemini uses its dynamic title and falls
+  back to OSC 9;4 when the title has no state. Claude's title flickers to idle mid-turn while
+  progress holds working, so without a report Claude's title supplies the row's message.
 - **`AgentStateTracker` publishes transitions, not events.** It holds each agent's latest
   report, title and progress, and drops anything that does not move the derived state, because
   Codex's title changes on every spinner frame and its blocked title blinks. A
@@ -549,15 +549,14 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **An agent is blocked, done, working or idle** (`AttentionTone`). Its wait
   (`agentWait(of:)`) is an `ask` (blocked) or a `turnEnd` (done), and what answers it is the
   difference.
-  - An **ask** (a `blocked` report, a notification, Codex's Action Required title, a crash)
-    latches whatever the pane's focus, since the signal behind it comes only once, so a
-    split asking in the active tab reads blocked. It banners whenever the app is in the
-    background. Looking at a prompt is not answering it. Claude and Codex answer their own
-    ask: Claude when its report leaves `blocked` (without a report, when a spinner title
-    follows its `✳` prompt title), Codex when its title leaves the prompt, and either when a
-    turn starts. A key at their prompt answers nothing, since an arrow
-    key sends nothing. Any other agent is answered by typing into the pane, where a key the
-    chrome did not claim is aimed at the agent and a reserved chord is not.
+  - An **ask** (a `blocked` report or title, a notification, or a crash) latches regardless
+    of pane focus and shows a banner when the app is in the background. A visit marks it
+    seen. An OSC 7501 report answers when it leaves `blocked`. Without a report, Claude
+    answers when its spinner title follows its `✳` prompt title, and Codex and Gemini answer
+    when their title leaves the blocked state. A working transition can also answer any
+    of these three agents. Typing in the pane answers agents that do not report their
+    answer. For Gemini, typing can answer a notification if its title does not say
+    `blocked`.
   - A **turn end** (a named agent's `working` falling) waits only if its surface is not
     seen. It latches the surface as well and raises the waiting card, with no banner.
     Looking at it, a new turn, typing or the agent exiting answers it.
@@ -569,9 +568,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   in. A launch whose program is a known or listed agent (`GeneralConfig.listedAgents`: `agents` plus the `ai` program) joins at launch, idle included; any
   surface that sends an OSC 7501 report joins on it, named by its `app`, as does one that
   sends indeterminate OSC 9;4, an OSC 777 whose title names a known or listed agent as a
-  whole token, and a title an agent's identification pattern recognises. The last is the
-  only way in for a hand-launched Codex, which emits no progress and notifies on only some
-  stops, and for a hand-launched Claude without 7501 before its first turn. An agent
+  whole token, and a title an agent's identification pattern recognises. Title patterns
+  identify hand-launched Claude, Codex and Gemini, including panes that joined on progress. An OSC
+  7501 name takes precedence over title and notification guesses. An agent
   leaves when its surface is released, when its command finishes, or when its busy reading falls (the program exited to the
   shell), once its wait is answered. Only a *fall* from busy counts: a surface polled
   before its program starts has not been busy yet. A fall settles one poll later, so the

@@ -145,7 +145,7 @@ struct ProcessIcon: Equatable {
     // An agent names itself in words (`Claude Code`), so any one of them can be its program.
     static func forAgent(_ name: String) -> ProcessIcon {
         let words = Set(name.lowercased().split { !$0.isLetter }.map(String.init))
-        return agents.first { words.contains($0.program) }?.icon ?? unknownAgent
+        return agents.first { !words.isDisjoint(with: $0.names) }?.icon ?? unknownAgent
     }
 
     // Lucide draws inside a margin the brand marks lack, so its glyphs take a slightly larger box.
@@ -183,14 +183,15 @@ struct ProcessIcon: Equatable {
         TerminalColor(red: UInt8(hex >> 16 & 0xFF), green: UInt8(hex >> 8 & 0xFF), blue: UInt8(hex & 0xFF))
     }
 
-    private static let agents: [(program: String, icon: ProcessIcon)] = [
-        ("claude", brand("Claude Code", "claude", 0xD97757, 0xFFFFFF)),
-        ("codex", brand("Codex", "openai", 0xFFFFFF, 0x0D0D0D)),
-        ("gemini", artwork("Gemini", "gemini-color", 0xFFFFFF)),
-        ("copilot", brand("Copilot", "copilot", 0x0D1117, 0xFFFFFF)),
-        ("opencode", brand("OpenCode", "opencode", 0x0A0A0A, 0xF1ECEC, scale: 0.9)),
-        ("pi", artwork("Pi", "pi-agent", 0x141414)),
-        ("ollama", brand("Ollama", "ollama", 0xFFFFFF, 0x000000)),
+    private static let agents: [(names: [String], icon: ProcessIcon)] = [
+        (["claude"], brand("Claude Code", "claude", 0xD97757, 0xFFFFFF)),
+        (["codex"], brand("Codex", "openai", 0xFFFFFF, 0x0D0D0D)),
+        (["agy", "antigravity"], brand("Antigravity", "antigravity", 0x0F1117, 0xFFFFFF)),
+        (["gemini"], artwork("Gemini", "gemini-color", 0xFFFFFF)),
+        (["copilot"], brand("Copilot", "copilot", 0x0D1117, 0xFFFFFF)),
+        (["opencode"], brand("OpenCode", "opencode", 0x0A0A0A, 0xF1ECEC, scale: 0.9)),
+        (["pi"], artwork("Pi", "pi-agent", 0x141414)),
+        (["ollama"], brand("Ollama", "ollama", 0xFFFFFF, 0x000000)),
     ]
 
     // Brand colors are the one place the chrome names a color: they belong to the brand, never the theme.
@@ -249,7 +250,7 @@ struct ProcessIcon: Equatable {
     ]
 
     private static let byProgram: [String: ProcessIcon] = Dictionary(
-        agents.map { ($0.program, $0.icon) } + programs.flatMap { entry in entry.names.map { ($0, entry.icon) } },
+        (agents + programs).flatMap { entry in entry.names.map { ($0, entry.icon) } },
         uniquingKeysWith: { first, _ in first })
 
     private static let byMark: [String: ProcessIcon] = Dictionary(
@@ -259,5 +260,5 @@ struct ProcessIcon: Equatable {
         [shell, unknownAgent, worktree] + agents.map(\.icon) + programs.map(\.icon)
     }
 
-    static var programNamesForTesting: [String] { agents.map(\.program) + programs.flatMap(\.names) }
+    static var programNamesForTesting: [String] { (agents + programs).flatMap(\.names) }
 }
