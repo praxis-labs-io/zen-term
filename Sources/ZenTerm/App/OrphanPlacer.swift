@@ -136,6 +136,7 @@ final class OrphanPlacer {
         preferring window: (any OrphanAdopter)? = nil
     ) {
         let server = server()
+        let core = server.flatMap(self.core)
         let listed = found.compactMap { Self.resolved($0, by: server) }
         let unshown = listed.filter(isUnshown)
         let orphans = unshown.filter { $0.placement == .workspace } + unshown.filter { $0.placement != .workspace }
@@ -152,8 +153,8 @@ final class OrphanPlacer {
             let adopt = { (orphan: LayoutRestore.Orphan, placements: [OrphanPlacement]) in
                 placements.contains { placement in adopters.contains { $0.adopt(orphan, into: placement) } }
             }
-            if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly)) { continue }
-            if Self.waitsForItsTab(found) {
+            if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly, core: core)) { continue }
+            if Self.waitsForItsTab(found, core: core) {
                 if adopt(found.reopeningItsGoneTab(into: found.workspace), [.itsTab]) { continue }
                 guard !intoItsTabOnly, let into = reopening(found) else { continue }
                 if into.contains(where: { adopt(found.reopeningItsGoneTab(into: $0), [.itsWorkspace]) })
@@ -174,22 +175,24 @@ final class OrphanPlacer {
     }
 
     // A split, another machine's new tab or a new workspace takes the key its label gives, so every Mac uses the same one.
-    static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool) -> [OrphanPlacement] {
+    static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool, core: String?) -> [OrphanPlacement] {
         let splits = if case .beside? = orphan.placement, orphan.tab != nil { true } else { false }
         let inItsTab: [OrphanPlacement] = splits ? [.besidePane, .itsTab] : [.itsTab]
-        guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil, !waitsForItsTab(orphan) else {
+        guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil, !waitsForItsTab(orphan, core: core) else {
             return inItsTab
         }
         return inItsTab + [.itsWorkspace] + (orphan.placement == .workspace ? [.newWorkspace] : [])
     }
 
-    // Only `tab` makes a tab under its key. A float or split waits for the tab its key names to arrive in a layout, since
-    // a tab made here under that key would replace the real one's panes when the document merges.
-    private static func waitsForItsTab(_ orphan: LayoutRestore.Orphan) -> Bool {
+    // Only `tab` makes a tab under its key. A float, a split or another app's pane waits for the tab its key names to
+    // arrive in a layout, since a tab made here under that key would replace the real one's panes when the document
+    // merges. This app's own pane has no other writer to wait for.
+    private static func waitsForItsTab(_ orphan: LayoutRestore.Orphan, core: String?) -> Bool {
         guard orphan.tab != nil else { return false }
         switch orphan.placement {
         case .float?, .beside?: return true
-        case .tab?, .workspace?, nil: return false
+        case nil: return orphan.startedBy.map { $0 != core } ?? false
+        case .tab?, .workspace?: return false
         }
     }
 
