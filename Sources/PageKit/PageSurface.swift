@@ -41,6 +41,7 @@ public final class PageSurface: NSObject {
 
     // A page a script holds in a loop never answers, so its title falls back to the one WebKit last reported.
     private static let titleWait = Duration.seconds(2)
+    var pauseBetweenTextProbes: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     private let webView: PageWebView
     private var pendingURL: URL?
@@ -83,17 +84,7 @@ public final class PageSurface: NSObject {
         return links;
         """
 
-    // No timer of its own: WebKit throttles timers in a hidden page, so the deadline is the Swift race.
-    private static let awaitsText = """
-        const shows = () => document.body !== null && document.body.innerText.includes(target);
-        if (shows()) return true;
-        return await new Promise((resolve) => {
-            const observer = new MutationObserver(() => {
-                if (shows()) { observer.disconnect(); resolve(true); }
-            });
-            observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
-        });
-        """
+    private static let showsText = "return document.body !== null && document.body.innerText.includes(target);"
 
     // Follows the script's function, so a value that JSON cannot encode throws rather than answering null.
     private static let returnsJSON = """
@@ -262,21 +253,25 @@ public final class PageSurface: NSObject {
     /// Waits until the page's visible text contains `text`, at most `seconds`, across loads that replace the
     /// document. False at the deadline.
     public func waitForText(_ text: String, within seconds: Double) async -> Bool {
-        let deadline = Date(timeIntervalSinceNow: seconds)
-        while deadline.timeIntervalSinceNow > 0 {
-            do {
-                let shown = try await race(within: .seconds(deadline.timeIntervalSinceNow)) {
-                    try await self.webView.callAsyncJavaScript(
-                        Self.awaitsText, arguments: ["target": text], in: nil, contentWorld: .defaultClient)
-                        as? Bool == true
+        let deadline = ContinuousClock.now + .seconds(seconds)
+        while ContinuousClock.now < deadline, !Task.isCancelled {
+            if !isNavigating, !webView.isLoading {
+                do {
+                    let shown = try await race(within: ContinuousClock.now.duration(to: deadline)) {
+                        try await self.webView.callAsyncJavaScript(
+                            Self.showsText, arguments: ["target": text], in: nil, contentWorld: .defaultClient)
+                            as? Bool == true
+                    }
+                    if shown != false { return shown == true }
+                } catch PageScriptError.replaced {
+                    continue
+                } catch {
+                    guard isNavigating || webView.isLoading else { return false }
                 }
-                return shown == true
-            } catch PageScriptError.replaced {
-                _ = await settled(within: deadline.timeIntervalSinceNow)
-            } catch {
-                guard isNavigating || webView.isLoading else { return false }
-                _ = await settled(within: deadline.timeIntervalSinceNow)
             }
+            let pause = min(.milliseconds(100), ContinuousClock.now.duration(to: deadline))
+            guard pause > .zero else { return false }
+            do { try await pauseBetweenTextProbes(pause) } catch { return false }
         }
         return false
     }
