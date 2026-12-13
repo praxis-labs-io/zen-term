@@ -424,7 +424,7 @@ final class PaneCanvasController: NSObject {
     }
 
     private func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
-        PaneHeader.Content(process: .web, name: page.title, path: page.url.map(Self.shownAddress) ?? "")
+        PaneHeader.Content(process: .web, name: page.title, path: page.url.map { Self.shownAddress($0) } ?? "")
     }
 
     // At rest an address reads without its scheme; a file reads as its path.
