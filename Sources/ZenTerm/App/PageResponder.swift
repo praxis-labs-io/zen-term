@@ -96,7 +96,7 @@ struct PageResponder {
         Task { @MainActor in
             let load = await page.settled(within: waits.settle)
             do {
-                let text = try await page.text(within: waits.script)
+                async let text = page.text(within: waits.script)
                 let links =
                     wantsLinks
                     ? try await page.links(within: waits.script).map { PageResult.Link(text: $0.text, url: $0.url) }
@@ -105,7 +105,7 @@ struct PageResponder {
                     .success(
                         PageResult(
                             pane: token, url: load.url, title: load.title, status: load.status, error: load.error,
-                            text: text, links: links)))
+                            text: try await text, links: links)))
             } catch PageScriptError.timedOut(let seconds) {
                 reply(.failure(ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")))
             } catch PageScriptError.replaced {
