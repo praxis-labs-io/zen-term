@@ -57,7 +57,12 @@ final class WebPaneOpeningTests: WindowTestCase {
         let c = makeWindow()
         let tabs = c.tabOrderForTesting.count
 
-        c.handle(.newWebPane(.left))
+        let key = KeyInterceptor()
+        key.setKeymap([Chord(command: true, option: true, key: "w"): .newWebPane(.left)])
+        key.onReservedChord = { c.handle($0) }
+        key.start()
+        defer { key.stop() }
+        NSApp.sendEvent(try TypedKey.chord("w", [.command, .option], keyCode: 13).event(in: c.window))
 
         XCTAssertEqual(c.pages().count, 1)
         XCTAssertNil(c.pages().first?.page.page.url, "an empty address loaded a page")
@@ -77,9 +82,13 @@ final class WebPaneOpeningTests: WindowTestCase {
         let field = try XCTUnwrap(
             descendants(of: palette).compactMap { $0 as? NSTextField }.first { $0.delegate === palette })
 
-        field.stringValue = file.path
-        palette.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
-        palette.activate(index: palette.selected, modifiers: [])
+        XCTAssertTrue(c.window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.insertText(file.path, replacementRange: editor.selectedRange())
+        waitUntil(
+            (palette.rowViews.first as? SelectableRowView)?.title == "Open \(file.path) in New Tab",
+            "the palette to list the address")
+        c.window.sendEvent(try TypedKey.returnKey.event(in: c.window))
 
         XCTAssertEqual(c.tabOrderForTesting.count, tabs + 1)
         XCTAssertEqual(c.pages().first?.page.page.url, file.standardizedFileURL)
