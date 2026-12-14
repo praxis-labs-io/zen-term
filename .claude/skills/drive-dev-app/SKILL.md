@@ -161,7 +161,7 @@ Run everything from the worktree root.
 S=.claude/skills/drive-dev-app/zt-drive.sh
 
 $S preflight                      # permissions + what is already running
-$S launch                         # start bin/run and wait for this worktree's dev build
+$S launch                         # start bin/run and wait for this worktree's dev window
 $S verify-symbol drainAllSessions # PROVE the build has your change
 ```
 
@@ -169,10 +169,10 @@ $S verify-symbol drainAllSessions # PROVE the build has your change
 runbook run against a stale binary tests the bug you are trying to fix and passes
 for the wrong reason. Pass any symbol your change introduces.
 
-`launch` reports errors from `zen` and returns an error if the build does not
-start. Inside ZenTerm it tries a `dev-build` pane, then a tab if the pane command
-fails. Outside ZenTerm it starts `bin/run` in the background and prints the log
-path.
+`launch` waits up to 120 seconds for the dev build to open a window. It reports
+an error if the build exits first or the window never opens. Inside ZenTerm it
+tries a `dev-build` pane, then a tab if the pane command fails. Outside ZenTerm
+it starts `bin/run` in the background and prints the log path.
 
 Then drive it:
 
