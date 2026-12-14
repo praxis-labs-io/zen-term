@@ -1886,8 +1886,9 @@ reports none.
   terminal makes a workspace only with a `zen.workspace` key. The adopting window records it like any change, so the app stays the one writer of pane
   trees. A `float` placement or a terminal carrying `zen.parent` opens as a float
   pane in the tab its `zen.tab` label names; any other `tab` or unlabeled terminal opens as a
-  new tab in its `zen.workspace`, taking `zen.tab` unless a tab with that key is open, in which
-  case `OrphanPlacement.tabKey` hashes `zen.tab` with the terminal's address. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
+  new tab in its `zen.workspace`, taking `zen.tab` unless it is this Mac's terminal and a tab
+  with that key is open in any window, in which case `OrphanPlacement.tabKey` hashes `zen.tab`
+  with the terminal's address. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
   adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
   tab, so the document holds the terminal once. Failing both, one with a
   `zen.pane` token opens as a new tab in the first window's active workspace. One with no

@@ -35,16 +35,11 @@ enum OrphanPlacement {
         }
     }
 
-    // Avoids duplicating an already-open tab key when a non-float orphan opens as its own tab.
-    static func tabKey(for orphan: LayoutRestore.Orphan, existing keys: Set<UUID>) -> UUID {
+    // Only this Mac's orphan rehashes a colliding key; another machine's keeps zen.tab so every Mac converges.
+    static func tabKey(for orphan: LayoutRestore.Orphan, in keys: Set<UUID>) -> UUID {
         guard let tab = orphan.tab else { return UUID() }
-        guard keys.contains(tab) else { return tab }
+        guard orphan.machineID == nil, keys.contains(tab) else { return tab }
         let distinct = LayoutRestore.Orphan.reopenedKey(of: tab, for: orphan.terminal.terminal)
         return keys.contains(distinct) ? UUID() : distinct
-    }
-
-    @MainActor
-    static func tabKey(for orphan: LayoutRestore.Orphan, in tabs: [TabController]) -> UUID {
-        tabKey(for: orphan, existing: Set(tabs.map(\.key)))
     }
 }

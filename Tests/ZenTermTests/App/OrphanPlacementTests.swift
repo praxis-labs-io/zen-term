@@ -243,12 +243,33 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.itsWorkspace], "a parentless pane hid in an unreachable float")
 
         let orphans = LayoutRestore.orphans(among: [first, second], configuredFolders: [:])
-        let keptKey = OrphanPlacement.tabKey(for: orphans[0], existing: [])
-        let firstKey = OrphanPlacement.tabKey(for: orphans[0], existing: [existing])
-        let secondKey = OrphanPlacement.tabKey(for: orphans[1], existing: [existing])
+        let keptKey = OrphanPlacement.tabKey(for: orphans[0], in: [])
+        let firstKey = OrphanPlacement.tabKey(for: orphans[0], in: [existing])
+        let secondKey = OrphanPlacement.tabKey(for: orphans[1], in: [existing])
+        var remote = orphans[0]
+        remote.machineID = "air-core"
         #expect(keptKey == existing)
         #expect(firstKey != existing)
         #expect(secondKey != existing && secondKey != firstKey)
+        #expect(
+            OrphanPlacement.tabKey(for: remote, in: [existing]) == existing,
+            "another machine's terminal diverged from its zen.tab key")
+    }
+
+    @Test func anUnknownLocalCore_doesNotTreatAnAppPaneAsAnotherApps() {
+        let (tab, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+        let pane = LiveTerminal(
+            address: "t9", cwd: "/",
+            labels: ServerLabel.forPane(tab: tab, workspace: workspace).merging([
+                ServerLabel.pane: "5258", ServerLabel.startedBy: "pro-core",
+            ]) { $1 })
+
+        place([pane], in: window, core: nil)
+
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+        #expect(window.placed.first?.tab == tab)
     }
 
     @Test func thisAppsOwnPaneWhoseTabIsNotHere_opensAtOnceUnderItsOwnKey() {

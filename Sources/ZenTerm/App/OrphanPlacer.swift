@@ -187,7 +187,10 @@ final class OrphanPlacer {
 
     // Another app's pane carries no `zen.place`, so it waits for that app's layout write even when its tab is open here.
     private static func isAnotherAppsPane(_ orphan: LayoutRestore.Orphan, core: String?) -> Bool {
-        orphan.placement == nil && orphan.tab != nil && (orphan.startedBy.map { $0 != core } ?? false)
+        guard orphan.placement == nil, orphan.tab != nil, let core, let startedBy = orphan.startedBy else {
+            return false
+        }
+        return startedBy != core
     }
 
     // Only `tab` makes a tab under its key. A float, a split or another app's pane waits for the tab its key names to
