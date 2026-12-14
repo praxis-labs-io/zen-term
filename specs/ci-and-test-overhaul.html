@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI &amp; Test Suite Overhaul Tracker</title>
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #131519;
+    --card: #1b1e24;
+    --card-2: #22262f;
+    --line: #2d323d;
+    --fg: #e7e9ee;
+    --muted: #98a0ae;
+    --accent: #6ea8fe;
+    --ok: #5cd69a;
+    --warn: #e6bf64;
+    --bad: #f27483;
+    --purple: #b392f0;
+    --cyan: #58c7d8;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --card-2: #f0f2f6;
+      --line: #dfe3eb;
+      --fg: #181b20;
+      --muted: #5a6373;
+      --accent: #2f5bd3;
+      --ok: #13794b;
+      --warn: #9a690d;
+      --bad: #c02a3c;
+      --purple: #6b46c1;
+      --cyan: #0b7a8c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+  main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px 20px 72px;
+  }
+  header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.015em; }
+  h2 {
+    font-size: 16px;
+    margin: 28px 0 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  p { margin: 4px 0 10px; color: var(--muted); }
+  strong { color: var(--fg); }
+  code {
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+    color: var(--fg);
+    word-break: break-word;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+  .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+  .badge.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+  .badge.accent { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .badge.purple { color: var(--purple); border-color: color-mix(in srgb, var(--purple) 45%, transparent); background: color-mix(in srgb, var(--purple) 10%, transparent); }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+  }
+  .tab-btn {
+    appearance: none;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    border-radius: 7px;
+    padding: 5px 11px;
+    font: 600 12.5px/1.2 inherit;
+    cursor: pointer;
+  }
+  .tab-btn:hover { color: var(--fg); border-color: var(--accent); }
+  .tab-btn.active {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border-color: var(--accent);
+    color: var(--fg);
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 12px 0 18px;
+  }
+  @media (max-width: 520px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 13px;
+  }
+  .kpi .label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .vals { display: flex; align-items: baseline; gap: 6px; margin: 5px 0 2px; flex-wrap: wrap; }
+  .kpi .now { font-size: 18px; font-weight: 700; color: var(--bad); }
+  .kpi .arr { color: var(--muted); font-size: 13px; }
+  .kpi .goal { font-size: 16px; font-weight: 700; color: var(--ok); }
+  .kpi .note { font-size: 11.5px; color: var(--muted); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .bar-stack {
+    display: flex;
+    height: 22px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    margin: 8px 0 10px;
+  }
+  .bar-seg {
+    height: 100%;
+    transition: opacity .15s;
+  }
+  .bar-seg:hover { opacity: .82; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+  .progress-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 15px;
+    margin-bottom: 14px;
+  }
+  .progress-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .progress-track {
+    height: 10px;
+    background: var(--card-2);
+    border-radius: 99px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--ok));
+    width: 0%;
+    transition: width .2s ease;
+  }
+
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    align-items: center;
+  }
+  .filter-btn {
+    appearance: none;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    border-radius: 99px;
+    padding: 4px 10px;
+    font: 500 12px/1.2 inherit;
+    cursor: pointer;
+  }
+  .filter-btn.active {
+    color: var(--fg);
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  input.search {
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: var(--fg);
+    border-radius: 7px;
+    padding: 5px 10px;
+    font: 12.5px inherit;
+    min-width: 180px;
+    flex: 1 1 180px;
+  }
+
+  .ticket {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-bottom: 10px;
+  }
+  .ticket.done {
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
+    opacity: 0.85;
+  }
+  .ticket-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .ticket-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    min-width: 0;
+  }
+  .ticket-id {
+    font: 700 12px ui-monospace, Menlo, monospace;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+  .status-select {
+    background: var(--card-2);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 3px 8px;
+    font: 600 12px inherit;
+    cursor: pointer;
+  }
+  .dw-list {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
+  }
+  .dw-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 5px 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .dw-list input[type="checkbox"] {
+    margin-top: 3px;
+    accent-color: var(--ok);
+    cursor: pointer;
+  }
+  .dw-list li.checked {
+    text-decoration: line-through;
+    opacity: 0.65;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    text-align: left;
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .flow-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+  }
+  .flow-box {
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    flex: 1 1 140px;
+    font-size: 12.5px;
+  }
+  .flow-box b { display: block; color: var(--fg); margin-bottom: 2px; }
+  .flow-box span { color: var(--muted); font-size: 11.5px; }
+  .guardrail {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px 14px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    margin-bottom: 10px;
+  }
+  .g-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .call {
+    border-left: 3px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 9%, var(--card));
+    padding: 10px 13px;
+    border-radius: 0 8px 8px 0;
+    margin: 10px 0;
+    font-size: 13px;
+    color: var(--fg);
+  }
+  .meta-line {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  .table-wrap { overflow-x: auto; }
+  .reset-link {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font: 12px inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0;
+  }
+  .reset-link:hover { color: var(--fg); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="title-row">
+      <h1>CI &amp; test suite overhaul</h1>
+      <span class="badge warn">In flight &middot; specs/ci-and-test-overhaul.md</span>
+    </div>
+    <p>Cut PR CI turnaround from 9 to 19 minutes down to under 4 minutes, cull low-signal AppKit chrome tests, quarantine heavy integration suites, close <code>P-ZEN-100</code>, and lock in guardrails so test bloat cannot grow back.</p>
+  </header>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="label">PR CI wall time</div>
+      <div class="vals"><span class="now">8.5-19m</span><span class="arr">&rarr;</span><span class="goal">&lt;4m</span></div>
+      <div class="note">Measured Dec 10 to 13 (150 runs)</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Serial test time</div>
+      <div class="vals"><span class="now">527s</span><span class="arr">&rarr;</span><span class="goal">&lt;120s</span></div>
+      <div class="note">Unit &lt;30s parallel, Int &lt;90s</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Test code lines</div>
+      <div class="vals"><span class="now">97.7k</span><span class="arr">&rarr;</span><span class="goal">~55k</span></div>
+      <div class="note">Sources: 78.1k lines (1.25x &rarr; 0.7x)</div>
+    </div>
+    <div class="kpi">
+      <div class="label">WindowTestCase</div>
+      <div class="vals"><span class="now">150</span><span class="arr">&rarr;</span><span class="goal">~15</span></div>
+      <div class="note">34,506 lines, 45% of runtime</div>
+    </div>
+    <div class="kpi">
+      <div class="label">ForTesting hooks</div>
+      <div class="vals"><span class="now">378</span><span class="arr">&rarr;</span><span class="goal">&lt;60</span></div>
+      <div class="note">Banned for new code in Sources/</div>
+    </div>
+    <div class="kpi">
+      <div class="label">P-ZEN-100 open</div>
+      <div class="vals"><span class="goal">0</span><span class="badge ok">Completed</span></div>
+      <div class="note">11 real fixes moved, 63 canceled</div>
+    </div>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-top">
+      <div><strong>Overhaul progress</strong> <span id="prog-summary" style="color:var(--muted);margin-left:6px"></span></div>
+      <button class="reset-link" id="reset-progress" type="button">Reset local checks</button>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="prog-fill"></div></div>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="tickets" type="button">Tracker (10 tickets)</button>
+    <button class="tab-btn" data-tab="diagnosis" type="button">Baseline &amp; Charts</button>
+    <button class="tab-btn" data-tab="cull" type="button">Cull Audit</button>
+    <button class="tab-btn" data-tab="guardrails" type="button">5 Guardrails</button>
+    <button class="tab-btn" data-tab="closeout" type="button">P-ZEN-100 Closeout</button>
+  </nav>
+
+  <!-- TAB 1: TRACKER -->
+  <section id="tab-tickets" class="panel active">
+    <div class="controls">
+      <button class="filter-btn active" data-phase="all" type="button">All phases</button>
+      <button class="filter-btn" data-phase="0" type="button">Phase 0: Closeout</button>
+      <button class="filter-btn" data-phase="1" type="button">Phase 1: CI Relief</button>
+      <button class="filter-btn" data-phase="2" type="button">Phase 2: Cull &amp; Split</button>
+      <button class="filter-btn" data-phase="3" type="button">Phase 3: Parallel &amp; Collapse</button>
+      <button class="filter-btn" data-phase="4" type="button">Phase 4: Guardrails</button>
+    </div>
+    <div id="ticket-list"></div>
+  </section>
+
+  <!-- TAB 2: BASELINE & CHARTS -->
+  <section id="tab-diagnosis" class="panel">
+    <div class="card">
+      <h3>CI build time by target &middot; 220.2 s per shard <span class="badge bad">measured run 49173816933</span></h3>
+      <p>Over 60% of <code>swift build --build-tests</code> compiles test targets, paid 3 times per push across shards.</p>
+      <div class="bar-stack">
+        <div class="bar-seg" style="width:39.6%;background:var(--bad)" title="ZenTermTests-product: 87.3s (40%)"></div>
+        <div class="bar-seg" style="width:27.5%;background:var(--warn)" title="ZenTerm app: 60.5s (27%)"></div>
+        <div class="bar-seg" style="width:21.8%;background:var(--purple)" title="Other test targets: 48s (22%)"></div>
+        <div class="bar-seg" style="width:5.5%;background:var(--accent)" title="Library targets: 12s (5%)"></div>
+        <div class="bar-seg" style="width:5.6%;background:var(--line)" title="Planning / other: 12s (6%)"></div>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:var(--bad)"></span>ZenTermTests: 87.3s (40%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>ZenTerm app: 60.5s (27%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--purple)"></span>Other tests: 48s (22%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--accent)"></span>Leaf libs: 12s (5%)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>CI test runtime by category &middot; 527.1 s serial <span class="badge bad">measured run 49173816933</span></h3>
+      <p>Window tests plus live processes (<code>zen-server</code>, <code>WKWebView</code>, <code>GhosttySurface</code>, real <code>git</code>) drive 87% of runtime. Roughly 380 pure logic suites finish in ~45 s.</p>
+      <div class="bar-stack">
+        <div class="bar-seg" style="width:44.7%;background:var(--bad)" title="WindowTestCase / WindowController: 235.8s (45%)"></div>
+        <div class="bar-seg" style="width:29.7%;background:var(--warn)" title="Live zen-server: 156.7s (30%)"></div>
+        <div class="bar-seg" style="width:7.6%;background:var(--purple)" title="Live WKWebView / PageKit: ~40s (8%)"></div>
+        <div class="bar-seg" style="width:4.7%;background:var(--cyan)" title="Live GhosttySurface: 24.8s (5%)"></div>
+        <div class="bar-seg" style="width:4.7%;background:var(--muted)" title="Real git / sockets: ~25s (5%)"></div>
+        <div class="bar-seg" style="width:8.6%;background:var(--ok)" title="Pure logic (~380 suites): ~45s (8%)"></div>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:var(--bad)"></span>WindowTestCase: 235.8s (45%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>Live zen-server: 156.7s (30%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--purple)"></span>Live WebKit: ~40s (8%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--cyan)"></span>Live Ghostty: 24.8s (5%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--muted)"></span>Subprocesses: ~25s (5%)</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--ok)"></span>Pure logic (~380 suites): ~45s (8%)</span>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Today: 3 redundant shards</h3>
+        <div class="flow-row">
+          <div class="flow-box"><b>3x Setup</b><span>65-95s each (cache + brew bash)</span></div>
+          <div class="flow-box"><b>3x Build</b><span>200-297s each (+500s on server bump)</span></div>
+          <div class="flow-box"><b>3x Serial Test</b><span>143-210s (67s imbalance)</span></div>
+        </div>
+        <p style="margin-top:8px">44% of Dec 13 <code>main</code> runs failed or cancelled before <code>Save SwiftPM</code>, starving every PR that followed. 17 <code>spm-*</code> caches sit at ~9.95 GB of the 10 GB cap.</p>
+      </div>
+
+      <div class="card">
+        <h3>Target: 1 job (or Unit + Integration)</h3>
+        <div class="flow-row">
+          <div class="flow-box"><b>1x Setup</b><span>~35s (fresh cache, no brew bash)</span></div>
+          <div class="flow-box"><b>1x Incremental Build</b><span>30-60s (smaller ZenTermTests)</span></div>
+          <div class="flow-box"><b>Unit + Integration</b><span>&lt;30s parallel + &lt;90s int</span></div>
+        </div>
+        <p style="margin-top:8px">Total PR wall time under 4 minutes, docs PRs under 45 seconds, 1/3 the macOS runner spend, and zero 3x <code>zen-server</code> rebuilds.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Recent CI reliability (Dec 10 to 13 &middot; 150 runs)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Day</th><th class="num">Runs</th><th class="num">Main ok/fail/cncl</th><th class="num">Retried</th><th class="num">Attempt med/p90</th><th class="num">Total wall med/p90</th></tr></thead>
+          <tbody>
+            <tr><td>2026-12-10</td><td class="num">28</td><td class="num">10 / 1 / 0</td><td class="num">0</td><td class="num">11.3m / 18.2m</td><td class="num">11.3m / 18.2m</td></tr>
+            <tr><td>2026-12-11</td><td class="num">48</td><td class="num">11 / 4 / 4</td><td class="num">1</td><td class="num">9.0m / 16.8m</td><td class="num">9.0m / 16.8m</td></tr>
+            <tr><td>2026-12-12</td><td class="num">32</td><td class="num">10 / 0 / 3</td><td class="num">2</td><td class="num">7.3m / 10.6m</td><td class="num">7.3m / 14.6m</td></tr>
+            <tr><td>2026-12-13</td><td class="num">42</td><td class="num">8 / 4 / 3</td><td class="num">5</td><td class="num">8.3m / 10.6m</td><td class="num">8.8m / 19.4m</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="meta-line">
+        <span>Queue time (136 jobs): med 3s, p90 11s, max 51s (not a bottleneck).</span>
+        <span>Lint job: 23 to 46s (not a bottleneck).</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: CULL AUDIT -->
+  <section id="tab-cull" class="panel">
+    <div class="controls">
+      <input class="search" id="cull-search" type="search" placeholder="Filter suites or actions...">
+      <button class="filter-btn active" data-cull="all" type="button">All</button>
+      <button class="filter-btn" data-cull="delete" type="button">Delete / Cull</button>
+      <button class="filter-btn" data-cull="quarantine" type="button">Quarantine &amp; Trim</button>
+      <button class="filter-btn" data-cull="keep" type="button">Keep (Parallel)</button>
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table id="cull-table">
+          <thead>
+            <tr>
+              <th>Suite group</th>
+              <th class="num">Files</th>
+              <th class="num">Lines</th>
+              <th class="num">Tests</th>
+              <th class="num">CI time</th>
+              <th>Action</th>
+              <th>Concrete plan</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: 5 GUARDRAILS -->
+  <section id="tab-guardrails" class="panel">
+    <div class="call">
+      <strong>Why prose failed:</strong> even with <code>window_controller_in_tests</code> set to error, agents added 11 new <code>// swiftlint:disable:next window_controller_in_tests</code> bypasses in the last few days because <code>AGENTS.md</code> required one window test per wiring path and <code>bin/lint</code> allowed inline disables.
+    </div>
+
+    <div class="guardrail">
+      <div class="g-num">1</div>
+      <div>
+        <h3>Physical <code>IntegrationTests</code> target in <code>Package.swift</code></h3>
+        <p>Move all surviving window, live-server, live-Ghostty, live-WebKit, and real-<code>git</code> suites into one <code>IntegrationTests</code> target. Remove <code>ServerTestSupport</code> and live helpers from unit test targets. Ban <code>WindowController(</code>, <code>WindowTestCase</code>, <code>NSWindow(</code>, <code>WKWebView</code>, <code>GhosttySurface(</code>, <code>TestServer</code>, and <code>waitUntil(</code> in unit targets via <code>.swiftlint.yml</code>, excluding only <code>Tests/IntegrationTests/</code>.</p>
+      </div>
+    </div>
+
+    <div class="guardrail">
+      <div class="g-num">2</div>
+      <div>
+        <h3>Ban new <code>ForTesting</code> hooks and inline test-boundary disables</h3>
+        <p>Add a <code>for_testing_hook</code> rule matching <code>ForTesting</code> in <code>Sources/</code> (baselining only what survives the cull). Inject test seams via <code>init</code>. Reject <code>swiftlint:disable</code> comments on test-boundary rules inside <code>bin/lint</code> so agents cannot silence the guardrail.</p>
+      </div>
+    </div>
+
+    <div class="guardrail">
+      <div class="g-num">3</div>
+      <div>
+        <h3>Static per-test and total-suite time budgets</h3>
+        <p>No merge-base count diffs (they broke open branches when <code>main</code> moved). Replace the loose 10 s per-test limit in <code>bin/check-test-times</code> with static ceilings: <strong>Unit targets</strong> at 0.5 s/test and 30 s total (parallel); <strong>IntegrationTests</strong> at 5 s/test and 90 s total.</p>
+      </div>
+    </div>
+
+    <div class="guardrail">
+      <div class="g-num">4</div>
+      <div>
+        <h3>Rewrite the testing contract in <code>AGENTS.md</code> and tickets</h3>
+        <p>Delete "one window test per wiring path ... not optional." Unit tests cover pure logic only. Adding a test to <code>IntegrationTests</code> requires explicit ticket scope (at most 1 to 2 smoke contracts per external seam). UI wiring, layout, focus, and tooltips are verified live via <code>drive-dev-app</code> or the runbook.</p>
+      </div>
+    </div>
+
+    <div class="guardrail">
+      <div class="g-num">5</div>
+      <div>
+        <h3>Make test bloat a review finding and surface metrics on every PR</h3>
+        <p>Update <code>codex review</code> and <code>/code-review</code> to flag new <code>IntegrationTests</code>, <code>ForTesting</code> hooks, and AppKit view assertions. Print build time, unit time, and integration time in <code>GITHUB_STEP_SUMMARY</code> on every PR.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: P-ZEN-100 CLOSEOUT -->
+  <section id="tab-closeout" class="panel">
+    <div class="card">
+      <h3>P-ZEN-100 (Codebase cleanup) &middot; Closed <span class="badge ok">Completed</span></h3>
+      <p>Milestones 1 (Guardrails), 2 (Test fixes), and 3 (Concurrency settings) were 100% complete. All 74 remaining open tickets were triaged on 2026-12-13: <strong>11 confirmed real bugs, perf, release, and CI issues moved</strong> to durable projects, <strong>63 obsolete or speculative tickets canceled</strong>, and <code>P-ZEN-100</code> marked Completed (0 open tickets).</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Milestone</th><th class="num">Triaged</th><th>Executed action</th><th>Tickets</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>On demand: window tests</strong></td>
+              <td class="num">8</td>
+              <td><span class="badge bad">Canceled 8</span></td>
+              <td><code>ZEN-1048</code>, <code>ZEN-1050</code>, <code>ZEN-1051</code>, <code>ZEN-1074</code>, <code>ZEN-721</code>, <code>ZEN-1043</code>, <code>ZEN-976</code>, <code>ZEN-1030</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>On demand: decomposition</strong></td>
+              <td class="num">34</td>
+              <td><span class="badge bad">Canceled 34</span></td>
+              <td>Superseded or speculative refactors; <code>bin/oversized-types.txt</code> remains active.</td>
+            </tr>
+            <tr>
+              <td><strong>Later: modules</strong></td>
+              <td class="num">5</td>
+              <td><span class="badge bad">Canceled 5</span></td>
+              <td><code>ZEN-1006</code>, <code>ZEN-1019</code>, <code>ZEN-1022</code>, <code>ZEN-1025</code>, <code>ZEN-1029</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Later: Swift 6</strong></td>
+              <td class="num">8</td>
+              <td><span class="badge bad">Canceled 8</span></td>
+              <td><code>ZEN-991</code>, <code>ZEN-1031</code>, <code>ZEN-1033</code>, <code>ZEN-1036</code>..<code>1039</code>, <code>ZEN-1042</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Fixes + unmilestoned</strong></td>
+              <td class="num">19</td>
+              <td><span class="badge ok">Moved 11</span> <span class="badge bad">Canceled 8</span></td>
+              <td>11 confirmed real issues moved below; 8 obsolete or speculative items canceled (<code>ZEN-989</code>, <code>ZEN-983</code>, <code>ZEN-847</code>, <code>ZEN-846</code>, <code>ZEN-751</code>, <code>ZEN-752</code>, <code>ZEN-720</code>, <code>ZEN-1014</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>11 real bug, perf, release, and CI tickets preserved</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Title</th><th>Moved to</th><th>Why kept</th></tr></thead>
+          <tbody>
+            <tr><td><code>ZEN-1192</code></td><td>zen-server: setup-zig hung macOS CI for 30 m</td><td><span class="badge warn">CI</span></td><td>Confirmed CI hang.</td></tr>
+            <tr><td><code>ZEN-845</code></td><td>Never let a release build number go down</td><td><span class="badge purple">Release &amp; Distribution</span></td><td>Shallow clone or rewrite silently breaks Sparkle updates.</td></tr>
+            <tr><td><code>ZEN-982</code></td><td>Label user themes Dark or Light by background</td><td><span class="badge ok">Polish &amp; Bugs</span></td><td>Light user themes currently show "Dark" in Settings.</td></tr>
+            <tr><td><code>ZEN-986</code></td><td>Let branch named default or current be worktree base</td><td><span class="badge ok">Polish &amp; Bugs</span></td><td>Confirmed sentinel collision in <code>zen worktree create --base</code>.</td></tr>
+            <tr><td><code>ZEN-987</code></td><td>Walk process table once per turn on pane close</td><td><span class="badge accent">Perf &amp; Code-Quality</span></td><td>3N <code>sysctl</code> walks on main thread + quit hang risk.</td></tr>
+            <tr><td><code>ZEN-748</code></td><td>Reap each pane's own shell session on close</td><td><span class="badge accent">Perf &amp; Code-Quality</span></td><td>Drops 0.5 s polling burst using <code>ghostty_surface_tty_name</code>.</td></tr>
+            <tr><td><code>ZEN-988</code></td><td>Write config and workspaces off main thread</td><td><span class="badge accent">Perf &amp; Code-Quality</span></td><td>16 sync writes + per-keystroke <code>stat</code> on main thread.</td></tr>
+            <tr><td><code>ZEN-990</code></td><td>Bound GitRepoStatus refresh like other probes</td><td><span class="badge accent">Perf &amp; Code-Quality</span></td><td>Unbounded global-queue git walks per workspace.</td></tr>
+            <tr><td><code>ZEN-984</code></td><td>Read both sockets with one line reader</td><td><span class="badge accent">Perf &amp; Code-Quality</span></td><td><code>EINTR</code> drops held <code>nvim</code> sessions; silent 64 KiB slice.</td></tr>
+            <tr><td><code>ZEN-844</code></td><td>Refuse GhosttyKit/Server from mismatched submodule</td><td><span class="badge accent">Perf &amp; Code-Quality</span></td><td><code>bin/build-stamp</code> ignores dirty/stale submodule checkout.</td></tr>
+            <tr><td><code>ZEN-1015</code></td><td>Small Swift fixes from December audit</td><td><span class="badge accent">Perf &amp; Code-Quality</span></td><td><code>LogFileSink</code> per-line handle open/close + double 1.5 s icon compute.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const STORAGE_KEY = "zenterm-ci-test-overhaul-v1";
+
+const TICKETS = [
+  {
+    id: "T0", phase: 0, phaseName: "Phase 0: Closeout",
+    title: "Close out Codebase cleanup (P-ZEN-100) and triage real bugs and perf fixes",
+    meta: "Linear only · Completed 2026-12-13",
+    defaultStatus: "done",
+    doneWhen: [
+      "Move 11 confirmed bug, perf, release, and CI tickets to Polish & Bugs, Performance & Code-Quality, Release & Distribution, and CI",
+      "Cancel 63 obsolete and speculative tickets (8 Fixes, 8 window-test, 34 decomposition, 5 module, 8 Swift 6)",
+      "Mark P-ZEN-100 Completed with 0 open tickets"
+    ]
+  },
+  {
+    id: "T1", phase: 1, phaseName: "Phase 1: CI Relief",
+    title: "Save SwiftPM cache after build on main, prune old caches, cache bash, skip docs-only PRs",
+    meta: "ZEN-1314 · PR #803 · ci.yml & bin/ci-test · CI running",
+    defaultStatus: "in_progress",
+    doneWhen: [
+      "Save SwiftPM runs on main right after swift build and bin/check-warnings succeed, before swift test",
+      "Prune spm-* caches past the latest 4 main commits so total cache stays under 4 GB",
+      "Cache Homebrew bash across shards so normal runs skip brew install bash",
+      "Docs, specs, and skills-only PRs skip Build & Test and pass in under 45 s"
+    ]
+  },
+  {
+    id: "T2", phase: 1, phaseName: "Phase 1: CI Relief",
+    title: "Weigh Swift Testing in bin/ci-test-shard and refresh bin/test-timings.tsv",
+    meta: "ZEN-1315 · PR #802 · 647 rows · CI running",
+    defaultStatus: "in_progress",
+    doneWhen: [
+      "bin/ci-test-shard timings parses Swift Testing suite durations and refreshes bin/test-timings.tsv (647 rows)",
+      "Shard time spread drops from 67 s to under 20 s on PR / main CI"
+    ]
+  },
+  {
+    id: "T3", phase: 2, phaseName: "Phase 2: Cull & Split",
+    title: "Add IntegrationTests target and quarantine live-server, Ghostty, WebKit, and real-git tests",
+    meta: "Package.swift · Tests/IntegrationTests/",
+    defaultStatus: "todo",
+    doneWhen: [
+      "IntegrationTests target exists in Package.swift as the sole test target depending on ServerTestSupport",
+      "Live zen-server, GhosttySurface, WKWebView, and real-git tests live in Tests/IntegrationTests/",
+      "Pure protocol and parser tests remain in fast unit targets and pass"
+    ]
+  },
+  {
+    id: "T4", phase: 2, phaseName: "Phase 2: Cull & Split",
+    title: "Cull ConfigFanOutDifferentialTests, UI micro-tests, and Settings window suites",
+    meta: "-7,500+ lines · -75s+ CI runtime",
+    defaultStatus: "todo",
+    doneWhen: [
+      "Delete ConfigFanOutDifferentialTests.swift (36.2 s), AppKit UI micro-tests, and 17 Settings window suites",
+      "Keep pure model and config tests (ChromeThemeDeriver, PickerList, ProcessIcon, ShortcutCapture, parsers)",
+      "Delete all orphaned ForTesting hooks in Sources/ and prune lint baselines"
+    ]
+  },
+  {
+    id: "T5", phase: 2, phaseName: "Phase 2: Cull & Split",
+    title: "Cull App/ and Features/ WindowTestCase suites down to ~15 to 25 smoke wiring tests",
+    meta: "-20,000+ lines · -150s+ CI runtime · ForTesting hooks <60",
+    defaultStatus: "todo",
+    doneWhen: [
+      "Move ~15 to 25 irreducible smoke wiring tests (KeyInterceptor, menu, control socket) to IntegrationTests",
+      "Delete remaining WindowTestCase and WindowController suites in ZenTermTests/App and Features/",
+      "Zero WindowTestCase or WindowController( references remain outside Tests/IntegrationTests/",
+      "ForTesting hooks in Sources/ drop from 378 to under 60"
+    ]
+  },
+  {
+    id: "T6", phase: 2, phaseName: "Phase 2: Cull & Split",
+    title: "Consolidate live zen-server, Ghostty, and WKWebView contracts in IntegrationTests",
+    meta: "220s -> <90s serial · fewer flakes",
+    defaultStatus: "todo",
+    doneWhen: [
+      "Trim redundant live process, surface, and WebKit boots down to 1 to 2 contract tests per external seam",
+      "Move edge-case assertions into fast unit tests",
+      "IntegrationTests runs in under 90 s on CI with 0 flakes across 5 consecutive runs"
+    ]
+  },
+  {
+    id: "T7", phase: 3, phaseName: "Phase 3: Parallel & Collapse",
+    title: "Unlock parallel swift test for unit targets (ZEN-1198 FakeRunner isolation)",
+    meta: "Unit targets <30s parallel",
+    defaultStatus: "todo",
+    doneWhen: [
+      "Isolate FakeRunner per test or serialize only its suites",
+      "Unit test targets run with parallel Swift Testing enabled",
+      "10 consecutive parallel runs pass with 0 flakes in under 30 s total"
+    ]
+  },
+  {
+    id: "T8", phase: 3, phaseName: "Phase 3: Parallel & Collapse",
+    title: "Collapse CI from 3 shards to 1 Build & Test job (or Unit + Integration)",
+    meta: "ci.yml · bin/wait-ci · branch protection · <4m total CI",
+    defaultStatus: "todo",
+    doneWhen: [
+      "Measure 1 job vs 2 jobs (Unit + Integration) on the same commit, 3 runs each",
+      "Ship the faster layout and update required check names and bin/wait-ci",
+      "Typical code PR finishes CI in under 4 minutes and zen-server bumps build once, not 3x"
+    ]
+  },
+  {
+    id: "T9", phase: 4, phaseName: "Phase 4: Guardrails",
+    title: "Lock in 5 anti-regrowth guardrails in lint, check-test-times, and AGENTS.md",
+    meta: ".swiftlint.yml · bin/lint · bin/check-test-times · AGENTS.md",
+    defaultStatus: "todo",
+    doneWhen: [
+      "SwiftLint bans WindowController(, WindowTestCase, NSWindow(, WKWebView, GhosttySurface(, TestServer, and waitUntil( in unit targets",
+      "for_testing_hook lint rule blocks new ForTesting identifiers in Sources/",
+      "bin/lint rejects inline swiftlint:disable comments on test-boundary rules",
+      "bin/check-test-times enforces static caps (Unit: 0.5s/test & 30s total; Integration: 5s/test & 90s total)",
+      "AGENTS.md and docs/CONTRIBUTING.md reflect the new contract; PRs print a CI timing summary table"
+    ]
+  }
+];
+
+const CULL_ROWS = [
+  { group: "ConfigFanOutDifferentialTests", files: 1, lines: 342, tests: 18, time: "36.2s", cat: "delete", badge: "bad", label: "Delete", plan: "Remove full view-tree frame/color/keycap diff across 2 WindowControllers; keep pure config-diff unit check." },
+  { group: "ZenTermTests/UI/ (window + micro-views)", files: 59, lines: 5699, tests: 309, time: "~18s", cat: "delete", badge: "bad", label: "Cull ~80%", plan: "Delete AppKit control micro-tests (buttons, corners, hover, keycaps, nav rows). Keep pure models (~10 files: PickerList, ProcessIcon, ShortcutCapture, FieldSuggestions)." },
+  { group: "ZenTermTests/Features/Settings/ (window)", files: 17, lines: 3394, tests: 156, time: "~35s", cat: "delete", badge: "bad", label: "Delete", plan: "Delete all 17 window suites including KeybindCaptureFlowTests (14.8s). Keep pure config parser and conflict logic tests." },
+  { group: "ZenTermTests/App/ (WindowTestCase)", files: 41, lines: 9319, tests: 403, time: "~85s", cat: "delete", badge: "bad", label: "Cull to ~10", plan: "Move ~10 irreducible smoke wiring tests (KeyInterceptor, main menu, control socket) to IntegrationTests; delete rest and ForTesting hooks." },
+  { group: "ZenTermTests/Features/* (WindowTestCase)", files: 60, lines: 15752, tests: 676, time: "~80s", cat: "delete", badge: "bad", label: "Cull to ~8", plan: "Sidebar (7 files, 3,981L), Agents (11), Workspaces (8), ToolFloats (4), TerminalModes (6), Worktrees (3), Palette (4), Panes (4), Tabs (3), Toasts/Updates/KeepAwake/Machines/Diag (10). Delete window suites; keep pure logic." },
+  { group: "Live zen-server (ServerKit, ZenTerm, zen)", files: 37, lines: 4894, tests: 125, time: "156.7s", cat: "quarantine", badge: "warn", label: "Quarantine & Trim", plan: "Move to IntegrationTests. Consolidate to 1 to 2 contracts per seam (start, keep, reattach, remote run, shell integration, teardown). Target ~45s." },
+  { group: "Live WKWebView / PageKit", files: 19, lines: 1944, tests: 109, time: "~40s", cat: "quarantine", badge: "warn", label: "Quarantine & Trim", plan: "Keep pure URL/routing/state tests in PageKitTests; move live WKWebView tests to IntegrationTests and consolidate to ~5 suites (~15s)." },
+  { group: "Live GhosttySurface (TerminalKit, etc.)", files: 25, lines: 2752, tests: 127, time: "24.8s", cat: "quarantine", badge: "warn", label: "Quarantine & Trim", plan: "Move to IntegrationTests; merge redundant surface boot cases down to ~8 contract suites (~12s)." },
+  { group: "Real git / sockets / subprocesses", files: 11, lines: 2500, tests: 140, time: "~25s", cat: "quarantine", badge: "warn", label: "Quarantine", plan: "Move real git/process/socket tests to IntegrationTests (~8s); keep canned-git tests in unit targets." },
+  { group: "Pure logic & leaf libs (~380 suites)", files: 380, lines: 47000, tests: 3000, time: "~45s", cat: "keep", badge: "ok", label: "Keep (Parallel)", plan: "Core parsers, writers, state machines, PaneKit, TabKit, ControlProtocol, AgentSetup, AppLog, zen CLI args. Run in parallel (<25s)." }
+];
+
+function loadState() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
+  catch { return {}; }
+}
+function saveState(st) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch {}
+}
+
+let state = loadState();
+let activePhase = "all";
+let activeCull = "all";
+
+function statusBadge(st) {
+  if (st === "done") return '<span class="badge ok">Done</span>';
+  if (st === "in_progress") return '<span class="badge accent">In Progress</span>';
+  if (st === "in_review") return '<span class="badge purple">In Review</span>';
+  return '<span class="badge">Todo</span>';
+}
+
+function renderProgress() {
+  let doneCount = 0;
+  let totalChecks = 0;
+  let doneChecks = 0;
+  for (const t of TICKETS) {
+    const st = (state.status && state.status[t.id]) || t.defaultStatus;
+    if (st === "done") doneCount++;
+    t.doneWhen.forEach((_, idx) => {
+      totalChecks++;
+      const key = `${t.id}:${idx}`;
+      if (st === "done" || (state.checks && state.checks[key])) doneChecks++;
+    });
+  }
+  const pct = totalChecks ? Math.round((doneChecks / totalChecks) * 100) : 0;
+  document.getElementById("prog-fill").style.width = pct + "%";
+  document.getElementById("prog-summary").textContent = `${doneCount}/${TICKETS.length} tickets done · ${doneChecks}/${totalChecks} done-when checks (${pct}%)`;
+}
+
+function renderTickets() {
+  const host = document.getElementById("ticket-list");
+  host.innerHTML = "";
+  const list = TICKETS.filter(t => activePhase === "all" || String(t.phase) === activePhase);
+  for (const t of list) {
+    const st = (state.status && state.status[t.id]) || t.defaultStatus;
+    const div = document.createElement("div");
+    div.className = "ticket" + (st === "done" ? " done" : "");
+    const checksHtml = t.doneWhen.map((line, idx) => {
+      const key = `${t.id}:${idx}`;
+      const checked = st === "done" || !!(state.checks && state.checks[key]);
+      return `<li class="${checked ? "checked" : ""}"><input type="checkbox" data-check="${key}" ${checked ? "checked" : ""}><span>${line}</span></li>`;
+    }).join("");
+    div.innerHTML = `
+      <div class="ticket-head">
+        <div class="ticket-title">
+          <span class="ticket-id">${t.id}</span>
+          <span>${t.title}</span>
+        </div>
+        <select class="status-select" data-status="${t.id}">
+          <option value="todo" ${st === "todo" ? "selected" : ""}>Todo</option>
+          <option value="in_progress" ${st === "in_progress" ? "selected" : ""}>In Progress</option>
+          <option value="in_review" ${st === "in_review" ? "selected" : ""}>In Review</option>
+          <option value="done" ${st === "done" ? "selected" : ""}>Done</option>
+        </select>
+      </div>
+      <div class="meta-line"><span>${t.phaseName}</span><span>&middot;</span><span>${t.meta}</span></div>
+      <ul class="dw-list">${checksHtml}</ul>
+    `;
+    host.appendChild(div);
+  }
+  host.querySelectorAll("select[data-status]").forEach(sel => {
+    sel.addEventListener("change", () => {
+      state.status = state.status || {};
+      state.status[sel.dataset.status] = sel.value;
+      saveState(state);
+      renderTickets();
+      renderProgress();
+    });
+  });
+  host.querySelectorAll("input[data-check]").forEach(cb => {
+    cb.addEventListener("change", () => {
+      state.checks = state.checks || {};
+      state.checks[cb.dataset.check] = cb.checked;
+      saveState(state);
+      renderTickets();
+      renderProgress();
+    });
+  });
+}
+
+function renderCull() {
+  const q = (document.getElementById("cull-search").value || "").toLowerCase().trim();
+  const tbody = document.querySelector("#cull-table tbody");
+  tbody.innerHTML = "";
+  const rows = CULL_ROWS.filter(r => {
+    if (activeCull !== "all" && r.cat !== activeCull) return false;
+    if (q && !(r.group.toLowerCase().includes(q) || r.plan.toLowerCase().includes(q) || r.label.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${r.group}</strong></td>
+      <td class="num">${r.files}</td>
+      <td class="num">${r.lines.toLocaleString()}</td>
+      <td class="num">${r.tests.toLocaleString()}</td>
+      <td class="num">${r.time}</td>
+      <td><span class="badge ${r.badge}">${r.label}</span></td>
+      <td>${r.plan}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+document.querySelectorAll("[data-phase]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-phase]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activePhase = btn.dataset.phase;
+    renderTickets();
+  });
+});
+
+document.querySelectorAll("[data-cull]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-cull]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeCull = btn.dataset.cull;
+    renderCull();
+  });
+});
+
+document.getElementById("cull-search").addEventListener("input", renderCull);
+document.getElementById("reset-progress").addEventListener("click", () => {
+  state = {};
+  saveState(state);
+  renderTickets();
+  renderProgress();
+});
+
+renderProgress();
+renderTickets();
+renderCull();
+</script>
+</body>
+</html>
