@@ -126,11 +126,8 @@ final class PaneAddressField: ControlView {
         onResize?()
     }
 
-    var glyphForTesting: String? { glyph.isHidden ? nil : glyphSymbol }
-    var badgeForTesting: String? { badge.isHidden ? nil : badge.stringValue }
     var chevronForTesting: NSView? { chevron.isHidden ? nil : chevron }
     var fillForTesting: CGColor? { layer?.backgroundColor }
-    var ringForTesting: CGColor? { layer?.borderColor }
 
     // A click anywhere in the field edits the address, not only on its text.
     override func mouseDown(with event: NSEvent) {

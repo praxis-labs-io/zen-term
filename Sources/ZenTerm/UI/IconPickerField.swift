@@ -13,9 +13,6 @@ final class IconPickerField: PickerAnchor {
     private static let cellSpacing: CGFloat = ChromeMetrics.Spacing.s4
     private static let sectionGap: CGFloat = ChromeMetrics.Spacing.s12
 
-    var cellCountForTesting: Int { cells.count }
-    var highlightedCellForTesting: NSView? { cells.indices.contains(grid.highlighted) ? cells[grid.highlighted] : nil }
-
     init(selected: String) {
         let initial = selected.isEmpty ? IconCatalog.defaultSymbol : selected
         grid = IconGrid(including: initial)

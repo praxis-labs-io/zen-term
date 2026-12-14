@@ -79,8 +79,6 @@ final class ModeChrome {
         linkVeil.setRaised(header?.linkState == .waiting, animated: container.window != nil)
     }
 
-    var isLinkVeiledForTesting: Bool { linkVeil.isRaised }
-
     func applyHeaderShown() {
         header?.showsControls = GeneralConfig.current.paneHeaders || header?.holdsAddress == true
         guard showsHeader != isHeaderShown else { return }

@@ -143,8 +143,6 @@ final class TabBarView: NSView, ThemeReapplying {
 
     var chipLabelsForTesting: [NSAttributedString] { chips.map(\.attributedLabelForTesting) }
 
-    var pillColorForTesting: NSColor? { pill.backgroundColor.flatMap { NSColor(cgColor: $0) } }
-
     var chipTooltipsForTesting: [(label: String?, shortcut: String?)] {
         chips.map { ($0.tooltipLabelForTesting, $0.tooltipShortcutForTesting) }
     }

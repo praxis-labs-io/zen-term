@@ -80,8 +80,4 @@ final class KeybindRow: NSView, ThemeReapplying {
         titleLabel.textColor = Theme.current.chrome.ink(.normal)
         chip.render(shortcut: lastShortcut)
     }
-
-    var renderedMessageForTesting: String? {
-        messageLabel.isHidden ? nil : messageLabel.stringValue
-    }
 }
