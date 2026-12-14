@@ -422,8 +422,10 @@ and keycaps derive from `order` at render time. A label is `pinnedTitle ?? liveT
 
 `WindowController` owns one window: its workspaces, the toast presenter, tool floats, the
 modal slot, tab bar and dock. Its `WindowFormsCoordinator` presents forms, pickers,
-Settings and confirms, and tracks config notice cards. `WorkspaceController` owns one workspace: a `TabList`,
-its `TabController`s and their titles. `TabController` owns one tab: a
+Settings and confirms, and tracks config notice cards. Its `WindowAttentionCoordinator`
+derives agent state from terminal events, tracks which panes and notices the user has seen,
+and renders agent rows, attention cards, tab indicators and dock badges.
+`WorkspaceController` owns one workspace: a `TabList`, its `TabController`s and their titles. `TabController` owns one tab: a
 `PaneCanvasController`, two drawers, its float panes (`PaneFloats`) and its web floats
 (`PageFloats`).
 

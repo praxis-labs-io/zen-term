@@ -7,6 +7,7 @@ import WorktreeKit
 
     @MainActor
     enum GalleryToasts {
+        typealias Attention = WindowAttentionCoordinator
         typealias Window = WindowController
         typealias Forms = WindowFormsCoordinator
 
@@ -78,7 +79,7 @@ import WorktreeKit
                 setupNotices(.pi),
                 (
                     "Agents",
-                    [Window.nothingWaitingToast(elsewhere: false), Window.nothingWaitingToast(elsewhere: true)]
+                    [Attention.nothingWaitingToast(elsewhere: false), Attention.nothingWaitingToast(elsewhere: true)]
                 ),
                 (
                     "Keep Awake",
@@ -176,7 +177,7 @@ import WorktreeKit
         }
 
         private static func attentionCards() -> GallerySection {
-            let actions = Window.attentionCardActions(shortcut: { "⌘2" }, dismiss: {}, open: {})
+            let actions = Attention.attentionCardActions(shortcut: { "⌘2" }, dismiss: {}, open: {})
             let results = [
                 TerminalCommandResult(exitCode: 0, duration: 252), TerminalCommandResult(exitCode: 1, duration: 9),
             ]
@@ -185,14 +186,14 @@ import WorktreeKit
                 rows: [
                     row(
                         "Waiting",
-                        Window.waitingCardToast(
-                            title: "zen-term", titleTail: ": right drawer", message: Window.turnEndMessage),
+                        Attention.waitingCardToast(
+                            title: "zen-term", titleTail: ": right drawer", message: Attention.turnEndMessage),
                         actions),
                     GallerySection.Row(
                         label: "Completed",
                         samples: results.map { result in
                             sticky(
-                                Window.completedCardToast(
+                                Attention.completedCardToast(
                                     result.exitCode == 0 ? .positive : .warning, title: "zen-term", titleTail: nil,
                                     message: CommandResultMessage.text(for: result)),
                                 actions)
