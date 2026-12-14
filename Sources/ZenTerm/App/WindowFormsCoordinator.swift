@@ -5,7 +5,7 @@ import WorktreeKit
 @MainActor
 final class WindowFormsCoordinator {
     private unowned let owner: WindowController
-    private var pendingModal = PendingModal()
+    private(set) var pendingModal = PendingModal()
 
     init(owner: WindowController) {
         self.owner = owner

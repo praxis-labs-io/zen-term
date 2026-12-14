@@ -34,6 +34,12 @@ final class WindowWorkspacesCoordinator {
         openWorkspace(on: owner.activeWorkspace.machineID, named: name, config: nil)
     }
 
+    // This Mac's sidebar add button, which a form or confirmation in progress keeps out.
+    func openWorkspaceOnThisMac() {
+        guard !owner.forms.isConfirmOpen, owner.modal?.kind.isForm != true else { return }
+        openWorkspace(on: nil, config: nil)
+    }
+
     // A machine is asked for its home when its server has none; a switch or modal made while it answers keeps the screen.
     func openWorkspace(on id: String?, named name: String? = nil, config: Workspace?) {
         owner.closeModal()
@@ -46,7 +52,8 @@ final class WindowWorkspacesCoordinator {
                 return owner.showToast(refusal)
             }
             let opened = appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id).id
-            guard owner.activeWorkspace.id == askedFrom, owner.modal == nil, !owner.forms.isConfirmOpen else { return }
+            let screenChanged = owner.activeWorkspace.id != askedFrom || owner.modal != nil
+            guard !screenChanged, owner.forms.pendingModal.kind == nil, !owner.forms.isConfirmOpen else { return }
             owner.activate(opened, transition: .instant)
         }
     }

@@ -439,7 +439,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onMachineAction = { [weak self] in self?.forms.runPaletteAction(.machine($0)) }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
-        onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspace(on: nil, config: nil) }
+        onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspaceOnThisMac() }
         sidebar.onAddOnMachine = { [weak self] in self?.workspacesCoordinator.openWorkspace(on: $0, config: nil) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
