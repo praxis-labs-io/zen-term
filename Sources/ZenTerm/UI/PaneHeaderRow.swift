@@ -24,7 +24,7 @@ struct PaneHeaderRow: Equatable {
                 collapsesControls: collapses(widths.row, needing: lead + nameFloor + gap + widths.controls),
                 showsTitle: true)
         }
-        let titleFloor = widths.title.map(Self.titleFloor)
+        let titleFloor = widths.title.map { Self.titleFloor($0) }
         let claim = min(address, widths.controls)
         let collapsed = collapses(
             widths.row, needing: lead + (titleFloor.map { $0 + gap } ?? 0) + claim + gap + widths.controls)
