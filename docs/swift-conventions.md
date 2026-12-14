@@ -349,12 +349,9 @@ The rules are in `AGENTS.md`. These are the AppKit mechanics behind them.
 and focus it needs, and never relies on what an earlier test left. It must pass alone and in any
 order.
 
-**No test waits on real time: never `Task.sleep`, and never a fixed delay.** A product delay goes
-through an injected `MainClock`, and the test hands it a `ManualClock`, which moves only on
-`clock.advance(by:)`. `WindowTestCase` hands every window one, so the title poll, the idle hold, the
-sidebar's edge hold and toast countdowns wait for the test. Use `waitUntil` from
-`ZenTermTestSupport` to await a server or process event. A check that nothing more happens runs after
-`drainMainQueue()`, which lands what is already queued on main.
+**Drive product delays through an injected clock.** An injected `MainClock` lets the
+test pass a `ManualClock`, which moves on `clock.advance(by:)`. A check that nothing more
+happens runs after `drainMainQueue()`, which lands what is already queued on main.
 
 **Wait for an async state before asserting it.** Never read it straight after the event that causes it.
 
@@ -392,7 +389,8 @@ before anything turns the run loop, usually by building the view without mountin
 
 **A test window is never key, so pin key status with an `isKeyWindow` override.**
 
-**A new test is Swift Testing, and it waits with the async `waitUntil`.** A run-loop spin inside a
+**Use Swift Testing for new tests.** An integration test can await a server or process event
+with the async `waitUntil` in `ZenTermTestSupport`. A run-loop spin inside a
 Swift Testing test runs no `DispatchQueue.main.async` work, so the XCTest `waitUntil` never sees its
 condition hold there. `bin/check` and CI set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest
 assertion in a Swift Testing test fails it. A bare `swift test` leaves the mode off, and that assertion

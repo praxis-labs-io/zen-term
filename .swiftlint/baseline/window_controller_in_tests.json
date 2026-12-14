@@ -1,7 +1,0 @@
-[
-{"file":"Tests/IntegrationTests/WindowWiring/CloseCommandTests.swift","text":"        let c = WindowController(","character":17},
-{"file":"Tests/IntegrationTests/WindowWiring/ControlListingTests.swift","text":"        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: nil)","character":17},
-{"file":"Tests/IntegrationTests/WindowWiring/ControlPaneTests.swift","text":"        let c = WindowController(","character":17},
-{"file":"Tests/IntegrationTests/WindowWiring/ScrollAndFindChordTests.swift","text":"        let controller = WindowController(","character":26},
-{"file":"Tests/IntegrationTests/WindowWiring/WindowKeyFocusTests.swift","text":"        let c = WindowController(","character":17}
-]

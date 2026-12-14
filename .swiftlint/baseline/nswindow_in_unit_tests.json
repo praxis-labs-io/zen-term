@@ -1,0 +1,17 @@
+[
+{"file":"Tests/TerminalKitTests/GhosttyInputForwardingTests.swift","text":"        window = NSWindow(","character":18},
+{"file":"Tests/TerminalKitTests/GhosttyKeyEquivalentTests.swift","text":"        window = NSWindow(","character":18},
+{"file":"Tests/TerminalKitTests/GhosttyModifierFanOutTests.swift","text":"        let background = NSWindow(","character":26},
+{"file":"Tests/TerminalKitTests/GhosttyMouseReportGateTests.swift","text":"        let window = NSWindow(contentRect: Self.canvas, styleMask: [.titled], backing: .buffered, defer: false)","character":22},
+{"file":"Tests/TerminalKitTests/GhosttyOpenURLTests.swift","text":"final class GhosttyOpenURLTests: SurfaceHostSuite {","character":34},
+{"file":"Tests/TerminalKitTests/GhosttyProgramStatusTests.swift","text":"final class GhosttyProgramStatusTests: SurfaceHostSuite {","character":40},
+{"file":"Tests/ZenTermTestSupport/BareWindow.swift","text":"    let window = NSWindow(","character":18},
+{"file":"Tests/ZenTermTestSupport/BareWindow.swift","text":"public func withBareWindow<Result>(","character":13},
+{"file":"Tests/ZenTermTestSupport/SurfaceHostSuite.swift","text":"        let window = NSWindow(","character":22},
+{"file":"Tests/ZenTermTestSupport/SurfaceHostSuite.swift","text":"open class SurfaceHostSuite {","character":12},
+{"file":"Tests/ZenTermTests/App/ControlInterruptSignalTests.swift","text":"final class ControlInterruptSignalTests: SurfaceHostSuite {","character":42},
+{"file":"Tests/ZenTermTests/Features/Machines/SettingsMachinesSectionTests.swift","text":"        try await withBareWindow { window in","character":19},
+{"file":"Tests/ZenTermTests/Features/Sidebar/SidebarFiltersTests.swift","text":"        try await withBareWindow { window in","character":19},
+{"file":"Tests/ZenTermTests/Features/Sidebar/SidebarFiltersTests.swift","text":"        try await withBareWindow { window in","character":19},
+{"file":"Tests/ZenTermTests/TestSupport/BareWindowTests.swift","text":"        await withBareWindow { bare in","character":15}
+]

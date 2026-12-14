@@ -61,7 +61,7 @@ processes beside each of those samples, and names the test a crashed
 test process was running, with its crash report in the test-log artifact. CI
 turns off XCTest's in-process symbolication, so a test
 that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from `Sources` or `Tests`, including one an
-incremental build does not print again. Both also fail a test that runs past the time limit.
+incremental build does not print again. Both enforce the test limits below.
 
 The Linux zen CI job compiles static aarch64 and x86_64 binaries on pushes to main
 and on ready pull requests that change the package, the Linux build inputs or a
@@ -77,14 +77,14 @@ With the pinned swift.org toolchain and static Linux SDK installed, run
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
 | `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
-| `bin/check-test-times <log>` | fails a test that ran past the time limit, from the log of a `swift test --no-parallel` run. `bin/slow-tests.txt` holds the tests older than the limit, and takes no new ones |
+| `bin/check-test-times <log>` | checks durations in a `swift test --no-parallel` log. Pass `--unit` or `--integration` before the log path to apply tier limits |
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
 | `bin/red-proof <filter> [paths]` | proves a test can fail: puts back the merge base's copy of the changed `Sources` files or the paths named, builds, and fails unless the filter fails. Commit first |
 | `bin/wait-ci [pr [sha]]` | waits until the pull request's head is the commit named, or your `HEAD` when you name no pull request, then on its required checks. Exits 0 on green or merged, 1 on a failed check, 2 on a conflict |
 
-Green means lint, build, no compiler warnings, test and no test past the time limit. Lint fails CI on its own. `bin/lint` runs the
+Green means lint, build, no compiler warnings, passing tests and passing time limits. Lint fails CI on its own. `bin/lint` runs the
 SwiftLint version `mise.lint.toml` pins, and installs it on first use.
 
 Every SwiftLint rule is an error, and its message says why. The violations older than a
@@ -159,17 +159,21 @@ config live-apply, or interaction tests.
 
 Test what can be silently dead. Show the rest.
 
-**No test waits on real time.** Drive a delay through an injected clock, or await the
-event with `waitUntil`, and keep each test under the time limit in
-`bin/check-test-times`. `docs/swift-conventions.md` names the seams.
+**Unit tests cover pure logic.** Use injected dependencies and deterministic clocks.
+Keep live windows, WebKit, terminal surfaces, servers, and event polling in
+`IntegrationTests`. Each new integration test needs explicit scope in the work item.
+Use one or two smoke tests per external contract.
 
-**One window test per wiring path. Everything else runs without a window.** A
-control, chord, menu item or gesture gets one test that drives the real control in
-a real window with a real event, proving the event reaches its action. A test that
-only checks the backing view model passes while the control is dead, so this test
-is not optional. Every other case, such as which tab opens, where a pane lands or
-what a command does, tests the logic below the control directly. Reaching logic
-through a window because it is the easy path is the bug this rule exists to stop.
+**Inject dependencies through initializers.**
+`bin/lint` rejects new `ForTesting` identifiers in `Sources/` and inline
+`swiftlint:disable` directives for test-boundary rules. Review flags new integration
+tests, `ForTesting` hooks, and AppKit view assertions.
+
+**Tests use deterministic timing.** Drive an injected clock or drain queued work.
+Reserve `waitUntil` for integration tests that await an external event. The unit tier
+has a 5 s per-test limit and a 90 s summed duration limit. The integration tier has a
+10 s per-test limit and a 120 s summed duration limit. `bin/check-test-times` enforces
+both limits per tier. `bin/check` uses the default 10 s per-test limit for the combined run.
 
 **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
 every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke

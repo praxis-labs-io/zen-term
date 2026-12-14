@@ -47,6 +47,14 @@ whole_tree=false
 }
 cd "$ROOT"
 
+protected_test_rules='window_controller_in_tests|nswindow_in_unit_tests|web_view_in_unit_tests|ghostty_surface_in_unit_tests|test_server_in_unit_tests|wait_until_in_unit_tests|for_testing_hook|real_time_wait_in_tests|shown_window_in_tests'
+if grep -rHnE --include='*.swift' "swiftlint:disable(:[[:alnum:]_]+)?[[:blank:]]+([[:alnum:]_]+[[:blank:]]+)*(all|${protected_test_rules})([^[:alnum:]_]|$)" "${targets[@]}"; then
+    echo "✗ SwiftLint test-boundary rules cannot be disabled inline." >&2
+    exit 1
+elif [[ $? != 1 ]]; then
+    exit 1
+fi
+
 command -v mise >/dev/null 2>&1 || {
     echo "✗ mise not found: install it with: brew install mise" >&2
     exit 1
