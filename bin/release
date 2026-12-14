@@ -246,9 +246,9 @@ grep -qE "$BULLET_RE" <<< "$CARD_NOTES" \
     || { echo "✗ no update-card bullets in $NOTES_FILE: add a '<!-- card ... -->' list (the in-app update card shows these; without them it renders blank)" >&2; exit 1; }
 
 rm -rf "$APP" "$DIST/ZenTerm.zip" "$DIST/dmg-root" "$DMG"
-bin/linux-zen build
+bin/linux-zen build "$VERSION"
 bin/package-app --version "$VERSION" --identity "$IDENTITY" --dest "$DIST" --variant release
-bin/linux-zen check "$APP/Contents/Resources/linux"
+bin/linux-zen check "$APP/Contents/Resources/linux" "$("$APP/Contents/MacOS/zen" --version)"
 
 echo "▸ Notarizing app"
 ditto -c -k --keepParent "$APP" "$DIST/ZenTerm.zip"

@@ -46,7 +46,8 @@ that they install the integrations on the first run and skip them on the second.
 The Linux agent setup bundle carries the same build number as the Mac app, so
 setup can recognize integrations installed by a newer build. Dev packages carry the Linux
 server payloads. Release packages also carry the Linux CLI and its agent setup bundle.
-`zen --version` on Linux prints `0.0.0+src`.
+`zen --version` on Linux reads the version from that bundle's `Info.plist`, and
+`bin/linux-zen check` fails unless it prints what the app's `zen --version` prints.
 
 ## ZenTerm Server ships inside the app
 
