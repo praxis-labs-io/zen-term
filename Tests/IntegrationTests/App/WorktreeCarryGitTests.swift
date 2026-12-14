@@ -5,8 +5,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // WorktreeCarry against real git and its real script, one test per command; WorktreeCarryTests holds the decisions.
-@MainActor
-final class WorktreeCarryGitTests: XCTestCase {
+nonisolated final class WorktreeCarryGitTests: XCTestCase {
     private var root: URL!
     private var repo: URL!
     private var worktree: URL!
@@ -26,7 +25,8 @@ final class WorktreeCarryGitTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func test_copy_ofAPartlyTrackedFolder_bringsTheIgnoredFilesAndLeavesTheTrackedOne() throws {
+    @concurrent
+    func test_copy_ofAPartlyTrackedFolder_bringsTheIgnoredFilesAndLeavesTheTrackedOne() async throws {
         let log = repo.appendingPathComponent("log", isDirectory: true)
         try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
         try GitFixture.write("keep\n", to: log.appendingPathComponent(".keep"))

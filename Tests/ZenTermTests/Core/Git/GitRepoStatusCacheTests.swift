@@ -512,11 +512,13 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertNil(GitRepoStatus.churn(plain, on: .thisMac), "home's churn is not this folder's")
     }
 
-    func test_aRemovedWorktree_staysForgottenWhenAProbeThatListedItAnswersLate() throws {
+    func test_aRemovedWorktree_staysForgottenWhenAProbeThatListedItAnswersLate() async throws {
         let (repo, tree) = try repoWithAWorktree()
-        let before = try WorktreeStore.list(in: repo, on: .thisMac, pruning: false)
-        GitRepoStatus.setWorktreesForTesting(
-            WorktreeListing(commonDir: WorktreeStore.commonDir(of: repo, on: .thisMac), worktrees: before), for: repo)
+        let before = try await withBlockingGit {
+            let worktrees = try WorktreeStore.list(in: repo, on: .thisMac, pruning: false)
+            return WorktreeListing(commonDir: WorktreeStore.commonDir(of: repo, on: .thisMac), worktrees: worktrees)
+        }
+        GitRepoStatus.setWorktreesForTesting(before, for: repo)
 
         var late: WorktreeListing?
         let landed = expectation(description: "the older probe lands")
@@ -526,7 +528,7 @@ final class GitRepoStatusCacheTests: XCTestCase {
         }
         GitRepoStatus.forgetWorktree(at: tree, on: .thisMac)
         XCTAssertEqual(GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [])
-        wait(for: [landed], timeout: 20)
+        await fulfillment(of: [landed], timeout: 20)
 
         XCTAssertEqual(late?.worktrees.compactMap(\.branch), ["probe"], "premise: the probe still lists it")
         XCTAssertEqual(

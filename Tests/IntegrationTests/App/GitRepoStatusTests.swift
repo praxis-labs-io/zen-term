@@ -24,7 +24,7 @@ final class GitRepoStatusTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func test_refreshWorktrees_deliversTheCommonDirAndLinkedWorktreesOnMain() throws {
+    func test_refreshWorktrees_deliversTheCommonDirAndLinkedWorktreesOnMain() async throws {
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
         try GitFixture.run(
             ["worktree", "add", "-b", "probe", root.appendingPathComponent("wt").path], in: repo)
@@ -37,18 +37,19 @@ final class GitRepoStatusTests: XCTestCase {
             answered = (dir, listing)
             landed.fulfill()
         }
-        wait(for: [landed], timeout: 20)
+        await fulfillment(of: [landed], timeout: 20)
 
         XCTAssertTrue(onMain, "the cache and the rows are main-thread only")
         XCTAssertEqual(answered?.dir, repo.standardizedFileURL)
         XCTAssertEqual(answered?.listing.worktrees.compactMap(\.branch), ["probe"])
-        XCTAssertEqual(answered?.listing.commonDir, WorktreeStore.commonDir(of: repo, on: .thisMac))
+        let commonDir = try await withBlockingGit { WorktreeStore.commonDir(of: repo, on: .thisMac) }
+        XCTAssertEqual(answered?.listing.commonDir, commonDir)
     }
 
     func test_refreshChurn_clearsCountsWhenAProbeStopsAnswering() throws {
         let repo = root.appendingPathComponent("real-repo", isDirectory: true)
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        _ = GitCommand.run(["init", "-q"], in: repo, on: .thisMac)
+        try GitFixture.run(["init", "-q"], in: repo)
         try Data("loose\n".utf8).write(to: repo.appendingPathComponent("untracked.txt"))
 
         var landed = 0

@@ -80,13 +80,12 @@ final class GitRepoTests: XCTestCase {
             GitRepo.probe(at: worktree, on: .thisMac).facts, GitRepo.Facts(root: worktree, branch: "side", head: head))
     }
 
-    func test_facts_readsTheRootOfAnUnbornRepoWithANewlineInItsName() throws {
+    func test_facts_readsTheRootOfAnUnbornRepoWithANewlineInItsName() async throws {
         let repo = try GitFixture.makeEmptyRepo(at: root.appendingPathComponent("new\nrepo", isDirectory: true))
         let package = try makeDir("new\nrepo/apps")
 
-        XCTAssertEqual(
-            GitRepo.probe(at: package, on: .thisMac).facts,
-            GitRepo.Facts(root: repo, branch: "main", head: try gitHead(of: repo)))
+        let facts = try await withBlockingGit { GitRepo.probe(at: package, on: .thisMac).facts }
+        XCTAssertEqual(facts, GitRepo.Facts(root: repo, branch: "main", head: try gitHead(of: repo)))
     }
 
     func test_probe_readsAFolderOutsideARepo_asNotARepo() throws {

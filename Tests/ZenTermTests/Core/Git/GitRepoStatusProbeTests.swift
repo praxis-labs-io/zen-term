@@ -1,6 +1,7 @@
 import WorktreeKit
 import XCTest
 import ZenTermTestSupport
+import os
 
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
@@ -55,6 +56,94 @@ final class GitRepoStatusProbeTests: XCTestCase {
         var landed = false
         GitRepoStatus.refresh([folder], on: machine) { landed = true }
         waitUntil(landed, "the branch probe to land")
+    }
+
+    func test_refreshRunsTheWalkAndGitOnQueuesWithFourSlots() async {
+        let walked = expectation(description: "the refresh checks for .git")
+        let walkLimits = OSAllocatedUnfairLock(initialState: Set<Int?>())
+        GitRepoStatus.gitEntryWalkOverrideForTesting.withLock {
+            $0.find = { folder in
+                _ = walkLimits.withLock { $0.insert(OperationQueue.current?.maxConcurrentOperationCount) }
+                walked.fulfill()
+                return folder.appendingPathComponent(".git")
+            }
+        }
+        defer { GitRepoStatus.gitEntryWalkOverrideForTesting.withLock { $0 = .init() } }
+        let runner = runner!
+        let gitLimits = OSAllocatedUnfairLock(initialState: Set<Int?>())
+        MachineCommand.runOverrideForTesting = {
+            _ = gitLimits.withLock { $0.insert(OperationQueue.current?.maxConcurrentOperationCount) }
+            return runner.answer($0)
+        }
+        var landed = false
+
+        GitRepoStatus.refresh([repo], on: .thisMac) { landed = true }
+        await GitRepoStatus.settleProbesForTesting()
+        await fulfillment(of: [walked], timeout: 2)
+
+        XCTAssertTrue(landed)
+        XCTAssertEqual(gitCalls, [facts])
+        XCTAssertEqual(walkLimits.withLock { $0 }, [4])
+        XCTAssertEqual(gitLimits.withLock { $0 }, [4])
+    }
+
+    func test_folderReadsRunGitOnSeparateQueuesWithFourSlots() async {
+        let runner = runner!
+        let observedQueues = OSAllocatedUnfairLock(initialState: [OperationQueue]())
+        MachineCommand.runOverrideForTesting = {
+            if let queue = OperationQueue.current { observedQueues.withLock { $0.append(queue) } }
+            return runner.answer($0)
+        }
+        var landed = 0
+
+        _ = GitRepoStatus.createOptions(in: repo, on: air) { _ in landed += 1 }
+        await GitRepoStatus.settleProbesForTesting()
+        let options = observedQueues.withLock { queues in
+            defer { queues.removeAll() }
+            return queues
+        }
+        _ = GitRepoStatus.probe(repo, on: air) { _ in landed += 1 }
+        await GitRepoStatus.settleProbesForTesting()
+        let probes = observedQueues.withLock { $0 }
+
+        XCTAssertEqual(landed, 2)
+        XCTAssertEqual(gitCalls.filter { $0 == facts }.count, 2)
+        XCTAssertEqual(Set(options.map(\.maxConcurrentOperationCount)), [4])
+        XCTAssertEqual(Set(probes.map(\.maxConcurrentOperationCount)), [4])
+        XCTAssertNotEqual(options.first, probes.first)
+    }
+
+    func test_refreshDoesNotQueueAnotherWalkBehindFourStalledWalks() async throws {
+        let stalled = (0..<4).map { repo.appendingPathComponent("stalled-\($0)", isDirectory: true) }
+        let healthy = repo.appendingPathComponent("healthy", isDirectory: true)
+        let started = expectation(description: "all four stalled walks start")
+        started.expectedFulfillmentCount = stalled.count
+        let release = DispatchSemaphore(value: 0)
+        let observedQueue = OSAllocatedUnfairLock<OperationQueue?>(initialState: nil)
+        GitRepoStatus.gitEntryWalkOverrideForTesting.withLock {
+            $0.deadline = 0
+            $0.find = { folder in
+                if stalled.contains(folder) {
+                    observedQueue.withLock { $0 = OperationQueue.current }
+                    started.fulfill()
+                    release.wait()
+                }
+                return nil
+            }
+        }
+        defer { GitRepoStatus.gitEntryWalkOverrideForTesting.withLock { $0 = .init() } }
+        addTeardownBlock { for _ in stalled { release.signal() } }
+        GitRepoStatus.refresh(stalled, on: .thisMac) {}
+        await fulfillment(of: [started], timeout: 2)
+
+        GitRepoStatus.refresh([healthy], on: .thisMac) {}
+        await GitRepoStatus.settleProbesForTesting()
+
+        XCTAssertEqual(GitRepoStatus.known(healthy, on: .thisMac), false)
+        XCTAssertFalse(GitRepoStatus.walksGitEntryForTesting(healthy))
+        let queue = try XCTUnwrap(observedQueue.withLock { $0 })
+        for _ in stalled { release.signal() }
+        await withCheckedContinuation { ready in queue.addBarrierBlock { ready.resume() } }
     }
 
     func test_thisMac_runsNoGitWhileTheHeadFileKeepsItsTime() {

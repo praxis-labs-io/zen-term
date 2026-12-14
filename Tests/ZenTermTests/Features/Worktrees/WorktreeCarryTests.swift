@@ -5,7 +5,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // WorktreeCarry's decisions on canned git and file facts; WorktreeCarryGitTests runs git and the script for real.
-final class WorktreeCarryTests: XCTestCase {
+nonisolated final class WorktreeCarryTests: XCTestCase {
     private var runner: FakeRunner!
     private var files: FakeCarryFiles!
     private let root = URL(fileURLWithPath: "/carry", isDirectory: true)
@@ -26,7 +26,8 @@ final class WorktreeCarryTests: XCTestCase {
         super.tearDown()
     }
 
-    func test_copy_namesEveryEntryAsItStarts() {
+    @concurrent
+    func test_copy_namesEveryEntryAsItStarts() async {
         files.file(source(".env"))
         untracked(".env")
 
@@ -38,7 +39,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(report.carried, [".env"])
     }
 
-    func test_copy_bringsAnIgnoredFile() {
+    @concurrent
+    func test_copy_bringsAnIgnoredFile() async {
         files.file(source(".env"))
         untracked(".env")
 
@@ -49,7 +51,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [[copy(".env")]])
     }
 
-    func test_copy_bringsAnIgnoredDirectory() {
+    @concurrent
+    func test_copy_bringsAnIgnoredDirectory() async {
         files.directory(source("node_modules"))
         untracked("node_modules")
 
@@ -59,7 +62,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [[copy("node_modules")]])
     }
 
-    func test_copy_runsOnTheWorktreesMachine() {
+    @concurrent
+    func test_copy_runsOnTheWorktreesMachine() async {
         let air = Machine.remote("air")
         files.file(source(".env"))
         untracked(".env")
@@ -68,7 +72,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(Set(runner.ran.map(\.machine)), [air], "git, the facts and the copy all run there")
     }
 
-    func test_copy_carriesTheRestWhenOneEntryIsSkipped() {
+    @concurrent
+    func test_copy_carriesTheRestWhenOneEntryIsSkipped() async {
         files.file(source(".env"))
         untracked(".env")
 
@@ -84,7 +89,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [[copy(".env")]])
     }
 
-    func test_copy_refusesAnEntryUnderOneThisCarryAlreadyWrote() {
+    @concurrent
+    func test_copy_refusesAnEntryUnderOneThisCarryAlreadyWrote() async {
         files.directory(source("config"))
         files.file(source("config/master.key"))
         untracked("config")
@@ -97,7 +103,8 @@ final class WorktreeCarryTests: XCTestCase {
             report.skipped, [CarryReport.Skipped(name: "config/master.key", reason: .alreadyInTheWorktree)])
     }
 
-    func test_copy_marksAnEntryGitCouldNotCheckUnreadable() {
+    @concurrent
+    func test_copy_marksAnEntryGitCouldNotCheckUnreadable() async {
         files.file(source(".env"))
 
         let report = WorktreeCarry.copy([".env"], from: repo, into: worktree, on: .thisMac)
@@ -106,7 +113,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_ofATrackedFolderWithNothingIgnoredInIt_saysNothingIsThere() {
+    @concurrent
+    func test_copy_ofATrackedFolderWithNothingIgnoredInIt_saysNothingIsThere() async {
         files.directory(source("src"))
         files.file(source("src/main.swift"))
         tracked("src", holding: "src/main.swift")
@@ -118,7 +126,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "src", reason: .notThere)])
     }
 
-    func test_copy_ofAPartlyTrackedFolder_bringsOnlyTheIgnoredFilesTheWorktreeLacks() {
+    @concurrent
+    func test_copy_ofAPartlyTrackedFolder_bringsOnlyTheIgnoredFilesTheWorktreeLacks() async {
         files.directory(source("log"))
         files.file(source("log/one.log"))
         files.file(source("log/two.log"))
@@ -133,7 +142,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [[copy("log/one.log")]])
     }
 
-    func test_copy_refusesToWriteThroughASymlinkedParentInTheWorktree() {
+    @concurrent
+    func test_copy_refusesToWriteThroughASymlinkedParentInTheWorktree() async {
         let outside = root.appendingPathComponent("outside", isDirectory: true)
         files.directory(source("config"))
         files.file(source("config/a.secret"))
@@ -148,7 +158,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [], "nothing may be written through the link")
     }
 
-    func test_copy_ofAPartlyTrackedFolder_refusesASymlinkPointingOut() {
+    @concurrent
+    func test_copy_ofAPartlyTrackedFolder_refusesASymlinkPointingOut() async {
         files.directory(source("config"))
         files.file(source("config/out.link"), resolved: root.appendingPathComponent("bystander.txt"))
         files.directory(target("config"))
@@ -162,20 +173,23 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [])
     }
 
-    func test_ignoredEntries_listsIgnoredFilesAndCollapsesIgnoredDirectories() throws {
+    @concurrent
+    func test_ignoredEntries_listsIgnoredFilesAndCollapsesIgnoredDirectories() async throws {
         status("!! .build/", "!! .env")
 
         XCTAssertEqual(
             WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, [".build", ".env"])
     }
 
-    func test_ignoredEntries_foldsAFolderThatSpraysIgnoredFiles() throws {
+    @concurrent
+    func test_ignoredEntries_foldsAFolderThatSpraysIgnoredFiles() async throws {
         status("!! .env", "!! log/one.log", "!! log/two.log")
 
         XCTAssertEqual(WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, [".env", "log"])
     }
 
-    func test_ignoredEntries_keepsTheFoldedFilesReachableBehindTheFolder() throws {
+    @concurrent
+    func test_ignoredEntries_keepsTheFoldedFilesReachableBehindTheFolder() async throws {
         status("!! .env", "!! log/one.log", "!! log/two.log")
 
         let catalog = try XCTUnwrap(WorktreeCarry.ignoredEntries(in: repo, chosen: []))
@@ -187,7 +201,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(catalog.fileCounts, ["log": 2], "so the row can say what it stands for")
     }
 
-    func test_ignoredEntries_doesNotFoldAFolderHoldingSomethingAlreadyChosen() throws {
+    @concurrent
+    func test_ignoredEntries_doesNotFoldAFolderHoldingSomethingAlreadyChosen() async throws {
         status("!! config/credentials/development.key", "!! config/credentials/production.key")
 
         XCTAssertEqual(
@@ -201,7 +216,8 @@ final class WorktreeCarryTests: XCTestCase {
             "a chosen child expands it, so the pick sits among its siblings")
     }
 
-    func test_ignoredEntries_doesNotFoldAFolderWhoseChildrenAreDirectories() throws {
+    @concurrent
+    func test_ignoredEntries_doesNotFoldAFolderWhoseChildrenAreDirectories() async throws {
         status("!! pkg/.turbo/", "!! pkg/node_modules/")
 
         XCTAssertEqual(
@@ -209,14 +225,16 @@ final class WorktreeCarryTests: XCTestCase {
             ["pkg/.turbo", "pkg/node_modules"])
     }
 
-    func test_ignoredEntries_doesNotFoldASingleFile() throws {
+    @concurrent
+    func test_ignoredEntries_doesNotFoldASingleFile() async throws {
         status("!! config/master.key")
 
         XCTAssertEqual(
             WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, ["config/master.key"])
     }
 
-    func test_ignoredEntries_listsANestedIgnoredPathOnItsOwn() throws {
+    @concurrent
+    func test_ignoredEntries_listsANestedIgnoredPathOnItsOwn() async throws {
         status("!! config/credentials/development.key")
 
         XCTAssertEqual(
@@ -224,17 +242,20 @@ final class WorktreeCarryTests: XCTestCase {
             ["config/credentials/development.key"])
     }
 
-    func test_ignoredEntries_leavesOutWhatGitTracks() throws {
+    @concurrent
+    func test_ignoredEntries_leavesOutWhatGitTracks() async throws {
         status(" M tracked.txt", "?? new.txt", "!! .env")
 
         XCTAssertEqual(WorktreeCarry.ignoredEntries(in: repo, chosen: [])?.resting, [".env"])
     }
 
-    func test_ignoredEntries_isNilWhenTheFolderIsNotARepo() {
+    @concurrent
+    func test_ignoredEntries_isNilWhenTheFolderIsNotARepo() async {
         XCTAssertNil(WorktreeCarry.ignoredEntries(in: root, chosen: []))
     }
 
-    func test_copy_bringsANestedEntryUnderAParentTheWorktreeHas() {
+    @concurrent
+    func test_copy_bringsANestedEntryUnderAParentTheWorktreeHas() async {
         files.file(source("config/credentials/development.key"))
         files.directory(target("config/credentials"))
         untracked("config/credentials/development.key")
@@ -247,7 +268,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [[copy("config/credentials/development.key")]])
     }
 
-    func test_copy_bringsAnEntryWhoseParentTheWorktreeDoesNotHave() {
+    @concurrent
+    func test_copy_bringsAnEntryWhoseParentTheWorktreeDoesNotHave() async {
         files.file(source(".claude/settings.local.json"))
         untracked(".claude/settings.local.json")
 
@@ -257,7 +279,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [[copy(".claude/settings.local.json")]], "the script makes the parent")
     }
 
-    func test_copy_refusesANestedPathGitTracks() {
+    @concurrent
+    func test_copy_refusesANestedPathGitTracks() async {
         files.file(source("config/database.yml"))
         tracked("config/database.yml", holding: "config/database.yml")
 
@@ -267,7 +290,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: "config/database.yml", reason: .tracked)])
     }
 
-    func test_copy_refusesANestedEntryThatClimbsOut() {
+    @concurrent
+    func test_copy_refusesANestedEntryThatClimbsOut() async {
         let report = WorktreeCarry.copy(["config/../../bystander.txt"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
@@ -277,7 +301,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_reportsAnEntryThatIsNotThere() {
+    @concurrent
+    func test_copy_reportsAnEntryThatIsNotThere() async {
         let report = WorktreeCarry.copy(["node_modules"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
@@ -285,7 +310,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_refusesATrackedPath() {
+    @concurrent
+    func test_copy_refusesATrackedPath() async {
         files.file(source("tracked.txt"))
         tracked("tracked.txt", holding: "tracked.txt")
 
@@ -297,7 +323,8 @@ final class WorktreeCarryTests: XCTestCase {
             files.copies, [], "the worktree has to still be clean, which is what refusing a tracked path buys")
     }
 
-    func test_copy_refusesAnEntryThatLeavesTheWorkspace() {
+    @concurrent
+    func test_copy_refusesAnEntryThatLeavesTheWorkspace() async {
         let report = WorktreeCarry.copy(["../bystander.txt"], from: repo, into: worktree, on: .thisMac)
 
         XCTAssertEqual(report.carried, [])
@@ -305,7 +332,8 @@ final class WorktreeCarryTests: XCTestCase {
             report.skipped, [CarryReport.Skipped(name: "../bystander.txt", reason: .leavesTheWorkspace)])
     }
 
-    func test_copy_leavesADanglingSymlinkTheWorktreeAlreadyHas() {
+    @concurrent
+    func test_copy_leavesADanglingSymlinkTheWorktreeAlreadyHas() async {
         files.directory(source("node_modules"))
         files.danglingLink(target("node_modules"))
         untracked("node_modules")
@@ -318,7 +346,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_refusesASymlinkPointingOutsideTheWorkspace() {
+    @concurrent
+    func test_copy_refusesASymlinkPointingOutsideTheWorkspace() async {
         files.file(source(".env"), resolved: root.appendingPathComponent("shared/.env"))
         untracked(".env")
 
@@ -329,7 +358,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_refusesAnEntryTheWorktreeAlreadyHas() {
+    @concurrent
+    func test_copy_refusesAnEntryTheWorktreeAlreadyHas() async {
         files.directory(source("node_modules"))
         files.directory(target("node_modules"))
         untracked("node_modules")
@@ -342,7 +372,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(files.copies, [])
     }
 
-    func test_copy_reportsCpsCauseWhenTheCopyFails() {
+    @concurrent
+    func test_copy_reportsCpsCauseWhenTheCopyFails() async {
         files.directory(source("node_modules"))
         files.failCopies("cp: /carry/work/node_modules/pkg/locked.txt: Permission denied")
         untracked("node_modules")
@@ -354,7 +385,8 @@ final class WorktreeCarryTests: XCTestCase {
             report.skipped, [CarryReport.Skipped(name: "node_modules", reason: .copyFailed("Permission denied"))])
     }
 
-    func test_copy_reportsAnEntryThatAppearedBetweenTheCheckAndTheCopy() {
+    @concurrent
+    func test_copy_reportsAnEntryThatAppearedBetweenTheCheckAndTheCopy() async {
         files.file(source(".env"))
         files.appearsAfterTheCheck(target(".env"))
         untracked(".env")
@@ -365,7 +397,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(report.skipped, [CarryReport.Skipped(name: ".env", reason: .alreadyInTheWorktree)])
     }
 
-    func test_copy_takesBackAnEntryWhoseRunTimedOut() {
+    @concurrent
+    func test_copy_takesBackAnEntryWhoseRunTimedOut() async {
         files.directory(source("node_modules"))
         files.failCopyRuns(Subprocess.TimedOut())
         untracked("node_modules")
@@ -378,7 +411,8 @@ final class WorktreeCarryTests: XCTestCase {
         XCTAssertEqual(runner.ran.last?.argv, ["rm", "-rf", "--", target("node_modules").path])
     }
 
-    func test_carried_namesWhatIsStillInTheWorktree_aFolderWithItsSlash() {
+    @concurrent
+    func test_carried_namesWhatIsStillInTheWorktree_aFolderWithItsSlash() async {
         files.file(target(".env"))
         files.directory(target("node_modules"))
         files.danglingLink(target("dangling"))
@@ -389,7 +423,8 @@ final class WorktreeCarryTests: XCTestCase {
             [".env", "node_modules/"])
     }
 
-    func test_carried_listsEveryEntryWhenTheCheckCannotRun() {
+    @concurrent
+    func test_carried_listsEveryEntryWhenTheCheckCannotRun() async {
         files.failFacts()
 
         XCTAssertEqual(
@@ -397,7 +432,8 @@ final class WorktreeCarryTests: XCTestCase {
             [".env", "node_modules"], "the confirm may overstate what it deletes, never hide it")
     }
 
-    func test_carried_asksTheWorktreesMachine() {
+    @concurrent
+    func test_carried_asksTheWorktreesMachine() async {
         let air = Machine.remote("air")
         files.file(target(".env"))
 

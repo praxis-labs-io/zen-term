@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 // Which configured workspace a folder reaches for a worktree command, on canned git.
 @Suite(.leakChecked, .serialized, .fakeRunner)
-final class WorkspaceHoldersTests {
+nonisolated final class WorkspaceHoldersTests {
     private let git = FakeRunnerScope.current
     private let root: URL
     private let repo: URL
@@ -46,33 +46,33 @@ final class WorkspaceHoldersTests {
         Workspace.holders(of: folder, among: entries).map(\.title)
     }
 
-    @Test func aSubfolderOfTheRepoReachesTheRepoEntry() throws {
+    @Test @concurrent func aSubfolderOfTheRepoReachesTheRepoEntry() async throws {
         let sources = try folder("repo/Sources")
         checkouts(repo, answeringIn: sources)
 
         #expect(titles(holding: sources, among: [entry("Repo", at: repo)]) == ["Repo"])
     }
 
-    @Test func aLinkedWorktreesFolderReachesItsReposEntry() throws {
+    @Test @concurrent func aLinkedWorktreesFolderReachesItsReposEntry() async throws {
         let linked = try folder("worktrees/feat-a")
         checkouts(repo, linked, answeringIn: linked)
 
         #expect(titles(holding: linked, among: [entry("Repo", at: repo)]) == ["Repo"])
     }
 
-    @Test func anEntryAboveTheShellsRepoDoesNotClaimIt() {
+    @Test @concurrent func anEntryAboveTheShellsRepoDoesNotClaimIt() async {
         checkouts(repo, answeringIn: repo)
 
         #expect(titles(holding: repo, among: [entry("Root", at: root)]) == [])
     }
 
-    @Test func twoEntriesHoldingTheFolderEquallyAreBothReturned() {
+    @Test @concurrent func twoEntriesHoldingTheFolderEquallyAreBothReturned() async {
         checkouts(repo, answeringIn: repo)
 
         #expect(titles(holding: repo, among: [entry("Repo", at: repo), entry("Twin", at: repo)]) == ["Repo", "Twin"])
     }
 
-    @Test func aLinkedWorktreesSubfolderReachesTheEntryOnTheSameSubfolderOfTheRepo() throws {
+    @Test @concurrent func aLinkedWorktreesSubfolderReachesTheEntryOnTheSameSubfolderOfTheRepo() async throws {
         let package = try folder("repo/packages/app")
         let linked = try folder("worktrees/feat-a")
         let shell = try folder("worktrees/feat-a/packages/app")
@@ -84,7 +84,8 @@ final class WorkspaceHoldersTests {
     }
 
     @Test(.enabled(if: TemporaryVolume.isCaseInsensitive, "the temporary folder's volume is case-sensitive"))
-    func aShellFolderMatchesItsEntryWhateverEitherCaseIsSpelled() {
+    @concurrent
+    func aShellFolderMatchesItsEntryWhateverEitherCaseIsSpelled() async {
         let other = root.appendingPathComponent("REPO", isDirectory: true)
         checkouts(repo, answeringIn: repo)
         checkouts(repo, answeringIn: other)

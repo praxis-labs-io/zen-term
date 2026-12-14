@@ -145,9 +145,19 @@ enum GitRepoStatus {
 
     private static let branchQueue: OperationQueue = {
         let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 4
         queue.qualityOfService = .userInitiated
         return queue
     }()
+
+    nonisolated private static let fileReadQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 4
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    nonisolated private static let fileReads = OSAllocatedUnfairLock(initialState: Set<URL>())
 
     private struct GitEntryWalk: Sendable {
         let entry: URL?
@@ -163,7 +173,6 @@ enum GitRepoStatus {
             initialState: GitEntryWalkOverride())
     #endif
 
-    // Nil when the walk outlives its deadline, as on a stalled mount; it then ends on its own thread and calls `then`.
     nonisolated private static func nearestGitEntry(at folder: URL, then walked: @escaping @Sendable () -> Void)
         -> GitEntryWalk?
     {
@@ -174,17 +183,10 @@ enum GitRepoStatus {
             deadline = override.deadline ?? deadline
             find = override.find ?? find
         #endif
-        let found = OSAllocatedUnfairLock<GitEntryWalk?>(initialState: nil)
-        // swiftlint:disable:next dispatch_semaphore - it runs on branchQueue, an OperationQueue, never the cooperative pool.
-        let done = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .userInitiated).async {
-            let walk = GitEntryWalk(entry: find(folder))
-            found.withLock { $0 = walk }
-            done.signal()
-            walked()
+        let readEntry = find
+        return readFileSystem(at: folder, deadline: deadline, then: walked) {
+            GitEntryWalk(entry: readEntry(folder))
         }
-        guard done.wait(timeout: .now() + deadline) == .success else { return nil }
-        return found.withLock { $0 }
     }
 
     // A file too, since a worktree's `.git` is one.
@@ -200,7 +202,34 @@ enum GitRepoStatus {
     }
 
     nonisolated private static func modificationDate(of file: URL) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+        readFileSystem(at: file) {
+            (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+        } ?? nil
+    }
+
+    nonisolated private static func readFileSystem<Value: Sendable>(
+        at path: URL, deadline: TimeInterval = 1, then complete: @escaping @Sendable () -> Void = {},
+        read: @escaping @Sendable () -> Value
+    ) -> Value? {
+        let admitted = fileReads.withLock { paths in
+            paths.count < fileReadQueue.maxConcurrentOperationCount && paths.insert(path).inserted
+        }
+        guard admitted else {
+            complete()
+            return nil
+        }
+        let result = OSAllocatedUnfairLock<Value?>(initialState: nil)
+        // swiftlint:disable:next dispatch_semaphore - it runs on branchQueue, an OperationQueue, never the cooperative pool.
+        let done = DispatchSemaphore(value: 0)
+        fileReadQueue.addOperation {
+            let value = read()
+            result.withLock { $0 = value }
+            _ = fileReads.withLock { $0.remove(path) }
+            done.signal()
+            complete()
+        }
+        guard done.wait(timeout: .now() + deadline) == .success else { return nil }
+        return result.withLock { $0 }
     }
 
     /// Bounded so a stalled mount cannot take the app's worker threads with it.
@@ -310,9 +339,16 @@ enum GitRepoStatus {
             }, to: removedWorktreeQueue)
     }
 
-    // Unbounded, as the global queue it replaced: a card waits on each read, so none queues behind another's mount.
-    private static let folderReadQueue: OperationQueue = {
+    private static let repoProbeQueue: OperationQueue = {
         let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 4
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    private static let worktreeOptionsQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 4
         queue.qualityOfService = .userInitiated
         return queue
     }()
@@ -320,15 +356,19 @@ enum GitRepoStatus {
     static func createOptions(
         in dir: URL, on machine: Machine, completion: @escaping (WorktreeStore.CreateOptions) -> Void
     ) -> RefreshToken {
-        read({ WorktreeStore.createOptions(in: dir, on: machine, gate: $0) }, then: completion)
+        read(
+            { WorktreeStore.createOptions(in: dir, on: machine, gate: $0) }, on: worktreeOptionsQueue, then: completion)
     }
 
     static func probe(_ cwd: URL?, on machine: Machine, completion: @escaping (GitRepo.Probe) -> Void) -> RefreshToken {
-        read({ gate in cwd.map { GitRepo.probe(at: $0, on: machine, gate: gate) } ?? .notARepo }, then: completion)
+        read(
+            { gate in cwd.map { GitRepo.probe(at: $0, on: machine, gate: gate) } ?? .notARepo },
+            on: repoProbeQueue, then: completion)
     }
 
     private static func read<Answer>(
-        _ work: @escaping (Subprocess.LaunchGate) -> Answer, then completion: @escaping (Answer) -> Void
+        _ work: @escaping (Subprocess.LaunchGate) -> Answer, on queue: OperationQueue,
+        then completion: @escaping (Answer) -> Void
     ) -> RefreshToken {
         let token = RefreshToken()
         let read = BlockOperation {
@@ -336,7 +376,7 @@ enum GitRepoStatus {
             DispatchQueue.main.async { if !token.isCancelled { completion(answer) } }
         }
         token.operations.add(read)
-        submit(read, to: folderReadQueue)
+        submit(read, to: queue)
         return token
     }
 
@@ -351,7 +391,9 @@ enum GitRepoStatus {
         private static var probeSequence = 0
 
         static func settleProbesForTesting() async {
-            let queues = [branchQueue, churnQueue, worktreeQueue, removedWorktreeQueue, folderReadQueue]
+            let queues = [
+                branchQueue, churnQueue, worktreeQueue, removedWorktreeQueue, repoProbeQueue, worktreeOptionsQueue,
+            ]
             var drained: Int
             repeat {
                 drained = probeSequence

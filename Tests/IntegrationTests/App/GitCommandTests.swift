@@ -47,10 +47,10 @@ final class GitCommandTests: XCTestCase {
 
     func test_run_doesNotDeadlockOnACommandThatFloodsStderr() throws {
         let repo = try XCTUnwrap(dir)
-        _ = try GitCommand.run(["init", "--initial-branch=main"], in: repo, on: .thisMac).get()
-        _ = try GitCommand.run(["config", "user.email", "test@example.com"], in: repo, on: .thisMac).get()
-        _ = try GitCommand.run(["config", "user.name", "Test"], in: repo, on: .thisMac).get()
-        _ = try GitCommand.run(["config", "core.autocrlf", "true"], in: repo, on: .thisMac).get()
+        try GitFixture.run(["init", "--initial-branch=main"], in: repo)
+        try GitFixture.run(["config", "user.email", "test@example.com"], in: repo)
+        try GitFixture.run(["config", "user.name", "Test"], in: repo)
+        try GitFixture.run(["config", "core.autocrlf", "true"], in: repo)
         for index in 0..<1500 {
             try "line one\nline two\nline three\n".write(
                 to: repo.appendingPathComponent("f\(index).txt"), atomically: true, encoding: .utf8)
@@ -67,7 +67,7 @@ final class GitCommandTests: XCTestCase {
         guard case .success = try XCTUnwrap(result) else {
             return XCTFail("git add should succeed despite the warnings")
         }
-        let status = try GitCommand.run(["status", "--porcelain"], in: repo, on: .thisMac).get()
+        let status = try GitFixture.run(["status", "--porcelain"], in: repo)
         XCTAssertEqual(status.split(separator: "\n").count, 1500, "every file was staged")
     }
 

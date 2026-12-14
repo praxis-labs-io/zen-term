@@ -47,7 +47,7 @@ final class WorktreeRemovalSessionTests {
         root.end()
     }
 
-    @Test func removalEndsTheSessionItsBuildRan_andRemovesItsState() throws {
+    @Test func removalEndsTheSessionItsBuildRan_andRemovesItsState() async throws {
         defer { end() }
         let (build, session) = try buildWithServerSession(running: false, layout: ".build/out/Products/Debug/ZenTerm")
         let state = ServerIdentity.stateFolder(of: session, environment: WorktreeServerSessions.environment)
@@ -57,7 +57,7 @@ final class WorktreeRemovalSessionTests {
         let log = try buildLog(build)
         try #require(!root.serverProcesses().isEmpty, "the build's session never started")
 
-        try WorktreeStore.remove(worktree, in: repo, on: .thisMac)
+        try await withBlockingGit { [worktree, repo] in try WorktreeStore.remove(worktree, in: repo, on: .thisMac) }
 
         #expect(git.ran.contains { $0.argv == ["git", "worktree", "remove", "--force", worktree.path.path] })
         #expect(root.serverProcesses() == [], "the build's session outlived its worktree")
@@ -65,7 +65,7 @@ final class WorktreeRemovalSessionTests {
         #expect(!FileManager.default.fileExists(atPath: log.path), "the build's app log outlived its worktree")
     }
 
-    @Test func removalLeavesTheSessionOfABuildStillRunning() throws {
+    @Test func removalLeavesTheSessionOfABuildStillRunning() async throws {
         defer { end() }
         let (build, session) = try buildWithServerSession(
             running: true, layout: ".build/arm64-apple-macosx/debug/ZenTerm")
@@ -73,7 +73,7 @@ final class WorktreeRemovalSessionTests {
         let log = try buildLog(build)
         defer { try? FileManager.default.removeItem(at: log) }
 
-        try WorktreeStore.remove(worktree, in: repo, on: .thisMac)
+        try await withBlockingGit { [worktree, repo] in try WorktreeStore.remove(worktree, in: repo, on: .thisMac) }
 
         #expect(git.ran.contains { $0.argv == ["git", "worktree", "remove", "--force", worktree.path.path] })
         #expect(!root.serverProcesses().isEmpty, "removal stopped a running build's session")
