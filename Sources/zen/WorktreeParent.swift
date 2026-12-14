@@ -24,7 +24,7 @@ struct WorktreeParent {
     // With no address, the entry holding `folder`, else the one the caller's workspace was made from.
     func entry(_ address: String?, holding folder: URL) async throws(ZenFailure) -> Workspace {
         guard let address else {
-            let holders = Workspace.holders(of: folder, among: entries)
+            let holders = try await WorktreeGit.run { Workspace.holders(of: folder, among: entries) }
             switch holders.count {
             case 0: return try pick(try parentFolder(of: try await layout().workspace(nil)))
             case 1: return holders[0]

@@ -10,7 +10,7 @@ struct WorktreeVerbs {
 
     static func here() -> WorktreeVerbs { WorktreeVerbs(parent: .reading(through: MachineServer.resolve())) }
 
-    enum Target: Equatable {
+    enum Target: Equatable, Sendable {
         case path(String)
         case name(String)
 
@@ -34,7 +34,7 @@ struct WorktreeVerbs {
 
     func list(workspace: String?, cwd: String) async throws(ZenFailure) -> WorktreeListResult {
         let entry = try await parent.entry(workspace, holding: URL(fileURLWithPath: cwd, isDirectory: true))
-        let listed = try Self.git { try WorktreeStore.list(in: entry.path, on: .thisMac, pruning: false) }
+        let listed = try await WorktreeGit.run { try WorktreeStore.list(in: entry.path, on: .thisMac, pruning: false) }
         return WorktreeListResult(worktrees: listed.map(Self.listing))
     }
 
@@ -42,7 +42,9 @@ struct WorktreeVerbs {
         -> (entry: Workspace, made: WorktreeStore.Made)
     {
         let entry = try await parent.entry(workspace, holding: URL(fileURLWithPath: cwd, isDirectory: true))
-        let made = try Self.git { try WorktreeStore.make(request, from: entry, repo: entry.path, on: .thisMac) }
+        let made = try await WorktreeGit.run {
+            try WorktreeStore.make(request, from: entry, repo: entry.path, on: .thisMac)
+        }
         return (entry, made)
     }
 
@@ -57,7 +59,7 @@ struct WorktreeVerbs {
             let closing = try Self.closing(worktree, asking: app)
             let removal = WorktreeRemoval(worktree: worktree, state: state, closing: closing)
             if !force, let refusal = removal.refusal { throw ServerLayout.failure(refusal) }
-            try Self.git { try WorktreeStore.remove(worktree, in: entry.path, on: .thisMac) }
+            try await WorktreeGit.run { try WorktreeStore.remove(worktree, in: entry.path, on: .thisMac) }
             try Self.closingTabs(of: worktree) { () throws(ZenFailure) in
                 _ = try app.send(.worktreeClose, ControlArgs(path: worktree.path.path), expecting: NoPayload.self)
             }
@@ -69,7 +71,7 @@ struct WorktreeVerbs {
                 let removal = WorktreeRemoval(
                     worktree: worktree, state: state, closing: WorktreeRemoval.closing(close))
                 if !force, let refusal = removal.refusal { throw ServerLayout.failure(refusal) }
-                try Self.git { try WorktreeStore.remove(worktree, in: entry.path, on: .thisMac) }
+                try await WorktreeGit.run { try WorktreeStore.remove(worktree, in: entry.path, on: .thisMac) }
                 do {
                     try await close.run(on: connection, in: layout, force: true)
                 } catch {
@@ -109,7 +111,7 @@ struct WorktreeVerbs {
     {
         let folder: String = if case .path(let path) = target { path } else { cwd }
         let entry = try await parent.entry(workspace, holding: URL(fileURLWithPath: folder, isDirectory: true))
-        let (worktree, state) = try Self.find(target, in: entry)
+        let (worktree, state) = try await WorktreeGit.run { try Self.find(target, in: entry) }
         guard !worktree.isLocked else {
             throw ServerLayout.failure(
                 .refused, WorktreeStore.WorktreeError.isLocked(worktree.path).localizedDescription)
@@ -117,8 +119,8 @@ struct WorktreeVerbs {
         return (entry, worktree, state)
     }
 
-    private static func find(_ target: Target, in entry: Workspace) throws(ZenFailure) -> (Worktree, WorktreeState?) {
-        let listed = try git { try WorktreeStore.list(in: entry.path, on: .thisMac, pruning: false) }
+    private static func find(_ target: Target, in entry: Workspace) throws -> (Worktree, WorktreeState?) {
+        let listed = try WorktreeStore.list(in: entry.path, on: .thisMac, pruning: false)
         let matches: [Worktree]
         switch target {
         case .name(let name):
@@ -136,14 +138,6 @@ struct WorktreeVerbs {
             throw ServerLayout.failure(.notFound, "\(entry.title) has no worktree \(target.missing).")
         }
         return (worktree, WorktreeStore.state(at: worktree.path, on: .thisMac, countingLostCommits: true))
-    }
-
-    private static func git<Answer>(_ work: () throws -> Answer) throws(ZenFailure) -> Answer {
-        do {
-            return try work()
-        } catch {
-            throw ServerLayout.failure(.failed, error.localizedDescription)
-        }
     }
 
     private static func listing(_ worktree: Worktree) -> WorktreeListResult.Worktree {

@@ -1,5 +1,5 @@
-import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -98,23 +98,19 @@ final class GitChurnTests: XCTestCase {
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: repo) }
 
-        func git(_ args: [String]) throws {
-            if case .failure(let error) = GitCommand.run(args, in: repo, on: .thisMac) { throw error }
-        }
-        try git(["init", "-q"])
-        try git(["config", "user.email", "test@example.com"])
-        try git(["config", "user.name", "Test"])
+        try GitFixture.run(["init", "-q"], in: repo)
+        try GitFixture.run(["config", "user.email", "test@example.com"], in: repo)
+        try GitFixture.run(["config", "user.name", "Test"], in: repo)
         try Data("one\n".utf8).write(to: repo.appendingPathComponent("committed.txt"))
-        try git(["add", "."])
-        try git(["commit", "-qm", "first"])
+        try GitFixture.run(["add", "."], in: repo)
+        try GitFixture.run(["commit", "-qm", "first"], in: repo)
 
         try Data("two\n".utf8).write(to: repo.appendingPathComponent("committed.txt"))
         try Data("new\n".utf8).write(to: repo.appendingPathComponent("staged.txt"))
-        try git(["add", "staged.txt"])
+        try GitFixture.run(["add", "staged.txt"], in: repo)
         try Data("loose\n".utf8).write(to: repo.appendingPathComponent("untracked.txt"))
 
-        let output = try XCTUnwrap(
-            try? GitCommand.run(["status", "--porcelain=v2", "--branch"], in: repo, on: .thisMac).get())
+        let output = try GitFixture.run(["status", "--porcelain=v2", "--branch"], in: repo)
         let churn = GitChurn.parse(output)
 
         XCTAssertEqual(churn.staged, 1, "staged.txt")

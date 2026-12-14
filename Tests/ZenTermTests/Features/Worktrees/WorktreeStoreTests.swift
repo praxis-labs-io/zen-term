@@ -5,7 +5,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // WorktreeStore's parsing and decisions on canned git output; WorktreeStoreGitTests runs each command against real git.
-final class WorktreeStoreTests: XCTestCase {
+nonisolated final class WorktreeStoreTests: XCTestCase {
     private let mainHead = "1111111111111111111111111111111111111111"
     private let originMain = "2222222222222222222222222222222222222222"
     private let theirs = "3333333333333333333333333333333333333333"
@@ -35,7 +35,8 @@ final class WorktreeStoreTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func test_createExisting_landsOnABranchCheckedOutNowhere() throws {
+    @concurrent
+    func test_createExisting_landsOnABranchCheckedOutNowhere() async throws {
         cannedExisting("parked", at: theirs)
         cannedAdd("parked")
 
@@ -46,7 +47,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(checkouts, [], "the main checkout stays where it is")
     }
 
-    func test_createExisting_leavesTheBranchAloneWhenTheAddFails() throws {
+    @concurrent
+    func test_createExisting_leavesTheBranchAloneWhenTheAddFails() async throws {
         cannedExisting("parked", at: theirs)
         cannedAdd("parked")
         git(["worktree", "add", destination("parked").path, "parked"], exitingWith: 128)
@@ -59,7 +61,8 @@ final class WorktreeStoreTests: XCTestCase {
             ran(["worktree", "remove", "--force", destination("parked").path]), "no registration survives")
     }
 
-    func test_createExisting_refusesABranchThatIsNoLongerThere() throws {
+    @concurrent
+    func test_createExisting_refusesABranchThatIsNoLongerThere() async throws {
         git(["check-ref-format", "refs/heads/ghost"])
 
         XCTAssertThrowsError(try WorktreeStore.create(existingBranch: "ghost", in: repo, on: .thisMac)) { error in
@@ -67,7 +70,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_createExisting_refusesTheDefaultBranchWhenTheMainCheckoutIsOnIt() throws {
+    @concurrent
+    func test_createExisting_refusesTheDefaultBranchWhenTheMainCheckoutIsOnIt() async throws {
         cannedExisting("main", at: mainHead)
         git(statusArgs)
 
@@ -77,7 +81,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_createExisting_refusesABranchAWorktreeAlreadyHas() throws {
+    @concurrent
+    func test_createExisting_refusesABranchAWorktreeAlreadyHas() async throws {
         let parked = destination("parked")
         listing(mainCheckout(), WorktreePorcelain.record(parked, head: theirs, branch: "parked"))
         cannedExisting("parked", at: theirs)
@@ -88,7 +93,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_createExisting_refusesWhenTheMainCheckoutIsOnItAndDirty() throws {
+    @concurrent
+    func test_createExisting_refusesWhenTheMainCheckoutIsOnItAndDirty() async throws {
         listing(mainCheckout(on: "busy"))
         cannedExisting("busy", at: mainHead)
         cannedAdd("busy")
@@ -102,7 +108,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["worktree", "add"]), "nothing written")
     }
 
-    func test_createExisting_countsEveryFileInAnUntrackedDirectory() throws {
+    @concurrent
+    func test_createExisting_countsEveryFileInAnUntrackedDirectory() async throws {
         listing(mainCheckout(on: "busy"))
         cannedExisting("busy", at: mainHead)
         status("? logs/a.log", "? logs/b.log", "? logs/c.log")
@@ -113,7 +120,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_createExisting_putsTheMainCheckoutBackWhenTheAddFails() throws {
+    @concurrent
+    func test_createExisting_putsTheMainCheckoutBackWhenTheAddFails() async throws {
         listing(mainCheckout(on: "busy"))
         cannedExisting("busy", at: mainHead)
         cannedAdd("busy")
@@ -130,7 +138,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["worktree", "remove", "--force", destination("busy").path]))
     }
 
-    func test_createExisting_refusesWhenTheDefaultBranchIsItselfInAWorktree() throws {
+    @concurrent
+    func test_createExisting_refusesWhenTheDefaultBranchIsItselfInAWorktree() async throws {
         listing(mainCheckout(on: "busy"), WorktreePorcelain.record(destination("main"), head: mainHead, branch: "main"))
         cannedExisting("busy", at: mainHead)
         git(statusArgs)
@@ -144,7 +153,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(checkouts, [])
     }
 
-    func test_createExisting_refusesABranchNameGitWouldReadAsAnOption() throws {
+    @concurrent
+    func test_createExisting_refusesABranchNameGitWouldReadAsAnOption() async throws {
         cannedExisting("-m", at: mainHead)
 
         XCTAssertThrowsError(try WorktreeStore.create(existingBranch: "-m", in: repo, on: .thisMac)) { error in
@@ -152,7 +162,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_createExisting_leavesTheMainCheckoutPutWhenTheFolderIsOccupied() throws {
+    @concurrent
+    func test_createExisting_leavesTheMainCheckoutPutWhenTheFolderIsOccupied() async throws {
         listing(mainCheckout(on: "busy"))
         cannedExisting("busy", at: mainHead)
         git(statusArgs)
@@ -165,7 +176,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(checkouts, [])
     }
 
-    func test_holders_tellTheMainCheckoutFromAWorktree() throws {
+    @concurrent
+    func test_holders_tellTheMainCheckoutFromAWorktree() async throws {
         let parked = destination("parked")
         listing(mainCheckout(), WorktreePorcelain.record(parked, head: theirs, branch: "parked"))
 
@@ -176,7 +188,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertNil(holders["nothing"])
     }
 
-    func test_createOptions_carryTheHolders() throws {
+    @concurrent
+    func test_createOptions_carryTheHolders() async throws {
         git(["for-each-ref", "--format=%(refname:short)", "refs/heads"], "main\nparked")
 
         let options = WorktreeStore.createOptions(in: repo, on: .thisMac)
@@ -185,11 +198,13 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertNil(options.holders["parked"], "a branch checked out nowhere has no holder")
     }
 
-    func test_list_isEmptyForARepoWithNoWorktrees() throws {
+    @concurrent
+    func test_list_isEmptyForARepoWithNoWorktrees() async throws {
         XCTAssertEqual(try WorktreeStore.list(in: repo, on: .thisMac), [])
     }
 
-    func test_list_excludesTheMainCheckout() throws {
+    @concurrent
+    func test_list_excludesTheMainCheckout() async throws {
         listing(
             mainCheckout(), WorktreePorcelain.record(destination("aaa"), head: originMain, branch: "aaa-sorts-first"))
 
@@ -199,7 +214,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(listed.contains { $0.path.path == repo.path })
     }
 
-    func test_list_reportsAWorktreeMadeByHandOutsideTheStore() throws {
+    @concurrent
+    func test_list_reportsAWorktreeMadeByHandOutsideTheStore() async throws {
         let elsewhere = root.appendingPathComponent("by-hand", isDirectory: true)
         listing(mainCheckout(), WorktreePorcelain.record(elsewhere, head: mainHead, branch: "hand"))
 
@@ -209,7 +225,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(listed.first?.branch, "hand")
     }
 
-    func test_list_reportsADetachedWorktreeWithNoBranch() throws {
+    @concurrent
+    func test_list_reportsADetachedWorktreeWithNoBranch() async throws {
         let detached = root.appendingPathComponent("detached", isDirectory: true)
         listing(mainCheckout(), WorktreePorcelain.record(detached, head: mainHead, branch: nil))
 
@@ -220,7 +237,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(listed.first?.head, mainHead)
     }
 
-    func test_list_withoutPruning_leavesTheRecordAlone() throws {
+    @concurrent
+    func test_list_withoutPruning_leavesTheRecordAlone() async throws {
         listing(
             mainCheckout(),
             WorktreePorcelain.record(
@@ -232,7 +250,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["worktree", "prune"]), "the record survives a read")
     }
 
-    func test_list_throwsForADirectoryThatIsNotARepo() throws {
+    @concurrent
+    func test_list_throwsForADirectoryThatIsNotARepo() async throws {
         let plain = root.appendingPathComponent("plain", isDirectory: true)
 
         XCTAssertThrowsError(try WorktreeStore.list(in: plain, on: .thisMac)) { error in
@@ -240,7 +259,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_create_fromTheCurrentCheckout_cutsFromWhereTheRepoIsStanding() throws {
+    @concurrent
+    func test_create_fromTheCurrentCheckout_cutsFromWhereTheRepoIsStanding() async throws {
         git(["rev-parse", "--verify", "--quiet", "HEAD"], theirs)
         cannedCreate("stacked", from: "HEAD", at: theirs)
 
@@ -250,7 +270,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertNotEqual(worktree.head, originMain)
     }
 
-    func test_create_fromABranchAnotherWorktreeHasCheckedOut_stacksOnIt() throws {
+    @concurrent
+    func test_create_fromABranchAnotherWorktreeHasCheckedOut_stacksOnIt() async throws {
         git(["rev-parse", "--verify", "--quiet", "lower^{commit}"], theirs)
         cannedCreate("upper", from: theirs, at: theirs)
 
@@ -260,7 +281,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(checkouts, [], "lower stays checked out where it is")
     }
 
-    func test_create_fromACommit_cutsTheBranchThere() throws {
+    @concurrent
+    func test_create_fromACommit_cutsTheBranchThere() async throws {
         let prefix = String(theirs.prefix(9))
         git(["rev-parse", "--verify", "--quiet", "\(prefix)^{commit}"], theirs)
         cannedCreate("back", from: theirs, at: theirs)
@@ -270,7 +292,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(worktree.head, theirs)
     }
 
-    func test_create_fromABaseThatIsNotThere_refusesAndMakesNoBranch() throws {
+    @concurrent
+    func test_create_fromABaseThatIsNotThere_refusesAndMakesNoBranch() async throws {
         git(["check-ref-format", "refs/heads/orphan"])
 
         for base in ["ghost", "-q"] {
@@ -283,7 +306,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["worktree", "add"]))
     }
 
-    func test_createOptions_inARepoWithNoRemote_nameTheLocalBranchForBothChoices() throws {
+    @concurrent
+    func test_createOptions_inARepoWithNoRemote_nameTheLocalBranchForBothChoices() async throws {
         git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], exitingWith: 128)
         git(["rev-parse", "--verify", "--quiet", "HEAD"], mainHead)
 
@@ -293,7 +317,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertNotNil(options.defaultBase)
     }
 
-    func test_create_fallsBackToOriginMainWhenOriginHeadIsUnset() throws {
+    @concurrent
+    func test_create_fallsBackToOriginMainWhenOriginHeadIsUnset() async throws {
         git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], exitingWith: 128)
         git(["rev-parse", "--verify", "--quiet", "origin/main"], originMain)
         cannedCreate("fallback")
@@ -304,7 +329,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["branch", "--no-track", "--", "fallback", "origin/main"]))
     }
 
-    func test_create_fallsBackToLocalHeadInARepoWithNoRemote() throws {
+    @concurrent
+    func test_create_fallsBackToLocalHeadInARepoWithNoRemote() async throws {
         git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], exitingWith: 128)
         git(["rev-parse", "--verify", "--quiet", "HEAD"], mainHead)
         cannedCreate("local", from: "HEAD", at: mainHead)
@@ -316,7 +342,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["worktree", "add", destination("local").path, "local"]))
     }
 
-    func test_create_putsTheWorktreeUnderTheRepoDirectory() throws {
+    @concurrent
+    func test_create_putsTheWorktreeUnderTheRepoDirectory() async throws {
         cannedCreate("feature/zen-452-thing")
 
         let worktree = try WorktreeStore.create(branch: "feature/zen-452-thing", in: repo, on: .thisMac)
@@ -327,7 +354,8 @@ final class WorktreeStoreTests: XCTestCase {
             WorktreeStore.directoryName(for: repo))
     }
 
-    func test_create_leavesTheNewBranchUntracked() throws {
+    @concurrent
+    func test_create_leavesTheNewBranchUntracked() async throws {
         cannedCreate("fresh")
 
         _ = try WorktreeStore.create(branch: "fresh", in: repo, on: .thisMac)
@@ -335,7 +363,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["branch", "--no-track", "--", "fresh", "origin/main"]))
     }
 
-    func test_create_refusesABranchThatAlreadyExists() throws {
+    @concurrent
+    func test_create_refusesABranchThatAlreadyExists() async throws {
         cannedCreate("taken")
         git(["branch", "--no-track", "--", "taken", "origin/main"], exitingWith: 128)
         git(["show-ref", "--verify", "--quiet", "refs/heads/taken"])
@@ -346,7 +375,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["worktree", "add"]))
     }
 
-    func test_create_leavesNoBranchBehindWhenTheDestinationIsOccupied() throws {
+    @concurrent
+    func test_create_leavesNoBranchBehindWhenTheDestinationIsOccupied() async throws {
         let occupied = destination("blocked")
         cannedCreate("blocked")
         cannedRollback("blocked", at: originMain)
@@ -363,7 +393,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(runner.ran.contains { $0.argv.first == "rm" })
     }
 
-    func test_create_rollsTheBranchBackWhenTheFolderCannotBeMade() throws {
+    @concurrent
+    func test_create_rollsTheBranchBackWhenTheFolderCannotBeMade() async throws {
         cannedCreate("wedged")
         cannedRollback("wedged", at: originMain)
         runner.reply(["mkdir", "-p", parent.path], exitingWith: 1)
@@ -374,7 +405,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["worktree", "add"]))
     }
 
-    func test_create_fromAnAnnotatedTag_rollsTheBranchBackWhenTheFolderCannotBeMade() throws {
+    @concurrent
+    func test_create_fromAnAnnotatedTag_rollsTheBranchBackWhenTheFolderCannotBeMade() async throws {
         git(["rev-parse", "--verify", "--quiet", "v1^{commit}"], theirs)
         cannedCreate("tagged", from: theirs, at: theirs)
         cannedRollback("tagged", at: theirs)
@@ -389,7 +421,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["branch", "-D", "--", "tagged"]))
     }
 
-    func test_create_throwsWhenTheRepoHasNoCommits() throws {
+    @concurrent
+    func test_create_throwsWhenTheRepoHasNoCommits() async throws {
         git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], exitingWith: 128)
         git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"], exitingWith: 128)
         git(["check-ref-format", "refs/heads/first"])
@@ -400,7 +433,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["branch"]))
     }
 
-    func test_create_throwsForADirectoryThatIsNotARepo() throws {
+    @concurrent
+    func test_create_throwsForADirectoryThatIsNotARepo() async throws {
         let plain = root.appendingPathComponent("plain", isDirectory: true)
 
         XCTAssertThrowsError(try WorktreeStore.create(branch: "x", in: plain, on: .thisMac)) { error in
@@ -408,7 +442,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_listAndCreate_showGitsOwnFailure_notNoRepository() throws {
+    @concurrent
+    func test_listAndCreate_showGitsOwnFailure_notNoRepository() async throws {
         runner.fail(FakeRunner.factsArgv)
 
         XCTAssertThrowsError(try WorktreeStore.list(in: repo, on: .thisMac)) { error in
@@ -422,7 +457,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_list_namesATimeout() throws {
+    @concurrent
+    func test_list_namesATimeout() async throws {
         runner.fail(FakeRunner.factsArgv, with: Subprocess.TimedOut())
 
         XCTAssertThrowsError(try WorktreeStore.list(in: repo, on: .thisMac)) { error in
@@ -430,7 +466,8 @@ final class WorktreeStoreTests: XCTestCase {
         }
     }
 
-    func test_create_refusesABranchNameThatGitWouldReadAsAnOption() throws {
+    @concurrent
+    func test_create_refusesABranchNameThatGitWouldReadAsAnOption() async throws {
         cannedCreate("-m")
 
         XCTAssertThrowsError(try WorktreeStore.create(branch: "-m", in: repo, on: .thisMac)) { error in
@@ -439,7 +476,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(gitRan, [Array(FakeRunner.factsArgv.dropFirst())], "nothing but the repo check ran")
     }
 
-    func test_create_refusesANameGitWouldNotTake() throws {
+    @concurrent
+    func test_create_refusesANameGitWouldNotTake() async throws {
         for name in ["bad..name", "has space", "ends.lock", ""] {
             XCTAssertThrowsError(try WorktreeStore.create(branch: name, in: repo, on: .thisMac), name) { error in
                 XCTAssertEqual(error as? WorktreeStore.WorktreeError, .invalidBranchName(name), name)
@@ -451,7 +489,8 @@ final class WorktreeStoreTests: XCTestCase {
             ["bad..name", "has space", "ends.lock"].map { ["check-ref-format", "refs/heads/\($0)"] })
     }
 
-    func test_create_leavesABranchItDidNotCreateAlone() throws {
+    @concurrent
+    func test_create_leavesABranchItDidNotCreateAlone() async throws {
         cannedCreate("raced")
         git(["branch", "--no-track", "--", "raced", "origin/main"], exitingWith: 128)
         git(["show-ref", "--verify", "--quiet", "refs/heads/raced"])
@@ -462,7 +501,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ran(["branch", "-D", "--", "raced"]))
     }
 
-    func test_create_leavesABranchRacedOntoTheSameBaseAlone() throws {
+    @concurrent
+    func test_create_leavesABranchRacedOntoTheSameBaseAlone() async throws {
         cannedCreate("raced")
         git(["branch", "--no-track", "--", "raced", "origin/main"], exitingWith: 128)
         cannedRollback("raced", at: originMain)
@@ -474,7 +514,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["worktree", "add"]))
     }
 
-    func test_create_leavesABranchTheAddMovedBehind() throws {
+    @concurrent
+    func test_create_leavesABranchTheAddMovedBehind() async throws {
         cannedCreate("moved")
         git(["worktree", "add", destination("moved").path, "moved"], exitingWith: 1)
         cannedRollback("moved", at: theirs)
@@ -489,7 +530,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ran(["branch", "-D", "--", "moved"]))
     }
 
-    func test_create_leavesAFolderItDidNotMakeAlone() throws {
+    @concurrent
+    func test_create_leavesAFolderItDidNotMakeAlone() async throws {
         let theirFolder = destination("raced")
         cannedCreate("raced")
         cannedRollback("raced", at: originMain)
@@ -506,7 +548,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["branch", "-D", "--", "raced"]), "our claim was given back")
     }
 
-    func test_remove_refusesALockedWorktree() throws {
+    @concurrent
+    func test_remove_refusesALockedWorktree() async throws {
         let pinned = destination("pinned")
         listing(mainCheckout(), WorktreePorcelain.record(pinned, head: originMain, branch: "pinned", "locked"))
         let worktree = try XCTUnwrap(try WorktreeStore.list(in: repo, on: .thisMac).first)
@@ -518,7 +561,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(ranAny(["worktree", "remove"]))
     }
 
-    func test_remove_leavesTheBranchAlone() throws {
+    @concurrent
+    func test_remove_leavesTheBranchAlone() async throws {
         let worktree = Worktree(path: destination("survivor"), branch: "survivor", head: originMain, isLocked: false)
         git(["worktree", "remove", "--force", worktree.path.path])
 
@@ -527,7 +571,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(gitRan, [["worktree", "remove", "--force", worktree.path.path]])
     }
 
-    func test_state_ofAFreshWorktreeIsClean() throws {
+    @concurrent
+    func test_state_ofAFreshWorktreeIsClean() async throws {
         let worktree = try madeWorktree("clean")
         git(statusArgs)
         git(lostCommits(besides: mainHead), "0")
@@ -536,7 +581,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(WorktreeStore.state(worktree, on: .thisMac)?.isClean, true)
     }
 
-    func test_state_listsEachFileWithItsStatus() throws {
+    @concurrent
+    func test_state_listsEachFileWithItsStatus() async throws {
         let worktree = try madeWorktree("busy")
         let blob = "b4785957bc986dc39c629de9fac9df46972c00fc"
         status(
@@ -556,7 +602,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(state.uncommitted, 3)
     }
 
-    func test_state_neverCountsCommitsOnABranch() throws {
+    @concurrent
+    func test_state_neverCountsCommitsOnABranch() async throws {
         let worktree = try madeWorktree("local-work")
         git(statusArgs)
         git(lostCommits(besides: mainHead), "0")
@@ -568,7 +615,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(lostCommits(besides: mainHead)), "every ref, branches included, holds a commit")
     }
 
-    func test_state_countsCommitsOnlyADetachedHeadHolds() throws {
+    @concurrent
+    func test_state_countsCommitsOnlyADetachedHeadHolds() async throws {
         let detached = root.appendingPathComponent("detached", isDirectory: true)
         try FileManager.default.createDirectory(at: detached, withIntermediateDirectories: true)
         listing(mainCheckout(), WorktreePorcelain.record(detached, head: theirs, branch: nil))
@@ -581,7 +629,8 @@ final class WorktreeStoreTests: XCTestCase {
             ran(lostCommits(besides: mainHead)), "the other checkouts' heads count as held, never its own")
     }
 
-    func test_state_readsHeadAtRemovalTime_notFromTheListing() throws {
+    @concurrent
+    func test_state_readsHeadAtRemovalTime_notFromTheListing() async throws {
         let listed = try madeWorktree("moves-on")
         git(statusArgs)
         git(lostCommits(besides: mainHead), "1")
@@ -591,13 +640,15 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertFalse(gitRan.contains { $0.first == "rev-list" && $0.contains(listed.head) })
     }
 
-    func test_state_isNilWhenTheWorktreeCannotBeRead() throws {
+    @concurrent
+    func test_state_isNilWhenTheWorktreeCannotBeRead() async throws {
         let worktree = Worktree(path: destination("vanished"), branch: "vanished", head: originMain, isLocked: false)
 
         XCTAssertNil(WorktreeStore.state(worktree, on: .thisMac))
     }
 
-    func test_list_readsAWorktreeWhosePathHoldsANewline() throws {
+    @concurrent
+    func test_list_readsAWorktreeWhosePathHoldsANewline() async throws {
         let odd = root.appendingPathComponent("by\nhand", isDirectory: true)
         listing(mainCheckout(), WorktreePorcelain.record(odd, head: mainHead, branch: "odd"))
 
@@ -607,7 +658,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(listed.first?.branch, "odd")
     }
 
-    func test_create_fallsBackWhenOriginHeadNamesAMissingBranch() throws {
+    @concurrent
+    func test_create_fallsBackWhenOriginHeadNamesAMissingBranch() async throws {
         git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], "origin/trunk")
         git(["rev-parse", "--verify", "--quiet", "origin/main"], originMain)
         cannedCreate("recovered")
@@ -618,7 +670,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["branch", "--no-track", "--", "recovered", "origin/main"]))
     }
 
-    func test_commonDir_matchesAHandMadeWorktreeAnywhere() throws {
+    @concurrent
+    func test_commonDir_matchesAHandMadeWorktreeAnywhere() async throws {
         let elsewhere = root.appendingPathComponent("by-hand", isDirectory: true)
         let gitDir = repo.appendingPathComponent(".git", isDirectory: true)
         try FileManager.default.createDirectory(at: gitDir, withIntermediateDirectories: true)
@@ -630,7 +683,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertNotNil(WorktreeStore.commonDir(of: repo, on: .thisMac))
     }
 
-    func test_commonDir_separatesASubmoduleFromItsSuperproject() throws {
+    @concurrent
+    func test_commonDir_separatesASubmoduleFromItsSuperproject() async throws {
         let sub = repo.appendingPathComponent("sub", isDirectory: true)
         runner.reply(["git", "rev-parse", "--git-common-dir"], ".git", in: repo)
         runner.reply(
@@ -641,17 +695,20 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertNotEqual(answer, WorktreeStore.commonDir(of: repo, on: .thisMac))
     }
 
-    func test_commonDir_isNilOutsideARepo() throws {
+    @concurrent
+    func test_commonDir_isNilOutsideARepo() async throws {
         let plain = root.appendingPathComponent("not-a-repo", isDirectory: true)
 
         XCTAssertNil(WorktreeStore.commonDir(of: plain, on: .thisMac))
     }
 
-    func test_shouldPrune_isFalseWhenNothingIsPrunable() throws {
+    @concurrent
+    func test_shouldPrune_isFalseWhenNothingIsPrunable() async throws {
         XCTAssertFalse(WorktreeStore.shouldPrune(WorktreePorcelain.listing([mainCheckout()]), on: .thisMac))
     }
 
-    func test_list_isEmptyInsideASubmodule() throws {
+    @concurrent
+    func test_list_isEmptyInsideASubmodule() async throws {
         let sub = repo.appendingPathComponent("sub", isDirectory: true)
         runner.repo(at: sub)
         runner.reply(
@@ -662,14 +719,16 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(try WorktreeStore.list(in: sub, on: .thisMac), [])
     }
 
-    func test_list_worksFromASubdirectoryOfTheRepo() throws {
+    @concurrent
+    func test_list_worksFromASubdirectoryOfTheRepo() async throws {
         let package = repo.appendingPathComponent("apps/rails", isDirectory: true)
         listing(mainCheckout(), WorktreePorcelain.record(destination("side"), head: originMain, branch: "side"))
 
         XCTAssertEqual(try WorktreeStore.list(in: package, on: .thisMac).compactMap(\.branch), ["side"])
     }
 
-    func test_create_fromASubdirectoryIsStoredAgainstTheRepoRoot() throws {
+    @concurrent
+    func test_create_fromASubdirectoryIsStoredAgainstTheRepoRoot() async throws {
         let package = try makePackage()
         cannedCreate("from-package")
 
@@ -683,7 +742,8 @@ final class WorktreeStoreTests: XCTestCase {
             "the worktree is the whole repo, not a folder for the package")
     }
 
-    func test_createFromASubdirectory_carriesIntoTheMatchingFolder() throws {
+    @concurrent
+    func test_createFromASubdirectory_carriesIntoTheMatchingFolder() async throws {
         let package = try makePackage()
         try GitFixture.write("secret\n", to: package.appendingPathComponent(".env"))
         let parent = Workspace(
@@ -712,7 +772,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(opened.path.path, worktree.path.appendingPathComponent("apps/rails").path)
     }
 
-    func test_createFromASubdirectory_skipsCarryWhenTheBaseHasNoSuchFolder() throws {
+    @concurrent
+    func test_createFromASubdirectory_skipsCarryWhenTheBaseHasNoSuchFolder() async throws {
         let package = try makePackage()
         try GitFixture.write("secret\n", to: package.appendingPathComponent(".env"))
         let modules = package.appendingPathComponent("node_modules", isDirectory: true)
@@ -747,7 +808,8 @@ final class WorktreeStoreTests: XCTestCase {
             worktree.path.standardizedFileURL.path, "the tab still opens at the worktree root")
     }
 
-    func test_createFromTheRepoRoot_stillCarries() throws {
+    @concurrent
+    func test_createFromTheRepoRoot_stillCarries() async throws {
         try GitFixture.write("secret\n", to: repo.appendingPathComponent(".env"))
         let parent = Workspace(
             title: "work", path: repo, tabs: [],
@@ -770,7 +832,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(files.copies.map { $0.map(\.to) }, [[worktree.path.appendingPathComponent(".env").path]])
     }
 
-    func test_create_fromInsideAWorktreeUsesTheRepoOneHome() throws {
+    @concurrent
+    func test_create_fromInsideAWorktreeUsesTheRepoOneHome() async throws {
         cannedCreate("one")
         let first = try WorktreeStore.create(branch: "one", in: repo, on: .thisMac)
         runner.repo(at: first.path)
@@ -784,7 +847,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertEqual(second.path.deletingLastPathComponent(), first.path.deletingLastPathComponent())
     }
 
-    func test_create_rollsBackABranchCutFromABaseAheadOfTheCheckout() throws {
+    @concurrent
+    func test_create_rollsBackABranchCutFromABaseAheadOfTheCheckout() async throws {
         cannedCreate("behind")
         cannedRollback("behind", at: originMain)
         git(["worktree", "add", destination("behind").path, "behind"], exitingWith: 1)
@@ -794,7 +858,8 @@ final class WorktreeStoreTests: XCTestCase {
         XCTAssertTrue(ran(["branch", "-D", "--", "behind"]), "no orphaned branch")
     }
 
-    func test_create_namesTheBranchAlreadyHoldingTheFolder() throws {
+    @concurrent
+    func test_create_namesTheBranchAlreadyHoldingTheFolder() async throws {
         let folder = destination("feature-x")
         XCTAssertEqual(folder, destination("feature/x"))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -5,8 +5,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // WorktreeStore against real git, one test per git command it runs; WorktreeStoreTests holds the decisions.
-@MainActor
-final class WorktreeStoreGitTests: XCTestCase {
+nonisolated final class WorktreeStoreGitTests: XCTestCase {
     private var root: URL!
     private var repo: URL!
 
@@ -25,7 +24,8 @@ final class WorktreeStoreGitTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func test_create_rollbackClearsTheRegistrationSoNoOrphanSurvives() throws {
+    @concurrent
+    func test_create_rollbackClearsTheRegistrationSoNoOrphanSurvives() async throws {
         let hook = repo.appendingPathComponent(".git/hooks/post-checkout")
         try GitFixture.write("#!/bin/sh\nexit 1\n", to: hook)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
@@ -39,7 +39,8 @@ final class WorktreeStoreGitTests: XCTestCase {
         XCTAssertEqual(try WorktreeStore.list(in: repo, on: .thisMac), [])
     }
 
-    func test_state_leavesOutCommitsATagTheStashOrAnotherWorktreeStillHolds() throws {
+    @concurrent
+    func test_state_leavesOutCommitsATagTheStashOrAnotherWorktreeStillHolds() async throws {
         let detached = root.appendingPathComponent("detached", isDirectory: true)
         try GitFixture.run(["worktree", "add", "--detach", detached.path], in: repo)
         let worktree = Worktree(path: detached, branch: nil, head: "", isLocked: false)
@@ -63,7 +64,8 @@ final class WorktreeStoreGitTests: XCTestCase {
             WorktreeStore.state(worktree, on: .thisMac)?.lostCommits, 0, "another worktree's HEAD holds them")
     }
 
-    func test_list_forgetsAWorktreeDeletedInFinder() throws {
+    @concurrent
+    func test_list_forgetsAWorktreeDeletedInFinder() async throws {
         let worktree = try WorktreeStore.create(branch: "gone", in: repo, on: .thisMac)
         try FileManager.default.removeItem(at: worktree.path)
 

@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import Synchronization
 
@@ -102,7 +103,8 @@ public nonisolated enum GitCommand {
     public static func run(
         _ args: [String], in dir: URL, on machine: Machine, bound: Bound = .read, gate: Subprocess.LaunchGate? = nil
     ) -> Result<String, Error> {
-        output(args, in: dir, on: machine, bound: bound, gate: gate).flatMap { output in
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        return output(args, in: dir, on: machine, bound: bound, gate: gate).flatMap { output in
             guard output.status == 0 else {
                 return .failure(Failure(status: output.status, stderr: output.stderr))
             }
