@@ -126,15 +126,21 @@ struct PageResponder {
                             overflow: widths.map {
                                 PageResult.Overflow(document: $0.documentWidth, viewport: $0.viewportWidth)
                             })))
-            } catch PageScriptError.timedOut(let seconds) {
-                reply(.failure(ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")))
-            } catch PageScriptError.replaced {
-                reply(.failure(ControlError(.refused, "The page loaded another document before its text was read.")))
             } catch {
-                reply(
-                    .failure(ControlError(.refused, "The page's text could not be read: \(error.localizedDescription)"))
-                )
+                if let covered = Self.failedRead(of: page, token: token) { return reply(.success(covered)) }
+                reply(.failure(Self.unreadable(error)))
             }
+        }
+    }
+
+    private static func unreadable(_ error: Error) -> ControlError {
+        switch error {
+        case PageScriptError.timedOut(let seconds):
+            ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")
+        case PageScriptError.replaced:
+            ControlError(.refused, "The page loaded another document before its text was read.")
+        default:
+            ControlError(.refused, "The page's text could not be read: \(error.localizedDescription)")
         }
     }
 

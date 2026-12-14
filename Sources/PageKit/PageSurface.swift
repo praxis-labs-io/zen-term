@@ -973,12 +973,12 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// Waits until the page's visible text contains `text`, at most `seconds`, across loads that replace the
-    /// document. False at the deadline.
+    /// document. False at the deadline, and once a failed load covers the page.
     public func waitForText(_ text: String, within seconds: Double) async -> Bool {
         guard seconds > 0, !Task.isCancelled else { return false }
         let webView = webView
         let deadline = ContinuousClock.now + .seconds(seconds)
-        while ContinuousClock.now < deadline, !Task.isCancelled {
+        while ContinuousClock.now < deadline, !Task.isCancelled, failure == nil {
             if !isNavigating, !webView.isLoading {
                 do {
                     let shown: Bool? = try await race(within: ContinuousClock.now.duration(to: deadline)) { complete in
@@ -988,7 +988,7 @@ public final class PageSurface: NSObject, ServedPage {
                             complete($0.map { $0 as? Bool == true })
                         }
                     }
-                    if shown != false { return shown == true }
+                    if shown != false { return shown == true && failure == nil }
                 } catch PageScriptError.replaced {
                     continue
                 } catch {
