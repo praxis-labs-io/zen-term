@@ -16,6 +16,23 @@ final class SidebarController {
     }
     // Docking below this would leave the panes less than the window's own minimum, so the sidebar floats instead.
     static let minimumDockableWidth = HostWindow.minimumContentSize.width + SidebarView.width
+    private static let dockedCanvasGap = ChromeMetrics.panelGap - ChromeMetrics.windowGutter - SidebarView.padding
+    // The width a docked sidebar takes from the canvas.
+    static let dockedWidth = SidebarView.width + dockedCanvasGap
+
+    // Docked, the sidebar needs the window's own minimum beside it and room for the panes at their floors.
+    // `panesNeed` is the frame width the active tab's panes need with the sidebar as it sits now, docked or not.
+    static func canDock(contentWidth: CGFloat, frameWidth: CGFloat, panesNeed: CGFloat?, docked: Bool) -> Bool {
+        let panes = panesNeed.map { $0 + (docked ? 0 : dockedWidth) } ?? 0
+        return contentWidth >= minimumDockableWidth && frameWidth >= panes
+    }
+
+    func canDock(in window: HostWindow, atFrameWidth width: CGFloat) -> Bool {
+        let content = window.contentRect(forFrameRect: NSRect(x: 0, y: 0, width: width, height: window.frame.height))
+        return Self.canDock(
+            contentWidth: content.width, frameWidth: width, panesNeed: window.paneFloorSize(window.frame.size)?.width,
+            docked: isDocked)
+    }
 
     let column: SidebarColumn
     let lead = CollapsedSidebarLead()
@@ -205,9 +222,7 @@ final class SidebarController {
             : CollapsedSidebarLead.tabGap - TabBarView.leadingInset
     }
     // The canvas insets itself by the window gutter; docked, it sits one pane-gap from the rows' fill, as from a drawer.
-    private var canvasGap: CGFloat {
-        isDocked ? ChromeMetrics.panelGap - ChromeMetrics.windowGutter - SidebarView.padding : 0
-    }
+    private var canvasGap: CGFloat { isDocked ? Self.dockedCanvasGap : 0 }
 
     func toggle(holding surfaces: [TerminalSurface], in root: NSView) {
         guard let edgeLeading, let canvasOffset, let leadLeading, let leadWidth, let tabBarLeading, let columnLeading,
@@ -269,8 +284,9 @@ final class SidebarController {
     }
 
     // Not the user's choice to collapse, so the remembered one is left alone for the next window.
-    func yieldToNarrowWindow(in root: NSView) {
-        guard isDocked, let edgeLeading, let canvasOffset, let leadLeading, let leadWidth, let tabBarLeading
+    func yield(to window: HostWindow, atFrameWidth width: CGFloat, in root: NSView) {
+        guard isDocked, !canDock(in: window, atFrameWidth: width), let edgeLeading, let canvasOffset, let leadLeading,
+            let leadWidth, let tabBarLeading
         else { return }
         if view.hasFocus { onFocusRestore() }
         isRevealed = false
