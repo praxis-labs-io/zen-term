@@ -144,7 +144,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             pathField.onEditorDetached = editable ? { [weak self] in self?.endAddressEdit() } : nil
             addressFill.isActive = editable
             titleCap.isActive = editable
-            titleFloor.isActive = editable
+            titleRoom.isActive = editable
             needsUpdateConstraints = true
             addressWant.isActive = editable
             addressBox.isField = editable
@@ -293,11 +293,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
         want.priority = .defaultLow + 1
         return want
     }()
-    // It outranks the address's want, so a title shows at its floor or hides, never as a sliver.
-    private lazy var titleFloor: NSLayoutConstraint = {
-        let floor = nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
-        floor.priority = .defaultLow + 2
-        return floor
+    // It outranks the address's want and fill, so the title holds exactly the width `PaneHeaderRow` gives it.
+    private lazy var titleRoom: NSLayoutConstraint = {
+        let room = nameField.widthAnchor.constraint(equalToConstant: 0)
+        room.priority = .defaultLow + 2
+        return room
     }()
     private lazy var titleCap = nameField.widthAnchor.constraint(
         lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.paneTitleMax)
@@ -500,18 +500,24 @@ final class PaneHeader: ControlView, ThemeReapplying {
         let wholeAddress = isEditingAddress ? pathField.stringValue : content.address?.shown
         addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
         let hasTitle = !isFinding && !shownName.isEmpty
-        titleFloor.constant = PaneHeaderRow.titleFloor(nameField.intrinsicContentSize.width)
         let row = PaneHeaderRow.fitting(
             .init(
                 row: bounds.width, chip: IconBadge.Size.small.side,
                 title: holdsAddress && !hasTitle ? nil : nameField.intrinsicContentSize.width,
                 address: holdsAddress && !addressBox.isHidden ? addressWant.constant : nil,
                 controls: Self.controlsWidth(controls.count),
-                collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count)))
+                collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count),
+                addressAhead: isEditingAddress
+                    ? .infinity
+                    : content.address.map { address in
+                        addressBox.width(
+                            showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown))
+                    }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls
             for (control, button) in buttons { button.isHidden = isCollapsed && !Self.staysCollapsed(control) }
         }
+        titleRoom.constant = row.titleWidth ?? 0
         if row.showsTitle != titleFits {
             titleFits = row.showsTitle
             applyTitleShown()
