@@ -410,9 +410,10 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 
 - **A window starts with one workspace, with no config entry**, and always shows a workspace
   (`WindowController.activeWorkspace`). A workspace without a
-  config entry is named for its active tab's focused pane's folder, live, by the
-  `PathDisplay.folderName` its tab's name reads (so at home it reads as the home folder's name),
-  or the ⌘P query when New Workspace is chosen with one (its row reads `New Workspace “<query>”`).
+  config entry is named for its active tab's focused terminal's folder, live, by
+  `PathDisplay.folderName` (so at home it reads as the home folder's name). It uses the
+  workspace's own folder if the focused pane is a web pane or has no folder.
+  New Workspace uses the ⌘P query when chosen with one (its row reads `New Workspace “<query>”`).
   Two can share a name. A name change re-reads every picker (`refreshWorkspaceNames`).
   Rename Workspace pins a session name over that given name (`pinnedName ?? givenName`), the
   way Rename Tab pins a tab's. It is never written to the workspaces file, so a configured
