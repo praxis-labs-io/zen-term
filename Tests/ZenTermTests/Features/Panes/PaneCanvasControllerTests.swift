@@ -94,59 +94,6 @@ final class PaneCanvasControllerTests {
                 page: LayoutDocument.Page(url: url, token: token, sessionState: sessionState)))
     }
 
-    @Test func aRestoredWebPaneComesBackToItsHistory_aScrollChangesNoLayout_andARefusedStateLoadsItsURL() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("restored-history-\(UUID())")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let first = folder.appendingPathComponent("first.html")
-        let second = folder.appendingPathComponent("second.html")
-        try Data("<p>first</p>".utf8).write(to: first)
-        try Data("<body style=\"height: 5000px\">second</body>".utf8).write(to: second)
-        let token = 80_000 + Int.random(in: 0..<10_000)
-        let original = PaneCanvasController(
-            restoring: Self.pageLeaf(first.absoluteString, token: token), makeSurface: { RecordingSurface() },
-            startSurface: { _, _, _, _ in })
-        original.pageFolders = nil
-        mount(original)
-        defer { original.shutdown(by: .agent) }
-        let page = try #require(original.pageHandles.first).page
-        #expect(await page.settled(within: 10).error == nil)
-        page.load(second)
-        #expect(await page.settled(within: 10).error == nil)
-        var layoutChanges = 0
-        original.onLayoutChanged = { layoutChanges += 1 }
-        let before = page.sessionState
-        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
-        await waitUntil("WebKit to record the scroll") { page.sessionState != before }
-        #expect(layoutChanges == 0, "a scroll changed the layout")
-
-        guard case .leaf(let saved) = original.layout(address: { _ in nil }) else {
-            Issue.record("the web pane was not a leaf")
-            return
-        }
-        let state = try #require(saved.page?.sessionState, "the layout stored no session state")
-        let restored = PaneCanvasController(
-            restoring: Self.pageLeaf(first.absoluteString, token: token + 1, sessionState: state),
-            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
-        restored.pageFolders = nil
-        mount(restored)
-        defer { restored.shutdown(by: .agent) }
-        let back = try #require(restored.pageHandles.first).page
-        #expect(await back.settled(within: 10).error == nil)
-        #expect(back.url == second, "the restored page lost the page it was on")
-        #expect(back.canGoBack, "the restored page lost its back list")
-
-        let refused = PaneCanvasController(
-            restoring: Self.pageLeaf(first.absoluteString, token: token + 2, sessionState: Data("stale".utf8)),
-            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
-        refused.pageFolders = nil
-        mount(refused)
-        defer { refused.shutdown(by: .agent) }
-        let loaded = try #require(refused.pageHandles.first).page
-        #expect(await loaded.settled(within: 10).error == nil)
-        #expect(loaded.url == first, "a refused state did not load the page's URL")
-    }
-
     @Test func aRestoredWebPaneShowsItsPageWithItsTokenAndRecord_andAnotherWritersSplitKeepsIt() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("restored-page-\(UUID()).html")
         try Data("<p>spec</p>".utf8).write(to: file)

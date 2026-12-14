@@ -184,7 +184,6 @@
 {"file":"Tests/ZenTermTests/Features/Panes/PageFoldersTests.swift","text":"        await waitUntil(\"the stop to reach the server\") { server.heldStops.count == 1 }","character":15},
 {"file":"Tests/ZenTermTests/Features/Panes/PageFoldersTests.swift","text":"        await waitUntil(\"the stop to reach the server\") { server.heldStops.count == 1 }","character":15},
 {"file":"Tests/ZenTermTests/Features/Panes/PageForwardsTests.swift","text":"        await waitUntil(\"the second pane starts forwarding\") { self.forwarded.count == 2 }","character":15},
-{"file":"Tests/ZenTermTests/Features/Panes/PaneCanvasControllerTests.swift","text":"        await waitUntil(\"WebKit to record the scroll\") { page.sessionState != before }","character":15},
 {"file":"Tests/ZenTermTests/Features/Panes/PaneCanvasControllerTests.swift","text":"        await waitUntil(\"the closed page's image to be deleted\") { !FileManager.default.fileExists(atPath: file.path) }","character":15},
 {"file":"Tests/ZenTermTests/Features/Panes/PaneCanvasControllerTests.swift","text":"        await waitUntil(\"the dead surface fires the failure hook\") { captured != nil }","character":15},
 {"file":"Tests/ZenTermTests/Features/Panes/PaneCanvasControllerTests.swift","text":"        await waitUntil(\"the dead surface fires the failure hook\") { failureCount == 1 }","character":15},
