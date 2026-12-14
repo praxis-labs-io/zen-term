@@ -148,7 +148,7 @@ final class SettingsGeneralSection: SettingsFormSection {
         case .edited:
             agent.permitsReplacingEdits
                 ? "Updating replaces your edits"
-                : "Move edited files aside, then update"
+                : "Restores missing files, not edited ones"
         case .notInstalled, .newer, .current: nil
         }
     }
