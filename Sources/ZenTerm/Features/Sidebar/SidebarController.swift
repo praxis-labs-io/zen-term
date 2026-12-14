@@ -49,6 +49,9 @@ final class SidebarController {
     private var hiddenStates: Set<AttentionTone> = []
     private var groupsAgentsByMachine = true
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
+    private let probeBranch: (URL, @escaping () -> Void) -> GitRepoStatus.RefreshToken
+    private let folds: SidebarFolds
+    private let agentFolds: SidebarFolds
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
@@ -68,8 +71,15 @@ final class SidebarController {
         onPalette: @escaping () -> Void, onSettings: @escaping () -> Void, onToggle: @escaping () -> Void,
         onActivate: @escaping (SidebarRowID) -> Void, onNewWorktree: @escaping (SidebarRowID) -> Void,
         onRenameWorkspace: @escaping (WorkspaceID) -> Void, onCloseWorkspace: @escaping (WorkspaceID) -> Void,
-        onAdd: @escaping () -> Void, docked: Bool? = nil, revealClock: MainClock
+        onAdd: @escaping () -> Void, docked: Bool? = nil, revealClock: MainClock,
+        folds: SidebarFolds = .shared, agentFolds: SidebarFolds = .agents,
+        probeBranch: @escaping (URL, @escaping () -> Void) -> GitRepoStatus.RefreshToken = {
+            GitRepoStatus.refresh([$0], on: .thisMac, completion: $1)
+        }
     ) {
+        self.probeBranch = probeBranch
+        self.folds = folds
+        self.agentFolds = agentFolds
         isDocked = docked ?? SidebarDockMemory.shared.isDocked
         edgeReveal = SidebarEdgeReveal(clock: revealClock)
         column = SidebarColumn(
@@ -100,9 +110,9 @@ final class SidebarController {
         view.onJump = { [weak self] in self?.onJump($0) }
         view.onCloseAgent = { [weak self] in self?.onCloseAgent($0) }
         view.onFold = { [weak self] key, folded in
-            SidebarFolds.shared.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
+            folds.setFolded(folded, key, state: self?.heads.first { $0.foldKey == key }?.state)
         }
-        view.onAgentFold = { key, folded in SidebarFolds.agents.setFolded(folded, key) }
+        view.onAgentFold = { key, folded in agentFolds.setFolded(folded, key) }
         view.onMachineAction = { [weak self] in self?.onMachineAction($0) }
         view.onAddOnMachine = { [weak self] in self?.onAddOnMachine($0) }
         view.agentFilter.onPress = { [weak self] in
@@ -111,9 +121,10 @@ final class SidebarController {
         }
         foldObserver = NotificationCenter.default.addObserver(
             forName: .sidebarFoldsDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] note in
+            let changed = note.object as? SidebarFolds
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, changed === self.folds || changed === self.agentFolds else { return }
                 self.renderRows()
                 self.renderAgents(self.agents)
             }
@@ -541,7 +552,7 @@ final class SidebarController {
         let folders = Set(entries.filter { $0.machine == nil }.compactMap(\.folder?.standardizedFileURL))
             .subtracting(branchProbes.keys)
         for folder in folders {
-            branchProbes[folder] = GitRepoStatus.refresh([folder], on: .thisMac) { [weak self] in
+            branchProbes[folder] = probeBranch(folder) { [weak self] in
                 self?.landBranchProbe(folder)
             }
         }
@@ -583,7 +594,7 @@ final class SidebarController {
             heads.map { head in
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
-                    isFolded: head.foldKey.map { SidebarFolds.shared.isFolded($0, state: head.state) } ?? false,
+                    isFolded: head.foldKey.map { folds.isFolded($0, state: head.state) } ?? false,
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             })
@@ -645,7 +656,7 @@ final class SidebarController {
         }
         view.renderAgents(
             groups,
-            folded: Set(groups.map { $0.machine ?? SidebarFolds.thisMac }.filter { SidebarFolds.agents.isFolded($0) }),
+            folded: Set(groups.map { $0.machine ?? SidebarFolds.thisMac }.filter { agentFolds.isFolded($0) }),
             note: groups.isEmpty && !shown.isEmpty ? Self.nothingShown : nil)
         view.agentFilter.refresh(agentFilterSections())
     }

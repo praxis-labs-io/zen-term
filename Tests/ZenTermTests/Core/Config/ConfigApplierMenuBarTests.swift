@@ -3,12 +3,10 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 struct ConfigApplierMenuBarTests {
     @Test func aMenuBarChangeReachesTheMenuBar_andNoOtherChangeDoes() {
-        let saved = GeneralConfig.current
-        defer { GeneralConfig.setCurrentForTesting(saved) }
         var config = GeneralConfig.builtIn
         config.menuBarWithWindows = false
         GeneralConfig.setCurrentForTesting(config)

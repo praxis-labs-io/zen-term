@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import Foundation
 import ServerTestSupport
 import Testing
 import ZenTermTestSupport
@@ -9,7 +10,11 @@ import ZenTermTestSupport
 
 // What a pane in a server terminal costs in throughput, echo, attach time, replay size and server memory.
 @MainActor
-@Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
+@Suite(
+    .leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer,
+    .enabled(
+        if: ProcessInfo.processInfo.environment["ZENTERM_MEASURE_SERVER_BUDGETS"] == "1",
+        "Run bin/measure-server-budgets to measure server budgets"))
 final class ServerTerminalBudgetTests: ServedSurfaceSuite {
     private enum MeasureError: Error {
         case footprintUnreadable(pid: pid_t, status: Int32)

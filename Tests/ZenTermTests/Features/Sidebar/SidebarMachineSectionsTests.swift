@@ -8,28 +8,27 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class SidebarMachineSectionsTests {
     private let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
-    private let originalFolds = SidebarFolds.shared
     private let originalReduceMotion = Motion.isReduceMotionEnabled
+    private lazy var folds = SidebarFolds(defaults: UserDefaults(suiteName: suite)!)
     private var activated: [SidebarRowID] = []
     private lazy var sidebar = SidebarController(
         onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { [unowned self] in self.activated.append($0) },
         onNewWorktree: { _ in },
-        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock())
+        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock(),
+        folds: folds, probeBranch: { _, _ in .init() })
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
 
     init() {
-        SidebarFolds.shared = SidebarFolds(defaults: UserDefaults(suiteName: suite)!)
         Motion.isReduceMotionEnabled = { true }
     }
 
     isolated deinit {
         sidebar.shutdown()
         UserDefaults().removePersistentDomain(forName: suite)
-        SidebarFolds.shared = originalFolds
         Motion.isReduceMotionEnabled = originalReduceMotion
     }
 
@@ -166,12 +165,12 @@ final class SidebarMachineSectionsTests {
     @Test func aFoldRememberedForAMachine_foldsItsSection_inEverySidebar_andTakesItsRowsOutOfTheWalk() {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
 
-        SidebarFolds.shared.setFolded(true, "id-air")
+        folds.setFolded(true, "id-air")
 
         #expect(sections.map { $0.isFolded } == [false, true])
         #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1"])
 
-        SidebarFolds.shared.setFolded(false, "id-air")
+        folds.setFolded(false, "id-air")
 
         #expect(sections.map { $0.isFolded } == [false, false])
         #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1", "repo 2"])
@@ -183,7 +182,7 @@ final class SidebarMachineSectionsTests {
 
     private func renderBoth(air state: TerminalKit.Machine.State) {
         let machines = [air(state)]
-        SidebarFolds.shared.machinesChanged(machines)
+        folds.machinesChanged(machines)
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: machines)
     }
 
@@ -192,7 +191,7 @@ final class SidebarMachineSectionsTests {
 
         try #require(sections.count == 2)
         #expect(sections[1].addButtonForTesting?.isHidden == true)
-        SidebarFolds.shared.setFolded(false, "id-air", state: .unreachable)
+        folds.setFolded(false, "id-air", state: .unreachable)
         #expect(sections[1].navRowsForTesting.map(\.variant) == [.faint(.workspace)])
         #expect(sections[0].navRowsForTesting.map(\.variant) == [.leading(.workspace)])
 
@@ -212,11 +211,11 @@ final class SidebarMachineSectionsTests {
         renderBoth(air: .connected)
         #expect(sections.map(\.isFolded) == [false, false])
 
-        SidebarFolds.shared.setFolded(true, "id-air")
+        folds.setFolded(true, "id-air")
         renderBoth(air: .needsUpdate)
         renderBoth(air: .connected)
         #expect(sections.map(\.isFolded) == [false, true])
-        #expect(SidebarFolds.shared.isFolded("id-air"))
+        #expect(folds.isFolded("id-air"))
     }
 
     private static func shown(_ section: SidebarMachineSection) -> [String] {
@@ -289,7 +288,7 @@ final class SidebarMachineSectionsTests {
         #expect(sections.map(\.isFolded) == [false, false])
         renderBoth(air: .unreachable)
         #expect(sections.map(\.isFolded) == [false, false])
-        #expect(!SidebarFolds.shared.isFolded("id-air"))
+        #expect(!folds.isFolded("id-air"))
 
         renderBoth(air: .needsLogin)
         #expect(sections.map(\.isFolded) == [false, true])
@@ -301,7 +300,7 @@ final class SidebarMachineSectionsTests {
     }
 
     @Test func aFold_isKeptByMachineID_soARenamedMachineStaysFolded() {
-        SidebarFolds.shared.setFolded(true, "id-air")
+        folds.setFolded(true, "id-air")
 
         render([Self.workspace(2, on: "air")], machines: [Machine(id: "id-air", name: "air2", state: .connected)])
 
@@ -341,7 +340,7 @@ final class SidebarMachineSectionsTests {
 
     @Test func backToOneMachine_theSidebarIsTheWorkspacesSectionAgain() {
         render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
-        SidebarFolds.shared.setFolded(true, SidebarFolds.thisMac)
+        folds.setFolded(true, SidebarFolds.thisMac)
 
         render([Self.workspace(1, on: nil)], machines: [])
 

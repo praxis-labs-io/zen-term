@@ -64,6 +64,10 @@ class SelectableRowView: ListRow, PaletteRowView {
 }
 
 class PaletteOverlay: ModalShell, ModalOverlay {
+    #if DEBUG
+        private let scopedMotion = Motion.scopedSettings
+    #endif
+
     static let width: CGFloat = 560
     // swiftlint:disable:next shortcut_in_copy - a stub no palette shows yet, naming a key the keymap does not hold
     static let actionsHint = HintFooter.Hint(keys: "⌘K", label: "Actions")
@@ -325,9 +329,18 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     var currentQuery: String { searchField.stringValue }
 
     func refreshRows(animated: Bool = false) {
-        animatesNextReload = animated
-        reloadRows()
-        animatesNextReload = false
+        let reload = {
+            self.animatesNextReload = animated
+            self.reloadRows()
+            self.animatesNextReload = false
+        }
+        #if DEBUG
+            if let scopedMotion {
+                Motion.$scopedSettings.withValue(scopedMotion, operation: reload)
+                return
+            }
+        #endif
+        reload()
     }
 
     func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int) {

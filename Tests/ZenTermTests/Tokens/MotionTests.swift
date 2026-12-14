@@ -4,7 +4,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class MotionTests {
     private let originalReduceMotion = Motion.isReduceMotionEnabled

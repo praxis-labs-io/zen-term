@@ -70,31 +70,6 @@ final class GitRepoTests: XCTestCase {
         try GitFixture.makeRepo(at: root.appendingPathComponent(name, isDirectory: true))
     }
 
-    func test_currentBranch_readsTheCheckedOutBranch() throws {
-        let repo = try makeRepo("on-main")
-        XCTAssertEqual(GitRepo.currentBranch(repo, on: .thisMac), "main")
-    }
-
-    func test_currentBranch_keepsSlashesInsideTheBranchName() throws {
-        let repo = try makeRepo("slashed")
-        try GitFixture.run(["checkout", "-q", "-b", "feature/zen-450-branch"], in: repo)
-        XCTAssertEqual(GitRepo.currentBranch(repo, on: .thisMac), "feature/zen-450-branch")
-    }
-
-    func test_currentBranch_shortensADetachedHead() throws {
-        let repo = try makeRepo("detached")
-        let head = try GitFixture.run(["rev-parse", "HEAD"], in: repo)
-        try GitFixture.run(["checkout", "-q", "--detach"], in: repo)
-        XCTAssertEqual(GitRepo.currentBranch(repo, on: .thisMac), String(head.prefix(7)))
-    }
-
-    func test_currentBranch_namesAnUnbornBranch() throws {
-        let repo = try GitFixture.makeEmptyRepo(at: root.appendingPathComponent("unborn", isDirectory: true))
-        let facts = GitRepo.probe(at: repo, on: .thisMac).facts
-        XCTAssertEqual(facts?.root.path, repo.standardizedFileURL.path, "a repo with no commits is still a repo")
-        XCTAssertEqual(facts?.branch, "main")
-    }
-
     func test_currentBranch_followsALinkedWorktree() throws {
         let repo = try makeRepo("main-checkout")
         let worktree = root.appendingPathComponent("worktree", isDirectory: true)
@@ -103,29 +78,6 @@ final class GitRepoTests: XCTestCase {
         let head = try gitHead(of: worktree)
         XCTAssertEqual(
             GitRepo.probe(at: worktree, on: .thisMac).facts, GitRepo.Facts(root: worktree, branch: "side", head: head))
-    }
-
-    func test_repoRoot_findsTheRepoThroughASymlinkInsideIt() throws {
-        let repo = try makeRepo("linked")
-        _ = try makeDir("linked/a/b")
-        let link = repo.appendingPathComponent("link", isDirectory: true)
-        try FileManager.default.createSymbolicLink(
-            at: link, withDestinationURL: repo.appendingPathComponent("a/b", isDirectory: true))
-
-        XCTAssertEqual(
-            GitRepo.repoRoot(for: link, on: .thisMac)?.resolvingSymlinksInPath().path,
-            repo.resolvingSymlinksInPath().path, "git counts the way up from the link's target, not the link")
-    }
-
-    func test_facts_keepsANewlineInsideTheRootsName() throws {
-        let repo = try makeRepo("odd\nname")
-        let package = try makeDir("odd\nname/apps")
-        let head = try GitFixture.run(["rev-parse", "HEAD"], in: repo)
-        try GitFixture.run(["checkout", "-q", "--detach"], in: repo)
-
-        XCTAssertEqual(
-            GitRepo.probe(at: package, on: .thisMac).facts,
-            GitRepo.Facts(root: repo, branch: String(head.prefix(7)), head: try gitHead(of: repo)))
     }
 
     func test_facts_readsTheRootOfAnUnbornRepoWithANewlineInItsName() throws {

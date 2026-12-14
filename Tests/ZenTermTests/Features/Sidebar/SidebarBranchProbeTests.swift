@@ -7,25 +7,22 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .fakeRunner)
 @MainActor
 final class SidebarBranchProbeTests {
     private static let availabilityArgv = ["xcode-select", "-p"]
 
-    private let runner = FakeRunner.install()
+    private let runner = FakeRunnerScope.current
     private lazy var sidebar = SidebarController(
         onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
         onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock())
 
     init() {
         GitRepoStatus.resetForTesting()
-        GitCommand.forgetAvailabilityForTesting()
     }
 
     isolated deinit {
         sidebar.shutdown()
-        MachineCommand.runOverrideForTesting = nil
-        GitCommand.forgetAvailabilityForTesting()
         GitRepoStatus.resetForTesting()
     }
 

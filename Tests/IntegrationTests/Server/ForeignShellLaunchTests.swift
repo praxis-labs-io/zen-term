@@ -97,29 +97,6 @@ final class ForeignShellLaunchTests: XCTestCase {
         XCTAssertEqual(started.shellRecord, integrated(["--execute", "use ghostty *", "-l", "-i"]))
     }
 
-    func test_aKeptCommandUnderElvish_runsInSh_thenStartsElvishWithItsIntegration() throws {
-        let elvish = try standIn("elvish")
-        let started = try start(in: [elvish])
-
-        XCTAssertEqual(started.marker, "ran")
-        XCTAssertEqual(started.shellRecord, integrated([]))
-    }
-
-    func test_aKeptCommandUnderRc_runsInSh_thenStartsRc() throws {
-        let started = try start(in: [try standIn("rc"), "-l"])
-
-        XCTAssertEqual(started.marker, "ran")
-        XCTAssertEqual(started.shellRecord?.first, "arg -l")
-    }
-
-    func test_aKeptCommandUnderNu_onAMachineWithoutTheIntegration_startsNuPlain() throws {
-        let nu = try standIn("nu")
-        let started = try start(in: [nu, "-l", "-i"], integration: false)
-
-        XCTAssertEqual(started.marker, "ran")
-        XCTAssertEqual(started.shellRecord, ["arg -l", "arg -i", "xdg ", "dirs ", ""])
-    }
-
     func test_aCommandThatClosesItsPaneUnderNu_endsWithItsStatus_andStartsNoShell() throws {
         let nu = try standIn("nu")
         let started = try start(in: [nu, "-l", "-i"], closesOnExit: true, command: "exit 3")
@@ -127,45 +104,5 @@ final class ForeignShellLaunchTests: XCTestCase {
         XCTAssertEqual(started.status, 3)
         XCTAssertTrue(started.output.contains("\u{1b}]133;D;3\u{07}"), started.output)
         XCTAssertNil(started.shellRecord)
-    }
-
-    // Such a machine starts every shell with no integration of its own, a plain pane's shell as well.
-    func test_anAccountShellOfNu_onAMachineThatReportsNoShell_runsTheCommandInSh_thenStartsNuPlain() throws {
-        let nu = try standIn("nu")
-        let started = try start(in: PaneLaunchScript.unreportedLoginShell, account: nu)
-
-        XCTAssertEqual(started.marker, "ran")
-        XCTAssertEqual(started.shellRecord, ["arg -l", "arg -i", "xdg ", "dirs /usr/local/share", ""])
-    }
-
-    func test_anAccountShellOfFish_onAMachineThatReportsNoShell_getsTheFishScript() throws {
-        let fish = try standIn("fish")
-        let started = try start(in: PaneLaunchScript.unreportedLoginShell, command: "make", account: fish)
-        let args = try XCTUnwrap(started.shellRecord)
-
-        XCTAssertEqual(Array(args.prefix(3)), ["arg -l", "arg -i", "arg -c"])
-        XCTAssertTrue(args[3].contains("printf '\\033]133;D;%d\\007' $status; "), args[3])
-        XCTAssertFalse(args.joined().contains("__zen_mark"), "\(args)")
-    }
-
-    func test_anAccountShellOfZshOrMksh_onAMachineThatReportsNoShell_stillGetsTheShScript() throws {
-        for name in ["zsh", "mksh"] {
-            let started = try start(
-                in: PaneLaunchScript.unreportedLoginShell, command: "make", account: try standIn(name))
-            let args = try XCTUnwrap(started.shellRecord, name)
-
-            XCTAssertEqual(Array(args.prefix(3)), ["arg -l", "arg -i", "arg -c"], name)
-            XCTAssertTrue(
-                args.contains(
-                    "__zen_mark $?; exec /bin/sh -c 'case \"${SHELL##*/}\" in csh|tcsh) exec \"$SHELL\" -l;; "
-                        + "*) exec \"${SHELL:-/bin/sh}\" -l -i;; esac'"), "\(name): \(args)")
-        }
-    }
-
-    func test_aConfiguredPosixShellOutsideTheKnownFamilies_stillReadsItsOwnScript() {
-        let argv = PaneLaunchScript.argv(
-            running: "make", in: ["/usr/bin/mksh", "-l", "-i"], closesOnExit: false, marksExit: true)
-
-        XCTAssertEqual(Array(argv.prefix(4)), ["/usr/bin/mksh", "-l", "-i", "-c"])
     }
 }

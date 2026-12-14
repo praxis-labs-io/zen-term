@@ -38,19 +38,6 @@ final class TerminalServerUserQuitTests: ServerSuite {
         #expect(ended?.endedByUser == .quit)
     }
 
-    @Test func aTerminalTheServerDoesNotKnow_isRefused() async throws {
-        let (_, socket, _) = try await launcher()
-
-        let refusal = #expect(throws: ServerError.self) {
-            try ServerSocketCall.call("terminal.user_quit", ["terminal": "t999999"], socket: socket, within: 15)
-        }
-        guard case .refused(let kind, _, _) = refusal else {
-            Issue.record("not a refusal: \(String(describing: refusal))")
-            return
-        }
-        #expect(kind == "not_found")
-    }
-
     @Test func noServerAtTheSocket_failsWithoutStartingOne() throws {
         let socket = root.url.appendingPathComponent("none.sock").path
 

@@ -120,12 +120,12 @@ struct GeneralConfig: Equatable {
         keymap: KeymapDefaults.map)
 
     /// Starts at `builtIn` because a lazy loading default would run a main-thread-only call on any thread.
-    static private(set) var current: GeneralConfig = .builtIn
+    static var current: GeneralConfig { AppConfig.state.general }
 
-    static func reloadCurrent() { current = ConfigLoader.loadGeneralConfig() }
+    static func reloadCurrent() { AppConfig.state.general = ConfigLoader.loadGeneralConfig() }
 
     #if DEBUG
-        static func setCurrentForTesting(_ config: GeneralConfig) { current = config }
+        static func setCurrentForTesting(_ config: GeneralConfig) { AppConfig.state.general = config }
     #endif
 
     var listedAgents: [String] {

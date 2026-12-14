@@ -8,7 +8,6 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .serialized)
 @MainActor
 final class TabControllerCloserTests {
-    private let originalConfig = GeneralConfig.current
     private var spawned: [RecordingSurface] = []
     private lazy var tab: TabController = {
         let tab = TabController(
@@ -26,13 +25,8 @@ final class TabControllerCloserTests {
         return tab
     }()
 
-    init() {
-        GeneralConfig.setCurrentForTesting(.builtIn)
-    }
-
     isolated deinit {
         tab.shutdown(by: .agent)
-        GeneralConfig.setCurrentForTesting(originalConfig)
     }
 
     private func surface(_ token: Int) throws -> RecordingSurface {

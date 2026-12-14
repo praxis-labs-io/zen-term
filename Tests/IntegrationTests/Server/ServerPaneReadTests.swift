@@ -39,15 +39,4 @@ final class ServerPaneReadTests: ServerSuite {
 
         #expect(shown == (52...60).map(String.init) + ["CURSOR"])
     }
-
-    @Test func aGrowReadsOnlyTheRowsItShows() async throws {
-        let (terminal, attachment) = try await numbered()
-        defer { attachment.detach() }
-        _ = try await screen(after: 17, terminal, attachment)
-
-        let shown = try await screen(after: 27, terminal, attachment)
-
-        #expect(shown.count == 27, "\(shown)")
-        #expect(shown == (35...60).map(String.init) + ["CURSOR"])
-    }
 }

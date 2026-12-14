@@ -5,10 +5,9 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedAppConfig)
 @MainActor
 final class SteppedFontSizeTests {
-    private let originalConfig = GeneralConfig.current
     private var spawned: [RecordingSurface] = []
 
     init() {
@@ -17,11 +16,6 @@ final class SteppedFontSizeTests {
         GeneralConfig.setCurrentForTesting(config)
         SessionFontSize.seed(from: config)
         SessionFontSize.step(by: 4)
-    }
-
-    isolated deinit {
-        GeneralConfig.setCurrentForTesting(originalConfig)
-        SessionFontSize.seed(from: originalConfig)
     }
 
     private func makeSurface() -> RecordingSurface {

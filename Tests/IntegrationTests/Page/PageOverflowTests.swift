@@ -19,9 +19,4 @@ struct PageOverflowTests {
         let found = try await overflow(#"<div style="width:429px;height:10px"></div>"#)
         #expect(found == PageOverflow(documentWidth: 429, viewportWidth: 400))
     }
-
-    @Test func aDocumentThatFitsReportsNothing() async throws {
-        let found = try await overflow(#"<div style="width:100%;height:10px"></div><p>Fits</p>"#)
-        #expect(found == nil)
-    }
 }

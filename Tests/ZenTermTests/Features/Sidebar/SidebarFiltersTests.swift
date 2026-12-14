@@ -7,33 +7,24 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import ZenTermAppTestSupport
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedAppConfig)
 @MainActor
 final class SidebarFiltersTests {
     private let configRoot = FileManager.default.temporaryDirectory
         .appendingPathComponent("zenterm-sidebar-filters-\(UUID().uuidString)", isDirectory: true)
     private lazy var sidebar = SidebarController(
         onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
-        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock())
+        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock(),
+        probeBranch: { _, _ in .init() })
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
-    private let originalConfig = GeneralConfig.current
-    private let originalTheme = Theme.current
-    private let originalFontSize = SessionFontSize.points
 
     init() throws {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
         ConfigLoader.defaultRootOverrideForTesting = configRoot
-        GeneralConfig.setCurrentForTesting(.builtIn)
     }
 
     isolated deinit {
         sidebar.shutdown()
-        ConfigLoader.defaultRootOverrideForTesting = nil
-        GeneralConfig.setCurrentForTesting(originalConfig)
-        Theme.setCurrentForTesting(originalTheme)
-        var seed = GeneralConfig.builtIn
-        seed.fontSize = originalFontSize
-        SessionFontSize.seed(from: seed)
         try? FileManager.default.removeItem(at: configRoot)
     }
 

@@ -7,9 +7,9 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.serialized, .leakChecked, .reducedMotion)
+@Suite(.serialized, .leakChecked, .reducedMotion, .fakeRunner, .scopedAppConfig)
 final class RepoPickerWorktreeRowTests {
-    private let git = FakeRunner.install()
+    private let git = FakeRunnerScope.current
     private let originalKeymap = GeneralConfig.current
     private let scratch = FileManager.default.temporaryDirectory
         .appendingPathComponent("zenterm-picker-rows-\(UUID().uuidString)", isDirectory: true)
@@ -25,9 +25,7 @@ final class RepoPickerWorktreeRowTests {
 
     isolated deinit {
         WorktreeStore.rootOverrideForTesting = nil
-        MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
-        GeneralConfig.setCurrentForTesting(originalKeymap)
         try? FileManager.default.removeItem(at: scratch)
     }
 

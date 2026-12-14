@@ -13,12 +13,14 @@ class ServerSuite {
     nonisolated static let serverBuilt = ConditionTrait.enabled(
         if: serverIsBuilt, "build ZenTerm Server with bin/build-zenterm-server to run the server tests")
 
+    class var serverEnvironment: [String: String] { [:] }
+
     let root: TestServerRoot
     let connection: ServerConnection
 
     init() async throws {
         root = try #require(TestServerRoot.current, "the suite needs the .testServer trait")
-        connection = root.connection()
+        connection = root.connection(adding: Self.serverEnvironment)
         try await connection.connect()
     }
 

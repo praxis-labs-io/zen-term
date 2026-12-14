@@ -43,6 +43,14 @@ final class TerminalServerDocumentTests: ServerSuite {
                 #expect(kind == "machine_unknown")
             }
         }
+        do {
+            _ = try await server.saveDocument(named: "layout", json: layout, version: blank.version)
+            Issue.record("a stale version wrote")
+        } catch let conflict as DocumentConflict {
+            #expect(conflict.name == "layout")
+            #expect(conflict.machine == nil)
+        }
+
         let here = try await server.loadDocument(named: "layout")
         #expect(here == read, "a write refused for on: air changed this machine's document")
     }

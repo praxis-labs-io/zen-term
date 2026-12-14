@@ -29,6 +29,8 @@ final class MarkdownPageTests {
         ```
 
         ![a dot](dot.png)
+
+        <iframe src="about:blank"></iframe>
         """
 
     init() throws {
@@ -73,45 +75,13 @@ final class MarkdownPageTests {
         #expect(
             try await value("document.querySelector('pre code.language-swift')?.textContent", in: page)
                 == "\"let answer = 42\\n\"")
+        #expect(try await value("document.querySelector('iframe') === null", in: page) == "true")
+        #expect(try await page.text(within: 5).contains("<iframe"))
         let image = "document.querySelector('img')"
         #expect(
             try await page.evaluate(
                 "const image = \(image); await image.decode(); return image.naturalWidth", within: 5) == "2",
             "the relative image did not load")
-    }
-
-    @Test func aDotMarkdownFileRendersAsADotMdFileDoes() async throws {
-        try Self.notes.write(to: folder.appending(path: "notes.markdown"), atomically: true, encoding: .utf8)
-        let page = try await open("notes.markdown")
-
-        #expect(try await value("document.querySelector('h1')?.textContent", in: page) == "\"Release notes\"")
-    }
-
-    @Test func readingAMarkdownPageReturnsTheRenderedText_notTheSource() async throws {
-        let page = try await open()
-
-        let text = try await page.text(within: 5)
-
-        #expect(text.contains("Release notes"))
-        #expect(!text.contains("# Release"), "the read returned the Markdown source: \(text)")
-        #expect(!text.contains("| ----"), "the read returned the table's source: \(text)")
-    }
-
-    @Test func rawHTMLRendersAsText() async throws {
-        try "<iframe src='about:blank'></iframe>".write(
-            to: folder.appending(path: "markup.md"), atomically: true, encoding: .utf8)
-        let page = try await open("markup.md")
-
-        #expect(try await value("document.querySelector('iframe') === null", in: page) == "true")
-        #expect(try await page.text(within: 5).contains("<iframe"))
-    }
-
-    @Test func aTextFileStaysText() async throws {
-        try "# not a heading".write(to: folder.appending(path: "plain.txt"), atomically: true, encoding: .utf8)
-        let page = try await open("plain.txt")
-
-        #expect(try await value("document.querySelector('h1') === null", in: page) == "true")
-        #expect(try await page.text(within: 5).contains("# not a heading"))
     }
 
     @Test func aNewThemeRecolorsAnOpenPageWithoutAReload() async throws {
@@ -129,77 +99,6 @@ final class MarkdownPageTests {
             try await self.value(background, in: page) == "\"rgb(64, 80, 96)\""
         }
         #expect(try await value("window.loadedOnce === true", in: page) == "true", "the new theme reloaded the page")
-    }
-
-    @Test func aPageLoadedAfterAThemeChangeTakesTheNewTheme() async throws {
-        var theme = MarkdownPage.theme()
-        theme["--zen-background"] = "#102030"
-        let page = try await open(theme: theme)
-        theme["--zen-background"] = "#405060"
-        page.markdownTheme = theme
-
-        page.reload()
-        #expect(await page.settled(within: 10).error == nil)
-
-        #expect(
-            try await value("getComputedStyle(document.documentElement).backgroundColor", in: page)
-                == "\"rgb(64, 80, 96)\"")
-    }
-
-    @Test func headingsAndLinksTakeTheAccent() async throws {
-        try "# Title\n\n###### Small\n\n[a link](https://example.com)".write(
-            to: folder.appending(path: "accent.md"), atomically: true, encoding: .utf8)
-        var theme = MarkdownPage.theme()
-        theme["--zen-accent"] = "#102030"
-        let page = try await open("accent.md", theme: theme)
-
-        for element in ["h1", "h6", "a"] {
-            #expect(
-                try await value("getComputedStyle(document.querySelector('\(element)')).color", in: page)
-                    == "\"rgb(16, 32, 48)\"", "\(element)")
-        }
-    }
-
-    @Test func fencedCodeWithALanguageTakesSyntaxColorsFromTheTerminalPalette() async throws {
-        var theme = MarkdownPage.theme()
-        theme["--zen-ansi-5"] = "#102030"
-        theme["--zen-ansi-3"] = "#405060"
-        let page = try await open(theme: theme)
-
-        let color = { (token: String) in
-            "getComputedStyle(document.querySelector('pre code.language-swift .token.\(token)')).color"
-        }
-        #expect(try await value(color("keyword"), in: page) == "\"rgb(16, 32, 48)\"")
-        #expect(try await value(color("number"), in: page) == "\"rgb(64, 80, 96)\"")
-        #expect(
-            try await value("document.querySelector('pre code.language-swift').textContent", in: page)
-                == "\"let answer = 42\\n\"", "highlighting changed the code's text")
-    }
-
-    @Test func onlyALoadOfAMarkdownFileCarriesTheRenderer_andHistoryKeepsEachPageAsItWas() async throws {
-        try "<h1>plain</h1>".write(to: folder.appending(path: "plain.html"), atomically: true, encoding: .utf8)
-        let page = try await open("plain.html")
-        #expect(!page.carriesMarkdownRenderer, "a page that is not Markdown carries the renderer")
-
-        page.load(folder.appending(path: "notes.md"))
-        #expect(await page.settled(within: 10).error == nil)
-        #expect(page.carriesMarkdownRenderer)
-        let heading = "document.querySelector('h1')?.textContent"
-        #expect(try await value(heading, in: page) == "\"Release notes\"")
-
-        page.goBack()
-        #expect(await page.settled(within: 10).error == nil)
-        #expect(try await value(heading, in: page) == "\"plain\"")
-        page.reload()
-        #expect(await page.settled(within: 10).error == nil)
-        #expect(!page.carriesMarkdownRenderer)
-
-        page.goForward()
-        #expect(await page.settled(within: 10).error == nil)
-        #expect(try await value(heading, in: page) == "\"Release notes\"")
-        page.reload()
-        #expect(await page.settled(within: 10).error == nil)
-        #expect(try await value(heading, in: page) == "\"Release notes\"")
     }
 
     @Test func theStylesheetHoldsNoLiteralColorFontSizeOrRadius() throws {

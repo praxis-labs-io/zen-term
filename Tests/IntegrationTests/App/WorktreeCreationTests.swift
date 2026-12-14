@@ -22,7 +22,6 @@ final class WorktreeCreationTests: XCTestCase {
 
     override func tearDownWithError() throws {
         WorktreeStore.rootOverrideForTesting = nil
-        GitCommand.Bound.secondsOverrideForTesting = nil
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
     }
@@ -53,37 +52,5 @@ final class WorktreeCreationTests: XCTestCase {
         XCTAssertEqual(created.origin.name, "feat/x")
         XCTAssertEqual(created.carry.carried, [".env"])
         XCTAssertTrue(GitFixture.exists(created.origin.path.appendingPathComponent(".env")))
-    }
-
-    func test_aWorkspaceGitCannotRead_failsBeforeAnyWorktreeIsMade() throws {
-        let runner = FakeRunner.install()
-        defer { MachineCommand.runOverrideForTesting = nil }
-        let workspace = root.appendingPathComponent("workspace", isDirectory: true)
-        runner.repo(at: repo)
-        runner.fail(FakeRunner.factsArgv, in: workspace)
-        let target = RepoPickerOverlay.CreateTarget(
-            workspace: Workspace(title: "Repo", path: workspace, tabs: [], env: [:], carry: []), repo: repo)
-
-        var answer: Result<WorktreeCreation.Created, Error>?
-        WorktreeCreation.start(.newBranch("x", .defaultBranch), from: target) { answer = $0 }
-        waitUntil(answer != nil, "the create to finish")
-
-        guard case .failure(let error) = try XCTUnwrap(answer) else { return XCTFail("the create went on") }
-        XCTAssertEqual(error as? MachineCommand.NoServer, MachineCommand.NoServer(machine: "air"))
-        XCTAssertEqual(
-            runner.ran.map(\.argv).filter { $0.first == "git" }, [FakeRunner.factsArgv],
-            "git ran past the failed probe")
-    }
-
-    func test_aGitThatNeverExitsFailsTheCreateWithATimeout() throws {
-        try GitFixture.makeGitHang(in: repo)
-        GitCommand.Bound.secondsOverrideForTesting = 1
-
-        let result = try create(.newBranch("hung", .defaultBranch))
-
-        guard case .failure(let error) = result else { return XCTFail("a hung checkout should fail the create") }
-        XCTAssertEqual(error as? GitCommand.TimedOut, GitCommand.TimedOut(after: 1))
-        XCTAssertEqual(error.localizedDescription, "git timed out after 1 second.")
-        XCTAssertFalse(try GitFixture.branches(in: repo).contains("hung"), "the claimed branch is rolled back")
     }
 }

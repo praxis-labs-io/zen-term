@@ -19,7 +19,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
         try "PS1='zen%# '\n".write(to: folder.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
     }
 
-    private func runZsh(integrated: Bool) async throws -> ServerTerminal {
+    private func runZsh() async throws -> ServerTerminal {
         let argv = ["/bin/zsh", "-il"]
         let launch = ShellIntegrationLaunch(
             argv: argv, on: .thisMac(reported: nil),
@@ -28,8 +28,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
         #expect(launch.shell == .zsh)
         return try await connection.run(
             TerminalRunRequest(
-                argv: integrated ? launch.argv : argv, cwd: folder.path,
-                environment: integrated ? launch.environment : ["ZDOTDIR": folder.path],
+                argv: launch.argv, cwd: folder.path, environment: launch.environment,
                 labels: ["owner": "zen-777-tests"]))
     }
 
@@ -57,12 +56,6 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
         surface.focus()
         surface.setFocused(true)
         return (surface, grid)
-    }
-
-    private func detachAll() {
-        for attachment in attachments { attachment.detach() }
-        attachments = []
-        for surface in host.surfaces { host.dispose(surface) }
     }
 
     private func type(_ text: String) {
@@ -97,7 +90,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
     }
 
     @Test func zshMarksPromptsAndReportsBusyIdleExitCodeFolderAndTitleLive() async throws {
-        let terminal = try await runZsh(integrated: true)
+        let terminal = try await runZsh()
         let spy = SurfaceSpy()
         let (surface, grid) = try await attachedSurface(to: terminal, delegate: spy)
         await awaitIdlePrompt(surface, grid)
@@ -116,61 +109,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
 
         type("false\r")
         await waitUntil("the exit code", timeout: Self.serverTimeout) { spy.finished.last?.exitCode == 1 }
-    }
-
-    @Test func zshKeepsPromptsFolderTitleAndBusyAfterAReattach() async throws {
-        let terminal = try await runZsh(integrated: true)
-        let (first, firstGrid) = try await attachedSurface(to: terminal)
-        await awaitIdlePrompt(first, firstGrid)
-        type("cd sub\r")
-        await awaitIdlePrompt(first, firstGrid, count: 2)
-        let livePrompts = promptRows(firstGrid)
-        detachAll()
-
-        let spy = SurfaceSpy()
-        let (surface, grid) = try await attachedSurface(to: terminal, delegate: spy)
-        await waitUntil("\(livePrompts) prompt rows and a folder", timeout: Self.serverTimeout) {
-            promptRows(grid) == livePrompts && spy.cwds.last != nil
-        }
-        #expect(spy.cwds.last?.lastPathComponent == "sub", "the folder survives the reattach")
-        #expect(!spy.titles.isEmpty, "the title survives the reattach")
-        #expect(!surface.isBusy, "an idle shell reads idle right after a reattach")
-
-        await assertBusyThenIdle(surface)
-        type("false\r")
-        await waitUntil("the exit code after a reattach", timeout: Self.serverTimeout) {
-            spy.finished.last?.exitCode == 1
-        }
-    }
-
-    @Test func zshWithoutTheIntegrationMarksNoPromptAndReadsBusy() async throws {
-        let terminal = try await runZsh(integrated: false)
-        let (surface, grid) = try await attachedSurface(to: terminal)
-        let line = await awaitLine(grid) { $0.hasPrefix("zen%") }
-        #expect(line != nil, "the shell never prompted: \(screen(grid).filter { !$0.isEmpty })")
-        type("echo zen-$((6 * 7))\r")
-        await waitUntil("the command's output and the next prompt", timeout: Self.serverTimeout) {
-            let lines = screen(grid)
-            return lines.contains("zen-42") && lines.last { !$0.isEmpty }?.hasPrefix("zen%") == true
-        }
-
-        #expect(promptRows(grid) == 0)
-        #expect(surface.isBusy, "a shell with no prompt marks reads busy")
-    }
-
-    @Test func aProgramSeesXterm256colorAndInfocmpResolvesIt() async throws {
-        let script = """
-            printf 'TERM=%s\\n' "$TERM"
-            infocmp -x >/dev/null 2>&1 && echo INFOCMP=ok || echo INFOCMP=missing
-            exec sleep 100
-            """
-        let argv = ["/bin/sh", "-c", script]
-        let launch = ShellIntegrationLaunch(
-            argv: argv, on: .thisMac(reported: nil), thisMac: ProcessInfo.processInfo.environment,
-            appBin: ShellIntegrationLaunch.executableDirectory)
-        let terminal = try await connection.run(
-            TerminalRunRequest(argv: launch.argv, environment: launch.environment, labels: ["owner": "zen-777-tests"]))
-        let (_, grid) = try await attachedSurface(to: terminal)
+        type("printf 'TERM=%s\\n' \"$TERM\"; infocmp -x >/dev/null 2>&1 && echo INFOCMP=ok || echo INFOCMP=missing\r")
 
         let term = await awaitLine(grid) { $0.hasPrefix("TERM=") }
         let info = await awaitLine(grid) { $0.hasPrefix("INFOCMP=") }

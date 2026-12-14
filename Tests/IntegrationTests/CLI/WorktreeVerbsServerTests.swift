@@ -9,95 +9,65 @@ import ZenTermTestSupport
 @testable import WorktreeKit
 @testable import zen
 
-// The worktree verbs with no app, on real git and a test's own server: create writes no layout, and remove closes
-// the worktree's workspace in the server's document and ends its terminals.
 @MainActor
-@Suite(
-    .leakChecked, .serialized,
-    .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)))
-final class WorktreeVerbsServerTests {
-    private let root: TestServerRoot
-    private let repo: URL
-    private let config: URL
-
-    init() throws {
-        root = try TestServerRoot()
-        let scratch = root.scratch.resolvingSymlinksInPath()
-        repo = scratch.appendingPathComponent("repo", isDirectory: true)
-        config = scratch.appendingPathComponent("config", isDirectory: true)
-        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
-        WorktreeStore.rootOverrideForTesting = root.scratch.appendingPathComponent("worktrees", isDirectory: true)
-    }
-
-    deinit {
-        WorktreeStore.rootOverrideForTesting = nil
-    }
-
-    private func git(_ arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["git", "-C", repo.path] + arguments
-        process.environment = ["PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        #expect(process.terminationStatus == 0, "git \(arguments)")
-    }
-
-    private func makeRepo() throws {
-        try git(["init", "--initial-branch=main"])
-        try git(["config", "user.email", "test@example.com"])
-        try git(["config", "user.name", "Test"])
-        try Data(".env\n".utf8).write(to: repo.appendingPathComponent(".gitignore"))
-        try git(["add", "."])
-        try git(["commit", "-m", "first"])
-        try Data("SECRET=1\n".utf8).write(to: repo.appendingPathComponent(".env"))
-        try Data("[Repo]\npath = \(repo.path)\ncarry = .env\n".utf8)
-            .write(to: config.appendingPathComponent("workspaces"))
-    }
-
-    private func failure(_ work: () async throws -> Void) async -> ZenFailure? {
-        do {
-            try await work()
-            return nil
-        } catch let failure as ZenFailure {
-            return failure
-        } catch {
-            Issue.record("not a ZenFailure: \(error)")
-            return nil
+@Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
+final class WorktreeVerbsServerTests: ServerSuite {
+    @Test func createCarriesFilesAndRemoveClosesOnlyTheWorktreesWorkspace() async throws {
+        let git = FakeRunner.install()
+        let worktrees = root.scratch.resolvingSymlinksInPath().appendingPathComponent("worktrees")
+        WorktreeStore.rootOverrideForTesting = worktrees
+        defer {
+            WorktreeStore.rootOverrideForTesting = nil
+            MachineCommand.runOverrideForTesting = nil
         }
-    }
+        let repo = root.scratch.resolvingSymlinksInPath().appendingPathComponent("repo")
+        let parent = worktrees.appendingPathComponent(WorktreeStore.directoryName(for: repo))
+        let checkout = parent.appendingPathComponent("feat-x")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: checkout, withIntermediateDirectories: true)
+        try "EXAMPLE=1\n".write(to: repo.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        let head = String(repeating: "1", count: 40)
+        stubCreation(git, repo: repo, checkout: checkout, head: head)
 
-    @Test func createMakesTheWorktreeWithItsCarry_andRemoveClosesItsWorkspaceAndEndsItsTerminal() async throws {
-        defer { root.end() }
-        try makeRepo()
-        let connection = root.connection()
-        try await connection.connect()
-        let server = MachineServer(endpoint: root.endpoint, caller: nil)
-        let verbs = WorktreeVerbs(parent: .reading(through: server, configFolder: config))
+        let machine = MachineServer(endpoint: root.endpoint, caller: nil)
+        let entry = Workspace(title: "Repo", path: repo, tabs: [], env: [:], carry: [".env"])
+        let verbs = WorktreeVerbs(
+            parent: WorktreeParent(
+                entries: [entry],
+                layout: { () async throws(ZenFailure) -> ServerLayout in
+                    throw .noInstance("The worktree was resolved from its folder.")
+                }))
+        let created = try await verbs.create(.newBranch("feat-x", .currentCheckout), workspace: nil, cwd: repo.path)
 
-        let (entry, made) = try await verbs.create(
-            .newBranch("feat-x", .currentCheckout), workspace: nil, cwd: repo.path)
+        #expect(created.made.worktree.path.path == checkout.path)
+        #expect(created.made.carry.carried == [".env"])
+        #expect(try String(contentsOf: checkout.appendingPathComponent(".env"), encoding: .utf8) == "EXAMPLE=1\n")
+        #expect(try await connection.document(named: LayoutDocument.name).version == 0)
 
-        #expect(entry.title == "Repo")
-        #expect(made.carry.carried == [".env"])
-        #expect(FileManager.default.fileExists(atPath: made.worktree.path.appendingPathComponent(".env").path))
-        #expect(try await connection.document(named: LayoutDocument.name).version == 0, "create writes no layout")
+        let listing = WorktreePorcelain.listing([
+            WorktreePorcelain.record(repo, head: head, branch: "main"),
+            WorktreePorcelain.record(checkout, head: head, branch: "feat-x"),
+        ])
+        git.reply(WorktreePorcelain.argv, listing, in: repo)
+        git.reply(WorktreePorcelain.argv, listing, in: checkout)
+        let status = ["git", "status", "--porcelain=v2", "--untracked-files=all", "-z"]
+        git.reply(status, "? notes.txt\0", in: checkout)
+        git.reply(["git", "rev-list", "--count", "HEAD", "--not", "--glob=refs/*", head], "0", in: checkout)
+        let remove = ["git", "worktree", "remove", "--force", checkout.path]
+        git.reply(remove, in: repo)
 
         let sleeper = try await connection.run(
-            TerminalRunRequest(argv: ["/bin/sleep", "60"], cwd: made.worktree.path.path))
+            TerminalRunRequest(argv: ["/bin/sleep", "60"], cwd: checkout.path))
         let held = LayoutDocument.Workspace(
-            key: UUID(), folder: made.worktree.path.path, configured: false, name: "Repo: feat-x", pinnedName: nil,
+            key: UUID(), folder: checkout.path, configured: false, name: "Repo: feat-x", pinnedName: nil,
             worktree: LayoutDocument.Worktree(parentTitle: "Repo", parentFolder: repo.path, name: "feat-x"),
             tabs: [
                 LayoutDocument.Tab(
                     key: UUID(), name: nil,
-                    panes: .leaf(LayoutDocument.Terminal(cwd: made.worktree.path.path, terminal: sleeper.address)),
+                    panes: .leaf(LayoutDocument.Terminal(cwd: checkout.path, terminal: sleeper.address)),
                     drawers: LayoutDocument.Drawers(), floats: []),
                 LayoutDocument.Tab(
-                    key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: made.worktree.path.path)),
+                    key: UUID(), name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: checkout.path)),
                     drawers: LayoutDocument.Drawers(), floats: []),
             ])
         let other = LayoutDocument.Workspace(
@@ -111,21 +81,45 @@ final class WorktreeVerbsServerTests {
             named: LayoutDocument.name,
             json: try LayoutDocument(workspaces: [held, other], core: connection.coreID).encoded(), version: 0)
 
-        try Data("draft\n".utf8).write(to: made.worktree.path.appendingPathComponent("notes.txt"))
-        let refused = await failure {
+        await #expect(throws: ZenFailure.self) {
             try await verbs.remove(
-                .name("feat-x"), workspace: nil, cwd: repo.path, force: false, through: .server(server))
+                .name("feat-x"), workspace: nil, cwd: repo.path, force: false, through: .server(machine))
         }
-        #expect(refused?.exitCode == ZenFailure.appErrorCode)
-        #expect(refused?.message.hasPrefix("Removing feat-x would") == true)
-        #expect(refused?.message.contains("lose 1 uncommitted file.") == true)
-        #expect(FileManager.default.fileExists(atPath: made.worktree.path.path))
+        #expect(!git.ran.contains { $0.argv == remove })
 
-        try await verbs.remove(.name("feat-x"), workspace: nil, cwd: repo.path, force: true, through: .server(server))
+        try await verbs.remove(.name("feat-x"), workspace: nil, cwd: repo.path, force: true, through: .server(machine))
 
-        #expect(!FileManager.default.fileExists(atPath: made.worktree.path.path))
+        #expect(git.ran.contains { $0.argv == remove && $0.folder == repo })
         let stored = try await connection.document(named: LayoutDocument.name)
         #expect(try LayoutDocument.decode(stored.json ?? Data()).workspaces.map(\.key) == [other.key])
         #expect(!(try await connection.terminals()).contains { $0.address == sleeper.address && $0.isLive })
+    }
+
+    private func stubCreation(_ git: FakeRunner, repo: URL, checkout: URL, head: String) {
+        git.repo(at: repo)
+        for args in [
+            ["check-ref-format", "refs/heads/feat-x"],
+            ["rev-parse", "--verify", "--quiet", "HEAD"],
+            ["rev-parse", "HEAD^{commit}"],
+        ] {
+            git.reply(["git"] + args, head, in: repo)
+        }
+        git.reply(["git", "branch", "--no-track", "--", "feat-x", "HEAD"], in: repo)
+        git.reply(["git", "worktree", "add", checkout.path, "feat-x"], in: repo)
+        git.reply(["git", "rev-parse", "HEAD"], head, in: checkout)
+        git.reply(["git", "--literal-pathspecs", "ls-files", "-z", "--", ".env"], in: repo)
+        git.reply(
+            WorktreePorcelain.argv,
+            WorktreePorcelain.listing([
+                WorktreePorcelain.record(repo, head: head, branch: "main")
+            ]), in: repo)
+        git.reply(["mkdir", "-p", checkout.deletingLastPathComponent().path])
+        git.reply(["mkdir", checkout.path])
+        for script in [CarryScript.factsScript, CarryScript.copyScript] {
+            git.answerScript(script) { args in
+                Subprocess.run(URL(fileURLWithPath: "/bin/sh"), ["-c", script, "sh"] + args, timeout: 10)
+                    .mapError { $0 as Error }
+            }
+        }
     }
 }

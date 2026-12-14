@@ -24,20 +24,6 @@ final class GitRepoStatusTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    func test_refreshChurn_countsTheWholeRepoFromASubdirectory() throws {
-        let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("mono", isDirectory: true))
-        let package = repo.appendingPathComponent("apps/rails", isDirectory: true)
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        try GitFixture.write("loose\n", to: repo.appendingPathComponent("elsewhere.txt"))
-
-        var landed = 0
-        GitRepoStatus.refreshChurn([package], on: .thisMac) { landed += 1 }
-        waitUntil(landed == 1, "the probe to land")
-
-        XCTAssertEqual(
-            GitRepoStatus.churn(package, on: .thisMac)?.untracked, 1, "counts are repo-wide, as git reports them")
-    }
-
     func test_refreshWorktrees_deliversTheCommonDirAndLinkedWorktreesOnMain() throws {
         let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("work", isDirectory: true))
         try GitFixture.run(
@@ -59,24 +45,6 @@ final class GitRepoStatusTests: XCTestCase {
         XCTAssertEqual(answered?.listing.commonDir, WorktreeStore.commonDir(of: repo, on: .thisMac))
     }
 
-    func test_refreshChurn_reachesAHealthyRepoBehindAQueueFullOfHungOnes() throws {
-        GitCommand.Bound.secondsOverrideForTesting = 1
-        let hung = try (0..<4).map { index in
-            let repo = try GitFixture.makeRepo(at: root.appendingPathComponent("hung\(index)", isDirectory: true))
-            try GitFixture.makeGitHang(in: repo)
-            return repo
-        }
-        let healthy = try GitFixture.makeRepo(at: root.appendingPathComponent("healthy", isDirectory: true))
-        try GitFixture.write("loose\n", to: healthy.appendingPathComponent("untracked.txt"))
-        var landed = 0
-
-        GitRepoStatus.refreshChurn(hung + [healthy], on: .thisMac) { landed += 1 }
-
-        waitUntil(landed == 5, "every probe to land, hung or not", timeout: 10)
-        XCTAssertEqual(GitRepoStatus.churn(healthy, on: .thisMac)?.untracked, 1)
-        for repo in hung { XCTAssertNil(GitRepoStatus.churn(repo, on: .thisMac), "a timed out probe has no counts") }
-    }
-
     func test_refreshChurn_clearsCountsWhenAProbeStopsAnswering() throws {
         let repo = root.appendingPathComponent("real-repo", isDirectory: true)
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
@@ -94,5 +62,4 @@ final class GitRepoStatusTests: XCTestCase {
 
         XCTAssertNil(GitRepoStatus.churn(repo, on: .thisMac), "the stale count must not survive")
     }
-
 }

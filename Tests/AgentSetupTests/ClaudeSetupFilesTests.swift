@@ -166,12 +166,13 @@ final class ClaudeSetupFilesTests: XCTestCase {
         process.environment = environment
         let output = Pipe()
         process.standardOutput = output
-        let input = Pipe()
+        let inputURL = root.appendingPathComponent("session-start.json")
+        try Data(#"{"session_id":"s1","source":"\#(start)"}"#.utf8).write(to: inputURL)
+        let input = try FileHandle(forReadingFrom: inputURL)
+        defer { try? input.close() }
         process.standardInput = input
 
         try process.run()
-        input.fileHandleForWriting.write(Data(#"{"session_id":"s1","source":"\#(start)"}"#.utf8))
-        try input.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return (process.terminationStatus, String(decoding: data, as: UTF8.self))

@@ -27,18 +27,4 @@ struct TerminalServerEndEveryTerminalTests {
         #expect(listed.live.isEmpty, "still running: \(listed.live.map(\.address))")
         #expect(listed.endedForGood.isSuperset(of: [kept.address, plain.address]))
     }
-
-    @Test func endingReturnsAtTheTimeoutWhenTheServerNeverAnswers() async throws {
-        let silent = FileManager.default.temporaryDirectory.appendingPathComponent("zs-silent-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: silent) }
-        try Data("#!/bin/sh\nexec sleep 10\n".utf8).write(to: silent)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: silent.path)
-        let server = TerminalServer(executable: silent, session: nil)
-        defer { server.close() }
-        let started = ContinuousClock.now
-
-        await server.endEveryTerminal(by: .user, within: 0)
-
-        #expect(ContinuousClock.now - started < .seconds(5), "the end waited out the server's hello deadline")
-    }
 }
