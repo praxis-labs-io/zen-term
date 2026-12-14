@@ -657,6 +657,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   `AgentSetupToasts` and `SettingsGeneralSection` drive Settings rows, once-per-launch offers and
   silent updates for untouched outdated installs across all four agents. In `zen`, `AgentLauncher`
   shares `execv` and `PATH` prepending between `zen codex` and `zen agy`.
+  `zen setup <agent> --keep-edits` applies the same rule from the CLI: it installs a missing or
+  untouched outdated integration, skips an edited, newer or current one with a line saying why,
+  and exits 0 when it skips.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
   live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
@@ -1157,6 +1160,16 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   `hc_missing` or `incompatible` waits for a yes, then reruns with `--install` on the same token;
   the first login's ssh master is still up, so nothing asks twice. `MachineAction` offers Log In
   while a machine needs a login and Update while its server is incompatible.
+- **A Linux machine installs from the app's own payload, with no download.** `hc machine add
+  --install` and `hc machine update` pick `Contents/Resources/linux/<arch>/` by the machine's
+  `uname -m`, or `Server/linux/<arch>/` beside a dev build's server. The server expands `zen.gz` on
+  the Mac and copies `zenterm-server`, `zen` and `ZenTerm_AgentSetup.bundle` to `~/.local/bin`, ghostty's
+  shell integration to `${XDG_DATA_HOME:-~/.local/share}/zenterm-server/`, and compiles the
+  `xterm-ghostty` terminfo with `tic -x -o ~/.terminfo` when the machine has `tic`. The machine then
+  reports `os`, `integration` and `terminfo` in `machine.list`, which `ShellIntegrationLaunch` reads.
+  After copying `zen` the install runs `zen setup claude --keep-edits` and `zen setup pi
+  --keep-edits` there within a time limit, and reports a failure in `setup_failed` without failing
+  the install. An update keeps the machine's terminals running.
 - **A machine setup runs in a card the palette opens while a server runs.** `MachineSetupOverlay`
   draws what `MachineSetupDisplay` reads from the `MachineSetup` state: the step's progress, ssh's
   question with its answer, the install confirm, and after an add what the machine still needs.
@@ -1900,8 +1913,9 @@ reports none.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
   echo, attach time, replay size and server memory. Throughput and echo are measured beside
   a direct pane in the same run. Echo alternates keystrokes between the two panes over three
-  rounds and holds the median round to its budget. The script and one CI shard's
-  performance step run `ServerTerminalBudgetTests` outside the default test run.
+  rounds and holds the median round to its budget. The script and the
+  `Server performance budgets` CI step run `ServerTerminalBudgetTests` with
+  `ZENTERM_MEASURE_SERVER_BUDGETS=1`. The CI step runs on pushes to main.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
   `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
   its own `HC_SESSION`, state and config under `/tmp`.
