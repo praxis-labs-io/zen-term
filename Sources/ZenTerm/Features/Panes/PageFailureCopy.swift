@@ -10,11 +10,11 @@ nonisolated struct PageFailureCopy: Equatable {
         let url = failure.url
         if let url, url.isFileURL {
             title = "Page Didn't Load"
-            message = "ZenTerm couldn't show \(url.lastPathComponent)."
+            message = "ZenTerm couldn't show \(Self.unbroken(url.lastPathComponent))."
             return
         }
-        let site = url?.host(percentEncoded: false) ?? "the site"
-        let place = url.map(Self.hostAndPort) ?? site
+        let site = url?.host(percentEncoded: false).map(Self.unbroken) ?? "the site"
+        let place = url.map { Self.unbroken(Self.hostAndPort($0)) } ?? site
         switch failure.code {
         case .cannotFindHost?, .dnsLookupFailed?:
             title = "Can't Find the Server"
@@ -41,10 +41,10 @@ nonisolated struct PageFailureCopy: Equatable {
             message = "ZenTerm can't make a secure connection to \(site)."
         case .fileDoesNotExist?:
             title = "File Not Found"
-            message = "No file at \(url?.path ?? "this address")."
+            message = "No file at \(url.map { Self.unbroken($0.path) } ?? "this address")."
         case .badURL?, .unsupportedURL?:
             title = "Can't Open This Address"
-            message = "A web pane can't load \(url?.absoluteString ?? "this address")."
+            message = "A web pane can't load \(url.map { Self.unbroken($0.absoluteString) } ?? "this address")."
         case nil:
             title = "Page Didn't Load"
             message = failure.message
@@ -52,6 +52,11 @@ nonisolated struct PageFailureCopy: Equatable {
             title = "Page Didn't Load"
             message = "ZenTerm couldn't load \(site)."
         }
+    }
+
+    // A word joiner between each character keeps a name on one line, where it would break at a hyphen or a slash.
+    private static func unbroken(_ name: String) -> String {
+        name.map(String.init).joined(separator: "\u{2060}")
     }
 
     private static func hostAndPort(_ url: URL) -> String {

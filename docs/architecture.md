@@ -314,7 +314,9 @@ own connections, Sparkle's among them, keep it. `PageFavicons` fetches through i
 plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
 applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
 and `PageFailureView` covers the page with the chrome's words for it and Reload, while `page.open`
-and `page.navigate` answer with WebKit's message.
+and `page.navigate` answer with WebKit's message. While it covers the page, `PageSurface` reports the
+failed address and none of the page's title, status or favicon (`PageShown`), and Back from a load
+that failed before it committed uncovers the page beneath.
 
 **A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
 site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else

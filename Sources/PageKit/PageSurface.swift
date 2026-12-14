@@ -35,25 +35,42 @@ public final class PageSurface: NSObject, ServedPage {
     /// Set for a page on another machine: its loopback loads go through the tunnel, and `url` is that machine's.
     public var tunnel: PageTunnel?
     public var view: NSView { frame }
-    public var url: URL? { (downloadPageURL ?? made?.url).map { tunnel?.remote($0) ?? $0 } ?? pendingURL }
+    /// The address shown: the failed one while a failure covers the page.
+    public var url: URL? { showing.url }
+    /// The page's title, else what its address names. A failure covering the page shows no title of the page's.
     public var title: String {
-        made?.title.flatMap { $0.isEmpty ? nil : $0 } ?? servedFile?.lastPathComponent ?? url?.host()
-            ?? url?.lastPathComponent ?? ""
+        showing.title ?? servedFile?.lastPathComponent ?? url?.host() ?? url?.lastPathComponent ?? ""
+    }
+    private var showing: PageShown {
+        PageShown(
+            url: (downloadPageURL ?? made?.url).map { tunnel?.remote($0) ?? $0 } ?? pendingURL,
+            title: made?.title.flatMap { $0.isEmpty ? nil : $0 }, status: loadedStatus,
+            contentType: loadedContentType
+        ).covered(by: failure)
     }
     public var isLoading: Bool { made?.isLoading ?? false }
-    public var canGoBack: Bool { made?.canGoBack ?? false }
+    /// True when a failure covers a page that Back uncovers, as well as when WebKit has a page to go back to.
+    public var canGoBack: Bool { coversCommittedPage || made?.canGoBack ?? false }
     public var canGoForward: Bool { made?.canGoForward ?? false }
     public var hasWebView: Bool { made != nil }
     /// True while the image `cover(with:scale:)` set still shows.
     public var isCovered: Bool { cover != nil }
     /// Why the last load failed, nil once a load starts or finishes.
     public private(set) var failure: PageFailure?
-    /// The HTTP status of the main document shown, nil for one not loaded over http.
-    public private(set) var status: Int?
+    /// The HTTP status of the main document shown, nil for one not loaded over http and while a failure covers it.
+    public var status: Int? { showing.status }
     /// The MIME type the main document shown arrived as, such as `text/html`, nil when no response named one.
-    public private(set) var contentType: String?
-    /// The favicon of the site shown, nil until it is found, for a site with none, and for a file.
-    public private(set) var favicon: NSImage?
+    public var contentType: String? { showing.contentType }
+    /// The favicon of the site shown, nil until it is found, for a site with none, for a file, and under a failure.
+    public var favicon: NSImage? { failure == nil ? loadedFavicon : nil }
+    private var loadedStatus: Int?
+    private var loadedContentType: String?
+    private var loadedFavicon: NSImage?
+    // A load that failed before it committed leaves the last committed page beneath the failure.
+    private var failedBeforeCommit = false
+    private var coversCommittedPage: Bool {
+        failure != nil && failedBeforeCommit && made?.backForwardList.currentItem != nil
+    }
     /// What the page has logged, kept across its loads.
     public internal(set) var console = PageConsole()
     /// The main-frame URLs the page has gone to, as `url` reads them, including one it could not load.
@@ -538,6 +555,7 @@ public final class PageSurface: NSObject, ServedPage {
                     guard folder == required else { continue }
                     self.fileLoad = nil
                     self.uncover()
+                    self.failedBeforeCommit = true
                     self.failure = PageFailure(
                         url: self.pendingURL, code: nil,
                         message: "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)")
@@ -676,6 +694,10 @@ public final class PageSurface: NSObject, ServedPage {
 
     @discardableResult
     public func goBack() -> Bool {
+        if coversCommittedPage {
+            clearFailure()
+            return true
+        }
         guard let navigation = webView.goBack() else { return false }
         cancelTunnelOpening()
         awaited = navigation
@@ -854,11 +876,14 @@ public final class PageSurface: NSObject, ServedPage {
         let error =
             failure?.message
             ?? (isNavigating || webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil)
-        let shown: String? = try? await race(within: Self.titleWait) { complete in
-            webView.evaluateJavaScript("document.title", in: nil, in: .page) {
-                complete($0.map { $0 as? String ?? "" })
+        let shown: String? =
+            failure != nil
+            ? nil
+            : try? await race(within: Self.titleWait) { complete in
+                webView.evaluateJavaScript("document.title", in: nil, in: .page) {
+                    complete($0.map { $0 as? String ?? "" })
+                }
             }
-        }
         let title = shown.flatMap { $0.isEmpty ? nil : $0 } ?? self.title
         return PageLoad(url: url?.absoluteString, title: title, status: status, error: error)
     }
@@ -1000,7 +1025,9 @@ public final class PageSurface: NSObject, ServedPage {
         for waiter in waiters { waiter.resume() }
     }
 
-    private func failed(_ error: Error, in navigation: WKNavigation? = nil, at requested: URL? = nil) {
+    private func failed(
+        _ error: Error, in navigation: WKNavigation? = nil, at requested: URL? = nil, beforeCommit: Bool = true
+    ) {
         guard fileLoad == nil, tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         if folderReloadScroll?.navigation === navigation { folderReloadScroll = nil }
@@ -1017,6 +1044,7 @@ public final class PageSurface: NSObject, ServedPage {
             ?? (error.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap(URL.init(string:))
         let failed = (requested ?? shown.map { tunnel?.remote($0) ?? $0 }).map { servedFile(at: $0) ?? $0 }
         let code = error.domain == NSURLErrorDomain ? URLError.Code(rawValue: error.code) : nil
+        failedBeforeCommit = beforeCommit
         failure = PageFailure(url: failed ?? pendingURL, code: code, message: error.localizedDescription)
         delegate?.pageDidChange(self)
         resumeWaiters()
@@ -1025,12 +1053,12 @@ public final class PageSurface: NSObject, ServedPage {
     private func recordStatus(of webView: WKWebView) {
         let entry = webView.backForwardList.currentItem
         if let response, response.url == webView.url {
-            status = response.status
-            contentType = response.contentType
+            loadedStatus = response.status
+            loadedContentType = response.contentType
             rememberStatus(of: webView)
         } else {
-            status = entry.flatMap { statuses.object(forKey: $0)?.intValue }
-            contentType = entry.flatMap { contentTypes.object(forKey: $0) as String? }
+            loadedStatus = entry.flatMap { statuses.object(forKey: $0)?.intValue }
+            loadedContentType = entry.flatMap { contentTypes.object(forKey: $0) as String? }
         }
         response = nil
     }
@@ -1040,8 +1068,8 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func show(favicon: NSImage?) {
-        guard favicon !== self.favicon else { return }
-        self.favicon = favicon
+        guard favicon !== loadedFavicon else { return }
+        loadedFavicon = favicon
         delegate?.pageDidChange(self)
     }
 
@@ -1253,7 +1281,7 @@ extension PageSurface: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: Error) {
-        failed(error, in: navigation)
+        failed(error, in: navigation, beforeCommit: false)
     }
 
     public func webView(
