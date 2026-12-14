@@ -62,9 +62,10 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   check, samples a test still running past the time limit, samples and stops a test
   that prints nothing for 3 minutes, records the machine's busiest processes beside
   each of those samples, and names the test a crashed test process was running,
-  copying its crash report into the test-log artifact. CI splits
-  the test classes across three runners: `bin/ci-test-shard` balances them on the class
-  times in `bin/test-timings.tsv`, and the last shard skips every class the others run. CI turns off XCTest's in-process
+  copying its crash report into the test-log artifact. One `Build & Test` job
+  builds once and runs unit and integration tests as separate steps. `bin/ci-test --unit`
+  runs XCTest in process and Swift Testing in parallel. `bin/ci-test --integration`
+  runs `IntegrationTests` serially. CI turns off XCTest's in-process
   symbolication (`XCTDisableAggressiveSymbolication`), so a thrown error there reports `<unknown>:0`. `bin/lint` is the only place the lint commands live: `swift format lint
   --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
@@ -76,8 +77,8 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. After the
   tests, `bin/check-test-times` fails any test that ran
   past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
-  the limit, and nothing adds one: make the test faster. Both run tests with `--no-parallel`, so a
-  test's duration is its own. A whole-tree run also
+  the limit, and nothing adds one: make the test faster. `bin/check` and the
+  integration step run tests with `--no-parallel`. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. `bin/check` and CI run
@@ -290,10 +291,11 @@ to main.
 
 ### How a PR gets to main
 
-Main requires the three `Build & Test` shards and `Lint` (the "CI must pass" ruleset),
-and does not require a branch to be up to date. Pull requests that change only docs,
-specs, or skills skip `Build & Test` and run `Lint` (changes under `docs/config/`
-still run `Build & Test` because `ReferenceConfigTests` reads them). These override ship-feature and the
+The "CI must pass" ruleset uses the `Build & Test` and `Lint` checks and accepts
+branches behind main. Pull requests
+that change only docs, specs, or skills satisfy `Build & Test` with a skip step on
+Ubuntu. Changes under `docs/config/` run the macOS build and tests because
+`ReferenceConfigTests` reads those files. These override ship-feature and the
 global rules for this repo:
 
 - **CI is the gate. Agents never run `bin/check`.** Before a push, run `bin/lint` and

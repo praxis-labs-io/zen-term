@@ -73,21 +73,21 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
   build-test:
-    name: Build & Test (${{ matrix.shard }} of ${{ strategy.job-total }})
+    name: Build & Test
     needs: changes
     # Skip draft PRs; fail closed and run on xcode-27 if Detect Changes fails so required checks never skip on failure.
     if: always() && !cancelled() && needs.changes.result != 'cancelled' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    # Docs-only PRs still expand the three required check names on ubuntu-latest so branch protection passes with zero macOS minutes.
+    # Docs-only PRs pass the required check on ubuntu-latest with zero macOS minutes.
     runs-on: ${{ (needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && 'ubuntu-latest' || 'xcode-27' }}
-    # Each shard builds, then runs its share of the test classes one at a time. bin/ci-test-shard balances them.
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - name: Skip Build & Test (docs-only PR)
         if: needs.changes.result == 'success' && needs.changes.outputs.code == 'false'
         run: echo "Only docs, specs, or skills changed; skipping Build & Test."
+
+      - name: Start Build & Test timer
+        id: timer
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       # No submodule content here on purpose: only the cache-miss paths need the ghostty
       # and zen-server sources, and each build script inits its submodule itself. This
@@ -126,7 +126,7 @@ jobs:
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: ./.github/actions/build-inputs
         with:
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Restore SwiftPM
         id: spm
@@ -141,21 +141,24 @@ jobs:
 
       # Build and check warnings before tests so Save SwiftPM runs on main even if a test flakes or a newer merge cancels the run during tests.
       - name: Build
+        id: build
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         timeout-minutes: 15
         run: |
+          SECONDS=0
+          trap 'echo "duration=$SECONDS s" >> "$GITHUB_OUTPUT"' EXIT
           swift build --build-tests
           bin/check-warnings
 
       - name: Save SwiftPM
-        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.spm.outputs.cache-hit != 'true'"
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.spm.outputs.cache-hit != 'true'"
         uses: actions/cache/save@v4
         with:
           path: .build
           key: ${{ steps.spm.outputs.cache-primary-key }}
 
       # The bash shell integration test needs bash 4 or newer, and macOS ships bash 3.2.
-      # Cache the Homebrew Cellar entries so normal runs avoid 12 to 23 s of brew installs per shard.
+      # Cache the Homebrew Cellar entries to avoid installing bash on each runner.
       - name: Resolve Homebrew prefix
         id: brew
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
@@ -204,7 +207,7 @@ jobs:
           "$PREFIX/bin/bash" --version | head -1
 
       - name: Save bash
-        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.bash.outputs.cache-hit != 'true'"
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.bash.outputs.cache-hit != 'true'"
         uses: actions/cache/save@v4
         with:
           path: |
@@ -217,22 +220,37 @@ jobs:
 
       # A process's first recorded issue otherwise parses the test bundle's DWARF, 3 to 7 s on a cold runner. A thrown error then reports <unknown>:0.
       - name: Turn off XCTest's in-process symbolication
+        id: test-setup
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: defaults write -g XCTDisableAggressiveSymbolication -bool YES
 
       # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
       # It also samples a test still running past the time limit, and names that sample in the failure.
       # Its log lives outside .build, which Save SwiftPM caches.
-      - name: Test
+      - name: Unit Tests
+        id: unit
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         timeout-minutes: 20
         env:
-          CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log
-          CI_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: bin/ci-test --skip-build
+          CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/unit
+        run: |
+          SECONDS=0
+          trap 'echo "duration=$SECONDS s" >> "$GITHUB_OUTPUT"' EXIT
+          bin/ci-test --skip-build --unit
+
+      - name: Integration Tests
+        id: integration
+        if: "!cancelled() && steps.test-setup.outcome == 'success'"
+        timeout-minutes: 20
+        env:
+          CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/integration
+        run: |
+          SECONDS=0
+          trap 'echo "duration=$SECONDS s" >> "$GITHUB_OUTPUT"' EXIT
+          bin/ci-test --skip-build --integration
 
       - name: Server performance budgets
-        if: "matrix.shard == 1 && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        if: "!cancelled() && steps.test-setup.outcome == 'success'"
         timeout-minutes: 5
         env:
           CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/server-budgets
@@ -243,9 +261,32 @@ jobs:
         if: "failure() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: actions/upload-artifact@v4
         with:
-          name: test-log-${{ matrix.shard }}
+          name: test-log
           path: ${{ runner.temp }}/test-log
           if-no-files-found: ignore
+
+      - name: Build & Test timing summary
+        if: always()
+        env:
+          STARTED: ${{ steps.timer.outputs.started }}
+          BUILD: ${{ steps.build.outputs.duration }}
+          UNIT: ${{ steps.unit.outputs.duration }}
+          INTEGRATION: ${{ steps.integration.outputs.duration }}
+        run: |
+          total='Not run'
+          if [[ -n "$STARTED" ]]; then
+            total="$(( $(date +%s) - STARTED )) s"
+          fi
+          {
+            echo '### Build & Test timings'
+            echo
+            echo '| Step | Wall time |'
+            echo '| --- | ---: |'
+            echo "| Build | ${BUILD:-Not run} |"
+            echo "| Unit Tests | ${UNIT:-Not run} |"
+            echo "| Integration Tests | ${INTEGRATION:-Not run} |"
+            echo "| Total | $total |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Keeps the 4 newest SwiftPM caches on main so ~600 MB entries never crowd out ghosttykit or zenterm-server against the 10 GB quota.
   # Runs on main pushes only so fork PRs never receive actions: write, and in parallel with build-test so cancelled test runs still prune.

@@ -732,11 +732,11 @@ const TICKETS = [
   },
   {
     id: "T2", phase: 1, phaseName: "Phase 1: CI Relief",
-    title: "Weigh Swift Testing in bin/ci-test-shard and refresh bin/test-timings.tsv",
+    title: "Balance CI shards using Swift Testing suite timings",
     meta: "ZEN-1315 · PR #802 · Merged (f87e9cded) · 17.8s shard spread (down from 67s)",
     defaultStatus: "done",
     doneWhen: [
-      "bin/ci-test-shard timings parses Swift Testing suite durations and refreshes bin/test-timings.tsv (647 rows)",
+      "Shard weights include 386 XCTest classes and 261 Swift Testing suites",
       "Shard time spread drops from 67 s to under 20 s (verified: 17.8 s on #802, 3 s on #806)"
     ]
   },
@@ -798,13 +798,13 @@ const TICKETS = [
   },
   {
     id: "T8", phase: 3, phaseName: "Phase 3: Parallel & Collapse",
-    title: "Collapse CI from 3 shards to 1 Build & Test job (or Unit + Integration)",
+    title: "Collapse CI from 3 shards to one Build & Test job",
     meta: "ci.yml · bin/wait-ci · branch protection · <4m total CI",
     defaultStatus: "todo",
     doneWhen: [
-      "Measure 1 job vs 2 jobs (Unit + Integration) on the same commit, 3 runs each",
-      "Ship the faster layout and update required check names and bin/wait-ci",
-      "Typical code PR finishes CI in under 4 minutes and zen-server bumps build once, not 3x"
+      "Build once and report wall time for the unit and integration steps",
+      "Verify Build & Test and Lint on the pull request, then update the ruleset to match bin/wait-ci",
+      "Typical code PR finishes CI in under 4 minutes and zen-server bumps build once"
     ]
   },
   {

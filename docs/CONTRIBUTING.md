@@ -47,13 +47,17 @@ Instruments; everything else is the terminal.
 ## The gate
 
 `bin/check` runs the macOS gate. Pull requests that change only docs, specs, or
-skills skip `Build & Test` and run `Lint`. Changes under `docs/config/` still run
-`Build & Test` because `ReferenceConfigTests` reads them. CI runs its macOS tests
-through `bin/ci-test`, which also samples a test still running past the time limit,
+skills satisfy `Build & Test` with a skip step on Ubuntu. Changes under
+`docs/config/` run the macOS build and tests because `ReferenceConfigTests`
+reads those files. One `Build & Test` job builds once. It runs unit tests with
+`bin/ci-test --unit` and integration tests serially with
+`bin/ci-test --integration`. The unit step runs XCTest in process and Swift
+Testing in parallel. The job summary reports wall time. The script samples a
+test still running past the time limit,
 samples and stops a test that prints nothing for 3 minutes, records the machine's busiest
 processes beside each of those samples, and names the test a crashed
-test process was running, with its crash report in the test-log artifact. CI splits the test classes across three runners, so a test can run after a
-different class than it does locally. CI also turns off XCTest's in-process symbolication, so a test
+test process was running, with its crash report in the test-log artifact. CI
+turns off XCTest's in-process symbolication, so a test
 that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from `Sources` or `Tests`, including one an
 incremental build does not print again. Both also fail a test that runs past the time limit.
 
@@ -71,7 +75,7 @@ With the pinned swift.org toolchain and static Linux SDK installed, run
 | `bin/lint --prune <rule>` | drops the entries you fixed from that rule's baseline |
 | `bin/lint --move <old> <new>` | keeps a moved file's or folder's baseline entries |
 | `bin/check-warnings` | fails on any compiler warning, and names its file and line. Run it after `swift build --build-tests` |
-| `bin/check-test-times <log>` | fails a test that ran past the time limit, from the log of a `swift test --no-parallel` run. `bin/slow-tests.txt` holds the tests older than the limit, and takes no new ones |
+| `bin/check-test-times <log>` | fails a test that ran past the time limit based on the elapsed times in the test log. `bin/slow-tests.txt` holds the tests older than the limit, and takes no new ones |
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
 | `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |

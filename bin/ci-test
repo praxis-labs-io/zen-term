@@ -1,15 +1,30 @@
 #!/usr/bin/env bash
-# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards. Pass --skip-build when the caller already ran `swift build --build-tests` and `bin/check-warnings`. Fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, samples then stops a test process that goes silent, records what the whole machine was running beside each sample, and names the case a test process was running when it died by a signal, keeping its crash report.
+# Runs CI's tests with time limits, stall samples, and crash reports. Pass --unit or --integration to select a tier, and --skip-build after building and checking warnings.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 skip_build=0
+tier=
+serial_unit=0
 pass_through=()
 while (($#)); do
   case "$1" in
     --skip-build)
       skip_build=1
+      shift
+      ;;
+    --unit|--integration)
+      if [[ -n "$tier" && "$tier" != "$1" ]]; then
+        echo "✗ --unit and --integration are mutually exclusive." >&2
+        exit 2
+      fi
+      tier=$1
+      shift
+      ;;
+    --no-parallel)
+      serial_unit=1
+      pass_through+=("$1")
       shift
       ;;
     --)
@@ -141,18 +156,28 @@ if ((!skip_build)); then
   bin/check-warnings || exit 1
 fi
 
-selection=()
+selection=(--no-parallel)
 expected=()
-if [[ -n "${CI_TEST_SHARD:-}" ]]; then
+integration_pattern='^IntegrationTests\.'
+case "$tier" in
+  --unit) selection=(--skip "$integration_pattern") ;;
+  --integration) selection+=(--filter "$integration_pattern") ;;
+esac
+if [[ -n "$tier" ]]; then
   swift test list --skip-build >"$out/test-list.txt" || exit 1
-  { read -r flag && read -r pattern && read -r count; } < <(bin/ci-test-shard args "${CI_TEST_SHARD%/*}" "${CI_TEST_SHARD#*/}" "$out/test-list.txt") || exit 1
-  selection=("$flag" "$pattern")
+  count=$(INTEGRATION_PATTERN="$integration_pattern" awk -v tier="$tier" '
+    NF && (($0 ~ ENVIRON["INTEGRATION_PATTERN"]) == (tier == "--integration")) { count++ }
+    END { print count + 0 }
+  ' "$out/test-list.txt") || exit 1
+  if ((count == 0)); then
+    echo "✗ No tests listed for $tier." >&2
+    exit 1
+  fi
   expected=("$count")
 fi
 
 : >"$log"
-# Parallel Swift Testing durations include time spent behind other tests, which the time limit would count.
-NSUnbufferedIO=YES swift test --skip-build --no-parallel ${selection[@]+"${selection[@]}"} ${pass_through[@]+"${pass_through[@]}"} >"$log" 2>&1 &
+NSUnbufferedIO=YES swift test --skip-build "${selection[@]}" ${pass_through[@]+"${pass_through[@]}"} >"$log" 2>&1 &
 tests=$!
 tail -n +1 -f "$log" &
 printer=$!
@@ -222,7 +247,14 @@ if ((status)); then
   report_over_limit
   exit "$status"
 fi
-bin/check-test-times "$log" ${expected[@]+"${expected[@]}"} || {
+bin/check-test-times "$log" ${expected[@]+"${expected[@]}"}
+timing_status=$?
+if [[ "$tier" == --unit ]] && ((!serial_unit && timing_status == 3)); then
+  echo "Rechecking unit test durations in a serial run."
+  CI_TEST_LOG_DIR="$out/serial" "$ROOT/bin/ci-test" --skip-build --unit --no-parallel ${pass_through[@]+"${pass_through[@]}"}
+  exit $?
+fi
+if ((timing_status)); then
   report_over_limit
   exit 1
-}
+fi

@@ -20,13 +20,13 @@ The root cause is not GitHub Actions queueing (median queue time is 3 s, p90 is 
    - Live `GhosttySurface` (25 files, 2,752 lines, 127 tests): **24.8 s (5%)**
    - Real `git` / sockets / subprocesses (~11 files): **~25 s (5%)**
    - Pure logic and headless unit (~380 suites, ~3,000 tests): **~45 s (8%)**
-5. **Sharding is unbalanced and repeats expensive setup.** `bin/ci-test-shard` only tracks XCTest timings in `bin/test-timings.tsv`. Swift Testing accounts for 45% of test time (237.2 s) and is weighed at `cases * 0.1 s`, creating a 67 s spread between Shard 1 (210 s) and Shard 3 (143 s). Every shard also repeats `Restore SwiftPM` (23 to 43 s), `brew install bash` (9 to 23 s for one test), and `swift test list` (10 to 17 s). When `vendor/zen-server` bumps, all 3 shards miss cache and compile Rust and Zig for 426 to 514 s each. Docs-only PRs still run all 3 shards for 6 to 7.4 minutes.
+5. **Sharding was unbalanced and repeated expensive setup.** The original timing table covered XCTest. Swift Testing accounted for 45% of test time (237.2 s) and used an estimate of 0.1 s per case, yielding a 67 s spread between Shard 1 (210 s) and Shard 3 (143 s). Each shard repeated `Restore SwiftPM` (23 to 43 s), `brew install bash` (9 to 23 s for one test), and `swift test list` (10 to 17 s). A `vendor/zen-server` bump missed all 3 caches and each shard compiled Rust and Zig for 426 to 514 s. Docs-only PRs ran all 3 shards for 6 to 7.4 minutes.
 6. **Prose rules failed to prevent regrowth.** `AGENTS.md` required one window test per wiring path, `bin/lint` allowed inline `swiftlint:disable` comments (11 new `window_controller_in_tests` disables landed in the last few days), and `bin/check-test-times` only capped individual tests at 10 s while ignoring total suite growth.
 
 ## Target state (done when)
 
 - CI wall-clock time on a typical code PR is **under 4 minutes** end to end, measured across 10 consecutive runs on `main` and PRs.
-- Docs, specs, and skills-only PRs pass CI in **under 45 seconds** without running `Build & Test`.
+- Docs, specs, and skills-only PRs pass CI in **under 45 seconds** with the Ubuntu skip step in `Build & Test`.
 - `ZenTermTests` drops by **30,000 to 40,000 lines** (removing low-value chrome, UI micro-tests, and redundant `WindowTestCase` suites) and every `ForTesting` hook in `Sources/` has a test caller.
 - All surviving live-window, live-server, live-Ghostty, live-WebKit, and real-`git` tests live in one `IntegrationTests` target.
 - Unit test targets run in parallel in **under 30 s total** (0.5 s per-test cap). `IntegrationTests` runs in **under 90 s total** (5 s per-test cap).
@@ -113,8 +113,8 @@ Measured counts from the current tree (`Tests/` = 694 files, 97,670 lines, 5,334
 - Add a `changes` job in `ci.yml` that diffs the checked-out PR merge commit so PRs changing only `docs/`, `specs/`, `.agents/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, or `LICENSE` (excluding `docs/config/*`) run on `ubuntu-latest` while keeping all three required `Build & Test` check names green.
 - **Verified (PR #803 merged at `d1710ce16`, `main` run `49188637610`):** `Prune Old SwiftPM Caches` cut active Actions cache from ~9.95 GB to **2.62 GB** (9 caches), `Save SwiftPM` and `Save bash` succeeded post-build, and `Restore bash` hit cache on all 3 shards of PR #806 (`Install bash` skipped).
 
-#### T2. Weigh Swift Testing suites in `bin/ci-test-shard` and refresh `bin/test-timings.tsv` [`ZEN-1315` · PR #802 · DONE]
-- Taught `bin/ci-test-shard timings` to parse Swift Testing `Suite <name> passed|failed after <sec> seconds` lines and refreshed `bin/test-timings.tsv` (647 rows: 386 XCTest classes + 261 Swift Testing suites).
+#### T2. Balance CI shards using Swift Testing suite timings [`ZEN-1315` · PR #802 · DONE]
+- Added Swift Testing suite durations to shard weights (386 XCTest classes and 261 Swift Testing suites).
 - **Verified (PR #802 merged at `f87e9cded`, run `49184823982`):** Pure test wall time across shards measured 232.1 s / 215.0 s / 232.8 s (**17.8 s spread**, down from 67 s).
 
 ### Phase 2: Quarantine `IntegrationTests` and cull bloated suites (In Progress)
@@ -146,9 +146,9 @@ Measured counts from the current tree (`Tests/` = 694 files, 97,670 lines, 5,334
 - Run all unit test targets with parallel Swift Testing enabled (`--parallel`).
 - **Done when:** All unit test targets run in parallel with zero flakes across 10 runs and finish in under 30 s total on CI.
 
-#### T8. Collapse CI from 3 shards to Fast Unit + Integration (or single Build & Test job)
-- Measure wall-clock time on the same commit for 1 combined `Build & Test` job vs 2 jobs (Unit + Integration), 3 runs each.
-- Keep the faster layout, delete unused shard machinery if collapsing to 1 job, and update branch protection required check names and `bin/wait-ci`.
+#### T8. Collapse CI to one Build & Test job
+- Build once, run parallel Swift Testing unit tests and serial integration tests in separate steps, and publish their wall times in the job summary.
+- Delete shard balancing. Update `bin/wait-ci` and switch branch protection to `Build & Test` and `Lint` after verifying the new checks on the pull request.
 - **Done when:** CI wall-clock time is under 4 minutes on typical code PRs, `vendor/zen-server` bumps build once instead of 3 times, and 5 consecutive runs on `main` pass.
 
 ### Phase 4: Permanent anti-regrowth guardrails
