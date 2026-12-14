@@ -1,4 +1,5 @@
 import AppLog
+import ControlProtocol
 import ServerKit
 import XCTest
 
@@ -33,7 +34,18 @@ final class NavSocketServerTests: XCTestCase {
         let first = expectation(description: "first line")
         let second = expectation(description: "second line")
         var commands: [NavCommand] = []
-        let server = NavSocketServer(placement: .fixed(path)) { command in
+        let makeReader: @Sendable () -> UnixSocket.LineReader = {
+            var reads = 0
+            return UnixSocket.LineReader(maxLength: ControlWire.maxLineLength) { fd, buffer, count in
+                reads += 1
+                if reads == 2 {
+                    errno = EINTR
+                    return -1
+                }
+                return read(fd, buffer, count)
+            }
+        }
+        let server = NavSocketServer(placement: .fixed(path), makeReader: makeReader) { command in
             commands.append(command)
             if commands.count == 1 { first.fulfill() }
             if commands.count == 2 { second.fulfill() }
@@ -43,12 +55,12 @@ final class NavSocketServerTests: XCTestCase {
 
         let fd = try connectClient(to: path)
         defer { close(fd) }
-        writeLine(#"{"cmd":"focus","dir":"up","pane":1}"#, to: fd)
+        writeLine(#"{"cmd":"setvim","pane":1,"vim":true,"hold":true}"#, to: fd)
         wait(for: [first], timeout: 3)
         writeLine(#"{"cmd":"focus","dir":"down","pane":2}"#, to: fd)
         wait(for: [second], timeout: 3)
 
-        XCTAssertEqual(commands, [.focus(token: 1, dir: .up), .focus(token: 2, dir: .down)])
+        XCTAssertEqual(commands, [.setVim(token: 1, presence: .held), .focus(token: 2, dir: .down)])
     }
 
     func test_stop_removesSocketFile() {
