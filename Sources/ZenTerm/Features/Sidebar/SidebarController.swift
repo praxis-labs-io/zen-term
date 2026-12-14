@@ -29,11 +29,10 @@ final class SidebarController {
         return contentWidth >= minimumDockableWidth && frameWidth >= panes
     }
 
-    func canDock(in window: HostWindow, atFrameWidth width: CGFloat) -> Bool {
+    func canDock(in window: HostWindow, atFrameWidth width: CGFloat, countingPanes: Bool = true) -> Bool {
         let content = window.contentRect(forFrameRect: NSRect(x: 0, y: 0, width: width, height: window.frame.height))
-        return Self.canDock(
-            contentWidth: content.width, frameWidth: width, panesNeed: window.paneFloorSize(window.frame.size)?.width,
-            docked: isDocked)
+        let panes = countingPanes ? window.paneFloorSize(window.frame.size)?.width : nil
+        return Self.canDock(contentWidth: content.width, frameWidth: width, panesNeed: panes, docked: isDocked)
     }
 
     let column: SidebarColumn
@@ -285,9 +284,12 @@ final class SidebarController {
         column.layer?.transform = CATransform3DIdentity
     }
 
-    // Not the user's choice to collapse, so the remembered one is left alone for the next window.
-    func yield(to window: HostWindow, atFrameWidth width: CGFloat, in root: NSView) {
-        guard isDocked, !canDock(in: window, atFrameWidth: width), let edgeLeading, let canvasOffset, let leadLeading,
+    // Not the user's choice to collapse, so the remembered one is left alone for the next window. The panes count
+    // only when `forPanes`, so a sidebar docked beside squeezed panes stays put through a resize that does not narrow.
+    func yield(to window: HostWindow, atFrameWidth width: CGFloat? = nil, forPanes: Bool, in root: NSView) {
+        let width = width ?? window.frame.width
+        guard isDocked, !canDock(in: window, atFrameWidth: width, countingPanes: forPanes), let edgeLeading,
+            let canvasOffset, let leadLeading,
             let leadWidth, let tabBarLeading
         else { return }
         if view.hasFocus { onFocusRestore() }

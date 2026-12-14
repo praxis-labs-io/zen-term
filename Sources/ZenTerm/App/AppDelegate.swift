@@ -810,7 +810,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.mountAndStart()
         if restoring != nil {
             wc.window.setFrameWithinLimits(wc.window.frame, animate: false)
-            wc.yieldSidebarIfNarrow()
+            wc.yieldSidebarIfNarrow(forPanes: true)
         }
         wc.window.makeKeyAndOrderFront(nil)
         if endsWindowless { configApplier.resurfaceConfigNotices() }
