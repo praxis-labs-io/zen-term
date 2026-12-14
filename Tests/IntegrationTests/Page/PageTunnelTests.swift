@@ -7,6 +7,25 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct PageTunnelTests {
+    @Test func aForwardedRootWithoutASlashLoadsFromABlankFrame() async throws {
+        try await #require(processExitsWith: .success) { @MainActor in
+            let site = try await LoopbackSite(["/": .init(status: 200, html: "<p>Forwarded root</p>")])
+            defer { site.stop() }
+            let remote = try #require(URL(string: "http://localhost:3000"))
+            let tunnel = FakeTunnel()
+            tunnel.destinations[remote] = site.url("")
+            let page = PageSurface()
+            page.tunnel = tunnel
+            defer { page.end() }
+
+            page.load(remote)
+            let load = await page.settled(within: 5)
+            try #require(load.status == 200)
+            try #require(tunnel.opened == [remote])
+            try #require(try await page.text(within: 2) == "Forwarded root")
+        }
+    }
+
     @MainActor
     private final class FakeTunnel: PageTunnel {
         let machine: String

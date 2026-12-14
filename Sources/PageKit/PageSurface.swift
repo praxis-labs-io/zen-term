@@ -370,8 +370,19 @@ public final class PageSurface: NSObject, ServedPage {
         }
     }
 
+    // WebKit adds the root slash before reporting the navigation to its delegate.
     private func loadRequest(_ request: URLRequest, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
-        guard let url = request.url else { return }
+        guard var url = request.url else { return }
+        var request = request
+        if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: true), parts.percentEncodedPath.isEmpty
+        {
+            parts.percentEncodedPath = "/"
+            if let root = parts.url {
+                url = root
+                request.url = root
+            }
+        }
         nativeDownloadRequest = (url, downloadPolicy)
         if url.isFileURL {
             awaited = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -1089,11 +1100,11 @@ extension PageSurface: WKNavigationDelegate {
         }
         guard let tunnel, mainFrame, let url, PageAddress.isLoopback(url), native == nil
         else { return .allow }
-        let source = navigationAction.sourceFrame.request.url
+        let source = navigationAction.sourceFrame.securityOrigin
         let defaultPort = url.scheme == "https" ? 443 : 80
         let sameOrigin =
-            source?.scheme == url.scheme && source?.host() == url.host()
-            && (source?.port ?? defaultPort) == (url.port ?? defaultPort)
+            source.protocol == url.scheme && source.host == url.host()
+            && (source.port == 0 ? defaultPort : source.port) == (url.port ?? defaultPort)
         if tunnel.carries(url),
             sameOrigin || navigationAction.navigationType == .backForward || navigationAction.navigationType == .reload
         {
