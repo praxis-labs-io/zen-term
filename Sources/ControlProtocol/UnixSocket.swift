@@ -8,6 +8,64 @@ public enum UnixSocket {
         case connect(errno: Int32)
     }
 
+    package struct LineReader {
+        package typealias Receive = (Int32, UnsafeMutableRawPointer?, Int) -> Int
+
+        package enum ReadError: Error, Equatable {
+            case lineTooLong
+            case read(errno: Int32)
+        }
+
+        private let maxLength: Int
+        private let receive: Receive
+        private var chunk: [UInt8]
+        private var unread = 0..<0
+        private var pending = Data()
+
+        package init(
+            maxLength: Int, chunkSize: Int = 4096,
+            receive: @escaping Receive = read
+        ) {
+            self.maxLength = maxLength
+            self.receive = receive
+            chunk = [UInt8](repeating: 0, count: chunkSize)
+        }
+
+        package mutating func next(from fd: Int32) throws(ReadError) -> Data? {
+            while true {
+                if unread.isEmpty {
+                    let count = try readChunk(from: fd)
+                    guard count > 0 else { return nil }
+                    unread = 0..<count
+                }
+                let newline = chunk[unread].firstIndex(of: 0x0A)
+                let end = newline ?? unread.upperBound
+                guard end - unread.lowerBound <= maxLength - pending.count else { throw .lineTooLong }
+                pending.append(contentsOf: chunk[unread.lowerBound..<end])
+                if let newline {
+                    unread = (newline + 1)..<unread.upperBound
+                    let line = pending
+                    pending = Data()
+                    return line
+                }
+                unread = end..<end
+            }
+        }
+
+        private mutating func readChunk(from fd: Int32) throws(ReadError) -> Int {
+            let receive = receive
+            while true {
+                let (count, code) = chunk.withUnsafeMutableBytes { buffer in
+                    let count = receive(fd, buffer.baseAddress, buffer.count)
+                    return (count, count < 0 ? errno : 0)
+                }
+                if code == EINTR { continue }
+                guard count >= 0 else { throw .read(errno: code) }
+                return count
+            }
+        }
+    }
+
     /// Nil when `path` does not fit `sun_path`.
     public static func address(for path: String) -> sockaddr_un? {
         var addr = sockaddr_un()

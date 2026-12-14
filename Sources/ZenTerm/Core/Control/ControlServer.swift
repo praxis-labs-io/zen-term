@@ -54,20 +54,15 @@ final class ControlServer {
 
     private nonisolated func serve(_ fd: Int32) {
         defer { close(fd) }
-        var pending = Data()
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        while true {
-            let n = read(fd, &chunk, chunk.count)
-            if n < 0, errno == EINTR { continue }
-            if n <= 0 { return }
-            pending.append(contentsOf: chunk[0..<n])
-            while let newline = pending.firstIndex(of: 0x0A) {
-                let line = Data(pending[pending.startIndex..<newline])
-                pending.removeSubrange(pending.startIndex...newline)
-                guard line.count <= ControlWire.maxLineLength else { return refuseOverlongLine(on: fd) }
+        var reader = UnixSocket.LineReader(maxLength: ControlWire.maxLineLength)
+        do {
+            while let line = try reader.next(from: fd) {
                 guard let answer = reply(to: line, on: fd), UnixSocket.writeAll(answer, to: fd) else { return }
             }
-            if pending.count > ControlWire.maxLineLength { return refuseOverlongLine(on: fd) }
+        } catch .lineTooLong {
+            refuseOverlongLine(on: fd)
+        } catch {
+            return
         }
     }
 

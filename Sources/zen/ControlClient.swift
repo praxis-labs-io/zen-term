@@ -7,7 +7,21 @@ struct ControlClient {
 
     let path: String
     let caller: ControlCaller?
-    var replyTimeout: time_t = 10
+    var replyTimeout: time_t
+    private let connect: (String) throws(UnixSocket.ConnectError) -> Int32
+    private let receive: UnixSocket.LineReader.Receive
+
+    init(
+        path: String, caller: ControlCaller?, replyTimeout: time_t = 10,
+        connect: @escaping (String) throws(UnixSocket.ConnectError) -> Int32 = UnixSocket.connect,
+        receive: @escaping UnixSocket.LineReader.Receive = read
+    ) {
+        self.path = path
+        self.caller = caller
+        self.replyTimeout = replyTimeout
+        self.connect = connect
+        self.receive = receive
+    }
 
     // A held command's app answers at its own deadline and gives up past its margin; the client outwaits both.
     static func replyTimeout(for cmd: ControlCommand) -> time_t {
@@ -39,7 +53,7 @@ struct ControlClient {
     private func exchange(_ request: ControlRequest) throws(ZenFailure) -> Data {
         let fd: Int32
         do {
-            fd = try UnixSocket.connect(to: path)
+            fd = try connect(path)
         } catch {
             throw .noInstance("Couldn't connect to ZenTerm at \(path).")
         }
@@ -86,19 +100,18 @@ struct ControlClient {
     private struct SpokenVersion: Decodable { let v: Int }
 
     private func readLine(from fd: Int32) throws(ZenFailure) -> Data {
-        var reply = Data()
-        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
-        while true {
-            let n = read(fd, &chunk, chunk.count)
-            let readError = n < 0 ? errno : 0
-            if readError == EINTR { continue }
-            if readError == EAGAIN || readError == EWOULDBLOCK {
-                throw .app("ZenTerm didn't answer within \(replyTimeout) seconds.")
-            }
-            guard n > 0 else { throw .noInstance("ZenTerm closed the connection without answering.") }
-            reply.append(contentsOf: chunk[0..<n])
-            if let newline = reply.firstIndex(of: 0x0A) { return reply.prefix(upTo: newline) }
-            if reply.count > Self.maxReplyLength { throw .app("ZenTerm's reply is longer than 64 MiB.") }
+        var reader = UnixSocket.LineReader(maxLength: Self.maxReplyLength, chunkSize: 64 * 1024, receive: receive)
+        let reply: Data?
+        do {
+            reply = try reader.next(from: fd)
+        } catch .lineTooLong {
+            throw .app("ZenTerm's reply is longer than 64 MiB.")
+        } catch .read(let code) where code == EAGAIN || code == EWOULDBLOCK {
+            throw .app("ZenTerm didn't answer within \(replyTimeout) seconds.")
+        } catch {
+            reply = nil
         }
+        guard let reply else { throw .noInstance("ZenTerm closed the connection without answering.") }
+        return reply
     }
 }

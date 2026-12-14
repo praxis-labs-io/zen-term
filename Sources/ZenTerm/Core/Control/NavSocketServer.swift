@@ -20,6 +20,7 @@ final class NavSocketServer {
 
     private let apply: (NavCommand) -> Void
     private let recvTimeout: TimeInterval
+    private let makeReader: @Sendable () -> UnixSocket.LineReader
     /// Its own queue: a held connection parks a thread for the life of an nvim.
     private let connections = DispatchQueue(
         label: "com.zenterm.nav-connections", qos: .utility, attributes: .concurrent)
@@ -27,9 +28,13 @@ final class NavSocketServer {
 
     init(
         placement: SocketListener.Placement = .standard, recvTimeout: TimeInterval = 2,
+        makeReader: @escaping @Sendable () -> UnixSocket.LineReader = {
+            UnixSocket.LineReader(maxLength: ControlWire.maxLineLength)
+        },
         apply: @escaping (NavCommand) -> Void
     ) {
         self.recvTimeout = recvTimeout
+        self.makeReader = makeReader
         self.apply = apply
         listener = SocketListener(prefix: Self.prefix, placement: placement, name: "NavSocket", category: .nav) {
             [weak self] conn in self?.acceptOne(conn)
@@ -68,26 +73,17 @@ final class NavSocketServer {
                 }
             }
         }
-        var pending = Data()
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        while true {
-            let n = read(fd, &chunk, chunk.count)
-            if n <= 0 { break }
-            pending.append(contentsOf: chunk[0..<n])
-            while let newline = pending.firstIndex(of: 0x0A) {
-                let command = dispatch(pending[pending.startIndex..<newline])
-                pending.removeSubrange(pending.startIndex...newline)
-                guard case .setVim(let token, let presence) = command else { continue }
-                switch presence {
-                case .held:
-                    Self.setRecvTimeout(0, on: fd)
-                    heldTokens.insert(token)
-                case .off, .latched:
-                    heldTokens.remove(token)
-                }
-                if heldTokens.isEmpty { Self.setRecvTimeout(recvTimeout, on: fd) }
+        var reader = makeReader()
+        while let line = try? reader.next(from: fd) {
+            guard case .setVim(let token, let presence) = dispatch(line) else { continue }
+            switch presence {
+            case .held:
+                Self.setRecvTimeout(0, on: fd)
+                heldTokens.insert(token)
+            case .off, .latched:
+                heldTokens.remove(token)
             }
-            if pending.count > 64 * 1024 { pending.removeAll(keepingCapacity: false) }
+            if heldTokens.isEmpty { Self.setRecvTimeout(recvTimeout, on: fd) }
         }
     }
 

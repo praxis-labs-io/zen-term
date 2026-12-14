@@ -40,6 +40,7 @@ running under ZenTerm, or runs on another machine).
 - Framing: newline-delimited (`\n`) UTF-8 JSON, one command per line. A
   short-lived connection that writes one line and closes is fine, but a client
   that wants clear-on-death presence holds one connection open (see below).
+- A line longer than 64 KiB closes the connection.
 - ZenTerm silently drops malformed lines, unknown commands and unknown directions.
   A `focus` naming a token with no live pane does nothing; a `setvim` for one is
   recorded and has no effect.
