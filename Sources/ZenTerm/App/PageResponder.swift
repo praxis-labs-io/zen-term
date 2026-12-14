@@ -110,18 +110,13 @@ struct PageResponder {
         let wantsLinks = request.args.links == true
         Task { @MainActor in
             let load = await page.settled(within: waits.settle)
-            guard page.failure == nil else {
-                return reply(
-                    .success(
-                        PageResult(
-                            pane: token, url: load.url, title: load.title, status: load.status, error: load.error,
-                            downloads: Self.downloads(page.downloads))))
-            }
+            if let covered = Self.failedRead(of: page, token: token) { return reply(.success(covered)) }
             do {
                 async let text = page.text(within: waits.script)
                 async let links = wantsLinks ? page.links(within: waits.script) : nil
                 async let overflow = page.sidewaysOverflow(within: waits.script)
                 let (shown, found, widths) = try await (text, links, overflow)
+                if let covered = Self.failedRead(of: page, token: token) { return reply(.success(covered)) }
                 reply(
                     .success(
                         PageResult(
@@ -141,6 +136,14 @@ struct PageResponder {
                 )
             }
         }
+    }
+
+    // A failure covering the page answers its address and error, never the text of the page beneath it.
+    private static func failedRead(of page: PageSurface, token: Int) -> PageResult? {
+        guard let failure = page.failure else { return nil }
+        return PageResult(
+            pane: token, url: page.url?.absoluteString, title: page.title, status: page.status, error: failure.message,
+            downloads: downloads(page.downloads))
     }
 
     func evalPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {

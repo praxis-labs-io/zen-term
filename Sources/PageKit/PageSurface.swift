@@ -665,14 +665,17 @@ public final class PageSurface: NSObject, ServedPage {
         return components.reduce(folder) { $0.appending(component: String($1)) }
     }
 
-    /// The back and forward list with the page showing, newest first. Empty before the first load commits.
+    /// The back and forward list with the page showing, newest first. Empty before the first load commits. A failure
+    /// that covers the last committed page shows in its place, so that page is one back.
     public var history: [PageHistoryEntry] {
         guard let list = made?.backForwardList, let current = list.currentItem else { return [] }
+        let covered = coversCommittedPage
         let items =
             list.forwardList.enumerated().map { ($0.offset + 1, $0.element) }.reversed()
             + [(0, current)]
             + list.backList.reversed().enumerated().map { (-$0.offset - 1, $0.element) }
-        return items.map { offset, item in
+        return items.map { place, item in
+            let offset = covered && place <= 0 ? place - 1 : place
             let shown = tunnel?.remote(item.url) ?? item.url
             let id = historyIDs.object(forKey: item) ?? NSUUID()
             historyIDs.setObject(id, forKey: item)
@@ -689,6 +692,9 @@ public final class PageSurface: NSObject, ServedPage {
     public func goToHistoryEntry(_ id: UUID) {
         guard let made else { return }
         let list = made.backForwardList
+        if coversCommittedPage, let current = list.currentItem, historyIDs.object(forKey: current) as UUID? == id {
+            return clearFailure()
+        }
         guard
             let item = (list.backList + list.forwardList).first(where: {
                 historyIDs.object(forKey: $0) as UUID? == id
