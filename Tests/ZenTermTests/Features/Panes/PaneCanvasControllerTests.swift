@@ -30,6 +30,18 @@ final class PaneCanvasControllerTests {
 
     private func layout() { controller.canvasView.layoutSubtreeIfNeeded() }
 
+    // A window holds its size at this priority, so a pane ratio below it gives way instead of resizing the canvas.
+    private func holdLikeAWindow(_ controller: PaneCanvasController, _ size: NSSize) {
+        controller.canvasView.frame = NSRect(origin: .zero, size: size)
+        let held = [
+            controller.canvasView.widthAnchor.constraint(equalToConstant: size.width),
+            controller.canvasView.heightAnchor.constraint(equalToConstant: size.height),
+        ]
+        for constraint in held { constraint.priority = .windowSizeStayPut }
+        NSLayoutConstraint.activate(held)
+        controller.canvasView.layoutSubtreeIfNeeded()
+    }
+
     private func focusedSurface() throws -> RecordingSurface {
         try #require(controller.surface(for: controller.focusedLeafID) as? RecordingSurface)
     }
@@ -377,6 +389,7 @@ final class PaneCanvasControllerTests {
             makeSurface: { RecordingSurface() })
         defer { restored.shutdown(by: .agent) }
         mount(restored)
+        holdLikeAWindow(restored, NSSize(width: 900, height: 600))
 
         let frames = restored.paneFrames().values
         #expect(frames.count == 3)
@@ -544,7 +557,7 @@ final class PaneCanvasControllerTests {
     }
 
     @Test(.reducedMotion) func theResizeShortcut_stopsAtTheFloorOfANestedPane() {
-        widen()
+        holdLikeAWindow(controller, NSSize(width: 2000, height: 1200))
         let first = controller.focusedLeafID
         controller.split(.vertical)
         controller.split(.vertical)
