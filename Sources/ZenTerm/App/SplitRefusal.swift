@@ -26,10 +26,8 @@ enum SplitRefusal {
     }
 
     private static func tooSmall(_ token: Int, _ axis: SplitAxis) -> String {
-        let floor = Int(PaneFloor.extent(on: axis))
-        return switch axis {
-        case .vertical: "Pane \(token) is too narrow to split right. Each of the two panes needs \(floor) pt of width."
-        case .horizontal: "Pane \(token) is too short to split down. Each of the two panes needs \(floor) pt of height."
-        }
+        let side = axis == .vertical ? "right" : "down"
+        return "Pane \(token) is too small to split \(side). Each of the two panes needs "
+            + "\(Int(PaneFloor.width)) pt of width and \(Int(PaneFloor.height)) pt of height."
     }
 }

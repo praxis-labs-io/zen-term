@@ -789,8 +789,7 @@ final class PaneCanvasController: NSObject {
     private static func hasRoomToSplit(_ host: PanelHostView, _ axis: SplitAxis) -> Bool {
         let size = host.bounds.size
         return PaneFloor.hasRoomToSplit(
-            extent: Double(axis == .vertical ? size.width : size.height), on: axis,
-            gap: Double(ChromeMetrics.panelGap))
+            width: Double(size.width), height: Double(size.height), on: axis, gap: Double(ChromeMetrics.panelGap))
     }
 
     private func refreshHeaderControls(of id: PaneID, _ host: PanelHostView) {

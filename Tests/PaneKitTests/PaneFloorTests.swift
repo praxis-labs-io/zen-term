@@ -7,11 +7,13 @@ final class PaneFloorTests: XCTestCase {
 
     private func leaf(_ raw: Int) -> PaneNode { .leaf(PaneID(raw)) }
 
-    func test_aPaneSplits_onlyWithRoomForTwoPanesAtTheFloorAndTheGap() {
-        XCTAssertTrue(PaneFloor.hasRoomToSplit(extent: 648, on: .vertical, gap: gap))
-        XCTAssertFalse(PaneFloor.hasRoomToSplit(extent: 647, on: .vertical, gap: gap))
-        XCTAssertTrue(PaneFloor.hasRoomToSplit(extent: 488, on: .horizontal, gap: gap))
-        XCTAssertFalse(PaneFloor.hasRoomToSplit(extent: 487, on: .horizontal, gap: gap))
+    func test_aPaneSplits_onlyWithRoomForTwoPanesAtTheFloorAndTheGap_andItsFloorAcross() {
+        XCTAssertTrue(PaneFloor.hasRoomToSplit(width: 648, height: 240, on: .vertical, gap: gap))
+        XCTAssertFalse(PaneFloor.hasRoomToSplit(width: 647, height: 240, on: .vertical, gap: gap))
+        XCTAssertFalse(PaneFloor.hasRoomToSplit(width: 648, height: 239, on: .vertical, gap: gap))
+        XCTAssertTrue(PaneFloor.hasRoomToSplit(width: 320, height: 488, on: .horizontal, gap: gap))
+        XCTAssertFalse(PaneFloor.hasRoomToSplit(width: 320, height: 487, on: .horizontal, gap: gap))
+        XCTAssertFalse(PaneFloor.hasRoomToSplit(width: 319, height: 488, on: .horizontal, gap: gap))
     }
 
     func test_nestedSplits_sumTheirFloorsAlongTheAxis_andTakeTheLargerAcrossIt() {

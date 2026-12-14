@@ -93,6 +93,7 @@ final class PaneHeaderControlsTests {
     }
 
     @Test func aZoomedPanesSplits_areDisabled_untilFocusModeEnds() throws {
+        mounted.resize(to: NSSize(width: 1600, height: 700))
         run { tab.split(.vertical) }
         let focused = try #require(mounted.focused)
 

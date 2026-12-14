@@ -10,9 +10,11 @@ public enum PaneFloor {
         axis == .vertical ? width : height
     }
 
-    /// Whether a pane `extent` long on `axis` holds two panes at the floor with `gap` between them.
-    public static func hasRoomToSplit(extent: Double, on axis: SplitAxis, gap: Double) -> Bool {
-        extent >= 2 * self.extent(on: axis) + gap
+    /// Whether a pane `width` by `height` holds two panes at the floor, split on `axis` with `gap` between them.
+    public static func hasRoomToSplit(width: Double, height: Double, on axis: SplitAxis, gap: Double) -> Bool {
+        let (along, across) = axis == .vertical ? (width, height) : (height, width)
+        let acrossAxis: SplitAxis = axis == .vertical ? .horizontal : .vertical
+        return along >= 2 * extent(on: axis) + gap && across >= extent(on: acrossAxis)
     }
 }
 

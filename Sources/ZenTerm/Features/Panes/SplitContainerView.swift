@@ -4,9 +4,11 @@ import PaneKit
 final class SplitContainerView: NSView {
     // A floor holds against a window resize drag, so the window stops where a pane meets it, and stays below required, so
     // a canvas that something else squeezes shrinks its panes instead of breaking the layout. A ratio yields to the
-    // window staying put, so a ratio that breaks a floor never grows the window, and to the floors.
+    // window staying put, so a ratio that breaks a floor never grows the window, and to the floors. A nested ratio
+    // yields to every ratio above it, so a divider being moved lands where it was put and the panes inside give way.
     private static let floorPriority = NSLayoutConstraint.Priority(999)
-    private static let ratioPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 10
+    private static let outermostRatioPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 10
+    private let depth: Int
     // A multiplier is immutable, so `setRatio` swaps the constraint.
     private var ratioConstraint: NSLayoutConstraint?
     private var firstChild: SplitContainerView?
@@ -23,8 +25,9 @@ final class SplitContainerView: NSView {
     init(
         node: PaneNode, gutter: CGFloat = ChromeMetrics.panelGap,
         register: ((SplitID, SplitContainerView) -> Void)? = nil, onDrag: SplitDivider.DragHandler? = nil,
-        leafView: (PaneID) -> NSView
+        depth: Int = 0, leafView: (PaneID) -> NSView
     ) {
+        self.depth = depth
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         build(node, gutter: gutter, register: register, onDrag: onDrag, leafView: leafView)
@@ -133,7 +136,7 @@ final class SplitContainerView: NSView {
                 equalTo: widthAnchor, multiplier: ratio, constant: -gutter / 2)
             : first.heightAnchor.constraint(
                 equalTo: heightAnchor, multiplier: ratio, constant: -gutter / 2)
-        constraint.priority = Self.ratioPriority
+        constraint.priority = Self.outermostRatioPriority - Float(min(depth, 200))
         return constraint
     }
 
@@ -163,9 +166,9 @@ final class SplitContainerView: NSView {
         case .split(let id, let axis, let ratio, let a, let b):
             register?(id, self)
             let first = SplitContainerView(
-                node: a, gutter: gutter, register: register, onDrag: onDrag, leafView: leafView)
+                node: a, gutter: gutter, register: register, onDrag: onDrag, depth: depth + 1, leafView: leafView)
             let second = SplitContainerView(
-                node: b, gutter: gutter, register: register, onDrag: onDrag, leafView: leafView)
+                node: b, gutter: gutter, register: register, onDrag: onDrag, depth: depth + 1, leafView: leafView)
             addSubview(first)
             addSubview(second)
             firstChild = first
