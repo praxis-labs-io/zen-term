@@ -32,7 +32,14 @@ final class ShellSessionLedger {
         lock.unlock()
     }
 
-    func recordLeaderChildrenOncePerTurn(walk: () -> Set<pid_t> = ShellSession.leaderChildren) {
+    func recordLeaderChildrenOncePerTurn(
+        foregroundSession: pid_t? = nil,
+        parent: (pid_t) -> pid_t? = LocalForeground.system.parent,
+        walk: () -> Set<pid_t> = ShellSession.leaderChildren
+    ) {
+        if let foregroundSession, parent(foregroundSession) == getpid() {
+            record([foregroundSession])
+        }
         guard Thread.isMainThread else { return record(walk()) }
         guard !recordedLeaderChildrenThisTurn else { return }
         recordedLeaderChildrenThisTurn = true

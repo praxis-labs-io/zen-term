@@ -233,10 +233,10 @@ fixtures live in `ZenTermAppTestSupport`.
 - **Teardown sweeps process sessions, not process groups.** libghostty's `SIGHUP` misses
   background jobs, `nohup` and children in their own group. `ShellSessionLedger` records
   every session; `ShellSessionReaper` sweeps those whose leader exited (`SIGTERM`, 150ms,
-  `SIGKILL`, off-main), watching each leader with a kqueue exit source. A surface cannot
-  name its own session (libghostty forks under `/usr/bin/login`), so nothing attributes
-  and only leaderless sessions are swept. Closes in the same main queue turn share one
-  process table walk before the first surface is freed.
+  `SIGKILL`, off-main), watching each leader with a kqueue exit source. Closes in the same
+  main queue turn share one process table walk. Each close also records the terminal's
+  foreground session if its leader is a direct child of the app. This catches a shell
+  that starts after the walk. The ledger tracks sessions across the app.
 - **Quit drives teardown by hand.** `windowWillClose` does not fire on termination, so
   `applicationShouldTerminate` tears down every window and waits (capped) on
   `ShellSessionReaper.drainForQuit` and the worktree removal tracker. Shell sampling and

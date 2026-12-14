@@ -389,9 +389,10 @@ final class GhosttySurface: NSObject, TerminalSurface {
         cancelShaderSettle()
         removeAppActiveObservers()
         guard let surfacePtr else { return }
-        ShellSessionLedger.shared.recordLeaderChildrenOncePerTurn()
+        let session = LocalForeground.session(of: surfacePtr)
+        ShellSessionLedger.shared.recordLeaderChildrenOncePerTurn(foregroundSession: session)
         #if DEBUG
-            SurfaceRegistry.record(shellSession: LocalForeground.session(of: surfacePtr), of: self)
+            SurfaceRegistry.record(shellSession: session, of: self)
         #endif
         ghosttyGrid?.releaseMarks(surfacePtr)
         self.surfacePtr = nil
