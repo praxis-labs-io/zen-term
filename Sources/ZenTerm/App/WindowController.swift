@@ -24,7 +24,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let attention = AttentionStore()
     private let agents = AgentRoster()
     private let agentStates = AgentStateTracker(clock: WindowController.clock)
-    private let terminalServer: TerminalServer?
+    let terminalServer: TerminalServer?
     private static let commandCompletionThreshold: TimeInterval = 10
     private var nextTabID = 1
 
@@ -36,11 +36,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let canvasHost = NSView()
     private let tint = NSView()
     // Built on first use so the stack mounts above the canvas; not `lazy`, so re-insetting can't construct one.
-    private var builtToasts: ToastPresenter?
-    private var toasts: ToastPresenter {
+    private(set) var builtToasts: ToastPresenter?
+    var toasts: ToastPresenter {
         if let builtToasts { return builtToasts }
         let presenter = ToastPresenter(
-            host: container, below: modal?.overlay ?? confirmCard, floor: floatArea.bottomAnchor,
+            host: container, below: modal?.overlay ?? forms.confirmCard, floor: floatArea.bottomAnchor,
             topInset: Self.toastTopInset,
             trailingInset: Self.toastTrailingInset, dismissAfter: GeneralConfig.current.toastDuration,
             isPresent: { [weak self] in self.map { Self.isPresent($0.window) } ?? true }, clock: Self.clock)
@@ -174,16 +174,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func requestCloseFloat() {
         if let pane = floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
         guard floats.activeFloatIsBusy else { return floats.endActive() }
-        presentConfirm(CloseWarning.prompt(closing: .float, naming: [])) { [weak self] in self?.floats.endActive() }
+        forms.presentConfirm(CloseWarning.prompt(closing: .float, naming: [])) { [weak self] in
+            self?.floats.endActive()
+        }
     }
 
     // Always laid out, so a float pane opened in a tab that is not showing sizes to the card it will show in.
     private let floatArea = NSLayoutGuide()
-
-    private var closingModalKind: ModalKind?
-
-    // Kept beside the card so a form replacing another inherits its way back.
-    private var toolFormReturn: ToolFormReturn?
 
     private let tabBar: TabBarView
     // What each tab last showed, so the title poll re-renders when a program changes, not on every tick.
@@ -199,9 +196,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     static let slideFadeDepth = ChromeMetrics.Spacing.s8
 
     // `tab` is the tab a card acts on, when that can be a tab other than the showing one.
-    private var modal: (overlay: ModalOverlay, kind: ModalKind, tab: TabID?)?
-
-    private var pendingModal = PendingModal()
+    private(set) var modal: (overlay: ModalOverlay, kind: ModalKind, tab: TabID?)?
 
     weak var keybindCapturer: KeybindCapturing?
 
@@ -308,27 +303,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if let card, modal?.overlay === card { card.focusInitialResponder() }
     }
 
-    // Tabs close only once the folder is gone, or the last one takes the window and its progress picker with it.
-    func worktreeRemovalsChanged(_ change: WorktreeRemovalTracker.Change) {
-        if case .removed(let path, let closer) = change { closeTabs(atPath: path, by: closer) }
-        guard let picker = modal?.overlay as? RepoPickerOverlay else { return }
-        switch change {
-        case .began: picker.refreshRemovalState()
-        case .removed(let path, _):
-            picker.dropWorktree(at: path, open: runningWorkspaces())
-            picker.relistWorktrees()
-        case .failed:
-            picker.refreshRemovalState()
-            picker.relistWorktrees()
-        }
-    }
+    private(set) lazy var forms = WindowFormsCoordinator(owner: self)
 
+    var isConfirmOpen: Bool { forms.isConfirmOpen }
     var isModalOverlayOpen: Bool { modal != nil }
-
-    private var confirmCard: ConfirmCard?
-    private var confirmOnCancel: (() -> Void)?
-    private var confirmScope = ConfirmScope.showing
-    var isConfirmOpen: Bool { confirmCard != nil }
 
     // Polled because shells report cwd without OSC 7, so a `cd` sends no event.
     private var stopTitlePoll: MainClock.Cancel?
@@ -502,12 +480,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         sidebar.onLeadListOpened = { [weak self] in self?.syncWindowFocus() }
         onActivateRow = { [weak self] in self?.activateFromSidebar($0) }
-        onNewWorktree = { [weak self] in self?.createWorktreeFromSidebar($0) }
+        onNewWorktree = { [weak self] in self?.forms.createWorktreeFromSidebar($0) }
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
         sidebar.onJump = { [weak self] in self?.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
-        sidebar.onMachineAction = { [weak self] in self?.runPaletteAction(.machine($0)) }
+        sidebar.onMachineAction = { [weak self] in self?.forms.runPaletteAction(.machine($0)) }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
         onNewWorkspace = { [weak self] in self?.handle(.newWorkspace) }
         sidebar.onAddOnMachine = { [weak self] in self?.openWorkspace(on: $0, config: nil) }
@@ -799,7 +777,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let names = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, [$0.name, $0.pinnedName]) })
         guard names != shownWorkspaceNames else { return false }
         shownWorkspaceNames = names
-        refreshOpenPicker()
+        forms.refreshOpenPicker()
         onOpenWorkspacesChanged?()
         return true
     }
@@ -830,13 +808,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         guard changed else { return }
         renderTabBar()
-        refreshOpenPicker()
+        forms.refreshOpenPicker()
         onOpenWorkspacesChanged?()
-    }
-
-    func refreshOpenPicker() {
-        (modal?.overlay as? RepoPickerOverlay)?.refreshOpen(
-            runningWorkspaces(), elsewhere: openWorkspacesElsewhere?() ?? [], current: activeWorkspaceID)
     }
 
     private var worktreeRemovedToasts: [WorkspaceID: ToastView] = [:]
@@ -1045,7 +1018,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // An open card holds the keyboard until it closes, and closing it comes back through here.
     private func restoreFocusToActive() {
-        if modal == nil, confirmCard == nil { focusActive() }
+        if modal == nil, !isConfirmOpen { focusActive() }
         syncWindowFocus()
         if floats.isOpen { answerFocusedAgent() }
     }
@@ -1176,7 +1149,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard workspace.tabIDs.contains(id), id != workspace.activeID else { return }
         Log.info("tab switched", category: .tabs)
         closeFloatForTabChange()
-        cancelConfirm(navigating: true)
+        forms.cancelConfirm(navigating: true)
         let oldIndex = workspace.activeID.flatMap { workspace.tabIDs.firstIndex(of: $0) } ?? 0
         workspace.select(id)
         visit(id)
@@ -1197,15 +1170,15 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     /// Swaps the whole canvas. An inactive workspace is detached and retained, the same as an inactive tab.
-    private func activate(
+    func activate(
         _ id: WorkspaceID, transition: MountTransition? = nil, then finished: @escaping () -> Void = {}
     ) {
-        guard let workspace = workspaces.first(where: { $0.id == id }), workspace !== activeWorkspace
+        guard let workspace = workspace(id: id), workspace !== activeWorkspace
         else { return finished() }
         Log.info("workspace switched", category: .tabs)
         closeModal()
         closeFloatForTabChange()
-        cancelConfirm(navigating: true)
+        forms.cancelConfirm(navigating: true)
         let transition = transition ?? slide(to: id)
         activeWorkspace = workspace
         mount(transition, then: finished)
@@ -1247,7 +1220,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
     }
 
-    private func ghostParent(at path: String) -> Workspace? {
+    func ghostParent(at path: String) -> Workspace? {
         workspaces.lazy.filter(\.isOnThisMac).compactMap(\.origin?.parent).first {
             $0.path.standardizedFileURL.path == path
         }
@@ -1275,7 +1248,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func openRenameTab(_ id: TabID) {
         guard let controller = controller(id), !offline.refuses(workspace(of: id), .rename) else { return }
-        cancelConfirm()
+        forms.cancelConfirm()
         if modal?.kind == .renameTab {
             closeModal()
             return
@@ -1303,7 +1276,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func openRenameWorkspace(_ id: WorkspaceID) {
         guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace, .rename)
         else { return }
-        cancelConfirm()
+        forms.cancelConfirm()
         if modal != nil { closeModal() }
         let overlay = RenameOverlay(
             title: "Rename Workspace", current: workspace.name, placeholder: workspace.givenName,
@@ -1324,7 +1297,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         Log.info("workspace renamed", category: .workspace)
         renderTabBar()
         onLayoutChanged?()
-        refreshOpenPicker()
+        forms.refreshOpenPicker()
         onOpenWorkspacesChanged?()
         return true
     }
@@ -1343,10 +1316,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if isShowing {
             if dismissingModal { closeModal() }
             closeFloatForTabChange()
-            cancelConfirm(navigating: true)
+            forms.cancelConfirm(navigating: true)
         }
         if modal?.tab == id { closeModal() }
-        if confirmScope == .tab(id) { cancelConfirm() }
+        if forms.confirmScope == .tab(id) { forms.cancelConfirm() }
     }
 
     private func removeTab(
@@ -1413,7 +1386,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // A palette opened over another palette takes its place in one frame, because a fade between two cards in one shell reads as a flicker.
-    private func presentModal(_ overlay: ModalOverlay, kind: ModalKind, answering tab: TabID? = nil) {
+    func presentModal(_ overlay: ModalOverlay, kind: ModalKind, answering tab: TabID? = nil) {
         let replaced = overlay is PaletteOverlay ? modal?.overlay as? PaletteOverlay : nil
         if activeWorkspace.activeController == nil {
             if replaced != nil { closeModal() }
@@ -1422,7 +1395,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if replaced == nil { captureFocusReturn() }
         endModes()
         floats.cancelPendingOpen()
-        pendingModal.kind = nil
+        forms.cancelPendingModal()
         presentWindowModal(overlay)
         if (overlay as? ModalShell)?.dimsWindow == true { dimWindow(under: overlay) }
         modal = (overlay, kind, tab)
@@ -1437,8 +1410,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         renderDock()
     }
 
-    private func closeModal() {
-        pendingModal.kind = nil
+    func closeModal() {
+        forms.cancelPendingModal()
         guard let overlay = modal?.overlay else { return }
         modal = nil
         window.hoverCover = nil
@@ -1452,628 +1425,27 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         renderDock()
     }
 
-    // Built after the off-main read rather than presented empty, which would flash as it resized.
-    private func toggleRepoPicker() {
-        if modal?.kind == .repoPicker || pendingModal.kind == .repoPicker {
-            closeModal()
-            return
-        }
-        pendingModal.kind = .repoPicker
-        ConfigLoader.loadWorkspaces { [weak self] workspaces in
-            guard let self, self.pendingModal.kind == .repoPicker else { return }
-            self.pendingModal.kind = nil
-            let picker = RepoPickerOverlay(
-                entries: workspaces,
-                open: self.runningWorkspaces(),
-                elsewhere: self.openWorkspacesElsewhere?() ?? [],
-                current: self.activeWorkspaceID,
-                removals: self.worktreeRemovals,
-                openState: { [weak self] path in self?.workspaceOpenState(at: path) ?? .closed },
-                onChoose: { [weak self] ws, origin in self?.openWorkspace(ws, origin: origin) },
-                onSwitch: { [weak self] id in
-                    self?.closeModal()
-                    self?.activate(id)
-                },
-                onReveal: { [weak self] window, id in
-                    guard self?.revealWorkspaceElsewhere?(window, id) == true else { return false }
-                    self?.closeModal()
-                    return true
-                },
-                onAddWorkspace: { [weak self] in self?.openAddWorkspaceForm() },
-                onNewWorkspace: { [weak self] in self?.newWorkspace(named: $0) },
-                machines: MachineWorkspaces.opening(
-                    among: self.listMachines?() ?? [], newerLayout: self.newerLayoutMachines?() ?? []),
-                loadMachineWorkspaces: { [weak self] machine, done in
-                    MachineWorkspaces.configured(
-                        on: machine, among: self?.listMachines?() ?? [], through: self?.terminalServer
-                    ) { done($0 ?? []) }
-                },
-                onOpenOnMachine: { [weak self] in self?.openWorkspace(on: $0, config: $1) },
-                onDismiss: { [weak self] in self?.closeModal() }
-            )
-            self.presentModal(picker, kind: .repoPicker)
-        }
+    func workspace(id: WorkspaceID) -> WorkspaceController? { workspaces.first { $0.id == id } }
+
+    var activeWorkspaceIsLocal: Bool { activeWorkspace.machineID == nil }
+
+    var machineNames: [(id: String?, name: String)] { sidebar.machineNames }
+
+    func paletteCommands() -> [PaletteCommand] {
+        CommandCatalog.commands(
+            tabCount: activeTabIDs.count, workspaceCount: workspaces.count,
+            keepAwakeIsOn: keepAwake?.isOn ?? false, agentsWorking: (keepAwake?.activeCount ?? 0) > 0,
+            machines: machineActions?() == nil ? nil : listMachines?())
     }
 
-    private func toggleCommandPalette() {
-        if modal?.kind == .commandPalette {
-            closeModal()
-            return
-        }
-        let palette = CommandPaletteOverlay(
-            commands: { [weak self] in
-                CommandCatalog.commands(
-                    tabCount: self?.activeTabIDs.count ?? 0,
-                    workspaceCount: self?.workspaces.count ?? 0,
-                    keepAwakeIsOn: self?.keepAwake?.isOn ?? false,
-                    agentsWorking: (self?.keepAwake?.activeCount ?? 0) > 0,
-                    machines: self?.machineActions?() == nil ? nil : self?.listMachines?())
-            }, folder: sessionCWD, local: activeWorkspace.machineID == nil,
-            onRun: { [weak self] action in self?.runPaletteAction(action) },
-            onDismiss: { [weak self] in self?.closeModal() }
-        )
-        presentModal(palette, kind: .commandPalette)
-    }
-
-    private func toggleAgentPicker() {
-        if modal?.kind == .agentPicker {
-            closeModal()
-            return
-        }
-        let picker = AgentPickerOverlay(
-            items: agentItems(), machines: sidebar.machineNames, onScreen: shownSurface,
-            onFocus: { [weak self] surface in
-                self?.closeModal()
-                self?.jumpToAgent(surface)
-            },
-            onDismiss: { [weak self] in self?.closeModal() }
-        )
-        presentModal(picker, kind: .agentPicker)
-    }
-
-    private func openAddWorkspaceForm() {
-        openWorkspaceForm(editing: nil, returningTo: { [weak self] in self?.closeModal() })
-    }
-
-    private func createWorktreeFromPicker() {
-        guard let picker = modal?.overlay as? RepoPickerOverlay, let target = picker.createTarget
-        else { return }
-        closeModal()
-        presentNewWorktree(
-            target, onCancel: { [weak self] in self?.reopenRepoPicker() },
-            afterEdit: { [weak self] in self?.reopenRepoPicker() })
-    }
-
-    private func createWorktreeFromSidebar(_ row: SidebarRowID) {
-        switch row {
-        case .workspace(let id):
-            guard let workspace = workspaces.first(where: { $0.id == id }) else { return }
-            presentNewWorktree(forEntryAt: workspace.folder, named: workspace.name)
-        case .ghost(_, machine: _?): return
-        case .ghost(let path, machine: nil):
-            guard let parent = ghostParent(at: path) else { return }
-            presentNewWorktree(forEntryAt: parent.path, named: parent.title)
-        }
-    }
-
-    // Reads the entry fresh, so the card copies what the file says now.
-    private func presentNewWorktree(forEntryAt folder: URL, named name: String) {
-        closeModal()
-        pendingModal.kind = .worktreeForm
-        let path = folder.standardizedFileURL.path
-        ConfigLoader.loadWorkspaces { [weak self] entries in
-            guard let self, self.pendingModal.kind == .worktreeForm else { return }
-            guard let entry = entries.first(where: { $0.path.standardizedFileURL.path == path }) else {
-                self.pendingModal.kind = nil
-                self.toasts.show(Self.newWorktreeMissingToast(name: name))
-                return
-            }
-            self.presentNewWorktree(
-                RepoPickerOverlay.CreateTarget(workspace: entry, repo: entry.path),
-                onCancel: { [weak self] in self?.closeModal() },
-                afterEdit: { [weak self] in self?.presentNewWorktree(forEntryAt: entry.path, named: entry.title) },
-                afterSave: { [weak self] saved in self?.presentNewWorktree(forEntryAt: saved.path, named: saved.title) }
-            )
-        }
-    }
-
-    private func presentNewWorktree(
-        _ target: RepoPickerOverlay.CreateTarget, onCancel: @escaping () -> Void,
-        afterEdit: @escaping () -> Void, afterSave: ((Workspace) -> Void)? = nil
-    ) {
-        pendingModal.kind = .worktreeForm
-        pendingModal.read = GitRepoStatus.createOptions(in: target.repo, on: .thisMac) { [weak self] options in
-            guard let self, self.pendingModal.kind == .worktreeForm else { return }
-            self.pendingModal.kind = nil
-            let form = NewWorktreeOverlay(
-                workspace: target.workspace, options: options,
-                onSubmit: { [weak self] request in
-                    self?.createWorktree(request, from: target)
-                },
-                onCancel: onCancel,
-                onDismiss: { [weak self] in self?.closeModal() },
-                onEditWorkspace: { [weak self] in
-                    self?.openWorkspaceForm(editing: target.workspace, returningTo: afterEdit, onSaved: afterSave)
-                }
-            )
-            self.presentModal(form, kind: .worktreeForm)
-        }
-    }
-
-    private func createWorktree(
-        _ request: WorktreeStore.Request, from target: RepoPickerOverlay.CreateTarget
-    ) {
-        let card = modal?.overlay as? NewWorktreeOverlay
-        card?.beginWork("Creating \(request.branch)")
-        WorktreeCreation.start(
-            request, from: target,
-            onPhase: { [weak self, weak card] phase in
-                guard let card, self?.isPresenting(card) == true else { return }
-                card.setPhase(phase)
-            },
-            completion: { [weak self, weak card] result in
-                guard let self else { return }
-                let stillUp = card.map(self.isPresenting) ?? false
-                switch result {
-                case .success(let created):
-                    if stillUp { self.closeModal() }
-                    self.openWorkspace(created.workspace, origin: created.origin)
-                    self.reportCarry(created.carry)
-                case .failure(let error):
-                    if stillUp {
-                        card?.failWork(error.localizedDescription)
-                    } else {
-                        self.toasts.show(Self.worktreeCreateFailedToast(reason: error.localizedDescription))
-                    }
-                }
-            })
-    }
-
-    private func isPresenting(_ card: NewWorktreeOverlay) -> Bool {
-        (modal?.overlay as? NewWorktreeOverlay) === card
-    }
-
-    private func reportCarry(_ report: CarryReport) {
-        let lost = report.lost
-        guard !lost.isEmpty else { return }
-        let list = lost.map { "\($0.name) \($0.reason.explanation)" }.joined(separator: ", ")
-        toasts.show(Self.carryLostToast(list))
-    }
-
-    private func removeSelectedWorktreeInPicker() {
-        guard let picker = modal?.overlay as? RepoPickerOverlay else { return }
-        if let removed = picker.selectedRemovedWorkspace { return closeRemovedWorkspace(removed) }
-        guard let selection = picker.selectedWorktree else { return }
-        let (worktree, parent) = selection
-        let closes = onClosedByRemovalAtPath?(worktree.path) ?? closedByRemoval(atPath: worktree.path)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let carried = WorktreeCarry.carried(parent.carry, in: worktree.path, on: .thisMac)
-            let state = WorktreeStore.state(worktree, on: .thisMac)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.modal?.overlay === picker, !self.worktreeRemovals.isRemoving(worktree.path)
-                else { return }
-                let prompt = WorktreeRemovalMessage.prompt(
-                    for: worktree, state: state, carried: carried, closes: closes)
-                self.confirmRemoveWorktree(picker, worktree, from: parent, prompt: prompt)
-            }
-        }
-    }
-
-    private var otherWindowCloseToasts = ToastThrottle<Bool>()
-
-    private func closeRemovedWorkspace(_ running: RunningWorkspace) {
-        guard running.window == windowID, let id = running.id else {
-            guard otherWindowCloseToasts.allows() else { return }
-            toasts.show(Self.openInAnotherWindowToast(name: running.removedWorktreeName ?? running.name))
-            return
-        }
-        closeModal()
-        requestCloseWorkspace(id: id)
-    }
-
-    private func confirmRemoveWorktree(
-        _ picker: RepoPickerOverlay, _ worktree: Worktree, from parent: Workspace, prompt: ConfirmPrompt
-    ) {
-        let name = worktree.name
-        let card = ConfirmCard(
-            prompt,
-            onCancel: { [weak picker] in picker?.dismissConfirm() },
-            onConfirm: { [weak self, weak picker] in
-                picker?.dismissConfirm()
-                self?.beginWorktreeRemoval(worktree, from: parent, named: name)
-            })
-        picker.presentConfirm(card)
-    }
-
-    private func beginWorktreeRemoval(_ worktree: Worktree, from parent: Workspace, named name: String) {
-        worktreeRemovals.remove(worktree, in: parent.path) { [weak self] error in
-            guard let self, let error else { return }
-            self.toasts.show(Self.worktreeRemoveFailedToast(name: name, reason: error.localizedDescription))
-        }
-    }
-
-    // Checks the confirm itself because the Help menu bypasses `handle`'s `isConfirmOpen` gate.
-    func openReportIssue() {
-        if isConfirmOpen { return }
-        if modal?.kind == .reportIssue {
-            closeModal()
-            return
-        }
-        if modal != nil { closeModal() }
-        let overlay = ReportIssueOverlay(
-            report: .current(),
-            onOpenURL: { [weak self] url in
-                guard NSWorkspace.shared.open(url) else { return "Couldn't open your browser." }
-                self?.closeModal()
-                return nil
-            },
-            onExportDiagnostics: { [weak self] in self?.exportDiagnostics() },
-            onCancel: { [weak self] in self?.closeModal() })
-        presentModal(overlay, kind: .reportIssue)
-    }
-
-    func openSettings(landing: SettingsLanding = .top, focusingMachine focus: String? = nil) {
-        if modal?.kind == .settings {
-            closeModal()
-            return
-        }
-        let toolsSection = SettingsToolsSection()
-        toolsSection.onEditFloat = { [weak self] float in self?.openToolFloatForm(editing: float) }
-        toolsSection.onReorder = { [weak self] floats in self?.reorderToolFloats(floats) }
-        let workspacesSection = SettingsWorkspacesSection()
-        workspacesSection.onEditWorkspace = { [weak self] ws in self?.openWorkspaceForm(editing: ws) }
-        workspacesSection.onReorder = { [weak self] moved, neighbour in
-            self?.reorderWorkspaces(moved, with: neighbour) ?? false
-        }
-        let machinesSection = SettingsMachinesSection(cards: machineCardHost()) { [weak self] in
-            self?.listMachines?() ?? []
-        }
-        machinesSection.initialFocus = focus
-        let sections: [SettingsSection] = [
-            SettingsAppearanceSection(),
-            SettingsGeneralSection(),
-            SettingsTerminalSection(),
-            SettingsKeybindsSection(capturer: keybindCapturer),
-            toolsSection,
-            workspacesSection,
-            machinesSection,
-        ].sorted { $0.navTitle.localizedCaseInsensitiveCompare($1.navTitle) == .orderedAscending }
-        let overlay = SettingsOverlay(
-            sections: sections,
-            capturer: keybindCapturer,
-            initialSection: landing.navTitle.flatMap { title in
-                sections.firstIndex { $0.navTitle == title }
-            } ?? 0,
-            onClose: { [weak self] in self?.closeModal() }
-        )
-        overlay.onReportIssue = { [weak self] in self?.openReportIssue() }
-        presentModal(overlay, kind: .settings)
-    }
-
-    // Always opens, never toggles: someone acting on the toast wants the section.
-    func openSettings(for scope: ConfigDiagnostic.Scope) {
-        if modal != nil { closeModal() }
-        openSettings(landing: SettingsLanding(scope))
-    }
-
-    func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
-        configDiagnosticsToast = toasts.showDismissible(content) { [weak self] dismiss in
-            Self.configDiagnosticsActions(
-                dismiss: dismiss,
-                openSettings: {
-                    dismiss()
-                    self?.openSettings(for: landingScope)
-                })
-        }
-    }
-
-    private weak var configDiagnosticsToast: ToastView?
-
-    // With no server to add a machine, the toast still says what changed.
-    func offerAddMachine(_ content: ToastContent) {
-        let host = machineCardHost()
-        toasts.showDismissible(content) { dismiss in
-            let addMachine = host.map { host in
-                {
-                    dismiss()
-                    host.present(MachineCards.setup(running: nil, host: host))
-                }
-            }
-            return Self.addMachineActions(dismiss: dismiss, add: addMachine)
-        }
-    }
-
-    // Swift has no weak array element.
-    private struct WeakToast {
-        weak var value: ToastView?
-    }
-
-    private var conflictToasts: [(conflict: KeybindConflict, toast: WeakToast)] = []
-
-    // Reconciles rather than rebuilds, so a card the user did not touch does not spring out and back.
-    func showConflictToasts(_ conflicts: [KeybindConflict]) {
-        var kept: [(conflict: KeybindConflict, toast: WeakToast)] = []
-        for entry in conflictToasts {
-            guard let toast = entry.toast.value else { continue }
-            if conflicts.contains(entry.conflict) {
-                kept.append(entry)
-            } else {
-                toasts.dismiss(toast)
-            }
-        }
-        conflictToasts = kept
-        for conflict in conflicts where !kept.contains(where: { $0.conflict == conflict }) {
-            weak var toast: ToastView?
-            let answer = { [weak self] (resolve: (KeybindConflict) -> Bool) in
-                guard resolve(conflict) else { return }
-                toast.map { self?.toasts.dismiss($0) }
-            }
-            let actions = Self.conflictActions(
-                conflict, revert: { answer(KeybindConflictResolver.revert) },
-                accept: { answer(KeybindConflictResolver.accept) })
-            let shown = toasts.showSticky(Self.conflictToast(conflict), actions: actions, showsClose: true)
-            shown.onClose = { [weak self] in toast.map { self?.toasts.dismiss($0) } }
-            toast = shown
-            conflictToasts.append((conflict, WeakToast(value: shown)))
-        }
-    }
-
-    func dismissConflictToasts() {
-        for toast in conflictToasts.compactMap(\.toast.value) { toasts.dismiss(toast) }
-        conflictToasts = []
-    }
-
-    static func deliverConflictNotices(
-        _ conflicts: [KeybindConflict], to target: WindowController?,
-        replacingAcross windows: [WindowController]
-    ) -> Bool {
-        guard let target else { return false }
-        for window in windows.filter({ $0 !== target }) { window.dismissConflictToasts() }
-        target.showConflictToasts(conflicts)
-        return true
-    }
-
-    // Sweeps other windows only once the target window resolves, or an accurate notice comes down with nothing replacing it.
-    static func deliverConfigDiagnosticsNotice(
-        _ content: ToastContent, landingScope: ConfigDiagnostic.Scope,
-        to target: WindowController?, replacingAcross windows: [WindowController]
-    ) -> Bool {
-        guard let target else { return false }
-        for window in windows { window.dismissConfigDiagnosticsToast() }
-        target.showConfigDiagnosticsToast(content, landingScope: landingScope)
-        return true
-    }
-
-    // Reads `builtToasts` so retracting never constructs the presenter.
-    func dismissConfigDiagnosticsToast() {
-        guard let toast = configDiagnosticsToast else { return }
-        configDiagnosticsToast = nil
-        builtToasts?.dismiss(toast)
-    }
-
-    private enum ToolFormReturn { case settings, none }
-
-    private func toolFormReturnForNewTool() -> ToolFormReturn {
-        switch closingModalKind {
-        case .settings: return .settings
-        case .toolFloatForm: return toolFormReturn ?? .none
-        default: return .none
-        }
-    }
-
-    // `existingIDs` holds the built-ins because the parser refuses a line claiming one.
-    private func openToolFloatForm(editing float: ToolFloat?, returnTo: ToolFormReturn = .settings) {
-        closeModal()
-        let existingIDs = Set(GeneralConfig.current.floats.map(\.id))
-            .subtracting(float.map { [$0.id] } ?? [])
-            .union(ToolFloat.builtInIDs)
-        let originalID = float?.id
-        let form = ToolFloatFormOverlay(
-            editing: float,
-            existingIDs: existingIDs,
-            capturer: keybindCapturer,
-            onSubmit: { [weak self] built in
-                self?.submitToolFloat(built, replacing: originalID, returnTo: returnTo)
-            },
-            onCancel: { [weak self] in self?.finishToolFloatForm(returnTo) },
-            onDismiss: { [weak self] in
-                self?.toolFormReturn = nil
-                self?.closeModal()
-            },
-            onDelete: float.map { existing in { [weak self] in self?.deleteToolFloat(existing) } }
-        )
-        toolFormReturn = returnTo
-        presentModal(form, kind: .toolFloatForm)
-    }
-
-    private func deleteToolFloat(_ float: ToolFloat) -> String? {
-        do {
-            try ConfigWriter.apply(floatRemovals: [float.id])
-        } catch {
-            return "Couldn't delete \(float.id) from ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        reopenSettingsOnTools()
-        return nil
-    }
-
-    private func submitToolFloat(
-        _ float: ToolFloat, replacing originalID: String?, returnTo: ToolFormReturn = .settings
-    ) -> String? {
-        let removals: Set<String> = (originalID.map { $0 != float.id ? [$0] : [] }) ?? []
-        do {
-            try ConfigWriter.apply(floatUpserts: [float], floatRemovals: removals)
-        } catch {
-            return "Couldn't save \(float.id) to ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        finishToolFloatForm(returnTo)
-        return nil
-    }
-
-    private func finishToolFloatForm(_ returnTo: ToolFormReturn) {
-        toolFormReturn = nil
-        switch returnTo {
-        case .settings: reopenSettingsOnTools()
-        case .none: closeModal()
-        }
-    }
-
-    // Leaves Settings open: rebuilding it would lose the user's place in the list mid-⌥↓.
-    private func reorderToolFloats(_ floats: [ToolFloat]) {
-        do {
-            try ConfigWriter.applyFloatOrder(floats)
-        } catch {
-            toasts.show(Self.reorderToolFloatsFailedToast(reason: error.localizedDescription))
-            return
-        }
-        AppConfig.reload()
-    }
-
-    private func machineCardHost() -> MachineCards.Host? {
-        guard let actions = machineActions?() ?? nil else { return nil }
-        return MachineCards.Host(
-            actions: actions, machines: { [weak self] in self?.listMachines?() ?? [] },
-            present: { [weak self] card in
-                self?.closeModal()
-                self?.presentModal(card, kind: .machineForm)
-            },
-            close: { [weak self] in self?.closeModal() }, showToast: { [weak self] in self?.showToast($0) },
-            openSettings: { [weak self] focus in self?.reopenSettingsOnMachines(focusing: focus) })
-    }
-
-    private func reopenSettingsOnMachines(focusing focus: String?) {
-        closeModal()
-        openSettings(landing: .machines, focusingMachine: focus)
-    }
-
-    private func reopenSettingsOnTools() {
-        closeModal()
-        openSettings(landing: .tools)
-    }
-
-    private func openWorkspaceForm(
-        editing workspace: Workspace?, returningTo done: (() -> Void)? = nil,
-        onSaved: ((Workspace) -> Void)? = nil
-    ) {
-        let done = done ?? { [weak self] in self?.reopenSettingsOnWorkspaces() }
-        closeModal()
-        pendingModal.kind = .workspaceForm
-        ConfigLoader.loadWorkspaces { [weak self] workspaces in
-            guard let self, self.pendingModal.kind == .workspaceForm else { return }
-            self.pendingModal.kind = nil
-            let existingTitles = Set(workspaces.map(\.title))
-                .subtracting(workspace.map { [$0.title] } ?? [])
-            let originalTitle = workspace?.title
-            let form = WorkspaceFormOverlay(
-                editing: workspace,
-                existingTitles: existingTitles,
-                onSubmit: { [weak self] built in
-                    guard let self else { return nil }
-                    guard let originalTitle else { return self.submitNewWorkspace(built) }
-                    return self.submitWorkspace(
-                        built, replacing: originalTitle, then: onSaved.map { saved in { saved(built) } } ?? done)
-                },
-                onCancel: done,
-                onDismiss: { [weak self] in self?.closeModal() },
-                onDelete: workspace.map { existing in
-                    { [weak self] in self?.deleteWorkspace(existing, then: done) }
-                }
-            )
-            self.presentModal(form, kind: .workspaceForm)
-        }
-    }
-
-    private func submitWorkspace(
-        _ ws: Workspace, replacing originalTitle: String, then done: @escaping () -> Void
-    ) -> String? {
-        do {
-            try WorkspacesWriter.update(ws, originalTitle: originalTitle)
-        } catch {
-            return WorkspacesWriter.failure(error)
-        }
-        done()
-        return nil
-    }
-
-    private func deleteWorkspace(_ ws: Workspace, then done: @escaping () -> Void) -> String? {
-        do {
-            try WorkspacesWriter.remove(title: ws.title)
-        } catch {
-            return WorkspacesWriter.failure(error)
-        }
-        done()
-        return nil
-    }
-
-    // Leaves Settings open: rebuilding it would lose the user's place in the list mid-⌥↓.
-    private func reorderWorkspaces(_ moved: Workspace, with neighbour: Workspace) -> Bool {
-        do {
-            return try WorkspacesWriter.swap(moved.title, with: neighbour.title)
-        } catch {
-            toasts.show(Self.reorderWorkspacesFailedToast(reason: error.localizedDescription))
-            return false
-        }
-    }
-
-    private func reopenRepoPicker() {
-        closeModal()
-        toggleRepoPicker()
-    }
-
-    private func reopenSettingsOnWorkspaces() {
-        closeModal()
-        openSettings(landing: .workspaces)
-    }
-
-    private func submitNewWorkspace(_ ws: Workspace) -> String? {
-        do {
-            try WorkspacesWriter.append(ws)
-        } catch {
-            return WorkspacesWriter.failure(error)
-        }
-        closeModal()
-        openWorkspace(ws)
-        return nil
-    }
-
-    private func runPaletteAction(_ action: PaletteCommand.Action) {
-        switch action {
-        case .chord(let chord): runCommand(chord)
-        case .openPage(let address, let placement):
-            closeModal()
-            openWebPane(address, at: placement)
-        case .addMachine, .machine:
-            guard let host = machineCardHost() else { return }
-            MachineCards.run(action.machine, host: host)
-        }
-    }
-
-    private func runCommand(_ chord: KeyInterceptor.ReservedChord) {
-        closeModal()
-        handle(chord)
-    }
-
-    // Ends modes first, or a mode swallows the Return and Esc that answer the confirm.
-    func presentConfirm(
-        _ prompt: ConfirmPrompt, scope: ConfirmScope = .showing, onConfirm: @escaping () -> Void,
-        onCancel: (() -> Void)? = nil
-    ) {
-        cancelConfirm()
-        // After the card closes, not before: closing it is what hands focus back to the row it was opened from.
+    // Closing restores sidebar focus, and ending modes gives the confirm Return and Esc.
+    func prepareForConfirm() {
         closeModal()
         endModes()
         if sidebar.hasFocus { focusReturn = sidebar.focusedStop ?? focusReturn }
-        confirmOnCancel = onCancel
-        confirmScope = scope
-        let card = ConfirmCard(
-            prompt, onCancel: { [weak self] in self?.cancelConfirm() },
-            onConfirm: { [weak self] in
-                guard self?.confirmCard != nil else { return }
-                self?.tearDownConfirm()
-                onConfirm()
-            })
-        confirmCard = card
+    }
+
+    func mountConfirm(_ card: ConfirmCard) {
         presentWindowModal(card)
         sidebar.setHoverCovered(true)
         window.hoverCover = card
@@ -2082,19 +1454,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         renderDock()
     }
 
-    // Navigation never cancels a confirm about the whole window, since an agent can navigate it unseen.
-    private func cancelConfirm(navigating: Bool = false) {
-        guard confirmCard != nil, !(navigating && confirmScope == .window) else { return }
-        let onCancel = confirmOnCancel
-        tearDownConfirm()
-        onCancel?()
-    }
-
-    private func tearDownConfirm() {
-        guard let card = confirmCard else { return }
-        confirmCard = nil
-        confirmOnCancel = nil
-        confirmScope = .showing
+    func unmountConfirm(_ card: ConfirmCard) {
         window.hoverCover = nil
         sidebar.setHoverCovered(false)
         card.animateOut { card.removeFromSuperview() }
@@ -2272,7 +1632,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // An empty address opens a blank page with its address field taking the keyboard.
-    private func openWebPane(_ address: String, at placement: WebPanePlacement) {
+    func openWebPane(_ address: String, at placement: WebPanePlacement) {
         if let side = placement.side {
             if floats.isOpen { return toastFloatBlocked() }
             activeController?.openWebPane(address, toward: side)
@@ -2531,12 +1891,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 + (closesWindow ? floats.runningTitles(scope: nil) : []))
     }
 
-    private func workspaceOpenState(at path: URL) -> WorkspaceOpenState {
+    func workspaceOpenState(at path: URL) -> WorkspaceOpenState {
         if holdsWorkspace(at: path) { return .here }
         return isWorkspaceOpenInAnotherWindow?(path) == true ? .elsewhere : .closed
     }
 
-    private func openWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
+    func openWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
         closeModal()
         if let open = openWorkspace(at: ws.path) {
             activate(open.id)
@@ -2547,7 +1907,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // The home folder, not the focused pane's: a workspace is a place, and folder identity makes two on one folder collide.
-    private func newWorkspace(named name: String? = nil) {
+    func newWorkspace(named name: String? = nil) {
         closeModal()
         activate(appendWorkspace(named: name, at: ShellLaunch.defaultCWD, config: nil).id, transition: .instant)
     }
@@ -2791,7 +2151,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func handle(_ chord: KeyInterceptor.ReservedChord) {
         markUsed()
         if activeWorkspace.activeID == nil { return }
-        closingModalKind = nil
+        forms.closingModalKind = nil
         let active = activeController
         if isConfirmOpen { return }
         if let modal {
@@ -2802,11 +2162,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             }
             if modal.overlay.handle(chord) { return }
             if modal.kind == .repoPicker, chord == .createWorktree {
-                createWorktreeFromPicker()
+                forms.createWorktreeFromPicker()
                 return
             }
             if modal.kind == .repoPicker, chord == .removeWorktree {
-                removeSelectedWorktreeInPicker()
+                forms.removeSelectedWorktreeInPicker()
                 return
             }
             if modal.kind == .repoPicker, chord == .newWorkspace {
@@ -2820,7 +2180,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .openSettings, .toggleToolFloat,
                 .reportIssue, .newTool:
                 guard !modal.kind.isForm else { return }
-                closingModalKind = modal.kind
+                forms.closingModalKind = modal.kind
                 if !(modal.overlay is PaletteOverlay && chord.opensPalette) { closeModal() }
             default:
                 return
@@ -2944,27 +2304,27 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .peekSidebar:
             if canPeekSidebar { sidebar.togglePeek() }
         case .toggleToolFloat(let id):
-            pendingModal.kind = nil
+            forms.cancelPendingModal()
             if let spec = ToolFloatCatalog.byID(id) { floats.toggle(spec) }
-        case .toggleRepoPicker: toggleRepoPicker()
+        case .toggleRepoPicker: forms.toggleRepoPicker()
         case .createWorktree:
             if let row = sidebar.focusedWorktreeParent {
-                createWorktreeFromSidebar(row)
+                forms.createWorktreeFromSidebar(row)
             } else if let refusal = sidebar.focusedWorktreeRefusal {
                 toastNoNewWorktree(refusal)
             }
         case .removeWorktree: break
-        case .toggleCommandPalette: toggleCommandPalette()
-        case .openSettings: openSettings()
-        case .reportIssue: openReportIssue()
-        case .newTool: openToolFloatForm(editing: nil, returnTo: toolFormReturnForNewTool())
+        case .toggleCommandPalette: forms.toggleCommandPalette()
+        case .openSettings: forms.openSettings()
+        case .reportIssue: forms.openReportIssue()
+        case .newTool: forms.openNewToolForm()
         case .selectWorkspace(let n):
             let stops = order.navigableWorkspaces
             if stops.indices.contains(n - 1) { activate(stops[n - 1]) }
         case .prevWorkspace: cycleWorkspace(-1)
         case .nextWorkspace: cycleWorkspace(1)
         case .nextWaitingAgent: jumpToNextWaitingAgent()
-        case .toggleAgentPicker: toggleAgentPicker()
+        case .toggleAgentPicker: forms.toggleAgentPicker()
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
             requestCloseWorkspace(activeWorkspace)
@@ -3076,7 +2436,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let close = offline.rechecking(activeWorkspace, .close) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }
-            presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
+            forms.presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
             return
         }
         let pane = focusedPane(of: tab)
@@ -3124,7 +2484,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             closesWindow
             ? runningNamesInWindow() + children.names(outside: self)
             : (lastPane ? hiddenRunningNames(inTab: tab) : []) + children.names
-        presentConfirm(
+        forms.presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
             scope: .tab(tab), onConfirm: close)
     }
@@ -3142,7 +2502,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let names =
             closesWindow
             ? runningNamesInWindow() + children.names(outside: self) : hiddenRunningNames(inTab: id) + children.names
-        presentConfirm(
+        forms.presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
             scope: .tab(id),
             onConfirm: offline.rechecking(workspace, .close) { [weak self] in self?.closeTab(id, by: .user) })
@@ -3171,7 +2531,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let close = offline.rechecking(workspace, .close) { [weak self] in
             self?.closeTabs(of: workspace) { self?.closeTab($0, by: .user) }
         }
-        presentConfirm(
+        forms.presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
             onConfirm: close)
     }
@@ -3190,7 +2550,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func requestCloseWindow() {
         guard let prompt = closeWindowPrompt() else { return window.close() }
-        presentConfirm(prompt, scope: .window) { [weak self] in self?.window.close() }
+        forms.presentConfirm(prompt, scope: .window) { [weak self] in self?.window.close() }
     }
 
     private func closeWindowPrompt() -> ConfirmPrompt? {
@@ -3291,7 +2651,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onFocusOpenPage = { [weak self] in OpenPages.focus($0, in: self?.familyWindows ?? []) }
         c.onConfirmPageDownload = { [weak self] prompt, answer in
             guard let self, !self.didTearDown, self.modal == nil, !self.isConfirmOpen else { return answer(false) }
-            self.presentConfirm(prompt, onConfirm: { answer(true) }, onCancel: { answer(false) })
+            self.forms.presentConfirm(prompt, onConfirm: { answer(true) }, onCancel: { answer(false) })
         }
         c.onPaneStartFailed = { [weak self] retry, close in
             guard let self else { return }
@@ -3299,8 +2659,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         c.onFocusChanged = { [weak self, weak c] in
             guard let self, c === self.activeController else { return }
-            self.cancelConfirm(navigating: true)
-            self.confirmCard?.reclaimKeyboard()
+            self.forms.cancelConfirm(navigating: true)
+            self.forms.confirmCard?.reclaimKeyboard()
             self.endModes()
             self.answerFocusedAgent()
             self.syncWindowFocus()
@@ -3773,7 +3133,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return shownSurface
     }
 
-    private var shownSurface: SurfaceID? {
+    var shownSurface: SurfaceID? {
         if let float = floats.activeID { return floats.surfaceID(float) }
         if let pane = floats.shownPaneSurface { return pane }
         return activeController?.focusedSurfaceID
@@ -3939,7 +3299,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         renderTabChips(agents: items)
     }
 
-    private func agentItems() -> [SidebarAgentItem] {
+    func agentItems() -> [SidebarAgentItem] {
         let panes = panesBySurface()
         let agentRows = agents.agents.compactMap { id, agent -> AgentFamilies.Member? in
             guard let place = agentPlace(id) else { return nil }
@@ -4049,10 +3409,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return float != nil
     }
 
-    private func jumpToAgent(_ surface: SurfaceID) {
+    func jumpToAgent(_ surface: SurfaceID) {
         if let float = floats.float(of: surface) {
             float.tab.map { reveal($0) }
-            pendingModal.kind = nil
+            forms.cancelPendingModal()
             floats.reveal(surface)
         } else if let tab = attention.tab(of: surface) {
             focus(surface, in: tab)
@@ -4063,8 +3423,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func focus(_ surface: SurfaceID, in tab: TabID) {
         reveal(tab)
         if let c = controller(tab), c.isFloatPane(surface), let view = c.surface(surface) {
-            cancelConfirm(navigating: true)
-            guard confirmCard == nil else { return }
+            forms.cancelConfirm(navigating: true)
+            guard !isConfirmOpen else { return }
             return floats.showPane(view, id: surface, tab: tab)
         }
         if floats.isOpen { closeFloatForTabChange() }
@@ -4248,9 +3608,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         didTearDown = true
         let keepsPages = onWillTearDown?() == true || keepingPages
         AttentionCenter.shared.forget(windowID: windowID)
-        pendingModal.kind = nil
+        forms.cancelPendingModal()
         modal?.overlay.windowWillTearDown()
-        cancelConfirm()
+        forms.cancelConfirm()
         keybindCapturer?.endCapture()
         endModes()
         stopTitlePoll?()

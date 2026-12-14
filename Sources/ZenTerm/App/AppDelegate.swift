@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         },
         RetiredSettingNotice(.remoteHosts) { [weak self] toast in
             guard let window = self?.controlTarget() else { return false }
-            window.offerAddMachine(toast)
+            window.forms.offerAddMachine(toast)
             return true
         },
     ]
@@ -167,21 +167,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reportBackendShadow: { [weak self] in self?.reportBackendShadow() },
             applyMotion: { MotionConfig.apply($0) },
             announceDiagnostics: { [weak self] content, scope in
-                guard let self else { return false }
-                return WindowController.deliverConfigDiagnosticsNotice(
-                    content, landingScope: scope, to: self.controlTarget(),
-                    replacingAcross: self.windows)
+                guard let self, let target = self.controlTarget() else { return false }
+                for window in self.windows { window.forms.dismissConfigDiagnosticsToast() }
+                target.forms.showConfigDiagnosticsToast(content, landingScope: scope)
+                return true
             },
             retractDiagnostics: { [weak self] in
-                for window in self?.windows ?? [] { window.dismissConfigDiagnosticsToast() }
+                for window in self?.windows ?? [] { window.forms.dismissConfigDiagnosticsToast() }
             },
             announceConflicts: { [weak self] conflicts in
-                guard let self else { return false }
-                return WindowController.deliverConflictNotices(
-                    conflicts, to: self.controlTarget(), replacingAcross: self.windows)
+                guard let self, let target = self.controlTarget() else { return false }
+                for window in self.windows where window !== target { window.forms.dismissConflictToasts() }
+                target.forms.showConflictToasts(conflicts)
+                return true
             },
             retractConflicts: { [weak self] in
-                for window in self?.windows ?? [] { window.dismissConflictToasts() }
+                for window in self?.windows ?? [] { window.forms.dismissConflictToasts() }
             },
             applyAutoCheckSetting: { [weak self] in self?.updateController?.applyAutoCheckSetting() },
             applyMenuBarSetting: { [weak self] in self?.menuBar?.showsWithWindows = $0 },
@@ -205,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         worktreeRemovals.onChanged = { [weak self] change in
             if case .removed(let path, _) = change { GitRepoStatus.forgetWorktree(at: path, on: .thisMac) }
-            for window in self?.windows ?? [] { window.worktreeRemovalsChanged(change) }
+            for window in self?.windows ?? [] { window.forms.worktreeRemovalsChanged(change) }
         }
 
         UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
@@ -749,7 +750,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.windows.filter { $0 !== wc }.flatMap { $0.runningWorkspaces() } ?? []
         }
         wc.onOpenWorkspacesChanged = { [weak self, weak wc] in
-            for window in self?.windows.filter({ $0 !== wc }) ?? [] { window.refreshOpenPicker() }
+            for window in self?.windows.filter({ $0 !== wc }) ?? [] { window.forms.refreshOpenPicker() }
             self?.menuBar?.refresh()
         }
         wc.revealWorkspaceElsewhere = { [weak self, weak wc] window, id in
@@ -884,7 +885,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func reportAnIssue(_ sender: Any?) {
-        keyController()?.openReportIssue()
+        keyController()?.forms.openReportIssue()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -1112,7 +1113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return reopenWindows()
         }
         key.window.makeKeyAndOrderFront(nil)
-        key.presentConfirm(CloseWarning.quitEndingPrograms, scope: .window) { [weak self] in
+        key.forms.presentConfirm(CloseWarning.quitEndingPrograms, scope: .window) { [weak self] in
             self?.endsProgramsAtQuit = true
             self?.quitAsker = origin
             self?.terminate(nil)
@@ -1175,7 +1176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 naming: windows.count == 1 ? key.runningNamesInWindow() : [])
             : CloseWarning.quitKeepingServerPanes
         key.window.makeKeyAndOrderFront(nil)
-        key.presentConfirm(
+        key.forms.presentConfirm(
             prompt, scope: .window,
             onConfirm: { [weak self] in
                 guard let self else {

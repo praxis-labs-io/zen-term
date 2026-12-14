@@ -8,6 +8,7 @@ import WorktreeKit
     @MainActor
     enum GalleryToasts {
         typealias Window = WindowController
+        typealias Forms = WindowFormsCoordinator
 
         static func sections() -> [GallerySection] {
             [notices(), stickyCards(), attentionCards(), fontSize()]
@@ -53,23 +54,23 @@ import WorktreeKit
                 (
                     "Worktrees",
                     [
-                        Window.newWorktreeMissingToast(name: "zen-term"),
-                        Window.worktreeCreateFailedToast(reason: "A branch named feature/login already exists."),
-                        Window.carryLostToast(".env is larger than 10 MB"),
+                        Forms.newWorktreeMissingToast(name: "zen-term"),
+                        Forms.worktreeCreateFailedToast(reason: "A branch named feature/login already exists."),
+                        Forms.carryLostToast(".env is larger than 10 MB"),
                     ]
                 ),
                 (
                     "Workspaces",
                     [
-                        Window.openInAnotherWindowToast(name: "zen-term"),
-                        Window.worktreeRemoveFailedToast(name: "feature/login", reason: "The worktree is locked."),
+                        Forms.openInAnotherWindowToast(name: "zen-term"),
+                        Forms.worktreeRemoveFailedToast(name: "feature/login", reason: "The worktree is locked."),
                     ]
                 ),
                 (
                     "Reorder failed",
                     [
-                        Window.reorderToolFloatsFailedToast(reason: "The file is read-only."),
-                        Window.reorderWorkspacesFailedToast(reason: "The file is read-only."),
+                        Forms.reorderToolFloatsFailedToast(reason: "The file is read-only."),
+                        Forms.reorderWorkspacesFailedToast(reason: "The file is read-only."),
                     ]
                 ),
                 setupNotices(.claude),
@@ -131,12 +132,12 @@ import WorktreeKit
                     label: "Config problems",
                     samples: [Array(diagnostics.prefix(1)), diagnostics].compactMap { list in
                         ConfigDiagnostic.toast(for: list).map {
-                            sticky($0, Window.configDiagnosticsActions(dismiss: {}, openSettings: {}))
+                            sticky($0, Forms.configDiagnosticsActions(dismiss: {}, openSettings: {}))
                         }
                     }),
                 row(
-                    "Shortcut conflict", Window.conflictToast(conflict),
-                    Window.conflictActions(conflict, revert: {}, accept: {}), showsClose: true),
+                    "Shortcut conflict", Forms.conflictToast(conflict),
+                    Forms.conflictActions(conflict, revert: {}, accept: {}), showsClose: true),
                 GallerySection.Row(
                     label: "Claude Code offers",
                     samples: [
