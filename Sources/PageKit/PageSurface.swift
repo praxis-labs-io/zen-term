@@ -46,7 +46,8 @@ public final class PageSurface: NSObject, ServedPage {
     public var hasWebView: Bool { made != nil }
     /// True while the image `cover(with:scale:)` set still shows.
     public var isCovered: Bool { cover != nil }
-    public private(set) var failure: String?
+    /// Why the last load failed, nil once a load starts or finishes.
+    public private(set) var failure: PageFailure?
     /// The HTTP status of the main document shown, nil for one not loaded over http.
     public private(set) var status: Int?
     /// The MIME type the main document shown arrived as, such as `text/html`, nil when no response named one.
@@ -521,7 +522,9 @@ public final class PageSurface: NSObject, ServedPage {
                     guard self.fileLoad?.id == load else { return self.releaseStaleFolderHolds() }
                     guard folder == required else { continue }
                     self.fileLoad = nil
-                    self.failure = "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)"
+                    self.failure = PageFailure(
+                        url: self.pendingURL, code: nil,
+                        message: "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)")
                     self.delegate?.pageDidChange(self)
                     self.resumeWaiters()
                     self.keepServedInHistory()
@@ -826,7 +829,7 @@ public final class PageSurface: NSObject, ServedPage {
             }
         }
         let error =
-            failure
+            failure?.message
             ?? (isNavigating || webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil)
         let shown: String? = try? await race(within: Self.titleWait) { complete in
             webView.evaluateJavaScript("document.title", in: nil, in: .page) {
@@ -982,7 +985,9 @@ public final class PageSurface: NSObject, ServedPage {
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
         uncover()
-        failure = error.localizedDescription
+        let failed = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL).map { tunnel?.remote($0) ?? $0 }
+        let code = error.domain == NSURLErrorDomain ? URLError.Code(rawValue: error.code) : nil
+        failure = PageFailure(url: failed ?? pendingURL, code: code, message: error.localizedDescription)
         delegate?.pageDidChange(self)
         resumeWaiters()
     }
