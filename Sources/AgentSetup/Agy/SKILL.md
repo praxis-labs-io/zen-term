@@ -18,7 +18,9 @@ Use this skill in a ZenTerm pane, where `HC_TERMINAL_ID` is set. The SessionStar
 - `zen pane get` shows your pane and any helper name and parent. `zen list --pretty` marks your pane as `you`. Use a pane's name, token or address to target it.
 - Run builds, tests and watchers in a named pane, for example `zen pane run --name tests -- swift test`. Use `zen pane read --pane tests --lines 40` to read output. Use `zen wait tests` for completion or `zen pane run --name dev --wait --output "ready" -- npm run dev` for a readiness line. Read an existing pane before starting another copy.
 - Start an Antigravity helper with `zen pane run --name review --task "Review the patch. Report findings without editing." -- zen agy`. Give it a scope and a result to report. `zen wait review` reports a stop, exit or message. Read the result before closing your helper pane.
+- Use `--task-file <path>` in place of `--task` to give a helper its first message from a local UTF-8 file.
 - Send a message with `zen pane send --pane <pane> --enter "Message"`. A response of `{"queued":true}` means ZenTerm will deliver it once the recipient's input clears.
+- Send a file with `zen pane send --pane <pane> --enter - < message.md`. You can omit `-` when standard input is redirected. Bracketed paste preserves line breaks in one block.
 - If you are a helper, report completion or a task question to your parent with `zen pane send --pane <parent> --enter "Message"`, then end your turn. Use `ask_question` for the user when you have no parent.
 - Interrupt or close only panes you opened. Leave approval and sign-in prompts to the person using the pane.
 

@@ -123,7 +123,9 @@ zen pane close review           # once you have its result
 - Start helpers in a folder Claude already trusts (the repo, or your own
   folder). An untrusted folder stops a new Claude at its trust prompt, so its
   task is never sent, and answering that prompt is the user's choice.
-- With `--task`, `zen pane run` answers once the task is sent, or says why not
+- Use `--task-file <path>` in place of `--task` to give a helper its first
+  message from a local UTF-8 file.
+- With a first task, `zen pane run` answers once the task is sent, or says why not
   in `first_task`. The task is sent at most once: read the pane before sending
   it yourself.
 - A message inside `<zen from="34 review" reply="zen pane send --pane 34 --enter">`
@@ -393,6 +395,7 @@ git on this machine itself, so it needs no app either, except `--open` and
 
 ```sh
 zen pane send --pane 31 --enter "npm test"   # paste it, then press Return
+zen pane send --pane 31 --enter - < message.md
 zen pane split --dir down                    # prints the new pane's token
 zen pane interrupt tests                     # Escape to an agent, SIGINT otherwise
 zen tab new
@@ -447,7 +450,9 @@ zen awake status         # what holds that Mac awake, as JSON
 - In tests and experiments, never run a `zen` verb that changes the app
   (`focus`, `interrupt`, `close`, `send`, `keys`) against a pane you did not
   open. Open your own pane for the experiment.
-- `zen pane send` pastes: control characters arrive as spaces. `--enter`
+- Use `-` as the text to read UTF-8 from standard input, or omit the text
+  when standard input is redirected. Bracketed paste preserves line breaks
+  in one block. Unsafe control characters arrive as spaces. `--enter`
   presses Return once after it. Pass it for every message to an agent, or the
   agent never reads it. Into an agent that waits on the user it
   refuses; that wait is the user's to answer. A helper's send to its parent

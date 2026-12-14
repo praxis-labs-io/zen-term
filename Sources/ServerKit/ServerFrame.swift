@@ -1,7 +1,7 @@
 import Foundation
 
 // One framed-mode message: `u32le channel | u8 kind | u32le length | payload`.
-struct ServerFrame: Equatable {
+package struct ServerFrame: Equatable {
     enum Kind: UInt8 {
         case data = 0
         case credit = 1
@@ -15,7 +15,7 @@ struct ServerFrame: Equatable {
     }
 
     static let headerLength = 9
-    static let maxPayload = 16 << 20
+    package static let maxPayload = 16 << 20
 
     let channel: UInt32
     let kind: UInt8

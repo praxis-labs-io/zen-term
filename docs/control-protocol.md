@@ -669,13 +669,17 @@ A command that returns something prints it as JSON, except `zen pane read`, whic
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this
 pane without one. `zen pane send` reads two arguments as the pane and the text, and one as the text.
+It reads UTF-8 text from standard input when the text argument is `-`, or when there is no text
+argument and standard input is not a terminal. Use `--pane` to target a pane with no text argument.
+Empty standard input is a usage error. Reads stop when standard input or a task file exceeds
+16 MiB. The same limit applies to the encoded JSON request.
 `zen pane send --wait` and `zen pane run --wait` take `--timeout` and print the answer as
 `zen wait` does. `zen pane send` without `--wait` prints `{"queued":true}` when the send was queued,
 and nothing when it arrived. `zen pane run --wait` also takes `--output`.
 `zen pane split` splits to the right unless `--dir down` says otherwise.
 `zen pane keys [<pane>] <key>... [--force]` takes the keys as the arguments after the pane, or as
 every argument with `--pane`, and a name that is not a key is a usage error.
-`zen pane run [--name [--replace]] [--task] [--split right|down] [--float|--tab] [--pane] [--machine] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
+`zen pane run [--name [--replace]] [--task <text>|--task-file <path>] [--split right|down] [--float|--tab] [--pane] [--machine] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
 everything after its options, and after a `--`, as the command. One argument is a shell line as
 written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A leading `--help` or
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
@@ -760,6 +764,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `<zen from="t3 lead" reply="zen pane send --pane t3 --enter">text</zen>`. The server queues a send while
   a person has a draft in the pane, typed on any Mac's viewer, and types it once the draft is sent
   or cleared. A queued send prints `{"queued":true}`. `--wait` holds as `zen wait` does on the turn the send started.
+  Sends and first tasks share the server's paste encoder. With bracketed paste enabled by the
+  receiving program, it preserves line feeds inside one paste. Otherwise, it encodes line feeds
+  as carriage returns. It replaces unsafe control bytes, such as Escape, with spaces in either mode.
 - `zen pane keys` sends `terminal.keys`, each key named as the server names it, `shift+tab` and
   `ctrl+c` for `shift-tab` and `ctrl-c`. `zen pane interrupt` sends `terminal.interrupt`: Esc to
   a program that reports its status, Ctrl-C to any other. An agent the app lists that reports no
@@ -883,8 +890,11 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   once the new one is placed, as `zen pane close` would. A refusal leaves it open and ends the new
   terminal. `--replace` with
   `--split` on the pane it closes is a `bad_request`.
-- `--task` goes to the server, which sends it once the program's first OSC 7501 report says it is
-  ready, `idle` or `done`, in the caller's envelope, and answers `first_task: {"sent":true}`.
+- `--task` and `--task-file` are mutually exclusive. `--task-file` reads a UTF-8 file on the
+  caller's machine. Relative paths use the caller's current folder, even with `--cwd` or `--machine`.
+  Both pass the text as `terminal.run`'s `task`. The server sends it in the caller's envelope
+  once the program's first OSC 7501 report says it is ready, `idle` or `done`, and answers
+  `first_task: {"sent":true}`.
   Otherwise the task is not sent and `reason` says why: `blocked` when the first report was
   `blocked`, `not_ready` when it was `working` or `error` or the program ended first, and
   `no_status` when no report came in 60 seconds. The task is sent at most once. A task with a
