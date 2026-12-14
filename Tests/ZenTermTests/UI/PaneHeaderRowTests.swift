@@ -36,6 +36,18 @@ struct PaneHeaderRowTests {
         #expect(!webRow(whole - 1, title: 33.5, address: 145).showsTitle)
     }
 
+    @Test(arguments: [33.5, 200] as [CGFloat], [60, 145, 240, 450] as [CGFloat])
+    func aWideningRow_neverHidesItsTitleOrBringsBackControlsItLaterDrops(title: CGFloat, address: CGFloat) {
+        var previous = webRow(100, title: title, address: address)
+        for width in stride(from: CGFloat(101), through: 900, by: 1) {
+            let row = webRow(width, title: title, address: address)
+            #expect(row.showsTitle || !previous.showsTitle, "the title hid as the row widened to \(width)")
+            #expect(
+                !row.collapsesControls || previous.collapsesControls, "controls dropped as the row widened to \(width)")
+            previous = row
+        }
+    }
+
     @Test func aTerminalRow_keepsItsTitle_andDropsControlsOnTheNameAlone() {
         let row = PaneHeaderRow.fitting(
             .init(row: 300, chip: 20, title: 100, address: nil, controls: controls, collapsedControls: close))

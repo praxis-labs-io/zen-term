@@ -151,6 +151,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             pathField.onEditorDetached = editable ? { [weak self] in self?.endAddressEdit() } : nil
             addressFill.isActive = editable
             titleCap.isActive = editable
+            titleFloor.isActive = editable
             needsUpdateConstraints = true
             addressWant.isActive = editable
             addressBox.isField = editable
@@ -299,6 +300,12 @@ final class PaneHeader: ControlView, ThemeReapplying {
         want.priority = .defaultLow + 1
         return want
     }()
+    // It outranks the address's want, so a title shows at its floor or hides, never as a sliver.
+    private lazy var titleFloor: NSLayoutConstraint = {
+        let floor = nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+        floor.priority = .defaultLow + 2
+        return floor
+    }()
     private lazy var titleCap = nameField.widthAnchor.constraint(
         lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.paneTitleMax)
     private let controlStack = NSStackView()
@@ -352,7 +359,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         chip.translatesAutoresizingMaskIntoConstraints = false
         addressBox.onResize = { [weak self] in
             guard let self, self.content.address != nil else { return }
-            guard !self.isEditingAddress else { return self.addressSuggestions.reposition() }
+            guard !self.isEditingAddress else { return self.addressSuggestions.refit() }
             self.applyText()
         }
         [chip, nameField, addressBox, controlStack].forEach(addSubview)
@@ -520,6 +527,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         let wholeAddress = isEditingAddress ? pathField.stringValue : content.address?.shown
         addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
         let hasTitle = !isFinding && !shownName.isEmpty
+        titleFloor.constant = PaneHeaderRow.titleFloor(nameField.intrinsicContentSize.width)
         let row = PaneHeaderRow.fitting(
             .init(
                 row: bounds.width, chip: IconBadge.Size.small.side,

@@ -24,15 +24,18 @@ struct PaneHeaderRow: Equatable {
                 collapsesControls: collapses(widths.row, needing: lead + nameFloor + gap + widths.controls),
                 showsTitle: true)
         }
-        let titleFloor = widths.title.map { min($0, ChromeMetrics.ControlWidth.paneTitleMin) }
-        let needed =
-            lead + (titleFloor.map { $0 + gap } ?? 0) + min(address, widths.controls) + gap + widths.controls
-        let collapsed = collapses(widths.row, needing: needed)
+        let titleFloor = widths.title.map(Self.titleFloor)
+        let claim = min(address, widths.controls)
+        let collapsed = collapses(
+            widths.row, needing: lead + (titleFloor.map { $0 + gap } ?? 0) + claim + gap + widths.controls)
         let controls = collapsed ? widths.collapsedControls : widths.controls
-        let titleRoom = widths.row - lead - gap - address - gap - controls
+        let titleRoom = widths.row - lead - gap - claim - gap - controls
         let showsTitle = titleFloor.map { widths.row == 0 || titleRoom >= $0 } ?? false
         return PaneHeaderRow(collapsesControls: collapsed, showsTitle: showsTitle)
     }
+
+    // A shown title keeps this much ahead of the address, which then truncates down to the controls' width.
+    static func titleFloor(_ title: CGFloat) -> CGFloat { min(title, ChromeMetrics.ControlWidth.paneTitleMin) }
 
     private static func collapses(_ row: CGFloat, needing needed: CGFloat) -> Bool { row > 0 && row < needed }
 }
