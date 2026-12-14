@@ -48,13 +48,15 @@ final class SuggestionList {
         rowViews = []
     }
 
-    // Rebuilds the open card, so it takes its anchor's current width.
     func refit() {
+        guard popover.isOpen else { return }
+        popover.refit()
+    }
+
+    func reapplyTheme() {
         guard popover.isOpen else { return }
         show(reload: true)
     }
-
-    func reapplyTheme() { refit() }
 
     private func highlightPointed(_ index: Int) {
         guard suggestions.point(at: index) else { return }

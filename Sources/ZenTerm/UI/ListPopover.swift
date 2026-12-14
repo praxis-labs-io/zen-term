@@ -55,6 +55,7 @@ final class ListPopover {
     private let fitsRowsUpTo: CGFloat?
     private let growsToRoom: Bool
     private var card: PopoverCard?
+    private var shownRows: (rows: [Row], contentHeight: CGFloat)?
     private weak var scroll: FadingScrollView?
     private var resizeObserver: NSObjectProtocol?
     private var dismissObservers: [NSObjectProtocol] = []
@@ -120,11 +121,13 @@ final class ListPopover {
         let (stack, contentHeight) = rowStack(rows)
         let (built, _) = assembleCard(around: stack)
         built.frame.size = anchoredSize(rows: rows, contentHeight: contentHeight)
+        shownRows = (rows, contentHeight)
         return built
     }
 
     private func contentCard(_ content: NSView, in contentView: NSView) -> PopoverCard {
         let (built, trailing) = assembleCard(around: content)
+        shownRows = nil
         let (size, scrolls) = naturalSize(of: content, in: contentView)
         built.frame.size = size
         if scrolls { trailing.constant -= Self.scrollerGutter }
@@ -136,9 +139,17 @@ final class ListPopover {
     func close() {
         guard let card else { return }
         self.card = nil
+        shownRows = nil
         stopDismissing()
         card.isClosing = true
         Motion.springScaleFade(card, appearing: false) { [weak card] in card?.removeFromSuperview() }
+    }
+
+    // Resizes the card in place, keeping its scroll, after the anchor's width changes.
+    func refit() {
+        guard let card, let shownRows else { return reposition() }
+        card.frame.size = anchoredSize(rows: shownRows.rows, contentHeight: shownRows.contentHeight)
+        reposition()
     }
 
     func reposition() {
