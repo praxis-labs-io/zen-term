@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Claude Code PreToolUse hook on Bash: refuses loose kills of ZenTerm, commits that skip hooks, a third rerun of a CI
-# run with no ticket, pushes to a branch whose pull request has auto-merge on, and Swift builds with no --jobs.
+# run with no ticket, pushes to a branch whose open pull request has auto-merge on, and Swift builds with no --jobs.
 import json
 import os
 import re
@@ -90,8 +90,8 @@ def rerun_allowed(tokens, cwd):
 def auto_merge_on(cwd, branch):
     try:
         result = subprocess.run(
-            ["gh", "pr", "view", *([branch] if branch else []), "--json", "autoMergeRequest", "--jq",
-             ".autoMergeRequest != null"],
+            ["gh", "pr", "view", *([branch] if branch else []), "--json", "state,autoMergeRequest", "--jq",
+             '.state == "OPEN" and .autoMergeRequest != null'],
             cwd=cwd, capture_output=True, text=True, timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
