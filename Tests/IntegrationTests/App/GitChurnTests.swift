@@ -3,6 +3,7 @@ import XCTest
 
 @testable import ZenTerm
 
+@MainActor
 final class GitChurnTests: XCTestCase {
     func test_parse_readsAheadAndBehind() {
         let churn = GitChurn.parse(

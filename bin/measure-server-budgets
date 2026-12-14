@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 bin/build-stamp verify
 
-FILTER="ServerKitTests.ServerTerminalBudgetTests"
+FILTER="IntegrationTests.ServerTerminalBudgetTests"
 [[ -n "${1:-}" ]] && FILTER="$FILTER/$1"
 LOG=.build/server-budgets.log
 mkdir -p .build

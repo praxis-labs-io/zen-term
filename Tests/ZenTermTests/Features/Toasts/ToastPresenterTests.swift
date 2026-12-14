@@ -3,6 +3,7 @@ import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 private func descendants(of view: NSView) -> [NSView] {
     view.subviews.flatMap { [$0] + descendants(of: $0) }

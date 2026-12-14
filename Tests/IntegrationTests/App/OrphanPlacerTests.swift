@@ -7,14 +7,17 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @Suite(
     .leakChecked,
     .serialized, .enabled(if: FileManager.default.isExecutableFile(atPath: TestServerRoot.executable.path)), .testServer
 )
+@MainActor
 struct OrphanPlacerTests {
     private static let serverTimeout = TestServerRoot.answerTimeout
 
+    @MainActor
     private final class Session {
         let root: TestServerRoot
         let server: TerminalServer

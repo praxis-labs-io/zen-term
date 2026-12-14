@@ -122,7 +122,7 @@ Measured counts from the current tree (`Tests/` = 694 files, 97,670 lines, 5,334
 #### T3. Create the `IntegrationTests` target and quarantine live-server, Ghostty, WebKit, and real-`git` tests
 - Add `.testTarget(name: "IntegrationTests", ...)` in `Package.swift`.
 - Move `ServerTestSupport` dependency and live `zen-server`, `GhosttySurface`, `WKWebView`, and real-`git` test files into `Tests/IntegrationTests/`.
-- Keep pure protocol, parser, and state-machine tests in their unit targets (`ServerKitTests`, `TerminalKitTests`, `PageKitTests`, `zenTests`, `ZenTermTests`).
+- Keep pure protocol, parser, and state-machine tests in their unit targets (`ServerKitTests`, `TerminalKitTests`, `PageKitTests`, `zenTests`, `ZenTermTests`). Keep the suites that import `GhosttyKit` in `TerminalKitTests` and defer the remaining window suites to T5.
 - **Done when:** Unit test targets have zero dependency on `ServerTestSupport`, `swift test --filter IntegrationTests` runs the quarantined suites, and all remaining tests pass.
 
 #### T4. Cull `ConfigFanOutDifferentialTests`, `ZenTermTests/UI/` micro-tests, and `Settings/` window suites

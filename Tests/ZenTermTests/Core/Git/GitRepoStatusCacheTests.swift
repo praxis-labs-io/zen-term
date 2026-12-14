@@ -4,6 +4,7 @@ import ZenTermTestSupport
 import os
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 // GitRepoStatus's own caching and routing, on a stand-in git; GitRepoStatusTests keeps what git itself answers.
 final class GitRepoStatusCacheTests: XCTestCase {

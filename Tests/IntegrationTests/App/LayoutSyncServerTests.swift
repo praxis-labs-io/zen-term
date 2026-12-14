@@ -8,6 +8,7 @@ import XCTest
 @testable import ZenTerm
 
 // Two writers of the layout document on the test's own zen-server session, never the user's server.
+@MainActor
 final class LayoutSyncServerTests: XCTestCase {
     private var root: TestServerRoot!
 

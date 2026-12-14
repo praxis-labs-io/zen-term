@@ -4,9 +4,10 @@ import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @MainActor
-@Suite(.serialized, .leakChecked, .reducedMotion)
+@Suite(.serialized, .leakChecked, ReducedMotion())
 final class RepoPickerStatusRefreshTests {
     private static let rowCount = 30
     private static let repoIndices = [0, 14, 29]

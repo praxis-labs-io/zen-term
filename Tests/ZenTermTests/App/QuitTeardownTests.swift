@@ -4,6 +4,7 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 final class QuitTeardownTests: WindowTestCase {
     private var spawned: [RecordingSurface] = []

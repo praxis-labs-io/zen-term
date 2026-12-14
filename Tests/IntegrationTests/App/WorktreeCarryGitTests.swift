@@ -1,9 +1,11 @@
 import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // WorktreeCarry against real git and its real script, one test per command; WorktreeCarryTests holds the decisions.
+@MainActor
 final class WorktreeCarryGitTests: XCTestCase {
     private var root: URL!
     private var repo: URL!
