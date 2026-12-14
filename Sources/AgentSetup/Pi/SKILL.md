@@ -21,6 +21,13 @@ zen help <command> <verb>    # e.g. zen help worktree create
 If `zen` fails with exit 3, the verb needs ZenTerm's window and no app runs on
 this machine, or this machine's ZenTerm Server can't be reached.
 
+## Agent setup
+
+`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
+and its session integration. Add `--keep-edits` to install missing or outdated
+integrations. The command reports why it skips an edited, newer, or current
+integration.
+
 ## Where you are
 
 - `zen context` prints where you run: your pane, your machine, and as a helper,
@@ -276,6 +283,16 @@ zen pane navigate spec --reload                                         # reload
   another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
+- To ask for review, name the pane in your reply, say what to try, ask one
+  concrete question, and end your turn.
+
+  > In `settings-review` on the right, collapse the sidebar once. Should the
+  > label stay visible at this width or disappear with the sidebar?
+- Leave the review pane open while you wait for the reply.
+- If the page can't open, give the URL or file path with the same question.
+  For a preview on another machine, use a URL the user can reach if you have
+  one. Otherwise name the machine and say how to open the preview there.
+  Never switch tabs or take focus to work around it.
 
 ## Size a page
 

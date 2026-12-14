@@ -81,15 +81,6 @@ final class NavRow: ListRow {
 
     var titleForTesting: String { content.title }
 
-    var titleInkForTesting: NSColor? {
-        func labels(in view: NSView) -> [NSTextField] {
-            view.subviews.flatMap { (($0 as? NSTextField).map { [$0] } ?? []) + labels(in: $0) }
-        }
-        return labels(in: self).first { $0.stringValue == content.title }?.textColor
-    }
-
-    var detailForTesting: String { detail ?? "" }
-
     override func reapplyTheme() {
         if let hoverAccessory, hoverAccessory.superview == nil { hoverAccessory.reapplyThemeTree() }
         super.reapplyTheme()

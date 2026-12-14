@@ -5,6 +5,29 @@ extension Notification.Name {
 }
 
 enum AppConfig {
+    @MainActor final class State {
+        var general = GeneralConfig.builtIn
+        var theme = Theme.builtIn
+        var fontSize = GeneralConfig.builtIn.fontSize
+        var baseFontSize = GeneralConfig.builtIn.fontSize
+        #if DEBUG
+            var rootOverride: URL?
+        #endif
+    }
+
+    private static let processState = State()
+
+    #if DEBUG
+        @TaskLocal static var scopedState: State?
+    #endif
+
+    static var state: State {
+        #if DEBUG
+            if let scopedState { return scopedState }
+        #endif
+        return processState
+    }
+
     static func loadAtLaunch() {
         GeneralConfig.reloadCurrent()
         Theme.reloadCurrent()

@@ -56,9 +56,11 @@ public final class TestServerRoot: Sendable {
         return server
     }
 
-    /// A `ServerConnection` to this session, closed by `end`.
+    /// A `ServerConnection` with per-test environment overrides, closed by `end`.
     @MainActor
-    public func connection() -> ServerConnection {
+    public func connection(adding environment: [String: String] = [:]) -> ServerConnection {
+        var endpoint = endpoint
+        endpoint.environment.merge(environment) { _, override in override }
         let connection = ServerConnection(endpoint: endpoint)
         connections.append(connection)
         return connection

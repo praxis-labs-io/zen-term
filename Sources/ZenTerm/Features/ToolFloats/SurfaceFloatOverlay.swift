@@ -26,10 +26,6 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         }
     }
 
-    var paintedBackgroundForTesting: (fill: CGColor?, ring: NSColor) {
-        (card.layer?.backgroundColor, ring.color)
-    }
-
     init(
         content: NSView,
         widthFraction: CGFloat,
@@ -132,10 +128,6 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         chrome.linkVeilColor = background
     }
 
-    var borderForTesting: (color: CGColor?, width: CGFloat) {
-        (card.layer?.borderColor, card.layer?.borderWidth ?? -1)
-    }
-
     func reapplyTheme() {
         CardChrome.reapplyEdge(to: card)
         elevation.reapplyTheme()
@@ -160,8 +152,6 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
         ring.needsDisplay = true
     }
 
-    var findFieldForTesting: FindField? { chrome.findFieldForTesting }
-    var scrollCursorForTesting: ScrollCursorView { chrome.scrollCursorForTesting }
     var shownHeaderForTesting: PaneHeader? { chrome.shownHeaderForTesting }
 
     func animateIn() {
@@ -177,7 +167,6 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     override func hitTest(_ point: NSPoint) -> NSView? {
         dismiss.isDismissing ? nil : super.hitTest(point)
     }
-
 }
 
 extension SurfaceFloatOverlay {

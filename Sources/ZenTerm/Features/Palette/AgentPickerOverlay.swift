@@ -233,20 +233,9 @@ final class AgentPickerOverlay: PaletteOverlay {
             }
         }
 
-        var leadingProcessForTesting: ProcessIcon? {
-            guard case .process(let process, _) = content.leading else { return nil }
-            return process
-        }
-
         var nestingLevelForTesting: Int {
             guard case .underTitle(let levels) = content.nesting else { return 0 }
             return levels
         }
-
-        var showsStateForTesting: Bool { !stateGlyph.isHidden }
-
-        var stateForTesting: StateDot.State? { stateGlyph.dot.state }
-
-        var isSpinningForTesting: Bool { stateGlyph.isSpinning }
     }
 }

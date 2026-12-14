@@ -40,6 +40,4 @@ final class SidebarFooter: NSStackView {
     }
 
     func setPaletteOpen(_ open: Bool) { paletteButton.isActive = open }
-
-    var paletteButtonForTesting: IconButton { paletteButton }
 }

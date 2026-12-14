@@ -32,10 +32,6 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
     private let renameHint = NSStackView()
     private var hintLabels: [NSTextField] = []
 
-    var addButtonForTesting: IconButton { addButton }
-    var idleHintFrameForTesting: CGRect { idleHint.frame }
-    var pillColorForTesting: NSColor? { pill.backgroundColor.flatMap { NSColor(cgColor: $0) } }
-
     init() {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false

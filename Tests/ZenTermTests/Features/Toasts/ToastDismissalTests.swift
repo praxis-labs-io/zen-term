@@ -3,8 +3,9 @@ import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .scopedMotion)
 @MainActor
 final class ToastDismissalTests {
     private let presenter = ToastPresenter(

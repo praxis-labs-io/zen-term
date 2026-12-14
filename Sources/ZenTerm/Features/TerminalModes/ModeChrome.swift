@@ -79,8 +79,6 @@ final class ModeChrome {
         linkVeil.setRaised(header?.linkState == .waiting, animated: container.window != nil)
     }
 
-    var isLinkVeiledForTesting: Bool { linkVeil.isRaised }
-
     func applyHeaderShown() {
         header?.showsControls = GeneralConfig.current.paneHeaders || header?.holdsAddress == true
         guard showsHeader != isHeaderShown else { return }
@@ -161,8 +159,6 @@ final class ModeChrome {
         }
     }
 
-    var scrollCursorForTesting: ScrollCursorView { cursor }
-    var findFieldForTesting: FindField? { isFindFieldShown ? findField : nil }
     var shownHeaderForTesting: PaneHeader? { isHeaderShown ? header : nil }
 
     private func mount(_ view: PaneHeader) {

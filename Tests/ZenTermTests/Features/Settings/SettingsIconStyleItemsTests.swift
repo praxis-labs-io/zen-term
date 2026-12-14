@@ -5,17 +5,10 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedAppConfig)
 @MainActor
 final class SettingsIconStyleItemsTests {
-    private let originalTheme = Theme.current
-    private let originalConfig = GeneralConfig.current
     private static let styles = GeneralConfig.IconStyle.allCases
-
-    isolated deinit {
-        Theme.setCurrentForTesting(originalTheme)
-        GeneralConfig.setCurrentForTesting(originalConfig)
-    }
 
     private struct Paint: Hashable {
         let fill: [Int]

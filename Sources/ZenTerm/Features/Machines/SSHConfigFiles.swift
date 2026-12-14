@@ -2,14 +2,8 @@ import Darwin
 import Foundation
 
 nonisolated enum SSHConfigFiles {
-    #if DEBUG
-        static var userConfigOverrideForTesting: URL?
-    #endif
 
     static var userConfig: URL {
-        #if DEBUG
-            if let userConfigOverrideForTesting { return userConfigOverrideForTesting }
-        #endif
         return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".ssh", isDirectory: true)
             .appendingPathComponent("config")

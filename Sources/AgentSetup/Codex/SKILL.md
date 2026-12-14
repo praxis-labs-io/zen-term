@@ -21,6 +21,13 @@ zen help <command> <verb>    # e.g. zen help worktree create
 If `zen` fails with exit 3, the verb needs ZenTerm's window and no app runs on
 this machine, or this machine's ZenTerm Server can't be reached.
 
+## Agent setup
+
+`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
+and its session integration. Add `--keep-edits` to install missing or outdated
+integrations. The command reports why it skips an edited, newer, or current
+integration.
+
 ## Where you are
 
 - `zen context` prints where you run: your pane, your machine, and as a helper,
@@ -200,18 +207,34 @@ building in a web pane beside you, when the user would scan it rather than
 read it top to bottom. Keep answers, short lists and status in chat.
 
 ```sh
-zen pane open ./spec.html --split right --name spec   # write the page, then show it
-zen pane navigate spec --reload                       # reload it after each change
+zen pane open ./status.html --split right --width 440pt --name status   # write the file, then show it
+zen pane open ./spec.md --split right --width 800pt --name spec         # a document that belongs in the repo
+zen pane navigate spec --reload                                         # reload a page that is not a file
 ```
 
-- Write it as one self-contained HTML file: in the repo when it belongs
-  there, such as a spec, else in a temporary folder.
+- Write a view the user scans, such as a status board, a comparison or a
+  dashboard, as a styled HTML page in a temporary folder. Lay it out for
+  scanning, with tables, color for state and the conclusion first.
+- Write a document that belongs in a repo, such as a spec, as Markdown in the
+  repo. A `.md` or `.markdown` file renders in the theme, with its tables,
+  task lists, code and the images beside it, and `zen pane read` returns the
+  rendered text.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
-- Show one page per piece of work and reload it as it changes, instead of
-  opening another.
+- Show one page per piece of work and change it in place, instead of opening
+  another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
+- To ask for review, name the pane in your reply, say what to try, ask one
+  concrete question, and end your turn.
+
+  > In `settings-review` on the right, collapse the sidebar once. Should the
+  > label stay visible at this width or disappear with the sidebar?
+- Leave the review pane open while you wait for the reply.
+- If the page can't open, give the URL or file path with the same question.
+  For a preview on another machine, use a URL the user can reach if you have
+  one. Otherwise name the machine and say how to open the preview there.
+  Never switch tabs or take focus to work around it.
 
 ## Waiting
 

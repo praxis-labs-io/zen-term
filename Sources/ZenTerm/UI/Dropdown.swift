@@ -24,9 +24,6 @@ final class Dropdown: PopoverPicker {
     private var leadingGlyph: NSView?
     private var rowViews: [(index: Int, row: ListRow)] = []
 
-    var itemsForTesting: [DropdownItem] { items }
-    var rowViewsForTesting: [ListRow] { rowViews.map(\.row) }
-
     init(items: [DropdownItem], selectedIndex: Int, onChange: @escaping (Int) -> Void) {
         self.items = items
         self.selectedIndex = selectedIndex

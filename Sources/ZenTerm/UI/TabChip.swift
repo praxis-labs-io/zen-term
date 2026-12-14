@@ -54,16 +54,7 @@ class TabChip: ControlView, ThemeReapplying {
 
     var showsClose: Bool { showsHover && isClosable }
 
-    var attributedLabelForTesting: NSAttributedString { label.attributedStringValue }
-    var isCloseVisibleForTesting: Bool { !closeButton.isHidden }
-    var isDotVisibleForTesting: Bool { !dot.isHidden }
     var processBadgeForTesting: IconBadge? { processBadge.isHidden ? nil : processBadge }
-    var closeButtonForTesting: IconButton { closeButton }
-    var dotStateForTesting: StateDot.State? { dot.state }
-    var isSpinningForTesting: Bool { !spinner.isHidden && spinner.isSpinning }
-    var closeFrameForTesting: CGRect { closeButton.frame }
-    var labelFrameForTesting: CGRect { labelFrame }
-    var backgroundColorForTesting: NSColor? { layer?.backgroundColor.flatMap { NSColor(cgColor: $0) } }
 
     init(closeLabel: String, closeShortcut: (() -> String?)? = nil) {
         closeButton = IconButton(

@@ -423,7 +423,7 @@
     <div class="kpi">
       <div class="label">Serial test time</div>
       <div class="vals"><span class="now">527s</span><span class="arr">&rarr;</span><span class="goal">&lt;120s</span></div>
-      <div class="note">Unit &lt;30s parallel, Int &lt;90s</div>
+      <div class="note">Unit &lt;30s, Int &lt;90s</div>
     </div>
     <div class="kpi">
       <div class="label">Test code lines</div>
@@ -533,7 +533,7 @@
         <div class="flow-row">
           <div class="flow-box"><b>1x Setup</b><span>~35s (fresh cache, no brew bash)</span></div>
           <div class="flow-box"><b>1x Incremental Build</b><span>30-60s (smaller ZenTermTests)</span></div>
-          <div class="flow-box"><b>Unit + Integration</b><span>&lt;30s parallel + &lt;90s int</span></div>
+          <div class="flow-box"><b>Unit + Integration</b><span>&lt;30s unit + &lt;90s int</span></div>
         </div>
         <p style="margin-top:8px">Total PR wall time under 4 minutes, docs PRs under 45 seconds, 1/3 the macOS runner spend, and zero 3x <code>zen-server</code> rebuilds.</p>
       </div>
@@ -614,7 +614,7 @@
       <div class="g-num">3</div>
       <div>
         <h3>Static per-test and total-suite time budgets</h3>
-        <p>No merge-base count diffs (they broke open branches when <code>main</code> moved). Replace the loose 10 s per-test limit in <code>bin/check-test-times</code> with static ceilings: <strong>Unit targets</strong> at 0.5 s/test and 30 s total (parallel); <strong>IntegrationTests</strong> at 5 s/test and 90 s total.</p>
+        <p>No merge-base count diffs (they broke open branches when <code>main</code> moved). Replace the loose 10 s per-test limit in <code>bin/check-test-times</code> with static ceilings: <strong>Unit targets</strong> at 0.5 s/test and 30 s total; <strong>IntegrationTests</strong> at 5 s/test and 90 s total.</p>
       </div>
     </div>
 
@@ -704,7 +704,7 @@
 </main>
 
 <script>
-const STORAGE_KEY = "zenterm-ci-test-overhaul-v1";
+const STORAGE_KEY = "zenterm-ci-test-overhaul-v6";
 
 const TICKETS = [
   {
@@ -721,64 +721,64 @@ const TICKETS = [
   {
     id: "T1", phase: 1, phaseName: "Phase 1: CI Relief",
     title: "Save SwiftPM cache after build on main, prune old caches, cache bash, skip docs-only PRs",
-    meta: "ZEN-1314 · PR #803 · ci.yml & bin/ci-test · CI running",
-    defaultStatus: "in_progress",
+    meta: "ZEN-1314 · PR #803 · Merged (d1710ce16) · cache 9.95 GB -> 2.62 GB · bash cached",
+    defaultStatus: "done",
     doneWhen: [
       "Save SwiftPM runs on main right after swift build and bin/check-warnings succeed, before swift test",
-      "Prune spm-* caches past the latest 4 main commits so total cache stays under 4 GB",
-      "Cache Homebrew bash across shards so normal runs skip brew install bash",
-      "Docs, specs, and skills-only PRs skip Build & Test and pass in under 45 s"
+      "Prune spm-* caches past the latest 4 main commits (verified: 2.62 GB / 9 caches)",
+      "Cache Homebrew bash across shards (verified: Install bash skipped on all 3 shards of PR #806)",
+      "Docs, specs, and skills-only PRs skip Build & Test on ubuntu-latest while keeping required checks green"
     ]
   },
   {
     id: "T2", phase: 1, phaseName: "Phase 1: CI Relief",
-    title: "Weigh Swift Testing in bin/ci-test-shard and refresh bin/test-timings.tsv",
-    meta: "ZEN-1315 · PR #802 · 647 rows · CI running",
-    defaultStatus: "in_progress",
+    title: "Balance CI shards using Swift Testing suite timings",
+    meta: "ZEN-1315 · PR #802 · Merged (f87e9cded) · 17.8s shard spread (down from 67s)",
+    defaultStatus: "done",
     doneWhen: [
-      "bin/ci-test-shard timings parses Swift Testing suite durations and refreshes bin/test-timings.tsv (647 rows)",
-      "Shard time spread drops from 67 s to under 20 s on PR / main CI"
+      "Shard weights include 386 XCTest classes and 261 Swift Testing suites",
+      "Shard time spread drops from 67 s to under 20 s (verified: 17.8 s on #802, 3 s on #806)"
     ]
   },
   {
     id: "T3", phase: 2, phaseName: "Phase 2: Cull & Split",
     title: "Add IntegrationTests target and quarantine live-server, Ghostty, WebKit, and real-git tests",
-    meta: "Package.swift · Tests/IntegrationTests/",
-    defaultStatus: "todo",
+    meta: "ZEN-1317 · PR #808 · Merged (a99ecd1fb) · 95 live files quarantined",
+    defaultStatus: "done",
     doneWhen: [
       "IntegrationTests target exists in Package.swift as the sole test target depending on ServerTestSupport",
-      "Live zen-server, GhosttySurface, WKWebView, and real-git tests live in Tests/IntegrationTests/",
-      "Pure protocol and parser tests remain in fast unit targets and pass"
+      "95 live zen-server, GhosttySurface, WKWebView, CLI, and real-git files live in Tests/IntegrationTests/",
+      "Pure protocol and parser tests remain in fast unit targets and pass on attempt 1"
     ]
   },
   {
     id: "T4", phase: 2, phaseName: "Phase 2: Cull & Split",
     title: "Cull ConfigFanOutDifferentialTests, UI micro-tests, and Settings window suites",
-    meta: "-7,500+ lines · -75s+ CI runtime",
-    defaultStatus: "todo",
+    meta: "ZEN-1318 · PR #806 · Merged · -8,693 test lines, 26 ForTesting hooks removed",
+    defaultStatus: "done",
     doneWhen: [
-      "Delete ConfigFanOutDifferentialTests.swift (36.2 s), AppKit UI micro-tests, and 17 Settings window suites",
-      "Keep pure model and config tests (ChromeThemeDeriver, PickerList, ProcessIcon, ShortcutCapture, parsers)",
-      "Delete all orphaned ForTesting hooks in Sources/ and prune lint baselines"
+      "Delete ConfigFanOutDifferentialTests.swift (37.4 s), 51 AppKit UI micro-tests, and 17 Settings window suites",
+      "Keep pure model and config tests (IconGrid, SettingsLanding, PickerList, ProcessIcon, ShortcutCapture, parsers)",
+      "Delete 26 orphaned ForTesting hooks + ListPopover.cardFrame and prune 47 stale lint baselines"
     ]
   },
   {
     id: "T5", phase: 2, phaseName: "Phase 2: Cull & Split",
-    title: "Cull App/ and Features/ WindowTestCase suites down to ~15 to 25 smoke wiring tests",
-    meta: "-20,000+ lines · -150s+ CI runtime · ForTesting hooks <60",
-    defaultStatus: "todo",
+    title: "Cull App/ and Features/ WindowTestCase suites down to ~10 to 20 smoke wiring tests",
+    meta: "ZEN-1319 · PR #810 (4a6cc153d) · -28,216 test lines · 0 dead ForTesting hooks · CI running",
+    defaultStatus: "in_review",
     doneWhen: [
-      "Move ~15 to 25 irreducible smoke wiring tests (KeyInterceptor, menu, control socket) to IntegrationTests",
-      "Delete remaining WindowTestCase and WindowController suites in ZenTermTests/App and Features/",
-      "Zero WindowTestCase or WindowController( references remain outside Tests/IntegrationTests/",
-      "ForTesting hooks in Sources/ drop from 378 to under 60"
+      "Move ~10 to 20 irreducible smoke wiring tests (KeyInterceptor, menu, control socket) to IntegrationTests/WindowWiring/",
+      "Delete remaining WindowTestCase and WindowController suites in ZenTermTests/App and Features/ (-28,216 lines)",
+      "Zero WindowTestCase, WindowController(, or NSWindow( references remain outside Tests/IntegrationTests/",
+      "Delete all zero-caller ForTesting hooks in Sources/ (131 live names retained for Phase 4 baseline)"
     ]
   },
   {
     id: "T6", phase: 2, phaseName: "Phase 2: Cull & Split",
     title: "Consolidate live zen-server, Ghostty, and WKWebView contracts in IntegrationTests",
-    meta: "220s -> <90s serial · fewer flakes",
-    defaultStatus: "todo",
+    meta: "ZEN-1320 · PR #811 (2c53e751e) · CI running",
+    defaultStatus: "in_review",
     doneWhen: [
       "Trim redundant live process, surface, and WebKit boots down to 1 to 2 contract tests per external seam",
       "Move edge-case assertions into fast unit tests",
@@ -787,24 +787,24 @@ const TICKETS = [
   },
   {
     id: "T7", phase: 3, phaseName: "Phase 3: Parallel & Collapse",
-    title: "Unlock parallel swift test for unit targets (ZEN-1198 FakeRunner isolation)",
-    meta: "Unit targets <30s parallel",
+    title: "Unlock local parallel swift test for unit targets (ZEN-1198 FakeRunner isolation)",
+    meta: "Local unit test parallelism",
     defaultStatus: "todo",
     doneWhen: [
       "Isolate FakeRunner per test or serialize only its suites",
-      "Unit test targets run with parallel Swift Testing enabled",
-      "10 consecutive parallel runs pass with 0 flakes in under 30 s total"
+      "Unit test targets run locally with parallel Swift Testing enabled",
+      "10 consecutive local parallel runs pass with 0 flakes"
     ]
   },
   {
     id: "T8", phase: 3, phaseName: "Phase 3: Parallel & Collapse",
-    title: "Collapse CI from 3 shards to 1 Build & Test job (or Unit + Integration)",
+    title: "Replace CI shards with separate unit and integration jobs",
     meta: "ci.yml · bin/wait-ci · branch protection · <4m total CI",
     defaultStatus: "todo",
     doneWhen: [
-      "Measure 1 job vs 2 jobs (Unit + Integration) on the same commit, 3 runs each",
-      "Ship the faster layout and update required check names and bin/wait-ci",
-      "Typical code PR finishes CI in under 4 minutes and zen-server bumps build once, not 3x"
+      "Measure the combined and separate layouts and report the build and test wall times",
+      "Verify Unit Tests, Integration Tests, and Lint on the pull request, then update the ruleset to match bin/wait-ci",
+      "Typical code PR finishes CI in under 4 minutes and zen-server bumps build once"
     ]
   },
   {

@@ -6,9 +6,9 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // Which configured workspace a folder reaches for a worktree command, on canned git.
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .fakeRunner)
 final class WorkspaceHoldersTests {
-    private let git = FakeRunner.install()
+    private let git = FakeRunnerScope.current
     private let root: URL
     private let repo: URL
 
@@ -21,7 +21,6 @@ final class WorkspaceHoldersTests {
     }
 
     deinit {
-        MachineCommand.runOverrideForTesting = nil
         try? FileManager.default.removeItem(at: root)
     }
 

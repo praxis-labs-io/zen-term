@@ -1,7 +1,10 @@
 import AppLog
-import Darwin
 import Foundation
 import ServerKit
+
+#if canImport(Darwin)
+    import Darwin
+#endif
 
 // The zen-server sessions a worktree's own builds start, ended when its folder and server binary go.
 public nonisolated enum WorktreeServerSessions {
@@ -37,18 +40,25 @@ public nonisolated enum WorktreeServerSessions {
 
     // A running build reconnects to a stopped session and starts it again, so its session is left to it.
     public static func runningExecutables() -> Set<String> {
-        let capacity = proc_listallpids(nil, 0)
-        guard capacity > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(capacity) * 2)
-        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         var paths: Set<String> = []
-        for pid in pids.prefix(Int(max(count, 0))) where proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 {
-            let path = String(cString: buffer)
-            guard path.hasSuffix("/ZenTerm") else { continue }
+        for pid in processIDs() {
+            guard let path = RunningExecutable.path(of: pid), path.hasSuffix("/ZenTerm") else { continue }
             paths.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
         }
         return paths
+    }
+
+    private static func processIDs() -> [Int32] {
+        #if canImport(Darwin)
+            let capacity = proc_listallpids(nil, 0)
+            guard capacity > 0 else { return [] }
+            var pids = [pid_t](repeating: 0, count: Int(capacity) * 2)
+            let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+            return Array(pids.prefix(Int(max(count, 0))))
+        #else
+            let entries = (try? FileManager.default.contentsOfDirectory(atPath: "/proc")) ?? []
+            return entries.compactMap { Int32($0) }
+        #endif
     }
 
     // Blocks on `hc server stop`, so it runs off main with the rest of the removal.

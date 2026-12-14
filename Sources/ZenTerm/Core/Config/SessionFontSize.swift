@@ -4,28 +4,25 @@ import CoreGraphics
 enum SessionFontSize {
     static let range: ClosedRange<CGFloat> = 6...32
 
-    private(set) static var points: CGFloat = GeneralConfig.builtIn.fontSize
-
-    /// `ConfigChange.theme` also covers colors, so this is what tells a changed size from a recolor.
-    private static var base: CGFloat = GeneralConfig.builtIn.fontSize
+    static var points: CGFloat { AppConfig.state.fontSize }
 
     static func seed(from config: GeneralConfig) {
-        base = config.fontSize
-        points = config.fontSize
+        AppConfig.state.baseFontSize = config.fontSize
+        AppConfig.state.fontSize = config.fontSize
     }
 
     @discardableResult
     static func reseedIfBaseChanged(from config: GeneralConfig) -> Bool {
-        guard config.fontSize != base else { return false }
+        guard config.fontSize != AppConfig.state.baseFontSize else { return false }
         seed(from: config)
         return true
     }
 
     static func step(by delta: CGFloat) {
-        points = min(max(points + delta, range.lowerBound), range.upperBound)
+        AppConfig.state.fontSize = min(max(points + delta, range.lowerBound), range.upperBound)
     }
 
-    static func reset() { points = base }
+    static func reset() { AppConfig.state.fontSize = AppConfig.state.baseFontSize }
 
     static var display: String {
         points == points.rounded()

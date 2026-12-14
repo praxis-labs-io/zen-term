@@ -98,7 +98,6 @@ final class SidebarAgentRow: SidebarJumpRow {
     func render(_ item: SidebarAgentItem) {
         guard item != self.item else { return }
         self.item = item
-        rendersForTesting += 1
         renderContent(item)
         tooltip?.label = item.message ?? Self.hint(for: item.role)
         tooltip?.style = item.message == nil ? .line : .paragraph
@@ -154,28 +153,6 @@ final class SidebarAgentRow: SidebarJumpRow {
     var canClose: Bool { item?.canClose == true }
 
     var itemForTesting: SidebarAgentItem? { item }
-
-    private(set) var rendersForTesting = 0
-
-    var dotForTesting: StateDot { stateGlyph.dot }
-
-    var isSpinningForTesting: Bool { stateGlyph.isSpinning }
-
-    var summaryTextForTesting: String { content.title }
-
-    var nestingLevelForTesting: Int {
-        guard case .underTitle(let levels) = content.nesting else { return 0 }
-        return levels
-    }
-
-    var leadingProcessForTesting: ProcessIcon? {
-        guard case .process(let process, _) = content.leading else { return nil }
-        return process
-    }
-
-    var showsStateForTesting: Bool { !stateGlyph.isHidden }
-
-    var tooltipForTesting: String? { tooltip?.label }
 
     override func reapplyTheme() {
         if let item {

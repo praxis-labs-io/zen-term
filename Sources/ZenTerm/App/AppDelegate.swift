@@ -254,11 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         socket.start()
         navSocket = socket
 
-        let responder = makeControlResponder()
-        controlResponder = responder
-        let control = ControlServer { responder.respond(to: $0, hangup: $1, reply: $2) }
-        control.start()
-        controlSocket = control
+        let control = startControlSocket()
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
         PageImageStore.shared = control.holdsFlavorPath ? .persistent : PageImageStore(folder: nil)
@@ -506,6 +502,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         of controllers: [Controller], in ordered: [Window], window: (Controller) -> Window
     ) -> Controller? {
         ordered.compactMap { shown in controllers.first { window($0) === shown } }.first ?? controllers.first
+    }
+
+    func startControlSocket(placement: SocketListener.Placement = .standard) -> ControlServer {
+        let responder = makeControlResponder()
+        controlResponder = responder
+        let control = ControlServer(placement: placement) { responder.respond(to: $0, hangup: $1, reply: $2) }
+        control.start()
+        controlSocket = control
+        return control
     }
 
     private func makeControlResponder() -> ControlResponder {
@@ -1212,7 +1217,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     #if DEBUG
         var terminateForTesting: ((Any?) -> Void)?
-        var quitOriginForTesting: QuitOrigin { quitOrigin }
         var quitAskerForTesting: QuitOrigin? { quitAsker }
 
         func addWindowForTesting(atLaunch: Bool = false) { newWindow(initialCWD: nil, atLaunch: atLaunch) }
@@ -1229,8 +1233,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         var isRecordingLayoutForTesting: Bool { layoutSync != nil }
 
-        func routeForTesting(_ chord: KeyInterceptor.ReservedChord) { route(chord, in: keyController()) }
-
         func wireKeysForTesting(to target: any KeyTarget) -> KeyInterceptor {
             keyTargetForTesting = target
             wireKeys()
@@ -1243,8 +1245,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var windowsForTesting: [WindowController] { windows }
-
-        func controlResponderForTesting() -> ControlResponder { makeControlResponder() }
 
         func quitTeardownForTesting(then completion: @escaping () -> Void) {
             tearDownAllWindows(then: completion)

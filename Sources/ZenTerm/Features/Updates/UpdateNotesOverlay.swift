@@ -208,7 +208,5 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
 
     var titleForTesting: String { titleLabel.stringValue }
     var skipButtonForTesting: AppButton { skipButton }
-    var laterButtonForTesting: AppButton { laterButton }
     var primaryButtonForTesting: AppButton { primaryButton }
-    var closeButtonForTesting: IconButton { closeButton }
 }

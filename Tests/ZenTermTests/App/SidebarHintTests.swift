@@ -4,12 +4,11 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 struct SidebarHintTests {
     private func withSidebarToggle(on chord: Chord, _ body: () throws -> Void) rethrows {
         let saved = GeneralConfig.current
-        defer { GeneralConfig.setCurrentForTesting(saved) }
         var config = saved
         var map = KeymapDefaults.map.filter { $0.value != .toggleSidebar }
         map[chord] = .toggleSidebar

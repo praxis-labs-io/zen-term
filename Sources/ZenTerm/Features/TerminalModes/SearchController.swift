@@ -258,7 +258,6 @@ final class SearchController {
             needleDidChange(text)
         }
 
-        var didRequestSelectionForTesting: Bool { didRequestSelection }
     #endif
 
     func report(total: Int?, from s: AnyObject) {

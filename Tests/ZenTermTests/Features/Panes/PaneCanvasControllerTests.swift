@@ -9,7 +9,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 final class PaneCanvasControllerTests {
     private let controller = PaneCanvasController(makeSurface: { RecordingSurface() })
@@ -253,8 +253,6 @@ final class PaneCanvasControllerTests {
     }
 
     @Test func aThemeChangeReachesAWebPanesMarkdownTheme() throws {
-        let original = Theme.current
-        defer { Theme.setCurrentForTesting(original) }
         let canvas = PaneCanvasController(
             restoring: Self.pageLeaf("about:blank", token: 90_000 + Int.random(in: 0..<10_000)),
             makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })

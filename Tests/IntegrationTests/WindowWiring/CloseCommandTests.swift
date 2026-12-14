@@ -1,0 +1,101 @@
+import AppKit
+import TabKit
+import TerminalKit
+import XCTest
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@MainActor
+final class CloseCommandTests: WindowTestCase {
+    private var originalOverride: (() -> TerminalSurface)?
+    private var originalConfig: GeneralConfig!
+    private var controller: WindowController?
+    private var spawned: [RecordingSurface] = []
+    private var root = FileManager.default.temporaryDirectory
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        originalOverride = TerminalSurfaceFactory.makeOverride
+        originalConfig = GeneralConfig.current
+        TerminalSurfaceFactory.makeOverride = { [weak self] in
+            let surface = RecordingSurface()
+            self?.spawned.append(surface)
+            return surface
+        }
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zenterm-close-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        GeneralConfig.setCurrentForTesting(.builtIn)
+    }
+
+    override func tearDownWithError() throws {
+        controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        controller.map { AttentionCenter.shared.forget(windowID: $0.windowID) }
+        controller = nil
+        spawned = []
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        GeneralConfig.setCurrentForTesting(originalConfig)
+        try? FileManager.default.removeItem(at: root)
+        try super.tearDownWithError()
+    }
+
+    private func makeWindow() -> WindowController {
+        let c = WindowController(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), initialCWD: root)
+        c.mountAndStart()
+        controller = c
+        return c
+    }
+
+    private func onScreen() -> WindowController {
+        let c = makeWindow()
+        c.window.makeKeyAndOrderFront(nil)
+        return c
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews + view.subviews.flatMap { descendants(of: $0) }
+    }
+
+    private func pressClose(_ c: WindowController) throws {
+        let content = try XCTUnwrap(c.window.contentView)
+        let button = try XCTUnwrap(
+            descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == "Close" })
+        button.performClick(nil)
+        drainMainQueue()
+    }
+
+    private func firstPane() throws -> RecordingSurface {
+        try XCTUnwrap(spawned.first)
+    }
+
+    func test_theWindowCloseButton_withSomethingRunning_asksFirst() throws {
+        let c = onScreen()
+        try firstPane().isBusy = true
+
+        c.window.performClose(nil)
+
+        XCTAssertTrue(c.isConfirmOpen)
+        XCTAssertTrue(c.window.isVisible, "the window waits on the answer")
+        try pressClose(c)
+        XCTAssertFalse(c.window.isVisible)
+    }
+
+    func test_cmdW_throughTheInterceptor_endsThePaneAsAPersonsClose() throws {
+        let c = onScreen()
+        let kept = try firstPane()
+        c.handle(.splitVertical)
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(spawned.count, 2)
+        let closing = try XCTUnwrap(spawned.last, "the split focuses its new pane")
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.onReservedChord = { c.handle($0) }
+        let event = try TypedKey.chord("w", .command, keyCode: 13).event(in: c.window)
+
+        XCTAssertNil(keys.route(event), "⌘W is claimed, not passed to the pane")
+        XCTAssertEqual(closing.closer, .user)
+        XCTAssertNil(kept.closer)
+    }
+}

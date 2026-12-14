@@ -5,31 +5,29 @@ import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class SidebarAgentFoldsTests {
     private let suite = "zenterm-sidebar-agent-folds-\(UUID().uuidString)"
-    private let originalFolds = SidebarFolds.shared
-    private let originalAgentFolds = SidebarFolds.agents
     private let originalReduceMotion = Motion.isReduceMotionEnabled
+    private lazy var defaults = UserDefaults(suiteName: suite)!
+    private lazy var folds = SidebarFolds(defaults: defaults)
+    private lazy var agentFolds = SidebarFolds(defaults: defaults, key: "agents")
     private lazy var sidebar = SidebarController(
         onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { _ in }, onNewWorktree: { _ in },
-        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock())
+        onRenameWorkspace: { _ in }, onCloseWorkspace: { _ in }, onAdd: {}, docked: true, revealClock: ManualClock(),
+        folds: folds, agentFolds: agentFolds, probeBranch: { _, _ in .init() })
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
 
     init() {
-        let defaults = UserDefaults(suiteName: suite)!
-        SidebarFolds.shared = SidebarFolds(defaults: defaults)
-        SidebarFolds.agents = SidebarFolds(defaults: defaults, key: "agents")
         Motion.isReduceMotionEnabled = { true }
     }
 
     isolated deinit {
         sidebar.shutdown()
         UserDefaults().removePersistentDomain(forName: suite)
-        SidebarFolds.shared = originalFolds
-        SidebarFolds.agents = originalAgentFolds
         Motion.isReduceMotionEnabled = originalReduceMotion
     }
 
@@ -71,19 +69,19 @@ final class SidebarAgentFoldsTests {
 
         #expect(agentSections.map(\.isFolded) == [false, true])
         #expect(walkedAgents == [1])
-        #expect(SidebarFolds.agents.isFolded("id-air"))
-        #expect(!SidebarFolds.shared.isFolded("id-air"))
+        #expect(agentFolds.isFolded("id-air"))
+        #expect(!folds.isFolded("id-air"))
         #expect(sidebar.view.sectionsForTesting.map(\.isFolded) == [false, false])
 
         agentSections[1].chevronForTesting.onClick()
 
         #expect(walkedAgents == [1, 2, 3])
-        #expect(!SidebarFolds.agents.isFolded("id-air"))
+        #expect(!agentFolds.isFolded("id-air"))
     }
 
     @Test func aRememberedAgentsFold_foldsTheSectionOnRender_andAWorkspacesFoldDoesNot() {
-        SidebarFolds.agents.setFolded(true, SidebarFolds.thisMac)
-        SidebarFolds.shared.setFolded(true, "id-air")
+        agentFolds.setFolded(true, SidebarFolds.thisMac)
+        folds.setFolded(true, "id-air")
 
         renderTwoMachines()
 

@@ -12,6 +12,10 @@ public struct MachineFacts: Equatable, Sendable {
     public var integration: String?
     /// The folder holding its app's binaries, `zen` among them. Nil when its server is not inside the app.
     public var bin: String?
+    /// Its OS as Rust names it: `macos`, `linux`. Nil from a server too old to say, which runs only on a Mac.
+    public var os: String?
+    /// The folder holding its compiled `xterm-ghostty` terminfo entry. Nil when it holds none.
+    public var terminfo: String?
 
     /// The argv a pane's shell starts with there: its configured shell as `ConfiguredShell` reads it on this Mac,
     /// else a login shell of the one it reports, else the account's own by `$SHELL`.
@@ -24,12 +28,24 @@ public struct MachineFacts: Equatable, Sendable {
     }
 
     public init(
-        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil
+        home: String?, shell: [String]?, integration: String?, bin: String? = nil, configuredShell: [String]? = nil,
+        os: String? = nil, terminfo: String? = nil
     ) {
         self.home = home
         self.shell = shell
         self.configuredShell = configuredShell
         self.integration = integration
         self.bin = bin
+        self.os = os
+        self.terminfo = terminfo
     }
+
+    /// The facts a machine's server reports.
+    public init(reported facts: ServerMachineFacts) {
+        self.init(
+            home: facts.home, shell: facts.shell, integration: facts.integration, bin: facts.bin,
+            configuredShell: facts.configuredShell, os: facts.os, terminfo: facts.terminfo)
+    }
+
+    public var isMac: Bool { os == nil || os == "macos" }
 }

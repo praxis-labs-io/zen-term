@@ -4,6 +4,7 @@ import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 // Find's needle, steps, count and hand-off to scroll mode over a recording surface, with no window.
 @Suite(.leakChecked)

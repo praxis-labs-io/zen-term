@@ -6,16 +6,15 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.serialized, .leakChecked, .reducedMotion)
+@Suite(.serialized, .leakChecked, .reducedMotion, .fakeRunner)
 final class PaletteInteractionTests {
-    private let git = FakeRunner.install()
+    private let git = FakeRunnerScope.current
 
     init() {
         GitRepoStatus.resetForTesting()
     }
 
     isolated deinit {
-        MachineCommand.runOverrideForTesting = nil
         GitRepoStatus.resetForTesting()
     }
 

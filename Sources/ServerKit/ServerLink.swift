@@ -39,7 +39,9 @@ final class ServerLink: @unchecked Sendable {
         do {
             try lock.withLock {
                 guard !isClosed else { throw ServerError.closed }
-                _ = fcntl(toServer.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                #if canImport(Darwin)
+                    _ = fcntl(toServer.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+                #endif
                 try process.run()
             }
         } catch let error as ServerError {

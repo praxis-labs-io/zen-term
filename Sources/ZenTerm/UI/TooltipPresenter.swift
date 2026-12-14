@@ -71,8 +71,6 @@ final class TooltipPresenter {
         dismissObservers = []
     }
 
-    var tooltipForTesting: ChromeTooltip? { tooltip }
-
     func dismiss() { teardown() }
 
     private func installDismissTriggers(in window: NSWindow) {

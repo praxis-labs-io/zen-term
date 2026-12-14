@@ -28,14 +28,6 @@ final class CarryPicker: NSView, ThemeReapplying {
 
     var focusStop: NSView? { dropdown ?? (isLoading ? status : nil) }
 
-    var isLoadingForTesting: Bool { isLoading }
-
-    var statusForTesting: String? { status.isHidden ? nil : status.title }
-    var isSpinningForTesting: Bool { status.isSpinning }
-    var summaryForTesting: String { summary() }
-    var detailForTesting: String { detail.stringValue }
-    var dropdownForTesting: CheckboxDropdown? { dropdown }
-
     private let slot = NSStackView()
     private let detail = NSTextField(labelWithString: "")
     private let status = PlaceholderSelect()

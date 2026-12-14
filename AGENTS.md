@@ -55,16 +55,18 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   It builds the Mac server and the Linux payloads. The same three scripts refuse a
   missing server or payload, or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
-- `bin/check` is **the full local gate** (mirrors CI): `bin/lint`, then build and
+- `bin/check` is **the macOS gate** (mirrors the macOS CI jobs): `bin/lint`, then build and
   test. Between those two, `bin/check-warnings` fails on any compiler warning from
   `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
   check, samples a test still running past the time limit, samples and stops a test
   that prints nothing for 3 minutes, records the machine's busiest processes beside
   each of those samples, and names the test a crashed test process was running,
-  copying its crash report into the test-log artifact. CI splits
-  the test classes across three runners: `bin/ci-test-shard` balances them on the class
-  times in `bin/test-timings.tsv`, and the last shard skips every class the others run. CI turns off XCTest's in-process
+  copying its crash report into the test-log artifact. `Unit Tests` and
+  `Integration Tests` run on separate macOS runners. Each runner builds and
+  runs its tests serially.
+  `bin/ci-test --unit` excludes `IntegrationTests`. `bin/ci-test --integration`
+  runs only `IntegrationTests`. CI turns off XCTest's in-process
   symbolication (`XCTDisableAggressiveSymbolication`), so a thrown error there reports `<unknown>:0`. `bin/lint` is the only place the lint commands live: `swift format lint
   --strict` and `swiftlint --strict` (the version `mise.lint.toml` pins) over `Sources`
   and `Tests`, or the files named. `bin/lint --fix` auto-applies fixes. The
@@ -76,13 +78,16 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. After the
   tests, `bin/check-test-times` fails any test that ran
   past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
-  the limit, and nothing adds one: make the test faster. Both run tests with `--no-parallel`, so a
-  test's duration is its own. A whole-tree run also
+  the limit, and nothing adds one: make the test faster. `bin/check` and
+  `bin/ci-test` run tests with `--no-parallel`. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
   type that has dropped to the file's threshold: delete its line. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
+- The Linux zen CI job uses `bin/linux-zen compile` to build static aarch64 and
+  x86_64 binaries. It builds on pushes to main and on ready pull requests that
+  change Linux build inputs or a target in `zen`'s dependency graph in `Package.swift`.
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use
   `zt-drive.sh quit` (the `drive-dev-app` skill), or `pgrep -f '\.build/.*/ZenTerm$'`
   and check it matched one process. `Products/Debug/ZenTerm` also matches
@@ -160,7 +165,7 @@ view-level test covers that.
   and a stalled main thread is a beachball. Work off-main, hop back to main
   for the UI update.
 - **Comments follow the global comment rules.** Contract docs go only on `public` API
-  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit` and `AppLog`, never in `ZenTerm`
+  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit`, `Digests` and `AppLog`, never in `ZenTerm`
   (an app target) and never in tests.
 
 - **Read `docs/swift-conventions.md` before touching window sizing, event routing,
@@ -287,10 +292,11 @@ to main.
 
 ### How a PR gets to main
 
-Main requires the three `Build & Test` shards and `Lint` (the "CI must pass" ruleset),
-and does not require a branch to be up to date. Pull requests that change only docs,
-specs, or skills skip `Build & Test` and run `Lint` (changes under `docs/config/`
-still run `Build & Test` because `ReferenceConfigTests` reads them). These override ship-feature and the
+The "CI must pass" ruleset uses the `Unit Tests`, `Integration Tests`, and `Lint` checks and accepts
+branches behind main. Pull requests
+that change only docs, specs, or skills satisfy both test checks with skip steps
+on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
+`ReferenceConfigTests` reads those files. These override ship-feature and the
 global rules for this repo:
 
 - **CI is the gate. Agents never run `bin/check`.** Before a push, run `bin/lint` and

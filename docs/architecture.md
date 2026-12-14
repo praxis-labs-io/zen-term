@@ -78,15 +78,24 @@ TerminalKit          the only source target that imports GhosttyKit
   ZenTerm            the chrome
 
   TabKit             pure leaf used by ZenTerm: imports nothing
-  AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
+  AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
+  Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
+  ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
   LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
-  AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  WorktreeKit        Foundation + CryptoKit + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
+  AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
+  WorktreeKit        Foundation + Digests + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
                      workspaces file, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + swift-argument-parser
 ```
+
+**`zen` and every target it imports build for Linux too,** with the static Linux SDK, so a Linux
+machine runs the same `zen`. They import no Apple-only module without a `#if canImport` guard:
+`Digests` stands in for CryptoKit and `Mutex` for `OSAllocatedUnfairLock`. Only `bin/linux-zen`
+compiles the Linux side, so a Mac build does not catch a break there.
+The app bundles each Linux CLI as `Contents/Resources/linux/<arch>/zen.gz`, beside its
+server and `ZenTerm_AgentSetup.bundle`. ZenTerm Server expands `zen.gz` on the Mac and
+installs the executable beside `zenterm-server` on Linux.
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
 ghostty type. The package graph does not stop another target from importing `GhosttyKit`; the
@@ -505,6 +514,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   that shell after restaging its integration's `XDG_DATA_DIRS`, and nu's `use ghostty`, as
   `ShellIntegrationLaunch.reexec` writes it. The command sees the `PATH` that sh's login files
   set, never one that shell's own config sets. Every other shell reads the script itself.
+  A kept Bash run recreates the Bash integration from `GHOSTTY_RESOURCES_DIR` and passes the
+  current `ENV` through `GHOSTTY_BASH_ENV` at exec. A Mac's `/bin/bash` execs plain.
   Every pane, drawer and float pane token a tab releases reaches its window (`onPaneTokensReleased`),
   which hands it to every window (`appWindows`), since a child sits wherever its `pane` put it.
   Each closes that token's children on the next main-queue turn, since the release lands
@@ -646,6 +657,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   `AgentSetupToasts` and `SettingsGeneralSection` drive Settings rows, once-per-launch offers and
   silent updates for untouched outdated installs across all four agents. In `zen`, `AgentLauncher`
   shares `execv` and `PATH` prepending between `zen codex` and `zen agy`.
+  `zen setup <agent> --keep-edits` applies the same rule from the CLI: it installs a missing or
+  untouched outdated integration, skips an edited, newer or current one with a line saying why,
+  and exits 0 when it skips.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
   live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
@@ -1117,8 +1131,8 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **The broadcast names what moved** (`ConfigChange`); no change set reads as `.all`.
   Gate on what a call chain reads, not what it is named after, and default to
   `.theme || .keymap`. `surfaceConfigDiagnostics()` stays ungated because it has its own
-  delivery-aware gate. `ConfigFanOutDifferentialTests` and
-  `ConfigApplierDifferentialTests` assert the gated fan-out matches the ungated one.
+  delivery-aware gate. `ConfigApplierDifferentialTests` asserts the gated fan-out matches the
+  ungated one.
 - **The config-problems notice is replaced all-or-nothing** in
   `WindowController.deliverConfigDiagnosticsNotice`, and retracted by `ConfigApplier`
   only when problems clear.
@@ -1146,6 +1160,16 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   `hc_missing` or `incompatible` waits for a yes, then reruns with `--install` on the same token;
   the first login's ssh master is still up, so nothing asks twice. `MachineAction` offers Log In
   while a machine needs a login and Update while its server is incompatible.
+- **A Linux machine installs from the app's own payload, with no download.** `hc machine add
+  --install` and `hc machine update` pick `Contents/Resources/linux/<arch>/` by the machine's
+  `uname -m`, or `Server/linux/<arch>/` beside a dev build's server. The server expands `zen.gz` on
+  the Mac and copies `zenterm-server`, `zen` and `ZenTerm_AgentSetup.bundle` to `~/.local/bin`, ghostty's
+  shell integration to `${XDG_DATA_HOME:-~/.local/share}/zenterm-server/`, and compiles the
+  `xterm-ghostty` terminfo with `tic -x -o ~/.terminfo` when the machine has `tic`. The machine then
+  reports `os`, `integration` and `terminfo` in `machine.list`, which `ShellIntegrationLaunch` reads.
+  After copying `zen` the install runs `zen setup claude --keep-edits` and `zen setup pi
+  --keep-edits` there within a time limit, and reports a failure in `setup_failed` without failing
+  the install. An update keeps the machine's terminals running.
 - **A machine setup runs in a card the palette opens while a server runs.** `MachineSetupOverlay`
   draws what `MachineSetupDisplay` reads from the `MachineSetup` state: the step's progress, ssh's
   question with its answer, the install confirm, and after an add what the machine still needs.
@@ -1484,16 +1508,19 @@ reports none.
 - **zen-server injects no shell integration.** `ShellIntegrationLaunch` (ServerKit) builds
   the argv and environment libghostty gives a shell it starts: terminfo, `GHOSTTY_*`, and per
   shell `ZDOTDIR`, bash's `--posix` and `ENV`, or `XDG_DATA_DIRS`. It takes the machine's
-  `MachineFacts`: its home, the integration folder and `bin`, the folder of its app's binaries,
-  that its server reports in `hello`. This Mac
+  `MachineFacts`: its home, its OS, the integration folder, `terminfo` and `bin`, the folder of
+  its app's binaries, that its server reports in `hello`. A machine that reports no OS is a Mac.
+  A Mac's `/bin/bash` is bash 3.2, which the bash integration cannot run, so it runs plain there.
+  A Mac's launch sets `TERMINFO` to the app's `terminfo` beside its integration folder. On Linux,
+  the launch sets `TERMINFO` when the server reports a `terminfo` folder, even without shell integration. This Mac
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
   marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
-  `MANPATH`, which this Mac's server inherited, and checks the folders exist. Another machine's
-  environment is unknown, so there it extends the defaults, trusts the folders its server
-  reports, and sets `GHOSTTY_BIN_DIR` to its `bin`. That server appends its `bin` to a terminal's
-  `PATH` itself. `ShellIntegrationParityTests` holds it to what a real surface's shell
-  receives.
+  `MANPATH`, which this Mac's server inherited, and checks the folders exist. For another machine
+  it extends the defaults and sets `GHOSTTY_BIN_DIR` to its `bin`. On Linux, Bash launch checks
+  for its startup script on the machine and preserves its `ENV` and `HISTFILE`. The server appends
+  its `bin` to a terminal's `PATH` itself. `ShellIntegrationParityTests` holds it to what a real
+  surface's shell receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   every launch. Nothing registers a login item: the first `hc` call of a launch starts the
   session's server when none runs.
@@ -1886,9 +1913,9 @@ reports none.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
   echo, attach time, replay size and server memory. Throughput and echo are measured beside
   a direct pane in the same run. Echo alternates keystrokes between the two panes over three
-  rounds and holds the median round to its budget. `ServerTerminalBudgetTests` holds the budgets and runs in
-  every `swift test`, so `bin/check` and CI fail on a missed budget. The script runs only those
-  tests and prints each measurement beside its budget.
+  rounds and holds the median round to its budget. The script and the
+  `Server performance budgets` CI step run `ServerTerminalBudgetTests` with
+  `ZENTERM_MEASURE_SERVER_BUDGETS=1`. The CI step runs on pushes to main.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
   `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
   its own `HC_SESSION`, state and config under `/tmp`.

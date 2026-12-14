@@ -1633,10 +1633,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         (modal?.overlay as? NewWorktreeOverlay) === card
     }
 
-    #if DEBUG
-        func isPresentingForTesting(_ card: NewWorktreeOverlay) -> Bool { isPresenting(card) }
-    #endif
-
     private func reportCarry(_ report: CarryReport) {
         let lost = report.lost
         guard !lost.isEmpty else { return }
@@ -4104,194 +4100,28 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return toast
     }
 
-    func checkForRemovedWorktreesForTesting() { checkForRemovedWorktrees() }
-
-    func pollTitlesForTesting() { refreshTitlesFromCWD() }
-
-    var keepAwakeMenuForTesting: KeepAwakeMenu? { keepAwakeMenu }
-
-    func presentModalForTesting(_ overlay: ModalOverlay) { presentModal(overlay, kind: .workspaceForm) }
-
     func openWorkspaceForTesting(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
         openWorkspace(ws, origin: origin)
     }
 
-    var focusedPanelForTesting: PanelHostView? { activeController?.focusedScrollTarget?.panel }
-    var focusedScrollTargetForTesting: (surface: TerminalSurface, panel: PanelHostView)? {
-        activeController?.focusedScrollTarget
-    }
     var focusedSurfaceForTesting: TerminalSurface? { activeController?.focusedScrollTarget?.surface }
 
     // Not the focused scroll target, which is nil whenever something other than a pane holds focus.
     var anyTerminalSurface: TerminalSurface? { activeController?.allSurfaces.first }
 
-    func presentSurfaceFailureToastForTesting(retry: @escaping () -> Void, close: @escaping () -> Void) {
-        SurfaceFailureToast.show(in: toasts, retry: retry, close: close)
-    }
-
-    func notifyAgentForTesting(tabIndex: Int, message: String) {
-        guard activeTabIDs.indices.contains(tabIndex) else { return }
-        notifyAgentForTesting(tab: activeTabIDs[tabIndex], message: message)
-    }
-
-    func waitingToastForTesting(tabIndex: Int) -> ToastView? {
-        guard activeTabIDs.indices.contains(tabIndex) else { return nil }
-        return attentionCards[activeTabIDs[tabIndex]]
-    }
-
-    func notifyCommandFinishedForTesting(tabIndex: Int, result: TerminalCommandResult) {
-        guard activeTabIDs.indices.contains(tabIndex) else { return }
-        let id = activeTabIDs[tabIndex]
-        commandFinished(surface: controller(id)?.focusedSurfaceID, id: id, result: result)
-    }
-
-    func attentionStateForTesting(tabIndex: Int) -> SurfaceAttention? {
-        guard activeTabIDs.indices.contains(tabIndex) else { return nil }
-        let state = attention.state(tab: activeTabIDs[tabIndex])
-        return state > .working ? state : nil
-    }
-
-    func notifyProgramStatusForTesting(tabIndex: Int, status: TerminalProgramStatus?) {
-        guard activeTabIDs.indices.contains(tabIndex),
-            let surface = controller(activeTabIDs[tabIndex])?.focusedSurfaceID
-        else { return }
-        programStatusChanged(surface: surface, status: status)
-    }
-
-    func notifyProgressForTesting(tabIndex: Int, progress: TerminalProgress?) {
-        guard activeTabIDs.indices.contains(tabIndex),
-            let surface = controller(activeTabIDs[tabIndex])?.focusedSurfaceID
-        else { return }
-        progressChanged(surface: surface, progress: progress)
-    }
-
-    var windowAttentionForTesting: SurfaceAttention { attention.windowState }
-
-    func drawerAttentionForTesting(_ edge: DrawerEdge) -> SurfaceAttention { drawerAttention(edge) }
-
-    func floatAttentionForTesting(_ id: String) -> SurfaceAttention { floatAttention(id) }
-
-    func surfaceAttentionForTesting(_ id: SurfaceID) -> SurfaceAttention { attention.state(of: id) }
-
     var dockForTesting: ToggleDock { dock }
 
-    func tabTitleForTesting(index: Int) -> String? {
-        guard activeTabIDs.indices.contains(index) else { return nil }
-        return title(of: activeTabIDs[index])
-    }
-
-    func surfaceAttentionForTesting(tabIndex: Int) -> SurfaceAttention? {
-        guard activeTabIDs.indices.contains(tabIndex) else { return nil }
-        return attention.state(tab: activeTabIDs[tabIndex])
-    }
-
     func newTabForTesting() { handle(.newTab) }
-    func closeTabForTesting(index: Int) {
-        guard activeTabIDs.indices.contains(index) else { return }
-        closeTab(activeTabIDs[index], by: .user)
-    }
-
-    func selectTabForTesting(index: Int) {
-        guard activeTabIDs.indices.contains(index) else { return }
-        select(activeTabIDs[index])
-    }
-
-    func renameActiveTabForTesting(to name: String) {
-        activeWorkspace.activeID.map { renameTab($0, to: name) }
-    }
-
-    func renameTabForTesting(index: Int) {
-        guard activeTabIDs.indices.contains(index) else { return }
-        openRenameTab(activeTabIDs[index])
-    }
 
     var floatsForTesting: ToolFloatController { floats }
 
     var tabOrderForTesting: [TabID] { activeTabIDs }
-    var tabTitlesForTesting: [String] { activeTabIDs.map { title(of: $0) } }
-
-    var activeTabIDForTesting: TabID? { activeWorkspace.activeID }
 
     var workspaceIDsForTesting: [WorkspaceID] { workspaces.map(\.id) }
 
     var workspaceNamesForTesting: [String] { workspaces.map(\.name) }
 
-    var sidebarForTesting: SidebarController { sidebar }
-
-    var containerForTesting: NSView { container }
-
-    var activeWorkspaceIDForTesting: WorkspaceID { activeWorkspace.id }
-
-    func addWorkspaceForTesting(name: String, folder: URL) -> WorkspaceID {
-        let id = mintTabID()
-        let workspace = WorkspaceController(
-            id: mintWorkspaceID(), isConfigured: true, name: name, folder: folder, firstTab: id)
-        workspaces.append(workspace)
-        let controller = makeController(cwd: folder, in: workspace)
-        workspace.setController(controller, for: id)
-        wire(controller, id: id)
-        controller.start()
-        return workspace.id
-    }
-
-    func activateWorkspaceForTesting(_ id: WorkspaceID) { activate(id) }
-
-    func tabIDsForTesting(workspace id: WorkspaceID) -> [TabID] {
-        workspaces.first { $0.id == id }?.tabIDs ?? []
-    }
-
     func controllerForTesting(tab id: TabID) -> TabController? { controller(id) }
-
-    func notifyAgentForTesting(tab id: TabID, message: String) {
-        let surface = controller(id)?.focusedSurfaceID
-        surface.map { agents.identify($0, name: nil, source: .signal) }
-        agentNotified(surface: surface, id: id, notification: TerminalNotification(title: "", body: message))
-    }
-
-    func attentionStateForTesting(tab id: TabID) -> SurfaceAttention { attention.state(tab: id) }
-
-    func agentStateForTesting(_ surface: SurfaceID) -> AttentionTone {
-        AttentionTone(wait: attention.agentWait(of: surface), working: attention.isWorking(surface))
-    }
-
-    func agentWaitForTesting(_ surface: SurfaceID) -> AttentionStore.AgentWait? { attention.agentWait(of: surface) }
-
-    func agentRowForTesting(_ surface: SurfaceID) -> SidebarAgentItem? {
-        agentItems().first { $0.id == surface }
-    }
-
-    var focusedSurfaceIDForTesting: SurfaceID? { activeController?.focusedSurfaceID }
-
-    func trackAgentExitsForTesting() { trackAgentExits() }
-
-    func terminalSurfaceForTesting(_ surface: SurfaceID) -> TerminalSurface? { terminalSurface(surface) }
-
-    func identifyAgentForTesting(_ surface: SurfaceID, name: String) {
-        agents.identify(surface, name: name, source: .launch)
-    }
-
-    func agentMessageForTesting(_ surface: SurfaceID) -> String? { agents.agents[surface]?.message }
-
-    func agentNameForTesting(_ surface: SurfaceID) -> String? { agents.agents[surface]?.name }
-
-    func waitingToastForTesting(tab id: TabID) -> ToastView? { attentionCards[id] }
-
-    func notifyCommandFinishedForTesting(tab id: TabID, result: TerminalCommandResult) {
-        commandFinished(surface: controller(id)?.focusedSurfaceID, id: id, result: result)
-    }
-
-    func closeTabForTesting(tab id: TabID) { closeTab(id, by: .user) }
-
-    func workspaceAttentionForTesting(_ id: WorkspaceID) -> SurfaceAttention {
-        guard let workspace = workspaces.first(where: { $0.id == id }) else { return .idle }
-        return attention.state(tabs: workspace.tabIDs)
-    }
-
-    var hasBuiltToastsForTesting: Bool { builtToasts != nil }
-
-    var backdropTintColorForTesting: NSColor? {
-        tint.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
-    }
 
     private func clearAttention(_ id: TabID) {
         attention.markSeen(tab: id)

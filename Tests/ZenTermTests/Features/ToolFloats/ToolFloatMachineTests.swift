@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .fakeRunner)
 @MainActor
 final class ToolFloatMachineTests {
     private static let air = ShellMachine.machine(
@@ -28,7 +28,7 @@ final class ToolFloatMachineTests {
 
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 700))
     private var folder = URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true)
-    private let runner = FakeRunner.install()
+    private let runner = FakeRunnerScope.current
     private var machine = ToolFloatMachineTests.air
     private var spawned: [RecordingSurface] = []
     private var started: [(tool: String, config: TerminalSurfaceConfig)] = []
@@ -68,7 +68,6 @@ final class ToolFloatMachineTests {
 
     isolated deinit {
         floats.shutdown(by: .agent)
-        MachineCommand.runOverrideForTesting = nil
     }
 
     private func lazygit(

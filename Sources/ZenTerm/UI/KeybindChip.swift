@@ -52,10 +52,6 @@ final class KeybindChip: ControlView, ThemeReapplying {
 
     func reapplyTheme() { restyle() }
 
-    var renderedShortcutForTesting: String? {
-        (host.subviews.first as? KeycapView)?.shortcut
-    }
-
     private func placeholder(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = ChromeType.font(.small)

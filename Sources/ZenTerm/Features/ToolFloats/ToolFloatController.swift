@@ -171,7 +171,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     var shownSurface: TerminalSurface? { activeFloat?.surface }
-    var shownOverlayForTesting: SurfaceFloatOverlay? { activeFloat?.overlay }
 
     func refocus() {
         guard let active = activeFloat else { return }

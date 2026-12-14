@@ -148,8 +148,6 @@ final class SegmentedControl: ControlView, ThemeReapplying {
         Motion.stretch(selectedSurface, to: segments[selectedIndex].frame, animated: animated && window != nil)
     }
 
-    var segmentsForTesting: [NSView] { segments }
-
     #if DEBUG
         func forceFocusForGallery() { setKeyboardFocus(true) }
         func forceHoverForGallery(segment index: Int) { segments[index].setHovered(true) }

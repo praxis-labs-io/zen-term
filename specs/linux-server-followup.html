@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Linux Server: Follow-up</title><style>:root{color-scheme:dark;--bg:#15161a;--s:#202229;--r:#292c35;--l:#3b3f4b;--t:#e8e9ee;--m:#a4a8b4;--a:#69b7ff;--g:#76d39b;--y:#e6c56a;--d:#ed8585}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.45}main{max-width:1100px;margin:auto;padding:24px 26px 60px}h1{font-size:25px;margin:0 0 5px}h2{font-size:18px;margin:28px 0 10px;border-bottom:1px solid var(--l);padding-bottom:7px}h3{font-size:14px;color:var(--a);margin:16px 0 5px}p,li{color:var(--m)}strong{color:var(--t)}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:#101116;border:1px solid var(--l);border-radius:5px;padding:1px 5px;color:#dce0ea;word-break:break-all}.status{color:var(--g);font-size:12px}.lede{font-size:15px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:11px}.card{background:var(--s);border:1px solid var(--l);border-radius:9px;padding:12px}.card p{margin:6px 0 0}.pill{font-size:11px;padding:1px 8px;border-radius:999px;font-weight:600;margin-left:6px}.hi{background:#3a2a1c;color:var(--y)}.med{background:#1f2c3d;color:var(--a)}.low{background:#262830;color:var(--m)}.call{border-left:3px solid var(--y);padding:8px 11px;background:#29271e;color:#ded5b0;margin:10px 0}.good{color:var(--g)}.bad{color:var(--d)}table{width:100%;border-collapse:collapse}td,th{padding:7px 6px;border-bottom:1px solid var(--l);text-align:left;vertical-align:top}th{color:var(--m);font-weight:500}ul{padding-left:20px}</style></head><body><main>
+<h1>Linux server: follow-up</h1><div class="status">First release merged 2026-12-14 · project P-ZEN-105 · source spec: specs/linux-server.md</div>
+<p class="lede">Everything the first Linux release left open: what must pass before a release ships it, the work deferred to later, and the leftovers on this Mac and on omakase-desk.</p>
+
+<h2>Shipped</h2>
+<table><tr><th>PR</th><th>Tickets</th><th>Merged as</th></tr>
+<tr><td>zen-server #57</td><td>ZEN-1124 install a Linux machine from the app's payload</td><td><code>c8b0eee</code></td></tr>
+<tr><td>#798</td><td>ZEN-1125 payloads in the app, zen-server pin</td><td><code>bfd78ef</code></td></tr>
+<tr><td>#801</td><td>ZEN-1126 Linux zen, <code>zen setup --keep-edits</code></td><td><code>d4d800a</code></td></tr>
+<tr><td>#807</td><td>ZEN-1301 + ZEN-1306 bash integration, terminfo, kept runs</td><td><code>95277f6</code></td></tr>
+<tr><td>#809</td><td>ZEN-1303 + ZEN-1304 + ZEN-1305 zen.gz, notices, Linux zen CI job</td><td><code>0084d44</code></td></tr></table>
+<p>An integration dev build of every branch passed a live check on omakase-desk before the merges: install, update, <code>--keep-edits</code>, bash integration and a kept run.</p>
+
+<h2>Before a release ships Linux</h2>
+<div class="call"><strong>ZEN-1311</strong> gates the release. Everything it depends on is on main.</div>
+<div class="grid">
+<div class="card"><strong>Notarize with the payloads</strong><span class="pill hi">ZEN-1311</span><p>No one has notarized an app that carries <code>Contents/Resources/linux/</code> and its ELF files. Sign, notarize and staple a release build.</p></div>
+<div class="card"><strong>Add Machine from a packaged app</strong><span class="pill hi">ZEN-1311</span><p>Every check so far used a dev build or the server directly. Add a Linux machine from a packaged app: install, bash pane, busy and exit codes, <code>zen</code> on the machine.</p></div>
+<div class="card"><strong>Linux zen CI job</strong><span class="pill hi">ZEN-1311</span><p>First run on #809: 6m07s, 3m47s of it compiling both CPUs. It is not a required check. Decide whether it becomes one.</p></div>
+</div>
+
+<h2>Deferred</h2>
+<p>Linear milestone "Deferred from the first Linux release" in the Linux server project.</p>
+<div class="grid">
+<div class="card"><strong>Handback design</strong><span class="pill med">ZEN-1201</span><p>A float or split whose tab is gone, on a machine no app runs on, stays unshown. The branch at <code>30774796b</code> loses panes on handback: a late save can drop another app's pane, and a handback can close a child web pane. Design first: model a pane moving between tabs as distinct from closing, in <code>LayoutMerge</code> and <code>TabController.applyLayout</code>.</p></div>
+<div class="card"><strong>Helper across documents</strong><span class="pill med">ZEN-1302</span><p>Blocked by ZEN-1201. Branch at <code>ef6cc34e0</code>, never pushed.</p></div>
+<div class="card"><strong>Linux zen version</strong><span class="pill med">ZEN-1309</span><p><code>zen --version</code> on Linux prints <code>0.0.0+src</code>. Stamp the release version into <code>bin/linux-zen build</code>.</p></div>
+<div class="card"><strong>zen-server toolchain pins</strong><span class="pill low">ZEN-1310</span><p>zen-server has no Rust or Zig pin. Its Linux build borrows zen-term's.</p></div>
+<div class="card"><strong>settings.json key order</strong><span class="pill low">ZEN-1312</span><p><code>zen setup claude</code> rewrites <code>~/.claude/settings.json</code> with sorted keys.</p></div>
+<div class="card"><strong>Hashed ncurses</strong><span class="pill low">no ticket</span><p>On a machine whose ncurses only writes hashed terminfo folders, the install compiles terminfo but cannot report where. The installer warns. Named in zen-server #57.</p></div>
+</div>
+
+
+<h2>Cleanup</h2>
+<p class="good">Done 2026-12-14: merged worktrees removed in both repos, and the backups on omakase-desk deleted after checking all 358 original files were still in place.</p>
+<h3>Still on this Mac</h3>
+<ul>
+<li>Worktrees for the deferred ZEN-1201 and ZEN-1302 branches, under <code>~/.zenterm/worktrees/zen-term-5d2d7ad5/</code>. Keep them for the handback design.</li>
+<li>Local branch refs for the merged tickets. Squash merges leave them unmerged in git's eyes, so <code>git branch -d</code> refuses them.</li>
+<li>swiftly with Swift 6.4.3 and the static Linux SDK in <code>~/.swiftly</code>, for <code>bin/linux-zen</code>.</li>
+<li>Screen Recording and Accessibility grants used to drive the dev build. Revoke in System Settings if wanted.</li>
+</ul>
+<h3>omakase-desk</h3>
+<ul><li>Runs zenterm-server <code>3f16341</code> from the integration build. An app packaged from main offers Update to <code>c8b0eee</code>.</li></ul>
+<h3>The epic spec</h3>
+<p>When ZEN-1311 closes the epic, fold what is architectural in <code>specs/linux-server.md</code> into <code>docs/architecture.md</code>, then delete that spec and this page.</p>
+</main></body></html>

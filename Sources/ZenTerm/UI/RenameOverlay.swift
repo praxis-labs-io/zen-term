@@ -22,8 +22,6 @@ final class RenameOverlay: ModalShell, ModalOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    var nameFieldForTesting: FieldBox { nameField }
-
     func focusInitialResponder() {
         window?.makeFirstResponder(nameField.field)
         nameField.field.currentEditor()?.selectAll(nil)

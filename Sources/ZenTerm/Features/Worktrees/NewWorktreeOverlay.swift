@@ -260,13 +260,6 @@ final class NewWorktreeOverlay: ModalShell, ModalOverlay {
 
     var branchName: String { branchField.text.trimmingCharacters(in: .whitespaces) }
 
-    #if DEBUG
-        func setBranchForTesting(_ branch: String) {
-            branchField.box.setText(branch)
-            refreshValidity()
-        }
-    #endif
-
     var isExistingBranch: Bool { options.branches.contains(branchName) }
 
     /// `defaultBase` is a remote ref and checking one out detaches HEAD, so this is the local name.

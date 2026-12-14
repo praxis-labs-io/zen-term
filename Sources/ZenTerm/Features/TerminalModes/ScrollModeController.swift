@@ -532,9 +532,6 @@ final class ScrollModeController {
         refreshCursor()
     }
 
-    var isFlashingForTesting: Bool { flashLevel > 0 }
-    var lastPositionForTesting: TerminalScrollPosition? { lastPosition }
-
     private static let flashFrame: TimeInterval = 1.0 / 60
 
     private func refreshCursor() {

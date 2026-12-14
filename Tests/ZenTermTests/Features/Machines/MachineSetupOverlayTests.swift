@@ -8,7 +8,7 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 @MainActor
-@Suite(.leakChecked)
+@Suite(.leakChecked, .reducedMotion)
 struct MachineSetupOverlayTests {
     private let cli = FakeMachineCLI()
     private let logins = MachineLogins(after: { _, _ in })

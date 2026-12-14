@@ -352,8 +352,8 @@ order.
 **No test waits on real time: never `Task.sleep`, and never a fixed delay.** A product delay goes
 through an injected `MainClock`, and the test hands it a `ManualClock`, which moves only on
 `clock.advance(by:)`. `WindowTestCase` hands every window one, so the title poll, the idle hold, the
-sidebar's edge hold and toast countdowns wait for the test. Motion lands with `landings.land()`. What no clock drives, such as a server or a process, is awaited on
-its event with `waitUntil` from `ZenTermTestSupport`. A check that nothing more happens runs after
+sidebar's edge hold and toast countdowns wait for the test. Use `waitUntil` from
+`ZenTermTestSupport` to await a server or process event. A check that nothing more happens runs after
 `drainMainQueue()`, which lands what is already queued on main.
 
 **Wait for an async state before asserting it.** Never read it straight after the event that causes it.
@@ -463,8 +463,8 @@ background (unhiding the ring) before marking it.
 changes cell size without changing the state. Mark dirty unconditionally when derived geometry is not
 stored.
 
-**Suites that mount views inherit `WindowTestCase`.** XCTest tears down no AppKit state, so windows
-accumulate across the run. Its sweep hangs off `tearDownWithError` after `super`, because XCTest runs
+**Window wiring suites use `WindowTestCase` in `IntegrationTests/WindowWiring`.** XCTest leaves
+AppKit windows open across the run. Its sweep hangs off `tearDownWithError` after `super`, because XCTest runs
 `tearDown` before `tearDownWithError` and most suites clean up in the latter; every subclass calls
 `super.tearDownWithError()` last. It closes rather than orders out, because `windowWillClose` drives
 teardown and orphaned shells otherwise outlive the process. It clears `isReleasedWhenClosed` before
@@ -482,13 +482,6 @@ roots of dead owners, so a cancelled run is cleaned up by the next one. A server
 process's environment, so a suite that runs zsh points `ZDOTDIR` at a folder of its own, or
 the shell reads the developer's `.zshrc`.
 
-**`WindowTestCase` also owns motion.** It pins Reduce Motion on and points `Motion.landing` at its
-`landings` in setup, and restores both after the sweep. A suite that turns motion on sets
-`Motion.isReduceMotionEnabled = { false }` and lands each completion with `landings.land()`, which
-runs only the completions held at the call.
-`MotionOverrideRestoreTests` and `WindowSweepTests` drive the hooks directly, because a hook that stops
-firing fails nothing.
-
 **`mountAndStart()` does not order the window in, so it forces layout itself.** AppKit runs no
 automatic layout for a window never ordered in; views keep zero bounds and `split` refuses on
 `minSplitExtent`. Suites testing key routing order the window in explicitly. To count leaked windows by hand, use
@@ -504,15 +497,13 @@ cannot be `CaseIterable`, so a payload-free mirror (`ReservedChord.Family`) list
 
 **A live surface is born at a default size, so settle it before a test prints or measures.** It
 takes its view's size a main-queue turn after mounting, which rewraps what printed and moves row
-indices, columns and `viewportTop`; a 1x CI display races differently from a 2x laptop. Wait through
-`settledColumns` first. Anything that does not need real ghostty belongs in a
-`RecordingSurface` test instead.
+indices, columns and `viewportTop`. A 1x CI display races differently from a 2x laptop. Wait for
+the grid to match the view size. Use `RecordingSurface` for tests that can run without ghostty.
 
 **libghostty sends no scrollbar report for a surface whose window it treats as occluded.** A test
 window behind other windows on a laptop gets none, while CI's visible window does, so behavior driven
 by `scrollPositionDidChange` passes locally and fails on CI. Drive it with reports into a
-`RecordingSurface`, or set `drawsWhileOccludedForTesting` on the live surface's `GhosttyHostView`
-when only real ghostty shows the bug.
+`RecordingSurface`.
 
 **When a test's premise expires, invert it rather than deleting it.** `BackendShadowTests` and
 `BackendShadowSweepTests` assert an empty freed set against a live backend, with a liveness canary so

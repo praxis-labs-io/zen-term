@@ -115,7 +115,6 @@ final class KeepAwakeIndicator: ControlView, ThemeReapplying {
     }
 
     var showsDisplayForTesting: Bool { glyph.image != nil && glyph.image === Self.displayImage }
-    var tooltipLabelForTesting: String { tooltip.label }
     var awakeTextForTesting: String? { awakeLabel.isHidden ? nil : awakeLabel.stringValue }
     var detailTextForTesting: String? { detailLabel.isHidden ? nil : detailLabel.stringValue }
 

@@ -36,10 +36,6 @@ final class RegionCommandField: ControlView, NSTextFieldDelegate, ThemeReapplyin
     private(set) var opensFocused = false
     private(set) var isEditing = false
 
-    var isCornerButtonVisibleForTesting: Bool { !cornerButton.isHidden }
-    var cornerButtonForTesting: IconButton { cornerButton }
-    var isMarkerVisibleForTesting: Bool { !marker.isHidden && !opensFocusedLabel.isHidden }
-
     init(region: Workspace.Region) {
         self.region = region
         super.init(frame: .zero)

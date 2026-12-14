@@ -5,7 +5,6 @@ final class FormErrorLabel: NSTextField, ThemeReapplying {
 
     private(set) var tone = Tone.destructive
     private var announced: String?
-    var onAnnounceForTesting: ((String) -> Void)?
     lazy var isOnScreen: () -> Bool = { [weak self] in self?.window != nil }
 
     init(maximumLines: Int = 0) {
@@ -33,7 +32,6 @@ final class FormErrorLabel: NSTextField, ThemeReapplying {
         guard message != announced else { return }
         announced = message
         guard isOnScreen() else { return }
-        onAnnounceForTesting?(message)
         NSAccessibility.post(
             element: self, notification: .announcementRequested,
             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high])

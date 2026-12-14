@@ -23,10 +23,12 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             env["PATH"] = Self.appending(bin, to: path)
         }
         if thisMac == nil, let bin = machine.bin { env["GHOSTTY_BIN_DIR"] = bin }
+        if !machine.isMac { env["TERMINFO"] = machine.terminfo }
         guard let resources = machine.integration else {
             self.init(argv: argv, environment: env, shell: nil)
             return
         }
+        if machine.isMac { env["TERMINFO"] = (resources as NSString).deletingLastPathComponent + "/terminfo" }
         env.merge(Self.terminalEnvironment(inherited: inherited, resources: resources)) { $1 }
         let integration = resources + "/shell-integration"
         let exists: (String) -> Bool = { thisMac == nil || FileManager.default.fileExists(atPath: $0) }
@@ -47,19 +49,30 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             Self.prependDataDirectory(integration, to: &env)
             command = Self.nushellCommand(argv)
         case .bash:
-            guard exists(integration + "/bash/ghostty.bash") else { break }
-            command = Self.bashCommand(
-                argv, inherited: inherited, home: machine.home, integration: integration, env: &env)
+            if !machine.isMac {
+                let script = Self.bashReexec(argv, onMac: false) { PaneLaunchScript.singleQuoted($0, for: "/bin/sh") }
+                command = script.map { ["/bin/sh", "-c", $0] }
+                break
+            }
+            let startup = resources + "/" + Self.bashIntegration
+            guard exists(startup), let bash = Self.bashCommand(argv, onMac: true, env: &env) else { break }
+            env["GHOSTTY_BASH_ENV"] = inherited["ENV"]
+            env["ENV"] = startup
+            if inherited["HISTFILE"] == nil, let home = machine.home {
+                env["HISTFILE"] = home + "/.bash_history"
+                env["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
+            }
+            command = bash
         case nil:
             break
         }
         self.init(argv: command ?? argv, environment: env, shell: command == nil ? nil : shell)
     }
 
-    /// The end of a `-c` launch script: shell text that `exec`s `shellArgv`, restaging zsh's, nu's and elvish's
+    /// The end of a `-c` launch script: shell text that `exec`s `shellArgv`, restaging bash's, zsh's, nu's and elvish's
     /// integration, which the script's shell did not pass on. `word` quotes an argument for the script's shell, which is
     /// zsh for zsh and reads sh for nu and elvish, as `PaneLaunchScript` picks it.
-    public static func reexec(_ shellArgv: [String], quoting word: (String) -> String) -> String {
+    public static func reexec(_ shellArgv: [String], onMac: Bool, quoting word: (String) -> String) -> String {
         func exec(_ argv: [String]) -> String { "exec " + argv.map(word).joined(separator: " ") }
         switch shellArgv.first.flatMap(detect) {
         case .zsh:
@@ -70,7 +83,9 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             return dataDirectoryRestage(then: exec(shellArgv)) + exec(shellArgv)
         case .nushell:
             return dataDirectoryRestage(then: exec(nushellCommand(shellArgv) ?? shellArgv)) + exec(shellArgv)
-        case .bash, .fish, nil:
+        case .bash:
+            return bashReexec(shellArgv, onMac: onMac, quoting: word) ?? exec(shellArgv)
+        case .fish, nil:
             return exec(shellArgv)
         }
     }
@@ -94,7 +109,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
 
     static func detect(_ executable: String) -> Shell? {
         switch (executable as NSString).lastPathComponent {
-        case "bash": executable == "/bin/bash" ? nil : .bash
+        case "bash": .bash
         case "elvish": .elvish
         case "fish": .fish
         case "nu": .nushell
@@ -104,29 +119,29 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     }
 
     private static func terminalEnvironment(inherited: [String: String], resources: String) -> [String: String] {
-        let parent = (resources as NSString).deletingLastPathComponent
         let dataDirectories = inherited["XDG_DATA_DIRS"] ?? "/usr/local/share:/usr/share"
         return [
             "GHOSTTY_RESOURCES_DIR": resources,
             "GHOSTTY_SHELL_FEATURES": features,
             "TERM": "xterm-256color",
-            "TERMINFO": parent + "/terminfo",
             "COLORTERM": "truecolor",
             "XDG_DATA_DIRS": appending(resources + "/..", to: dataDirectories),
             "MANPATH": (inherited["MANPATH"] ?? "") + ":" + resources + "/../man",
         ]
     }
 
-    /// The folder of the running program's executable, with links resolved, as libghostty reads it for
-    /// `GHOSTTY_BIN_DIR`.
-    public static var executableDirectory: String? {
-        var size: UInt32 = 0
-        _ = _NSGetExecutablePath(nil, &size)
-        var raw = [CChar](repeating: 0, count: Int(size))
-        guard _NSGetExecutablePath(&raw, &size) == 0, let real = realpath(raw, nil) else { return nil }
-        defer { free(real) }
-        return (String(cString: real) as NSString).deletingLastPathComponent
-    }
+    #if canImport(Darwin)
+        /// The folder of the running program's executable, with links resolved, as libghostty reads it for
+        /// `GHOSTTY_BIN_DIR`.
+        public static var executableDirectory: String? {
+            var size: UInt32 = 0
+            _ = _NSGetExecutablePath(nil, &size)
+            var raw = [CChar](repeating: 0, count: Int(size))
+            guard _NSGetExecutablePath(&raw, &size) == 0, let real = realpath(raw, nil) else { return nil }
+            defer { free(real) }
+            return (String(cString: real) as NSString).deletingLastPathComponent
+        }
+    #endif
 
     /// The variables of `environment`, inherited from a ZenTerm pane, to overwrite so that no colon-separated list in
     /// it, such as `PATH` or a version manager's saved copy of it, names the binaries folder of the ZenTerm that ran
@@ -168,10 +183,24 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         return command
     }
 
-    private static func bashCommand(
-        _ argv: [String], inherited: [String: String], home: String?, integration: String,
-        env: inout [String: String]
-    ) -> [String]? {
+    private static let bashIntegration = "shell-integration/bash/ghostty.bash"
+
+    private static func bashReexec(_ argv: [String], onMac: Bool, quoting word: (String) -> String) -> String? {
+        var env: [String: String] = [:]
+        guard let bash = bashCommand(argv, onMac: onMac, env: &env) else { return nil }
+        let startup = #""$GHOSTTY_RESOURCES_DIR/\#(bashIntegration)""#
+        let exports = env.sorted { $0.key < $1.key }.map { "export \($0.key)=\(word($0.value)); " }.joined()
+        let history =
+            #"if ! command printenv HISTFILE >/dev/null; then export HISTFILE="${HISTFILE-$HOME/.bash_history}"; "#
+            + "export GHOSTTY_BASH_UNEXPORT_HISTFILE=1; fi; "
+        return "if [ -n \"${GHOSTTY_RESOURCES_DIR-}\" ] && [ -f \(startup) ] && [ -r \(startup) ]; then "
+            + #"export GHOSTTY_BASH_ENV="${ENV-}"; "# + "export ENV=\(startup); "
+            + history + exports + "exec \(bash.map(word).joined(separator: " ")); fi; "
+            + "exec \(argv.map(word).joined(separator: " "))"
+    }
+
+    private static func bashCommand(_ argv: [String], onMac: Bool, env: inout [String: String]) -> [String]? {
+        guard !(onMac && argv[0] == "/bin/bash") else { return nil }
         var command = [argv[0], "--posix"]
         var inject = "1"
         var rcfile: String?
@@ -192,14 +221,8 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
                 command.append(arg)
             }
         }
-        if let old = inherited["ENV"] { env["GHOSTTY_BASH_ENV"] = old }
-        env["ENV"] = integration + "/bash/ghostty.bash"
         env["GHOSTTY_BASH_INJECT"] = inject
         if let rcfile { env["GHOSTTY_BASH_RCFILE"] = rcfile }
-        if inherited["HISTFILE"] == nil, let home {
-            env["HISTFILE"] = home + "/.bash_history"
-            env["GHOSTTY_BASH_UNEXPORT_HISTFILE"] = "1"
-        }
         return command
     }
 

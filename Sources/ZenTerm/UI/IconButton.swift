@@ -162,7 +162,6 @@ final class IconButton: ControlView, ThemeReapplying {
     }
 
     var tooltipLabelForTesting: String { tooltip.label }
-    var tooltipShortcutForTesting: String? { tooltip.shortcutForTesting }
 
     func reapplyTheme() { update() }
 

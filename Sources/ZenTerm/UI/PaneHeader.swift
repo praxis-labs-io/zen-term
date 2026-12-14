@@ -392,17 +392,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     var nameForTesting: String { nameField.stringValue }
     var pathForTesting: String? { pathField.isHidden || shownReadout != nil ? nil : pathField.stringValue }
-    var readoutForTesting: String? { pathField.isHidden || shownReadout == nil ? nil : pathField.stringValue }
     var processForTesting: ProcessIcon { content.process }
-    var showsNameForTesting: Bool { !nameField.isHidden }
-    var addressFieldForTesting: PaneAddressField { addressBox }
-    #if DEBUG
-        var addressSuggestionsForTesting: AddressSuggestions { addressSuggestions }
-    #endif
-    var chipForTesting: ProcessIcon { chip.process }
-    var showsTitleAndControlsForTesting: Bool { !nameField.isHidden && !controlStack.isHidden }
-    var showsControlsForTesting: Bool { !controlStack.isHidden }
-    var noticeTooltipForTesting: String? { showsNotice ? noticeTip.label : nil }
     var controlsForTesting: [Control] { controls }
     var visibleControlsForTesting: [Control] {
         controls.filter { buttons[$0]?.isHidden == false }
