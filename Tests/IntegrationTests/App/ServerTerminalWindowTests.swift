@@ -150,6 +150,12 @@ final class ServerTerminalWindowTests {
     }
 
     @Test func closingTheLastWindowWithAProgramRunning_asksNothing_andReopeningReattachesItsTerminal() async throws {
+        let defaults = UserDefaults.standard
+        let noticeKey = LastWindowNotice.shownKey
+        let originalNotice = defaults.object(forKey: noticeKey)
+        defaults.set(true, forKey: noticeKey)
+        defer { defaults.set(originalNotice, forKey: noticeKey) }
+
         try await probe.connect()
         let delegate = try launch(server)
         let c = try await firstWindow(of: delegate, "the launch window")
