@@ -334,6 +334,14 @@ final class PaneCanvasControllerTests {
         #expect(received == result)
     }
 
+    @Test func aCanvasNotYetLaidOut_reportsNoRoomAboveTheFloors() {
+        let unmounted = PaneCanvasController(makeSurface: { RecordingSurface() })
+        defer { unmounted.shutdown(by: .agent) }
+
+        #expect(unmounted.roomAboveFloors == nil)
+        #expect(controller.roomAboveFloors == NSSize(width: 900 - PaneFloor.width, height: 600 - PaneFloor.height))
+    }
+
     @Test func split_reusesRetainedHost() throws {
         let first = controller.focusedLeafID
         let original = try #require(controller.hostsForTesting[first], "the first leaf must have a host after start()")

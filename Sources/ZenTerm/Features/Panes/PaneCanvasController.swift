@@ -781,8 +781,10 @@ final class PaneCanvasController: NSObject {
         return newLeaf
     }
 
-    // How far the canvas can shrink before a pane meets its floor, negative where a pane is already under it.
-    var roomAboveFloors: NSSize {
+    // How far the canvas can shrink before a pane meets its floor, negative where a pane is already under it. Nil
+    // until the canvas is laid out, since an empty canvas says nothing about the room around it.
+    var roomAboveFloors: NSSize? {
+        guard !canvasView.bounds.isEmpty else { return nil }
         let gap = Double(ChromeMetrics.panelGap)
         return NSSize(
             width: canvasView.bounds.width - tree.root.minimumExtent(on: .vertical, gap: gap),

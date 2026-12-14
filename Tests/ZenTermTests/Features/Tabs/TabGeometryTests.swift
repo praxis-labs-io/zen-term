@@ -28,7 +28,7 @@ final class TabGeometryTests {
         let needed = NSSize(width: 2 * PaneFloor.width + ChromeMetrics.panelGap, height: PaneFloor.height)
         let window = NSSize(width: 1400, height: 900)
 
-        let floor = tab.windowSizeHoldingPaneFloors(from: window)
+        let floor = try #require(tab.windowSizeHoldingPaneFloors(from: window))
 
         #expect(abs(floor.width - (window.width - (canvas.width - needed.width))) <= 0.5)
         #expect(abs(floor.height - (window.height - (canvas.height - needed.height))) <= 0.5)

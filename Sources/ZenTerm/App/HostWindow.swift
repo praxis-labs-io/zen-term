@@ -79,12 +79,16 @@ final class HostWindow: NSWindow {
     // The frame size the active tab's panes need at their floors, given the current frame size.
     var paneFloorSize: (NSSize) -> NSSize? = { _ in nil }
 
-    // A resize drag stops where a pane meets its floor, and never grows a window whose panes are already squeezed.
     func sizeKeepingPaneFloors(_ proposed: NSSize) -> NSSize {
-        guard let floor = paneFloorSize(frame.size) else { return proposed }
+        Self.size(proposed, keepingPaneFloors: paneFloorSize(frame.size), from: frame.size)
+    }
+
+    // A resize drag stops where a pane meets its floor, and never grows a window whose panes are already squeezed.
+    static func size(_ proposed: NSSize, keepingPaneFloors floor: NSSize?, from current: NSSize) -> NSSize {
+        guard let floor else { return proposed }
         return NSSize(
-            width: max(proposed.width, min(floor.width, frame.width)),
-            height: max(proposed.height, min(floor.height, frame.height)))
+            width: max(proposed.width, min(floor.width, current.width)),
+            height: max(proposed.height, min(floor.height, current.height)))
     }
 
     // A frame saved by an older build, on a wider screen, or for fewer panes can sit under the minimum or off the

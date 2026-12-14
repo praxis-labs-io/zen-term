@@ -294,8 +294,8 @@ final class TabController: NSObject {
     var onFocusChanged: (() -> Void)?
 
     // The window frame size, measured from `current`, whose canvas holds every pane at its floor.
-    func windowSizeHoldingPaneFloors(from current: NSSize) -> NSSize {
-        let room = paneCanvas.roomAboveFloors
+    func windowSizeHoldingPaneFloors(from current: NSSize) -> NSSize? {
+        guard let room = paneCanvas.roomAboveFloors else { return nil }
         return NSSize(width: current.width - room.width, height: current.height - room.height)
     }
 
