@@ -57,7 +57,8 @@ struct JSONDocument {
     mutating func set(_ value: Value, at path: [Step]) {
         guard let last = path.last else { return }
         if let node = node(at: path) {
-            guard !(object(in: node.range) as AnyObject).isEqual(value.foundation) else { return }
+            let existing = object(in: node.range).map { NSArray(array: [$0]) }
+            guard existing?.isEqual(to: [value.foundation]) != true else { return }
             let original = data[node.range]
             let text = encode(value, indent: indent(at: node.range.lowerBound), inline: !original.contains(.newline))
             data.replaceSubrange(node.range, with: Data(text.utf8))
