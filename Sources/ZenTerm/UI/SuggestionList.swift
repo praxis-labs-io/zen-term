@@ -15,9 +15,7 @@ final class SuggestionList {
     var pick: FieldSuggestions.Suggestion? { suggestions.pick }
 
     #if DEBUG
-        func filterForTesting(_ event: NSEvent) -> NSEvent? { popover.filterForTesting(event) }
         var rowsForTesting: [ListRow] { rowViews }
-        var cardForTesting: NSView? { popover.cardForTesting }
     #endif
 
     init(anchor: NSView, anchorToggles: Bool = false, highlightsFirstMatch: Bool = true) {

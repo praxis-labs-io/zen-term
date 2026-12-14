@@ -23,7 +23,6 @@ final class CheckboxDropdown: PopoverPicker {
 
     private var rowViews: [ListRow] = []
 
-    var shownSummaryForTesting: String? { titleLabel.isHidden ? nil : titleLabel.stringValue }
     var itemsForTesting: [CheckboxDropdownItem] { items }
     var rowViewsForTesting: [NSView] { rowViews }
 

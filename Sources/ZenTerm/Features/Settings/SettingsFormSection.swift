@@ -369,8 +369,4 @@ class SettingsFormSection: SettingsSection {
         guard let control = controlForKey[key] else { return nil }
         return rows.first { control.isDescendant(of: $0) }
     }
-
-    #if DEBUG
-        func controlForTesting(_ key: String) -> NSView? { controlForKey[key] }
-    #endif
 }

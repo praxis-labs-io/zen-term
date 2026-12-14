@@ -56,8 +56,6 @@ final class Spinner: NSView, ThemeReapplying {
         NSSize(width: Self.size, height: Self.size)
     }
 
-    var isOnClockForTesting: Bool { Self.spinning.contains(self) }
-
     override func layout() {
         super.layout()
         let center = CGPoint(x: (bounds.width / 2).rounded(), y: (bounds.height / 2).rounded())

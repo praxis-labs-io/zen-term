@@ -20,7 +20,6 @@
 {"file":"Tests/ZenTermTests/Features/Palette/AgentPickerTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Palette/RepoPickerAcrossWindowsTests.swift","text":"                other.window.makeKeyAndOrderFront(nil)","character":30},
 {"file":"Tests/ZenTermTests/Features/Palette/RepoPickerPresentationTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
-{"file":"Tests/ZenTermTests/Features/Settings/SettingsFormBackdropWindowTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Sidebar/AgentNestingTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Sidebar/CollapsedWorkspacePickerTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Sidebar/SidebarAgentsTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
@@ -81,9 +80,5 @@
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
 {"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
-{"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18},
-{"file":"Tests/ZenTermTests/UI/AppButtonTests.swift","text":"        window.orderFrontRegardless()","character":16},
-{"file":"Tests/ZenTermTests/UI/HiddenFieldBoxTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
-{"file":"Tests/ZenTermTests/UI/NavRowWindowTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16},
-{"file":"Tests/ZenTermTests/UI/RowFillSlideTests.swift","text":"        window.makeKeyAndOrderFront(nil)","character":16}
+{"file":"Tests/ZenTermTests/Features/Worktrees/SidebarNewWorktreeTests.swift","text":"        c.window.makeKeyAndOrderFront(nil)","character":18}
 ]

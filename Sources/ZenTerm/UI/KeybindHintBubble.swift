@@ -196,8 +196,6 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         showNote(text)
     }
 
-    var hintsForTesting: [HintFooter.Hint] { footer.hints }
-
     private func showNote(_ text: String) {
         noteLabel.stringValue = text
         noteLabel.isHidden = false

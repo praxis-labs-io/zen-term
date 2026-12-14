@@ -12,10 +12,6 @@ final class AddressSuggestions {
     var isOpen: Bool { list.isOpen }
     var pick: PageAddressList.Pick? { list.pick.flatMap { held?.pick(of: $0) } }
 
-    #if DEBUG
-        var listForTesting: SuggestionList { list }
-    #endif
-
     // A click on the open field closes the list and stops there, as a picker's anchor does.
     init(anchor: NSView) {
         list = SuggestionList(anchor: anchor, anchorToggles: true, highlightsFirstMatch: false)
