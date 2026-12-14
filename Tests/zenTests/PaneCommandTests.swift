@@ -43,12 +43,12 @@ final class PaneCommandTests: XCTestCase {
 
         let keys = try XCTUnwrap(try Zen.parseAsRoot(["pane", "keys", "34", "down", "enter"]) as? PaneCommands.Keys)
         XCTAssertEqual(keys.pane, 34)
-        XCTAssertEqual(keys.keys, [.down, .enter])
+        XCTAssertEqual(keys.keys, try [key("down"), key("enter")])
         XCTAssertFalse(keys.force)
         let forced = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "keys", "34", "enter", "--force"]) as? PaneCommands.Keys)
         XCTAssertTrue(forced.force)
-        XCTAssertEqual(forced.keys, [.enter])
+        XCTAssertEqual(forced.keys, try [key("enter")])
 
         let interrupt = try XCTUnwrap(try Zen.parseAsRoot(["pane", "interrupt", "34"]) as? PaneCommands.Interrupt)
         XCTAssertEqual(interrupt.pane, 34)
@@ -137,7 +137,7 @@ final class PaneCommandTests: XCTestCase {
         let option = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "keys", "--pane", "review", "down", "enter"]) as? PaneCommands.Keys)
         XCTAssertEqual(option.pane, .name("review"))
-        XCTAssertEqual(option.keys, [.down, .enter])
+        XCTAssertEqual(option.keys, try [key("down"), key("enter")])
 
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "31", "enter", "--pane", "31"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "--pane", "31"]), 2)
@@ -261,9 +261,21 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "read", "--lines", "0"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "send"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "send", "go", "--wait", "--timeout", "0"]), 2)
-        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "down", "ctrl-1"]), 2)
+        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "down", "ctrl-1"]), 0)
+        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "a", "alt-x", "f5", "shift-a"]), 0)
+        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "super-x"]), 2)
+        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "cmd-c"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "interrupt"]), 2)
+    }
+
+    func test_cmdAndSuperAreUsageErrors() {
+        for name in ["super-x", "cmd-c"] {
+            XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "keys", "34", name])) {
+                XCTAssertTrue(
+                    Zen.fullMessage(for: $0).contains("does not reach a pane"), Zen.fullMessage(for: $0))
+            }
+        }
     }
 
     func test_aRunStartsInThisMachinesConfiguredShell_withTheServersBinOverZensOwnFolder() throws {
@@ -285,5 +297,9 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(served.facts.bin, "/App/bin")
         XCTAssertEqual(served.folder, "/work")
         XCTAssertEqual(unserved.appBin, "/elsewhere", "with no server fact, zen's own folder holds the app's binaries")
+    }
+
+    private func key(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws -> PaneKey {
+        try XCTUnwrap(PaneKey(name: name), name, file: file, line: line)
     }
 }

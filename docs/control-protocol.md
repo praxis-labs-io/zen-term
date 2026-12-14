@@ -674,7 +674,12 @@ pane without one. `zen pane send` reads two arguments as the pane and the text, 
 and nothing when it arrived. `zen pane run --wait` also takes `--output`.
 `zen pane split` splits to the right unless `--dir down` says otherwise.
 `zen pane keys [<pane>] <key>... [--force]` takes the keys as the arguments after the pane, or as
-every argument with `--pane`, and a name that is not a key is a usage error.
+every argument with `--pane`. A key is a lowercase letter or digit, `f1` to `f12`, or `enter`,
+`return`, `esc`, `escape`, `tab`, `backspace`, `space`, `up`, `down`, `left`, `right`, `home`,
+`end`, `pageup`, `pgup`, `pagedown`, `pgdn`, `delete`, `del`, `insert`, `backslash`, or the mark
+`` ` \ [ ] , = - . ' ; / ``. `ctrl`, `control`, `alt`, `meta`, `opt` and `shift` combine with
+hyphens (`ctrl-c`, `alt-x`, `shift-a`, and `ctrl--` for ctrl and minus). `cmd`, `super` and any
+other modifier are a usage error, as is a name that is not a key.
 `zen pane run [--name [--replace]] [--task] [--split right|down] [--float|--tab] [--pane] [--machine] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
 everything after its options, and after a `--`, as the command. One argument is a shell line as
 written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A leading `--help` or
@@ -760,8 +765,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `<zen from="t3 lead" reply="zen pane send --pane t3 --enter">text</zen>`. The server queues a send while
   a person has a draft in the pane, typed on any Mac's viewer, and types it once the draft is sent
   or cleared. A queued send prints `{"queued":true}`. `--wait` holds as `zen wait` does on the turn the send started.
-- `zen pane keys` sends `terminal.keys`, each key named as the server names it, `shift+tab` and
-  `ctrl+c` for `shift-tab` and `ctrl-c`. `zen pane interrupt` sends `terminal.interrupt`: Esc to
+- `zen pane keys` sends `terminal.keys`. A hyphen between a modifier and the key is a plus on the
+  wire: `shift-tab` is `shift+tab`, `ctrl-c` is `ctrl+c`, `alt-x` is `alt+x`, and `ctrl--` (ctrl and
+  minus) is `ctrl+-`. `zen pane interrupt` sends `terminal.interrupt`: Esc to
   a program that reports its status, Ctrl-C to any other. An agent the app lists that reports no
   status gets Esc through `terminal.keys`.
 - Into an agent blocked on the user, a send or keys without `--force` is `refused`:
