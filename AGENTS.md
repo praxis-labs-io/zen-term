@@ -291,10 +291,10 @@ to main.
 
 ### How a PR gets to main
 
-The "CI must pass" ruleset uses the `Unit Tests`, `Integration Tests`, and `Lint` checks and accepts
-branches behind main. Pull requests
-that change only docs, specs, or skills satisfy both test checks with skip steps
-on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
+The "CI must pass" ruleset uses the `Unit Tests`, `Integration Tests`, `Lint`, and `Linux zen`
+checks and accepts branches behind main. Pull requests
+that change only docs, specs, or skills satisfy the macOS test checks with skip steps
+on Ubuntu and skip `Linux zen`. Changes under `docs/config/` run the macOS builds and tests because
 `ReferenceConfigTests` reads those files. These override ship-feature and the
 global rules for this repo:
 
