@@ -52,7 +52,7 @@ struct AgyCommand: ParsableCommand {
     private static let valueTakingFlags: Set<String> = [
         "add-dir", "agent", "conversation", "effort", "i", "input-format", "json-schema", "log-file", "mode",
         "model", "output-format", "p", "print", "print-timeout", "project", "prompt", "prompt-interactive", "r",
-        "remote-agent", "resume",
+        "resume",
     ]
 
     private static func passesSettingsFlag(_ arguments: [String]) -> Bool {

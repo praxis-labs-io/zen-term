@@ -57,6 +57,7 @@ final class AgyCommandTests: XCTestCase {
             ["-settings=custom.json"],
             ["--", "--settings", "{}"],
             ["--sandbox", "--settings={}"],
+            ["--remote-agent", "--settings", "{}"],
             ["-p", "--", "--settings", "{}"],
             ["--mode=auto", "--settings", "{}"],
         ] {
