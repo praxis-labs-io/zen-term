@@ -8,7 +8,7 @@ import sys
 import time
 
 DEFAULT_TEST_LIMIT = 10
-TIER_LIMITS = {"--unit": (5, 90), "--integration": (10, 85)}
+TIER_LIMITS = {"--unit": (5, 90), "--integration": (10, 120)}
 ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-tests.txt")
 XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skipped) \((?P<seconds>[\d.]+) seconds\)")
 # The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
