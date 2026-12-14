@@ -1,13 +1,14 @@
 import Foundation
 
 public enum ManagedAgent: String, CaseIterable, Sendable {
-    case claude, codex, pi
+    case claude, codex, pi, agy
 
     public var displayName: String {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
         case .pi: "Pi"
+        case .agy: "Antigravity"
         }
     }
 
@@ -16,14 +17,16 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         case .claude: "~/.claude"
         case .codex: "~/.codex"
         case .pi: "~/.pi/agent"
+        case .agy: "~/.gemini/config/plugins/zen"
         }
     }
 
-    public var configEnvironmentKey: String {
+    public var configEnvironmentKey: String? {
         switch self {
         case .claude: "CLAUDE_CONFIG_DIR"
         case .codex: "CODEX_HOME"
         case .pi: "PI_CODING_AGENT_DIR"
+        case .agy: nil
         }
     }
 
@@ -33,7 +36,7 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
 
     func configRoots(environment: [String: String]) -> (configured: URL, resolved: URL) {
         let root: URL
-        if let folder = environment[configEnvironmentKey], !folder.isEmpty {
+        if let key = configEnvironmentKey, let folder = environment[key], !folder.isEmpty {
             root = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
         } else {
             root = Self.home(in: environment).appendingPathComponent(String(defaultConfigFolder.dropFirst(2)))
@@ -46,7 +49,7 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         return URL(fileURLWithPath: home)
     }
 
-    public var permitsReplacingEdits: Bool { self != .codex }
+    public var permitsReplacingEdits: Bool { self == .claude || self == .pi }
 
     func legacySkill(in environment: [String: String]) -> URL? {
         guard self == .codex else { return nil }
@@ -58,6 +61,7 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         case .claude: "Claude"
         case .codex: "Codex"
         case .pi: "Pi"
+        case .agy: "Agy"
         }
     }
 
@@ -73,6 +77,14 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         case .claude: return [skill, OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook")]
         case .codex: return [skill, OwnedFile(path: "hooks/zenterm-codex-context.sh", label: "the session hook")]
         case .pi: return [skill, OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
+        case .agy:
+            return [
+                OwnedFile(path: BundledAgentFiles.shippedDigestsFileName, label: "the shipped digests"),
+                skill,
+                OwnedFile(path: "hooks/zenterm-agy-context.sh", label: "the session hook", pruneParent: true),
+                OwnedFile(path: "hooks.json", label: "the hook manifest"),
+                OwnedFile(path: "plugin.json", label: "the plugin manifest"),
+            ]
         }
     }
 
@@ -81,6 +93,7 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         case .claude: "hooks/zenterm-context.build"
         case .codex: "hooks/zenterm-codex-context.build"
         case .pi: "extensions/zenterm.build"
+        case .agy: "zenterm.build"
         }
     }
 
@@ -88,7 +101,7 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         switch self {
         case .claude: root.appendingPathComponent("settings.json")
         case .codex: root.appendingPathComponent("hooks.json")
-        case .pi: nil
+        case .pi, .agy: nil
         }
     }
 

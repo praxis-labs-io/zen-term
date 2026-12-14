@@ -34,7 +34,9 @@ class WindowTestCase: XCTestCase {
         for agent in ManagedAgent.allCases {
             let root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("zenterm-\(agent.rawValue)-\(UUID().uuidString)")
-            AgentCodeSetup.testEnvironments[agent] = [agent.configEnvironmentKey: root.path, "HOME": root.path]
+            var environment = ["HOME": root.path]
+            if let key = agent.configEnvironmentKey { environment[key] = root.path }
+            AgentCodeSetup.testEnvironments[agent] = environment
         }
     }
 
@@ -63,7 +65,8 @@ class WindowTestCase: XCTestCase {
         GitRepoStatus.resetForTesting()
         PointerRest.resetForTesting()
         for agent in ManagedAgent.allCases {
-            if let folder = AgentCodeSetup.testEnvironments.removeValue(forKey: agent)?[agent.configEnvironmentKey] {
+            let key = agent.configEnvironmentKey ?? "HOME"
+            if let folder = AgentCodeSetup.testEnvironments.removeValue(forKey: agent)?[key] {
                 try? FileManager.default.removeItem(atPath: folder)
             }
         }

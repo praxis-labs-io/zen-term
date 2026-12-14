@@ -47,7 +47,7 @@ jobs:
       # last commit time is the same on the run that saved the cache and on this one unless the file changed since.
       - name: Set file times to their last commit
         run: |
-          git log --format='format:%ct' --name-only --no-renames HEAD | python3 -c '
+          git log --first-parent --diff-merges=first-parent --format='format:%ct' --name-only --no-renames HEAD | python3 -c '
           import os, sys
           seen, stamp = set(), 0
           for line in sys.stdin:

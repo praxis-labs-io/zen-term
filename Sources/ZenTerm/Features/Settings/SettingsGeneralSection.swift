@@ -124,21 +124,22 @@ final class SettingsGeneralSection: SettingsFormSection {
             updateRow?.setDescription(description ?? "")
             updateRow?.isHidden = description == nil
             update.isHidden = description == nil
-            update.isEnabled = agent != .codex || description != nil
+            update.isEnabled = agent.permitsReplacingEdits || description != nil
         }
     }
 
     private func setupDescription(for agent: ManagedAgent, state: AgentSetupState) -> String {
         let folder = AgentCodeSetup.folderName(for: agent)
+        if state == .newer, !agent.permitsReplacingEdits {
+            return "A newer version of ZenTerm installed this setup in \(folder)."
+        }
         switch agent {
         case .claude: return "The zen skill and a session hook, in \(folder)"
         case .pi: return "The zen skill and an extension, in \(folder)"
-        case .codex:
-            switch state {
-            case .notInstalled: return "The zen skill and a session hook in \(folder)"
-            case .newer: return "A newer version of ZenTerm installed this setup in \(folder)."
-            default: return "Review the session hook in Codex with /hooks. The files are in \(folder)."
-            }
+        case .codex where state != .notInstalled:
+            return "Review the session hook in Codex with /hooks. The files are in \(folder)."
+        case .codex, .agy:
+            return "The zen skill and a session hook in \(folder)"
         }
     }
 

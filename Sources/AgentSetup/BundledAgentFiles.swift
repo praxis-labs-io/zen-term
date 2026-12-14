@@ -26,8 +26,13 @@ public struct BundledAgentFiles: Equatable, Sendable {
         SHA256Digest(data).hex()
     }
 
-    func isShipped(_ data: Data) -> Bool {
-        shippedDigests.contains(Self.digest(of: data))
+    static func digestEntry(of data: Data, at path: String?) -> String {
+        let digest = digest(of: data)
+        return path.map { "\(digest)  \($0)" } ?? digest
+    }
+
+    func isShipped(_ data: Data, at path: String? = nil) -> Bool {
+        shippedDigests.contains(Self.digestEntry(of: data, at: path))
     }
 
     public static func bundled(

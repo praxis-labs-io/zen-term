@@ -34,15 +34,18 @@ the token too, so it stops blind callers, not one that targets the login. The ap
 logs an askpass prompt or answer.
 
 Web panes on the same machine share their sign-ins and website storage. This Mac's panes use
-WebKit's default store. Each other machine has a persistent store that a restored pane reopens. `page.eval` runs script in any web pane's page, so any process of
-the user can act in those sessions, as `pane.send` lets it type into any terminal.
+WebKit's default store. Each other machine has a persistent store that a restored pane reopens.
+A process of the user can act in those sessions with `page.eval`, as `pane.send` lets it type
+into a terminal. For a web float, `page.read`, `page.eval` and `pane.snapshot` refuse while it is
+open. `pane.snapshot` refuses every other pane of the tab the float covers, so no caller reads
+what the person types into it.
 
 ZenTerm Server relays a request from a terminal on another machine with `caller.terminal`, the
 terminal's address as this Mac's server names it. Any process on that machine can send one, so it
 reaches only the pane showing that terminal. `page.open` opens beside it or in its workspace
 when the tab belongs to that terminal's machine. A remote float in a tab belonging to another
 machine has to use a tab on its own machine to open a page. `page.navigate`, `page.read`,
-`page.eval`, `page.console`, `pane.snapshot` and `pane.close` reach only pages that pane opened
+`page.eval`, `page.console`, `page.wait`, `pane.snapshot` and `pane.close` reach only pages that pane opened
 on its machine. Any other command is `refused`, and another pane's page is `not_found`.
 
 A served folder listens on `127.0.0.1` only, where any process and any browser page on the Mac
@@ -221,9 +224,10 @@ or a server `zen` can't read, keeps the app's:
   machine's. Absent for a pane with no server terminal.
 - `drawer`: `bottom` or `right`, absent for a pane.
 - `float`: `true` for a float pane, a pane its tab owns that shows in the window's float card
-  instead of the split tree. Absent otherwise. A float pane closes with its tab and its
-  parent like any pane, and with the agent above it (`zen pane run`), never splits, and
-  `pane.close` on it leaves its tab open.
+  instead of the split tree, or a web float. Absent otherwise. A float pane closes with its tab
+  and its parent like any pane, and with the agent above it (`zen pane run`), never splits, and
+  `pane.close` on it leaves its tab open. A web float is listed with `kind: "web"` while it is
+  open, and has no `bounds`.
 - `title`: the title the program last set. A pane started with a command is titled with
   that command until its program sets one. Empty when nothing set one.
 - `cwd`: absent when it is not known.
@@ -390,7 +394,7 @@ prints the answer.
 
 ### `page.open`
 
-`args`: `address` (required), `pane`, `dir`, `new_tab`, `name`, `focus`, `wait_for`, `width`, `height`.
+`args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `name`, `focus`, `wait_for`, `width`, `height`.
 
 Opens a web pane and loads `address` in it: a URL with a scheme, a file that exists, a host (a
 loopback host loads over http, any other over https), or else a web search for the text. A
@@ -403,6 +407,18 @@ it. `width` with `dir` `right`, or `height` with `dir` `down`, sizes the new pan
 answer then carries the `bounds` it reached; a size with any other `dir`, or with `new_tab`, is a `bad_request`,
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
 440pt` sends it.
+
+With `float: true` it opens a web float over the tab of `pane` instead: a page a person acts on,
+such as a login, an OAuth consent or a config page. The float shows at once, with no `focus`, since
+the person has to act on it, and shows the tab under it. It closes when the person closes it, clicks
+outside it or its tab closes, and with its parent, and the layout keeps none. While it is open,
+`page.read`, `page.eval` and `pane.snapshot` on it are `refused`, and so is `pane.snapshot` on any
+other pane of its tab, since the float covers them: a caller could read what the person types.
+`page.navigate`, `page.console`, `page.wait` and `pane.close` work on it as on any web pane. Its
+sign-ins land in the store for the tab's machine. A float covers its tab at the float's size, so
+`float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`. To wait for a float, use
+`page.wait` with its URL. Opening one with `wait_for` is a `bad_request`, and navigating one with
+`wait_for` is `refused`.
 
 A file loads over http, never as a `file:` URL. ZenTerm Server serves the file's folder, or a folder
 named itself, on `127.0.0.1`, so the page has a real origin and its `fetch`, XHR and module scripts
@@ -507,6 +523,23 @@ A thrown exception answers an error with its message. So does a value `JSON.stri
 encode, a script not finished within 10 seconds, and a load that replaces the document first. The
 script travels in the request line, so the 64 KiB line limit caps its size.
 
+### `page.wait`
+
+`args`: `pane` (required), `url` (required), `timeout`.
+
+Answers once the page's main frame goes to a URL that contains `url`, such as a login's callback,
+with the `pane.wait` answer's shape, as `pane.get` reports the pane:
+
+```json
+{"reason":"url","url":"http://localhost:8765/callback?code=4f2a","pane":{"token":41,"kind":"web",…}}
+```
+
+A URL the page went to before the wait began counts, so a person who finished first still
+answers. So do a URL a script pushes, a redirect, and one whose scheme the page cannot load, such
+as a native app's callback. It answers `closed` when the web pane closes first, and `timeout`
+after `timeout` seconds, 90 by default and 600 at most. The app holds its answer past
+`longestReplyWait`, up to 605 seconds.
+
 ### `page.console`
 
 `args`: `pane` (required), `after`.
@@ -596,13 +629,13 @@ and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":
 "batteryStop":10}`, with `pane` the caller's own hold. `--for` takes hours, minutes and seconds in that
 order, like `90s`, `45m`, `2h` or `1h30m`, a week at most, and a number without a unit is a usage
 error. `zen wait <pane>` waits on a pane, taking
-`--output` and `--timeout`, and prints the answer as JSON.
+`--output` and `--timeout`, or `--url` on a web pane, and prints the answer as JSON.
 With `ZEN_ASKPASS_TOKEN` set, exactly one argument and a parent named `ssh`, `zen` is ssh's askpass: it sends the
 argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's pid, prints
 the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm` it exits 1
 without asking, which ssh reads as no; with `none`, a notice, it exits 0. Any failure exits 1,
 or 3 without an instance, and prints neither prompt nor answer.
-`zen context [--agent claude|codex|pi]` prints, as text, what an agent in this pane is told when its
+`zen context [--agent claude|codex|pi|agy]` prints, as text, what an agent in this pane is told when its
 session starts: its pane (the token, or the terminal address in a pane no app here numbered), its
 machine's name from the server's hello, and for a helper, its parent and the `zen pane send`
 command that reaches it. A parent on a Mac that added this machine is named by the address this
@@ -611,12 +644,16 @@ taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reac
 those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
-`zen setup claude`, `zen setup codex`, and `zen setup pi` install a user skill and session
+`zen context --agent agy --hook-json` returns the same message as Antigravity SessionStart
+JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`.
+`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` install a user skill and session
 integration for their agent. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
 newer, or current integration and exits successfully. Codex uses `skills/zen/SKILL.md`
 and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/hooks`
 before Codex runs it.
+Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
+`hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
 `zen codex --workspace-access [arguments...]` launches Codex from a pane with an invocation-only workspace
 permissions profile that allows the ZenTerm Server socket and the app socket when present.
 It forwards arguments to Codex. Legacy Codex sandbox settings take precedence over profiles.
@@ -758,18 +795,17 @@ else to a new file in that machine's temporary folder, and prints that file as `
 
 ### Web pane verbs
 
-`zen pane open <address> [--split right|down | --tab] [--pane] [--name] [--focus] [--wait-for <text>]
+`zen pane open <address> [--split right|down | --tab | --float] [--pane] [--name] [--focus] [--wait-for <text>]
 [--width <size> | --height <size>]` sends `page.open`, with `new_tab: true` unless `--split` names a
-direction, and prints the answer. `--width` needs `--split right` and
-`--height` `--split down`, else it is a usage error; a size is a fraction
+direction or `--float` sends `float: true`, and prints the answer. `--width` needs `--split right` and
+`--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
 such as `0.3` or points such as `440pt`.
 `zen pane navigate <pane> (<address> | --back | --forward | --reload) [--wait-for <text>]` sends
 `page.navigate`. `--wait-for` sends `wait_for`, and empty text is a usage error.
 `zen pane eval <pane> <script>` sends `page.eval` and prints the answer, and a blank script is a
-usage error. `zen pane console <pane> [--after <seq>]` sends `page.console` and prints the answer.
-Each needs the app, and exits 3 without it. An answer with `error` prints in full, then the error
-on stderr, and exits 1. Open, navigate, eval and read on a web pane wait 30 seconds for the app's
-answer, and 45 with `--wait-for`.
+usage error. `zen pane console <pane> [--after <seq>]` sends `page.console` and prints the answer. Each needs the app, and exits 3 without it. An answer with `error` prints in full,
+then the error on stderr, and exits 1. Each, and `zen pane read` on a web pane, waits 30 seconds
+for the app's answer, and 45 with `--wait-for`.
 
 A web pane lives only in the app. When the app answers and its `view` lists a pane with
 `kind: "web"` at the address `zen` was given, by its token, else by its name among the
@@ -785,18 +821,22 @@ caller's children first, then any pane's:
   in a <viewport> px viewport, so it scrolls sideways.`
 - `zen pane get` prints the pane from the `view`, with `canvas`, its tab's `size`.
 - `zen pane close` sends `pane.close` by its token, with `force`.
-- `zen pane send`, `keys` and `interrupt`, and `zen wait`, exit 1 and send nothing.
+- `zen pane send`, `keys` and `interrupt`, and `zen wait` without `--url`, exit 1 and send
+  nothing.
+- `zen wait <pane> --url <text>` sends `page.wait` with `--timeout`, and prints its answer. It
+  exits 0 on `url`, 4 on `closed` and 5 on `timeout`. It waits for the app's answer 10 seconds past
+  `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 
 `zen list --pretty` prints `web` and the `url` on a web pane's line.
 
 In a pane another Mac's app started, the page verbs reach that app, even when an app runs on the
 pane's machine, since that one does not show the pane. `--socket` still names its app. `zen` reads its terminal's `zen.started-by` label, and when that names another server than
 its own, sends each request through `app.call` to that server, which hands it to its app with the
-pane's terminal as `caller.terminal`. `zen pane open`, `navigate`, `eval`, `console` and
+pane's terminal as `caller.terminal`. `zen pane open`, `navigate`, `eval`, `console`, `wait` and
 `snapshot` go that way, and so do `zen pane read` and `close` naming a pane, before they look for
 a terminal: a page the app does not know as one this pane opened falls through to the terminal
 of that name. They also try the terminal when the app is unavailable or no longer shows the
-caller. `zen pane open` there takes no `--pane`. `open`, `navigate`, `eval`, `console` and
+caller. `zen pane open` there takes no `--pane`. `open`, `navigate`, `eval`, `console`, `wait` and
 `snapshot` exit 3 with why when the app is unavailable or no longer shows the caller.
 
 ### `zen pane run`

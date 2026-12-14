@@ -7,12 +7,15 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct SetupKeepEditsTests {
+    private static let agents: [ManagedAgent] = [.claude, .codex, .pi]
+
     private let skill = Data("current skill".utf8)
 
     private func setup(
         _ agent: ManagedAgent, in root: URL, build: Int, skill: Data, arguments: [String] = []
     ) throws -> [String] {
-        let environment = ["HOME": root.path, agent.configEnvironmentKey: root.path]
+        let configKey = try #require(agent.configEnvironmentKey)
+        let environment = ["HOME": root.path, configKey: root.path]
         let digests: Set<String> = ["b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"]
         let files = BundledAgentFiles([skill, Data("session integration".utf8)], shippedDigests: digests, build: build)
         let command = try #require(
@@ -39,7 +42,7 @@ struct SetupKeepEditsTests {
         }
     }
 
-    @Test(arguments: ManagedAgent.allCases, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
+    @Test(arguments: agents, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
     func setupWithKeepEdits(agent: ManagedAgent, state: AgentSetupState) throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString)
@@ -62,7 +65,7 @@ struct SetupKeepEditsTests {
         }
     }
 
-    @Test(arguments: ManagedAgent.allCases, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
+    @Test(arguments: agents, [AgentSetupState.notInstalled, .outdated, .edited, .newer, .current])
     func setupWithoutKeepEdits(agent: ManagedAgent, state: AgentSetupState) throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString)
@@ -103,7 +106,7 @@ struct SetupKeepEditsTests {
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hooks.json").path))
     }
 
-    @Test(arguments: ManagedAgent.allCases, [false, true])
+    @Test(arguments: agents, [false, true])
     func setupPreservesSymbolicLinks(agent: ManagedAgent, targetExists: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -126,7 +129,7 @@ struct SetupKeepEditsTests {
         #expect(FileManager.default.fileExists(atPath: target.path) == targetExists)
     }
 
-    @Test(arguments: ManagedAgent.allCases)
+    @Test(arguments: agents)
     func setupPreservesFilesInsideSymbolicLinks(agent: ManagedAgent) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -143,33 +146,34 @@ struct SetupKeepEditsTests {
         #expect(try Data(contentsOf: target.appendingPathComponent("SKILL.md")) == Data("older skill".utf8))
     }
 
-    @Test(arguments: ManagedAgent.allCases)
-    func setupPreservesFilesInASymbolicConfigRoot(agent: ManagedAgent) throws {
+    @Test(arguments: agents, [false, true])
+    func setupPreservesFilesInALinkedConfigPath(agent: ManagedAgent, linkIsAncestor: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let target = root.appendingPathComponent("managed-config")
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         let alias = root.appendingPathComponent("config")
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
-        try prepare(.outdated, for: agent, in: alias)
+        let config = linkIsAncestor ? alias.appendingPathComponent("config") : alias
+        try prepare(.outdated, for: agent, in: config)
 
-        let result = try setup(agent, in: alias, build: 10, skill: skill, arguments: ["--keep-edits"])
+        let result = try setup(agent, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
 
         #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == target.path)
-        #expect(try Data(contentsOf: target.appendingPathComponent("skills/zen/SKILL.md")) == Data("older skill".utf8))
+        #expect(try Data(contentsOf: config.appendingPathComponent("skills/zen/SKILL.md")) == Data("older skill".utf8))
     }
 
-    @Test(arguments: [ManagedAgent.claude, .codex])
-    func setupSkipsLinkedSettingsBeforeParsing(agent: ManagedAgent) throws {
+    @Test(arguments: [ManagedAgent.claude, .codex], [false, true])
+    func setupPreservesMalformedSettings(agent: ManagedAgent, linked: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let path = root.appendingPathComponent(agent == .codex ? "hooks.json" : "settings.json")
-        let target = root.appendingPathComponent("managed-settings.json")
+        let target = linked ? root.appendingPathComponent("managed-settings.json") : path
         let malformed = Data("{".utf8)
         try malformed.write(to: target)
-        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
+        if linked { try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target) }
 
         let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
 
@@ -195,7 +199,7 @@ struct SetupKeepEditsTests {
         #expect(try Data(contentsOf: legacy) == Data("older skill".utf8))
     }
 
-    @Test(arguments: ManagedAgent.allCases)
+    @Test(arguments: agents)
     func removeAndKeepEditsAreMutuallyExclusive(agent: ManagedAgent) {
         #expect(throws: (any Error).self) {
             try Zen.parseAsRoot(["setup", agent.rawValue, "--remove", "--keep-edits"])

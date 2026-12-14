@@ -12,11 +12,25 @@ struct ContextCommand: AsyncParsableCommand {
 
     @OptionGroup var connection: ConnectionOptions
 
-    @Option(help: "Word it for this agent: claude, codex or pi.")
+    @Option(help: "Word it for this agent: claude, codex, pi or agy.")
     var agent: AgentContext.Agent?
 
+    @Flag(help: "Return SessionStart hook JSON. Requires --agent agy.")
+    var hookJSON = false
+
+    mutating func validate() throws {
+        if hookJSON, agent != .agy { throw ValidationError("--hook-json requires --agent agy.") }
+    }
+
     func run() async throws {
-        print(try await Self.context(connection).text(for: agent))
+        print(try output(for: await Self.context(connection)))
+    }
+
+    func output(for context: AgentContext) throws -> String {
+        let message = context.text(for: agent)
+        guard hookJSON else { return message }
+        let data = try JSONEncoder().encode(["injectSteps": [["systemMessage": ["systemMessage": message]]]])
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func context(

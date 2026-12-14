@@ -13,7 +13,8 @@ extension KeyInterceptor.ReservedChord {
             clearScreen, scrollToSelection, writeScreenFile, copyScreenFilePath, openScreenFile, selectAll,
             pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectWorkspace,
             prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, nextWaitingAgent, toggleAgentPicker,
-            keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay
+            keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay,
+            newWebPane
 
         struct Surfaces: OptionSet {
             let rawValue: Int
@@ -36,7 +37,7 @@ extension KeyInterceptor.ReservedChord {
                 .jumpToNextPrompt, .dismissToast, .dismissAllToasts, .selectWorkspace, .prevWorkspace,
                 .nextWorkspace, .closeWorkspace, .renameWorkspace, .nextWaitingAgent, .toggleAgentPicker,
                 .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour,
-                .keepAwakeWithDisplay:
+                .keepAwakeWithDisplay, .newWebPane:
                 return .everywhere
             case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
                 return [.settings, .zen]
@@ -126,6 +127,7 @@ extension KeyInterceptor.ReservedChord {
             case .keepAwakeUntilAgentsFinish: return [.keepAwakeUntilAgentsFinish]
             case .keepAwakeForOneHour: return [.keepAwakeForOneHour]
             case .keepAwakeWithDisplay: return [.keepAwakeWithDisplay]
+            case .newWebPane: return WebPanePlacement.allCases.map { .newWebPane($0) }
             }
         }
     }
@@ -208,6 +210,7 @@ extension KeyInterceptor.ReservedChord {
         case .keepAwakeUntilAgentsFinish: return .keepAwakeUntilAgentsFinish
         case .keepAwakeForOneHour: return .keepAwakeForOneHour
         case .keepAwakeWithDisplay: return .keepAwakeWithDisplay
+        case .newWebPane: return .newWebPane
         }
     }
 

@@ -66,27 +66,46 @@ final class ServedPageTests {
         #expect(folders.servedFolders.isEmpty)
     }
 
-    @Test func writingAFileInTheFolderReloadsThePage_atItsScrollPosition() async throws {
-        let page = PageSurface(folders: folders)
-        defer { page.end() }
+    private func loadTallPage(_ page: PageSurface) async throws -> URL {
         page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         let tall = site.appending(path: "tall.html")
         try #"<body style="height: 5000px"><p>before</p><script src="said.js"></script></body>"#
             .write(to: tall, atomically: true, encoding: .utf8)
-        try "document.body.append('one');".write(to: site.appending(path: "said.js"), atomically: true, encoding: .utf8)
+        let script = site.appending(path: "said.js")
+        try "document.body.append('one');".write(to: script, atomically: true, encoding: .utf8)
         page.load(tall)
         #expect(await page.settled(within: 10).error == nil)
         #expect(await page.waitForText("one", within: 5))
-        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
-        await waitUntil("WebKit to record the scroll") {
-            (try? await page.evaluate("return scrollY", within: 5)) == "1200"
-        }
+        return script
+    }
+
+    @Test func writingAFileInTheFolderReloadsThePage_atItsScrollPosition() async throws {
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        let script = try await loadTallPage(page)
         await waitUntil("the folder to be watched", timeout: TestServerRoot.answerTimeout) {
             !folders.watchedFolders.isEmpty
         }
 
-        try "document.body.append('two');".write(to: site.appending(path: "said.js"), atomically: true, encoding: .utf8)
+        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
+        try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
+        await expectReloadAtScrollPosition(page)
+    }
 
+    @Test func aFolderChangeRestoresScrollWithoutWebKitHistoryRestoration() async throws {
+        folders.watchFolder = nil
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        let script = try await loadTallPage(page)
+        let servedFolder = try #require(page.servedFolders.keys.first)
+
+        _ = try await page.evaluate("history.scrollRestoration = 'manual'; scrollTo(0, 1200)", within: 5)
+        try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
+        page.servedFolderChanged(servedFolder)
+        await expectReloadAtScrollPosition(page)
+    }
+
+    private func expectReloadAtScrollPosition(_ page: PageSurface) async {
         #expect(await page.waitForText("two", within: 5))
         await waitUntil("the reload to keep its scroll") {
             (try? await page.evaluate("return scrollY", within: 5)) == "1200"
