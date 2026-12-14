@@ -126,7 +126,7 @@ filter_noise() { grep --line-buffered -vE "$LINKER_NOISE" || true; }
 bin/build-stamp verify
 echo "▸ Building release…"
 rm -rf .build/release/*.bundle
-swift build -c release 2>&1 | filter_noise || {
+swift build -c release --jobs "${SWIFT_BUILD_JOBS:-4}" 2>&1 | filter_noise || {
     echo "✗ swift build -c release failed" >&2
     exit 1
 }

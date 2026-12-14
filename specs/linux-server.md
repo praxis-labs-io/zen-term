@@ -12,7 +12,7 @@ Done when a Mac adds a Linux machine with Add Machine, installs ZenTerm Server a
 - **Install brings terminfo and shell integration.** Install copies a payload folder, not one file: `zenterm-server`, the `xterm-ghostty` terminfo source and ghostty's shell integration. It puts the integration in `~/.local/share/zenterm-server/` and runs `tic -x -o ~/.terminfo`. With no `tic` there, the machine reports no terminfo. Every pane, here or there, still gets `TERM=xterm-256color`, so sudo and ssh find it on any host. The entry is for a program that asks for `xterm-ghostty` itself. herdr departs here: it always uses `xterm-256color` and installs nothing.
 - **A machine with no integration runs its shell plain.** That is true today: no prompt marks, so no busy tracking and no exit marks for `zen pane run` there. The install's integration is what closes that gap.
 - **Lingering is the server's, already.** On Linux the server runs itself and every holder as systemd user services, tries `loginctl enable-linger` without a password, and reports `keeps_running_after_logout` and `logout_linger_user` in `machine.list`. The Add Machine card shows the `sudo loginctl enable-linger -- <user>` line when that is false. No server change.
-- **`zen` ships for Linux beside the server,** built from the same Swift sources with the static Linux SDK and installed with `zenterm-server`. Agents on every machine use the same `zen`, the same skill and the same verbs. herdr's agents use `hc` everywhere; ZenTerm's already speak `zen` and its envelope.
+- **`zen` ships for Linux beside the server,** built from the same Swift sources with the static Linux SDK. The app's `Contents/Resources/linux/<arch>/` holds `zen.gz` and `ZenTerm_AgentSetup.bundle` beside the server, terminfo and shell integration. The installer expands `zen.gz` on the Mac and copies the executable to Linux beside `zenterm-server`. Agents on every machine use the same `zen`, the same skill and the same verbs. herdr's agents use `hc` everywhere; ZenTerm's already speak `zen` and its envelope.
 - **The install sets up the agents there.** After installing, it runs `zen setup claude --keep-edits` and `zen setup pi --keep-edits` on the Linux machine. These commands install missing or outdated integrations and skip edited, newer, and current integrations. The hooks already gate on `$HC_TERMINAL_ID` and call `zen context`, so they need no `plutil`.
 - **A Linux server adds no machine,** unless an agent there must reach another machine with `zen --machine`.
 - **Out of scope:** a Linux client, Windows and Tailscale.
@@ -21,7 +21,7 @@ Done when a Mac adds a Linux machine with Add Machine, installs ZenTerm Server a
 
 | Addition | Shape |
 | --- | --- |
-| Install payload | `machine add --install` and `machine update` take the folder for `linux <arch>` from beside the app's server, with terminfo and integration |
+| Install payload | `machine add --install` and `machine update` take the folder for `linux <arch>` from beside the app's server and expand its `zen.gz` on the Mac before transfer |
 
 ## A terminal on a machine no app runs on
 

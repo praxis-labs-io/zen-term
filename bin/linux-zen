@@ -9,18 +9,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source bin/lib/app-build.sh
 
-# The static Linux SDK builds only with the swift.org toolchain of its exact version, never Xcode's.
-SWIFT_VERSION="6.4.3"
-SDK_BUNDLE="swift-$SWIFT_VERSION-RELEASE_static-linux-0.1.0"
-SDK_URL="https://download.swift.org/swift-$SWIFT_VERSION-release/static-sdk/swift-$SWIFT_VERSION-RELEASE/$SDK_BUNDLE.artifactbundle.tar.gz"
-SDK_CHECKSUM="529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73"
+source bin/lib/linux-swift.sh
 ARCHES=(aarch64 x86_64)
 RESOURCES="ZenTerm_AgentSetup.bundle"
 CHECK_IMAGE="debian:stable-slim"
 SWIFTLY="$(command -v swiftly || echo "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swiftly")"
 
 usage() {
-    echo "usage: bin/linux-zen preflight | build | check <dir>" >&2
+    echo "usage: bin/linux-zen preflight | compile | build | check <dir>" >&2
     exit 2
 }
 
@@ -42,7 +38,7 @@ need_toolchain() {
 }
 
 build() {
-    local out="$ROOT/Server/linux"
+    local out="$1" arch
     need_toolchain
     local build_number
     build_number="$(app_build_number)"
@@ -62,6 +58,7 @@ build() {
             echo "✗ $products/zen is not statically linked: $(file -b "$products/zen")" >&2
             exit 1
         }
+        [[ -n "$out" ]] || continue
         [[ -d "$out/$arch" ]] || {
             echo "✗ $out/$arch is missing: build the Linux servers first with bin/build-zenterm-server" >&2
             exit 1
@@ -74,7 +71,6 @@ build() {
         cp -R "$products/$RESOURCES" "$payload/$RESOURCES"
         /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" "$payload/$RESOURCES/Info.plist"
     done
-    echo "✓ Linux zen: $out"
 }
 
 need_docker() {
@@ -126,6 +122,11 @@ pi="$(zen setup pi --keep-edits)"
 printf '%s\n' "$claude" "$pi"
 test "$claude" = "Skipped Claude Code setup: current. The installed integration matches this build."
 test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
+test -s /root/.claude/hooks/zenterm-context.sh
+test -s /root/.pi/agent/extensions/zenterm.js
+answer="$(zen pane run --wait --timeout 30 --cwd /root -- printf zen-smoke)"
+printf '%s\n' "$answer"
+printf '%s\n' "$answer" | grep -Eq '"text"[[:space:]]*:[[:space:]]*"zen-smoke"'
 SMOKE
         then
             echo "✗ zen smoke check failed on Linux $arch" >&2
@@ -137,7 +138,8 @@ SMOKE
 
 case "${1:-} $#" in
     "preflight 1") need_toolchain && need_docker ;;
-    "build 1") build ;;
+    "compile 1") build "" ;;
+    "build 1") build "$ROOT/Server/linux" ;;
     "check 2") check "$2" ;;
     *) usage ;;
 esac
