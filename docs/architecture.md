@@ -419,7 +419,8 @@ least one tab: `close` returns false when it removes the last tab. Tab shortcuts
 and keycaps derive from `order` at render time. A label is `pinnedTitle ?? liveTitle`.
 
 `WindowController` owns one window: its workspaces, the toast presenter, tool floats, the
-single modal slot, tab bar and dock. `WorkspaceController` owns one workspace: a `TabList`,
+modal slot, tab bar and dock. Its `WindowFormsCoordinator` presents forms, pickers,
+Settings and confirms, and tracks config notice cards. `WorkspaceController` owns one workspace: a `TabList`,
 its `TabController`s and their titles. `TabController` owns one tab: a
 `PaneCanvasController`, two drawers, its float panes (`PaneFloats`) and its web floats
 (`PageFloats`).
@@ -748,9 +749,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 | Fill Screen | `WindowController` | per window |
 | Sidebar | `SidebarController` | per window |
 | Tool floats | `ToolFloatController` | per window (Scratch per tab) |
-| Settings, palette, workspace and agent pickers | `WindowController.modal` | per window |
+| Settings, palette, workspace and agent pickers | `WindowFormsCoordinator` | per window |
 | Toasts | `ToastPresenter` | per window |
-| Close and quit confirms | `WindowController.confirmCard` | per window |
+| Close and quit confirms | `WindowFormsCoordinator.confirmCard` | per window |
 | Terminal font size | `SessionFontSize` | per app |
 
 - **Drawers are tiled.** Sizes are multiplier constraints at `.defaultHigh`. A drawer
@@ -918,7 +919,7 @@ New modal surfaces compose the existing primitives.
   operable without a mouse.
 - **Every confirm is a `ConfirmCard`**, its copy a `ConfirmPrompt` from one factory per
   confirm, which the dev gallery renders too. A close or quit (`CloseWarning`) opens through
-  `WindowController.presentConfirm`, in the modal slot, and dies with the tab it answers. A
+  `WindowFormsCoordinator.presentConfirm`, in the modal slot, and dies with the tab it answers. A
   tab, workspace or pane focus change cancels it, except a quit confirm or Close Window's
   (`ConfirmScope.window`). An agent can make that change unseen, so that confirm stays up and keeps
   the keyboard. A
@@ -1143,7 +1144,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   delivery-aware gate. `ConfigApplierDifferentialTests` asserts the gated fan-out matches the
   ungated one.
 - **The config-problems notice is replaced all-or-nothing** in
-  `WindowController.deliverConfigDiagnosticsNotice`, and retracted by `ConfigApplier`
+  `AppDelegate`, and retracted by `ConfigApplier`
   only when problems clear.
 - **Launch announces config notices once a window exists.** With the server, the launch windows
   open after the layout load, so `AppDelegate.launchWindowsOpened` announces them then. A fresh
@@ -1198,7 +1199,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   window, else the frontmost one, once the launch windows are open, or in the next window to open
   when none is, then records it in `UserDefaults`. It covers `session-persistence = false`
   and any `ssh-host` line. The `ssh-host` toast is sticky and, while a server runs, offers Add
-  Machine (`WindowController.offerAddMachine`), which opens the Add Machine card. It installs
+  Machine (`WindowFormsCoordinator.offerAddMachine`), which opens the Add Machine card. It installs
   nothing on its own. The config keeps those lines: an unknown key loads with no diagnostic, and
   `ConfigWriter` keeps it.
 - **Writers go through `ConfigFileIO`:** never treat an unreadable file as empty, and
@@ -1964,7 +1965,7 @@ reports none.
   folder outside a repo: `GitRepoStatus` keeps the last known state, `WorktreeStore` throws the
   error, and a tool float opens so its run shows why.
 - **The `workspaces` file loads off-main** (`ConfigLoader.loadWorkspaces`). A card that
-  renders it is built after the load; `pendingModal` tracks the press in between.
+  renders it is built after the load. `WindowFormsCoordinator` tracks the press in between.
 - **Interactive git probes go through `GitRepoStatus`.** Its branch probe runs on every title
   poll, so it runs git only when the answer can have changed: on this Mac when the HEAD file's
   modification time moves, or for a folder outside a repo when the nearest `.git` at or above its

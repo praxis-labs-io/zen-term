@@ -31,42 +31,6 @@ extension WindowController {
         ToastContent(variant: .info, title: "New Worktree", message: refusal.message)
     }
 
-    static func newWorktreeMissingToast(name: String) -> ToastContent {
-        ToastContent(
-            variant: .warning, title: "Couldn't Open New Worktree",
-            message: "\(name) is no longer in the workspaces file.")
-    }
-
-    static func worktreeCreateFailedToast(reason: String) -> ToastContent {
-        ToastContent(variant: .warning, title: "Couldn't Create the Worktree", message: reason)
-    }
-
-    static func carryLostToast(_ lost: String) -> ToastContent {
-        ToastContent(variant: .warning, title: "Couldn't Copy Everything", message: "\(lost).")
-    }
-
-    static func openInAnotherWindowToast(name: String) -> ToastContent {
-        ToastContent(
-            variant: .info, title: "Open in Another Window",
-            message: "Close \(name) from the window it is open in.")
-    }
-
-    static func worktreeRemoveFailedToast(name: String, reason: String) -> ToastContent {
-        ToastContent(variant: .warning, title: "Couldn't Remove \(name)", message: reason)
-    }
-
-    static func reorderToolFloatsFailedToast(reason: String) -> ToastContent {
-        ToastContent(
-            variant: .warning, title: "Couldn't Reorder Tool Floats",
-            message: "Failed to update the config file: \(reason)")
-    }
-
-    static func reorderWorkspacesFailedToast(reason: String) -> ToastContent {
-        ToastContent(
-            variant: .warning, title: "Couldn't Reorder Workspaces",
-            message: "Failed to update the workspaces file: \(reason)")
-    }
-
     static func nothingWaitingToast(elsewhere: Bool) -> ToastContent {
         ToastContent(
             variant: .info,
@@ -82,33 +46,6 @@ extension WindowController {
 
     static func worktreeRemovedActions(close: @escaping () -> Void) -> [ToastAction] {
         [ToastAction(title: "Close Workspace", kind: .primary, run: close)]
-    }
-
-    static func configDiagnosticsActions(
-        dismiss: @escaping () -> Void, openSettings: @escaping () -> Void
-    ) -> [ToastAction] {
-        [
-            ToastAction(title: "Dismiss", kind: .cancel, run: dismiss),
-            ToastAction(title: "Open Settings", kind: .primary, run: openSettings),
-        ]
-    }
-
-    static func addMachineActions(dismiss: @escaping () -> Void, add: (() -> Void)?) -> [ToastAction] {
-        [ToastAction(title: "Dismiss", kind: .cancel, run: dismiss)]
-            + (add.map { [ToastAction(title: "Add Machine", kind: .primary, run: $0)] } ?? [])
-    }
-
-    static func conflictToast(_ conflict: KeybindConflict) -> ToastContent {
-        ToastContent(variant: .warning, title: conflict.headline, message: conflict.message)
-    }
-
-    static func conflictActions(
-        _ conflict: KeybindConflict, revert: @escaping () -> Void, accept: @escaping () -> Void
-    ) -> [ToastAction] {
-        var actions: [ToastAction] = []
-        if conflict.isRevertable { actions.append(ToastAction(title: "Revert", kind: .cancel, run: revert)) }
-        if conflict.isAcceptable { actions.append(ToastAction(title: "Accept", kind: .primary, run: accept)) }
-        return actions
     }
 
     static func waitingCardToast(title: String, titleTail: String?, message: String) -> ToastContent {
