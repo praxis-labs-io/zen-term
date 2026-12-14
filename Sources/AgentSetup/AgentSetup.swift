@@ -92,16 +92,16 @@ public struct AgentSetup: Sendable {
     }
 
     private func followsSymbolicLink(_ url: URL) -> Bool {
-        var location = url
-        while location.pathComponents.count > 1 {
-            if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: location.path) {
+        var path = ""
+        for component in url.path.split(separator: "/") where component != "." {
+            path += "/" + component
+            if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: path) {
                 #if os(macOS)
-                    if Self.macOSAliases[location.path] != destination { return true }
+                    if Self.macOSAliases[path] != destination { return true }
                 #else
                     return true
                 #endif
             }
-            location.deleteLastPathComponent()
         }
         return false
     }
