@@ -20,7 +20,7 @@ _case_states() {
         / Test run with / { next }
         /^[^ ]+ +Test case / { next }
         /^[^ ]+ +Test .* started\.$/ { sub(/^[^ ]+ +Test /, ""); sub(/ started\.$/, ""); start($0); next }
-        /^[^ ]+ +Test .* (passed|failed) after / { sub(/^[^ ]+ +Test /, ""); sub(/ (passed|failed) after .*$/, ""); sub(/ with [0-9]+ test cases?$/, ""); finish($0); next }
+        /^[^ ]+ +Test .* (passed|failed|skipped)( after |\.$|: )/ { sub(/^[^ ]+ +Test /, ""); sub(/ (passed|failed|skipped)( after .*|\.|: .*)$/, ""); sub(/ with [0-9]+ test cases?$/, ""); finish($0); next }
         END {
             for (name in left) running[name] += left[name]
             for (name in running) if (running[name] > 0) print "running\t" name
@@ -52,17 +52,13 @@ report_crashed_cases() {
     ((!found))
 }
 
-# Returns 0 when the test process ended between the offsets, or the log has a result and no case with that name remains active.
+# Returns 0 when the log's bytes from offset $3 up to offset $4 hold a result for the test named $2, or show its test process ended: one died, or the next one started.
 finished_between() {
-    local log="$1" name="$2" from="$3" to="$4" span
-    span=$(head -c "$to" "$log" | tail -c +$((from + 1)))
-    if grep -qF -e "' exited with unexpected signal code " -e "Test Suite 'Selected tests' started" \
-        -e "Test Suite 'All tests' started" -e " Test run started." <<<"$span"; then
-        return 0
-    fi
-    grep -qF \
+    local log="$1" name="$2" from="$3" to="$4" matches
+    matches=$(head -c "$to" "$log" | tail -c +$((from + 1)) | grep -cF \
         -e "'-[$name]' passed" -e "'-[$name]' failed" -e "'-[$name]' skipped" \
-        -e "Test $name passed" -e "Test $name failed" -e "Test $name with " <<<"$span" || return 1
-    ! head -c "$to" "$log" | _case_states /dev/stdin | grep -Fx \
-        -e $'running\t'"$name" -e $'running\t'"'-[$name]'" >/dev/null
+        -e "Test $name passed" -e "Test $name failed" -e "Test $name skipped" -e "Test $name with " \
+        -e "' exited with unexpected signal code " -e "Test Suite 'Selected tests' started" \
+        -e "Test Suite 'All tests' started" -e " Test run started.")
+    ((matches > 0))
 }

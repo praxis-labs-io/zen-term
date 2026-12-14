@@ -423,7 +423,7 @@
     <div class="kpi">
       <div class="label">Serial test time</div>
       <div class="vals"><span class="now">527s</span><span class="arr">&rarr;</span><span class="goal">&lt;120s</span></div>
-      <div class="note">Unit &lt;30s parallel, Int &lt;90s</div>
+      <div class="note">Unit &lt;30s, Int &lt;90s</div>
     </div>
     <div class="kpi">
       <div class="label">Test code lines</div>
@@ -533,7 +533,7 @@
         <div class="flow-row">
           <div class="flow-box"><b>1x Setup</b><span>~35s (fresh cache, no brew bash)</span></div>
           <div class="flow-box"><b>1x Incremental Build</b><span>30-60s (smaller ZenTermTests)</span></div>
-          <div class="flow-box"><b>Unit + Integration</b><span>&lt;30s parallel + &lt;90s int</span></div>
+          <div class="flow-box"><b>Unit + Integration</b><span>&lt;30s unit + &lt;90s int</span></div>
         </div>
         <p style="margin-top:8px">Total PR wall time under 4 minutes, docs PRs under 45 seconds, 1/3 the macOS runner spend, and zero 3x <code>zen-server</code> rebuilds.</p>
       </div>
@@ -614,7 +614,7 @@
       <div class="g-num">3</div>
       <div>
         <h3>Static per-test and total-suite time budgets</h3>
-        <p>No merge-base count diffs (they broke open branches when <code>main</code> moved). Replace the loose 10 s per-test limit in <code>bin/check-test-times</code> with static ceilings: <strong>Unit targets</strong> at 0.5 s/test and 30 s total (parallel); <strong>IntegrationTests</strong> at 5 s/test and 90 s total.</p>
+        <p>No merge-base count diffs (they broke open branches when <code>main</code> moved). Replace the loose 10 s per-test limit in <code>bin/check-test-times</code> with static ceilings: <strong>Unit targets</strong> at 0.5 s/test and 30 s total; <strong>IntegrationTests</strong> at 5 s/test and 90 s total.</p>
       </div>
     </div>
 
@@ -787,13 +787,13 @@ const TICKETS = [
   },
   {
     id: "T7", phase: 3, phaseName: "Phase 3: Parallel & Collapse",
-    title: "Unlock parallel swift test for unit targets (ZEN-1198 FakeRunner isolation)",
-    meta: "Unit targets <30s parallel",
+    title: "Unlock local parallel swift test for unit targets (ZEN-1198 FakeRunner isolation)",
+    meta: "Local unit test parallelism",
     defaultStatus: "todo",
     doneWhen: [
       "Isolate FakeRunner per test or serialize only its suites",
-      "Unit test targets run with parallel Swift Testing enabled",
-      "10 consecutive parallel runs pass with 0 flakes in under 30 s total"
+      "Unit test targets run locally with parallel Swift Testing enabled",
+      "10 consecutive local parallel runs pass with 0 flakes"
     ]
   },
   {

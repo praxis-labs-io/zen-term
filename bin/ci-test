@@ -6,7 +6,6 @@ cd "$ROOT"
 
 skip_build=0
 tier=
-serial_unit=0
 pass_through=()
 while (($#)); do
   case "$1" in
@@ -20,11 +19,6 @@ while (($#)); do
         exit 2
       fi
       tier=$1
-      shift
-      ;;
-    --no-parallel)
-      serial_unit=1
-      pass_through+=("$1")
       shift
       ;;
     --)
@@ -160,7 +154,7 @@ selection=(--no-parallel)
 expected=()
 integration_pattern='^IntegrationTests\.'
 case "$tier" in
-  --unit) selection=(--skip "$integration_pattern") ;;
+  --unit) selection+=(--skip "$integration_pattern") ;;
   --integration) selection+=(--filter "$integration_pattern") ;;
 esac
 if [[ -n "$tier" ]]; then
@@ -247,14 +241,7 @@ if ((status)); then
   report_over_limit
   exit "$status"
 fi
-bin/check-test-times "$log" ${expected[@]+"${expected[@]}"}
-timing_status=$?
-if [[ "$tier" == --unit ]] && ((!serial_unit && timing_status == 3)); then
-  echo "Rechecking unit test durations in a serial run."
-  CI_TEST_LOG_DIR="$out/serial" "$ROOT/bin/ci-test" --skip-build --unit --no-parallel ${pass_through[@]+"${pass_through[@]}"}
-  exit $?
-fi
-if ((timing_status)); then
+bin/check-test-times "$log" ${expected[@]+"${expected[@]}"} || {
   report_over_limit
   exit 1
-fi
+}

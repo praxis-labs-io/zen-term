@@ -362,9 +362,8 @@ sidebar's edge hold and toast countdowns wait for the test. Use `waitUntil` from
 `PageSurface.sessionState` to change after `scrollTo()` before saving it. A file-triggered reload reads the DOM
 offset and restores it when the new DOM is ready, or after resources load if the page is still too short.
 
-**A test that runs past the limit in `bin/check-test-times` fails the gate.** CI rechecks
-over-budget unit timings with `--no-parallel` because a parallel Swift Testing duration
-includes time spent behind other tests.
+**A test that runs past the limit in `bin/check-test-times` fails the gate.** The gate runs tests with
+`--no-parallel`, because a parallel Swift Testing duration includes time spent behind other tests.
 
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
