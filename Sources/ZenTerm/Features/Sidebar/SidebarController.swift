@@ -289,8 +289,7 @@ final class SidebarController {
     func yield(to window: HostWindow, atFrameWidth width: CGFloat? = nil, forPanes: Bool, in root: NSView) {
         let width = width ?? window.frame.width
         guard isDocked, !canDock(in: window, atFrameWidth: width, countingPanes: forPanes), let edgeLeading,
-            let canvasOffset, let leadLeading,
-            let leadWidth, let tabBarLeading
+            let canvasOffset, let leadLeading, let leadWidth, let tabBarLeading
         else { return }
         if view.hasFocus { onFocusRestore() }
         isRevealed = false
