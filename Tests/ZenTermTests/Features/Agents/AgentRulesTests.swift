@@ -70,4 +70,16 @@ final class AgentRulesTests: XCTestCase {
             XCTAssertEqual(reported, .matched(.idle, ruleID: "program_status"))
         }
     }
+
+    func test_antigravityPaneTitleIsItsTaskTitle() {
+        for name in ["agy", "antigravity", "Antigravity"] {
+            XCTAssertEqual(
+                AgentRules.taskTitle(fromPane: "Agent Row Sidebar Signal", agentName: name),
+                "Agent Row Sidebar Signal", name)
+            XCTAssertEqual(
+                AgentRules.taskTitle(fromPane: "✦ Agent Row Sidebar Signal", agentName: name),
+                "Agent Row Sidebar Signal", name)
+            XCTAssertNil(AgentRules.taskTitle(fromPane: "   ", agentName: name), name)
+        }
+    }
 }

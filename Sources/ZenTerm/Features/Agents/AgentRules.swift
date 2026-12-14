@@ -125,8 +125,8 @@ enum AgentRules {
     // Only these agents title their pane with their task; any other title on it is the shell's.
     static func taskTitle(fromPane title: String, agentName: String?) -> String? {
         let task: String
-        switch AgentKey.of(agentName) {
-        case "claude": task = title
+        switch AgentKey.of(agentName) ?? agentName?.lowercased() {
+        case "claude", "agy", "antigravity": task = title
         case "codex":
             task =
                 codexAsk(fromTitle: title) ?? title.components(separatedBy: " | ").dropLast().joined(separator: " | ")
