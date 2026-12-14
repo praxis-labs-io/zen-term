@@ -8,6 +8,11 @@ nonisolated struct PageFailureCopy: Equatable {
 
     init(_ failure: PageFailure) {
         let url = failure.url
+        if let url, url.isFileURL {
+            title = "Page Didn't Load"
+            message = "ZenTerm couldn't show \(url.lastPathComponent)."
+            return
+        }
         let site = url?.host(percentEncoded: false) ?? "the site"
         let place = url.map(Self.hostAndPort) ?? site
         switch failure.code {
@@ -25,7 +30,7 @@ nonisolated struct PageFailureCopy: Equatable {
             message = "Connect to the internet, then reload."
         case .timedOut?:
             title = "The Server Didn't Answer"
-            message = "The server at \(site) took too long to answer."
+            message = "The server at \(site) didn't answer in time."
         case .networkConnectionLost?:
             title = "The Connection Dropped"
             message = "The connection to \(site) dropped before the page loaded."
@@ -50,7 +55,8 @@ nonisolated struct PageFailureCopy: Equatable {
     }
 
     private static func hostAndPort(_ url: URL) -> String {
-        let host = url.host(percentEncoded: false) ?? ""
+        let name = url.host(percentEncoded: false) ?? ""
+        let host = name.contains(":") ? "[\(name)]" : name
         return url.port.map { "\(host):\($0)" } ?? host
     }
 }

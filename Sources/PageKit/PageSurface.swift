@@ -77,7 +77,7 @@ public final class PageSurface: NSObject, ServedPage {
     private let frame = PageFrameView()
     private var made: PageWebView?
     private var webView: PageWebView { made ?? makeWebView() }
-    private var deferredLoad: URL?
+    private var deferredLoad: (url: URL, policy: PageDownloadPolicy)?
     private var deferredRestore:
         (
             state: Data?, url: URL, served: URL?, refused: @MainActor () -> Void
@@ -298,9 +298,9 @@ public final class PageSurface: NSObject, ServedPage {
         if let (state, url, served, refused) = deferredRestore {
             deferredRestore = nil
             apply(state, else: url, served: served, refused: refused, in: webView)
-        } else if let url = deferredLoad {
+        } else if let (url, policy) = deferredLoad {
             deferredLoad = nil
-            start(URLRequest(url: url), in: webView, downloadPolicy: .automatic)
+            start(URLRequest(url: url), in: webView, downloadPolicy: policy)
         }
     }
 
@@ -341,18 +341,33 @@ public final class PageSurface: NSObject, ServedPage {
         load(try PageAddress.url(from: typed, folder: folder, local: tunnel == nil))
     }
 
-    public func load(_ url: URL) {
+    public func load(_ url: URL) { load(url, downloadPolicy: .automatic) }
+
+    /// Loads the address the last load failed at again, asking before it saves a download, since a link may have
+    /// started it.
+    public func retryFailedLoad() {
+        guard let url = failure?.url else { return }
+        load(url, downloadPolicy: .confirm)
+    }
+
+    private func load(_ url: URL, downloadPolicy: PageDownloadPolicy) {
         fileLoad = nil
         restoring = nil
-        failure = nil
         pendingURL = url
         isNavigating = true
+        clearFailure()
         if let made, coverLoading == nil {
-            start(URLRequest(url: url), in: made, downloadPolicy: .automatic)
+            start(URLRequest(url: url), in: made, downloadPolicy: downloadPolicy)
         } else {
             deferredRestore = nil
-            deferredLoad = url
+            deferredLoad = (url, downloadPolicy)
         }
+    }
+
+    private func clearFailure() {
+        guard failure != nil else { return }
+        failure = nil
+        delegate?.pageDidChange(self)
     }
 
     private func start(_ request: URLRequest, in webView: WKWebView, downloadPolicy: PageDownloadPolicy = .confirm) {
@@ -401,7 +416,7 @@ public final class PageSurface: NSObject, ServedPage {
         cancelTunnelOpening()
         let state = tunnel == nil ? savedState : nil
         restoring = state
-        failure = nil
+        clearFailure()
         pendingURL = url
         isNavigating = true
         deferredLoad = nil
@@ -522,6 +537,7 @@ public final class PageSurface: NSObject, ServedPage {
                     guard self.fileLoad?.id == load else { return self.releaseStaleFolderHolds() }
                     guard folder == required else { continue }
                     self.fileLoad = nil
+                    self.uncover()
                     self.failure = PageFailure(
                         url: self.pendingURL, code: nil,
                         message: "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)")
@@ -606,7 +622,7 @@ public final class PageSurface: NSObject, ServedPage {
         guard !hasEnded, let old = servedBases[folder], old != base else { return }
         servedBases[folder] = base
         guard fileLoad == nil, let shown = url, let file = Self.file(at: shown, under: old, in: folder) else { return }
-        failure = nil
+        clearFailure()
         isNavigating = true
         let served = Self.servedURL(of: file, in: folder, at: base)
         loadServedURL(served, in: webView, downloadPolicy: .confirm)
@@ -655,6 +671,7 @@ public final class PageSurface: NSObject, ServedPage {
         cancelTunnelOpening()
         awaited = made.go(to: item)
         isNavigating = awaited != nil
+        clearFailure()
     }
 
     @discardableResult
@@ -663,6 +680,7 @@ public final class PageSurface: NSObject, ServedPage {
         cancelTunnelOpening()
         awaited = navigation
         isNavigating = true
+        clearFailure()
         return true
     }
 
@@ -672,6 +690,7 @@ public final class PageSurface: NSObject, ServedPage {
         cancelTunnelOpening()
         awaited = navigation
         isNavigating = true
+        clearFailure()
         return true
     }
 
@@ -685,7 +704,7 @@ public final class PageSurface: NSObject, ServedPage {
             _ = webView
             return
         }
-        failure = nil
+        clearFailure()
         isNavigating = true
         awaited = nil
         if let favicons, let site = faviconSite { favicons.forgetMiss(for: site) }
@@ -728,7 +747,7 @@ public final class PageSurface: NSObject, ServedPage {
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 self.tunnelOpening = nil
-                self.failed(error)
+                self.failed(error, at: url)
             }
         }
     }
@@ -977,7 +996,7 @@ public final class PageSurface: NSObject, ServedPage {
         for waiter in waiters { waiter.resume() }
     }
 
-    private func failed(_ error: Error, in navigation: WKNavigation? = nil) {
+    private func failed(_ error: Error, in navigation: WKNavigation? = nil, at requested: URL? = nil) {
         guard fileLoad == nil, tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         if folderReloadScroll?.navigation === navigation { folderReloadScroll = nil }
@@ -985,7 +1004,14 @@ public final class PageSurface: NSObject, ServedPage {
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
         uncover()
-        let failed = (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL).map { tunnel?.remote($0) ?? $0 }
+        guard !Self.handedToPlugIn(error) else {
+            delegate?.pageDidChange(self)
+            return resumeWaiters()
+        }
+        let shown =
+            (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
+            ?? (error.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap(URL.init(string:))
+        let failed = requested ?? shown.map { servedFile(at: $0) ?? tunnel?.remote($0) ?? $0 }
         let code = error.domain == NSURLErrorDomain ? URLError.Code(rawValue: error.code) : nil
         failure = PageFailure(url: failed ?? pendingURL, code: code, message: error.localizedDescription)
         delegate?.pageDidChange(self)
@@ -1130,7 +1156,7 @@ extension PageSurface: WKNavigationDelegate {
             return .allow
         }
         restoring = nil
-        failure = nil
+        clearFailure()
         pendingURL = url
         isNavigating = true
         start(navigationAction.request, in: webView, downloadPolicy: policy)
@@ -1193,6 +1219,7 @@ extension PageSurface: WKNavigationDelegate {
         navigationDownloadPolicy = .confirm
         automaticDownloadResponse = nil
         committedURL = webView.url
+        clearFailure()
         finishedBehindCover = false
         coverTimeout?.cancel()
         coverTimeout = nil
@@ -1287,6 +1314,13 @@ extension PageSurface {
 
     // WebKit's legacy error, which WKError does not name.
     private static let frameLoadInterruptedByPolicyChange = 102
+
+    // WebKit ends a load it hands to its media player with this error while the media plays.
+    fileprivate static func handedToPlugIn(_ error: NSError) -> Bool {
+        error.domain == "WebKitErrorDomain" && error.code == plugInHandledLoad
+    }
+
+    private static let plugInHandledLoad = 204
 
     private func adopt(_ download: WKDownload, policy: PageDownloadPolicy) {
         guard !hasEnded else { return download.cancel(nil) }

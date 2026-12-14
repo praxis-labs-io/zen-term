@@ -9,7 +9,6 @@ final class PageFailureView: NSView, ThemeReapplying {
     private let addressLabel = NSTextField(labelWithString: "")
     private let reload = AppButton(title: "Reload", variant: .secondary)
     private weak var page: PageSurface?
-    private var failure: PageFailure?
 
     static func reflect(_ page: PageSurface) {
         let shown = page.view.subviews.lazy.compactMap { $0 as? PageFailureView }.first
@@ -35,7 +34,7 @@ final class PageFailureView: NSView, ThemeReapplying {
         addressLabel.maximumNumberOfLines = 1
         addressLabel.isSelectable = true
         addressLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        reload.onTap = { [weak self] in self?.reloadFailedPage() }
+        reload.onTap = { [weak self] in self?.page?.retryFailedLoad() }
 
         let stack = NSStackView(views: [badge, titleLabel, messageLabel, addressLabel, reload])
         stack.orientation = .vertical
@@ -66,19 +65,12 @@ final class PageFailureView: NSView, ThemeReapplying {
     }
 
     private func show(_ failure: PageFailure) {
-        self.failure = failure
         let copy = PageFailureCopy(failure)
         titleLabel.stringValue = copy.title
         messageLabel.stringValue = copy.message
-        addressLabel.stringValue = failure.url?.absoluteString ?? ""
+        addressLabel.stringValue = failure.url.map { $0.isFileURL ? $0.path : $0.absoluteString } ?? ""
         addressLabel.isHidden = failure.url == nil
         reload.isHidden = failure.url == nil
-    }
-
-    private func reloadFailedPage() {
-        guard let page, let url = failure?.url else { return }
-        page.load(url)
-        Self.reflect(page)
     }
 
     func reapplyTheme() {

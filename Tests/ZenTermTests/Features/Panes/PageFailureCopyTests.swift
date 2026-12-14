@@ -22,6 +22,12 @@ struct PageFailureCopyTests {
         #expect(copy.message == "ZenTerm couldn't load example.com.")
     }
 
+    @Test func aServedFileNamesTheFileNotTheServersAddress() {
+        let file = URL(fileURLWithPath: "/tmp/site/report.html")
+        let copy = PageFailureCopy(PageFailure(url: file, code: .cannotConnectToHost, message: "system words"))
+        #expect(copy.message == "ZenTerm couldn't show report.html.")
+    }
+
     @Test func aFailureOfZenTermsOwnKeepsItsMessage() {
         let copy = PageFailureCopy(PageFailure(url: nil, code: nil, message: "The machine has no ssh login."))
         #expect(copy.message == "The machine has no ssh login.")

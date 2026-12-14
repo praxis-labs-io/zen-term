@@ -302,7 +302,8 @@ reload, and its path slot is the address, editable on click. The control socket 
 
 **A web pane loads any http page.** The bundle's Info.plist, which `bin/package-app` writes, sets
 `NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's
-own connections, Sparkle's among them, keep it. A `swift run` build has no bundle, so ATS never
+own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
+plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
 applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
 and `PageFailureView` covers the page with the chrome's words for it and Reload, while `page.open`
 and `page.navigate` answer with WebKit's message.
