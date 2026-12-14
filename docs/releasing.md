@@ -36,16 +36,17 @@ identifies earlier copies by path.
 edited, newer, or current integrations.
 
 **A static Linux `zen` ships for each Linux CPU.** `bin/release` runs `bin/linux-zen build`,
-which builds `zen` with the swift.org toolchain and its static Linux SDK. It puts
-`zen.gz` and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside that arch's server. The app
-carries the folder in `Contents/Resources/linux`. After packaging, `bin/linux-zen check`
-expands each `zen.gz` on the Mac and runs `zen` against the `zenterm-server` beside it in a
-Linux container. It checks that `zen setup claude --keep-edits` and `zen setup pi --keep-edits` install
-their integrations and skip them on the second run. The Linux agent setup bundle
-carries the same build number as the Mac app, so setup can recognize integrations
-installed by a newer build. Dev packages carry the Linux server payloads. Release
-packages also carry the Linux CLI and its agent setup bundle. `zen --version` on
-Linux prints `0.0.0+src`.
+which builds `zen` with the swift.org toolchain and its static Linux SDK. It puts `zen.gz`
+and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside that arch's server.
+`bin/package-app` copies those folders into `Contents/Resources/linux`. After packaging,
+`bin/linux-zen check` expands each `zen.gz` on the Mac and runs `zen list` and
+`zen pane run --wait` against the matching server in a Linux container. It runs
+`zen setup claude --keep-edits` and `zen setup pi --keep-edits` twice to check
+that they install the integrations on the first run and skip them on the second.
+The Linux agent setup bundle carries the same build number as the Mac app, so
+setup can recognize integrations installed by a newer build. Dev packages carry the Linux
+server payloads. Release packages also carry the Linux CLI and its agent setup bundle.
+`zen --version` on Linux prints `0.0.0+src`.
 
 ## ZenTerm Server ships inside the app
 
@@ -201,10 +202,10 @@ xcrun notarytool store-credentials zenterm-notary --apple-id <id> --team-id <tea
 
 with an app-specific password, plus `gh auth login` with push access to this repo.
 
-The Linux `zen` needs the swift.org toolchain and static Linux SDK that `bin/linux-zen`
-names, installed through swiftly, and a running Docker for its check. Xcode's toolchain
-cannot build with the SDK. `bin/linux-zen preflight`, which `bin/release` runs before the
-gate, prints the install commands for whatever is missing.
+The Linux `zen` needs the swift.org toolchain and static Linux SDK pinned in
+`bin/lib/linux-swift.sh`. The Linux zen CI job and `bin/release` use those same pins.
+Install the toolchain through swiftly. The release check also needs a running Docker.
+`bin/linux-zen preflight` prints the install commands for any missing Swift inputs.
 
 Keychain reachability from the tool shell is not a fixed property: password items
 are ACL-gated to the requesting context and the grant persists once made, so try the
@@ -214,14 +215,9 @@ even when keychain reads succeed.
 
 ## Third-party notices
 
-`Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md` has to be re-probed when the
-`vendor/ghostty` pin moves. The procedure is `docs/third-party-notices.md`.
-
-The one thing worth knowing before you start: **probe the linked executable
-(`.build/release/ZenTerm`), never `libghostty-internal.a` or `build.zig.zon`.** An
-archive is a bag of object files the linker draws from selectively, and the manifest
-lists what *could* link, most of it Linux-only. Probing the archive undercounted the
-shipped library set by eight libraries.
+Re-probe the shipped binaries when the `vendor/ghostty` pin, Swift toolchain, or
+static Linux SDK moves. Update `Sources/ZenTerm/Resources/THIRD-PARTY-NOTICES.md`
+using `docs/third-party-notices.md`.
 
 ## Auto-updates
 

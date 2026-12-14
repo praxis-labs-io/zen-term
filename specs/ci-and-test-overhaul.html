@@ -704,7 +704,7 @@
 </main>
 
 <script>
-const STORAGE_KEY = "zenterm-ci-test-overhaul-v1";
+const STORAGE_KEY = "zenterm-ci-test-overhaul-v6";
 
 const TICKETS = [
   {
@@ -721,64 +721,64 @@ const TICKETS = [
   {
     id: "T1", phase: 1, phaseName: "Phase 1: CI Relief",
     title: "Save SwiftPM cache after build on main, prune old caches, cache bash, skip docs-only PRs",
-    meta: "ZEN-1314 · PR #803 · ci.yml & bin/ci-test · CI running",
-    defaultStatus: "in_progress",
+    meta: "ZEN-1314 · PR #803 · Merged (d1710ce16) · cache 9.95 GB -> 2.62 GB · bash cached",
+    defaultStatus: "done",
     doneWhen: [
       "Save SwiftPM runs on main right after swift build and bin/check-warnings succeed, before swift test",
-      "Prune spm-* caches past the latest 4 main commits so total cache stays under 4 GB",
-      "Cache Homebrew bash across shards so normal runs skip brew install bash",
-      "Docs, specs, and skills-only PRs skip Build & Test and pass in under 45 s"
+      "Prune spm-* caches past the latest 4 main commits (verified: 2.62 GB / 9 caches)",
+      "Cache Homebrew bash across shards (verified: Install bash skipped on all 3 shards of PR #806)",
+      "Docs, specs, and skills-only PRs skip Build & Test on ubuntu-latest while keeping required checks green"
     ]
   },
   {
     id: "T2", phase: 1, phaseName: "Phase 1: CI Relief",
     title: "Weigh Swift Testing in bin/ci-test-shard and refresh bin/test-timings.tsv",
-    meta: "ZEN-1315 · PR #802 · 647 rows · CI running",
-    defaultStatus: "in_progress",
+    meta: "ZEN-1315 · PR #802 · Merged (f87e9cded) · 17.8s shard spread (down from 67s)",
+    defaultStatus: "done",
     doneWhen: [
       "bin/ci-test-shard timings parses Swift Testing suite durations and refreshes bin/test-timings.tsv (647 rows)",
-      "Shard time spread drops from 67 s to under 20 s on PR / main CI"
+      "Shard time spread drops from 67 s to under 20 s (verified: 17.8 s on #802, 3 s on #806)"
     ]
   },
   {
     id: "T3", phase: 2, phaseName: "Phase 2: Cull & Split",
     title: "Add IntegrationTests target and quarantine live-server, Ghostty, WebKit, and real-git tests",
-    meta: "Package.swift · Tests/IntegrationTests/",
-    defaultStatus: "todo",
+    meta: "ZEN-1317 · PR #808 · Merged (a99ecd1fb) · 95 live files quarantined",
+    defaultStatus: "done",
     doneWhen: [
       "IntegrationTests target exists in Package.swift as the sole test target depending on ServerTestSupport",
-      "Live zen-server, GhosttySurface, WKWebView, and real-git tests live in Tests/IntegrationTests/",
-      "Pure protocol and parser tests remain in fast unit targets and pass"
+      "95 live zen-server, GhosttySurface, WKWebView, CLI, and real-git files live in Tests/IntegrationTests/",
+      "Pure protocol and parser tests remain in fast unit targets and pass on attempt 1"
     ]
   },
   {
     id: "T4", phase: 2, phaseName: "Phase 2: Cull & Split",
     title: "Cull ConfigFanOutDifferentialTests, UI micro-tests, and Settings window suites",
-    meta: "-7,500+ lines · -75s+ CI runtime",
-    defaultStatus: "todo",
+    meta: "ZEN-1318 · PR #806 · Merged · -8,693 test lines, 26 ForTesting hooks removed",
+    defaultStatus: "done",
     doneWhen: [
-      "Delete ConfigFanOutDifferentialTests.swift (36.2 s), AppKit UI micro-tests, and 17 Settings window suites",
-      "Keep pure model and config tests (ChromeThemeDeriver, PickerList, ProcessIcon, ShortcutCapture, parsers)",
-      "Delete all orphaned ForTesting hooks in Sources/ and prune lint baselines"
+      "Delete ConfigFanOutDifferentialTests.swift (37.4 s), 51 AppKit UI micro-tests, and 17 Settings window suites",
+      "Keep pure model and config tests (IconGrid, SettingsLanding, PickerList, ProcessIcon, ShortcutCapture, parsers)",
+      "Delete 26 orphaned ForTesting hooks + ListPopover.cardFrame and prune 47 stale lint baselines"
     ]
   },
   {
     id: "T5", phase: 2, phaseName: "Phase 2: Cull & Split",
-    title: "Cull App/ and Features/ WindowTestCase suites down to ~15 to 25 smoke wiring tests",
-    meta: "-20,000+ lines · -150s+ CI runtime · ForTesting hooks <60",
-    defaultStatus: "todo",
+    title: "Cull App/ and Features/ WindowTestCase suites down to ~10 to 20 smoke wiring tests",
+    meta: "ZEN-1319 · PR #810 (4a6cc153d) · -28,216 test lines · 0 dead ForTesting hooks · CI running",
+    defaultStatus: "in_review",
     doneWhen: [
-      "Move ~15 to 25 irreducible smoke wiring tests (KeyInterceptor, menu, control socket) to IntegrationTests",
-      "Delete remaining WindowTestCase and WindowController suites in ZenTermTests/App and Features/",
-      "Zero WindowTestCase or WindowController( references remain outside Tests/IntegrationTests/",
-      "ForTesting hooks in Sources/ drop from 378 to under 60"
+      "Move ~10 to 20 irreducible smoke wiring tests (KeyInterceptor, menu, control socket) to IntegrationTests/WindowWiring/",
+      "Delete remaining WindowTestCase and WindowController suites in ZenTermTests/App and Features/ (-28,216 lines)",
+      "Zero WindowTestCase, WindowController(, or NSWindow( references remain outside Tests/IntegrationTests/",
+      "Delete all zero-caller ForTesting hooks in Sources/ (131 live names retained for Phase 4 baseline)"
     ]
   },
   {
     id: "T6", phase: 2, phaseName: "Phase 2: Cull & Split",
     title: "Consolidate live zen-server, Ghostty, and WKWebView contracts in IntegrationTests",
-    meta: "220s -> <90s serial · fewer flakes",
-    defaultStatus: "todo",
+    meta: "ZEN-1320 · PR #811 (2c53e751e) · CI running",
+    defaultStatus: "in_review",
     doneWhen: [
       "Trim redundant live process, surface, and WebKit boots down to 1 to 2 contract tests per external seam",
       "Move edge-case assertions into fast unit tests",

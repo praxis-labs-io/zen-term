@@ -283,6 +283,16 @@ zen pane navigate spec --reload                                         # reload
   another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
+- To ask for review, name the pane in your reply, say what to try, ask one
+  concrete question, and end your turn.
+
+  > In `settings-review` on the right, collapse the sidebar once. Should the
+  > label stay visible at this width or disappear with the sidebar?
+- Leave the review pane open while you wait for the reply.
+- If the page can't open, give the URL or file path with the same question.
+  For a preview on another machine, use a URL the user can reach if you have
+  one. Otherwise name the machine and say how to open the preview there.
+  Never switch tabs or take focus to work around it.
 
 ## Size a page
 
