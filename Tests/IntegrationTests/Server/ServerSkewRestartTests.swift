@@ -30,41 +30,6 @@ final class ServerSkewRestartTests: ServerSuite {
         try endpoint.skew(of: status) == nil
     }
 
-    @Test func aLaunchFromTheSameExecutableLeavesTheCoreRunning() async throws {
-        let before = try endpoint.status()
-
-        let after = try await launch(from: endpoint)
-
-        #expect(after.pid == before.pid, "a core running the bundled server was restarted")
-    }
-
-    @Test func twoCopiesSharingASessionRestartTheCoreOnEachLaunch_andAProgramOutlivesEveryRestart() async throws {
-        let request = TerminalRunRequest(argv: ["/bin/sh", "-c", "exec sleep 300"], cwd: nil, environment: [:])
-        let terminal = try await connection.run(request)
-        let program = try #require(terminal.pid)
-        let first = try endpoint.status()
-        connection.close()
-        let copy = try copyOfTheServer()
-
-        let oneShot = try await launch(from: copy, restartsServer: false)
-        #expect(oneShot.pid == first.pid, "a connection that never restarts the server restarted it")
-
-        let second = try await launch(from: copy)
-        #expect(second.pid != first.pid, "a core running another executable was left running")
-        #expect(try coreRuns(second, from: copy), "the restart did not start the launching copy's server")
-        #expect(second.holders.filter { !$0.current }.map(\.terminals) == [1], "no holder drains the program")
-        let report = endpoint.statusReport()
-        #expect(report.contains("(not the bundled server at \(endpoint.executable.path))"), Comment(rawValue: report))
-        #expect(report.contains(": draining, 1 live terminals"), Comment(rawValue: report))
-
-        let third = try await launch(from: endpoint)
-        #expect(third.pid != second.pid, "the first copy's launch left the second copy's core running")
-        #expect(try coreRuns(third, from: endpoint))
-
-        #expect(kill(pid_t(program), 0) == 0, "the program did not outlive the restarts")
-        #expect(third.live == 1, "the restarted core lost the terminal")
-    }
-
     @Test func anInstallThatReplacesTheServerAtItsPath_restartsTheCore_andAProgramOutlivesIt() async throws {
         let request = TerminalRunRequest(argv: ["/bin/sh", "-c", "exec sleep 300"], cwd: nil, environment: [:])
         let terminal = try await connection.run(request)

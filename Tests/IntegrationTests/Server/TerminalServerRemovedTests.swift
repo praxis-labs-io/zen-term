@@ -16,8 +16,7 @@ struct TerminalServerRemovedTests {
         environment["HC_RETAIN_MS"] = "0"
         let endpoint = ServerEndpoint(
             executable: root.endpoint.executable, session: root.endpoint.session, environment: environment)
-        let connection = ServerConnection(endpoint: endpoint)
-        defer { connection.close() }
+        let connection = root.connection(adding: environment)
         let server = TerminalServer(
             executable: endpoint.executable, session: endpoint.session, environment: environment)
         defer { server.close() }

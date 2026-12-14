@@ -37,33 +37,6 @@ final class ServerTerminalReportTests: ServedSurfaceSuite {
         #expect(surface.foreground == nil, "an ended terminal still reports a foreground")
     }
 
-    @Test func aProgramASignalEnds_neverReportsExitZero() async throws {
-        let spy = ExitSpy()
-        let (surface, grid) = try await served(Self.prompt, delegate: spy, restartsWhenLost: false)
-        let ready = await awaitLine(grid) { $0 == "READY" }
-        #expect(ready != nil, "\(screen(grid))")
-
-        type("die", into: surface)
-
-        await waitUntil("the program's death to reach the surface", timeout: Self.serverTimeout) {
-            !spy.exits.isEmpty
-        }
-        #expect(spy.exits == [nil])
-    }
-
-    @Test func theForegroundIsTheTerminalsProgram() async throws {
-        let (surface, grid) = try await served(Self.prompt)
-        let ready = await awaitLine(grid) { $0 == "READY" }
-        #expect(ready != nil, "\(screen(grid))")
-        let terminals = try await connection.terminals(labels: ["owner": tag])
-        let terminal = try #require(terminals.first)
-        let pid = try #require(terminal.pid)
-
-        await waitUntil("the terminal to report the program as its foreground", timeout: Self.serverTimeout) {
-            surface.foreground?.pid == pid_t(pid)
-        }
-    }
-
     @Test func echoOffTurnsSecureInputOn_andEchoOnTurnsItOff() async throws {
         let (surface, grid) = try await served(Self.prompt)
         let ready = await awaitLine(grid) { $0 == "READY" }

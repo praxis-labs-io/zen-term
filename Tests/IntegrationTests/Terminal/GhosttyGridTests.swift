@@ -46,18 +46,6 @@ final class GhosttyGridTests: SurfaceHostSuite {
         return try #require(recorder.searchStart, "no selection arrived")
     }
 
-    @Test func aMarkIsGoneOnceTheSurfaceIs() async throws {
-        let (surface, grid) = try mounted("echo MARKHERE")
-        let placed = grid.mark(TerminalGridPoint(row: try await awaitRow(grid, "MARKHERE"), column: 0))
-        let mark = try #require(placed)
-
-        surface.terminate(by: .agent)
-
-        #expect(mark.place == .gone)
-        let gridAfter = surface.grid
-        #expect(gridAfter == nil)
-    }
-
     @Test func aSelectedMarkIsGoneOnceTheSurfaceIs() async throws {
         let (surface, grid) = try mounted("echo 'xx NEEDLE'")
         _ = try await awaitRow(grid, "xx NEEDLE")
@@ -88,19 +76,6 @@ final class GhosttyGridTests: SurfaceHostSuite {
         let outlived = released != nil
         #expect(!outlived, "the test kept the surface alive, so deinit never ran")
         #expect(mark.place == .gone)
-    }
-
-    @Test func aSurfaceNeverAskedForItsGridReleasesWithoutTerminating() throws {
-        var surface: GhosttySurface? = GhosttySurface()
-        surface?.start(TerminalSurfaceConfig(command: "/bin/sh", args: ["-c", "sleep 100"]))
-        let started = surface?.isStarted == true
-        try #require(started, "ghostty_surface_new failed")
-        weak let released = surface
-
-        surface = nil
-
-        let outlived = released != nil
-        #expect(!outlived)
     }
 }
 

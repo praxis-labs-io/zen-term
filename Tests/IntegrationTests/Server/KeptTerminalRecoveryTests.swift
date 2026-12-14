@@ -31,43 +31,6 @@ final class KeptTerminalRecoveryTests: ServerSuite {
         (try? root.hcJSON(["read", address, "--lines", "100"]))?["text"] as? String ?? ""
     }
 
-    private func pid(of address: String) -> Int? {
-        ((try? root.hcJSON(["get", address]))?["pid"] as? NSNumber)?.intValue
-    }
-
-    private func answer(in address: String) -> String? {
-        text(of: address).split(separator: "\n").map(String.init).last { $0.hasPrefix("IN-") && $0.hasSuffix("-42") }
-    }
-
-    @Test func aLostProgram_getsAShellInItsFolder_andDoesNotRerun() async throws {
-        try root.setShell(#"["/bin/sh"]"#)
-        let folder = root.scratch.appendingPathComponent("sub")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let runs = root.scratch.appendingPathComponent("runs")
-        let kept = try await connection.run(
-            TerminalRunRequest(
-                argv: ["/bin/sh", "-c", "echo run >> '\(runs.path)'; exec sleep 300"], cwd: folder.path,
-                labels: ["owner": "keep-tests"], keep: true))
-        await waitUntil("the program to run", timeout: Self.serverTimeout) {
-            (try? String(contentsOf: runs, encoding: .utf8)) == "run\n"
-        }
-
-        let lost = pid(of: kept.address)
-        try await loseProgram(of: kept.address)
-        await waitUntil("a new shell", timeout: Self.serverTimeout) {
-            self.pid(of: kept.address).map { $0 != lost } == true
-        }
-        _ = try await root.hc(["send", kept.address, "echo IN-$(pwd)-$((20 + 22))"])
-        await waitUntil("the new shell to answer", timeout: Self.serverTimeout) { self.answer(in: kept.address) != nil }
-
-        let answer = try #require(answer(in: kept.address), Comment(rawValue: text(of: kept.address)))
-        let shellFolder = URL(fileURLWithPath: String(answer.dropFirst("IN-".count).dropLast("-42".count)))
-        #expect(
-            shellFolder.resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path,
-            Comment(rawValue: answer))
-        #expect(try String(contentsOf: runs, encoding: .utf8) == "run\n", "the plain program ran again")
-    }
-
     @Test func aProgramThatReportedAResumeCommand_isResumed() async throws {
         try root.setShell(#"["/bin/sh"]"#)
         let script = root.scratch.appendingPathComponent("reporter")

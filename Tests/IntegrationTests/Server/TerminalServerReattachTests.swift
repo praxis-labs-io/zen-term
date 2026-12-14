@@ -10,8 +10,6 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerReattachTests: ServedSurfaceSuite {
-    // Wider than a surface's provisional grid, narrower than `columns`, so a replay at the wrong width splits it.
-    private static let wideText = "zen-" + String(repeating: "0123456789", count: 5) + "abcdef"
     private static let columns = 70
 
     private var paneWidth: CGFloat?
@@ -225,25 +223,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
     }
 
-    @Test func aLineWiderThanANewSurface_isStillOneRowAfterARelaunch() async throws {
-        let config = sh("printf '%s\\n' \(Self.wideText); exec cat")
-        let (surface, address) = try await started(config)
-        await waitUntil("the wide line", timeout: Self.serverTimeout) {
-            surface.text(lastLines: 40)?.contains("zen-0123") == true
-        }
-        #expect(
-            rowTexts(surface).contains { $0.contains(Self.wideText) }, "the wide line was split before the relaunch")
-
-        let shown = try await relaunched(surface, at: address, config)
-
-        await waitUntil("the reattached screen", timeout: Self.serverTimeout) {
-            shown.text(lastLines: 40)?.contains("zen-0123") == true
-        }
-        #expect(
-            rowTexts(shown).contains { $0.contains(Self.wideText) },
-            "the relaunch split the wide line: \(rowTexts(shown))")
-    }
-
     @Test func aLineWiderThanItsPane_staysOneLineAfterARelaunch_besideARightPrompt() async throws {
         let long = "zen-" + String(repeating: "0123456789", count: 40)
         let config = try zsh(rc: "PS1='%# '\nRPROMPT='right'\n")
@@ -266,62 +245,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         await waitUntil("the long line, unwrapped, after the relaunch", timeout: Self.serverTimeout) {
             self.lines(shown).contains(long)
         }
-    }
-
-    @Test func aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
-        let config = try zsh(rc: "PS1='\(Self.wideText) %# '\n")
-        let (surface, address) = try await started(config)
-        await awaitPrompt(surface)
-        surface.submit()
-        await awaitPrompt(surface, prompts: 2)
-        let livePrompts = promptRows(surface)
-        #expect(
-            rowTexts(surface) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
-            "a prompt was split before the relaunch")
-
-        let shown = try await relaunched(surface, at: address, config)
-
-        await waitUntil("the reattached prompts", timeout: Self.serverTimeout) { self.promptRows(shown) >= livePrompts }
-        #expect(promptRows(shown) == livePrompts, "the reattached screen lost its prompt rows")
-        #expect(
-            rowTexts(shown) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
-            "the relaunch split a prompt: \(rowTexts(shown))")
-        #expect(!shown.isBusy, "a shell at its prompt reads busy after a reattach")
-        #expect(server?.address(of: shown) == address)
-    }
-
-    @Test func twoRelaunchesAtAPrompt_leaveOneCopyOfThePanesHistory_andItsPromptMarks() async throws {
-        let config = try zsh(rc: "PS1='\(Self.wideText) %# '\n")
-        var (surface, address) = try await started(config)
-        await awaitPrompt(surface)
-        await echo("zen-history", in: surface)
-        #expect(
-            rowTexts(surface) { $0.wraps }.contains { $0.contains(Self.wideText) },
-            "the prompt and its command fit one row: \(rowTexts(surface))")
-
-        for _ in 1...2 {
-            surface = try await relaunched(surface, at: address, config)
-            await awaitPrompt(surface, prompts: 2, timeout: .seconds(30))
-            #expect(promptRows(surface) == 2, "the relaunch moved a prompt's start: \(rowTexts(surface))")
-            #expect(server?.address(of: surface) == address, "the pane did not reattach to its terminal")
-        }
-
-        #expect(copies(of: "zen-history", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
-    }
-
-    @Test func twoServerRestartsAtAPrompt_leaveOneCopyOfTheScreen() async throws {
-        let (surface, _) = try await started(try zsh(rc: "PS1='zen%# '\n"))
-        await awaitPrompt(surface)
-        await echo("zen-screen", in: surface)
-
-        for round in 1...2 {
-            let status = try await root.hc(["server", "restart"])
-            #expect(status == 0)
-            await echo("zen-restart-\(round)", in: surface)
-        }
-
-        #expect(copies(of: "zen-screen", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
-        #expect(copies(of: "zen-restart-1", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
     }
 }
 

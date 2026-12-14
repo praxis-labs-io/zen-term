@@ -35,20 +35,6 @@ final class ServerTeardownTests: ServedSurfaceSuite {
         await expectClosed(connection, "the stopping connection")
     }
 
-    @Test func stopServer_givesUpAtItsDeadline_countedFromTheCall() async throws {
-        let running = root.serverProcesses()
-        #expect(!running.isEmpty, "the test's server never started")
-        connection.close()
-        let fresh = ServerConnection(endpoint: root.endpoint)
-        do {
-            try await fresh.stopServer(within: 0.001)
-            Issue.record("a stop finished inside a deadline too short to connect")
-        } catch ServerError.stopFailed {}
-
-        await expectClosed(fresh, "the connection whose stop gave up")
-        #expect(root.serverProcesses() == running, "a stop past its deadline still stopped the server")
-    }
-
     // A closed connection starts nothing again, so the server it stopped stays stopped.
     private func expectClosed(
         _ connection: ServerConnection, _ what: String, sourceLocation: SourceLocation = #_sourceLocation

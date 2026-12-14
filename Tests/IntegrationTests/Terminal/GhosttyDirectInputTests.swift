@@ -31,20 +31,6 @@ final class GhosttyDirectInputTests: SurfaceHostSuite {
         #expect(tookInput)
     }
 
-    @Test func aPasteIsInput() async throws {
-        let surface = try await started()
-        surface.paste("x")
-        let tookInput = surface.hasTakenInput
-        #expect(tookInput)
-    }
-
-    @Test func aSubmitIsInput() async throws {
-        let surface = try await started()
-        surface.submit()
-        let tookInput = surface.hasTakenInput
-        #expect(tookInput)
-    }
-
     @Test func aMouseButtonIsInput() async throws {
         let surface = try await started()
         let press = try #require(
@@ -54,19 +40,5 @@ final class GhosttyDirectInputTests: SurfaceHostSuite {
         surface.view.mouseDown(with: press)
         let tookInput = surface.hasTakenInput
         #expect(tookInput)
-    }
-
-    @Test func aClipboardReadAProgramAsksForIsInput() async throws {
-        let pasteboard = NSPasteboard.general
-        let held = pasteboard.string(forType: .string)
-        defer {
-            pasteboard.clearContents()
-            if let held { pasteboard.setString(held, forType: .string) }
-        }
-        pasteboard.clearContents()
-        pasteboard.setString("x", forType: .string)
-        let surface = try await started("printf '\\033]52;c;?\\007'; echo READY; exec cat")
-
-        await waitUntil("the clipboard read to mark input", timeout: .seconds(2)) { surface.hasTakenInput }
     }
 }

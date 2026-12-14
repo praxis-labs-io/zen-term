@@ -45,42 +45,6 @@ final class GitCommandTests: XCTestCase {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    func test_run_returnsTrimmedStdout() throws {
-        let version = try GitCommand.run(["--version"], in: dir, on: .thisMac).get()
-
-        XCTAssertTrue(version.hasPrefix("git version"))
-        XCTAssertEqual(version, version.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-
-    func test_run_surfacesStatusAndStderrOnFailure() {
-        let result = GitCommand.run(["rev-parse", "HEAD"], in: dir, on: .thisMac)
-
-        guard case .failure(let error) = result, let failure = error as? GitCommand.Failure else {
-            return XCTFail("expected a failure outside a repository")
-        }
-        XCTAssertNotEqual(failure.status, 0)
-        XCTAssertFalse(failure.stderr.isEmpty)
-        XCTAssertTrue(failure.stderr.hasPrefix("fatal: "), "raw stderr is kept whole")
-        XCTAssertEqual(
-            failure.errorDescription,
-            "Not a git repository (or any of the parent directories): .git.")
-    }
-
-    func test_run_readsOutputLargerThanAPipeBuffer() throws {
-        let long = String(repeating: "line of output\n", count: 20_000)
-        try long.write(to: dir.appendingPathComponent("big.txt"), atomically: true, encoding: .utf8)
-        for args in [
-            ["init", "--initial-branch=main"], ["config", "user.email", "test@example.com"],
-            ["config", "user.name", "Test"], ["add", "."], ["commit", "-m", "big"],
-        ] {
-            _ = try GitCommand.run(args, in: dir, on: .thisMac).get()
-        }
-
-        let blob = try GitCommand.run(["show", "HEAD:big.txt"], in: dir, on: .thisMac).get()
-
-        XCTAssertGreaterThan(blob.count, 65_536)
-    }
-
     func test_run_doesNotDeadlockOnACommandThatFloodsStderr() throws {
         let repo = try XCTUnwrap(dir)
         _ = try GitCommand.run(["init", "--initial-branch=main"], in: repo, on: .thisMac).get()

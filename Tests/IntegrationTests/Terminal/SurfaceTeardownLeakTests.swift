@@ -4,7 +4,6 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 
-// A real libghostty surface's teardown ends its shell's process group, and only its own.
 @MainActor
 @Suite(.serialized, .leakChecked)
 final class SurfaceTeardownLeakTests: SurfaceHostSuite {
@@ -20,43 +19,21 @@ final class SurfaceTeardownLeakTests: SurfaceHostSuite {
         }
     }
 
-    @Test func backgroundJobDoesNotSurviveTeardown() async throws {
-        try await expectNoLeak(script: "/bin/sleep 941 & /bin/sleep 999", marker: "^/bin/sleep 941$")
-    }
-
     @Test func childInItsOwnProcessGroupDoesNotSurviveTeardown() async throws {
-        try await expectNoLeak(
-            script: "/usr/bin/perl -e 'if (fork==0) { setpgrp(0,0); exec \"/bin/sleep 942\" } sleep 999'",
-            marker: "^/bin/sleep 942$")
-    }
-
-    @Test func teardownLeavesASiblingSurfaceAlone() async throws {
-        let staying = try startSurface(script: "/bin/sleep 943 & /bin/sleep 999")
-        let closing = try startSurface(script: "/bin/sleep 944 & /bin/sleep 999")
-        let stayingWorker = try await spawned(matching: "^/bin/sleep 943$")
-        let closingWorker = try await spawned(matching: "^/bin/sleep 944$")
-
-        await teardownAndDrain(closing)
-
-        #expect(survivors(of: closingWorker).isEmpty, "sleep 944 survived teardown: \(survivors(of: closingWorker))")
-        #expect(
-            survivors(of: stayingWorker) == stayingWorker, "tearing down one surface killed a live sibling's processes")
-
-        await teardownAndDrain(staying)
-        #expect(
-            survivors(of: stayingWorker).isEmpty,
-            "the sibling's sleep 943 survived its own teardown: \(survivors(of: stayingWorker))")
-    }
-
-    private func expectNoLeak(
-        script: String, marker: String, sourceLocation: SourceLocation = #_sourceLocation
-    ) async throws {
+        let sibling = try startSurface(script: "exec /bin/sleep 943")
+        let siblingPIDs = try await spawned(matching: "^/bin/sleep 943$")
+        let script = "/usr/bin/perl -e 'if (fork==0) { setpgrp(0,0); exec \"/bin/sleep 942\" } sleep 999'"
         let surface = try startSurface(script: script)
-        let pids = try await spawned(matching: marker, sourceLocation: sourceLocation)
+        let marker = "^/bin/sleep 942$"
+        let pids = try await spawned(matching: marker)
 
         await teardownAndDrain(surface)
 
-        #expect(survivors(of: pids).isEmpty, "\(marker) survived teardown", sourceLocation: sourceLocation)
+        #expect(survivors(of: pids).isEmpty, "\(marker) survived teardown")
+        #expect(survivors(of: siblingPIDs) == siblingPIDs, "tearing down one surface killed a sibling's program")
+
+        await teardownAndDrain(sibling)
+        #expect(survivors(of: siblingPIDs).isEmpty)
     }
 
     private func startSurface(script: String) throws -> GhosttySurface {

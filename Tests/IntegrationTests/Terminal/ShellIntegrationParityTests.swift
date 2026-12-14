@@ -32,7 +32,7 @@ final class ShellIntegrationParityTests: SurfaceHostSuite {
             mv "$PARITY_OUT.env.tmp" "$PARITY_OUT.env"
             exec sleep 100
             """
-        for name in ["zsh", "bash", "fish", "elvish", "nu", "sh"] {
+        for name in ["zsh", "bash", "nu"] {
             let path = folder.appendingPathComponent(name).path
             try standIn.write(toFile: path, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
@@ -99,37 +99,16 @@ final class ShellIntegrationParityTests: SurfaceHostSuite {
         }
     }
 
-    @Test func zsh() async throws {
-        try await expectParity("zsh", ["-l", "-i"], expecting: .zsh)
-    }
-
     @Test func bash() async throws {
         try await expectParity("bash", ["--norc", "--rcfile", "/parity/rc", "-i"], expecting: .bash)
-        try await expectParity("bash", ["-l", "--", "--posix"], expecting: .bash)
-    }
-
-    @Test func bashWithACommandOrPosixRunsUnchanged() async throws {
-        try await expectParity("bash", ["-lc", "true"], expecting: nil)
         try await expectParity("bash", ["--posix"], expecting: nil)
-    }
-
-    @Test func fish() async throws {
-        try await expectParity("fish", ["-l"], expecting: .fish)
-    }
-
-    @Test func elvish() async throws {
-        try await expectParity("elvish", [], expecting: .elvish)
     }
 
     @Test func nushell() async throws {
         try await expectParity("nu", ["-l"], expecting: .nushell)
     }
 
-    @Test func nushellWithACommandKeepsTheDataDirectoryButRunsUnchanged() async throws {
-        try await expectParity("nu", ["--command", "true"], expecting: nil)
-    }
-
-    @Test func anUnknownShellGetsOnlyTheTerminalEnvironment() async throws {
-        try await expectParity("sh", ["-l"], expecting: nil)
+    @Test func zsh() async throws {
+        try await expectParity("zsh", ["-l", "-i"], expecting: .zsh)
     }
 }

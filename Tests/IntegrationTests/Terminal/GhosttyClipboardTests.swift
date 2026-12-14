@@ -43,6 +43,8 @@ final class GhosttyClipboardTests: SurfaceHostSuite {
         let screen = surface.text(lastLines: 100) ?? ""
 
         let encoded = Data(clipboard.utf8).base64EncodedString()
+        let tookInput = surface.hasTakenInput
         #expect(screen.contains("GOT:<]52;c;\(encoded)<"), "\(screen)")
+        #expect(tookInput)
     }
 }

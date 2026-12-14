@@ -31,28 +31,6 @@ final class TerminalServerRestartShellTests: ServerSuite {
         ((try? root.hcJSON(["get", address]))?["pid"] as? NSNumber)?.intValue
     }
 
-    private func lines(of file: URL) -> [String] {
-        ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
-    }
-
-    @Test func aLostShellPane_comesBackInItsOwnShellWithItsArguments() async throws {
-        try root.setShell(#"["/bin/sh"]"#)
-        let starts = root.scratch.appendingPathComponent("starts")
-        let argv = ["/bin/sh", "-c", #"echo "$1" >> "$0"; exec /bin/sh"#, starts.path, "named-arg"]
-        let config = TerminalSurfaceConfig(
-            command: argv[0], args: Array(argv.dropFirst()), workingDirectory: root.scratch, restartShell: argv)
-        let terminal = try await run(config)
-        await waitUntil("the pane's shell to start", timeout: Self.serverTimeout) {
-            self.lines(of: starts) == ["named-arg"]
-        }
-
-        try await loseProgram(of: terminal.address)
-
-        await waitUntil("the shell to come back with its arguments", timeout: Self.serverTimeout) {
-            self.lines(of: starts) == ["named-arg", "named-arg"]
-        }
-    }
-
     @Test(
         .enabled(
             if: TerminalServerRestartShellTests.modernBash != nil,

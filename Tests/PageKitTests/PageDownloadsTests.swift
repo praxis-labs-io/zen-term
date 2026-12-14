@@ -72,4 +72,18 @@ struct PageDownloadsTests {
         #expect(downloads.end(saved, failure: "late") == nil)
         #expect(downloads.items.map(\.state) == [.done, .failed("Cancelled")])
     }
+
+    @Test func aSubframeDownloadIsBlocked() {
+        #expect(PageDownloadPolicy(sourceIsMain: false, targetIsMain: true, requestedByApp: false) == .block)
+        #expect(PageDownloadPolicy(sourceIsMain: true, targetIsMain: false, requestedByApp: false) == .block)
+        #expect(PageDownloadPolicy(sourceIsMain: false, targetIsMain: false, requestedByApp: true) == .block)
+    }
+
+    @Test func anAppRequestedDownloadIsAutomatic() {
+        #expect(PageDownloadPolicy(sourceIsMain: true, targetIsMain: true, requestedByApp: true) == .automatic)
+    }
+
+    @Test func aPageRequestedMainFrameDownloadNeedsConfirmation() {
+        #expect(PageDownloadPolicy(sourceIsMain: true, targetIsMain: true, requestedByApp: false) == .confirm)
+    }
 }

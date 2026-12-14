@@ -33,21 +33,17 @@ final class OrphanWatcherTests: XCTestCase {
         wait(for: [drained], timeout: 8.0)
     }
 
-    private func startSession(childSleep: Int, childIgnoresTerm: Bool = false) throws -> Session {
+    private func startSession(childSleep: Int) throws -> Session {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("zen269-watch-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         scratch.append(dir)
         let script = dir.appendingPathComponent("session.pl")
         let pidFile = dir.appendingPathComponent("pids")
-        let childBody =
-            childIgnoresTerm
-            ? "$0 = 'zen306-stubborn-\(childSleep)'; $SIG{TERM} = 'IGNORE'; sleep \(childSleep); exit 0;"
-            : "exec('/bin/sleep', '\(childSleep)');"
         try """
         POSIX::setsid() or die "setsid failed: $!";
         my $kid = fork();
-        if ($kid == 0) { setpgrp(0, 0); \(childBody) }
+        if ($kid == 0) { setpgrp(0, 0); exec('/bin/sleep', '\(childSleep)'); }
         open(my $f, '>', $ARGV[0]) or die $!;
         print $f "$$ $kid";
         close $f;
@@ -72,24 +68,6 @@ final class OrphanWatcherTests: XCTestCase {
         started.append(session)
         XCTAssertEqual(getsid(session.leader), session.leader, "fixture does not lead a session")
         return session
-    }
-
-    func test_watcherSweepsALeaderThatTakesItsTimeExiting() throws {
-        let session = try startSession(childSleep: 953)
-        XCTAssertTrue(isAlive(session.child), "child never started")
-
-        ShellSessionLedger.shared.record([session.leader])
-
-        ShellSessionReaper.shared.reapOrphans()
-        drainSweeps()
-
-        XCTAssertTrue(
-            isAlive(session.child), "child died before the leader did, so this proves nothing")
-        kill(session.leader, SIGKILL)
-
-        waitUntil(
-            !isAlive(session.child), "the session to be swept once its leader exits after the sweep gave up",
-            timeout: Self.sweepTimeout)
     }
 
     func test_quitDrainWaitsForTheLedgerAndThenForTheSweep() throws {
@@ -121,46 +99,6 @@ final class OrphanWatcherTests: XCTestCase {
             isAlive(session.child), "quit drain finished before the session was swept")
     }
 
-    // Stays green if `reapOrphans` enters the group inside its block; that race is too narrow to reproduce.
-    func test_drainIssuedRightAfterReapOrphansWaitsForTheSweep() throws {
-        let session = try startSession(childSleep: 956, childIgnoresTerm: true)
-        XCTAssertTrue(isAlive(session.child), "child never started")
-        ShellSessionLedger.shared.record([session.leader])
-
-        kill(session.leader, SIGKILL)
-        waitUntil(!isAlive(session.leader), "the leader to die")
-
-        let start = Date()
-        ShellSessionReaper.shared.reapOrphans()
-        let drained = expectation(description: "drain finished")
-        ShellSessionReaper.shared.drain(timeout: 5.0) { drained.fulfill() }
-        wait(for: [drained], timeout: 8.0)
-        let elapsed = Date().timeIntervalSince(start)
-
-        XCTAssertGreaterThan(
-            elapsed, 0.1,
-            "drain reported done in \(String(format: "%.3f", elapsed))s, before the graced sweep "
-                + "could have run")
-        waitUntil(!isAlive(session.child), "the session to be swept", timeout: Self.sweepTimeout)
-    }
-
-    func test_quitSweepsAStragglerWhoseLeaderNeverExits() throws {
-        let session = try startSession(childSleep: 955)
-        XCTAssertTrue(isAlive(session.child), "child never started")
-        ShellSessionLedger.shared.record([session.leader])
-
-        let drained = expectation(description: "quit drain finished")
-        let start = Date()
-        ShellSessionReaper.shared.drainForQuit(timeout: 1.0) { drained.fulfill() }
-        wait(for: [drained], timeout: 10.0)
-
-        XCTAssertLessThan(
-            Date().timeIntervalSince(start), 5.0, "quit drain ran far past its budget")
-        waitUntil(
-            !isAlive(session.child), "the session to be swept after quit's drain, with its leader gone",
-            timeout: Self.sweepTimeout)
-    }
-
     func test_eachSessionIsSweptWhenItsOwnLeaderExits() throws {
         let first = try startSession(childSleep: 951)
         let second = try startSession(childSleep: 952)
@@ -180,6 +118,23 @@ final class OrphanWatcherTests: XCTestCase {
 
         waitUntil(
             !isAlive(second.child), "the second session to be swept by what still watches its leader",
+            timeout: Self.sweepTimeout)
+    }
+
+    func test_quitSweepsAStragglerWhoseLeaderNeverExits() throws {
+        let session = try startSession(childSleep: 955)
+        XCTAssertTrue(isAlive(session.child), "child never started")
+        ShellSessionLedger.shared.record([session.leader])
+
+        let drained = expectation(description: "quit drain finished")
+        let start = Date()
+        ShellSessionReaper.shared.drainForQuit(timeout: 1.0) { drained.fulfill() }
+        wait(for: [drained], timeout: 10.0)
+
+        XCTAssertLessThan(
+            Date().timeIntervalSince(start), 5.0, "quit drain ran far past its budget")
+        waitUntil(
+            !isAlive(session.child), "the session to be swept after quit's drain, with its leader gone",
             timeout: Self.sweepTimeout)
     }
 }

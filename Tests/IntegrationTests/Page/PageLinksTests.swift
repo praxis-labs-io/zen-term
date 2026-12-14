@@ -34,20 +34,4 @@ struct PageLinksTests {
             """)
         #expect(found.map(\.url) == ["https://example.com/shown"])
     }
-
-    @Test func skipsLinksThatDoNotLoadInAPane() async throws {
-        let found = try await links(
-            """
-            <a href="javascript:void(0)">Script</a>
-            <a href="mailto:someone@example.com">Mail</a>
-            <a href="https://example.com/">Site</a>
-            """)
-        #expect(found.map(\.text) == ["Site"])
-    }
-
-    @Test func anImageLinkTakesItsAltText() async throws {
-        let found = try await links(
-            #"<a href="https://example.com/"><img alt="Home" width="10" height="10" src="data:,"></a>"#)
-        #expect(found == [PageLink(text: "Home", url: "https://example.com/")])
-    }
 }

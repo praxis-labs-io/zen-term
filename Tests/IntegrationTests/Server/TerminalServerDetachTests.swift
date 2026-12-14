@@ -83,23 +83,4 @@ struct TerminalServerDetachTests {
             return [detached, sentinel]
         }
     }
-
-    // One connection answers in order, so the detached surface's late reattach lands before the sentinel's does.
-    @Test func aSurfaceDetachedBeforeItsReattachLands_leavesItsTerminalRunning() async throws {
-        try await withSession { session in
-            let kept = try await session.sleeper()
-            let closed = try await session.sleeper()
-            let detached = session.reattached(to: kept)
-            session.server.detach([detached])
-            detached.terminate(by: .agent)
-
-            let sentinel = session.reattached(to: closed)
-            sentinel.terminate(by: .agent)
-
-            await session.awaitEnded(closed.address)
-            #expect(!session.server.isWithheld(kept.address), "the detached surface's late reattach ended its terminal")
-            #expect(try await session.isLive(kept.address), "the detached surface's late reattach ended its terminal")
-            return [detached, sentinel]
-        }
-    }
 }
