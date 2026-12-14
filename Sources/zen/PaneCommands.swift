@@ -421,7 +421,7 @@ struct PaneCommands: ParsableCommand {
             abstract: "Press keys in a pane, in order, as keystrokes rather than a paste.",
             usage: "zen pane keys [<pane>] <key> ... [<options>]")
 
-        private static let names = "A key is one of " + PaneKey.names.joined(separator: ", ") + "."
+        private static let names = PaneKey.grammar
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -445,7 +445,7 @@ struct PaneCommands: ParsableCommand {
             let named = paneOption == nil ? words.dropFirst() : words[...]
             if named.isEmpty { throw ValidationError("Name at least one key. \(Self.names)") }
             if let unknown = named.first(where: { PaneKey(name: $0) == nil }) {
-                throw ValidationError("\(unknown) is not a key. \(Self.names)")
+                throw ValidationError(PaneKey.rejection(of: unknown) ?? Self.names)
             }
         }
 
