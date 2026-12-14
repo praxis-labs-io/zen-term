@@ -43,7 +43,9 @@ expands each `zen.gz` on the Mac and runs `zen` against the `zenterm-server` bes
 Linux container. It checks that `zen setup claude --keep-edits` and `zen setup pi --keep-edits` install
 their integrations and skip them on the second run. The Linux agent setup bundle
 carries the same build number as the Mac app, so setup can recognize integrations
-installed by a newer build. `zen --version` on Linux prints `0.0.0+src`.
+installed by a newer build. Dev packages carry the Linux server payloads. Release
+packages also carry the Linux CLI and its agent setup bundle. `zen --version` on
+Linux prints `0.0.0+src`.
 
 ## ZenTerm Server ships inside the app
 

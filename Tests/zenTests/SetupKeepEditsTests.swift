@@ -123,6 +123,22 @@ struct SetupKeepEditsTests {
     }
 
     @Test
+    func setupSkipsAnInterruptedInstallWithAnUnreadableStamp() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("skills/zen/SKILL.md")
+        let stamp = root.appendingPathComponent("hooks/zenterm-context.build")
+        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: stamp, withIntermediateDirectories: true)
+        try skill.write(to: path)
+
+        let result = try setup(.claude, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(result.first?.hasPrefix("Skipped Claude Code setup: edited.") == true)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hooks/zenterm-context.sh").path))
+    }
+
+    @Test
     func setupAcceptsAParentComponentInTheConfigPath() throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString)
