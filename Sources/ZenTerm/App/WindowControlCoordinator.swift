@@ -537,7 +537,7 @@ final class WindowControlCoordinator {
             id: owner.mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name,
             folder: restored.folder,
             firstTab: tabs[0], origin: restored.origin, machineID: restored.machineID,
-            seat: owner.groupSeat(
+            seat: owner.workspacesCoordinator.groupSeat(
                 config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machineID),
             key: layout.key, recipeWait: restored.recipeWait)
         workspace.pinnedName = layout.pinnedName

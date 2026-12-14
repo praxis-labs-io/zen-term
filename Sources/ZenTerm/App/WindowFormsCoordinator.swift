@@ -46,7 +46,7 @@ final class WindowFormsCoordinator {
                 current: owner.activeWorkspaceID,
                 removals: owner.worktreeRemovals,
                 openState: { [weak owner] path in owner?.workspaceOpenState(at: path) ?? .closed },
-                onChoose: { [weak owner] ws, origin in owner?.openWorkspace(ws, origin: origin) },
+                onChoose: { [weak owner] ws, origin in owner?.workspacesCoordinator.openWorkspace(ws, origin: origin) },
                 onSwitch: { [weak owner] id in
                     owner?.closeModal()
                     owner?.activate(id)
@@ -57,7 +57,7 @@ final class WindowFormsCoordinator {
                     return true
                 },
                 onAddWorkspace: { [weak self] in self?.openAddWorkspaceForm() },
-                onNewWorkspace: { [weak owner] in owner?.newWorkspace(named: $0) },
+                onNewWorkspace: { [weak owner] in owner?.workspacesCoordinator.newWorkspace(named: $0) },
                 machines: MachineWorkspaces.opening(
                     among: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? []),
                 loadMachineWorkspaces: { [weak owner] machine, done in
@@ -65,7 +65,7 @@ final class WindowFormsCoordinator {
                         on: machine, among: owner?.listMachines?() ?? [], through: owner?.terminalServer
                     ) { done($0 ?? []) }
                 },
-                onOpenOnMachine: { [weak owner] in owner?.openWorkspace(on: $0, named: $1?.title, config: $1) },
+                onOpenOnMachine: { [weak owner] in owner?.workspacesCoordinator.openWorkspace(on: $0, config: $1) },
                 onDismiss: { [weak owner] in owner?.closeModal() }
             )
             owner.presentModal(picker, kind: .repoPicker)
@@ -191,7 +191,7 @@ final class WindowFormsCoordinator {
                 switch result {
                 case .success(let created):
                     if stillUp { owner.closeModal() }
-                    owner.openWorkspace(created.workspace, origin: created.origin)
+                    owner.workspacesCoordinator.openWorkspace(created.workspace, origin: created.origin)
                     self.reportCarry(created.carry)
                 case .failure(let error):
                     if stillUp {
@@ -549,7 +549,7 @@ final class WindowFormsCoordinator {
                 onSaved: { [weak owner] built in
                     if originalTitle == nil {
                         owner?.closeModal()
-                        owner?.openWorkspace(built)
+                        owner?.workspacesCoordinator.openWorkspace(built)
                     } else if let onSaved {
                         onSaved(built)
                     } else {

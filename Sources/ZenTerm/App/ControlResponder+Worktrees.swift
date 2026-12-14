@@ -54,7 +54,8 @@ extension ControlResponder {
             let window = windows().first(where: { $0.holdsWorkspace(at: entry.path) }) ?? callerWindow(request)
         else { return .failure(ControlError(.failed, "The worktree is at \(path), but no window is open to show it.")) }
         let opened = RepoPickerOverlay.workspace(for: worktree, parent: entry, repoRoot: repoRoot)
-        let id = window.openConfiguredWorkspace(opened, origin: WorktreeOrigin(parent: entry, worktree: worktree))
+        let id = window.workspacesCoordinator.openConfiguredWorkspace(
+            opened, origin: WorktreeOrigin(parent: entry, worktree: worktree))
         if request.args.focus == true {
             window.activateWorkspace(id)
             raise(window)

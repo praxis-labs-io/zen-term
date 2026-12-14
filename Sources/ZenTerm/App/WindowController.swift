@@ -263,6 +263,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private(set) lazy var forms = WindowFormsCoordinator(owner: self)
     private(set) lazy var attentionCoordinator = WindowAttentionCoordinator(owner: self)
     private(set) lazy var controlCoordinator = WindowControlCoordinator(owner: self, reattachments: reattachments)
+    private(set) lazy var workspacesCoordinator = WindowWorkspacesCoordinator(owner: self)
 
     var isConfirmOpen: Bool { forms.isConfirmOpen }
     var isModalOverlayOpen: Bool { modal != nil }
@@ -438,8 +439,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onMachineAction = { [weak self] in self?.forms.runPaletteAction(.machine($0)) }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
-        onNewWorkspace = { [weak self] in self?.handle(.newWorkspace) }
-        sidebar.onAddOnMachine = { [weak self] in self?.openWorkspace(on: $0, config: nil) }
+        onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspace(on: nil, config: nil) }
+        sidebar.onAddOnMachine = { [weak self] in self?.workspacesCoordinator.openWorkspace(on: $0, config: nil) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
         onRight = { [weak self] in self?.handle(.toggleRightDrawer) }
         onToolFloat = { [weak self] spec in self?.handle(.toggleToolFloat(spec.id)) }
@@ -1060,7 +1061,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return id
     }
 
-    private func installController(
+    func installController(
         id: TabID, in workspace: WorkspaceController, cwd: URL?, command: PaneProgram? = nil, config: Workspace?,
         tab index: Int = 0, page: PageLaunch? = nil
     ) {
@@ -1152,7 +1153,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .ghost(let path, machine: nil):
             guard let parent = ghostParent(at: path) else { return }
             ConfigLoader.loadWorkspaces { [weak self] entries in
-                self?.openWorkspace(entries.first { $0.path.standardizedFileURL.path == path } ?? parent)
+                self?.workspacesCoordinator.openWorkspace(
+                    entries.first { $0.path.standardizedFileURL.path == path } ?? parent)
             }
         }
     }
@@ -1503,14 +1505,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func listing(of page: PageHandle) -> ListResult.Pane { controlCoordinator.listing(of: page) }
 
-    func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {
-        appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id
-    }
-
-    func openUnconfiguredWorkspace(at folder: URL, named name: String? = nil) -> WorkspaceID {
-        appendWorkspace(named: name, at: folder, config: nil).id
-    }
-
     func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> CloseStakes? {
         controlCoordinator.closeStakes(tab: id, sparingWorkOf: spared)
     }
@@ -1546,60 +1540,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func workspaceOpenState(at path: URL) -> WorkspaceOpenState {
         if holdsWorkspace(at: path) { return .here }
         return isWorkspaceOpenInAnotherWindow?(path) == true ? .elsewhere : .closed
-    }
-
-    func openWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
-        closeModal()
-        if let open = controlCoordinator.configuredWorkspace(at: ws.path) {
-            activate(open.id)
-            return
-        }
-        if revealWorkspaceInAnotherWindow?(ws.path) == true { return }
-        activate(appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id, transition: .instant)
-    }
-
-    // The home folder, not the focused pane's: a workspace is a place, and folder identity makes two on one folder collide.
-    func newWorkspace(named name: String? = nil) {
-        openWorkspace(on: activeWorkspace.machineID, named: name, config: nil)
-    }
-
-    // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
-    func openWorkspace(on id: String?, named name: String? = nil, config: Workspace?) {
-        closeModal()
-        MachineWorkspaces.folder(of: config, on: id, among: listMachines?() ?? []) { [weak self] folder in
-            guard let self else { return }
-            if let refusal = MachineWorkspaces.refusal(
-                on: id, among: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
-            {
-                return showToast(refusal)
-            }
-            activate(appendWorkspace(named: name, at: folder, config: config, on: id).id, transition: .instant)
-        }
-    }
-
-    private func appendWorkspace(
-        named name: String?, at folder: URL, config: Workspace?, origin: WorktreeOrigin? = nil,
-        on machineID: String? = nil
-    ) -> WorkspaceController {
-        Log.info("workspace opened", category: .workspace)
-        let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in mintTabID() }
-        let workspace = WorkspaceController(
-            id: mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, machineID: machineID, machineConfig: machineID.flatMap { _ in config },
-            seat: groupSeat(config: config, origin: origin, folder: folder, on: machineID))
-        appendWorkspace(workspace)
-        for (index, tab) in tabs.enumerated() {
-            if index > 0 { workspace.append(tab) }
-            installController(id: tab, in: workspace, cwd: folder, config: config, tab: index)
-        }
-        if let config { workspace.select(tabs[config.focus.tab]) }
-        renderTabBar()
-        return workspace
-    }
-
-    func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machineID: String?) -> Int? {
-        let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
-        return group.flatMap { WorkspaceOrder.seat(joining: $0, on: machineID, among: workspaces) }
     }
 
     func appendWorkspace(_ workspace: WorkspaceController) {
@@ -1666,7 +1606,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             }
             if modal.kind == .repoPicker, chord == .newWorkspace {
-                newWorkspace(named: (modal.overlay as? RepoPickerOverlay)?.newWorkspaceName)
+                workspacesCoordinator.newWorkspace(named: (modal.overlay as? RepoPickerOverlay)?.newWorkspaceName)
                 return
             }
             switch chord {
@@ -1824,7 +1764,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
             requestCloseWorkspace(activeWorkspace)
-        case .newWorkspace: newWorkspace()
+        case .newWorkspace: workspacesCoordinator.newWorkspace()
         }
     }
 
@@ -2193,7 +2133,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func openWorkspaceForTesting(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
-        openWorkspace(ws, origin: origin)
+        workspacesCoordinator.openWorkspace(ws, origin: origin)
     }
 
     var focusedSurfaceForTesting: TerminalSurface? { activeController?.focusedScrollTarget?.surface }

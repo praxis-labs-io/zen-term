@@ -121,7 +121,8 @@ struct ControlResponder {
         }
         if let open = openPlace(of: entry) { return .success(present(open, focus: request.args.focus)) }
         return caller(request).map { context in
-            let place = WorkspacePlace(window: context.window, id: context.window.openConfiguredWorkspace(entry))
+            let place = WorkspacePlace(
+                window: context.window, id: context.window.workspacesCoordinator.openConfiguredWorkspace(entry))
             return present(place, focus: request.args.focus)
         }
     }
