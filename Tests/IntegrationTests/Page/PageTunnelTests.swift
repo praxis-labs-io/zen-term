@@ -42,6 +42,7 @@ struct PageTunnelTests {
         await #expect(processExitsWith: .success) { @MainActor in
             let remote = URL(string: "http://localhost:3000/")!
             let tunnel = FakeTunnel()
+            tunnel.destinations[remote] = URL(string: "data:text/html,<p>Forwarded</p>")!
             let page = PageSurface()
             page.tunnel = tunnel
             defer { page.end() }
@@ -64,7 +65,6 @@ struct PageTunnelTests {
         let remote = try #require(URL(string: "http://localhost:3000/"))
         let tunnel = FakeTunnel()
         tunnel.destinations[remote] = site.url("/")
-        tunnel.otherForward = site.url("/next")
         let page = page(through: tunnel)
         defer { page.end() }
 
@@ -108,7 +108,7 @@ struct PageTunnelTests {
         }
 
         func remote(_ url: URL) -> URL { pages[url] ?? url }
-        func carries(_ url: URL) -> Bool { pages[url] != nil }
+        func carries(_ url: URL) -> Bool { pages.keys.contains { $0.host() == url.host() && $0.port == url.port } }
         func close() { closed = true }
     }
 
