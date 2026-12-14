@@ -174,6 +174,25 @@ final class ClaudeSetupTests: XCTestCase {
             """)
     }
 
+    func test_removingTheFirstHookLeavesTheNextOnItsOwnLine() throws {
+        try writeSettings(
+            """
+            {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "bash /x/zenterm-context.sh"},
+              {"type": "command", "command": "bash other.sh"}
+            ]}]}}
+            """)
+
+        _ = try setup.remove()
+
+        XCTAssertEqual(
+            try settingsText(),
+            """
+            {"hooks": {"SessionStart": [{"hooks": [
+              {"type": "command", "command": "bash other.sh"}
+            ]}]}}
+            """)
+    }
+
     func test_aRerunChangesNothing() throws {
         try writeSettings(unrelated)
         _ = try setup.install()

@@ -46,8 +46,12 @@ struct JSONDocument {
         self.data = data
     }
 
-    func repeats(_ key: String, at path: [Step]) -> Bool {
-        (node(at: path)?.children.count { $0.key == key } ?? 0) > 1
+    /// The first of `keys` that its object, at the path beside it, holds more than once.
+    func repeatedKey(among keys: [(String, [Step])]) -> String? {
+        let root = root
+        return keys.first { key, path in
+            (node(at: path, from: root)?.children.count { $0.key == key } ?? 0) > 1
+        }?.0
     }
 
     mutating func set(_ value: Value, at path: [Step]) {
@@ -75,7 +79,13 @@ struct JSONDocument {
         if children.count == 1 {
             data.removeSubrange(parent.range.lowerBound + 1..<parent.range.upperBound - 1)
         } else if index == 0 {
-            data.removeSubrange(children[0].start..<children[1].start)
+            var lead = children[1].start
+            while Self.isSpace(data[lead - 1]) { lead -= 1 }
+            if data[lead..<children[1].start].contains(.newline) {
+                data.removeSubrange(parent.range.lowerBound + 1..<lead)
+            } else {
+                data.removeSubrange(children[0].start..<children[1].start)
+            }
         } else {
             data.removeSubrange(children[index - 1].value.range.upperBound..<children[index].value.range.upperBound)
         }
@@ -177,8 +187,8 @@ struct JSONDocument {
         return parse(&offset)
     }
 
-    private func node(at path: some Sequence<Step>) -> Node? {
-        var node = root
+    private func node(at path: some Sequence<Step>, from start: Node? = nil) -> Node? {
+        var node = start ?? root
         for step in path {
             guard let index = position(of: step, in: node) else { return nil }
             node = node.children[index].value

@@ -159,8 +159,8 @@ struct HookRegistration {
         let keys: [(String, [JSONDocument.Step])] =
             [("hooks", []), ("SessionStart", [.key("hooks")])]
             + groups.map { ("hooks", Self.sessionStartPath + [.index($0)]) }
-        if let repeated = keys.first(where: { document.repeats($0.0, at: $0.1) }) {
-            throw .malformed(url, "has more than one \"\(repeated.0)\" key in one object")
+        if let repeated = document.repeatedKey(among: keys) {
+            throw .malformed(url, "has more than one \"\(repeated)\" key in one object")
         }
     }
 }
