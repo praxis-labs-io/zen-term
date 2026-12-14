@@ -3,7 +3,7 @@ import Foundation
 import ServerKit
 
 // The ZenTerm Server of the machine zen runs on. Inside a pane it is the pane's own, by `HC_SESSION`; outside one it is
-// the session of the ZenTerm build zen ships in, as that app reaches it.
+// the session of the ZenTerm build zen ships in, as that app reaches it, or on Linux the default session.
 struct MachineServer: Sendable {
     static let sessionKey = "HC_SESSION"
     static let callerKey = "HC_TERMINAL_ID"
@@ -14,15 +14,29 @@ struct MachineServer: Sendable {
     static func resolve(
         environment: [String: String] = ProcessInfo.processInfo.environment, zen: URL = ServerIdentity.build
     ) -> MachineServer {
-        let (bundle, app) = build(of: zen)
-        let session =
-            environment[sessionKey].flatMap { $0.isEmpty ? nil : $0 }
-            ?? ServerIdentity.session(
-                flavor: SocketFlavor.name(
-                    bundleURL: bundle, bundleIdentifier: Bundle(url: bundle)?.bundleIdentifier, executable: app))
+        #if os(Linux)
+            return installed(beside: zen, environment: environment)
+        #else
+            let (bundle, app) = build(of: zen)
+            let session =
+                environment[sessionKey].flatMap { $0.isEmpty ? nil : $0 }
+                ?? ServerIdentity.session(
+                    flavor: SocketFlavor.name(
+                        bundleURL: bundle, bundleIdentifier: Bundle(url: bundle)?.bundleIdentifier, executable: app))
+            return MachineServer(
+                endpoint: ServerEndpoint(
+                    executable: ServerIdentity.executable(bundleURL: bundle, executable: app), session: session),
+                caller: environment[callerKey].flatMap { $0.isEmpty ? nil : $0 })
+        #endif
+    }
+
+    // A Linux install puts zen beside `zenterm-server`, and no app there starts a session of its own.
+    static func installed(beside zen: URL, environment: [String: String]) -> MachineServer {
+        let folder = zen.resolvingSymlinksInPath().deletingLastPathComponent()
         return MachineServer(
             endpoint: ServerEndpoint(
-                executable: ServerIdentity.executable(bundleURL: bundle, executable: app), session: session),
+                executable: folder.appendingPathComponent("zenterm-server"),
+                session: environment[sessionKey].flatMap { $0.isEmpty ? nil : $0 }),
             caller: environment[callerKey].flatMap { $0.isEmpty ? nil : $0 })
     }
 

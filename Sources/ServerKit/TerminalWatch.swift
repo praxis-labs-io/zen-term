@@ -1,6 +1,6 @@
 import AppLog
 import Foundation
-import os
+import Synchronization
 
 // Reads one `events.subscribe` stream down to each terminal's foreground, program status and appearance, each
 // document's version, and the added machines.
@@ -27,7 +27,7 @@ final class TerminalWatch: Sendable {
 
     private let handlers: ServerConnection.TerminalWatchHandlers
     private let deliveries = DispatchQueue(label: "zenterm.server.terminals")
-    private let stream = OSAllocatedUnfairLock(initialState: Stream())
+    private let stream = Mutex(Stream())
 
     init(_ handlers: ServerConnection.TerminalWatchHandlers) {
         self.handlers = handlers

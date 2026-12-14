@@ -78,15 +78,21 @@ TerminalKit          the only source target that imports GhosttyKit
   ZenTerm            the chrome
 
   TabKit             pure leaf used by ZenTerm: imports nothing
-  AppLog             Foundation + os leaf used by TerminalKit and ZenTerm
+  AppLog             Foundation leaf used by TerminalKit and ZenTerm, writing to os.Logger where os exists
+  Digests            Foundation leaf: SHA-256 with CryptoKit's output, used by ServerKit, AgentSetup and WorktreeKit
   ControlProtocol    Foundation leaf: the control socket's wire types, used by ZenTerm and zen
-  ServerKit          Foundation leaf: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
+  ServerKit          Foundation + Digests: the zen-server client and the pane launch script, used by TerminalKit, ZenTerm and zen
   LayoutKit          Foundation + AppLog leaf: the layout document's schema, used by ZenTerm and zen
-  AgentSetup         Foundation + CryptoKit leaf: the zen skills, agent integrations and their installers, used by ZenTerm and zen
-  WorktreeKit        Foundation + CryptoKit + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
+  AgentSetup         Foundation + Digests: the zen skills, agent integrations and their installers, used by ZenTerm and zen
+  WorktreeKit        Foundation + Digests + AppLog + ServerKit: git, worktrees, carry, commands on a machine and the
                      workspaces file, used by ZenTerm and zen
   zen                the control CLI: ControlProtocol + AgentSetup + ServerKit + LayoutKit + WorktreeKit + swift-argument-parser
 ```
+
+**`zen` and every target it imports build for Linux too,** with the static Linux SDK, so a Linux
+machine runs the same `zen`. They import no Apple-only module without a `#if canImport` guard:
+`Digests` stands in for CryptoKit and `Mutex` for `OSAllocatedUnfairLock`. Only `bin/linux-zen`
+compiles the Linux side, so a Mac build does not catch a break there.
 
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
 ghostty type. The package graph does not stop another target from importing `GhosttyKit`; the

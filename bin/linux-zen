@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Build zen for Linux into the app's payload layout, and check a built payload against its own Linux server.
+#
+#   bin/linux-zen preflight     fails unless this Mac has what build and check need
+#   bin/linux-zen build         writes Server/linux/<arch>/zen.gz and ZenTerm_AgentSetup.bundle beside each server
+#   bin/linux-zen check <dir>   expands each <dir>/<arch>/zen.gz on the Mac and checks it in a Linux container
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+source bin/lib/app-build.sh
+
+# The static Linux SDK builds only with the swift.org toolchain of its exact version, never Xcode's.
+SWIFT_VERSION="6.4.3"
+SDK_BUNDLE="swift-$SWIFT_VERSION-RELEASE_static-linux-0.1.0"
+SDK_URL="https://download.swift.org/swift-$SWIFT_VERSION-release/static-sdk/swift-$SWIFT_VERSION-RELEASE/$SDK_BUNDLE.artifactbundle.tar.gz"
+SDK_CHECKSUM="529e6982974de78793c8348c1459105a772f54b464a51edf074e5b9c4bfe7c73"
+ARCHES=(aarch64 x86_64)
+RESOURCES="ZenTerm_AgentSetup.bundle"
+CHECK_IMAGE="debian:stable-slim"
+SWIFTLY="$(command -v swiftly || echo "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swiftly")"
+
+usage() {
+    echo "usage: bin/linux-zen preflight | build | check <dir>" >&2
+    exit 2
+}
+
+need_toolchain() {
+    [[ -x "$SWIFTLY" ]] || {
+        echo "✗ swiftly not found: a Linux zen needs the swift.org toolchain $SWIFT_VERSION, which Xcode's is not" >&2
+        echo "  install swiftly from https://www.swift.org/install/macos/, then: swiftly install $SWIFT_VERSION" >&2
+        exit 1
+    }
+    "$SWIFTLY" run swift --version "+$SWIFT_VERSION" >/dev/null 2>&1 || {
+        echo "✗ swiftly has no Swift $SWIFT_VERSION toolchain: swiftly install $SWIFT_VERSION" >&2
+        exit 1
+    }
+    "$SWIFTLY" run swift sdk list "+$SWIFT_VERSION" 2>/dev/null | grep -qx "$SDK_BUNDLE" || {
+        echo "✗ the Swift static Linux SDK $SDK_BUNDLE is not installed" >&2
+        echo "  swiftly run swift sdk install $SDK_URL --checksum $SDK_CHECKSUM +$SWIFT_VERSION" >&2
+        exit 1
+    }
+}
+
+build() {
+    local out="$ROOT/Server/linux"
+    need_toolchain
+    local build_number
+    build_number="$(app_build_number)"
+    for arch in "${ARCHES[@]}"; do
+        local build=("$SWIFTLY" run swift build "+$SWIFT_VERSION" -c release --product zen --swift-sdk "$arch-swift-linux-musl"
+            --scratch-path .build/linux -Xlinker --strip-all)
+        local products
+        products="$("${build[@]}" --show-bin-path)"
+        echo "▸ Building zen for Linux $arch"
+        rm -rf "${products:?}/$RESOURCES"
+        "${build[@]}" --jobs "${SWIFT_BUILD_JOBS:-4}"
+        [[ -x "$products/zen" && -d "$products/$RESOURCES" ]] || {
+            echo "✗ the Linux $arch build left no $products/zen with $RESOURCES beside it" >&2
+            exit 1
+        }
+        file "$products/zen" | grep -q "statically linked" || {
+            echo "✗ $products/zen is not statically linked: $(file -b "$products/zen")" >&2
+            exit 1
+        }
+        [[ -d "$out/$arch" ]] || {
+            echo "✗ $out/$arch is missing: build the Linux servers first with bin/build-zenterm-server" >&2
+            exit 1
+        }
+        local payload="$out/$arch"
+        gzip -9nc < "$products/zen" > "$products/zen.gz"
+        mv "$products/zen.gz" "$payload/zen.gz"
+        rm -f "$payload/zen"
+        rm -rf "$payload/$RESOURCES"
+        cp -R "$products/$RESOURCES" "$payload/$RESOURCES"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" "$payload/$RESOURCES/Info.plist"
+    done
+    echo "✓ Linux zen: $out"
+}
+
+need_docker() {
+    command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || {
+        echo "✗ no running docker: checking the Linux zen runs it against its server in a Linux container" >&2
+        exit 1
+    }
+}
+
+# `zen list` spawns `zenterm-server connect` beside it, which starts the server and says hello before it answers.
+check() (
+    local payload="$1"
+    need_docker
+    staging="$(mktemp -d -t zenterm-linux-check)"
+    trap 'rm -rf "$staging"' EXIT
+    for arch in "${ARCHES[@]}"; do
+        local dir="$payload/$arch"
+        [[ -f "$dir/zen.gz" && ! -e "$dir/zen" && ! -L "$dir/zen" && -x "$dir/zenterm-server" ]] || {
+            echo "✗ $dir needs zen.gz and zenterm-server and cannot contain an unpacked zen" >&2
+            exit 1
+        }
+        local staged="$staging/$arch"
+        mkdir "$staged"
+        cp -R "$dir/." "$staged/"
+        gzip -dc < "$staged/zen.gz" > "$staged/zen" || {
+            echo "✗ could not expand $dir/zen.gz on this Mac" >&2
+            exit 1
+        }
+        chmod +x "$staged/zen"
+        rm "$staged/zen.gz"
+        local platform="linux/arm64"
+        [[ "$arch" == "x86_64" ]] && platform="linux/amd64"
+        echo "▸ Checking zen against zenterm-server on Linux $arch"
+        local build_number
+        build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$staged/$RESOURCES/Info.plist")"
+        if ! docker run --rm -i --platform "$platform" -v "$staged:/payload:ro" "$CHECK_IMAGE" \
+            sh -es -- "$build_number" <<'SMOKE'
+mkdir -p /root/.local/bin
+cp -R /payload/. /root/.local/bin/
+export PATH="/root/.local/bin:$PATH" SHELL=/bin/sh
+zen list
+zen setup claude --keep-edits
+zen setup pi --keep-edits
+for stamp in "$HOME/.claude/hooks/zenterm-context.build" "$HOME/.pi/agent/extensions/zenterm.build"; do
+    test "$(cut -d " " -f 1 "$stamp")" = "$1"
+done
+claude="$(zen setup claude --keep-edits)"
+pi="$(zen setup pi --keep-edits)"
+printf '%s\n' "$claude" "$pi"
+test "$claude" = "Skipped Claude Code setup: current. The installed integration matches this build."
+test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
+SMOKE
+        then
+            echo "✗ zen smoke check failed on Linux $arch" >&2
+            exit 1
+        fi
+    done
+    echo "✓ Linux zen reached its server on every arch"
+)
+
+case "${1:-} $#" in
+    "preflight 1") need_toolchain && need_docker ;;
+    "build 1") build ;;
+    "check 2") check "$2" ;;
+    *) usage ;;
+esac

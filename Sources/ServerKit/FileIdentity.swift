@@ -1,4 +1,12 @@
-import Darwin
+import Foundation
+
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Musl)
+    import Musl
+#elseif canImport(Glibc)
+    import Glibc
+#endif
 
 /// The device and inode of a file, which an install that replaces the file at its path changes.
 public struct FileIdentity: Equatable, Sendable {
@@ -14,6 +22,6 @@ public struct FileIdentity: Equatable, Sendable {
     public init?(path: String) {
         var status = stat()
         guard stat(path, &status) == 0 else { return nil }
-        self.init(device: UInt64(UInt32(bitPattern: status.st_dev)), inode: status.st_ino)
+        self.init(device: UInt64(UInt32(truncatingIfNeeded: status.st_dev)), inode: UInt64(status.st_ino))
     }
 }

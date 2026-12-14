@@ -31,13 +31,17 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
     }
 
     public func configRoot(environment: [String: String]) -> URL {
+        configRoots(environment: environment).resolved
+    }
+
+    func configRoots(environment: [String: String]) -> (configured: URL, resolved: URL) {
         let root: URL
         if let key = configEnvironmentKey, let folder = environment[key], !folder.isEmpty {
             root = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
         } else {
             root = Self.home(in: environment).appendingPathComponent(String(defaultConfigFolder.dropFirst(2)))
         }
-        return self == .codex ? root.resolvingSymlinksInPath() : root
+        return (root, self == .codex ? root.resolvingSymlinksInPath() : root)
     }
 
     private static func home(in environment: [String: String]) -> URL {
@@ -93,21 +97,18 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         }
     }
 
-    func readRegistration(in root: URL) throws(AgentSetupError) -> HookRegistration? {
-        let settingsPath: String
-        let matching: HookRegistration.Matching
+    func registrationURL(in root: URL) -> URL? {
         switch self {
-        case .claude:
-            settingsPath = "settings.json"
-            matching = .filename
-        case .codex:
-            settingsPath = "hooks.json"
-            matching = .resolvedPath
-        case .pi, .agy:
-            return nil
+        case .claude: root.appendingPathComponent("settings.json")
+        case .codex: root.appendingPathComponent("hooks.json")
+        case .pi, .agy: nil
         }
+    }
+
+    func readRegistration(in root: URL) throws(AgentSetupError) -> HookRegistration? {
+        guard let url = registrationURL(in: root) else { return nil }
         return try HookRegistration.read(
-            at: root.appendingPathComponent(settingsPath),
-            script: root.appendingPathComponent(ownedFiles[1].path), matching: matching)
+            at: url, script: root.appendingPathComponent(ownedFiles[1].path),
+            matching: self == .codex ? .resolvedPath : .filename)
     }
 }

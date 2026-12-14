@@ -80,7 +80,8 @@ fi
 # above, which resets to 0 at every tag and so would go backwards for Sparkle.
 # --build overrides it for testing the update flow (see the usage note); a real
 # release never passes it, so the count stays the source of truth there.
-BUILD="${BUILD_OVERRIDE:-$(git rev-list --count HEAD 2>/dev/null || echo 0)}"
+source bin/lib/app-build.sh
+BUILD="${BUILD_OVERRIDE:-$(app_build_number)}"
 
 APP="$DEST/$APP_BASENAME"
 BIN=".build/release/ZenTerm"
@@ -106,6 +107,18 @@ SERVER_LINUX="Server/linux"
 # instead of whatever this machine happens to have built. Cheap: re-emitting a
 # bundle is a resource copy, not a relink.
 EXPECTED_BUNDLES=(ZenTerm_TerminalKit.bundle ZenTerm_ZenTerm.bundle ZenTerm_AgentSetup.bundle)
+
+for arch in aarch64 x86_64; do
+    payload="$SERVER_LINUX/$arch"
+    if [[ -e "$payload/zen" || -L "$payload/zen" ]]; then
+        echo "✗ $payload contains an unpacked zen: rebuild it with bin/linux-zen build" >&2
+        exit 1
+    fi
+    if [[ "$VARIANT" == "release" && ! -f "$payload/zen.gz" ]]; then
+        echo "✗ $payload/zen.gz is missing: build it with bin/linux-zen build" >&2
+        exit 1
+    fi
+done
 
 # Filters libghostty's linker noise like bin/check; `|| true` inside covers only grep, so pipefail fails a failed build.
 LINKER_NOISE='could not find symbol .* in object file'
@@ -236,6 +249,13 @@ done
 
 # The Linux servers zen-server's install copies to a Linux machine, sealed by the outer signature as plain files.
 ditto "$SERVER_LINUX" "$STAGE/Contents/Resources/linux"
+if [[ "$VARIANT" == "dev" ]]; then
+    for arch in aarch64 x86_64; do
+        payload="$STAGE/Contents/Resources/linux/$arch"
+        rm -f "$payload/zen.gz"
+        rm -rf "$payload/ZenTerm_AgentSetup.bundle"
+    done
+fi
 
 # Dev omits every Sparkle key: with no feed the updater never checks, which is
 # correct. A dev build is replaced by re-running this script, not by an update.

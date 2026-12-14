@@ -25,6 +25,7 @@ public struct AgentSetup: Sendable {
     }
 
     private let agent: ManagedAgent
+    private let configuredRoot: URL
     private let configRoot: URL
     private let legacySkill: URL?
     private let copies: [OwnedCopy]
@@ -37,16 +38,17 @@ public struct AgentSetup: Sendable {
     ) {
         self.agent = agent
         self.files = files
-        let root = agent.configRoot(environment: environment)
-        configRoot = root
+        let roots = agent.configRoots(environment: environment)
+        configuredRoot = roots.configured
+        configRoot = roots.resolved
         let owned = agent.ownedFiles
         precondition(owned.count == files.contents.count)
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
-                path: file.path, url: root.appendingPathComponent(file.path), contents: data, label: file.label,
-                pruneParent: file.pruneParent)
+                path: file.path, url: roots.resolved.appendingPathComponent(file.path), contents: data,
+                label: file.label, pruneParent: file.pruneParent)
         }
-        stampURL = root.appendingPathComponent(agent.stampPath)
+        stampURL = roots.resolved.appendingPathComponent(agent.stampPath)
         legacySkill = agent.legacySkill(in: environment)
     }
 
@@ -55,12 +57,21 @@ public struct AgentSetup: Sendable {
     }
 
     // Startup treats unrecognized files as edits even when Settings reports that Codex setup owns nothing.
-    public func startupState() throws(AgentSetupError) -> AgentSetupState {
-        try state(forStartup: true)
+    public func startupState(preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
+        try state(forStartup: true, preservingLinks: preservingLinks)
     }
 
-    private func state(forStartup: Bool) throws(AgentSetupError) -> AgentSetupState {
-        let registration = try agent.readRegistration(in: configRoot)
+    private func state(forStartup: Bool, preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
+        if preservingLinks {
+            let destinations = copies.map(\.url) + [stampURL, agent.registrationURL(in: configRoot)].compactMap { $0 }
+            if ([configuredRoot] + destinations).contains(where: followsSymbolicLink) { return .edited }
+        }
+        let registration: HookRegistration?
+        do {
+            registration = try agent.readRegistration(in: configRoot)
+        } catch  where preservingLinks && error.isMalformed {
+            return .edited
+        }
         let installed = try installedCopies()
         let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
@@ -74,11 +85,40 @@ public struct AgentSetup: Sendable {
         }
         if plugin.edited { return .edited }
         if forStartup, try installedLegacySkill(registration: registration) != nil { return .outdated }
-        guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
+        let registrationIsCurrent = registration?.isRegistered() != false
+        guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
+            if preservingLinks,
+                registration?.hasOwnEntry() != true || registrationIsCurrent,
+                zip(installed, recognized).allSatisfy({ $0.0 == nil || $0.1 }),
+                (try? contents(of: stampURL) == nil) == true
+            {
+                return .outdated
+            }
+            return .edited
+        }
         if installed == files.contents.map(Optional.some) { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         return recognized.allSatisfy { $0 } ? .outdated : .edited
     }
+
+    private func followsSymbolicLink(_ url: URL) -> Bool {
+        var path = ""
+        for component in url.path.split(separator: "/") where component != "." {
+            path += "/" + component
+            if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: path) {
+                #if os(macOS)
+                    if Self.macOSAliases[path] != destination { return true }
+                #else
+                    return true
+                #endif
+            }
+        }
+        return false
+    }
+
+    #if os(macOS)
+        private static let macOSAliases = ["/etc": "private/etc", "/tmp": "private/tmp", "/var": "private/var"]
+    #endif
 
     public func install(preservingLegacySkill: Bool = false) throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)

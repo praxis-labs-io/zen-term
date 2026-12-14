@@ -1,4 +1,4 @@
-import CryptoKit
+import Digests
 import Foundation
 
 public struct BundledAgentFiles: Equatable, Sendable {
@@ -23,7 +23,7 @@ public struct BundledAgentFiles: Equatable, Sendable {
     }
 
     static func digest(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        SHA256Digest(data).hex()
     }
 
     static func digestEntry(of data: Data, at path: String?) -> String {
@@ -54,8 +54,16 @@ public struct BundledAgentFiles: Equatable, Sendable {
             else { continue }
             let shipped = Set(
                 digests.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
-            let info = NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist"))
-            let build = (info?["CFBundleVersion"] as? String).flatMap { Int($0) }
+            #if os(Linux)
+                let infoFolder = candidate
+            #else
+                let infoFolder = contents
+            #endif
+            let data = try? Data(contentsOf: infoFolder.appendingPathComponent("Info.plist"))
+            let info = data.flatMap {
+                try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
+            }
+            let build = (info?["CFBundleVersion"] as? String).flatMap(Int.init)
             return Self(copies, shippedDigests: shipped, build: build)
         }
         return nil

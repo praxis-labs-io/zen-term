@@ -31,7 +31,7 @@ public enum UnixSocket {
         guard fd >= 0 else { throw .socket(errno: errno) }
         let connected = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                connectDescriptor(fd, to: $0, length: socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
         guard connected == 0 else {
@@ -39,15 +39,19 @@ public enum UnixSocket {
             close(fd)
             throw .connect(errno: code)
         }
-        disableSigpipe(on: fd)
+        #if canImport(Darwin)
+            disableSigpipe(on: fd)
+        #endif
         return fd
     }
 
-    /// A write to a peer that hung up then fails with `EPIPE` instead of killing the process.
-    public static func disableSigpipe(on fd: Int32) {
-        var on: Int32 = 1
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-    }
+    #if canImport(Darwin)
+        /// A write to a peer that hung up then fails with `EPIPE` instead of killing the process.
+        public static func disableSigpipe(on fd: Int32) {
+            var on: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        }
+    #endif
 
     /// Sets `option`, `SO_RCVTIMEO` or `SO_SNDTIMEO`, on `fd` to `seconds`, kept to the microsecond. Zero means none.
     public static func setTimeout(_ option: Int32, to seconds: TimeInterval, on fd: Int32) {
@@ -57,13 +61,17 @@ public enum UnixSocket {
         setsockopt(fd, SOL_SOCKET, option, &timeout, socklen_t(MemoryLayout<timeval>.size))
     }
 
-    /// Writes all of `data`. False when the peer is gone or the write fails.
+    /// Writes all of `data`. False when the peer is gone or the write fails, which never raises `SIGPIPE`.
     public static func writeAll(_ data: Data, to fd: Int32) -> Bool {
         data.withUnsafeBytes { buffer in
             guard var cursor = buffer.baseAddress else { return true }
             var remaining = buffer.count
             while remaining > 0 {
-                let written = write(fd, cursor, remaining)
+                #if canImport(Darwin)
+                    let written = write(fd, cursor, remaining)
+                #else
+                    let written = send(fd, cursor, remaining, Int32(MSG_NOSIGNAL))
+                #endif
                 if written < 0, errno == EINTR { continue }
                 guard written > 0 else { return false }
                 cursor += written
@@ -72,4 +80,9 @@ public enum UnixSocket {
             return true
         }
     }
+}
+
+// Outside `UnixSocket`, whose `connect(to:)` hides the system call of that name.
+private func connectDescriptor(_ fd: Int32, to address: UnsafePointer<sockaddr>, length: socklen_t) -> Int32 {
+    connect(fd, address, length)
 }

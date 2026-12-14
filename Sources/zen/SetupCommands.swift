@@ -7,6 +7,20 @@ struct SetupCommands: ParsableCommand {
         commandName: "setup", abstract: "Teach a coding agent to use zen.",
         subcommands: [Claude.self, Codex.self, PiAgent.self, Agy.self])
 
+    struct Options: ParsableArguments {
+        @Flag(help: "Remove what setup installed instead.")
+        var remove = false
+
+        @Flag(help: "Install only missing or outdated integrations. Skip edited, newer, and current integrations.")
+        var keepEdits = false
+
+        func validate() throws {
+            if remove && keepEdits {
+                throw ValidationError("Use --keep-edits for installation only.")
+            }
+        }
+    }
+
     struct Claude: AgentSetupCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or update the zen skill and session hook for Claude Code, and print what changed.",
@@ -17,8 +31,7 @@ struct SetupCommands: ParsableCommand {
                 and asks first when either has edits. This command replaces them without asking.
                 """)
 
-        @Flag(help: "Remove what setup installed instead.")
-        var remove = false
+        @OptionGroup var options: Options
 
         static let agent = ManagedAgent.claude
     }
@@ -31,8 +44,7 @@ struct SetupCommands: ParsableCommand {
                 $CODEX_HOME (default ~/.codex). Open /hooks in Codex to review and trust the hook.
                 """)
 
-        @Flag(help: "Remove what setup installed instead.")
-        var remove = false
+        @OptionGroup var options: Options
 
         static let agent = ManagedAgent.codex
     }
@@ -47,8 +59,7 @@ struct SetupCommands: ParsableCommand {
                 either has edits. This command replaces them without asking.
                 """)
 
-        @Flag(help: "Remove what setup installed instead.")
-        var remove = false
+        @OptionGroup var options: Options
 
         static let agent = ManagedAgent.pi
     }
@@ -61,8 +72,7 @@ struct SetupCommands: ParsableCommand {
                 Setup preserves local edits and newer installs.
                 """)
 
-        @Flag(help: "Remove what setup installed instead.")
-        var remove = false
+        @OptionGroup var options: Options
 
         static let agent = ManagedAgent.agy
     }
@@ -70,7 +80,7 @@ struct SetupCommands: ParsableCommand {
 
 protocol AgentSetupCommand: ParsableCommand {
     static var agent: ManagedAgent { get }
-    var remove: Bool { get }
+    var options: SetupCommands.Options { get }
 }
 
 extension AgentSetupCommand {
@@ -90,11 +100,14 @@ extension AgentSetupCommand {
         }
         let setup = AgentSetup(agent, files: files, environment: environment)
         do {
-            if remove {
+            if options.remove {
                 let changes = try setup.remove()
                 return changes.isEmpty ? ["Nothing to remove: zen isn't set up for \(agent.displayName)."] : changes
             }
-            let changes = try setup.install()
+            if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason {
+                return ["Skipped \(agent.displayName) setup: \(reason)"]
+            }
+            let changes = try setup.install(preservingLegacySkill: options.keepEdits)
             let result = changes.isEmpty ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes
             if agent == .codex {
                 return result + ["In Codex, open /hooks to review and trust the ZenTerm session hook."]
@@ -102,6 +115,17 @@ extension AgentSetupCommand {
             return result
         } catch {
             throw .app(error.message)
+        }
+    }
+}
+
+extension AgentSetupState {
+    fileprivate var skipReason: String? {
+        switch self {
+        case .notInstalled, .outdated: nil
+        case .edited: "edited. Files or hook settings differ from the shipped integration."
+        case .newer: "newer. A newer ZenTerm build installed this integration."
+        case .current: "current. The installed integration matches this build."
         }
     }
 }

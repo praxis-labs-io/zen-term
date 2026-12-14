@@ -160,7 +160,7 @@ view-level test covers that.
   and a stalled main thread is a beachball. Work off-main, hop back to main
   for the UI update.
 - **Comments follow the global comment rules.** Contract docs go only on `public` API
-  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit` and `AppLog`, never in `ZenTerm`
+  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit`, `Digests` and `AppLog`, never in `ZenTerm`
   (an app target) and never in tests.
 
 - **Read `docs/swift-conventions.md` before touching window sizing, event routing,
