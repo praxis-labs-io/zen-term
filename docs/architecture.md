@@ -326,7 +326,8 @@ ends every page, waits for those stops. The server serves a folder stopped earli
 port and token it had while that port is free, so a relaunch keeps the page's origin and history. While it serves a
 folder it holds one `folder.watch` call to the server, a long poll that answers once the folder's
 files change and a burst of writes has settled, and tells each page holding the folder, which
-reloads when it shows one of its files. The watch skips hidden entries and reads up to 5,000 entries.
+reloads when it shows one of its files. The watch reads only the files pages have requested from the
+folder, so its cost follows what the pages load, not the folder's size.
 A watch that fails while a page holds its folder, as when
 the server restarted, serves the folder again, and each page holding it loads its file at the new
 URL, since a new server run serves it at another port and token. The server polls rather than watching through each

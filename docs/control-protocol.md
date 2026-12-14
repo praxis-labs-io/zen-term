@@ -426,9 +426,9 @@ named itself, on `127.0.0.1`, so the page has a real origin and its `fetch`, XHR
 load files beside it. The answer's `url` is that http URL, while the pane's header and its saved
 layout keep the file's path. A folder loads its `index.html`. Every web pane loading files from
 one folder shares its server, which stops when the last of them closes or leaves the folder's
-history. A web pane showing a file of a served folder reloads when a file in the folder changes,
-at its scroll position, once for a burst of writes. The watch skips hidden entries and reads up to
-5,000 entries per folder. A folder the server cannot serve answers `error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
+history. A web pane showing a file of a served folder reloads when a file its pages have requested
+changes, is deleted or appears, at its scroll position, once for a burst of writes. The watch
+reads only the files pages have requested from the folder, so a write to any other file reloads nothing. A folder the server cannot serve answers `error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
 `page.read` returns the rendered text.
 
 A web pane belongs to the machine of the tab it opens in. In a tab on another machine, an http
