@@ -276,7 +276,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let chip: IconBadge
     private let nameField = NSTextField(labelWithString: "")
     private let pathField = FocusReportingField(labelWithString: "")
-    private lazy var addressBox = PaneAddressField(text: pathField)
+    private lazy var addressBox = PaneAddressField(text: pathField, font: Self.pathFont)
     private lazy var pathAfterName = Self.yieldingGap(after: nameField, before: addressBox)
     private lazy var pathLeadsRow = addressBox.leadingAnchor.constraint(
         equalTo: chip.trailingAnchor, constant: ChromeMetrics.Spacing.s8)

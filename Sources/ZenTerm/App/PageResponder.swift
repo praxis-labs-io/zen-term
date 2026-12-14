@@ -110,11 +110,13 @@ struct PageResponder {
         let wantsLinks = request.args.links == true
         Task { @MainActor in
             let load = await page.settled(within: waits.settle)
+            if let covered = Self.failedRead(of: page, token: token) { return reply(.success(covered)) }
             do {
                 async let text = page.text(within: waits.script)
                 async let links = wantsLinks ? page.links(within: waits.script) : nil
                 async let overflow = page.sidewaysOverflow(within: waits.script)
                 let (shown, found, widths) = try await (text, links, overflow)
+                if let covered = Self.failedRead(of: page, token: token) { return reply(.success(covered)) }
                 reply(
                     .success(
                         PageResult(
@@ -124,16 +126,30 @@ struct PageResponder {
                             overflow: widths.map {
                                 PageResult.Overflow(document: $0.documentWidth, viewport: $0.viewportWidth)
                             })))
-            } catch PageScriptError.timedOut(let seconds) {
-                reply(.failure(ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")))
-            } catch PageScriptError.replaced {
-                reply(.failure(ControlError(.refused, "The page loaded another document before its text was read.")))
             } catch {
-                reply(
-                    .failure(ControlError(.refused, "The page's text could not be read: \(error.localizedDescription)"))
-                )
+                if let covered = Self.failedRead(of: page, token: token) { return reply(.success(covered)) }
+                reply(.failure(Self.unreadable(error)))
             }
         }
+    }
+
+    private static func unreadable(_ error: Error) -> ControlError {
+        switch error {
+        case PageScriptError.timedOut(let seconds):
+            ControlError(.refused, "The page did not answer within \(Int(seconds)) seconds.")
+        case PageScriptError.replaced:
+            ControlError(.refused, "The page loaded another document before its text was read.")
+        default:
+            ControlError(.refused, "The page's text could not be read: \(error.localizedDescription)")
+        }
+    }
+
+    // A failure covering the page answers its address and error, never the text of the page beneath it.
+    private static func failedRead(of page: PageSurface, token: Int) -> PageResult? {
+        guard let failure = page.failure else { return nil }
+        return PageResult(
+            pane: token, url: page.url?.absoluteString, title: page.title, status: page.status, error: failure.message,
+            downloads: downloads(page.downloads))
     }
 
     func evalPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
@@ -262,7 +278,9 @@ struct PageResponder {
                             error: load.error ?? sizeError, bounds: bounds)))
             }
             let shown = await page.waitForText(text, within: waits.text)
-            let error = shown ? nil : "The page did not show \"\(text)\" within \(Int(waits.text)) seconds."
+            let error =
+                page.failure?.message
+                ?? (shown ? nil : "The page did not show \"\(text)\" within \(Int(waits.text)) seconds.")
             reply(
                 .success(
                     PageResult(

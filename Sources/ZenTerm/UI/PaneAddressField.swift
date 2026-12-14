@@ -60,7 +60,8 @@ final class PaneAddressField: ControlView {
         }
     }
 
-    init(text: FocusReportingField) {
+    // The glyphs center half the x-height of `font` above the text's baseline, since its frame centers its line box.
+    init(text: FocusReportingField, font: NSFont) {
         self.text = text
         super.init(frame: .zero)
         wantsLayer = true
@@ -86,10 +87,10 @@ final class PaneAddressField: ControlView {
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.xs),
             glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: ChromeMetrics.Spacing.s6),
-            glyph.centerYAnchor.constraint(equalTo: text.centerYAnchor),
+            glyph.centerYAnchor.constraint(equalTo: text.firstBaselineAnchor, constant: -font.xHeight / 2),
             badge.firstBaselineAnchor.constraint(equalTo: text.firstBaselineAnchor),
             chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ChromeMetrics.Spacing.s6),
-            chevron.centerYAnchor.constraint(equalTo: text.centerYAnchor),
+            chevron.centerYAnchor.constraint(equalTo: text.firstBaselineAnchor, constant: -font.xHeight / 2),
         ])
         applyInsets()
         applyChrome(animated: false)

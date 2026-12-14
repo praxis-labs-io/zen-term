@@ -657,7 +657,7 @@ final class PaneCanvasController: NSObject {
     // A blank page stores an empty URL, so it restores as a blank page rather than a shell.
     private func storedPage(of id: PaneID) -> LayoutDocument.Page? {
         if let page = pageByLeaf[id] {
-            let url = (page.source ?? page.url)?.absoluteString ?? ""
+            let url = page.savedAddress?.absoluteString ?? ""
             return LayoutDocument.Page(
                 url: url, token: tokenByLeaf[id], sessionState: page.sessionState,
                 servedFolders: page.servedFolders.isEmpty ? nil : page.servedFolders)

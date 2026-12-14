@@ -452,7 +452,8 @@ The answer waits until the load settles, about 15 seconds at most:
 history too. It is absent for a page not loaded over http, such as a `data:` URL. A status such
 as 404 is not an `error`: the page loaded, and the caller reads `status` to tell.
 
-`error` says why a load failed, with `pane` still set so the caller can close it.
+`error` says why a load failed, with `pane` still set so the caller can close it. `url` is then
+the address that failed, and a load that never got a response leaves `status` out.
 
 With `wait_for`, an answer to a load that settled waits until the page's visible text contains
 `wait_for`, 15 seconds at most, across loads the page makes on its own. Past that it answers
@@ -470,7 +471,8 @@ Answers as `page.open` does once the load settles, and waits for `wait_for` as i
 
 `args`: `pane` (required), `links`.
 
-Answers as `page.open` does, with `text`, the page's visible text. With `links: true` it also
+Answers as `page.open` does, with `text`, the page's visible text. While a failed load covers the
+page, it answers that `error` with no `text` or `links`. With `links: true` it also
 answers `links`, each rendered link in document order with its `text` and absolute `url`:
 
 ```json
