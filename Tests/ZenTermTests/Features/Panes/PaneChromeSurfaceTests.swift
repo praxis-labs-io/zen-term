@@ -9,11 +9,9 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .serialized)
 @MainActor
 final class PaneChromeSurfaceTests {
-    private let originalConfig = GeneralConfig.current
     private let controller = PaneCanvasController(makeSurface: { RecordingSurface() })
 
     init() {
-        GeneralConfig.setCurrentForTesting(.builtIn)
         controller.canvasView.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
         controller.start()
         controller.canvasView.layoutSubtreeIfNeeded()
@@ -21,7 +19,6 @@ final class PaneChromeSurfaceTests {
 
     isolated deinit {
         controller.shutdown(by: .agent)
-        GeneralConfig.setCurrentForTesting(originalConfig)
     }
 
     private func focusedHost() throws -> PanelHostView {

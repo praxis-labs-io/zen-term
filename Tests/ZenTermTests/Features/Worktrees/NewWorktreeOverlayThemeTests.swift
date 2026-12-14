@@ -6,12 +6,11 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 struct NewWorktreeOverlayThemeTests {
     @Test func reapplyTheme_keepsTheTypedBranch() throws {
         let original = Theme.current
-        defer { Theme.setCurrentForTesting(original) }
         let overlay = NewWorktreeOverlay(
             workspace: Workspace(
                 title: "ZenTerm", path: FileManager.default.temporaryDirectory, tabs: [], env: [:],

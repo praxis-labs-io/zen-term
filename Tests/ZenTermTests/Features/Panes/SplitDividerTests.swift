@@ -6,10 +6,9 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class SplitDividerTests {
-    private let originalConfig = GeneralConfig.current
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let controller = PaneCanvasController(makeSurface: { RecordingSurface() })
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
@@ -26,7 +25,6 @@ final class SplitDividerTests {
 
     isolated deinit {
         controller.shutdown(by: .agent)
-        GeneralConfig.setCurrentForTesting(originalConfig)
         Motion.isReduceMotionEnabled = originalReduceMotion
     }
 

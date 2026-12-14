@@ -138,7 +138,7 @@ enum GitRepoStatus {
             }
             if walks { probe.completionBlock = { if !walkStarted.withLock({ $0 }) { walked() } } }
             token.operations.add(probe)
-            branchQueue.addOperation(probe)
+            submit(probe, to: branchQueue)
         }
         return token
     }
@@ -224,7 +224,7 @@ enum GitRepoStatus {
                 }
             }
             token.operations.add(probe)
-            churnQueue.addOperation(probe)
+            submit(probe, to: churnQueue)
         }
         return token
     }
@@ -267,7 +267,7 @@ enum GitRepoStatus {
                 }
             }
             token.operations.add(probe)
-            worktreeQueue.addOperation(probe)
+            submit(probe, to: worktreeQueue)
         }
         return token
     }
@@ -303,10 +303,11 @@ enum GitRepoStatus {
                 return
             }
         #endif
-        removedWorktreeQueue.addOperation {
-            let removed = Set(roots.filter { WorktreeStore.isRemoved(at: $0, on: machine) })
-            DispatchQueue.main.async { completion(removed) }
-        }
+        submit(
+            BlockOperation {
+                let removed = Set(roots.filter { WorktreeStore.isRemoved(at: $0, on: machine) })
+                DispatchQueue.main.async { completion(removed) }
+            }, to: removedWorktreeQueue)
     }
 
     // Unbounded, as the global queue it replaced: a card waits on each read, so none queues behind another's mount.
@@ -335,11 +336,32 @@ enum GitRepoStatus {
             DispatchQueue.main.async { if !token.isCancelled { completion(answer) } }
         }
         token.operations.add(read)
-        folderReadQueue.addOperation(read)
+        submit(read, to: folderReadQueue)
         return token
     }
 
+    private static func submit(_ operation: Operation, to queue: OperationQueue) {
+        #if DEBUG
+            probeSequence += 1
+        #endif
+        queue.addOperation(operation)
+    }
+
     #if DEBUG
+        private static var probeSequence = 0
+
+        static func settleProbesForTesting() async {
+            let queues = [branchQueue, churnQueue, worktreeQueue, removedWorktreeQueue, folderReadQueue]
+            var drained: Int
+            repeat {
+                drained = probeSequence
+                for queue in queues {
+                    await withCheckedContinuation { done in queue.addBarrierBlock { done.resume() } }
+                }
+                await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+            } while drained != probeSequence
+        }
+
         static func setWorktreesForTesting(_ listing: WorktreeListing, for dir: URL, on machine: Machine = .thisMac) {
             listings[Key(dir, on: machine)] = listing
         }

@@ -22,12 +22,12 @@ enum Theme {
 
     static let builtIn = AppTheme(terminal: zenInk, themeAccent: zenInkAccent)
 
-    static private(set) var current: AppTheme = builtIn
+    static var current: AppTheme { AppConfig.state.theme }
 
-    static func reloadCurrent() { current = ConfigLoader.loadAppTheme() }
+    static func reloadCurrent() { AppConfig.state.theme = ConfigLoader.loadAppTheme() }
 
     #if DEBUG
-        static func setCurrentForTesting(_ theme: AppTheme) { current = theme }
+        static func setCurrentForTesting(_ theme: AppTheme) { AppConfig.state.theme = theme }
     #endif
 
     private static func rgb(_ hex: UInt32) -> TerminalColor {

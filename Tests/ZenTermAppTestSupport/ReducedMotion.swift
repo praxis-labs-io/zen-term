@@ -7,30 +7,23 @@
     struct ReducedMotion: TestTrait, SuiteTrait, TestScoping {
         var isRecursive: Bool { true }
 
-        @MainActor private static var saved: [() -> Bool] = []
+        let enabled: Bool?
+
+        init(enabled: Bool? = true) {
+            self.enabled = enabled
+        }
 
         @concurrent
         func provideScope(
             for test: Test, testCase: Test.Case?, performing function: @concurrent @Sendable () async throws -> Void
         ) async throws {
             guard testCase != nil || !test.isSuite else { return try await function() }
-            await MainActor.run { Self.pin() }
-            do {
-                try await function()
-            } catch {
-                await MainActor.run { Self.unpin() }
-                throw error
+            let settings = await MainActor.run {
+                let settings = Motion.Settings()
+                if let enabled { settings.isReduced = { enabled } }
+                return settings
             }
-            await MainActor.run { Self.unpin() }
-        }
-
-        @MainActor private static func pin() {
-            saved.append(Motion.isReduceMotionEnabled)
-            Motion.isReduceMotionEnabled = { true }
-        }
-
-        @MainActor private static func unpin() {
-            if let last = saved.popLast() { Motion.isReduceMotionEnabled = last }
+            try await Motion.$scopedSettings.withValue(settings) { try await function() }
         }
     }
 #endif

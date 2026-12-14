@@ -7,9 +7,9 @@ extension Notification.Name {
 
 // Which machines' sidebar sections are folded. Kept on this Mac, by machine id so a rename keeps the fold.
 final class SidebarFolds {
-    static var shared = SidebarFolds()
+    static let shared = SidebarFolds()
     // The Agents list folds a machine apart from its workspaces.
-    static var agents = SidebarFolds(key: "sidebarFoldedAgentMachines")
+    static let agents = SidebarFolds(key: "sidebarFoldedAgentMachines")
     static let thisMac = "this-mac"
     private let key: String
     private let defaults: UserDefaults

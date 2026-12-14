@@ -8,7 +8,10 @@ import WorktreeKit
 enum ConfigLoader {
     #if DEBUG
         /// Not an env var: `ProcessInfo.environment` caches, so a later `setenv` is invisible.
-        static var defaultRootOverrideForTesting: URL?
+        static var defaultRootOverrideForTesting: URL? {
+            get { AppConfig.state.rootOverride }
+            set { AppConfig.state.rootOverride = newValue }
+        }
     #endif
 
     static var defaultRoot: URL {

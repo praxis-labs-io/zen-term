@@ -4,19 +4,10 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedAppConfig)
 @MainActor
 final class PanelHostViewTests {
-    private let originalConfig = GeneralConfig.current
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
-
-    init() {
-        GeneralConfig.setCurrentForTesting(.builtIn)
-    }
-
-    isolated deinit {
-        GeneralConfig.setCurrentForTesting(originalConfig)
-    }
 
     private func mount(_ panel: PanelHostView) {
         panel.translatesAutoresizingMaskIntoConstraints = true

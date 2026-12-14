@@ -248,6 +248,13 @@ custom_rules:
     regex: "@Suite\\b(?!\\s*\\((?:[^()]|\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))*\\.leakChecked\\b)|\\A(?![\\s\\S]*@Suite\\b)[\\s\\S]*?(?<![\\w`])@Test\\b"
     message: "Declare every Swift Testing suite @Suite(.leakChecked): a test that leaves a surface or a child process behind passes without it, and the leak fails another test later."
     severity: error
+  unscoped_fake_runner:
+    name: "Unscoped FakeRunner in a unit suite"
+    included: "(?:^|/)Tests/.*\\.swift"
+    excluded: "(?:^|/)Tests/IntegrationTests/"
+    regex: "\\A(?=[\\s\\S]*@Suite\\b)[\\s\\S]*?\\bFakeRunner\\.install\\s*\\("
+    message: "Declare @Suite(.fakeRunner) and use FakeRunnerScope.current so a parallel test cannot replace the runner."
+    severity: error
   open_panel_in_tests:
     name: "Open panel in a test"
     included: "Tests/.*\\.swift"

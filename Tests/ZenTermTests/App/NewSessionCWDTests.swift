@@ -6,20 +6,11 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // Where a new tab or pane starts: the one rule both chords read, and a split that always takes the focused folder.
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedAppConfig)
 @MainActor
 final class NewSessionCWDTests {
-    private let originalConfig = GeneralConfig.current
     private let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("zt-new-session-cwd-\(UUID().uuidString)", isDirectory: true)
-
-    init() {
-        GeneralConfig.setCurrentForTesting(.builtIn)
-    }
-
-    isolated deinit {
-        GeneralConfig.setCurrentForTesting(originalConfig)
-    }
 
     private func inheritCWD(_ on: Bool) {
         var config = GeneralConfig.builtIn
