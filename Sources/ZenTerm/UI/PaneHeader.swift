@@ -509,9 +509,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count),
                 addressAhead: isEditingAddress
                     ? .infinity
-                    : content.address.map {
+                    : content.address.map { address in
                         addressBox.width(
-                            showing: Self.cellWidth(of: $0.fitted(within: 0, measure: Self.cellWidth).shown))
+                            showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown))
                     }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls
