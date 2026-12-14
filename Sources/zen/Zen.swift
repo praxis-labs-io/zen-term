@@ -11,7 +11,7 @@ struct Zen: ParsableCommand {
         subcommands: [
             Hello.self, List.self, WorkspaceCommands.self, TabCommands.self, PaneCommands.self, WorktreeCommands.self,
             WaitCommand.self, MachineCommands.self, ContextCommand.self, AwakeCommands.self, Action.self,
-            SetupCommands.self, CodexCommand.self,
+            SetupCommands.self, CodexCommand.self, AgyCommand.self,
         ])
 
     // Parses `--socket` before the subcommand; argument-parser hands the value to the subcommand's own copy.

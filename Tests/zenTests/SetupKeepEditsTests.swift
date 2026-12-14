@@ -106,6 +106,36 @@ struct SetupKeepEditsTests {
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hooks.json").path))
     }
 
+    @Test
+    func setupAcceptsAParentComponentInTheConfigPath() throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let nested = root.appendingPathComponent("nested")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let config = URL(fileURLWithPath: nested.path + "/../config")
+
+        let result = try setup(.claude, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(result.first?.hasPrefix("Installed the zen skill") == true)
+        #expect(try Data(contentsOf: root.appendingPathComponent("config/skills/zen/SKILL.md")) == skill)
+    }
+
+    #if os(macOS)
+        @Test
+        func setupAcceptsAnEquivalentMacOSTemporaryDirectoryPath() throws {
+            let name = UUID().uuidString
+            let root = URL(fileURLWithPath: "/tmp/" + name)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let config = URL(fileURLWithPath: "/./tmp/" + name)
+
+            let result = try setup(.claude, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+            #expect(result.first?.hasPrefix("Installed the zen skill") == true)
+            #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == skill)
+        }
+    #endif
+
     @Test(arguments: agents, [false, true])
     func setupPreservesSymbolicLinks(agent: ManagedAgent, targetExists: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

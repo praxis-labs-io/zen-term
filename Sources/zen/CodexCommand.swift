@@ -1,14 +1,6 @@
 import ArgumentParser
 import Foundation
 
-#if canImport(Darwin)
-    import Darwin
-#elseif canImport(Musl)
-    import Musl
-#elseif canImport(Glibc)
-    import Glibc
-#endif
-
 struct CodexCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "codex",
@@ -65,23 +57,10 @@ struct CodexCommand: ParsableCommand {
         ] + arguments
     }
 
-    // Replaces zen so Codex owns the same terminal, signals and exit status.
     func run() throws {
         let environment = ProcessInfo.processInfo.environment
-        var command = ["/usr/bin/env"]
-        if let executable = Bundle.main.executableURL {
-            let folder = executable.resolvingSymlinksInPath().deletingLastPathComponent().path
-            let path = environment["PATH"] ?? "/usr/bin:/bin"
-            command.append("PATH=\(folder):\(path)")
-        }
-        command += ["codex"] + (try launchArguments(environment: environment))
-        var argv = command.map { strdup($0) } + [nil]
-        defer { for argument in argv { free(argument) } }
-        #if os(Linux)
-            signal(SIGPIPE, SIG_DFL)
-        #endif
-        _ = execv(command[0], &argv)
-        let error = errno
-        throw ZenFailure.app("Couldn't start Codex: \(String(cString: strerror(error))).")
+        try AgentLauncher.exec(
+            "codex", displayName: "Codex", arguments: try launchArguments(environment: environment),
+            environment: environment)
     }
 }

@@ -119,8 +119,13 @@ and Zig from `mise.toml`. The build refuses a zen-server pin whose `vendor/ghost
 from the app's, and applies the same `patches/ghostty-*.patch` to the server's ghostty, so the
 server's libghostty-vt and the surface's libghostty are the same patched ghostty. A terminal
 with no viewer runs at the server's headless size, so the server's own reflow decides what a
-reattach paints. `bin/build-stamp` stamps it with the zen-server pin, the ghostty pin, the
-script, `mise.toml`, the patches and `bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
+reattach paints. The same script builds a static musl server per Linux `uname -m` into
+`Server/linux/<arch>/` (`aarch64`, `x86_64`) through zen-server's `scripts/zenterm-server --linux`,
+with Zig as the C compiler and linker, and puts beside it the `xterm-ghostty` terminfo source
+(`terminfo/xterm-ghostty.terminfo`, from `infocmp -x`) and ghostty's `shell-integration/`, both
+taken from the GhosttyKit build of the same pin. `bin/build-stamp` stamps them with the zen-server
+pin, the ghostty pin, the script, `bin/build-ghosttykit`, `mise.toml`, the patches and
+`bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
 missing or stale one as they do GhosttyKit.
 
 **A pane draws its terminal's grid, not its own, while another viewer sets the size.** Each
@@ -419,9 +424,10 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 
 - **A window starts with one workspace, with no config entry**, and always shows a workspace
   (`WindowController.activeWorkspace`). A workspace without a
-  config entry is named for its active tab's focused pane's folder, live, by the
-  `PathDisplay.folderName` its tab's name reads (so at home it reads as the home folder's name),
-  or the ⌘P query when New Workspace is chosen with one (its row reads `New Workspace “<query>”`).
+  config entry is named for its active tab's focused terminal's folder, live, by
+  `PathDisplay.folderName` (so at home it reads as the home folder's name). It uses the
+  workspace's own folder if the focused pane is a web pane or has no folder.
+  New Workspace uses the ⌘P query when chosen with one (its row reads `New Workspace “<query>”`).
   Two can share a name. A name change re-reads every picker (`refreshWorkspaceNames`).
   Rename Workspace pins a session name over that given name (`pinnedName ?? givenName`), the
   way Rename Tab pins a tab's. It is never written to the workspaces file, so a configured
@@ -631,8 +637,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   that exits non-zero, other than by SIGINT or SIGTERM, asks; any other exit, and any
   unnamed agent's, lands as a finished command.
   The Agents rows join it with `agentWait(of:)` and sort blocked and done together (oldest
-  first), then working, then idle, ties in sidebar order. Pi reports OSC 7501 itself, so it needs no
-  screen-reading state rules. A row's title is its 7501 title,
+  first), then working, then idle, ties in sidebar order. Pi and Antigravity report OSC 7501
+  themselves, so they need no screen-reading state rules. A row's title is its 7501 title,
   else, for Claude and Codex until they exit, the task in their pane title (`AgentRules.taskTitle`:
   Claude's without its status glyph, Codex's between its prompt and its folder; any other pane
   title is the shell's), else its name. Never its message, which stays in the tooltip and follows
@@ -641,6 +647,14 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.
   Its state reaches VoiceOver through the accessibility value.
+- **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
+  `ManagedAgent` (`claude`, `codex`, `pi`, `agy`) by owned files, edit policy, optional legacy
+  migration and optional JSON hook registration (`HookRegistration`). Each integration tracks
+  ownership with shipped SHA-256 digests (`shipped-digests.txt`) and a build stamp so auto-updates
+  never overwrite local edits or downgrade a newer build. `AgentCodeSetup`, `AgentSetupOffer`,
+  `AgentSetupToasts` and `SettingsGeneralSection` drive Settings rows, once-per-launch offers and
+  silent updates for untouched outdated installs across all four agents. In `zen`, `AgentLauncher`
+  shares `execv` and `PATH` prepending between `zen codex` and `zen agy`.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
   live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
