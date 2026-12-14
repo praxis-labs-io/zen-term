@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Linux Server: Closing Tracker</title><style>:root{color-scheme:dark;--bg:#15161a;--s:#202229;--l:#3b3f4b;--t:#e8e9ee;--m:#a4a8b4;--a:#69b7ff;--g:#76d39b;--y:#e6c56a;--d:#ed8585;--i:#6b7280}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.45}main{max-width:1100px;margin:auto;padding:22px 24px 60px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 10px;border-bottom:1px solid var(--l);padding-bottom:6px}p,li{color:var(--m)}strong{color:var(--t)}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:#101116;border:1px solid var(--l);border-radius:5px;padding:1px 5px;color:#dce0ea;word-break:break-all}.sub{color:var(--m);font-size:13px}.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--l);margin:10px 0 4px}.bar span{display:block}.legend{display:flex;gap:14px;font-size:12px;color:var(--m)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.card{background:var(--s);border:1px solid var(--l);border-left:3px solid var(--i);border-radius:9px;padding:12px 14px;margin:10px 0}.head{display:flex;justify-content:space-between;align-items:center;gap:8px}.id{font-weight:700}.pill{font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600;white-space:nowrap}.title{margin:4px 0 6px;color:var(--t)}.meta{font-size:12px;color:var(--m)}ul{margin:6px 0 0;padding-left:18px}li{margin:2px 0}.next{margin-top:8px;font-size:13px;color:var(--y)}.lane{font-size:12px;color:var(--a);text-transform:uppercase;letter-spacing:.04em;margin:18px 0 0}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid var(--l);text-align:left;vertical-align:top}th{color:var(--m);font-weight:500}</style></head><body><main>
+<h1>Linux server: closing tracker</h1>
+<div class="sub">P-ZEN-105 · the first release shipped 2026-12-14 · the project closes when every ticket below is Done or dropped · design in <code>specs/linux-server.md</code></div>
+<div id="summary"></div>
+<div id="cards"></div>
+<h2>Shipped</h2>
+<table><tr><th>PR</th><th>Tickets</th></tr>
+<tr><td>zen-server #57</td><td>ZEN-1124 install from the app's payload</td></tr>
+<tr><td>#798</td><td>ZEN-1125 payloads in the app</td></tr>
+<tr><td>#801</td><td>ZEN-1126 Linux zen, <code>--keep-edits</code></td></tr>
+<tr><td>#807</td><td>ZEN-1301, ZEN-1306 bash integration, terminfo, kept runs</td></tr>
+<tr><td>#809</td><td>ZEN-1303, ZEN-1304, ZEN-1305 zen.gz, notices, Linux zen CI job</td></tr>
+<tr><td>—</td><td>ZEN-1311 notarized with the payloads; Add Machine from a packaged app</td></tr>
+<tr><td>#815</td><td>docs: shipped design folded into <code>docs/architecture.md</code> (auto-merge on)</td></tr></table>
+<h2>Related, outside this project</h2>
+<table><tr><th>Ticket</th><th>Project</th><th>What</th></tr>
+<tr><td>ZEN-1330</td><td>CI and test suite overhaul</td><td>Decide whether the Linux zen CI job is required</td></tr>
+<tr><td>ZEN-1307, ZEN-1321</td><td>CI</td><td>Web pane test flakes hit while shipping</td></tr></table>
+<script>
+const STATES = {
+  backlog: { label:"Backlog",     color:"var(--i)" },
+  todo:    { label:"Todo",        color:"var(--a)" },
+  working: { label:"In Progress", color:"var(--y)" },
+  review:  { label:"In Review",   color:"var(--a)" },
+  done:    { label:"Done",        color:"var(--g)" },
+  blocked: { label:"Blocked",     color:"var(--d)" },
+};
+const lanes = [
+  { name:"Small fixes, any order", tickets:[
+    { id:"ZEN-1309", state:"backlog", size:"S", repo:"zen-term", title:"Print the release version from Linux zen --version",
+      why:"Linux zen prints 0.0.0+src, so a bug report from Linux can't name its build.",
+      done:["zen --version on Linux prints the version and build the Mac zen from that release prints","bin/linux-zen check asserts it"],
+      next:"Find where the Mac build stamps the version and pass the same value to bin/linux-zen build." },
+    { id:"ZEN-1312", state:"backlog", size:"S", repo:"zen-term", title:"Keep ~/.claude/settings.json key order when zen setup adds its hook",
+      why:"Setup rewrites the whole file with sorted keys, so a one-hook change touches every line.",
+      done:["Adding or removing the hook keeps every other key's order and the indentation","Tested with keys out of sorted order"],
+      next:"Edit only hooks.SessionStart in the AgentSetup settings writer, or use an order-keeping encoder." },
+    { id:"ZEN-1331", state:"backlog", size:"S", repo:"zen-server", title:"Report the terminfo folder when ncurses writes hashed folders only",
+      why:"Such a machine reports no terminfo, so its panes get no TERMINFO.",
+      done:["machine.list reports the folder and a pane finds xterm-ghostty","The installer warns only when the entry is really missing","Install tests cover a hashed layout"],
+      next:"Teach install-resources.sh to find the entry in a hashed layout." },
+    { id:"ZEN-1310", state:"backlog", size:"S", repo:"zen-server", title:"Pin the Rust and Zig toolchains the Linux build needs",
+      why:"zen-server has no pin, and its Linux build borrows zen-term's Rust 1.95 and Zig 0.17.",
+      done:["One pin the scripts read, matching zen-term's","scripts/zenterm-server --linux runs from a fresh checkout"],
+      next:"Choose mise.toml or rust-toolchain.toml plus a documented Zig version; herdr-core upstream stays lean." },
+  ]},
+  { name:"Handback design, in order", tickets:[
+    { id:"ZEN-1201", state:"backlog", size:"M", repo:"zen-term", title:"Show a waiting float or split whose tab is gone on a machine no app runs on",
+      why:"On a Linux machine nothing decides the tab is gone, so the terminal stays unshown. It keeps running and zen reaches it.",
+      done:["Opens as a tab on the attached Macs exactly once; the document holds it once","Two apps never leave two tabs in the document","A save later than LayoutRecorder.longestWait gets no duplicate","Tested below the window, including two Macs racing"],
+      next:"Design first: model a pane moving between tabs as distinct from closing, in LayoutMerge and TabController.applyLayout. The old branch at 30774796b is local only." },
+    { id:"ZEN-1302", state:"blocked", size:"M", repo:"zen-term", title:"Reopen a helper whose parent's tab is in another machine's document once",
+      why:"A late save in another machine's document can leave the helper in two tabs.",
+      done:["Held once after the late save, in either write order","Tested below the window, including two apps racing"],
+      next:"Blocked by ZEN-1201. The old branch at ef6cc34e0 is local only." },
+  ]},
+];
+const all = lanes.flatMap(l => l.tickets);
+const counts = {}; all.forEach(t => counts[t.state] = (counts[t.state]||0)+1);
+document.getElementById("summary").innerHTML =
+  `<div class="bar">${Object.keys(STATES).filter(k=>counts[k]).map(k=>`<span style="width:${counts[k]/all.length*100}%;background:${STATES[k].color}"></span>`).join("")}</div>
+   <div class="legend">${Object.keys(STATES).filter(k=>counts[k]).map(k=>`<span><span class="dot" style="background:${STATES[k].color}"></span>${counts[k]} ${STATES[k].label}</span>`).join("")}<span>${all.length} open</span></div>`;
+document.getElementById("cards").innerHTML = lanes.map(l => `<div class="lane">${l.name}</div>` + l.tickets.map(t => {
+  const s = STATES[t.state];
+  return `<div class="card" style="border-left-color:${s.color}">
+    <div class="head"><span class="id">${t.id}</span><span class="pill" style="background:color-mix(in srgb, ${s.color} 20%, transparent);color:${s.color}">${s.label}</span></div>
+    <div class="title">${t.title}</div>
+    <div class="meta">${t.repo} · ${t.size} · ${t.why}</div>
+    <ul>${t.done.map(d=>`<li>${d}</li>`).join("")}</ul>
+    <div class="next">Next: ${t.next}</div></div>`;
+}).join("")).join("");
+</script>
+</main></body></html>
