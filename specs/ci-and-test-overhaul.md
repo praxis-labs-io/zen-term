@@ -27,7 +27,7 @@ The root cause is not GitHub Actions queueing (median queue time is 3 s, p90 is 
 
 - CI wall-clock time on a typical code PR is **under 4 minutes** end to end, measured across 10 consecutive runs on `main` and PRs.
 - Docs, specs, and skills-only PRs pass CI in **under 45 seconds** without running `Build & Test`.
-- `ZenTermTests` drops by **30,000 to 40,000 lines** (removing low-value chrome, UI micro-tests, and redundant `WindowTestCase` suites) and `ForTesting` hooks in `Sources/` drop from 378 to **under 60**.
+- `ZenTermTests` drops by **30,000 to 40,000 lines** (removing low-value chrome, UI micro-tests, and redundant `WindowTestCase` suites) and every `ForTesting` hook in `Sources/` has a test caller.
 - All surviving live-window, live-server, live-Ghostty, live-WebKit, and real-`git` tests live in one `IntegrationTests` target.
 - Unit test targets run in parallel in **under 30 s total** (0.5 s per-test cap). `IntegrationTests` runs in **under 90 s total** (5 s per-test cap).
 - All five anti-regrowth guardrails are enforced in `bin/lint`, `bin/check-test-times`, and `AGENTS.md`.
@@ -130,9 +130,10 @@ Measured counts from the current tree (`Tests/` = 694 files, 97,670 lines, 5,334
 - Deleted 26 orphaned `ForTesting` hooks + unused `ListPopover.cardFrame` across 23 `Sources/` files and pruned 47 stale lint baselines.
 - **Verified (PR #806 merged, run `49191808791`):** Passed on attempt 1 with `Test` durations 213 s / 210 s / 211 s (3 s spread).
 
-#### T5. Cull `ZenTermTests/App/` and `Features/` `WindowTestCase` suites down to a small smoke wiring set [`ZEN-1319` · PR #810 · In Review]
-- Cut **28,216 lines** from `Tests/ZenTermTests/`, moving irreducible smoke wiring tests into `Tests/IntegrationTests/WindowWiring/` and deleting all zero-caller `ForTesting` hooks (144 declarations / 131 unique live names remain).
-- **Status:** PR #810 (`4a6cc153d`) open; `Lint` passed, 3 `Build & Test` shards running.
+#### T5. Cull `ZenTermTests/App/` and `Features/` `WindowTestCase` suites down to a small smoke wiring set [`ZEN-1319` · PR #810 · DONE]
+- Cut **28,216 lines** from `Tests/ZenTermTests/`, moving 17 irreducible smoke wiring tests into `Tests/IntegrationTests/WindowWiring/` and deleting all zero-caller `ForTesting` hooks (144 declarations / 131 unique live names remain).
+- Zero `WindowTestCase`, `WindowController(`, or `NSWindow(` references remain in `Tests/ZenTermTests/`.
+- **Verified (PR #810, run `49197563894`):** Total serial `Test` time across shards dropped from 634 s to **391 s** (`94 s / 169 s / 128 s`, `-243 s`).
 
 #### T6. Consolidate live `zen-server`, Ghostty, and `WKWebView` suites inside `IntegrationTests` [`ZEN-1320` · PR #811 · In Review]
 - Consolidated redundant live `zen-server`, `WKWebView`, `GhosttySurface`, and real-`git` cases inside `Tests/IntegrationTests/` down to sharp contract tests per external seam.

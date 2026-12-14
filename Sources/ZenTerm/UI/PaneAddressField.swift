@@ -126,9 +126,6 @@ final class PaneAddressField: ControlView {
         onResize?()
     }
 
-    var chevronForTesting: NSView? { chevron.isHidden ? nil : chevron }
-    var fillForTesting: CGColor? { layer?.backgroundColor }
-
     // A click anywhere in the field edits the address, not only on its text.
     override func mouseDown(with event: NSEvent) {
         guard isField, text.isEditable else { return super.mouseDown(with: event) }

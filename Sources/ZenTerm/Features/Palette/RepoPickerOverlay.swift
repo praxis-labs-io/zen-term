@@ -143,12 +143,6 @@ final class RepoPickerOverlay: PaletteOverlay {
         worktreeRefresh?.cancel()
     }
 
-    #if DEBUG
-        var isProbingForTesting: Bool {
-            !(refreshes + [worktreeRefresh].compactMap { $0 }).allSatisfy(\.isSettledForTesting)
-        }
-    #endif
-
     private func refreshChurn(_ paths: [URL]) {
         guard !paths.isEmpty else { return }
         refreshes.append(
@@ -296,10 +290,6 @@ final class RepoPickerOverlay: PaletteOverlay {
     func dismissConfirm() {
         confirm.dismiss { [weak self] in self?.focusQuery() }
     }
-
-    #if DEBUG
-        var presentedConfirmForTesting: ConfirmCard? { confirm.card }
-    #endif
 
     func refreshOpen(_ running: [RunningWorkspace], elsewhere others: [RunningWorkspace], current: WorkspaceID?) {
         open = running

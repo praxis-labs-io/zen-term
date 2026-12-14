@@ -12,12 +12,9 @@ class PopoverPicker: PickerAnchor {
 
     static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
-    var buttonTitleForTesting: String { titleLabel.stringValue }
-    func moveHighlightForTesting(_ delta: Int) { moveHighlight(delta) }
-
-    func typeForTesting(_ text: String) {
+    func setQuery(_ text: String) {
         queryField.stringValue = text
-        controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: queryField))
+        applyQuery(text)
     }
 
     static let plainFont = ChromeType.font(.caption, weight: .medium, face: .mono)
@@ -177,7 +174,7 @@ class PopoverPicker: PickerAnchor {
         titleLabel.isHidden = isEditing && !list.query.isEmpty
     }
 
-    private func moveHighlight(_ delta: Int) {
+    func moveHighlight(_ delta: Int) {
         guard list.move(delta) else { return }
         renderRows()
         revealHighlight()

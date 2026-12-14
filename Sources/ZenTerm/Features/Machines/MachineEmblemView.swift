@@ -29,7 +29,6 @@ final class MachineEmblemView: NSView, ThemeReapplying {
     private var glyph: MachineEmblemGlyph?
     private var run: Run?
     private var runs = 0
-    private var segmentsPlayed = 0
 
     init(key: String) {
         lit = MachineSignature.cells(of: key)
@@ -152,7 +151,6 @@ final class MachineEmblemView: NSView, ThemeReapplying {
 
     private func playRain(from start: CFTimeInterval, generation: Int) {
         guard let run, run.glyph == nil, generation == runs else { return }
-        segmentsPlayed += 1
         let end = start + Motion.MachineConnect.rainSegment
         play(run, from: start, to: end) { [weak self] in self?.playRain(from: end, generation: generation) }
     }
@@ -224,9 +222,4 @@ final class MachineEmblemView: NSView, ThemeReapplying {
         case .cross: return chrome.destructive.nsColor.cgColor
         }
     }
-
-    var litForTesting: [Bool] { lit }
-    var glyphForTesting: MachineEmblemGlyph? { glyph }
-    var isRainingForTesting: Bool { run != nil && run?.glyph == nil }
-    var segmentsPlayedForTesting: Int { segmentsPlayed }
 }

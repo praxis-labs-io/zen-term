@@ -18,15 +18,6 @@ final class AgentNotifier: NSObject {
 
     private var isAuthorized = false
 
-    #if DEBUG
-        enum Request: Equatable {
-            case notify(Target)
-            case clear(Target)
-        }
-
-        var recordForTesting: ((Request) -> Void)?
-    #endif
-
     private override init() { super.init() }
 
     static func shouldPushNotification(appActive: Bool, enabled: Bool) -> Bool {
@@ -39,9 +30,6 @@ final class AgentNotifier: NSObject {
     }
 
     func notify(_ target: Target, title: String, body: String) {
-        #if DEBUG
-            recordForTesting?(.notify(target))
-        #endif
         guard isBundled else { return }
         let content = UNMutableNotificationContent()
         content.title = title
@@ -56,9 +44,6 @@ final class AgentNotifier: NSObject {
     }
 
     func clear(_ target: Target) {
-        #if DEBUG
-            recordForTesting?(.clear(target))
-        #endif
         guard isBundled else { return }
         let id = [target.identifier]
         let center = UNUserNotificationCenter.current()

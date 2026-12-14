@@ -8,11 +8,6 @@ final class MotionLandings {
         return {}
     }
 
-    func landOldest() {
-        guard !held.isEmpty else { return }
-        held.removeFirst()()
-    }
-
     func discard() {
         held = []
     }

@@ -27,7 +27,6 @@ final class WorkspaceTabChip: TabChip, NSTextFieldDelegate {
 
     var isSelected: Bool { isCurrent }
     var isRenaming: Bool { !renameField.isHidden }
-    var renameFieldForTesting: NSTextField { renameField }
 
     override var showsClose: Bool { super.showsClose && !isRenaming }
 

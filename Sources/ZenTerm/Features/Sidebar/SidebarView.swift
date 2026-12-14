@@ -367,7 +367,6 @@ final class SidebarView: NSView, ThemeReapplying {
     }
 
     func render(_ sectionItems: [SidebarSectionItem]) {
-        rendersForTesting += 1
         let items = sectionItems.flatMap(\.rows)
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
         var removedFocusedRow = false
@@ -652,23 +651,13 @@ final class SidebarView: NSView, ThemeReapplying {
         settingsButton.isHidden = hidesSettingsButton || !GeneralConfig.current.windowChrome
     }
 
-    var settingsButtonForTesting: IconButton { settingsButton }
-
     var addButtonForTesting: IconButton { addButton }
 
     var sectionsForTesting: [SidebarMachineSection] { sections }
 
-    var fillSlideForTesting: RowFillSlide { fillSlide }
-
     var rowsForTesting: [NavRow] { orderedRows }
 
-    private(set) var rendersForTesting = 0
-
     var agentRowsForTesting: [SidebarAgentRow] { orderedAgentRows }
-
-    var agentsAreHiddenForTesting: Bool { agentStack.isHidden && agentsCaption.isHidden }
-
-    var agentSectionForTesting: [NSView] { agentStack.arrangedSubviews }
 
     var agentMachineSectionsForTesting: [SidebarMachineSection] {
         agentStack.arrangedSubviews.compactMap { $0 as? SidebarMachineSection }

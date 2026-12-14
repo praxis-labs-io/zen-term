@@ -89,10 +89,6 @@ final class RowFillSlide {
 
     var holdsKeyboardFocus: Bool { rows.allObjects.contains { $0.hasKeyboardFocus } }
 
-    func isSlidingForTesting(_ mark: Mark) -> Bool {
-        tracks[mark]?.layer.animation(forKey: "slideFill.position") != nil
-    }
-
     // A slide carries only its own mark's fill; a row keeping another mark paints that one over it.
     private func fill(of mark: Mark, on row: ListRow?) -> NSColor {
         let chrome = Theme.current.chrome

@@ -202,8 +202,4 @@ final class ToolFloatRow: SettingsFocusRow {
         messageLabel.show(text, tone: .warning)
         footnote = messageLabel
     }
-
-    var renderedShortcutForTesting: String {
-        shortcutForTesting.isEmpty ? content.note ?? "" : shortcutForTesting
-    }
 }

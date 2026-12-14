@@ -46,8 +46,6 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         ring.needsDisplay = true
     }
 
-    var scrollCursorForTesting: ScrollCursorView { chrome.scrollCursorForTesting }
-
     private let padding: CGFloat = ChromeMetrics.Spacing.s10
 
     init(
@@ -162,15 +160,7 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         }
     }
 
-    var paintedBackgroundForTesting: (fill: CGColor?, ring: NSColor) {
-        (clip.layer?.backgroundColor, ring.color)
-    }
-
-    var borderForTesting: (color: CGColor?, width: CGFloat) { edge.edgeForTesting }
-
     var shownHeaderForTesting: PaneHeader? { chrome.shownHeaderForTesting }
-
-    var findFieldForTesting: FindField? { chrome.findFieldForTesting }
 
     var isHitTransparent = false
     override func hitTest(_ point: NSPoint) -> NSView? { isHitTransparent ? nil : super.hitTest(point) }

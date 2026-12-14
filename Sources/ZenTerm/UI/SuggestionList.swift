@@ -14,10 +14,6 @@ final class SuggestionList {
     var isOpen: Bool { popover.isOpen }
     var pick: FieldSuggestions.Suggestion? { suggestions.pick }
 
-    #if DEBUG
-        var rowsForTesting: [ListRow] { rowViews }
-    #endif
-
     init(anchor: NSView, anchorToggles: Bool = false, highlightsFirstMatch: Bool = true) {
         suggestions = FieldSuggestions(highlightsFirstMatch: highlightsFirstMatch)
         popover = ListPopover(anchor: anchor, anchorToggles: anchorToggles)

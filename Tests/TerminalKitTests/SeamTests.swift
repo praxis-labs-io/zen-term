@@ -51,6 +51,7 @@ final class SeamTests: XCTestCase {
     }
 
     func test_factoryMakesGhosttyByDefaultAndHonorsOverride() {
+        _ = NSApplication.shared
         let original = TerminalSurfaceFactory.makeOverride
         defer { TerminalSurfaceFactory.makeOverride = original }
 

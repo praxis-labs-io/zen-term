@@ -188,9 +188,5 @@ final class CollapsedSidebarLead: PopoverPicker {
         return content
     }
 
-    var workspaceNameForTesting: String { titleLabel.stringValue }
     var itemsForTesting: [SidebarRowItem] { items }
-
-    var rowViewsForTesting: [ListRow] { rowViews.map(\.row) }
-    var highlightedTitleForTesting: String? { rowViews.first { $0.index == list.highlighted }?.row.title }
 }

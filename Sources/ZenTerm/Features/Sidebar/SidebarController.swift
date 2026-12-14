@@ -732,11 +732,7 @@ final class SidebarController {
         moveWindowButtons(animated: false)
     }
 
-    var windowToggleForTesting: IconButton { collapsedToggle }
-
     var updateButtonForTesting: IconButton { updateButton }
-
-    var liveToggleForTesting: IconButton { column.toggle.isHidden ? collapsedToggle : column.toggle }
 
     // Each reset starts docked in a suite of its own, so no test reads or writes the dock choice in standard defaults.
     static func resetLastChoiceForTesting() {
@@ -746,13 +742,7 @@ final class SidebarController {
         SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
     }
 
-    var branchProbesInFlightForTesting: Set<URL> { Set(branchProbes.keys) }
-
     #if DEBUG
         var branchProbesSettledForTesting: Bool { branchProbes.values.allSatisfy(\.isSettledForTesting) }
     #endif
-
-    func holdBranchProbeForTesting(_ folder: URL) {
-        branchProbes[folder.standardizedFileURL] = GitRepoStatus.RefreshToken()
-    }
 }

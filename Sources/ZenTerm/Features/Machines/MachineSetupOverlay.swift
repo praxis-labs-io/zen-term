@@ -352,7 +352,6 @@ final class MachineSetupOverlay: ModalShell, ModalOverlay {
                 onConfirm: { [weak self] in self?.confirm.dismiss { self?.setup?.install() } }))
     }
 
-    var displayForTesting: MachineSetupDisplay { display }
     var targetFieldForTesting: SuggestionField { targetField }
     var nameFieldForTesting: FieldBox { nameField }
     var answerFieldForTesting: FieldBox { answerField }

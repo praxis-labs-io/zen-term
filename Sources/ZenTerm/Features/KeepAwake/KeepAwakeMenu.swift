@@ -93,11 +93,6 @@ final class KeepAwakeMenu {
         return form
     }
 
-    var formForTesting: PopoverForm? { form }
-    var toggleForTesting: ToggleSwitch? { toggle }
-    var scopeForTesting: SegmentedControl? { scope }
-    func endButtonForTesting(_ machine: String) -> AppButton? { endButtons[machine] }
-
     func close() {
         popover.close()
         didClose()

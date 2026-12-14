@@ -1,0 +1,145 @@
+import AppKit
+import ControlProtocol
+import TabKit
+import TerminalKit
+import XCTest
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@MainActor
+final class ControlPaneTests: WindowTestCase {
+    private var originalOverride: (() -> TerminalSurface)?
+    private var originalConfig: GeneralConfig!
+    private var controllers: [WindowController] = []
+    private var spawned: [RecordingSurface] = []
+    private let originalPresence = WindowController.isPresent
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        WindowController.isPresent = { _ in true }
+        originalOverride = TerminalSurfaceFactory.makeOverride
+        originalConfig = GeneralConfig.current
+        TerminalSurfaceFactory.makeOverride = { [weak self] in
+            let surface = RecordingSurface()
+            self?.spawned.append(surface)
+            return surface
+        }
+        GeneralConfig.setCurrentForTesting(.builtIn)
+    }
+
+    override func tearDownWithError() throws {
+        for c in controllers {
+            c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+            AttentionCenter.shared.forget(windowID: c.windowID)
+        }
+        controllers = []
+        spawned = []
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        GeneralConfig.setCurrentForTesting(originalConfig)
+        WindowController.isPresent = originalPresence
+        try super.tearDownWithError()
+    }
+
+    private func makeWindow() -> WindowController {
+        let c = WindowController(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            initialCWD: FileManager.default.temporaryDirectory)
+        c.mountAndStart()
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        controllers.append(c)
+        return c
+    }
+
+    private var responder: ControlResponder {
+        ControlResponder(
+            windows: { [unowned self] in controllers }, keyWindow: { [unowned self] in controllers.first })
+    }
+
+    private func send(
+        _ cmd: ControlCommand, _ args: ControlArgs
+    ) throws -> ControlReply {
+        var reply: ControlReply?
+        responder.respond(
+            to: ControlRequest(id: 1, cmd: cmd, args: args)
+        ) { reply = $0 }
+        return try XCTUnwrap(reply, "\(cmd.rawValue) never answered")
+    }
+
+    private struct AnsweredOK: Error {}
+
+    private struct NotSplit: Error {
+        let token: Int
+    }
+
+    private func error(_ reply: ControlReply) throws -> ControlError {
+        guard case .failure(let error) = reply else {
+            XCTFail("expected an error, got \(reply)")
+            throw AnsweredOK()
+        }
+        return error
+    }
+
+    private func token(of surface: RecordingSurface) throws -> Int {
+        try XCTUnwrap(surface.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
+    }
+
+    private func surface(_ token: Int) throws -> RecordingSurface {
+        try XCTUnwrap(spawned.first { (try? self.token(of: $0)) == token })
+    }
+
+    private func panes(_ c: WindowController) -> [ListResult.Pane] {
+        c.listing().workspaces.flatMap(\.tabs).filter(\.active).flatMap(\.panes)
+    }
+
+    private func split(_ c: WindowController, _ token: Int, _ direction: PaneDirection = .right) throws -> Int {
+        let tab = try XCTUnwrap(c.pane(token: token)?.tab)
+        guard case .opened(let opened)? = c.splitPane(token, in: tab, axis: direction.axis, command: nil, cwd: nil)
+        else { throw NotSplit(token: token) }
+        return opened
+    }
+
+    func test_closeRefusesABusyPaneWithoutForce() throws {
+        let c = makeWindow()
+        let caller = try token(of: XCTUnwrap(spawned.first))
+        let opened = PaneResult(pane: try split(c, caller))
+        let busy = try surface(opened.pane)
+        busy.isBusy = true
+        busy.title = "htop"
+
+        let refusal = try error(send(.paneClose, ControlArgs(pane: .token(opened.pane))))
+        let dryRun = try error(send(.paneClose, ControlArgs(pane: .token(opened.pane), dryRun: true)))
+
+        XCTAssertEqual(refusal.code, .refused)
+        XCTAssertEqual(dryRun, refusal, "a dry run refuses as the close does")
+        XCTAssertEqual(refusal.details?.panes.map(\.token), [opened.pane])
+        XCTAssertEqual(refusal.details?.closesWindow, false)
+        XCTAssertEqual(panes(c).count, 2)
+
+        XCTAssertEqual(try send(.paneClose, ControlArgs(force: true, pane: .token(opened.pane))).isSuccess, true)
+        XCTAssertEqual(panes(c).map(\.token), [caller])
+        XCTAssertTrue(busy.terminated)
+    }
+
+    func test_closingAnIdlePaneKeepsFocusOnTheCaller() throws {
+        let c = makeWindow()
+        let caller = try XCTUnwrap(spawned.first)
+        let opened = PaneResult(pane: try split(c, token(of: caller)))
+
+        XCTAssertEqual(try send(.paneClose, ControlArgs(pane: .token(opened.pane), dryRun: true)).isSuccess, true)
+        XCTAssertEqual(panes(c).count, 2, "a dry run closes nothing")
+        XCTAssertEqual(try send(.paneClose, ControlArgs(pane: .token(opened.pane))).isSuccess, true)
+
+        XCTAssertEqual(panes(c).map(\.token), [try token(of: caller)])
+        XCTAssertTrue(c.window.firstResponder === caller.view)
+        XCTAssertEqual(try surface(opened.pane).closer, .agent, "an agent's close never reads as the user's")
+    }
+
+}
+
+extension Result {
+    var isSuccess: Bool {
+        if case .success = self { return true }
+        return false
+    }
+}
