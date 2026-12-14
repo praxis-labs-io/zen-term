@@ -1902,7 +1902,7 @@ reports none.
   a direct pane in the same run. Echo alternates keystrokes between the two panes over three
   rounds and holds the median round to its budget. The script and the
   `Server performance budgets` CI step run `ServerTerminalBudgetTests` with
-  `ZENTERM_MEASURE_SERVER_BUDGETS=1`.
+  `ZENTERM_MEASURE_SERVER_BUDGETS=1`. The CI step runs on pushes to main.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
   `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
   its own `HC_SESSION`, state and config under `/tmp`.

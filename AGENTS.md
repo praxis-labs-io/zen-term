@@ -62,8 +62,9 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   check, samples a test still running past the time limit, samples and stops a test
   that prints nothing for 3 minutes, records the machine's busiest processes beside
   each of those samples, and names the test a crashed test process was running,
-  copying its crash report into the test-log artifact. One `Build & Test` job
-  builds once and runs unit and integration tests as separate serial steps.
+  copying its crash report into the test-log artifact. `Unit Tests` and
+  `Integration Tests` run on separate macOS runners. Each runner builds and
+  runs its tests serially.
   `bin/ci-test --unit` excludes `IntegrationTests`. `bin/ci-test --integration`
   runs only `IntegrationTests`. CI turns off XCTest's in-process
   symbolication (`XCTDisableAggressiveSymbolication`), so a thrown error there reports `<unknown>:0`. `bin/lint` is the only place the lint commands live: `swift format lint
@@ -291,10 +292,10 @@ to main.
 
 ### How a PR gets to main
 
-The "CI must pass" ruleset uses the `Build & Test` and `Lint` checks and accepts
+The "CI must pass" ruleset uses the `Unit Tests`, `Integration Tests`, and `Lint` checks and accepts
 branches behind main. Pull requests
-that change only docs, specs, or skills satisfy `Build & Test` with a skip step on
-Ubuntu. Changes under `docs/config/` run the macOS build and tests because
+that change only docs, specs, or skills satisfy both test checks with skip steps
+on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
 `ReferenceConfigTests` reads those files. These override ship-feature and the
 global rules for this repo:
 

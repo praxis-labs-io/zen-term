@@ -26,7 +26,7 @@ The root cause is not GitHub Actions queueing (median queue time is 3 s, p90 is 
 ## Target state (done when)
 
 - CI wall-clock time on a typical code PR is **under 4 minutes** end to end, measured across 10 consecutive runs on `main` and PRs.
-- Docs, specs, and skills-only PRs pass CI in **under 45 seconds** with the Ubuntu skip step in `Build & Test`.
+- Docs, specs, and skills-only PRs pass CI in **under 45 seconds** with Ubuntu skip steps for both test jobs.
 - `ZenTermTests` drops by **30,000 to 40,000 lines** (removing low-value chrome, UI micro-tests, and redundant `WindowTestCase` suites) and every `ForTesting` hook in `Sources/` has a test caller.
 - All surviving live-window, live-server, live-Ghostty, live-WebKit, and real-`git` tests live in one `IntegrationTests` target.
 - Unit test targets run in **under 30 s total** (0.5 s per-test cap). `IntegrationTests` runs in **under 90 s total** (5 s per-test cap).
@@ -40,7 +40,7 @@ The root cause is not GitHub Actions queueing (median queue time is 3 s, p90 is 
 3. **No inline `swiftlint:disable` on test-boundary rules.** A rule an agent can bypass with a comment is not a boundary. `bin/lint` rejects inline disables of test-boundary rules and bans new `ForTesting` identifiers in `Sources/`.
 4. **Static time budgets, never merge-base count diffs.** `ZEN-1199` rightly deleted merge-base test-count gates because they broke open branches when `main` moved. `bin/check-test-times` enforces static per-test and total-suite wall-clock ceilings per tier instead.
 5. **Save SwiftPM cache right after `swift build` on `main`.** Cache freshness should not depend on flaky tests passing or on avoiding rapid-merge cancellation during a 5-minute test run. Prune `spm-*` entries down to the latest 4 `main` commits so the 10 GB quota never evicts `ghosttykit` or `zenterm-server`.
-6. **Run Build & Test on one macOS runner.** Run both test steps serially. `ZenTermTests` uses main actor isolation, and running its suites in parallel delayed event handling on the CI runner. Developers can still run unit tests in parallel locally.
+6. **Run Unit Tests and Integration Tests on separate macOS runners.** Each runner executes tests serially. `ZenTermTests` uses main actor isolation, and running its suites in parallel delayed event handling on the CI runner. Developers can still run unit tests in parallel locally.
 7. **Defer `Later: modules` until after the cull.** Re-measure `ZenTerm` build time after `ZenTermTests` shrinks and SwiftPM cache saves stay fresh. Only split `ZenTerm` into `ZenCore` / `ChromeKit` / `Features` if `ZenTerm` compilation is still a bottleneck then.
 8. **Close `P-ZEN-100` (Codebase cleanup).** Milestones 1 to 3 are complete. Triage the 19 `Fixes` tickets into durable projects and cancel the superseded window-test and speculative decomposition backlogs.
 
@@ -146,9 +146,9 @@ Measured counts from the current tree (`Tests/` = 694 files, 97,670 lines, 5,334
 - Run all unit test targets with parallel Swift Testing enabled (`--parallel`).
 - **Done when:** All unit test targets run locally in parallel with zero flakes across 10 runs.
 
-#### T8. Collapse CI to one Build & Test job
-- Build once, run unit and integration tests serially in separate steps, and publish their wall times in the job summary.
-- Delete shard balancing. Update `bin/wait-ci` and switch branch protection to `Build & Test` and `Lint` after verifying the new checks on the pull request.
+#### T8. Replace CI shards with separate unit and integration jobs
+- Measure the combined and separate layouts against the same test code. Publish build and test wall times in each job summary.
+- Delete shard balancing. Update `bin/wait-ci` and switch branch protection to `Unit Tests`, `Integration Tests`, and `Lint` after verifying the new checks on the pull request.
 - **Done when:** CI wall-clock time is under 4 minutes on typical code PRs, `vendor/zen-server` bumps build once instead of 3 times, and 5 consecutive runs on `main` pass.
 
 ### Phase 4: Permanent anti-regrowth guardrails

@@ -47,12 +47,13 @@ Instruments; everything else is the terminal.
 ## The gate
 
 `bin/check` runs the macOS gate. Pull requests that change only docs, specs, or
-skills satisfy `Build & Test` with a skip step on Ubuntu. Changes under
-`docs/config/` run the macOS build and tests because `ReferenceConfigTests`
-reads those files. One `Build & Test` job builds once. It runs unit tests with
-`bin/ci-test --unit` and integration tests with `bin/ci-test --integration`.
-Both steps run serially. You can run unit tests locally with
-`swift test --parallel --skip '^IntegrationTests\.'`. The job summary reports
+skills satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
+on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
+`ReferenceConfigTests` reads those files. The two test jobs run on separate
+macOS runners. Each builds and runs its suite serially with
+`bin/ci-test --unit` or `bin/ci-test --integration`. The integration runner
+prepares ZenTerm Server and Homebrew bash. You can run unit tests locally with
+`swift test --parallel --skip '^IntegrationTests\.'`. Each job summary reports
 wall time. The script samples a
 test still running past the time limit,
 samples and stops a test that prints nothing for 3 minutes, records the machine's busiest

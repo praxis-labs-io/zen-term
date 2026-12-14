@@ -798,12 +798,12 @@ const TICKETS = [
   },
   {
     id: "T8", phase: 3, phaseName: "Phase 3: Parallel & Collapse",
-    title: "Collapse CI from 3 shards to one Build & Test job",
+    title: "Replace CI shards with separate unit and integration jobs",
     meta: "ci.yml · bin/wait-ci · branch protection · <4m total CI",
     defaultStatus: "todo",
     doneWhen: [
-      "Build once and report wall time for the unit and integration steps",
-      "Verify Build & Test and Lint on the pull request, then update the ruleset to match bin/wait-ci",
+      "Measure the combined and separate layouts and report the build and test wall times",
+      "Verify Unit Tests, Integration Tests, and Lint on the pull request, then update the ruleset to match bin/wait-ci",
       "Typical code PR finishes CI in under 4 minutes and zen-server bumps build once"
     ]
   },

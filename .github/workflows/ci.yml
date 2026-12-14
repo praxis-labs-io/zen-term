@@ -26,7 +26,7 @@ env:
 
 jobs:
   # Classifies whether a PR touches anything outside docs, specs, and skills.
-  # docs/config/* still runs Build & Test because ReferenceConfigTests reads it.
+  # docs/config/* still runs macOS tests because ReferenceConfigTests reads it.
   changes:
     name: Detect Changes
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -48,12 +48,12 @@ jobs:
             exit 0
           fi
           if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
-            echo "No merge parent found; running Build & Test."
+            echo "No merge parent found; running macOS tests."
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD) || {
-            echo "Failed to diff PR merge commit; running Build & Test."
+            echo "Failed to diff PR merge commit; running macOS tests."
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           }
@@ -69,22 +69,26 @@ jobs:
               *) code=true; break ;;
             esac
           done <<<"$files"
-          echo "PR requires Build & Test: $code"
+          echo "PR requires macOS tests: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
-  build-test:
-    name: Build & Test
+  unit-tests:
+    name: Unit Tests
     needs: changes
     # Skip draft PRs; fail closed and run on xcode-27 if Detect Changes fails so required checks never skip on failure.
-    if: always() && !cancelled() && needs.changes.result != 'cancelled' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: &mac-tests-condition always() && !cancelled() && needs.changes.result != 'cancelled' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     # Docs-only PRs pass the required check on ubuntu-latest with zero macOS minutes.
-    runs-on: ${{ (needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && 'ubuntu-latest' || 'xcode-27' }}
+    runs-on: &mac-tests-runner ${{ (needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && 'ubuntu-latest' || 'xcode-27' }}
+    env:
+      TEST_LABEL: Unit Tests
     steps:
-      - name: Skip Build & Test (docs-only PR)
+      - &skip-mac-tests
+        name: Skip macOS tests (docs-only PR)
         if: needs.changes.result == 'success' && needs.changes.outputs.code == 'false'
-        run: echo "Only docs, specs, or skills changed; skipping Build & Test."
+        run: echo "Only docs, specs, or skills changed; skipping macOS tests."
 
-      - name: Start Build & Test timer
+      - &start-test-timer
+        name: Start job timer
         id: timer
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
@@ -92,14 +96,16 @@ jobs:
       # No submodule content here on purpose: only the cache-miss paths need the ghostty
       # and zen-server sources, and each build script inits its submodule itself. This
       # keeps the common (cache-hit) run from cloning either. Full history, for the file times below.
-      - uses: actions/checkout@v4
+      - &test-checkout
+        uses: actions/checkout@v4
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         with:
           fetch-depth: 0
 
       # A checkout gives every file the current time, so a restored .build treats every source as changed. Each file's
       # last commit time is the same on the run that saved the cache and on this one unless the file changed since.
-      - name: Set file times to their last commit
+      - &test-file-times
+        name: Set file times to their last commit
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: |
           git log --first-parent --diff-merges=first-parent --format='format:%ct' --name-only --no-renames HEAD | python3 -c '
@@ -115,7 +121,8 @@ jobs:
                       os.utime(line, (stamp, stamp))
           '
 
-      - name: Toolchain
+      - &test-toolchain
+        name: Toolchain
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: swift --version
 
@@ -126,9 +133,11 @@ jobs:
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: ./.github/actions/build-inputs
         with:
+          server: 'false'
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - name: Restore SwiftPM
+      - &restore-swiftpm
+        name: Restore SwiftPM
         id: spm
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: actions/cache/restore@v4
@@ -140,7 +149,8 @@ jobs:
             spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-
 
       # Build and check warnings before tests so Save SwiftPM runs on main even if a test flakes or a newer merge cancels the run during tests.
-      - name: Build
+      - &test-build
+        name: Build
         id: build
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         timeout-minutes: 15
@@ -156,6 +166,81 @@ jobs:
         with:
           path: .build
           key: ${{ steps.spm.outputs.cache-primary-key }}
+
+      # A process's first recorded issue otherwise parses the test bundle's DWARF, 3 to 7 s on a cold runner. A thrown error then reports <unknown>:0.
+      - &test-symbolication
+        name: Turn off XCTest's in-process symbolication
+        id: test-setup
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        run: defaults write -g XCTDisableAggressiveSymbolication -bool YES
+
+      # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
+      # It also samples a test still running past the time limit, and names that sample in the failure.
+      # Its log lives outside .build, which Save SwiftPM caches.
+      - name: Unit Tests
+        id: tests
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        timeout-minutes: 20
+        env:
+          CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/unit
+        run: |
+          SECONDS=0
+          trap 'echo "duration=$SECONDS s" >> "$GITHUB_OUTPUT"' EXIT
+          bin/ci-test --skip-build --unit
+
+      - name: Upload the test log and any samples
+        if: "failure() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-log
+          path: ${{ runner.temp }}/test-log
+          if-no-files-found: ignore
+
+      - &test-timing-summary
+        name: Timing summary
+        if: always()
+        env:
+          STARTED: ${{ steps.timer.outputs.started }}
+          BUILD: ${{ steps.build.outputs.duration }}
+          TESTS: ${{ steps.tests.outputs.duration }}
+        run: |
+          total='Not run'
+          if [[ -n "$STARTED" ]]; then
+            total="$(( $(date +%s) - STARTED )) s"
+          fi
+          {
+            echo "### $TEST_LABEL timings"
+            echo
+            echo '| Step | Wall time |'
+            echo '| --- | ---: |'
+            echo "| Build | ${BUILD:-Not run} |"
+            echo "| $TEST_LABEL | ${TESTS:-Not run} |"
+            echo "| Total | $total |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  integration-tests:
+    name: Integration Tests
+    needs: changes
+    if: *mac-tests-condition
+    runs-on: *mac-tests-runner
+    env:
+      TEST_LABEL: Integration Tests
+    steps:
+      - *skip-mac-tests
+      - *start-test-timer
+      - *test-checkout
+      - *test-file-times
+      - *test-toolchain
+
+      - name: Build inputs
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        uses: ./.github/actions/build-inputs
+        with:
+          server: 'true'
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - *restore-swiftpm
+      - *test-build
 
       # The bash shell integration test needs bash 4 or newer, and macOS ships bash 3.2.
       # Cache the Homebrew Cellar entries to avoid installing bash on each runner.
@@ -218,29 +303,11 @@ jobs:
             ${{ steps.brew.outputs.prefix }}/Cellar/ncurses
           key: ${{ steps.bash.outputs.cache-primary-key }}
 
-      # A process's first recorded issue otherwise parses the test bundle's DWARF, 3 to 7 s on a cold runner. A thrown error then reports <unknown>:0.
-      - name: Turn off XCTest's in-process symbolication
-        id: test-setup
-        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
-        run: defaults write -g XCTDisableAggressiveSymbolication -bool YES
-
-      # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
-      # It also samples a test still running past the time limit, and names that sample in the failure.
-      # Its log lives outside .build, which Save SwiftPM caches.
-      - name: Unit Tests
-        id: unit
-        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
-        timeout-minutes: 20
-        env:
-          CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/unit
-        run: |
-          SECONDS=0
-          trap 'echo "duration=$SECONDS s" >> "$GITHUB_OUTPUT"' EXIT
-          bin/ci-test --skip-build --unit
+      - *test-symbolication
 
       - name: Integration Tests
-        id: integration
-        if: "!cancelled() && steps.test-setup.outcome == 'success'"
+        id: tests
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         timeout-minutes: 20
         env:
           CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/integration
@@ -250,7 +317,7 @@ jobs:
           bin/ci-test --skip-build --integration
 
       - name: Server performance budgets
-        if: "!cancelled() && steps.test-setup.outcome == 'success'"
+        if: "!cancelled() && steps.test-setup.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'"
         timeout-minutes: 5
         env:
           CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/server-budgets
@@ -261,35 +328,14 @@ jobs:
         if: "failure() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: actions/upload-artifact@v4
         with:
-          name: test-log
+          name: integration-test-log
           path: ${{ runner.temp }}/test-log
           if-no-files-found: ignore
 
-      - name: Build & Test timing summary
-        if: always()
-        env:
-          STARTED: ${{ steps.timer.outputs.started }}
-          BUILD: ${{ steps.build.outputs.duration }}
-          UNIT: ${{ steps.unit.outputs.duration }}
-          INTEGRATION: ${{ steps.integration.outputs.duration }}
-        run: |
-          total='Not run'
-          if [[ -n "$STARTED" ]]; then
-            total="$(( $(date +%s) - STARTED )) s"
-          fi
-          {
-            echo '### Build & Test timings'
-            echo
-            echo '| Step | Wall time |'
-            echo '| --- | ---: |'
-            echo "| Build | ${BUILD:-Not run} |"
-            echo "| Unit Tests | ${UNIT:-Not run} |"
-            echo "| Integration Tests | ${INTEGRATION:-Not run} |"
-            echo "| Total | $total |"
-          } >> "$GITHUB_STEP_SUMMARY"
+      - *test-timing-summary
 
   # Keeps the 4 newest SwiftPM caches on main so ~600 MB entries never crowd out ghosttykit or zenterm-server against the 10 GB quota.
-  # Runs on main pushes only so fork PRs never receive actions: write, and in parallel with build-test so cancelled test runs still prune.
+  # Runs on main pushes only so fork PRs never receive actions: write, and in parallel with the test jobs so cancelled test runs still prune.
   prune-caches:
     name: Prune Old SwiftPM Caches
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -329,11 +375,11 @@ jobs:
       - name: Check for Linux zen changes
         id: inputs
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
           changed=true
-          if [[ -n "$PR_BASE" ]]; then
-            changed=$(bin/ci-linux-zen-paths "$PR_BASE")
+          if [[ "$EVENT" == 'pull_request' ]] && base=$(git rev-parse --verify 'HEAD^1' 2>/dev/null); then
+            changed=$(bin/ci-linux-zen-paths "$base")
           fi
           echo "build=$changed" >> "$GITHUB_OUTPUT"
 
@@ -342,6 +388,7 @@ jobs:
         uses: ./.github/actions/build-inputs
         with:
           save: false
+          server: 'false'
 
       - name: Resolve Swift and SDK pins
         if: steps.inputs.outputs.build == 'true'
