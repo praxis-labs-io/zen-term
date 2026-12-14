@@ -2,8 +2,8 @@
 # Build zen for Linux into the app's payload layout, and check a built payload against its own Linux server.
 #
 #   bin/linux-zen preflight     fails unless this Mac has what build and check need
-#   bin/linux-zen build         writes Server/linux/<arch>/zen and ZenTerm_AgentSetup.bundle beside each server
-#   bin/linux-zen check <dir>   runs each <dir>/<arch>/zen against the zenterm-server beside it, in a Linux container
+#   bin/linux-zen build         writes Server/linux/<arch>/zen.gz and ZenTerm_AgentSetup.bundle beside each server
+#   bin/linux-zen check <dir>   expands each <dir>/<arch>/zen.gz on the Mac and checks it in a Linux container
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -66,10 +66,13 @@ build() {
             echo "✗ $out/$arch is missing: build the Linux servers first with bin/build-zenterm-server" >&2
             exit 1
         }
-        rm -rf "${out:?}/$arch/zen" "${out:?}/$arch/$RESOURCES"
-        cp "$products/zen" "$out/$arch/zen"
-        cp -R "$products/$RESOURCES" "$out/$arch/$RESOURCES"
-        /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" "$out/$arch/$RESOURCES/Info.plist"
+        local payload="$out/$arch"
+        gzip -9nc < "$products/zen" > "$products/zen.gz"
+        mv "$products/zen.gz" "$payload/zen.gz"
+        rm -f "$payload/zen"
+        rm -rf "$payload/$RESOURCES"
+        cp -R "$products/$RESOURCES" "$payload/$RESOURCES"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" "$payload/$RESOURCES/Info.plist"
     done
     echo "✓ Linux zen: $out"
 }
@@ -82,43 +85,55 @@ need_docker() {
 }
 
 # `zen list` spawns `zenterm-server connect` beside it, which starts the server and says hello before it answers.
-check() {
+check() (
     local payload="$1"
     need_docker
+    staging="$(mktemp -d -t zenterm-linux-check)"
+    trap 'rm -rf "$staging"' EXIT
     for arch in "${ARCHES[@]}"; do
         local dir="$payload/$arch"
-        [[ -x "$dir/zen" && -x "$dir/zenterm-server" ]] || {
-            echo "✗ $dir needs both zen and zenterm-server" >&2
+        [[ -f "$dir/zen.gz" && ! -e "$dir/zen" && ! -L "$dir/zen" && -x "$dir/zenterm-server" ]] || {
+            echo "✗ $dir needs zen.gz and zenterm-server and cannot contain an unpacked zen" >&2
             exit 1
         }
+        local staged="$staging/$arch"
+        mkdir "$staged"
+        cp -R "$dir/." "$staged/"
+        gzip -dc < "$staged/zen.gz" > "$staged/zen" || {
+            echo "✗ could not expand $dir/zen.gz on this Mac" >&2
+            exit 1
+        }
+        chmod +x "$staged/zen"
+        rm "$staged/zen.gz"
         local platform="linux/arm64"
         [[ "$arch" == "x86_64" ]] && platform="linux/amd64"
         echo "▸ Checking zen against zenterm-server on Linux $arch"
         local build_number
-        build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$dir/$RESOURCES/Info.plist")"
-        docker run --rm --platform "$platform" -v "$(cd "$dir" && pwd):/payload:ro" "$CHECK_IMAGE" \
-            sh -ec '
-                mkdir -p /root/.local/bin
-                cp -R /payload/. /root/.local/bin/
-                zen=/root/.local/bin/zen
-                "$zen" list
-                "$zen" setup claude --keep-edits
-                "$zen" setup pi --keep-edits
-                for stamp in "$HOME/.claude/hooks/zenterm-context.build" "$HOME/.pi/agent/extensions/zenterm.build"; do
-                    test "$(cut -d " " -f 1 "$stamp")" = "$1"
-                done
-                claude=$("$zen" setup claude --keep-edits)
-                pi=$("$zen" setup pi --keep-edits)
-                printf "%s\n" "$claude" "$pi"
-                test "$claude" = "Skipped Claude Code setup: current. The installed integration matches this build."
-                test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
-            ' sh "$build_number" || {
-            echo "✗ zen server or agent setup check failed on Linux $arch" >&2
+        build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$staged/$RESOURCES/Info.plist")"
+        if ! docker run --rm -i --platform "$platform" -v "$staged:/payload:ro" "$CHECK_IMAGE" \
+            sh -es -- "$build_number" <<'SMOKE'
+mkdir -p /root/.local/bin
+cp -R /payload/. /root/.local/bin/
+export PATH="/root/.local/bin:$PATH" SHELL=/bin/sh
+zen list
+zen setup claude --keep-edits
+zen setup pi --keep-edits
+for stamp in "$HOME/.claude/hooks/zenterm-context.build" "$HOME/.pi/agent/extensions/zenterm.build"; do
+    test "$(cut -d " " -f 1 "$stamp")" = "$1"
+done
+claude="$(zen setup claude --keep-edits)"
+pi="$(zen setup pi --keep-edits)"
+printf '%s\n' "$claude" "$pi"
+test "$claude" = "Skipped Claude Code setup: current. The installed integration matches this build."
+test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
+SMOKE
+        then
+            echo "✗ zen smoke check failed on Linux $arch" >&2
             exit 1
-        }
+        fi
     done
     echo "✓ Linux zen reached its server on every arch"
-}
+)
 
 case "${1:-} $#" in
     "preflight 1") need_toolchain && need_docker ;;

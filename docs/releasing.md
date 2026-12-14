@@ -36,11 +36,11 @@ identifies earlier copies by path.
 edited, newer, or current integrations.
 
 **A static Linux `zen` ships for each Linux CPU.** `bin/release` runs `bin/linux-zen build`,
-which builds `zen` with the swift.org toolchain and its static Linux SDK and puts it, with
-`ZenTerm_AgentSetup.bundle`, in `Server/linux/<arch>/` beside that arch's server. The app
+which builds `zen` with the swift.org toolchain and its static Linux SDK. It puts
+`zen.gz` and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside that arch's server. The app
 carries the folder in `Contents/Resources/linux`. After packaging, `bin/linux-zen check`
-runs each `zen` against the `zenterm-server` beside it in a Linux container and
-checks that `zen setup claude --keep-edits` and `zen setup pi --keep-edits` install
+expands each `zen.gz` on the Mac and runs `zen` against the `zenterm-server` beside it in a
+Linux container. It checks that `zen setup claude --keep-edits` and `zen setup pi --keep-edits` install
 their integrations and skip them on the second run. The Linux agent setup bundle
 carries the same build number as the Mac app, so setup can recognize integrations
 installed by a newer build. `zen --version` on Linux prints `0.0.0+src`.
