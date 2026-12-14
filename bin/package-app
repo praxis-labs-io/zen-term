@@ -249,6 +249,10 @@ done
 
 # The Linux servers zen-server's install copies to a Linux machine, sealed by the outer signature as plain files.
 ditto "$SERVER_LINUX" "$STAGE/Contents/Resources/linux"
+# Stamped here, not by bin/linux-zen, so a payload built earlier still names the app that installs it.
+for info in "$STAGE"/Contents/Resources/linux/*/ZenTerm_AgentSetup.bundle/Info.plist; do
+    [[ ! -f "$info" ]] || plutil -replace CFBundleShortVersionString -string "$VERSION" "$info"
+done
 if [[ "$VARIANT" == "dev" ]]; then
     for arch in aarch64 x86_64; do
         payload="$STAGE/Contents/Resources/linux/$arch"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build zen for Linux into the app's payload layout, and check a built payload against its own Linux server.
 #
-#   bin/linux-zen preflight     fails unless this Mac has what build and check need
-#   bin/linux-zen build <version>        writes Server/linux/<arch>/zen.gz and ZenTerm_AgentSetup.bundle beside each server
+#   bin/linux-zen preflight            fails unless this Mac has what build and check need
+#   bin/linux-zen build                writes Server/linux/<arch>/zen.gz and ZenTerm_AgentSetup.bundle beside each server
 #   bin/linux-zen check <dir> <version>  expands each <dir>/<arch>/zen.gz on the Mac and checks it in a Linux container
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +16,7 @@ CHECK_IMAGE="debian:stable-slim"
 SWIFTLY="$(command -v swiftly || echo "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swiftly")"
 
 usage() {
-    echo "usage: bin/linux-zen preflight | compile | build <version> | check <dir> <version>" >&2
+    echo "usage: bin/linux-zen preflight | compile | build | check <dir> <version>" >&2
     exit 2
 }
 
@@ -38,7 +38,7 @@ need_toolchain() {
 }
 
 build() {
-    local out="$1" version="$2" arch
+    local out="$1" arch
     need_toolchain
     local build_number
     build_number="$(app_build_number)"
@@ -69,8 +69,7 @@ build() {
         rm -f "$payload/zen"
         rm -rf "$payload/$RESOURCES"
         cp -R "$products/$RESOURCES" "$payload/$RESOURCES"
-        /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" \
-            -c "Add :CFBundleShortVersionString string $version" "$payload/$RESOURCES/Info.plist"
+        /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build_number" "$payload/$RESOURCES/Info.plist"
     done
 }
 
@@ -142,8 +141,8 @@ SMOKE
 
 case "${1:-} $#" in
     "preflight 1") need_toolchain && need_docker ;;
-    "compile 1") build "" "" ;;
-    "build 2") build "$ROOT/Server/linux" "$2" ;;
+    "compile 1") build "" ;;
+    "build 1") build "$ROOT/Server/linux" ;;
     "check 3") check "$2" "$3" ;;
     *) usage ;;
 esac
