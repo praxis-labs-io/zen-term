@@ -248,7 +248,9 @@ grep -qE "$BULLET_RE" <<< "$CARD_NOTES" \
 rm -rf "$APP" "$DIST/ZenTerm.zip" "$DIST/dmg-root" "$DMG"
 bin/linux-zen build
 bin/package-app --version "$VERSION" --identity "$IDENTITY" --dest "$DIST" --variant release
-bin/linux-zen check "$APP/Contents/Resources/linux" "$("$APP/Contents/MacOS/zen" --version)"
+[[ "$("$APP/Contents/MacOS/zen" --version)" == "$VERSION" ]] \
+    || { echo "✗ the app's zen --version does not print $VERSION" >&2; exit 1; }
+bin/linux-zen check "$APP/Contents/Resources/linux" "$VERSION"
 
 echo "▸ Notarizing app"
 ditto -c -k --keepParent "$APP" "$DIST/ZenTerm.zip"
