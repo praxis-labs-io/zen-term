@@ -81,8 +81,12 @@ public nonisolated enum GitCommand {
             return false
         }
         if let known { return known }
-        let probe = MachineCommand.run(
-            ["xcode-select", "-p"], in: nil, on: .thisMac, timeout: availabilityProbeTimeout)
+        #if os(macOS)
+            let argv = ["xcode-select", "-p"]
+        #else
+            let argv = ["git", "--version"]
+        #endif
+        let probe = MachineCommand.run(argv, in: nil, on: .thisMac, timeout: availabilityProbeTimeout)
         let isAvailable = (try? probe.get().status) == 0
         availability.withLock {
             $0.isKnown = isAvailable
