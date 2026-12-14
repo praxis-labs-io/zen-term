@@ -78,7 +78,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         toolbarList = list
         addCustomRow(
             key: "hide-toolbar-buttons", caption: "Toolbar buttons",
-            description: "Hidden buttons keep their shortcuts",
+            description: "Shortcuts work when hidden",
             control: list, focusStop: list, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in
                 self?.toolbarList?.setItems(Self.toolbarItems(), title: Self.toolbarSummary())
