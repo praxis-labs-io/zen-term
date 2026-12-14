@@ -13,8 +13,6 @@ final class DrawerRail: ControlView, ThemeReapplying {
     private let glyph = NSImageView()
     private let tooltip: TooltipHost
 
-    var tooltipLabelForTesting: String { tooltip.label }
-
     init(region: Workspace.Region) {
         self.region = region
         let name = WorkspaceForm.label(for: region).lowercased()

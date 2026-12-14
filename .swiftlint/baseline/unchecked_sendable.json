@@ -12,7 +12,5 @@
 {"file":"Tests/ServerKitTests/TerminalWatchTests.swift","text":"    private final class Changes: @unchecked Sendable {","character":34},
 {"file":"Tests/ZenTermTests/Core/Support/SubprocessTests.swift","text":"nonisolated private final class ResultBox: @unchecked Sendable {","character":44},
 {"file":"Tests/ZenTermTests/Features/Updates/AppUpdateTests.swift","text":"    private nonisolated final class Replies: @unchecked Sendable {","character":46},
-{"file":"Tests/ZenTermTests/Features/Updates/UpdateCardInteractionTests.swift","text":"    private nonisolated final class Replies: @unchecked Sendable {","character":46},
-{"file":"Tests/ZenTermTests/Features/Updates/UpdateFlowTests.swift","text":"    private nonisolated final class Replies: @unchecked Sendable {","character":46},
-{"file":"Tests/ZenTermTests/Features/Updates/UpdateNotesInteractionTests.swift","text":"    private nonisolated final class Replies: @unchecked Sendable {","character":46}
+{"file":"Tests/ZenTermTests/Features/Updates/UpdateFlowTests.swift","text":"    private nonisolated final class Replies: @unchecked Sendable {","character":46}
 ]

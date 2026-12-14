@@ -399,8 +399,6 @@ final class ToastPile: NSView {
         }
     }
 
-    func clickForTesting(_ event: NSEvent) -> NSEvent { clickPassingThrough(event) }
-    var listToggleForTesting: AppButton { listToggle }
     var clearForTesting: AppButton { clear }
 
     // Opaque, so a folded card never shows the one behind it; the recession veil fades it instead.

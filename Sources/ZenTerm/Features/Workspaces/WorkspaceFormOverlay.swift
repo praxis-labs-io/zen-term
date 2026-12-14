@@ -74,14 +74,6 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    var titleFieldForTesting: FieldBox { titleField }
-    var folderFieldForTesting: DirectoryPickerField { folderPicker }
-    var tabStripForTesting: WorkspaceTabStrip { tabStrip }
-    var drawingForTesting: WorkspaceTabDrawing { drawing }
-    var formForTesting: WorkspaceForm { form }
-    var noticeForTesting: String? { notice.isHidden ? nil : notice.stringValue }
-    var undoButtonForTesting: AppButton? { undoButton.isHidden ? nil : undoButton }
-
     override var hasUnsavedChanges: Bool { inputs != openingInputs }
 
     private var inputs: Inputs {

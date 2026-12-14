@@ -60,9 +60,6 @@ final class PopoverForm: NSView, ThemeReapplying {
         set { cursor = newValue.flatMap { isChoosable($0) ? $0 : nil } }
     }
 
-    var rowViewsForTesting: [ListRow] { rowViews }
-    var statusForTesting: String? { statusView.isHidden ? nil : statusLabel.stringValue }
-
     init(
         header: Header, status: String?, sections: [Section], checklistCaption: String, rows: [ChecklistRow],
         onChoose: @escaping (Int) -> Void

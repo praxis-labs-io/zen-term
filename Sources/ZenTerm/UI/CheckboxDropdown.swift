@@ -23,9 +23,6 @@ final class CheckboxDropdown: PopoverPicker {
 
     private var rowViews: [ListRow] = []
 
-    var itemsForTesting: [CheckboxDropdownItem] { items }
-    var rowViewsForTesting: [NSView] { rowViews }
-
     init(title: String, items: [CheckboxDropdownItem], onToggle: @escaping (Int) -> Void) {
         self.items = items
         self.rowCount = items.count

@@ -150,11 +150,6 @@ class ListRow: ControlView, ThemeReapplying {
         return processBadge
     }
 
-    var shortcutForTesting: String {
-        guard case .keycap(let shortcut) = content.trailing else { return "" }
-        return shortcut
-    }
-
     init(_ content: Content, accessories: [NSView] = [], onChoose: @escaping () -> Void) {
         self.content = content
         self.accessoryViews = accessories

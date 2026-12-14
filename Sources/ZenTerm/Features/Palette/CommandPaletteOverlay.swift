@@ -44,15 +44,6 @@ final class CommandPaletteOverlay: PaletteOverlay {
         super.reapplyKeymap()
     }
 
-    var builtRowShortcutsForTesting: [String] {
-        func descendants(of view: NSView) -> [NSView] {
-            view.subviews.flatMap { [$0] + descendants(of: $0) }
-        }
-        return descendants(of: self).compactMap { ($0 as? SelectableRowView)?.shortcutForTesting }.filter {
-            !$0.isEmpty
-        }
-    }
-
     override func numberOfRows() -> Int { rows.count }
 
     override func makeRow(at index: Int) -> PaletteRowView {

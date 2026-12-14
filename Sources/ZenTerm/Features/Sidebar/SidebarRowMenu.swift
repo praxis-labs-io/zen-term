@@ -83,7 +83,4 @@ final class SidebarRowMenu {
         itemViews[highlighted].onChoose()
         return true
     }
-
-    var itemViewsForTesting: [ListRow] { itemViews }
-    var highlightedTitleForTesting: String? { highlighted.map { itemViews[$0].title } }
 }

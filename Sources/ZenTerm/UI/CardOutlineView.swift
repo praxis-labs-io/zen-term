@@ -35,8 +35,6 @@ final class CardOutlineView: NSView {
         updatePaths()
     }
 
-    var edgeForTesting: (color: CGColor?, width: CGFloat) { (edgeLayer.strokeColor, edgeLayer.lineWidth) }
-
     // Colors and width only: the paths keep following layout while the card moves.
     func fadeOut(fillTo fadedFill: CGColor, duration: CFTimeInterval) {
         Motion.ease(fillLayer, keyPath: "fillColor", to: fadedFill, duration: duration)

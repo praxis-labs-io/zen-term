@@ -173,7 +173,6 @@ final class FindField: NSView, ThemeReapplying {
     var countTextForTesting: String { count.stringValue }
     var olderButtonForTesting: IconButton { olderButton }
     var newerButtonForTesting: IconButton { newerButton }
-    var closeButtonForTesting: IconButton { closeButton }
 
     func reapplyTheme() {
         let chrome = Theme.current.chrome

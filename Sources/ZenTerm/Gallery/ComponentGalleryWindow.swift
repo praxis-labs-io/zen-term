@@ -206,9 +206,9 @@
             guard let dropdown = liveDropdown, !dropdown.isPopoverOpen else { return }
             dropdown.openList()
             if liveState == .noMatches {
-                dropdown.typeForTesting("zzz")
+                dropdown.setQuery("zzz")
             } else {
-                dropdown.moveHighlightForTesting(1)
+                dropdown.moveHighlight(1)
             }
         }
     }

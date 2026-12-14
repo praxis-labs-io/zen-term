@@ -81,10 +81,7 @@ final class ToggleDock: NSView {
 
     var scratchActivityForTesting: Bool { scratchBtn.activity != nil }
 
-    var rightActivityDotForTesting: StateDot { rightBtn.activityDotForTesting }
-    var scratchActivityDotForTesting: StateDot { scratchBtn.activityDotForTesting }
     var scratchActiveForTesting: Bool { scratchBtn.isActive }
-    var rightActiveForTesting: Bool { rightBtn.isActive }
 
     var dottedToolFloatIDsForTesting: Set<String> {
         Set(toolFloatBtns.filter { $0.value.activity != nil }.keys)

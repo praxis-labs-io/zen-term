@@ -22,11 +22,8 @@ final class ScrollCursorView: NSView {
 
     // Never key this off `state`: a font step changes cell size while `state` compares equal.
     func redraw() {
-        redrawRequestsForTesting += 1
         needsDisplay = true
     }
-
-    private(set) var redrawRequestsForTesting = 0
 
     override var isFlipped: Bool { true }
 

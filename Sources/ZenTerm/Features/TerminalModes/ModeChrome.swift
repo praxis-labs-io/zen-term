@@ -159,8 +159,6 @@ final class ModeChrome {
         }
     }
 
-    var scrollCursorForTesting: ScrollCursorView { cursor }
-    var findFieldForTesting: FindField? { isFindFieldShown ? findField : nil }
     var shownHeaderForTesting: PaneHeader? { isHeaderShown ? header : nil }
 
     private func mount(_ view: PaneHeader) {

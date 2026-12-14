@@ -27,7 +27,7 @@ The root cause is not GitHub Actions queueing (median queue time is 3 s, p90 is 
 
 - CI wall-clock time on a typical code PR is **under 4 minutes** end to end, measured across 10 consecutive runs on `main` and PRs.
 - Docs, specs, and skills-only PRs pass CI in **under 45 seconds** without running `Build & Test`.
-- `ZenTermTests` drops by **30,000 to 40,000 lines** (removing low-value chrome, UI micro-tests, and redundant `WindowTestCase` suites) and `ForTesting` hooks in `Sources/` drop from 378 to **under 60**.
+- `ZenTermTests` drops by **30,000 to 40,000 lines** (removing low-value chrome, UI micro-tests, and redundant `WindowTestCase` suites) and every `ForTesting` hook in `Sources/` has a test caller.
 - All surviving live-window, live-server, live-Ghostty, live-WebKit, and real-`git` tests live in one `IntegrationTests` target.
 - Unit test targets run in parallel in **under 30 s total** (0.5 s per-test cap). `IntegrationTests` runs in **under 90 s total** (5 s per-test cap).
 - All five anti-regrowth guardrails are enforced in `bin/lint`, `bin/check-test-times`, and `AGENTS.md`.
@@ -133,9 +133,9 @@ Measured counts from the current tree (`Tests/` = 694 files, 97,670 lines, 5,334
 
 #### T5. Cull `ZenTermTests/App/` and `Features/` `WindowTestCase` suites down to a small smoke wiring set
 - Audit the 101 remaining `WindowTestCase` / `WindowController` files across `App/` (41) and `Features/` (60).
-- Move ~15 to 25 irreducible smoke wiring tests (`KeyInterceptor` chord routing, main menu wiring, control socket wiring) into `Tests/IntegrationTests/`.
+- Move 10 to 20 smoke wiring tests (`KeyInterceptor` chord routing, main menu wiring, control socket wiring) into `Tests/IntegrationTests/WindowWiring/`.
 - Delete the remaining window suites, `WindowTestCase` scaffolding no longer needed in unit targets, and all orphaned `ForTesting` hooks in `Sources/`.
-- **Done when:** Zero `WindowTestCase` or `WindowController(` files remain outside `Tests/IntegrationTests/`, `ZenTermTests` drops by at least 20,000 more lines, `ForTesting` hooks in `Sources/` drop under 60, and CI passes.
+- **Done when:** No `WindowTestCase`, `WindowController(`, or `NSWindow(` references remain in `Tests/ZenTermTests/`. `ZenTermTests` drops by at least 20,000 more lines. Every remaining `ForTesting` hook has a test caller. Lint and CI pass.
 
 #### T6. Consolidate live `zen-server`, Ghostty, and `WKWebView` suites inside `IntegrationTests`
 - Trim redundant process/surface/WebKit boot cases across the 37 `zen-server`, 25 Ghostty, and 19 WebKit suites down to 1 to 2 sharp contract tests per external seam.
