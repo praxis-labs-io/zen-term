@@ -249,6 +249,13 @@ done
 
 # The Linux servers zen-server's install copies to a Linux machine, sealed by the outer signature as plain files.
 ditto "$SERVER_LINUX" "$STAGE/Contents/Resources/linux"
+if [[ "$VARIANT" == "dev" ]]; then
+    for arch in aarch64 x86_64; do
+        payload="$STAGE/Contents/Resources/linux/$arch"
+        rm -f "$payload/zen.gz"
+        rm -rf "$payload/ZenTerm_AgentSetup.bundle"
+    done
+fi
 
 # Dev omits every Sparkle key: with no feed the updater never checks, which is
 # correct. A dev build is replaced by re-running this script, not by an update.

@@ -44,8 +44,9 @@ and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside that arch's ser
 `zen setup claude --keep-edits` and `zen setup pi --keep-edits` twice to check
 that they install the integrations on the first run and skip them on the second.
 The Linux agent setup bundle carries the same build number as the Mac app, so
-setup can recognize integrations installed by a newer build. `zen --version`
-on Linux prints `0.0.0+src`.
+setup can recognize integrations installed by a newer build. Dev packages carry the Linux
+server payloads. Release packages also carry the Linux CLI and its agent setup bundle.
+`zen --version` on Linux prints `0.0.0+src`.
 
 ## ZenTerm Server ships inside the app
 

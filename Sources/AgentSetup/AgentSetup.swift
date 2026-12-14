@@ -90,7 +90,7 @@ public struct AgentSetup: Sendable {
             if preservingLinks,
                 registration?.hasOwnEntry() != true || registrationIsCurrent,
                 zip(installed, recognized).allSatisfy({ $0.0 == nil || $0.1 }),
-                try contents(of: stampURL) == nil
+                (try? contents(of: stampURL) == nil) == true
             {
                 return .outdated
             }
