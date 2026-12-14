@@ -2,6 +2,10 @@ import AppKit
 import PaneKit
 
 final class SplitContainerView: NSView {
+    // Above a window resize drag, so the window stops where a pane meets its floor, and below required, so a canvas
+    // that something else squeezes shrinks its panes instead of breaking the layout. A ratio yields to a floor.
+    private static let floorPriority = NSLayoutConstraint.Priority(999)
+    private static let ratioPriority = NSLayoutConstraint.Priority(998)
     // A multiplier is immutable, so `setRatio` swaps the constraint.
     private var ratioConstraint: NSLayoutConstraint?
     private var firstChild: SplitContainerView?
@@ -43,27 +47,6 @@ final class SplitContainerView: NSView {
         let next = makeRatioConstraint(ratio, first: firstChild, axis: splitAxis)
         next.isActive = true
         ratioConstraint = next
-    }
-
-    func ratioFittingPanes(_ proposed: CGFloat, minimum: CGFloat) -> CGFloat? {
-        guard let axis = splitAxis, let firstChild, let secondChild else { return nil }
-        let extent = axis == .vertical ? bounds.width : bounds.height
-        guard extent > 0 else { return nil }
-        let firstMinimum = firstChild.minimumExtent(on: axis, paneMinimum: minimum)
-        let secondMinimum = secondChild.minimumExtent(on: axis, paneMinimum: minimum)
-        let lower = (firstMinimum + gutter / 2) / extent
-        let upper = 1 - (secondMinimum + gutter / 2) / extent
-        guard lower <= upper else { return nil }
-        return min(max(proposed, lower), upper)
-    }
-
-    private func minimumExtent(on axis: SplitAxis, paneMinimum: CGFloat) -> CGFloat {
-        guard let splitAxis, let ratioConstraint, let firstChild, let secondChild else { return paneMinimum }
-        let first = firstChild.minimumExtent(on: axis, paneMinimum: paneMinimum)
-        let second = secondChild.minimumExtent(on: axis, paneMinimum: paneMinimum)
-        guard splitAxis == axis else { return max(first, second) }
-        let ratio = ratioConstraint.multiplier
-        return max((first + gutter / 2) / ratio, (second + gutter / 2) / (1 - ratio))
     }
 
     private func settleSplitIn() {
@@ -143,11 +126,14 @@ final class SplitContainerView: NSView {
     }
 
     private func makeRatioConstraint(_ ratio: Double, first: NSView, axis: SplitAxis) -> NSLayoutConstraint {
-        axis == .vertical
+        let constraint =
+            axis == .vertical
             ? first.widthAnchor.constraint(
                 equalTo: widthAnchor, multiplier: ratio, constant: -gutter / 2)
             : first.heightAnchor.constraint(
                 equalTo: heightAnchor, multiplier: ratio, constant: -gutter / 2)
+        constraint.priority = Self.ratioPriority
+        return constraint
     }
 
     private func build(
@@ -166,6 +152,12 @@ final class SplitContainerView: NSView {
                 v.topAnchor.constraint(equalTo: topAnchor),
                 v.bottomAnchor.constraint(equalTo: bottomAnchor),
             ])
+            let floors = [
+                widthAnchor.constraint(greaterThanOrEqualToConstant: PaneFloor.width),
+                heightAnchor.constraint(greaterThanOrEqualToConstant: PaneFloor.height),
+            ]
+            for floor in floors { floor.priority = Self.floorPriority }
+            NSLayoutConstraint.activate(floors)
 
         case .split(let id, let axis, let ratio, let a, let b):
             register?(id, self)

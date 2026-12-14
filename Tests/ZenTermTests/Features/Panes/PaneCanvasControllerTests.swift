@@ -369,19 +369,20 @@ final class PaneCanvasControllerTests {
         #expect(controller.focusedLeafID == second, "resize keeps focus where it was")
     }
 
-    @Test func resize_withoutBuiltContainers_fallsBackToRebuild() {
-        let first = controller.focusedLeafID
-        controller.split(.vertical)
-        layout()
+    @Test(.reducedMotion) func aRestoredRatioThatBreaksAFloor_rendersFittedToTheFloors() throws {
+        let restored = PaneCanvasController(
+            restoring: .split(
+                axis: .vertical, ratio: 0.05, a: Self.leaf("t1"),
+                b: .split(axis: .horizontal, ratio: 0.97, a: Self.leaf("t2"), b: Self.leaf("t3"))),
+            makeSurface: { RecordingSurface() })
+        defer { restored.shutdown(by: .agent) }
+        mount(restored)
 
-        controller.zoomFocusedLeaf()
-        layout()
-        controller.resize(.right)
-        controller.unzoom()
-        layout()
-
-        let expected = 0.54 * 900 - ChromeMetrics.panelGap / 2
-        #expect(abs((controller.hostsForTesting[first]?.bounds.width ?? 0) - expected) <= 1)
+        let frames = restored.paneFrames().values
+        #expect(frames.count == 3)
+        for frame in frames {
+            #expect(frame.width >= PaneFloor.width - 0.5 && frame.height >= PaneFloor.height - 0.5)
+        }
     }
 
     @Test(.reducedMotion) func paneFrames_twoPanesSideBySide_fillTheCanvasWithTheGapBetween() throws {
@@ -483,7 +484,7 @@ final class PaneCanvasControllerTests {
 
         #expect(controller.resize(token: b, axis: .vertical, to: .points(5000)))
 
-        #expect(abs(width(a) - 240) <= 1)
+        #expect(abs(width(a) - PaneFloor.width) <= 1)
     }
 
     @Test(.reducedMotion) func resizeToPoints_keepsBothPanesInTheSiblingSplitAtTheirMinimum() throws {
@@ -497,8 +498,8 @@ final class PaneCanvasControllerTests {
 
         #expect(controller.resize(token: a, axis: .vertical, to: .points(5000)))
 
-        #expect(abs(width(b) - 240) <= 1)
-        #expect(abs(width(c) - 240) <= 1)
+        #expect(abs(width(b) - PaneFloor.width) <= 1)
+        #expect(abs(width(c) - PaneFloor.width) <= 1)
     }
 
     @Test(.reducedMotion) func resizeToFraction_pastTheMinimum_stopsAtIt_andLeavesFocusUnannounced() throws {
@@ -511,7 +512,7 @@ final class PaneCanvasControllerTests {
 
         #expect(controller.resize(token: a, axis: .vertical, to: .fraction(0.05)))
 
-        #expect(abs(width(a) - 240) <= 1)
+        #expect(abs(width(a) - PaneFloor.width) <= 1)
         #expect(controller.focusedLeafID == focused)
         #expect(focusMoves == 0)
     }
@@ -537,8 +538,37 @@ final class PaneCanvasControllerTests {
         }
 
         for host in controller.hostsForTesting.values {
-            #expect(host.bounds.width >= 240, "spamming a resize must never push a pane under the 240pt floor")
+            #expect(host.bounds.width >= PaneFloor.width, "spamming a resize must never push a pane under the floor")
         }
+    }
+
+    @Test(.reducedMotion) func theResizeShortcut_stopsAtTheFloorOfANestedPane() {
+        widen()
+        let first = controller.focusedLeafID
+        controller.split(.vertical)
+        controller.split(.vertical)
+        layout()
+        controller.focusLeaf(first)
+
+        for _ in 0..<40 {
+            controller.resize(.right)
+            layout()
+        }
+
+        for host in controller.hostsForTesting.values {
+            #expect(host.bounds.width >= PaneFloor.width - 0.5)
+        }
+    }
+
+    @Test(.reducedMotion) func aSplit_refusesWhenEitherNewPaneWouldFallBelowItsFloor() throws {
+        controller.split(.vertical)
+        layout()
+        let token = try #require(controller.focusedPaneToken)
+
+        #expect(!controller.hasRoomToSplit(token: token, axis: .vertical))
+        #expect(controller.split(token: token, axis: .vertical, command: nil, cwd: nil) == nil)
+        #expect(controller.paneCount == 2)
+        #expect(controller.hasRoomToSplit(token: token, axis: .horizontal))
     }
 
     @Test func zoomUnzoom_preservesHostIdentity() {

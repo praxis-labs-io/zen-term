@@ -285,8 +285,12 @@ reparented rather than rebuilt.
 
 `PaneCanvasController` owns the tree, the registry and per-leaf state, and is every
 pane's `TerminalSurfaceDelegate`. Zoom changes only what `rebuildViews()` mounts at the
-root. Keyboard resize and a divider drag share one apply: it sets the ratio in the tree,
-swaps one constraint in place, and clamps against the rendered extent (`minSplitExtent`).
+root. Keyboard resize, a divider drag and `pane.resize` share one apply: it sets the ratio in the tree,
+swaps one constraint in place, and clamps it against the split's rendered extent so every pane on both
+sides keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), nested panes included. A split refuses
+unless the pane holds two panes at the floor. Each leaf container also holds its floor at priority 999,
+above a window resize drag and above the ratio's 998, so the window stops at the size the panes need
+and a restored ratio that breaks a floor renders fitted.
 Each split container owns the `SplitDivider` over its own gutter, stacked above both
 children, so a nested split needs nothing extra. `launchByLeaf` keeps the spawn config
 for `retryStart`.
