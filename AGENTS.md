@@ -220,30 +220,19 @@ The Linear MCP (`linear-zen-term`) is connected to the **ZenTerm** workspace. Ev
 issue lives on the single **ZenTerm** team (key `ZEN`). Status ladder: Backlog, Todo,
 In Progress, In Review, Done.
 
-- **Address statuses and projects by name, never a UUID.** `save_issue` takes
-  `state: "In Review"` and `project: "Polish & Bugs"` directly. Hardcoded ids are
+- **Address statuses, labels, and projects by name, never a UUID.** `save_issue` takes
+  `state: "In Review"` and `addLabels: ["Bug"]` directly. Hardcoded ids are
   banned: a workspace move invalidates them, and names survive it.
-- **A project name that "matches more than one project" needs its id for that one
-  call.** The four durable project names exist on every team in the workspace (ZEN,
-  ZNN, ZNR, ZNO, ZNL), and `save_issue` does not scope the project lookup by the
-  `team` you passed alongside it. Resolve it with `list_projects`, then confirm which
-  row is ours by listing its issues and checking the identifier prefix is `ZEN-`;
-  the order `list_projects` returns is not the answer. Pass that id for the call and
-  do not write it down anywhere: it is exactly the kind of id the rule above bans,
-  and the next workspace move invalidates it. Statuses and the uniquely-named epic
-  projects still resolve by name.
 - **Branch names come from the ticket's `gitBranchName` field, verbatim.** Do not
   abbreviate the slug, and do not add or drop a prefix. Reference the issue id in
   commits and PRs so Linear auto-links.
 - **A PR that resolves a GitHub issue says `Closes #N` in its body.** A `ZEN-`
   reference never closes a GitHub issue. Before opening a PR, check
   `gh issue list` for one it resolves.
-- Every ticket needs a project, a priority, a label, and a status. No orphans. The
-  four durable projects are by kind of work: **Polish & Bugs** (rough edge while
-  using it), **Feature Backlog** (want a new capability), **Performance and
-  Code-Quality** (no user sees a difference), **Release & Distribution** (shipping a
-  build). Labels slice across them. CI flakes go in **CI**, as "How a PR gets to
-  main" says.
+- **Projects are epics only; standalone tickets carry no project.** Every ticket needs a
+  priority, a status, and at least one work-kind label (`Bug`, `Feature`, `Improvement`,
+  `Performance`, `Hygiene`, `Infra`, `Chore`, `CI`, `Release`, `Website`). CI flakes get
+  the `CI` label, as "How a PR gets to main" says.
 
 ### Epics
 
@@ -310,7 +299,7 @@ global rules for this repo:
 - **Merge main into a PR only when GitHub reports a conflict.**
 - **Two reruns at most.** A failed CI run may be rerun twice. Name each failing test
   and its failing line in the report, even when a rerun passes.
-- **Every flake is tracked in Linear's CI project.** A flake is a test that fails on
+- **Every flake is tracked with Linear's `CI` label.** A flake is a test that fails on
   code its PR does not touch. The parent records each one from the helper's report:
   a ticket for a test that has none, else a comment on its ticket, naming the PR,
   the run and the failing line. A test that fails a third time on one PR goes to the
