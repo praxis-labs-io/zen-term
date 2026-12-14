@@ -1117,8 +1117,8 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
 - **The broadcast names what moved** (`ConfigChange`); no change set reads as `.all`.
   Gate on what a call chain reads, not what it is named after, and default to
   `.theme || .keymap`. `surfaceConfigDiagnostics()` stays ungated because it has its own
-  delivery-aware gate. `ConfigFanOutDifferentialTests` and
-  `ConfigApplierDifferentialTests` assert the gated fan-out matches the ungated one.
+  delivery-aware gate. `ConfigApplierDifferentialTests` asserts the gated fan-out matches the
+  ungated one.
 - **The config-problems notice is replaced all-or-nothing** in
   `WindowController.deliverConfigDiagnosticsNotice`, and retracted by `ConfigApplier`
   only when problems clear.

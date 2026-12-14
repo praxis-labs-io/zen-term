@@ -24,7 +24,6 @@ final class SuggestionField: NSView, ThemeReapplying {
     var isListOpen: Bool { list.isOpen }
 
     #if DEBUG
-        func listFilterForTesting(_ event: NSEvent) -> NSEvent? { list.filterForTesting(event) }
         var suggestionsForTesting: FieldSuggestions { list.suggestions }
     #endif
 

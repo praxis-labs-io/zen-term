@@ -13,19 +13,11 @@ class PopoverPicker: PickerAnchor {
     static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
     var buttonTitleForTesting: String { titleLabel.stringValue }
-    var isEditingForTesting: Bool { !queryField.isHidden }
-    var listCardFrameForTesting: NSRect { popover.cardFrame }
-    func listFilterForTesting(_ event: NSEvent) -> NSEvent? { popover.filterForTesting(event) }
     func moveHighlightForTesting(_ delta: Int) { moveHighlight(delta) }
 
     func typeForTesting(_ text: String) {
         queryField.stringValue = text
         controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: queryField))
-    }
-
-    func fieldCommandForTesting(_ selector: Selector) -> Bool {
-        // swiftlint:disable:next ns_text_view_init - a placeholder argument the delegate method ignores, never shown
-        control(queryField, textView: NSTextView(), doCommandBy: selector)
     }
 
     static let plainFont = ChromeType.font(.caption, weight: .medium, face: .mono)

@@ -203,10 +203,6 @@ final class ToolFloatRow: SettingsFocusRow {
         footnote = messageLabel
     }
 
-    var renderedMessageForTesting: String? {
-        footnote == nil ? nil : messageLabel.stringValue
-    }
-
     var renderedShortcutForTesting: String {
         shortcutForTesting.isEmpty ? content.note ?? "" : shortcutForTesting
     }

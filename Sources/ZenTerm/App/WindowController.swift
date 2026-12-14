@@ -4289,10 +4289,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var hasBuiltToastsForTesting: Bool { builtToasts != nil }
 
-    var backdropTintColorForTesting: NSColor? {
-        tint.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
-    }
-
     private func clearAttention(_ id: TabID) {
         attention.markSeen(tab: id)
         takeDownNotice(id)
