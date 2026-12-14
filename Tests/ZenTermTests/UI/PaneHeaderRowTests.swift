@@ -14,6 +14,13 @@ struct PaneHeaderRowTests {
             .init(row: row, chip: 20, title: title, address: address, controls: controls, collapsedControls: close))
     }
 
+    private func fileRow(_ row: CGFloat, title: CGFloat) -> PaneHeaderRow {
+        PaneHeaderRow.fitting(
+            .init(
+                row: row, chip: 20, title: title, address: 450, controls: controls, collapsedControls: close,
+                addressAhead: 200))
+    }
+
     @Test func aShortTitle_countsTheAddress_soAnUnfocusedRowDropsItsControlsBeforeTheTitle() {
         let row = webRow(275, title: 33.5, address: 145)
 
@@ -51,15 +58,32 @@ struct PaneHeaderRowTests {
         #expect(webRow(wholeAddress + cap - floor + 50, title: 300, address: 450).titleWidth == cap)
     }
 
-    @Test func aShortenedPath_leavesTheTitleTheFieldsRoomPastIt() {
+    @Test func aFilesFolders_takeRoomOnlyOnceTheTitleReachesItsCap() {
         let floor = ChromeMetrics.ControlWidth.paneTitleMin
-        let fieldAtFloor: CGFloat = 300
-        let width = 20 + 8 + floor + 8 + fieldAtFloor + 8 + controls
-        let row = PaneHeaderRow.fitting(
-            .init(row: width, chip: 20, title: 300, address: 450, controls: controls, collapsedControls: close),
-            shownAddress: { $0 < 450 ? 200 : 450 })
+        let cap = ChromeMetrics.ControlWidth.paneTitleMax
+        let named = 20 + 8 + floor + 8 + 200 + 8 + controls
 
-        #expect(row.titleWidth == floor + fieldAtFloor - 200)
+        #expect(fileRow(named, title: 300).titleWidth == floor)
+        #expect(fileRow(named + 30, title: 300).titleWidth == floor + 30)
+        #expect(fileRow(named + cap - floor, title: 300).titleWidth == cap)
+        var previous = fileRow(100, title: 300)
+        for width in stride(from: CGFloat(101), through: 900, by: 1) {
+            let row = fileRow(width, title: 300)
+            #expect(
+                row.collapsesControls != previous.collapsesControls
+                    || (row.titleWidth ?? 0) >= (previous.titleWidth ?? 0),
+                "the title narrowed as the row widened to \(width)")
+            previous = row
+        }
+    }
+
+    @Test func anAddressBeingEdited_keepsTheTitleAtItsFloor() {
+        let row = PaneHeaderRow.fitting(
+            .init(
+                row: 900, chip: 20, title: 300, address: 60, controls: controls, collapsedControls: close,
+                addressAhead: .infinity))
+
+        #expect(row.titleWidth == ChromeMetrics.ControlWidth.paneTitleMin)
     }
 
     @Test func theFieldShowsNoEmptySpace_whileTheTitleIsTruncated() {

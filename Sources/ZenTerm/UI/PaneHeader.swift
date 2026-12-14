@@ -454,29 +454,22 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     // The name is what the eye lands on: a site's host or a file's name, between its quieter folder and path.
     private func shownAddress(_ address: HeaderAddress) -> NSAttributedString {
-        let fitted = fitted(address, within: addressBox.textRoom)
+        let font = Self.pathFont
+        let room =
+            pathField.cell?.titleRect(forBounds: NSRect(x: 0, y: 0, width: addressBox.textRoom, height: 0)).width
+            ?? addressBox.textRoom
+        let fitted =
+            room > 0
+            ? address.fitted(within: room) { NSAttributedString(string: $0, attributes: [.font: font]).size().width }
+            : address
         let chrome = Theme.current.chrome
         let shown = NSMutableAttributedString()
         for (part, ink) in [
             (fitted.folder, ChromeTheme.InkLevel.faint), (fitted.name, .normal), (fitted.detail, .faint),
         ] {
-            shown.append(Self.text(part, font: Self.pathFont, ink: chrome.ink(ink), truncation: .byTruncatingTail))
+            shown.append(Self.text(part, font: font, ink: chrome.ink(ink), truncation: .byTruncatingTail))
         }
         return shown
-    }
-
-    private func fitted(_ address: HeaderAddress, within textRoom: CGFloat) -> HeaderAddress {
-        let font = Self.pathFont
-        let room =
-            pathField.cell?.titleRect(forBounds: NSRect(x: 0, y: 0, width: textRoom, height: 0)).width ?? textRoom
-        guard room > 0 else { return address }
-        return address.fitted(within: room) { NSAttributedString(string: $0, attributes: [.font: font]).size().width }
-    }
-
-    private func shownAddressWidth(inField width: CGFloat) -> CGFloat {
-        guard !isEditingAddress, let address = content.address else { return addressWant.constant }
-        return addressBox.width(
-            showing: Self.cellWidth(of: fitted(address, within: addressBox.textRoom(within: width)).shown))
     }
 
     private static func text(_ string: String, font: NSFont, ink: NSColor, truncation: NSLineBreakMode)
@@ -513,8 +506,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 title: holdsAddress && !hasTitle ? nil : nameField.intrinsicContentSize.width,
                 address: holdsAddress && !addressBox.isHidden ? addressWant.constant : nil,
                 controls: Self.controlsWidth(controls.count),
-                collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count)),
-            shownAddress: shownAddressWidth(inField:))
+                collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count),
+                addressAhead: isEditingAddress
+                    ? .infinity
+                    : content.address.map { addressBox.width(showing: Self.cellWidth(of: $0.name + $0.detail)) }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls
             for (control, button) in buttons { button.isHidden = isCollapsed && !Self.staysCollapsed(control) }

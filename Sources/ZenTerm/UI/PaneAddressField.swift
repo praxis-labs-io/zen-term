@@ -115,9 +115,7 @@ final class PaneAddressField: ControlView {
     }
 
     // The width the text can take beside the glyph, badge and chevron, whatever width its text holds it to now.
-    var textRoom: CGFloat { textRoom(within: bounds.width) }
-
-    func textRoom(within width: CGFloat) -> CGFloat { max(0, width - leadingRoom - trailingRoom - badgeRoom) }
+    var textRoom: CGFloat { max(0, bounds.width - leadingRoom - trailingRoom - badgeRoom) }
 
     func width(showing textWidth: CGFloat) -> CGFloat { leadingRoom + textWidth + badgeRoom + trailingRoom }
 

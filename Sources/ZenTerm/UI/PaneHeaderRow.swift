@@ -4,7 +4,7 @@ import AppKit
 struct PaneHeaderRow: Equatable {
     var collapsesControls: Bool
     var showsTitle: Bool
-    // A web title's width: its floor, then the address as the field shows it, then the title up to its cap, then the field.
+    // A web title's width: its floor, then the address's name, then the title up to its cap, then the field's folders and empty space.
     var titleWidth: CGFloat?
 
     struct Widths {
@@ -14,11 +14,11 @@ struct PaneHeaderRow: Equatable {
         var address: CGFloat?
         var controls: CGFloat
         var collapsedControls: CGFloat
+        // The field's claim ahead of the title's growth past its floor: a file's name at rest, the whole row while editing.
+        var addressAhead: CGFloat?
     }
 
-    // `shownAddress` answers the width the field needs to show its address within a field that wide, since a long
-    // path shortens to fit.
-    static func fitting(_ widths: Widths, shownAddress: (CGFloat) -> CGFloat = { _ in .infinity }) -> PaneHeaderRow {
+    static func fitting(_ widths: Widths) -> PaneHeaderRow {
         let gap = ChromeMetrics.Spacing.s8
         let lead = widths.chip + gap
         guard let address = widths.address else {
@@ -43,8 +43,7 @@ struct PaneHeaderRow: Equatable {
         }
         guard room - gap - claim >= floor else { return PaneHeaderRow(collapsesControls: collapsed, showsTitle: false) }
         let cap = min(title, ChromeMetrics.ControlWidth.paneTitleMax)
-        let shown = min(address, shownAddress(room - gap - floor))
-        let width = min(cap, max(floor, room - gap - shown))
+        let width = min(cap, max(floor, room - gap - (widths.addressAhead ?? address)))
         return PaneHeaderRow(collapsesControls: collapsed, showsTitle: true, titleWidth: width)
     }
 
