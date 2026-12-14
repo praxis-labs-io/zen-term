@@ -628,8 +628,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   that exits non-zero, other than by SIGINT or SIGTERM, asks; any other exit, and any
   unnamed agent's, lands as a finished command.
   The Agents rows join it with `agentWait(of:)` and sort blocked and done together (oldest
-  first), then working, then idle, ties in sidebar order. Pi reports OSC 7501 itself, so it needs no
-  screen-reading state rules. A row's title is its 7501 title,
+  first), then working, then idle, ties in sidebar order. Pi and Antigravity report OSC 7501
+  themselves, so they need no screen-reading state rules. A row's title is its 7501 title,
   else, for Claude and Codex until they exit, the task in their pane title (`AgentRules.taskTitle`:
   Claude's without its status glyph, Codex's between its prompt and its folder; any other pane
   title is the shell's), else its name. Never its message, which stays in the tooltip and follows
@@ -638,6 +638,14 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.
   Its state reaches VoiceOver through the accessibility value.
+- **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
+  `ManagedAgent` (`claude`, `codex`, `pi`, `agy`) by owned files, edit policy, optional legacy
+  migration and optional JSON hook registration (`HookRegistration`). Each integration tracks
+  ownership with shipped SHA-256 digests (`shipped-digests.txt`) and a build stamp so auto-updates
+  never overwrite local edits or downgrade a newer build. `AgentCodeSetup`, `AgentSetupOffer`,
+  `AgentSetupToasts` and `SettingsGeneralSection` drive Settings rows, once-per-launch offers and
+  silent updates for untouched outdated installs across all four agents. In `zen`, `AgentLauncher`
+  shares `execv` and `PATH` prepending between `zen codex` and `zen agy`.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
   live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
