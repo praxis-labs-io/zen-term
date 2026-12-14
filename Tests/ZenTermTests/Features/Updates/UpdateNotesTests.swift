@@ -107,4 +107,28 @@ final class UpdateNotesTests {
 
         #expect(try openNotes().skipButtonForTesting.isHidden)
     }
+
+    @Test func loadBundledIcon_readsAndDecodesOffMain_andReturnsNilOutsideBundles() async throws {
+        let nonBundle = await UpdateNotesOverlay.loadBundledIcon(in: URL(fileURLWithPath: "/usr/bin"))
+        #expect(nonBundle == nil)
+
+        let png = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            )?.representation(using: .png, properties: [:]))
+        let ranOnMain = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let readURL = OSAllocatedUnfairLock<URL?>(initialState: nil)
+        let bundleURL = URL(fileURLWithPath: "/Applications/Test.app")
+
+        let decoded = try #require(
+            await UpdateNotesOverlay.loadBundledIcon(in: bundleURL) { url in
+                ranOnMain.withLock { $0 = Thread.isMainThread }
+                readURL.withLock { $0 = url }
+                return png
+            })
+        #expect(ranOnMain.withLock { $0 } == false)
+        #expect(readURL.withLock { $0 } == bundleURL.appendingPathComponent("Contents/Resources/AppIcon.icns"))
+        #expect(decoded.width == 2)
+    }
 }
