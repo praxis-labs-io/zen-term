@@ -10,12 +10,21 @@ targets = {target["name"]: target for target in manifest["targets"]}
 paths = {
     ".github/actions/build-inputs/",
     ".github/workflows/ci.yml",
+    ".gitmodules",
     "Package.resolved",
     "Package.swift",
+    "bin/build-ghosttykit",
+    "bin/build-stamp",
+    "bin/build-zenterm-server",
     "bin/ci-linux-zen-paths",
     "bin/lib/app-build.sh",
+    "bin/lib/ghostty-patches.sh",
     "bin/lib/linux-swift.sh",
     "bin/linux-zen",
+    "mise.toml",
+    "patches/",
+    "vendor/ghostty",
+    "vendor/zen-server",
 }
 
 pending = ["zen"]
