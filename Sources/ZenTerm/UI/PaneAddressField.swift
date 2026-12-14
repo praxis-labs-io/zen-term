@@ -109,11 +109,14 @@ final class PaneAddressField: ControlView {
         return ChromeMetrics.Spacing.s6 + chevron.intrinsicContentSize.width + ChromeMetrics.Spacing.s4
     }
 
-    // The width the text can take beside the glyph, badge and chevron, whatever width its text holds it to now.
-    var textRoom: CGFloat {
-        let badgeRoom = showsBadge ? badge.intrinsicContentSize.width + ChromeMetrics.Spacing.s6 : 0
-        return max(0, bounds.width - leadingRoom - trailingRoom - badgeRoom)
+    private var badgeRoom: CGFloat {
+        showsBadge ? badge.intrinsicContentSize.width + ChromeMetrics.Spacing.s6 : 0
     }
+
+    // The width the text can take beside the glyph, badge and chevron, whatever width its text holds it to now.
+    var textRoom: CGFloat { max(0, bounds.width - leadingRoom - trailingRoom - badgeRoom) }
+
+    func width(showing textWidth: CGFloat) -> CGFloat { leadingRoom + textWidth + badgeRoom + trailingRoom }
 
     func textDidChange() {
         restWidth.constant = ceil(text.cell?.cellSize.width ?? 0)

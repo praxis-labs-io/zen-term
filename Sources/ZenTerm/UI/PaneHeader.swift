@@ -152,6 +152,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             pathField.onEditorDetached = editable ? { [weak self] in self?.endAddressEdit() } : nil
             addressFill.isActive = editable
             titleCap.isActive = editable
+            addressWant.isActive = editable
             addressBox.isField = editable
         }
     }
@@ -284,12 +285,18 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private lazy var pathAfterName = Self.yieldingGap(after: nameField, before: addressBox)
     private lazy var pathLeadsRow = addressBox.leadingAnchor.constraint(
         equalTo: chip.trailingAnchor, constant: ChromeMetrics.Spacing.s8)
-    // An editable field has no intrinsic width; this outranks the title's compression resistance, so the title truncates first.
+    // An editable field has no intrinsic width, so without this a web pane's address can settle at any width.
     private lazy var addressFill: NSLayoutConstraint = {
         let fill = addressBox.trailingAnchor.constraint(
             equalTo: controlStack.leadingAnchor, constant: -ChromeMetrics.Spacing.s8)
-        fill.priority = .defaultLow + 1
+        fill.priority = .defaultLow
         return fill
+    }()
+    // It outranks the title's compression resistance, so a narrowing header truncates the title before the address.
+    private lazy var addressWant: NSLayoutConstraint = {
+        let want = addressBox.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+        want.priority = .defaultLow + 1
+        return want
     }()
     private lazy var titleCap = nameField.widthAnchor.constraint(
         lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.paneTitle)
@@ -489,7 +496,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     @objc private func frameDidChange() { needsUpdateConstraints = true }
 
-    // The path truncates first, then the name; every control but close drops out once the name would get less room than they take.
+    // A path truncates before the name, a web address after it; every control but close drops out once the name would get less room than they take.
     override func updateConstraints() {
         let gap = ChromeMetrics.Spacing.s8
         let buttonCount = controls.count
@@ -503,6 +510,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
             isCollapsed = collapsed
             for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
         }
+        let wholeAddress = content.address.map {
+            ceil(NSAttributedString(string: $0.shown, attributes: [.font: Self.pathFont]).size().width)
+        }
+        addressWant.constant = addressBox.width(showing: wholeAddress ?? 0)
         super.updateConstraints()
     }
 }
