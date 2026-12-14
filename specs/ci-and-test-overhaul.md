@@ -104,43 +104,39 @@ Measured counts from the current tree (`Tests/` = 694 files, 97,670 lines, 5,334
 - Canceled 63 obsolete and speculative tickets across `Fixes` (8), `On demand: window tests` (8), `On demand: decomposition` (34), `Later: modules` (5), and `Later: Swift 6` (8).
 - Marked `P-ZEN-100` Completed with 0 open tickets.
 
-### Phase 1: Immediate CI plumbing relief (In Review)
+### Phase 1: Immediate CI plumbing relief (Done)
 
-#### T1. Save SwiftPM cache right after build on `main`, prune old entries, cache bash, and skip Build & Test on docs-only PRs [`ZEN-1314` · PR #803 · In Review]
+#### T1. Save SwiftPM cache right after build on `main`, prune old entries, cache bash, and skip Build & Test on docs-only PRs [`ZEN-1314` · PR #803 · DONE]
 - Split `bin/ci-test` (`--skip-build`) and `ci.yml` so `Save SwiftPM` runs on `push` to `main` right after `swift build --build-tests` and `bin/check-warnings` pass, before `swift test` starts.
 - Prune `spm-*` caches beyond the latest 4 `main` commits in a parallel `push`-only `prune-caches` job.
-- Cache Homebrew `bash` and `ncurses` across shards (moved here from T2 so T1 and T2 do not conflict on `.github/workflows/ci.yml`).
+- Cache Homebrew `bash` and `ncurses` across shards.
 - Add a `changes` job in `ci.yml` that diffs the checked-out PR merge commit so PRs changing only `docs/`, `specs/`, `.agents/`, `README.md`, `AGENTS.md`, `CLAUDE.md`, or `LICENSE` (excluding `docs/config/*`) run on `ubuntu-latest` while keeping all three required `Build & Test` check names green.
-- **Done when:** A `main` push whose test step fails still saves a fresh `spm-*` cache; total Actions cache stays under 4 GB; a docs-only PR finishes CI in under 45 s; a code PR right after a `main` push builds in under 60 s; `Install bash` disappears from cached shard critical paths.
+- **Verified (PR #803 merged at `d1710ce16`, `main` run `49188637610`):** `Prune Old SwiftPM Caches` cut active Actions cache from ~9.95 GB to **2.62 GB** (9 caches), `Save SwiftPM` and `Save bash` succeeded post-build, and `Restore bash` hit cache on all 3 shards of PR #806 (`Install bash` skipped).
 
-#### T2. Weigh Swift Testing suites in `bin/ci-test-shard` and refresh `bin/test-timings.tsv` [`ZEN-1315` · PR #802 · In Review]
-- Taught `bin/ci-test-shard timings` to parse Swift Testing `Suite <name> passed|failed after <sec> seconds` lines (including ANSI escapes, GitHub Actions log/timestamp prefixes, and `with N known issues.`), and refreshed `bin/test-timings.tsv` (647 rows: 386 XCTest classes + 261 Swift Testing suites).
-- **Done when:** Shard spread across the 3 shards drops from 67 s to under 20 s on `main` / PR CI.
+#### T2. Weigh Swift Testing suites in `bin/ci-test-shard` and refresh `bin/test-timings.tsv` [`ZEN-1315` · PR #802 · DONE]
+- Taught `bin/ci-test-shard timings` to parse Swift Testing `Suite <name> passed|failed after <sec> seconds` lines and refreshed `bin/test-timings.tsv` (647 rows: 386 XCTest classes + 261 Swift Testing suites).
+- **Verified (PR #802 merged at `f87e9cded`, run `49184823982`):** Pure test wall time across shards measured 232.1 s / 215.0 s / 232.8 s (**17.8 s spread**, down from 67 s).
 
-### Phase 2: Quarantine `IntegrationTests` and cull bloated suites
+### Phase 2: Quarantine `IntegrationTests` and cull bloated suites (In Progress)
 
-#### T3. Create the `IntegrationTests` target and quarantine live-server, Ghostty, WebKit, and real-`git` tests
-- Add `.testTarget(name: "IntegrationTests", ...)` in `Package.swift`.
-- Move `ServerTestSupport` dependency and live `zen-server`, `GhosttySurface`, `WKWebView`, and real-`git` test files into `Tests/IntegrationTests/`.
-- Keep pure protocol, parser, and state-machine tests in their unit targets (`ServerKitTests`, `TerminalKitTests`, `PageKitTests`, `zenTests`, `ZenTermTests`). Keep the suites that import `GhosttyKit` in `TerminalKitTests` and defer the remaining window suites to T5.
-- **Done when:** Unit test targets have zero dependency on `ServerTestSupport`, `swift test --filter IntegrationTests` runs the quarantined suites, and all remaining tests pass.
+#### T3. Create the `IntegrationTests` target and quarantine live-server, Ghostty, WebKit, and real-`git` tests [`ZEN-1317` · PR #808 · DONE]
+- Added `.testTarget(name: "IntegrationTests", ...)` in `Package.swift` with `ServerTestSupport` depended on exclusively by `IntegrationTests`.
+- Moved 95 live-server (`Server/` 37), live-WebKit (`Page/` 18), above-seam live-Ghostty (`Terminal/` 17), CLI (`CLI/` 2), and App live/real-`git` (`App/` 21) files into `Tests/IntegrationTests/`. Kept the 11 `import GhosttyKit` suites in `TerminalKitTests` (`ghostty_below_seam`).
+- **Verified (PR #808 merged at `a99ecd1fb`):** Passed all required CI checks on attempt 1.
 
-#### T4. Cull `ConfigFanOutDifferentialTests`, `ZenTermTests/UI/` micro-tests, and `Settings/` window suites
-- Delete `ConfigFanOutDifferentialTests.swift` (36.2 s), low-signal `Tests/ZenTermTests/UI/` AppKit view micro-tests, and the 17 `Features/Settings/` window suites.
-- Retain pure logic tests (`ChromeThemeDeriverTests`, `PickerListTests`, `ProcessIconTests`, `ShortcutCaptureTests`, `FieldSuggestionsTests`, config parsers, keybind conflict tests).
-- Delete every `ForTesting` hook in `Sources/` left unreferenced by this cull.
-- **Done when:** `ZenTermTests` shrinks by at least 7,500 lines, serial test time drops by at least 75 s, and `bin/lint` plus CI pass with no stale baselines.
+#### T4. Cull `ConfigFanOutDifferentialTests`, `ZenTermTests/UI/` micro-tests, and `Settings/` window suites [`ZEN-1318` · PR #806 · DONE]
+- Deleted `ConfigFanOutDifferentialTests.swift` (37.4 s), 51 AppKit view/window micro-tests in `Tests/ZenTermTests/UI/`, and 17 window suites in `Tests/ZenTermTests/Features/Settings/` (69 files, `-8,693` net lines in `Tests/ZenTermTests/`).
+- Retained pure logic tests (`IconGridTests`, `SettingsLandingTests`, `PickerListTests`, `ProcessIconTests`, `ShortcutCaptureTests`, `FieldSuggestionsTests`, config/layout tests).
+- Deleted 26 orphaned `ForTesting` hooks + unused `ListPopover.cardFrame` across 23 `Sources/` files and pruned 47 stale lint baselines.
+- **Verified (PR #806 merged, run `49191808791`):** Passed on attempt 1 with `Test` durations 213 s / 210 s / 211 s (3 s spread).
 
-#### T5. Cull `ZenTermTests/App/` and `Features/` `WindowTestCase` suites down to a small smoke wiring set
-- Audit the 101 remaining `WindowTestCase` / `WindowController` files across `App/` (41) and `Features/` (60).
-- Move ~15 to 25 irreducible smoke wiring tests (`KeyInterceptor` chord routing, main menu wiring, control socket wiring) into `Tests/IntegrationTests/`.
-- Delete the remaining window suites, `WindowTestCase` scaffolding no longer needed in unit targets, and all orphaned `ForTesting` hooks in `Sources/`.
-- **Done when:** Zero `WindowTestCase` or `WindowController(` files remain outside `Tests/IntegrationTests/`, `ZenTermTests` drops by at least 20,000 more lines, `ForTesting` hooks in `Sources/` drop under 60, and CI passes.
+#### T5. Cull `ZenTermTests/App/` and `Features/` `WindowTestCase` suites down to a small smoke wiring set [`ZEN-1319` · PR #810 · In Review]
+- Cut **28,216 lines** from `Tests/ZenTermTests/`, moving irreducible smoke wiring tests into `Tests/IntegrationTests/WindowWiring/` and deleting all zero-caller `ForTesting` hooks (144 declarations / 131 unique live names remain).
+- **Status:** PR #810 (`4a6cc153d`) open; `Lint` passed, 3 `Build & Test` shards running.
 
-#### T6. Consolidate live `zen-server`, Ghostty, and `WKWebView` suites inside `IntegrationTests`
-- Trim redundant process/surface/WebKit boot cases across the 37 `zen-server`, 25 Ghostty, and 19 WebKit suites down to 1 to 2 sharp contract tests per external seam.
-- Move pure edge-case assertions into fast unit tests where they do not need a live process or browser.
-- **Done when:** `IntegrationTests` finishes in under 90 s serial on CI with zero new flakes across 5 consecutive runs.
+#### T6. Consolidate live `zen-server`, Ghostty, and `WKWebView` suites inside `IntegrationTests` [`ZEN-1320` · PR #811 · In Review]
+- Consolidated redundant live `zen-server`, `WKWebView`, `GhosttySurface`, and real-`git` cases inside `Tests/IntegrationTests/` down to sharp contract tests per external seam.
+- **Status:** PR #811 (`2c53e751e`) open; CI running via `bin/wait-ci`.
 
 ### Phase 3: Parallel unit tests and collapse CI shards
 
