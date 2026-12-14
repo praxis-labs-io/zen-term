@@ -23,6 +23,21 @@ struct PageTunnelTests {
         #expect(try await page.text(within: 2) == "Forwarded root")
     }
 
+    @Test func aForwardWebKitSpellsDifferentlyLoadsWithoutOpeningItAgain() async throws {
+        let site = try await LoopbackSite(["/": .init(status: 200, html: "<p>Forwarded root</p>")])
+        defer { site.stop() }
+        let remote = try #require(URL(string: "http://localhost:3000/"))
+        let tunnel = FakeTunnel()
+        tunnel.destinations[remote] = URL(string: "HTTP://127.0.0.1:\(site.url("").port ?? 0)/")!
+        let page = page(through: tunnel)
+        defer { page.end() }
+
+        page.load(remote)
+        let load = await page.settled(within: 5)
+        #expect(load.status == 200)
+        #expect(tunnel.opened == [remote])
+    }
+
     @Test func aLoopbackNavigationWithNoSourceFrameOpensThroughTheTunnel() async {
         await #expect(processExitsWith: .success) { @MainActor in
             let remote = URL(string: "http://localhost:3000/")!
