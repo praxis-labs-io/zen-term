@@ -41,9 +41,7 @@ struct PaneRunPlan {
 
         // Another machine's own shell and integration, in its home, with none of this machine's variables.
         static func on(_ machine: ServerMachine) -> Launch {
-            let facts = MachineFacts(
-                home: machine.facts.home, shell: machine.facts.shell, integration: machine.facts.integration,
-                bin: machine.facts.bin, configuredShell: machine.facts.configuredShell)
+            let facts = MachineFacts(reported: machine.facts)
             return Launch(
                 shell: facts.shellArgv, facts: facts, environment: [:], appBin: nil, folder: facts.home ?? "",
                 machine: machine.name)
@@ -292,7 +290,8 @@ struct PaneRunPlan {
         _ options: Options, beside target: ServerTerminal?, caller: ServerTerminal?, launch: Launch
     ) -> TerminalRunRequest {
         let script = PaneLaunchScript.argv(
-            running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true)
+            running: options.command, in: launch.shell, closesOnExit: !options.keep, marksExit: true,
+            onMac: launch.facts.isMac)
         let integration = ShellIntegrationLaunch(
             argv: script, on: launch.facts, thisMac: launch.machine == nil ? launch.environment : nil,
             appBin: launch.appBin)

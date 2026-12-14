@@ -40,8 +40,9 @@ enum ShellLaunch {
         _ command: String, cwd: URL?, env: [String: String] = [:], on machine: ShellMachine = .thisMac
     ) -> TerminalSurfaceConfig {
         let shellArgv = machine.shellArgv
+        let onMac = if case .machine(_, let facts) = machine { facts.isMac } else { true }
         let argv = PaneLaunchScript.argv(
-            running: command, in: shellArgv, closesOnExit: false, marksExit: isAgent(command))
+            running: command, in: shellArgv, closesOnExit: false, marksExit: isAgent(command), onMac: onMac)
         return TerminalSurfaceConfig(
             command: argv[0],
             args: Array(argv.dropFirst()),
