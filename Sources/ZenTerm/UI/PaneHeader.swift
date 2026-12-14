@@ -151,6 +151,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             pathField.onFocus = editable ? { [weak self] in self?.beginAddressEdit() } : nil
             pathField.onEditorDetached = editable ? { [weak self] in self?.endAddressEdit() } : nil
             addressFill.isActive = editable
+            titleCap.isActive = editable
             addressBox.isField = editable
         }
     }
@@ -283,13 +284,15 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private lazy var pathAfterName = Self.yieldingGap(after: nameField, before: addressBox)
     private lazy var pathLeadsRow = addressBox.leadingAnchor.constraint(
         equalTo: chip.trailingAnchor, constant: ChromeMetrics.Spacing.s8)
-    // An editable field has no intrinsic width, so without this a web pane's address can settle at any width.
+    // An editable field has no intrinsic width; this outranks the title's compression resistance, so the title truncates first.
     private lazy var addressFill: NSLayoutConstraint = {
         let fill = addressBox.trailingAnchor.constraint(
             equalTo: controlStack.leadingAnchor, constant: -ChromeMetrics.Spacing.s8)
-        fill.priority = .defaultLow
+        fill.priority = .defaultLow + 1
         return fill
     }()
+    private lazy var titleCap = nameField.widthAnchor.constraint(
+        lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.paneTitle)
     private let controlStack = NSStackView()
     private var buttons: [Control: IconButton] = [:]
     private let noticeTip = TooltipHost(label: "")
