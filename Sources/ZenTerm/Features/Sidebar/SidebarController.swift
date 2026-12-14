@@ -16,9 +16,11 @@ final class SidebarController {
     }
     // Docking below this would leave the panes less than the window's own minimum, so the sidebar floats instead.
     static let minimumDockableWidth = HostWindow.minimumContentSize.width + SidebarView.width
-    private static let dockedCanvasGap = ChromeMetrics.panelGap - ChromeMetrics.windowGutter - SidebarView.padding
+    private static var dockedCanvasGap: CGFloat {
+        ChromeMetrics.panelGap - ChromeMetrics.windowGutter - SidebarView.padding
+    }
     // The width a docked sidebar takes from the canvas.
-    static let dockedWidth = SidebarView.width + dockedCanvasGap
+    static var dockedWidth: CGFloat { SidebarView.width + dockedCanvasGap }
 
     // Docked, the sidebar needs the window's own minimum beside it and room for the panes at their floors.
     // `panesNeed` is the frame width the active tab's panes need with the sidebar as it sits now, docked or not.

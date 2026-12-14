@@ -1860,7 +1860,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         defer { onLayoutChanged?() }
         if sidebar.hasFocus { restoreFocusToActive() }
         keepAwakeMenu?.close()
-        guard sidebar.canDock(in: window, atFrameWidth: window.frame.width) else {
+        guard sidebar.isDocked || sidebar.canDock(in: window, atFrameWidth: window.frame.width) else {
             sidebar.toggleFloat()
             return
         }

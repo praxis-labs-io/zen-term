@@ -816,8 +816,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   active tab's panes at their floors beside the sidebar. There the toggle floats the card instead,
   and a resize drag, or a restored frame, that takes the window below it while docked makes the
   sidebar yield to collapsed without changing `SidebarDockMemory`, so the drag carries on down to
-  the panes' floor. Growing the window never redocks it. ⌃⌘S docks and collapses where the
-  window can dock and floats where it cannot.
+  the panes' floor. Growing the window never redocks it. ⌃⌘S always collapses a docked sidebar,
+  and docks a collapsed one where the window can dock and floats it where it cannot.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
   name up to the first dot, the name zen-server gives its core. A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
