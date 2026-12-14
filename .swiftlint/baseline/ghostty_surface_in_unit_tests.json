@@ -1,0 +1,16 @@
+[
+{"file":"Tests/ServerKitTests/ServerTerminalLinkMachineTests.swift","text":"            surface: GhosttySurface(), server: TerminalServer(executable: noServer, session: nil), pane: \"pane 1\",","character":22},
+{"file":"Tests/TerminalKitTests/GhosttyInputForwardingTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttyModifierFanOutTests.swift","text":"        focused = GhosttySurface()","character":19},
+{"file":"Tests/TerminalKitTests/GhosttyModifierFanOutTests.swift","text":"        unfocused = GhosttySurface()","character":21},
+{"file":"Tests/TerminalKitTests/GhosttyModifierReleaseTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttyModifierReleaseTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttyOpenURLTests.swift","text":"        let surface = mount(GhosttySurface())","character":29},
+{"file":"Tests/TerminalKitTests/GhosttyProgramStatusTests.swift","text":"        let surface = mount(GhosttySurface())","character":29},
+{"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"        let surface = GhosttySurface()","character":23},
+{"file":"Tests/TerminalKitTests/GhosttySurfaceFocusTests.swift","text":"        let surface = GhosttySurface()","character":23}
+]

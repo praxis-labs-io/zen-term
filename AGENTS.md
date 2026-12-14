@@ -75,10 +75,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   older than its rule, and nothing adds an entry: fix a new violation, or disable it at its
   line with a one-line why. An entry the tree no longer violates fails too
   (`bin/lint --prune <rule>`), and `bin/lint --move <old> <new>` keeps a moved file's
-  entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. After the
-  tests, `bin/check-test-times` fails any test that ran
-  past its limit, in `bin/check` and `bin/ci-test`. `bin/slow-tests.txt` holds the tests older than
-  the limit, and nothing adds one: make the test faster. `bin/check` and
+  entries. A whole-tree run greps `docs/` and `README.md` for the copy rules. The tests use the limits below. `bin/check` and
   `bin/ci-test` run tests with `--no-parallel`. A whole-tree run also
   fails a branch that makes a type listed in `bin/oversized-types.txt` longer than on its
   merge base with `origin/main`: move code out of the type first. It also fails a listed
@@ -105,18 +102,22 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
 thing can be broken while looking fine. Anything you would catch by glancing at the
 screen goes in the runbook.
 
-- **One window test per wiring path. Everything else runs without a window.** A
-  control, chord, menu item or gesture gets one test that drives the real control in
-  a real window with a real event, proving the event reaches its action. A test that
-  only checks the backing view model passes while the control is dead, so this test
-  is not optional. Every other case, such as which tab opens, where a pane lands or
-  what a command does, tests the logic below the control directly. Reaching logic
-  through a window because it is the easy path is the bug this rule exists to stop.
-- **Older window tests break that rule, and they move when something warrants it.**
-  A change to code they cover moves their logic below the window in the same PR,
-  keeping the one wiring test. A window test that fails CI gets its whole suite moved
-  in a PR of its own, taken from Linear's "On demand: window tests" milestone. Its
-  flake is tracked like any other. Never move a suite nothing warrants.
+**Unit tests cover pure logic.** Use injected dependencies and deterministic clocks.
+Keep live windows, WebKit, terminal surfaces, servers, and event polling in
+`IntegrationTests`. Each new integration test needs explicit scope in the work item.
+Use one or two smoke tests per external contract.
+
+**Inject dependencies through initializers.**
+`bin/lint` rejects new `ForTesting` identifiers in `Sources/` and inline
+`swiftlint:disable` directives for test-boundary rules. Review flags new integration
+tests, `ForTesting` hooks, and AppKit view assertions.
+
+**Tests use deterministic timing.** Drive an injected clock or drain queued work.
+Reserve `waitUntil` for integration tests that await an external event. The unit tier
+has a 5 s per-test limit and a 90 s summed duration limit. The integration tier has a
+10 s per-test limit and an 85 s summed duration limit. `bin/check-test-times` enforces
+both limits per tier. `bin/check` uses the default 10 s per-test limit for the combined run.
+
 - **The event has to be real too.** AppKit puts `.function` and `.numericPad` on
   every arrow `keyDown`, so a synthesized `modifierFlags: .option` is a keystroke
   macOS never sends. Match modifiers against the reservable set (`[.command,
@@ -134,8 +135,6 @@ screen goes in the runbook.
   invisibly, so measure that. A tooltip's text that names a shortcut read from the
   keymap is tested too, because a hardcoded shortcut only shows after a rebind. Read
   the text directly, never by hovering.
-
-**No test waits on real time or runs past the limit in `bin/check-test-times`.**
 
 The failures behind each of these are in `docs/swift-conventions.md`.
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-# Fails on a test that ran longer than the limit and is not in bin/slow-tests.txt, or, given a count, on a log with another number of results. Takes the log of a `swift test --no-parallel` run.
+# Checks the per-test and tier sum limits in a `swift test --no-parallel` log.
 # With --running-past, follows a log while a process lives and prints the byte offset of the start line and the name of each test still running past the limit, or past the seconds given.
+import math
 import os
 import re
 import sys
 import time
 
-LIMIT = 10
+DEFAULT_TEST_LIMIT = 10
+TIER_LIMITS = {"--unit": (5, 90), "--integration": (10, 85)}
 ALLOWLIST = os.path.join(os.path.dirname(os.path.realpath(__file__)), "slow-tests.txt")
 XCTEST = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' (?:passed|failed|skipped) \((?P<seconds>[\d.]+) seconds\)")
 # The leading symbol differs by terminal. A parameterized test's line counts its cases after the name.
@@ -16,9 +18,7 @@ XCTEST_START = re.compile(r"^Test Case '-\[(?P<name>[^\]]+)\]' started\.")
 # A parameterized test also prints a "Test case passing" line per case, which never gets a result of its own.
 SWIFT_TESTING_START = re.compile(r"^\S+ +Test (?!run |case )(?P<name>.+?) started\.")
 
-ADVICE = f"""  Every push waits on every test, and a test that waits on real time or a real process fails under load.
-  Make it faster: drive an injected clock or await the event with waitUntil, test the logic below the
-  window or the server, or use less data. bin/slow-tests.txt holds only tests older than the limit."""
+ADVICE = """  Drive an injected clock, test the logic below the window or server, or use less data."""
 
 
 def allowed():
@@ -36,8 +36,7 @@ def alive(pid):
     return True
 
 
-def watch(log, pid, seconds):
-    listed = allowed()
+def watch(log, pid, seconds, listed):
     started = {}
     reported = set()
     partial = b""
@@ -65,15 +64,21 @@ def watch(log, pid, seconds):
 
 
 def main():
-    if len(sys.argv) in (4, 5) and sys.argv[1] == "--running-past":
-        watch(sys.argv[2], int(sys.argv[3]), float(sys.argv[4]) if len(sys.argv) == 5 else LIMIT)
+    args = sys.argv[1:]
+    test_limit, sum_limit = DEFAULT_TEST_LIMIT, None
+    if args and args[0] in TIER_LIMITS:
+        test_limit, sum_limit = TIER_LIMITS[args.pop(0)]
+    listed = allowed() if sum_limit is None else set()
+    if len(args) in (3, 4) and args[0] == "--running-past":
+        watch(args[1], int(args[2]), float(args[3]) if len(args) == 4 else test_limit, listed)
         return
-    if len(sys.argv) not in (2, 3):
-        sys.exit("✗ usage: bin/check-test-times <swift test log> [expected result count]\n"
-                 "         bin/check-test-times --running-past <swift test log> <pid> [seconds]")
+    if len(args) not in (1, 2) or args[0].startswith("--"):
+        sys.exit("✗ usage: bin/check-test-times [--unit|--integration] <swift test log> [expected result count]\n"
+                 "         bin/check-test-times [--unit|--integration] --running-past <swift test log> <pid> [seconds]")
     results = []
     skipped = 0
-    with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
+    log = args[0]
+    with open(log, encoding="utf-8", errors="replace") as handle:
         for line in handle:
             match = XCTEST.match(line) or SWIFT_TESTING.match(line)
             if match:
@@ -81,17 +86,25 @@ def main():
             elif SWIFT_TESTING_SKIP.match(line):
                 skipped += 1
     if not results:
-        sys.exit(f"✗ no test durations in {sys.argv[1]}: the time limit checked nothing")
-    if len(sys.argv) == 3 and len(results) + skipped != int(sys.argv[2]):
-        sys.exit(f"✗ {len(results) + skipped} test results in {sys.argv[1]}, but the run was given {sys.argv[2]} tests")
-    listed = allowed()
-    slow = sorted((found for found in results if found[0] > LIMIT and found[1] not in listed), reverse=True)
+        sys.exit(f"✗ no test durations in {log}: the time limit checked nothing")
+    if len(args) == 2 and len(results) + skipped != int(args[1]):
+        sys.exit(f"✗ {len(results) + skipped} test results in {log}, but the run was given {args[1]} tests")
+    slow = sorted((found for found in results if found[0] > test_limit and found[1] not in listed), reverse=True)
+    total = math.fsum(seconds for seconds, _ in results)
+    over_sum = sum_limit is not None and total > sum_limit
     if slow:
-        print(f"✗ tests over the {LIMIT:g} second limit:", file=sys.stderr)
+        print(f"✗ tests over the {test_limit:g} second limit:", file=sys.stderr)
         for seconds, name in slow:
-            print(f"    {seconds:.1f} s  {name}", file=sys.stderr)
+            print(f"    {seconds:.3f} s  {name}", file=sys.stderr)
+    if over_sum:
+        print(f"✗ summed test durations: {total:.3f} s exceeds the {sum_limit:g} s limit", file=sys.stderr)
+    if slow or over_sum:
         sys.exit(ADVICE)
-    print(f"  {len(results)} tests, none over {LIMIT:g} seconds outside bin/slow-tests.txt")
+    if sum_limit is None:
+        print(f"  {len(results)} timed tests, none over {test_limit:g} seconds outside bin/slow-tests.txt")
+    else:
+        longest = max(seconds for seconds, _ in results)
+        print(f"  {len(results)} timed tests, longest {longest:.3f} / {test_limit:g} s, sum {total:.3f} / {sum_limit:g} s")
 
 
 main()

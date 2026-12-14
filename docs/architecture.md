@@ -193,6 +193,14 @@ whether that is the bundled server, the live terminal count, each holder, and
 `TerminalServer.directStartsReport`, the count of panes run directly because their server
 terminal did not start.
 
+## Test targets
+
+`IntegrationTests` is the test target for live AppKit wiring, WebKit, libghostty,
+ZenTerm Server, and subprocess contracts. It is the only consumer of
+`ServerTestSupport`, which runs the real server. Unit targets exercise logic through injected
+dependencies. Shared test fixtures live in `ZenTermTestSupport`. App-specific
+fixtures live in `ZenTermAppTestSupport`.
+
 ## The backend
 
 - **Config is app-global.** One `ghostty_app_t` per process. `applyAppearance` calls

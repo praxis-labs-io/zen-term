@@ -175,7 +175,7 @@ NSUnbufferedIO=YES swift test --skip-build "${selection[@]}" ${pass_through[@]+"
 tests=$!
 tail -n +1 -f "$log" &
 printer=$!
-bin/check-test-times --running-past "$log" "$tests" ${CI_TEST_SAMPLE_AFTER_SECONDS:+"$CI_TEST_SAMPLE_AFTER_SECONDS"} | sample_over_limit &
+bin/check-test-times ${tier:+"$tier"} --running-past "$log" "$tests" ${CI_TEST_SAMPLE_AFTER_SECONDS:+"$CI_TEST_SAMPLE_AFTER_SECONDS"} | sample_over_limit &
 sampler=$!
 
 stalled=0
@@ -241,7 +241,7 @@ if ((status)); then
   report_over_limit
   exit "$status"
 fi
-bin/check-test-times "$log" ${expected[@]+"${expected[@]}"} || {
+bin/check-test-times ${tier:+"$tier"} "$log" ${expected[@]+"${expected[@]}"} || {
   report_over_limit
   exit 1
 }

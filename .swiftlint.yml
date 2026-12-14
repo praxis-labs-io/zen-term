@@ -213,11 +213,59 @@ custom_rules:
     message: "Read the shortcut from the keymap (CommandCatalog.spec(for:).shortcut): a literal is wrong after a rebind."
     severity: error
   window_controller_in_tests:
-    name: "WindowController in a test"
+    name: "Window controller in a unit test"
     included: "Tests/.*\\.swift"
-    regex: "\\bWindowController\\("
-    match_kinds: [identifier]
-    message: "Test the logic below the window: a WindowController per test is slow, and one window test per wiring path is the budget."
+    excluded: "Tests/IntegrationTests/.*"
+    regex: "\\b(?:WindowController\\s*\\(|WindowTestCase\\b)"
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Drive live window wiring in IntegrationTests."
+    severity: error
+  nswindow_in_unit_tests:
+    name: "AppKit window in a unit test"
+    included: "Tests/.*\\.swift"
+    excluded: "Tests/IntegrationTests/.*"
+    regex: "\\b(?:NSWindow\\s*\\(|withBareWindow\\b|SurfaceHostSuite\\b)"
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Create live windows in IntegrationTests."
+    severity: error
+  web_view_in_unit_tests:
+    name: "WebKit view in a unit test"
+    included: "Tests/.*\\.swift"
+    excluded: "Tests/IntegrationTests/.*"
+    regex: "\\bWKWebView\\b"
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Run live WebKit tests in IntegrationTests."
+    severity: error
+  ghostty_surface_in_unit_tests:
+    name: "Ghostty surface in a unit test"
+    included: "Tests/.*\\.swift"
+    excluded: "Tests/IntegrationTests/.*"
+    regex: "\\bGhosttySurface\\s*\\("
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Run live terminal tests in IntegrationTests."
+    severity: error
+  test_server_in_unit_tests:
+    name: "Test server in a unit test"
+    included: "Tests/.*\\.swift"
+    excluded: "Tests/(IntegrationTests|ServerTestSupport)/.*"
+    regex: "\\bTestServer\\b"
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Run live server tests in IntegrationTests."
+    severity: error
+  wait_until_in_unit_tests:
+    name: "Polling in a unit test"
+    included: "Tests/.*\\.swift"
+    excluded: "Tests/IntegrationTests/.*"
+    regex: "\\bwaitUntil\\s*\\("
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Use a deterministic test seam. Reserve waitUntil for IntegrationTests."
+    severity: error
+  for_testing_hook:
+    name: "ForTesting identifier in production code"
+    included: "Sources/.*\\.swift"
+    regex: "\\b\\w*ForTesting\\w*\\b"
+    match_kinds: [identifier, typeidentifier]
+    message: "Inject dependencies through the initializer."
     severity: error
   # A file that must show a bare window goes in an excluded: here, for a nil-target action, sendEvent, text entry or a live libghostty surface.
   shown_window_in_tests:
@@ -240,7 +288,7 @@ custom_rules:
     included: "Tests/.*\\.swift"
     regex: "\\bThread\\.sleep\\(|\\busleep\\(|(?<![\\w.])(?<!func )sleep\\(|\\bTask\\s*(<[^>\\n]*>)?\\s*\\.\\s*sleep\\b|\\b(ContinuousClock|SuspendingClock)\\b[^\\n]*\\.sleep\\(|\\.(continuous|suspending)\\.sleep\\(|\\.sleep\\(\\s*(until:|for:\\s*\\.)|\\basyncAfter\\b|\\.run\\(\\s*(until:|mode:)"
     excluded_match_kinds: [comment, doccomment, string]
-    message: "A test never waits on real time, which fails under load: drive an injected clock or an after: seam, land motion with landings.land(), land main-queue work with drainMainQueue(), or await the event with waitUntil."
+    message: "A test never waits on real time, which fails under load: drive an injected clock or an after: seam, land motion with landings.land(), land main-queue work with drainMainQueue(). Reserve waitUntil for IntegrationTests."
     severity: error
   suite_without_leak_check:
     name: "Suite without the leak check"

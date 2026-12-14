@@ -1,3 +1,5 @@
 [
-{"file":"Tests/IntegrationTests/Server/ServerTerminalBudgetTests.swift","text":"            do { try await Task.sleep(for: .seconds(interval), tolerance: .zero) } catch { break }","character":28}
+{"file":"Tests/IntegrationTests/Server/ServerTerminalBudgetTests.swift","text":"            do { try await Task.sleep(for: .seconds(interval), tolerance: .zero) } catch { break }","character":28},
+{"file":"Tests/ZenTermTestSupport/WaitUntil.swift","text":"        do { try await Task.sleep(for: .milliseconds(10)) } catch { break }","character":24},
+{"file":"Tests/ZenTermTestSupport/XCTestCase+WaitUntil.swift","text":"            RunLoop.current.run(mode: mode, before: Date().addingTimeInterval(0.01))","character":28}
 ]
