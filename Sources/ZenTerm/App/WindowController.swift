@@ -775,7 +775,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 }
             }
         }
-        if activeTabIDs.contains(where: { processIcon(of: $0) != tabProcesses[$0] ?? nil }) { changed = true }
+        if activeTabIDs.contains(where: { controller($0)?.tabChip != tabProcesses[$0] ?? nil }) { changed = true }
         activeController?.refreshHeaders()
         floats.refreshHeader()
         if refreshWorkspaceNames() { changed = true }
@@ -2219,6 +2219,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func workspaceID(of tab: TabID) -> WorkspaceID? { workspace(of: tab)?.id }
 
+    func workspaceName(of tab: TabID) -> String? { workspace(of: tab)?.name }
+
     func listing(of id: WorkspaceID) -> ViewResult.Workspace? {
         workspaces.first { $0.id == id }.map(listing(of:))
     }
@@ -3290,6 +3292,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onOverlayStateChanged = { [weak self] in self?.renderDock() }
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
+        c.openPagesElsewhere = { [weak self, weak c] in OpenPages.outside(c, in: self?.familyWindows ?? []) }
+        c.onFocusOpenPage = { [weak self] in OpenPages.focus($0, in: self?.familyWindows ?? []) }
         c.onConfirmPageDownload = { [weak self] prompt, answer in
             guard let self, !self.didTearDown, self.modal == nil, !self.isConfirmOpen else { return answer(false) }
             self.presentConfirm(prompt, onConfirm: { answer(true) }, onCancel: { answer(false) })
@@ -4328,7 +4332,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // A tab shows what its agents' rows show, so it reads the same items, after their rows.
     private func renderTabChips(agents: [SidebarAgentItem]) {
         let tones = Dictionary(grouping: agents) { attention.tab(of: $0.id) }.mapValues { Set($0.map(\.state)) }
-        tabProcesses = Dictionary(uniqueKeysWithValues: activeTabIDs.map { ($0, processIcon(of: $0)) })
+        tabProcesses = Dictionary(uniqueKeysWithValues: activeTabIDs.map { ($0, controller($0)?.tabChip) })
         let items = activeTabIDs.enumerated().map { i, id in
             TabBarItem(
                 id: id, index: i + 1,
@@ -4338,15 +4342,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 process: tabProcesses[id] ?? nil)
         }
         tabBar.render(items)
-    }
-
-    private func processIcon(of id: TabID) -> ProcessIcon? {
-        guard let controller = workspace(of: id)?.controller(id) else { return nil }
-        if controller.focusesPage { return .web }
-        guard let surfaceID = controller.focusedPaneSurfaceID,
-            let surface = controller.surface(surfaceID)
-        else { return nil }
-        return program(surfaceID, surface).process
     }
 
     // An agent by its own name, since some run under a runtime (`gemini` is `node`); anything else by its program.

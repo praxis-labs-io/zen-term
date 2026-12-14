@@ -201,10 +201,13 @@ final class TabController: NSObject {
 
     var isDrawerFocused: Bool { focusedPanel != .pane }
 
-    // The pane the tab is named for, which a focused drawer does not change.
-    var focusedPaneSurfaceID: SurfaceID? { paneCanvas.focusedSurfaceID }
-
     var focusesPage: Bool { paneCanvas.focusesPage }
+
+    var tabChip: ProcessIcon? {
+        if let chip = paneCanvas.focusedPageChip { return chip }
+        guard let id = paneCanvas.focusedSurfaceID, let surface = paneCanvas.surface(id) else { return nil }
+        return running(id, surface).process
+    }
 
     var focusedSurfaceID: SurfaceID? {
         switch focusedPanel {
@@ -280,6 +283,8 @@ final class TabController: NSObject {
     var onOverlayStateChanged: (() -> Void)?
 
     var onRequestToast: ((ToastContent) -> Void)?
+    var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
+    var onFocusOpenPage: ((Int) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
@@ -407,6 +412,8 @@ final class TabController: NSObject {
         }
         paneCanvas.onSurfaceStartFailed = { [weak self] retry, close in self?.onPaneStartFailed?(retry, close) }
         paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
+        paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         wireFloats()
     }
 
@@ -536,7 +543,9 @@ final class TabController: NSObject {
     }
 
     private func makePageFloats() -> PageFloats {
-        let floats = PageFloats(host: content, folders: paneCanvas.pageFolders, machine: machine)
+        let floats = PageFloats(
+            host: content, folders: paneCanvas.pageFolders, workspace: openedCWD, favicons: paneCanvas.pageFavicons,
+            machine: machine)
         floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
         floats.onTopClosed = { [weak self] in self?.restoreUnifiedFocus() }
         floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
@@ -545,6 +554,8 @@ final class TabController: NSObject {
             paneCanvas.page(page, confirmDownload: name, from: site, answer: answer)
         }
         floats.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
+        floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         return floats
     }
 
@@ -554,6 +565,7 @@ final class TabController: NSObject {
 
     func focusPane(token: Int) {
         if pageFloats.contains(token: token) { return pageFloats.focus(token: token) }
+        if zoomedPanel != .pane || paneCanvas.focusedPaneToken != token { exitZoomIfNeeded(animated: false) }
         paneCanvas.focus(token: token)
     }
 

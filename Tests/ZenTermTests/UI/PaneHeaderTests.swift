@@ -43,4 +43,38 @@ struct PaneHeaderTests {
         #expect(header.nameForTesting == "Zen Octo")
         #expect(header.pathForTesting == nil)
     }
+
+    private func webHeader(_ address: HeaderAddress, name: String = "Example Domain") -> PaneHeader {
+        let header = PaneHeader(
+            content: PaneHeader.Content(process: .web, name: name, address: address), controls: [.reload]
+        ) { _ in }
+        header.onAddressSubmit = { _ in true }
+        return header
+    }
+
+    @Test func aWebPanesAddress_isAField_atRestFill_andATerminalsPathIsNot() throws {
+        let web = webHeader(HeaderAddress.site(try #require(URL(string: "https://example.com/docs"))))
+        #expect(web.addressFieldForTesting.isField)
+        #expect(web.addressFieldForTesting.fillForTesting == Theme.current.chrome.fill(.rest).cgColor)
+        #expect(web.pathForTesting == "example.com/docs")
+        let terminal = header(controls: [.close])
+        #expect(!terminal.addressFieldForTesting.isField)
+        #expect(terminal.addressFieldForTesting.glyphForTesting == nil)
+    }
+
+    @Test func aWebPanesField_leadsWithItsGlyph_andEndsWithItsBadge() throws {
+        let secure = webHeader(HeaderAddress.site(try #require(URL(string: "https://example.com"))))
+        #expect(secure.addressFieldForTesting.glyphForTesting == HeaderAddress.Glyph.secure.symbol)
+        #expect(secure.addressFieldForTesting.badgeForTesting == nil)
+        let plain = webHeader(HeaderAddress.site(try #require(URL(string: "http://example.com"))))
+        #expect(plain.addressFieldForTesting.glyphForTesting == nil)
+        #expect(plain.addressFieldForTesting.badgeForTesting == "Not Secure")
+    }
+
+    @Test func aHeaderWithNoName_givesTheRowToTheAddress() {
+        let address = HeaderAddress.of(
+            nil, file: URL(fileURLWithPath: "/tmp/notes.md"), workspace: nil, home: URL(fileURLWithPath: "/Users/me"))
+        #expect(!webHeader(address, name: "").showsNameForTesting)
+        #expect(webHeader(address).showsNameForTesting)
+    }
 }

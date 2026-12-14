@@ -7,6 +7,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         var process: ProcessIcon
         var name: String
         var path: String?
+        var address: HeaderAddress?
     }
 
     enum Control {
@@ -135,8 +136,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     var onNoticeChanged: (() -> Void)?
 
-    // A web pane's path slot is its address: at rest it reads without its scheme, a click edits the whole URL, Return
-    // loads what it holds and Esc puts it back.
+    // A web pane's path slot is its address field: at rest it shows the short address, a click edits the full one,
+    // Return loads what it holds and Esc puts it back.
     // Answers whether the address loaded; a refused one keeps the field open with what was typed.
     var onAddressSubmit: ((String) -> Bool)? {
         didSet {
@@ -148,15 +149,37 @@ final class PaneHeader: ControlView, ThemeReapplying {
             pathField.lineBreakMode = .byTruncatingTail
             pathField.selectsAllOnFocusClick = editable
             pathField.onFocus = editable ? { [weak self] in self?.beginAddressEdit() } : nil
-            pathField.onEditorDetached = editable ? { [weak self] in self?.applyText() } : nil
+            pathField.onEditorDetached = editable ? { [weak self] in self?.endAddressEdit() } : nil
             addressFill.isActive = editable
+            addressBox.isField = editable
         }
     }
 
-    var address: String?
-
     var onAddressBegin: (() -> Void)?
     var onAddressEnd: (() -> Void)?
+
+    // The list under the address: it opens as editing begins, typing filters it, and Return takes its highlighted row.
+    var addressList: (() -> PageAddressList)? {
+        didSet { addressSuggestions.source = addressList }
+    }
+    var onAddressPick: ((PageAddressList.Pick) -> Void)?
+
+    private lazy var addressSuggestions: AddressSuggestions = {
+        let suggestions = AddressSuggestions(anchor: addressBox)
+        suggestions.onPick = { [weak self] in self?.pickAddress($0) }
+        addressBox.onListRequest = { [weak suggestions] in suggestions?.reopen() }
+        return suggestions
+    }()
+
+    private func pickAddress(_ pick: PageAddressList.Pick) {
+        onAddressEnd?()
+        onAddressPick?(pick)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil, addressList != nil { addressSuggestions.close() }
+    }
 
     func editAddress() {
         guard holdsAddress else { return }
@@ -166,9 +189,17 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private func beginAddressEdit() {
         pathField.applyThemedEditor()
         pathField.font = Self.pathFont
-        pathField.stringValue = address ?? content.path ?? ""
+        pathField.stringValue = content.address?.full ?? content.path ?? ""
         pathField.currentEditor()?.selectAll(nil)
+        addressBox.isEditing = true
         onAddressBegin?()
+        addressSuggestions.open()
+    }
+
+    private func endAddressEdit() {
+        addressSuggestions.close()
+        addressBox.isEditing = false
+        applyText()
     }
 
     // A web pane needs its address and its history controls, so its header shows with headers off.
@@ -248,9 +279,13 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let chip: IconBadge
     private let nameField = NSTextField(labelWithString: "")
     private let pathField = FocusReportingField(labelWithString: "")
+    private lazy var addressBox = PaneAddressField(text: pathField)
+    private lazy var pathAfterName = Self.yieldingGap(after: nameField, before: addressBox)
+    private lazy var pathLeadsRow = addressBox.leadingAnchor.constraint(
+        equalTo: chip.trailingAnchor, constant: ChromeMetrics.Spacing.s8)
     // An editable field has no intrinsic width, so without this a web pane's address can settle at any width.
     private lazy var addressFill: NSLayoutConstraint = {
-        let fill = pathField.trailingAnchor.constraint(
+        let fill = addressBox.trailingAnchor.constraint(
             equalTo: controlStack.leadingAnchor, constant: -ChromeMetrics.Spacing.s8)
         fill.priority = .defaultLow
         return fill
@@ -303,10 +338,15 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
 
         chip.translatesAutoresizingMaskIntoConstraints = false
-        [chip, nameField, pathField, controlStack].forEach(addSubview)
+        addressBox.onResize = { [weak self] in
+            guard let self, self.content.address != nil, !self.isEditingAddress else { return }
+            self.applyText()
+        }
+        [chip, nameField, addressBox, controlStack].forEach(addSubview)
         let gap = ChromeMetrics.Spacing.s8
         NSLayoutConstraint.activate([
-            Self.yieldingGap(after: nameField, before: pathField),
+            pathAfterName,
+            addressBox.centerYAnchor.constraint(equalTo: centerYAnchor),
             heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.xs),
             chip.leadingAnchor.constraint(equalTo: leadingAnchor),
             chip.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -315,7 +355,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 equalTo: chip.centerYAnchor, constant: Self.nameFont.xHeight / 2),
             pathField.firstBaselineAnchor.constraint(equalTo: nameField.firstBaselineAnchor),
             nameField.trailingAnchor.constraint(lessThanOrEqualTo: controlStack.leadingAnchor, constant: -gap),
-            pathField.trailingAnchor.constraint(lessThanOrEqualTo: controlStack.leadingAnchor, constant: -gap),
+            addressBox.trailingAnchor.constraint(lessThanOrEqualTo: controlStack.leadingAnchor, constant: -gap),
             controlStack.trailingAnchor.constraint(equalTo: trailingAnchor),
             controlStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -344,18 +384,26 @@ final class PaneHeader: ControlView, ThemeReapplying {
         if showsNotice { noticeTip.show(from: self) }
     }
 
-    func reapplyTheme() { applyText() }
+    func reapplyTheme() {
+        addressBox.reapplyTheme()
+        addressSuggestions.reapplyTheme()
+        applyText()
+    }
 
     var nameForTesting: String { nameField.stringValue }
     var pathForTesting: String? { pathField.isHidden || shownReadout != nil ? nil : pathField.stringValue }
     var readoutForTesting: String? { pathField.isHidden || shownReadout == nil ? nil : pathField.stringValue }
     var processForTesting: ProcessIcon { content.process }
+    var showsNameForTesting: Bool { !nameField.isHidden }
+    var addressFieldForTesting: PaneAddressField { addressBox }
+    #if DEBUG
+        var addressSuggestionsForTesting: AddressSuggestions { addressSuggestions }
+    #endif
     var chipForTesting: ProcessIcon { chip.process }
     var showsTitleAndControlsForTesting: Bool { !nameField.isHidden && !controlStack.isHidden }
     var showsControlsForTesting: Bool { !controlStack.isHidden }
     var noticeTooltipForTesting: String? { showsNotice ? noticeTip.label : nil }
     var controlsForTesting: [Control] { controls }
-    var addressFieldForTesting: NSTextField { pathField }
     var visibleControlsForTesting: [Control] {
         controls.filter { buttons[$0]?.isHidden == false }
     }
@@ -380,19 +428,49 @@ final class PaneHeader: ControlView, ThemeReapplying {
         let ink = Theme.current.chrome.ink(.muted)
         nameField.attributedStringValue = Self.text(
             shownName, font: Self.nameFont, ink: ink, truncation: .byTruncatingTail)
+        let leadsRow = !isFinding && shownName.isEmpty
+        nameField.isHidden = isFinding || leadsRow
+        pathAfterName.isActive = !leadsRow
+        pathLeadsRow.isActive = leadsRow
+        addressBox.glyphSymbol = content.address?.glyph?.symbol
+        addressBox.badgeWord = content.address?.badge?.rawValue
         if let readout = shownReadout {
             pathField.isHidden = false
             pathField.attributedStringValue = Self.text(
                 readout, font: Self.readoutFont, ink: ink, truncation: .byTruncatingTail)
         } else {
-            pathField.isHidden = isFinding || isScrolling || content.path == nil
+            pathField.isHidden = isFinding || isScrolling || (content.path == nil && content.address == nil)
             if !isEditingAddress {
-                pathField.attributedStringValue = Self.text(
-                    content.path ?? "", font: Self.pathFont, ink: ink,
-                    truncation: onAddressSubmit == nil ? .byTruncatingHead : .byTruncatingTail)
+                pathField.attributedStringValue =
+                    content.address.map(shownAddress)
+                    ?? Self.text(
+                        content.path ?? "", font: Self.pathFont, ink: ink,
+                        truncation: onAddressSubmit == nil ? .byTruncatingHead : .byTruncatingTail)
             }
         }
+        addressBox.isHidden = pathField.isHidden
+        addressBox.textDidChange()
         needsUpdateConstraints = true
+    }
+
+    // The name is what the eye lands on: a site's host or a file's name, between its quieter folder and path.
+    private func shownAddress(_ address: HeaderAddress) -> NSAttributedString {
+        let font = Self.pathFont
+        let room =
+            pathField.cell?.titleRect(forBounds: NSRect(x: 0, y: 0, width: addressBox.textRoom, height: 0)).width
+            ?? addressBox.textRoom
+        let fitted =
+            room > 0
+            ? address.fitted(within: room) { NSAttributedString(string: $0, attributes: [.font: font]).size().width }
+            : address
+        let chrome = Theme.current.chrome
+        let shown = NSMutableAttributedString()
+        for (part, ink) in [
+            (fitted.folder, ChromeTheme.InkLevel.faint), (fitted.name, .normal), (fitted.detail, .faint),
+        ] {
+            shown.append(Self.text(part, font: font, ink: chrome.ink(ink), truncation: .byTruncatingTail))
+        }
+        return shown
     }
 
     private static func text(_ string: String, font: NSFont, ink: NSColor, truncation: NSLineBreakMode)
@@ -437,11 +515,19 @@ final class PaneHeader: ControlView, ThemeReapplying {
 }
 
 extension PaneHeader: NSTextFieldDelegate {
+    func controlTextDidChange(_ notification: Notification) {
+        addressSuggestions.type(pathField.stringValue)
+    }
+
     // An IME composition owns Return and Esc, as in Find.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         switch sel {
         case #selector(NSResponder.insertNewline(_:)):
             guard !textView.hasMarkedText() else { return false }
+            if let pick = addressSuggestions.pick {
+                pickAddress(pick)
+                return true
+            }
             guard onAddressSubmit?(pathField.stringValue) == true else {
                 NSSound.beep()
                 return true
@@ -450,8 +536,15 @@ extension PaneHeader: NSTextFieldDelegate {
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             guard !textView.hasMarkedText() else { return false }
-            onAddressEnd?()
+            if addressSuggestions.isOpen {
+                addressSuggestions.close()
+            } else {
+                onAddressEnd?()
+            }
             return true
+        case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+            guard !textView.hasMarkedText() else { return false }
+            return addressSuggestions.keepsArrow(sel == #selector(NSResponder.moveDown(_:)) ? 1 : -1)
         default:
             return false
         }
