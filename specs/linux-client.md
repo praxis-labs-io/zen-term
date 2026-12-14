@@ -1,6 +1,6 @@
-# Linux server
+# Linux client
 
-What is still open in the Linux server project. A Mac adds a Linux machine with Add Machine and works in its workspaces like a Mac's. That shipped, and `docs/architecture.md` describes it. This spec holds only the design left for the deferred tickets.
+The plan for the Linux client project. ZenTerm's app runs only on a Mac; a Linux machine runs ZenTerm Server and `zen`, added from a Mac with Add Machine, as `docs/architecture.md` describes. This spec holds the work that exists because a machine runs no app. A Linux client would decide for its own machine, but a headless server still needs these fixes.
 
 ## A terminal on a machine no app runs on
 
