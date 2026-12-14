@@ -9,6 +9,7 @@ final class LoopbackSite: Sendable {
         let html: String
         var method: String?
         var body: String?
+        var headers: [String: String] = [:]
     }
 
     private let listener: NWListener
@@ -87,6 +88,7 @@ final class LoopbackSite: Sendable {
             let body = Data(page.html.utf8)
             let header =
                 "HTTP/1.1 \(page.status) Status\r\nContent-Type: text/html\r\nContent-Length: \(body.count)\r\n"
+                + page.headers.sorted(by: { $0.key < $1.key }).map { "\($0.key): \($0.value)\r\n" }.joined()
                 + "Connection: close\r\n\r\n"
             connection.send(
                 content: Data(header.utf8) + body,

@@ -5,7 +5,7 @@ import Foundation
 struct SetupCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "setup", abstract: "Teach a coding agent to use zen.",
-        subcommands: [Claude.self, Codex.self, PiAgent.self])
+        subcommands: [Claude.self, Codex.self, PiAgent.self, Agy.self])
 
     struct Options: ParsableArguments {
         @Flag(help: "Remove what setup installed instead.")
@@ -62,6 +62,19 @@ struct SetupCommands: ParsableCommand {
         @OptionGroup var options: Options
 
         static let agent = ManagedAgent.pi
+    }
+
+    struct Agy: AgentSetupCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Install or update the zen plugin for Antigravity.",
+            discussion: """
+                Installs the zen skill and SessionStart hook in ~/.gemini/config/plugins/zen.
+                Setup preserves local edits and newer installs.
+                """)
+
+        @OptionGroup var options: Options
+
+        static let agent = ManagedAgent.agy
     }
 }
 

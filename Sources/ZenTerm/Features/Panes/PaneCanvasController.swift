@@ -30,7 +30,11 @@ final class PaneCanvasController: NSObject {
     private var restoredPageLeaves: Set<PaneID> = []
     var pageImages = PageImageStore.shared
     var pageFolders: PageFolderServer? = PageFolders.shared
+    var pageFavicons: PageFavicons? = PaneCanvasController.chipFavicons
+    static let chipFavicons = PageFavicons(side: IconBadge.Size.regular.imageSide)
     var workspaceEnv: [String: String]
+    // The tab's folder, which a web pane's file address reads relative to.
+    let workspaceFolder: URL?
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
     private var nextID = 1
@@ -96,6 +100,8 @@ final class PaneCanvasController: NSObject {
 
     var onSurfaceStartFailed: ((_ retry: @escaping () -> Void, _ close: @escaping () -> Void) -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
+    var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
+    var onFocusOpenPage: ((Int) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
 
     private func clearZoomIfLeafGone() {
@@ -176,6 +182,7 @@ final class PaneCanvasController: NSObject {
         self.tree = PaneTree(singleLeaf: firstLeaf)
         self.registry = PaneSurfaceRegistry(makeSurface: makeSurface)
         self.workspaceEnv = env
+        workspaceFolder = initialCWD
         self.backingScale = backingScale
         self.isToolFloatOpen = isToolFloatOpen
         super.init()
@@ -291,7 +298,7 @@ final class PaneCanvasController: NSObject {
         restoredPageLeaves.formIntersection(leaves)
         var opened: [PaneID] = []
         for (id, address) in pageAddressByLeaf {
-            let page = PageSurface(folders: pageFolders, markdown: MarkdownPage.renderer)
+            let page = PageSurface(folders: pageFolders, markdown: MarkdownPage.renderer, favicons: pageFavicons)
             page.markdownTheme = MarkdownPage.theme()
             page.delegate = self
             page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
@@ -404,7 +411,7 @@ final class PaneCanvasController: NSObject {
 
     private func pageHostView(for id: PaneID, _ page: PageSurface) -> NSView {
         let header = PaneHeader(
-            content: pageHeaderContent(page),
+            content: Self.pageHeaderContent(page, workspace: workspaceFolder),
             controls: [.back, .forward, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
             onControl: { [weak self, weak page] control in
                 self?.focus(id)
@@ -425,6 +432,9 @@ final class PaneCanvasController: NSObject {
             }
         }
         header.onAddressBegin = { [weak self] in self?.markFocused(id) }
+        header.listAddresses(
+            of: page, workspace: workspaceFolder, openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
+            focus: { [weak self] in self?.onFocusOpenPage?($0) })
         header.onAddressEnd = { [weak page] in page?.focus() }
         page.view.wantsLayer = true
         page.view.layer?.cornerRadius = ChromeMetrics.Radius.control
@@ -454,17 +464,24 @@ final class PaneCanvasController: NSObject {
         onFocusChanged?()
     }
 
-    private func pageHeaderContent(_ page: PageSurface) -> PaneHeader.Content {
-        PaneHeader.Content(
-            process: .web, name: page.title, path: (page.source ?? page.url).map { Self.shownAddress($0) } ?? "")
+    // A title that is only what the address names gives way to it: the host WebKit falls back to, or a file's name,
+    // which leads WebKit's title for an image ("shot.png 644×900 pixels").
+    static func pageHeaderContent(_ page: PageSurface, workspace: URL?) -> PaneHeader.Content {
+        pageHeaderContent(
+            title: page.title, url: page.url, file: page.source, contentType: page.contentType, favicon: page.favicon,
+            workspace: workspace)
     }
 
-    // At rest an address reads without its scheme; a file reads as its path.
-    private static func shownAddress(_ url: URL) -> String {
-        if url.isFileURL { return url.path }
-        let text = url.absoluteString
-        guard let range = text.range(of: "://") else { return text }
-        return String(text[range.upperBound...])
+    static func pageHeaderContent(
+        title: String, url: URL?, file: URL?, contentType: String? = nil, favicon: NSImage? = nil, workspace: URL?
+    ) -> PaneHeader.Content {
+        let address = HeaderAddress.of(url, file: file, workspace: workspace)
+        let repeatsName =
+            file == nil
+            ? title == address.name || title == url?.host(percentEncoded: false) : title.hasPrefix(address.name)
+        return PaneHeader.Content(
+            process: .forPage(file: file, contentType: contentType, favicon: favicon), name: repeatsName ? "" : title,
+            address: address)
     }
 
     private func headerContent(of id: PaneID, _ surface: TerminalSurface) -> PaneHeader.Content {
@@ -479,8 +496,7 @@ final class PaneCanvasController: NSObject {
 
     private func refreshHeader(of id: PaneID) {
         if let page = pageByLeaf[id], let header = hostByLeaf[id]?.header {
-            header.content = pageHeaderContent(page)
-            header.address = page.source?.path ?? page.url?.absoluteString
+            header.content = Self.pageHeaderContent(page, workspace: workspaceFolder)
             header.setEnabled(page.canGoBack, .back)
             header.setEnabled(page.canGoForward, .forward)
             return
@@ -1054,6 +1070,18 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     // A page in a tab never shown holds only its address until the tab mounts.
     var focusesPage: Bool { pageByLeaf[tree.focusedLeaf] != nil || pageAddressByLeaf[tree.focusedLeaf] != nil }
 
+    // A page not yet mounted has only its address, read by its shape since a tab chip may not touch the disk.
+    var focusedPageChip: ProcessIcon? {
+        let id = tree.focusedLeaf
+        if let page = pageByLeaf[id] {
+            return .forPage(file: page.source, contentType: page.contentType, favicon: page.favicon)
+        }
+        guard let address = pageAddressByLeaf[id] else { return nil }
+        let typed = (address as NSString).expandingTildeInPath
+        let named = try? PageAddress.page(from: typed, folder: cwdByLeaf[id], local: false)
+        return .forPage(file: named.flatMap { $0.isFileURL ? $0 : nil }, contentType: nil)
+    }
+
     var pageHandles: [PageHandle] {
         tree.leafIDs.compactMap { id in
             guard let token = tokenByLeaf[id], let page = pageByLeaf[id] else { return nil }
@@ -1076,6 +1104,11 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     }
 
     func focus(token: Int) { leafID(token: token).map { focus($0) } }
+
+    func editAddress(ofPage token: Int) {
+        guard let leaf = leafID(token: token), pageByLeaf[leaf] != nil else { return }
+        hostByLeaf[leaf]?.header?.editAddress()
+    }
 
     private func leafID(of surface: SurfaceID) -> PaneID? {
         surfaceIDByLeaf.first { $0.value == surface }?.key

@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import Foundation
+import PaneKit
 import Testing
 import ZenTermTestSupport
 
@@ -83,6 +84,25 @@ struct PaneSnapshotTests {
         #expect(!PaneSnapshot.isCoveredByFloat(overlay.cardView))
         overlay.removeFromSuperview()
         #expect(!PaneSnapshot.isCoveredByFloat(panel))
+    }
+
+    @Test func mountingAndDetachingAWebFloatInvalidatesThePreviousSnapshotRevision() throws {
+        let frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        let window = NSWindow(contentRect: frame, styleMask: [], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let host = NSView(frame: frame)
+        let floats = PageFloats(host: host, folders: nil, workspace: nil, favicons: nil, machine: { .thisMac })
+        defer { floats.shutdown() }
+        _ = floats.open("", cwd: nil, record: PaneRecord())
+        let before = try #require(PageFloats.snapshotRevision(in: window))
+
+        let content = try #require(window.contentView)
+        content.addSubview(host)
+        #expect(PageFloats.snapshotRevision(in: window) == nil)
+
+        host.removeFromSuperview()
+        let after = try #require(PageFloats.snapshotRevision(in: window))
+        #expect(after != before)
     }
 
     @Test func aPaneNotInTheWindow_answersNotShowing_andWritesNoFile() async throws {

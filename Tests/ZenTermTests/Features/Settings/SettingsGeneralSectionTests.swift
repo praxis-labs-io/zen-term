@@ -10,6 +10,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
     private var section: SettingsFormSection?
     private var detail: NSView?
     private var hostWindow: NSWindow?
+    private let agyFiles = BundledAgentFiles(["skill", "script", "hooks", "digests", "manifest"].map { Data($0.utf8) })
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -32,6 +33,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
                 BundledAgentFiles.digest(of: Data("older pi skill".utf8)),
                 BundledAgentFiles.digest(of: Data("pi extension".utf8)),
             ])
+        AgentCodeSetup.testFiles[.agy] = agyFiles
         AppConfig.reload()
     }
 
@@ -46,6 +48,7 @@ final class SettingsGeneralSectionTests: WindowTestCase {
         AgentCodeSetup.testFiles[.codex] = nil
         AgentCodeSetup.testEnvironments[.pi] = nil
         AgentCodeSetup.testFiles[.pi] = nil
+        AgentCodeSetup.testFiles[.agy] = nil
         try? FileManager.default.removeItem(at: tempRoot)
         try super.tearDownWithError()
     }
@@ -319,6 +322,22 @@ final class SettingsGeneralSectionTests: WindowTestCase {
 
         let updated = AgentSetup(.codex, files: codexFiles, environment: codexEnvironment)
         XCTAssertEqual(try updated.state(), .current)
+    }
+
+    func test_antigravityRowInstallsItsPluginOnReturn() throws {
+        let environment = ["HOME": tempRoot.path]
+        AgentCodeSetup.testEnvironments[.agy] = environment
+        let view = mount()
+        let button = try XCTUnwrap(
+            section?.controlForTesting(SettingsGeneralSection.setupKey(for: .agy)) as? AppButton)
+        waitUntil(button.isEnabled, "the Antigravity setup state to load")
+        let labels = descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+        XCTAssertTrue(labels.contains("Teach Antigravity to use zen"))
+        XCTAssertTrue(labels.contains { $0.contains(".gemini/config/plugins/zen") })
+        XCTAssertEqual(button.title, "Set Up")
+        activate(button)
+        waitUntil(button.title == "Remove", "the Antigravity plugin to install")
+        XCTAssertEqual(try AgentSetup(.agy, files: agyFiles, environment: environment).state(), .current)
     }
 
     private var piRoot: URL { tempRoot.appendingPathComponent("pi") }

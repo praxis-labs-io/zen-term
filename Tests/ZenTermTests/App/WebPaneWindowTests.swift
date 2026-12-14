@@ -189,7 +189,7 @@ final class WebPaneWindowTests: WindowTestCase {
             c, .pageOpen, ControlArgs(dir: .right, address: first.path), caller: try shell(of: c))
         let header = try pageHeader(of: c)
 
-        let field = header.addressFieldForTesting
+        let field = header.addressFieldForTesting.text
         XCTAssertTrue(c.window.makeFirstResponder(field))
         let editor = try XCTUnwrap(field.currentEditor())
         editor.string = second.path

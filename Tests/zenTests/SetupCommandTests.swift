@@ -96,6 +96,21 @@ final class SetupCommandTests: XCTestCase {
             ["Nothing to remove: zen isn't set up for Pi."])
     }
 
+    func test_antigravitySetupThenRerunThenRemove() throws {
+        let files = BundledAgentFiles(["skill", "script", "hooks", "digests", "manifest"].map { Data($0.utf8) })
+        let environment = ["HOME": root.path]
+        let install = try XCTUnwrap(try Zen.parseAsRoot(["setup", "agy"]) as? SetupCommands.Agy)
+        let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "agy", "--remove"]) as? SetupCommands.Agy)
+        XCTAssertEqual(try install.changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(
+            try install.changes(environment: environment, files: files),
+            ["Nothing to change: zen is set up for Antigravity."])
+        XCTAssertEqual(try remove.changes(environment: environment, files: files).count, 5)
+        XCTAssertEqual(
+            try remove.changes(environment: environment, files: files),
+            ["Nothing to remove: zen isn't set up for Antigravity."])
+    }
+
     func test_aMalformedSettingsFileIsAnAppError() throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data("{".utf8).write(to: root.appendingPathComponent("settings.json"))

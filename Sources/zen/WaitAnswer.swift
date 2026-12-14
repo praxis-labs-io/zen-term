@@ -19,6 +19,8 @@ enum WaitAnswer {
         switch result.reason {
         case .timeout: return ZenFailure.timeoutCode
         case .message: return ZenFailure.messageCode
+        case .closed: return ZenFailure.programFailedCode
+        case .url: return 0
         case .stopped, .exited, .output, .noChildren:
             let exits = result.children?.map { ($0.reason, $0.exitCode) } ?? [(result.reason, result.exitCode)]
             return exits.contains(where: failed) ? ZenFailure.programFailedCode : 0

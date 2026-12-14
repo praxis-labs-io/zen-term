@@ -58,6 +58,7 @@ final class KeyInterceptor {
         case nextWaitingAgent
         case toggleAgentPicker
         case keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay
+        case newWebPane(WebPanePlacement)
     }
 
     var onReservedChord: ((ReservedChord) -> Void)?

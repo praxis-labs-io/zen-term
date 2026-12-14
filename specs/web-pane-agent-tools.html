@@ -55,7 +55,7 @@
   <li><b>Snapshots cover any pane, chrome included.</b> A terminal pane's header, padding and corners need checking as much as a page's. <code>PageSurface.snapshot()</code> captures page content only, without the layer that clips it, so it does not answer the corner question.</li>
   <li><b>Snapshots need no Screen Recording permission.</b> The app captures its own window. If no capture path works without that permission, the snapshot ticket stops and reports back before building anything.</li>
   <li><b>Script runs in the page's own world.</b> Running there lets an agent call the page's own functions and read its globals, which a dev server check needs. Link collection and text waits keep their separate client world.</li>
-  <li><b>Any web pane runs script.</b> <code>page.eval</code> works on every web pane, and web panes on the same machine share their sign-ins. The control protocol's security section says what it reaches. A process of the user can already type into any terminal with <code>pane.send</code>.</li>
+  <li><b>Any web pane runs script.</b> <code>page.eval</code> works on web panes outside floats, and web panes on the same machine share their sign-ins. The control protocol's security section says what it reaches. A process of the user can already type into any terminal with <code>pane.send</code>.</li>
   <li><b>Sizes are points: the tab's canvas and each pane's bounds.</b> <code>view</code> reports each pane's bounds within its tab's canvas, and the canvas size. A caller computes fractions from those. One unit avoids a second, rounded one.</li>
   <li><b>No window or screen sizes yet.</b> No verb moves or sizes a window, so nothing would act on them. They come with a window resize verb, if one ships. The backing scale goes on the snapshot answer, its only use.</li>
   <li><b>Resize sets a size directly.</b> <code>pane.resize</code> takes a fraction of the canvas or points along one axis and sets the nearest enclosing split's ratio to reach it. It never moves focus. The 4% keyboard step stays as it is.</li>
@@ -313,7 +313,7 @@
   <li>The reload keeps the scroll position.</li>
   <li>A burst of writes reloads once.</li>
 </ul>
-<p>As built: the server's <code>folder.watch</code> is a long poll on a served folder. It answers the folder's stamp, a hash of each entry's path, size and modified time, at once without <code>since</code>, else once the stamp differs from <code>since</code> and has held for one 200 ms read, or unchanged at <code>timeout</code>. It polls, so it needs no dependency; hidden entries and those past the first 5,000 are not watched. It takes <code>on</code>. <code>PageFolders</code> holds one watch per served folder, and a page reloads with WebKit's own reload, which keeps the scroll position. A folder on another machine is watched with <code>on</code> naming it, so its page reloads the same way.</p>
+<p>As built: the server's <code>folder.watch</code> is a long poll on a served folder. It answers the folder's stamp, a hash of each entry's path, size and modified time, at once without <code>since</code>, else once the stamp differs from <code>since</code> and has held for one 200 ms read, or unchanged at <code>timeout</code>. It polls, so it needs no dependency; hidden entries and those past the first 5,000 are not watched. It takes <code>on</code>. <code>PageFolders</code> holds one watch per served folder. Before reloading, the page reads the DOM scroll offset and restores it when the new DOM can reach that offset. A folder on another machine is watched with <code>on</code> naming it, so its page reloads the same way.</p>
 </section>
 
 <section class="card">
@@ -385,6 +385,65 @@
 <h3>21. Agents' pages keep their own sessions, and an agent reaches only its pages</h3>
 <p>Slice 6 landed persistent website data stores per machine. A web pane on another machine uses that machine's store, including when a person opens the page or the app restores it. This Mac's panes use WebKit's default store. Cookie, storage and sign-in state stay within each machine's store.</p>
 <p>The local agent ownership rules and separate agent sessions on the same machine remain part of this ticket.</p>
+</section>
+
+<section class="card">
+<h3>27. A web pane's address reads as a field and shows a short address</h3>
+<p>A web pane's address is plain muted text beside the title, so nothing shows that it takes typing, and a file shows its whole path. The address becomes a field, and at rest it shows the shortest form that still names the page. Editing still shows the full URL or path. A combo box with history, favicons as the chip and a chip for each kind of file are later tickets.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>A web pane's address slot draws as a field: <code>fill(.rest)</code> at rest, <code>fill(.hover)</code> under the pointer, <code>focusRing</code> while editing. A terminal pane's header is unchanged.</li>
+  <li>A site shows its host in <code>ink(.normal)</code> and its path in <code>ink(.faint)</code>, without a leading <code>www.</code> or a lone trailing slash. 127.0.0.1 and ::1 read as localhost. Plain http off loopback shows a Not Secure badge. The field leads with a lock for https and a server glyph for loopback, and no glyph for plain http.</li>
+  <li>A file shows its path relative to the pane's workspace folder when inside it; else, in a temporary folder, its name with a Temp badge; else, under home, the path with home as <code>~</code>; else the full path. A path too long for the slot truncates in the middle, keeping the first folder and the name. The folder part takes <code>ink(.faint)</code>, the name <code>ink(.normal)</code>. A file's field has no glyph.</li>
+  <li>When the page title equals the file name, the header drops the title and the address holds the row.</li>
+  <li>Editing shows the full URL or path. Return loads and Esc puts it back.</li>
+</ul>
+<p>As built: <code>HeaderAddress</code> holds the full address and the shown one in three parts: a quiet folder, the name, a quiet detail, plus its glyph and badge. It fits a long folder to the slot by keeping the first folder and as many folders before the name as fit, with … between. The filename takes the room when the first folder cannot fit. The workspace folder is the tab's folder (<code>TabController.openedCWD</code>), which <code>PaneCanvasController</code> and <code>PageFloats</code> pass in. <code>PaneAddressField</code>, a <code>ControlView</code>, wraps the header's path text with the fill, the glyph and the badge; in a terminal header it draws nothing and has no inset. A click in its padding edits the address too. At rest an editable field has no intrinsic width, so a width cap holds the text to its own width and the badge follows it; while editing the text fills the field and the badge hides. A title that is only what the address names gives way to it: a file's name, or a title that starts with it, as WebKit's title for an image does (<code>screenshot.png 644×900 pixels</code>), or the host WebKit falls back to for a page with no title, such as <code>127.0.0.1</code> beside <code>localhost:60107</code>. The badge is a state word in muted caption ink, as <code>ListRow</code>'s title suffix is, since the system has no text badge primitive.</p>
+</section>
+
+<section class="card">
+<h3>28. A web pane showing a file takes a chip for the file's kind</h3>
+<p>Every web pane takes the Web chip today, a blue globe, so a Markdown file, an image and a site read the same in the pane header and the tab. A file takes its kind's chip instead, and a site keeps the globe. Favicons and the address field are other tickets.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>Markdown (<code>.md</code>, <code>.markdown</code>), HTML (<code>.html</code>, <code>.htm</code>) and JSON (<code>.json</code>) take a brand chip of Simple Icons' <code>markdown</code>, <code>html5</code> and <code>json</code>. Images (<code>.png</code> <code>.jpg</code> <code>.jpeg</code> <code>.gif</code> <code>.webp</code> <code>.svg</code>), video (<code>.mp4</code> <code>.mov</code> <code>.webm</code>) and every other file, PDF included, take a blue kind of Lucide's <code>image</code>, <code>film</code> and <code>file-text</code>.</li>
+  <li>The kind comes from the extension, falling back to the content type the server sent.</li>
+  <li>The chip shows everywhere a web pane's chip shows: its header, as a split or a float, and its tab.</li>
+  <li>Brand chips keep their fill in every icon style; kind chips follow solid, tinted and neutral.</li>
+  <li>The SVGs ship unmodified and are in the third-party notices. <code>docs/design-system.md</code> names the new kinds.</li>
+  <li>The kind mapping is tested below the window, one case per kind plus the content-type fallback.</li>
+</ul>
+<p>As built: <code>PageFileKind</code> maps a file and a content type to its kind, and <code>ProcessIcon.forPage(file:contentType:)</code> turns the kind into its chip, the globe when the page shows no file. The file is <code>PageSurface.source</code>, a file URL or a file served from its folder. <code>PageSurface.contentType</code> is the main document's MIME type, kept per history entry as the status is. The pane header and a float's header read it through <code>PaneCanvasController.pageHeaderContent</code>, and the tab through <code>focusedPageChip</code>, which reads a page not yet mounted from its address by shape alone, as <code>PageAddress</code> reads a path on another machine, since a tab chip renders on the main thread and may not touch the disk. A web pane has no Agents list row, so nothing else draws its chip. Part 1d of the designs draws every kind as a neutral Lucide chip; the ticket gives Markdown, HTML and JSON brand chips instead.</p>
+</section>
+
+<section class="card">
+<h3>29. The address field lists this pane's history and the open pages</h3>
+<p>Depends on ticket 27. The address becomes a combo box: a list under the field suggests pages and never replaces typing. A third section, Recent, needs a history store and is a later ticket.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>Clicking the address, or focusing it from the keyboard, opens a list under the field while the field keeps the keyboard. Typing filters the list. Up and Down move the highlight. Return loads the highlighted row, or what was typed when nothing is highlighted or the typed text matches no row. Esc closes the list first, then puts the address back.</li>
+  <li>The list has two sections. This Pane holds the page's back and forward entries, newest first, with the current page marked. Open Pages holds the web panes in other tabs and workspaces. Each row shows the page title, the short address <code>HeaderAddress</code> gives, and the page's chip.</li>
+  <li>Picking a row in This Pane moves through history to that entry, with no fresh load. Picking a row in Open Pages focuses that pane and loads nothing.</li>
+  <li>The field shows a chevron at its trailing end, which opens the list too.</li>
+  <li>It is built from <code>ListPopover</code> and <code>FieldSuggestions</code>, anchored to the header's address field.</li>
+  <li>The filtering, the sections and what a pick does are tested below the window. The click, the chevron and the keyboard each have one window test.</li>
+</ul>
+<p>As built: <code>FieldSuggestions</code> holds sections of suggestions, each a query text, a <code>ListRow.Content</code> and its owner's id, and filters each section under its caption. <code>highlightsFirstMatch: false</code> leaves the highlight empty until an arrow or the pointer sets it, so Return submits what was typed. <code>SuggestionList</code> is the list on screen, <code>FieldSuggestions</code> in a <code>ListPopover</code>, which <code>SuggestionField</code> and the header share; sections are split by <code>ListPopover.Row.sectionDivider</code>. <code>PageSurface.history</code> reads the back and forward list as <code>PageHistoryEntry</code> values with their offset from the page showing and a stable ID. <code>goToHistoryEntry(_:)</code> picks by ID, since the offset can change before selection. <code>PageAddressList</code> builds the two sections and maps a row to its pick; <code>AddressSuggestions</code> holds what the open list shows and what was typed. The address the field holds as editing begins is not a query, so the whole list shows until a key is typed. <code>OpenPages</code> reads the pages of every window but the asking tab's, and focuses one through <code>WindowController.focusPage</code>. Selecting a hidden page exits Focus Mode in its tab. The row shows the page's chip, the title, the address as <code>ListRow</code>'s title suffix, and Current or the workspace's name as its note. History rows use the cached site favicon and the entry's MIME type. A click on the field while its list is open closes the list and goes no further, as a picker's anchor does; a click on the chevron or the padding of a field being edited opens it again.</p>
+</section>
+
+<section class="card">
+<h3>30. A site's favicon takes the place of the Web chip</h3>
+<p>Ticket 28 gave a file its kind's chip. Every site still takes the globe, so a dev server and the docs beside it read the same. A site takes its favicon, as Part 1c of the designs shows. A file keeps its kind's chip even when an HTML file declares a favicon. Depends on ticket 20.</p>
+<div class="dw">Done when</div>
+<ul>
+  <li>After a site loads, the page finds its icon: the best <code>&lt;link rel="icon"&gt;</code> or <code>apple-touch-icon</code> for the chip's size, else <code>/favicon.ico</code> at the page's origin. It fetches and decodes PNG, ICO and SVG, all off the main thread.</li>
+  <li>The chip draws the favicon on <code>chipRaised</code> at <code>Radius.icon</code>, as an artwork chip draws, in every icon style. A site with no usable favicon keeps the Web chip, with no flash of a broken image.</li>
+  <li>The favicon shows wherever ticket 28's page chip shows: the pane header and the tab chip, through the same path.</li>
+  <li>Favicons are cached by origin for the app's run, so a second pane on the same site, or a load within the site, fetches nothing. A site found to have none is asked again when its page reloads.</li>
+  <li>A page on another machine fetches its favicon through the forward its page loads through. A served file never fetches a favicon.</li>
+  <li>The choice of icon link, the fallback order and the cache are tested below the window.</li>
+</ul>
+<p>As built: <code>ProcessIcon.Look.favicon(NSImage)</code> is the one look whose image arrives at runtime, and <code>ProcessIcon.forPage(file:contentType:favicon:)</code> returns it for a site that has one. <code>IconBadge</code> paints it as it paints an artwork chip, with <code>chipRaised</code> as the fill and no tint. <code>PageSurface.favicon</code> holds the image. On a commit it takes the cached icon of the new site, so a load within a site keeps its chip and a load to another site drops it. On a finish it asks <code>PageFavicons</code>, which the chrome makes once at the chip's size (<code>PaneCanvasController.chipFavicons</code>) and hands to every page, in a pane or a float. <code>PageIconLink.candidates</code> orders the links a script reads in the client world: a scalable icon, then the smallest that fills the chip's pixels, then an unsized <code>icon</code>, then an unsized <code>apple-touch-icon</code>, then the largest that falls short, then <code>/favicon.ico</code>. Only http, https and <code>data:</code> links count, so a site cannot name a file on disk. <code>PageFavicons</code> tries each in turn, downloading with an ephemeral <code>URLSession</code> without cookies or stored credentials and drawing the bytes into a bitmap in a <code>@concurrent</code> function, so bytes that are no image yield no icon and the chip stays the globe. It keeps one answer per site, a miss included, and two pages asking at once share one lookup. A site is the origin of <code>PageSurface.url</code>, plus the machine for a loopback page on another machine. Relative links and <code>/favicon.ico</code> resolve against the web view's own URL, this Mac's end of the forward. An absolute loopback link or redirect outside an existing forward opens a forward on the page's machine. A lookup abandoned when its pane closes leaves the site uncached. A page whose <code>source</code> is a file has no site. A favicon that changes during the app's run, and a page that sets its icon after its load finishes, keep the first answer. A tab not yet mounted has no <code>PageSurface</code>, so it shows the globe until it mounts.</p>
 </section>
 
 </main>

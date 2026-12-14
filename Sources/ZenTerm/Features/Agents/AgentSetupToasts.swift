@@ -34,6 +34,7 @@ final class AgentSetupToasts {
             case .claude: "New Claude sessions load the zen skill."
             case .codex: codexTrustMessage
             case .pi: "New Pi sessions load the zen skill."
+            case .agy: "New Antigravity sessions\nload the zen skill."
             }
         return ToastContent(variant: .positive, title: "\(agent.displayName) Can Use zen", message: message)
     }
@@ -44,6 +45,7 @@ final class AgentSetupToasts {
             case .claude: "New Claude sessions load it."
             case .codex: codexTrustMessage
             case .pi: "New Pi sessions load it."
+            case .agy: "New Antigravity sessions load it."
             }
         return ToastContent(variant: .info, title: "Updated zen for \(agent.displayName)", message: message)
     }
@@ -54,8 +56,12 @@ final class AgentSetupToasts {
 
     static func setupPrompt(for agent: ManagedAgent, in folder: String) -> AgentSetupPrompt {
         let integration = agent == .pi ? "a Pi extension" : "a session hook"
+        let message =
+            agent == .agy
+            ? "Install the zen skill and session hook\nin Antigravity's plugin folder."
+            : "The zen skill and \(integration),\nin \(folder)"
         return AgentSetupPrompt(
-            title: "Teach \(agent.displayName) to Use zen?", message: "The zen skill and \(integration),\nin \(folder)",
+            title: "Teach \(agent.displayName) to Use zen?", message: message,
             confirm: "Set Up", decline: "Don't Ask Again")
     }
 

@@ -279,8 +279,22 @@ search. `PaneCanvasController` keeps web pane leaves in `pageByLeaf`, beside the
 so a terminal-only call site reads no surface for them. A web pane has a nav token and a
 `PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back, forward and
 reload, and its path slot is the address, editable on click. The control socket reaches it through
-`page.open`, `page.navigate`, `page.read`, `page.eval` and `page.console`, which
+`page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
+
+**A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
+site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else
+`/favicon.ico`. `PageFavicons` fetches and decodes off the main thread and keeps one answer per
+site for the app's run. A site with no usable icon is asked again when its page reloads. A site is the page's origin, with its
+machine for a loopback page on another machine, whose fetch goes to this Mac's end of the page's
+forward. A page showing a file has no site, so it fetches nothing.
+
+**A web float is a page a person acts on.** `PageFloats`, which each `TabController` owns, shows
+one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab,
+and it never passes through `ToolFloatController`, which holds only terminals. Its `PageHandle` is
+`isFloat`, so `PageResponder` refuses to read it, run script in it or capture it, a snapshot of
+any pane of its tab is refused since the capture would show the float, and the layout keeps none. `PageSurface.visits` keeps the main-frame URLs a page goes to, from its `url`, so
+`page.wait` answers a callback the person reached before the agent asked.
 
 **A file loads over http from ZenTerm Server.** WebKit's `loadFileURL` gives a page no origin, so
 its `fetch` of a file beside it fails and its module scripts never run. `PageSurface` asks its
@@ -390,7 +404,8 @@ and keycaps derive from `order` at render time. A label is `pinnedTitle ?? liveT
 `WindowController` owns one window: its workspaces, the toast presenter, tool floats, the
 single modal slot, tab bar and dock. `WorkspaceController` owns one workspace: a `TabList`,
 its `TabController`s and their titles. `TabController` owns one tab: a
-`PaneCanvasController`, two drawers and its float panes (`PaneFloats`).
+`PaneCanvasController`, two drawers, its float panes (`PaneFloats`) and its web floats
+(`PageFloats`).
 
 The launch window opens at the frame `WindowFrameMemory` holds, clamped into the display it
 overlaps most, or centered when it holds none. Every window records its frame there when it moves,
@@ -856,7 +871,7 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionField`, the sidebar
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField` or a web pane's address, the sidebar
   row menu, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
   below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click
@@ -1922,7 +1937,7 @@ reports none.
 
 ## What does not exist
 
-- No web pane drawers or floats, and restore does not refocus a web pane. No built-in floats
+- No web pane drawers, and restore does not refocus a web pane. No built-in floats
   besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
 - No smooth scroll, no drag-to-reorder in the tab bar.

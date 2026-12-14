@@ -8,6 +8,8 @@ struct ProcessIcon: Equatable {
     enum Look: Equatable {
         case brand(fill: TerminalColor, glyph: TerminalColor)
         case artwork(fill: TerminalColor)
+        // The one look whose image arrives at runtime: a site's favicon, compared by identity.
+        case favicon(NSImage)
         case neutral
         case muted
         case faint
@@ -52,6 +54,7 @@ struct ProcessIcon: Equatable {
     var image: NSImage? {
         switch look {
         case .artwork: return BrandMark.artwork(mark)
+        case .favicon(let image): return image
         case .catalog: return IconCatalog.image(mark, weight: .regular)
         case .brand, .neutral, .muted, .faint, .purpose, .accent, .warning: return BrandMark.image(mark)
         }
@@ -95,6 +98,22 @@ struct ProcessIcon: Equatable {
     static let reconnecting = warning("Reconnecting", "rotate-cw")
     static let waiting = warning("Waiting", "hourglass")
     static let notConnected = warning("Not Connected", "server-off")
+
+    // A page showing a file takes its kind's chip, whatever favicon it declares; a site takes its favicon, else the globe.
+    static func forPage(file: URL?, contentType: String?, favicon: NSImage? = nil) -> ProcessIcon {
+        guard let file else {
+            return favicon.map { ProcessIcon(name: web.name, mark: web.mark, look: .favicon($0), scale: brandScale) }
+                ?? web
+        }
+        switch PageFileKind.of(file, contentType: contentType) {
+        case .markdown: return brand("Markdown", "markdown", 0x000000, 0xFFFFFF)
+        case .html: return brand("HTML", "html5", 0xE34F26, 0xFFFFFF)
+        case .json: return brand("JSON", "json", 0x000000, 0xFFFFFF)
+        case .image: return kind("Image", "image", .blue)
+        case .video: return kind("Video", "film", .blue)
+        case .document: return kind("Document", "file-text", .blue)
+        }
+    }
 
     static func sizedBy(_ owner: TerminalSizeOwner) -> ProcessIcon {
         switch owner {
@@ -257,7 +276,10 @@ struct ProcessIcon: Equatable {
         (agents.map(\.icon) + programs.map(\.icon)).map { ($0.mark, $0) }, uniquingKeysWith: { first, _ in first })
 
     static var allForTesting: [ProcessIcon] {
-        [shell, unknownAgent, worktree] + agents.map(\.icon) + programs.map(\.icon)
+        [shell, unknownAgent, worktree, web] + agents.map(\.icon) + programs.map(\.icon)
+            + ["md", "html", "json", "png", "mp4", "pdf"].map {
+                forPage(file: URL(fileURLWithPath: "/page.\($0)"), contentType: nil)
+            }
     }
 
     static var programNamesForTesting: [String] { (agents + programs).flatMap(\.names) }
