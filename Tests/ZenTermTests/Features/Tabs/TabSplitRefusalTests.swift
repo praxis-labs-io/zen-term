@@ -23,7 +23,7 @@ final class TabSplitRefusalTests {
         let token = try #require(tab.paneHandles.first?.token)
         #expect(tab.splitRefusal(pane: token, axis: .vertical) == nil)
 
-        mounted.resize(to: NSSize(width: 200, height: 700))
+        mounted.resize(to: NSSize(width: 600, height: 700))
         #expect(tab.splitRefusal(pane: token, axis: .vertical) == .tooSmall)
         #expect(tab.splitRefusal(pane: token, axis: .horizontal) == nil)
         #expect(tab.split(pane: token, axis: .vertical, command: nil, cwd: nil) == .tooSmall)

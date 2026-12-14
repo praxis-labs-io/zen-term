@@ -1,5 +1,6 @@
 import AppKit
 import ControlProtocol
+import PaneKit
 import Testing
 import ZenTermTestSupport
 
@@ -19,6 +20,19 @@ final class TabGeometryTests {
     }
 
     private var tab: TabController { mounted.tab }
+
+    @Test func theWindowSizeHoldingThePaneFloors_isTheCurrentSizeLessTheCanvasRoomAboveThem() throws {
+        tab.split(.vertical)
+        mounted.settle()
+        let canvas = try #require(tab.geometry(in: mounted.root).canvas)
+        let needed = NSSize(width: 2 * PaneFloor.width + ChromeMetrics.panelGap, height: PaneFloor.height)
+        let window = NSSize(width: 1400, height: 900)
+
+        let floor = try #require(tab.windowSizeHoldingPaneFloors(from: window))
+
+        #expect(abs(floor.width - (window.width - (canvas.width - needed.width))) <= 0.5)
+        #expect(abs(floor.height - (window.height - (canvas.height - needed.height))) <= 0.5)
+    }
 
     @Test func anOpenDrawer_isMeasuredInTheWindow_andTheCanvasGivesUpItsWidthAndTheGap() throws {
         let pane = try #require(tab.paneHandles.first?.token)

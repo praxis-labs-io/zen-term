@@ -115,7 +115,7 @@ final class MachineRecipesTests {
         air.file += "env = STAGE=dev\n"
         let workspace = try restored([tab(recipe: 0)])
         let built = tabs[0]
-        built.view.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        built.view.frame = NSRect(x: 0, y: 0, width: 1600, height: 600)
         built.start()
         built.view.layoutSubtreeIfNeeded()
         let running = launches.count

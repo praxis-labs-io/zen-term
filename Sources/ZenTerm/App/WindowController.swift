@@ -449,6 +449,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         layoutContainer()
         yieldSidebarIfNarrow()
         window.delegate = self
+        window.paneFloorSize = { [weak self] in self?.activeController?.windowSizeHoldingPaneFloors(from: $0) }
         window.onPress = { [weak self] in self?.markUsed() }
         wireModes()
         attentionCoordinator.observeChanges()
@@ -1867,14 +1868,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.toggle(holding: onScreen, in: container)
     }
 
-    private var canDockSidebar: Bool {
-        window.contentWidth >= SidebarController.minimumDockableWidth
-    }
+    private var canDockSidebar: Bool { window.contentWidth >= SidebarController.minimumDockableWidth }
 
-    private func yieldSidebarIfNarrow() {
-        guard !canDockSidebar else { return }
-        sidebar.yieldToNarrowWindow(in: container)
-    }
+    private func yieldSidebarIfNarrow() { if !canDockSidebar { sidebar.yieldToNarrowWindow(in: container) } }
 
     private var preFillFrame: NSRect?
     var layoutFrame: NSRect { preFillFrame ?? window.frame }
@@ -2283,6 +2279,10 @@ extension WindowController: NSWindowDelegate {
     }
 
     func windowDidEndLiveResize(_ notification: Notification) { rememberFrame() }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        window.sizeKeepingPaneFloors(frameSize)
+    }
 
     func windowDidMove(_ notification: Notification) { rememberFrame() }
 

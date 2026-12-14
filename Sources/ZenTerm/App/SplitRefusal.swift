@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import PaneKit
 
 // Why a pane does not split, in the words pane.can_split answers.
 @MainActor
@@ -12,15 +13,21 @@ enum SplitRefusal {
         case .tree: break
         }
         return place.window.splitRefusal(token, in: place.tab, axis: direction.axis).map {
-            refusal(of: $0, splitting: token)
+            refusal(of: $0, splitting: token, axis: direction.axis)
         }
     }
 
-    static func refusal(of result: PaneSplitResult?, splitting token: Int) -> ControlError {
+    private static func refusal(of result: PaneSplitResult?, splitting token: Int, axis: SplitAxis) -> ControlError {
         switch result {
         case .focusMode?: ControlError(.refused, "Pane \(token)'s tab is in Focus Mode. Exit Focus Mode to split.")
-        case .tooSmall?: ControlError(.failed, "Pane \(token) is too small to split.")
+        case .tooSmall?: ControlError(.failed, tooSmall(token, axis))
         case .opened?, nil: ControlError(.notFound, "There is no pane \(token).")
         }
+    }
+
+    private static func tooSmall(_ token: Int, _ axis: SplitAxis) -> String {
+        let side = axis == .vertical ? "right" : "down"
+        return "Pane \(token) is too small to split \(side). Each of the two panes needs "
+            + "\(Int(PaneFloor.width)) pt of width and \(Int(PaneFloor.height)) pt of height."
     }
 }

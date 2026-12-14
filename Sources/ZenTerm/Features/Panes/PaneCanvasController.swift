@@ -54,9 +54,7 @@ final class PaneCanvasController: NSObject {
 
     private let isToolFloatOpen: () -> Bool
 
-    private static let minSplitExtent: CGFloat = 240
     private static let resizeStep: Double = 0.04
-    private static let minSplitRatio: Double = 0.12
 
     /// Fires only when the last shell exits on its own; a ⌘W goes through `closeFocused()`.
     var onLastPaneClosed: ((TerminalCloser) -> Void)?
@@ -783,6 +781,16 @@ final class PaneCanvasController: NSObject {
         return newLeaf
     }
 
+    // How far the canvas can shrink before a pane meets its floor, negative where a pane is already under it. Nil
+    // until the canvas is laid out, since an empty canvas says nothing about the room around it.
+    var roomAboveFloors: NSSize? {
+        guard !canvasView.bounds.isEmpty else { return nil }
+        let gap = Double(ChromeMetrics.panelGap)
+        return NSSize(
+            width: canvasView.bounds.width - tree.root.minimumExtent(on: .vertical, gap: gap),
+            height: canvasView.bounds.height - tree.root.minimumExtent(on: .horizontal, gap: gap))
+    }
+
     func hasRoomToSplit(token: Int, axis: SplitAxis) -> Bool {
         guard let host = leafID(token: token).flatMap({ hostByLeaf[$0] }) else { return false }
         return Self.hasRoomToSplit(host, axis)
@@ -790,7 +798,8 @@ final class PaneCanvasController: NSObject {
 
     private static func hasRoomToSplit(_ host: PanelHostView, _ axis: SplitAxis) -> Bool {
         let size = host.bounds.size
-        return (axis == .vertical ? size.width : size.height) >= minSplitExtent
+        return PaneFloor.hasRoomToSplit(
+            width: Double(size.width), height: Double(size.height), on: axis, gap: Double(ChromeMetrics.panelGap))
     }
 
     private func refreshHeaderControls(of id: PaneID, _ host: PanelHostView) {
@@ -815,8 +824,8 @@ final class PaneCanvasController: NSObject {
     func resize(_ direction: Direction) {
         let axis: SplitAxis = (direction == .left || direction == .right) ? .vertical : .horizontal
         let positive = (direction == .right || direction == .down)
-        guard let split = tree.edgeSplitID(for: tree.focusedLeaf, axis: axis, positive: positive),
-            let current = tree.ratio(of: split)
+        guard zoomedLeaf == nil, let split = tree.edgeSplitID(for: tree.focusedLeaf, axis: axis, positive: positive),
+            let current = fittedRatio(tree.ratio(of: split) ?? 0.5, of: split, axis: axis)
         else {
             NSSound.beep()
             return
@@ -843,35 +852,27 @@ final class PaneCanvasController: NSObject {
             case .points(let points): points
             }
         let side = (span + Double(ChromeMetrics.panelGap) / 2) / Double(extent)
-        if let ratio = container.ratioFittingPanes(CGFloat(onSideA ? side : 1 - side), minimum: Self.minSplitExtent) {
-            applyRatio(Double(ratio), to: split, axis: axis)
-        }
+        applyRatio(onSideA ? side : 1 - side, to: split, axis: axis)
         canvasView.layoutSubtreeIfNeeded()
         return true
     }
 
     @discardableResult
     private func applyRatio(_ proposed: Double, to split: SplitID, axis: SplitAxis) -> Bool {
-        guard let current = tree.ratio(of: split) else { return false }
-        let minRatio = minRatioForSplit(split, axis: axis)
-        let next = min(max(proposed, minRatio), 1 - minRatio)
-        guard abs(next - current) > 1e-6 else { return false }
+        guard let stored = tree.ratio(of: split), let shown = fittedRatio(stored, of: split, axis: axis),
+            let next = fittedRatio(proposed, of: split, axis: axis), let container = splitViewByID[split],
+            abs(next - shown) > 1e-6
+        else { return false }
         tree = tree.settingRatio(split, to: next)
-        if let container = splitViewByID[split] {
-            container.setRatio(next)
-        } else {
-            reconcileAndRender(endingRemovedBy: .agent)
-            focusActivePane()
-        }
+        container.setRatio(next)
         return true
     }
 
-    private func minRatioForSplit(_ split: SplitID, axis: SplitAxis) -> Double {
-        guard let view = splitViewByID[split] else { return Self.minSplitRatio }
-        let extent = axis == .vertical ? view.bounds.width : view.bounds.height
-        guard extent > 0 else { return Self.minSplitRatio }
-        let floor = Double(Self.minSplitExtent + ChromeMetrics.panelGap / 2)
-        return min(0.5, floor / Double(extent))
+    private func fittedRatio(_ proposed: Double, of split: SplitID, axis: SplitAxis) -> Double? {
+        guard let container = splitViewByID[split] else { return nil }
+        let extent = axis == .vertical ? container.bounds.width : container.bounds.height
+        return tree.ratio(
+            proposed, keepingFloorsOf: split, extent: Double(extent), gap: Double(ChromeMetrics.panelGap))
     }
 
     @discardableResult

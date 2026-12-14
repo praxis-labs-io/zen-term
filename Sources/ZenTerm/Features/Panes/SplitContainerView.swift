@@ -2,6 +2,12 @@ import AppKit
 import PaneKit
 
 final class SplitContainerView: NSView {
+    // Both sit below the window staying put, so neither ever grows the window: `HostWindow.sizeKeepingPaneFloors`
+    // stops a resize drag at the floors instead. A ratio yields to the floors, and a nested ratio to every ratio above
+    // it, so a divider being moved lands where it was put and the panes inside give way.
+    private static let floorPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 1
+    private static let outermostRatioPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 11
+    private let depth: Int
     // A multiplier is immutable, so `setRatio` swaps the constraint.
     private var ratioConstraint: NSLayoutConstraint?
     private var firstChild: SplitContainerView?
@@ -18,8 +24,9 @@ final class SplitContainerView: NSView {
     init(
         node: PaneNode, gutter: CGFloat = ChromeMetrics.panelGap,
         register: ((SplitID, SplitContainerView) -> Void)? = nil, onDrag: SplitDivider.DragHandler? = nil,
-        leafView: (PaneID) -> NSView
+        depth: Int = 0, leafView: (PaneID) -> NSView
     ) {
+        self.depth = depth
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         build(node, gutter: gutter, register: register, onDrag: onDrag, leafView: leafView)
@@ -43,27 +50,6 @@ final class SplitContainerView: NSView {
         let next = makeRatioConstraint(ratio, first: firstChild, axis: splitAxis)
         next.isActive = true
         ratioConstraint = next
-    }
-
-    func ratioFittingPanes(_ proposed: CGFloat, minimum: CGFloat) -> CGFloat? {
-        guard let axis = splitAxis, let firstChild, let secondChild else { return nil }
-        let extent = axis == .vertical ? bounds.width : bounds.height
-        guard extent > 0 else { return nil }
-        let firstMinimum = firstChild.minimumExtent(on: axis, paneMinimum: minimum)
-        let secondMinimum = secondChild.minimumExtent(on: axis, paneMinimum: minimum)
-        let lower = (firstMinimum + gutter / 2) / extent
-        let upper = 1 - (secondMinimum + gutter / 2) / extent
-        guard lower <= upper else { return nil }
-        return min(max(proposed, lower), upper)
-    }
-
-    private func minimumExtent(on axis: SplitAxis, paneMinimum: CGFloat) -> CGFloat {
-        guard let splitAxis, let ratioConstraint, let firstChild, let secondChild else { return paneMinimum }
-        let first = firstChild.minimumExtent(on: axis, paneMinimum: paneMinimum)
-        let second = secondChild.minimumExtent(on: axis, paneMinimum: paneMinimum)
-        guard splitAxis == axis else { return max(first, second) }
-        let ratio = ratioConstraint.multiplier
-        return max((first + gutter / 2) / ratio, (second + gutter / 2) / (1 - ratio))
     }
 
     private func settleSplitIn() {
@@ -143,11 +129,14 @@ final class SplitContainerView: NSView {
     }
 
     private func makeRatioConstraint(_ ratio: Double, first: NSView, axis: SplitAxis) -> NSLayoutConstraint {
-        axis == .vertical
+        let constraint =
+            axis == .vertical
             ? first.widthAnchor.constraint(
                 equalTo: widthAnchor, multiplier: ratio, constant: -gutter / 2)
             : first.heightAnchor.constraint(
                 equalTo: heightAnchor, multiplier: ratio, constant: -gutter / 2)
+        constraint.priority = Self.outermostRatioPriority - Float(min(depth, 200))
+        return constraint
     }
 
     private func build(
@@ -166,13 +155,19 @@ final class SplitContainerView: NSView {
                 v.topAnchor.constraint(equalTo: topAnchor),
                 v.bottomAnchor.constraint(equalTo: bottomAnchor),
             ])
+            let floors = [
+                widthAnchor.constraint(greaterThanOrEqualToConstant: PaneFloor.width),
+                heightAnchor.constraint(greaterThanOrEqualToConstant: PaneFloor.height),
+            ]
+            for floor in floors { floor.priority = Self.floorPriority }
+            NSLayoutConstraint.activate(floors)
 
         case .split(let id, let axis, let ratio, let a, let b):
             register?(id, self)
             let first = SplitContainerView(
-                node: a, gutter: gutter, register: register, onDrag: onDrag, leafView: leafView)
+                node: a, gutter: gutter, register: register, onDrag: onDrag, depth: depth + 1, leafView: leafView)
             let second = SplitContainerView(
-                node: b, gutter: gutter, register: register, onDrag: onDrag, leafView: leafView)
+                node: b, gutter: gutter, register: register, onDrag: onDrag, depth: depth + 1, leafView: leafView)
             addSubview(first)
             addSubview(second)
             firstChild = first

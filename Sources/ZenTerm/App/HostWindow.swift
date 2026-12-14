@@ -76,12 +76,29 @@ final class HostWindow: NSWindow {
         }
     }
 
-    // A frame saved by an older build, or on a wider screen, can sit under the minimum or off the display.
+    // The frame size the active tab's panes need at their floors, given the current frame size.
+    var paneFloorSize: (NSSize) -> NSSize? = { _ in nil }
+
+    func sizeKeepingPaneFloors(_ proposed: NSSize) -> NSSize {
+        Self.size(proposed, keepingPaneFloors: paneFloorSize(frame.size), from: frame.size)
+    }
+
+    // A resize drag stops where a pane meets its floor, and never grows a window whose panes are already squeezed.
+    static func size(_ proposed: NSSize, keepingPaneFloors floor: NSSize?, from current: NSSize) -> NSSize {
+        guard let floor else { return proposed }
+        return NSSize(
+            width: max(proposed.width, min(floor.width, current.width)),
+            height: max(proposed.height, min(floor.height, current.height)))
+    }
+
+    // A frame saved by an older build, on a wider screen, or for fewer panes can sit under the minimum or off the
+    // display.
     func setFrameWithinLimits(_ frame: NSRect, animate: Bool) {
         var target = frame
         let floor = frameRect(forContentRect: NSRect(origin: .zero, size: contentMinSize)).size
-        target.size.width = max(target.width, floor.width)
-        target.size.height = max(target.height, floor.height)
+        let panes = paneFloorSize(self.frame.size) ?? .zero
+        target.size.width = max(target.width, floor.width, panes.width)
+        target.size.height = max(target.height, floor.height, panes.height)
         if let visible = (Self.screen(holdingMostOf: target) ?? NSScreen.main ?? screen)?.visibleFrame {
             target.size.width = min(target.width, visible.width)
             target.size.height = min(target.height, visible.height)

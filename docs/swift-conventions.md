@@ -485,7 +485,7 @@ the shell reads the developer's `.zshrc`.
 
 **`mountAndStart()` does not order the window in, so it forces layout itself.** AppKit runs no
 automatic layout for a window never ordered in; views keep zero bounds and `split` refuses on
-`minSplitExtent`. Suites testing key routing order the window in explicitly. To count leaked windows by hand, use
+`PaneFloor`. Suites testing key routing order the window in explicitly. To count leaked windows by hand, use
 `CGWindowListCopyWindowInfo`, not the accessibility API, which cannot see xctest's windows.
 
 **When the suite hangs, `sample <pid>` names the spinning function.** The processes are named
