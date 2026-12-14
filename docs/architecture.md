@@ -1855,19 +1855,22 @@ reports none.
   exits, or it refused a pane's attach. Only an address tells whether another machine's terminal
   shows, since its token is another Mac's. `zen.place` (`PanePlacement`) says where it goes:
   `right:<address>` or `down:<address>` splits the tree pane showing that address in the tab its
-  `zen.tab` label names, read as `zen.parent` is read, then falls back to a float. Without a
-  `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float, a split,
-  or a terminal with no `zen.place` whose `zen.started-by` names another app's server, waits
-  unplaced while its tab is not here, until a layout brings that tab, since a tab made here
-  under the key would replace the real one's panes when the document merges. `workspace` makes
+  `zen.tab` label names, read as `zen.parent` is read, then falls back to a float when
+  `zen.parent` is set. Without a
+  `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float or split
+  whose tab is not here waits unplaced until a layout brings that tab, since a tab made here
+  under the key would replace the real one's panes when the document merges. A terminal with no
+  `zen.place` and a `zen.tab` whose `zen.started-by` names another app's server waits unplaced
+  even when its tab is open here, so a float adoption never races and overwrites that app's
+  split or drawer write. `workspace` makes
   an unconfigured workspace under its `zen.workspace` key, and those place first, so a tab `zen`
   opened in it before an app attached joins it. Only the Mac the
   terminal runs on decides its tab is gone (`OrphanPlacer.reopening`): its own placements failed,
   its own layout document is current and holds no change this Mac has not written
-  (`LayoutSync.settling`), no current document holds the tab, the one holding its `zen.workspace`
-  lacks it or, with none holding that workspace, every added machine's document is current
-  (`OrphanPlacer.fate`), and `LayoutRecorder.longestWait` has
-  passed since the terminal was first seen, since another Mac's write of a new tab lands that
+  (`LayoutSync.settling`), for a float or parented split no current document holds the tab and
+  the one holding its `zen.workspace` lacks it or, with none holding that workspace, every added
+  machine's document is current (`OrphanPlacer.fate`), and `LayoutRecorder.longestWait` has
+  passed since the terminal was first seen, since another Mac's write lands that
   late. It then opens as a new tab in its `zen.workspace` when the document holds it and a window
   here has it open, else in the document's first workspace open here, else in Recovered. A missing document holds no tabs. A version heard
   of but not yet read holds the decision like an unwritten change. `LayoutSync` rereads a
@@ -1881,9 +1884,10 @@ reports none.
   workspace under that key, at the terminal's folder and named by its `zen.title` label, with the
   tab keyed by `zen.tab`. It never joins a configured workspace by its folder. Another machine's
   terminal makes a workspace only with a `zen.workspace` key. The adopting window records it like any change, so the app stays the one writer of pane
-  trees. `float`, `tab` or no label opens as a float
-  pane in the tab its `zen.tab` label names, else as a new tab in its `zen.workspace` keyed by
-  that label. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
+  trees. A `float` placement or a terminal carrying `zen.parent` opens as a float
+  pane in the tab its `zen.tab` label names; any other `tab` or unlabeled terminal opens as a
+  new tab in its `zen.workspace`, taking `zen.tab` unless a tab with that key is open, in which
+  case `OrphanPlacement.tabKey` hashes `zen.tab` with the terminal's address. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
   adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
   tab, so the document holds the terminal once. Failing both, one with a
   `zen.pane` token opens as a new tab in the first window's active workspace. One with no

@@ -29,7 +29,9 @@ struct OrphanPlacerRestoreTests {
         }
         let ownFloat = LiveTerminal(
             address: "own-float", cwd: "/",
-            labels: [ServerLabel.workspace: workspace, ServerLabel.tab: ownTab.uuidString])
+            labels: [
+                ServerLabel.workspace: workspace, ServerLabel.tab: ownTab.uuidString, ServerLabel.place: "float",
+            ])
         let theirs = LiveTerminal(address: "theirs", cwd: "/", labels: [:])
         let ownScratch = scratch("own-scratch", tab: ownTab)
         let theirScratch = scratch("their-scratch", tab: UUID())

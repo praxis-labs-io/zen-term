@@ -59,20 +59,25 @@ nonisolated struct LayoutRestore {
         // Nil for this Mac's own terminal.
         var machineID: String?
         var title: String?
+        var hasParent = false
         // A helper float a `--machine` run started waits on its parent's tab in another machine's document.
         var parentElsewhere = false
         // The core id of the server whose app started it, from `zen.started-by`.
         var startedBy: String?
 
+        // A parentless non-float has no row in the Agents list, so hiding it in a float leaves it unreachable.
+        var opensAsFloat: Bool { placement == .float || hasParent }
+
         func reopeningItsGoneTab(into workspace: UUID?) -> Orphan {
             Orphan(
-                terminal: terminal, workspace: workspace, tab: tab.map(Self.reopenedKey) ?? UUID(), placement: .tab,
-                machineID: machineID, title: title)
+                terminal: terminal, workspace: workspace, tab: tab.map { Self.reopenedKey(of: $0) } ?? UUID(),
+                placement: .tab, machineID: machineID, title: title, hasParent: hasParent)
         }
 
         // Hashed from the gone key, so every Mac opens the same tab and no key derives back to the gone one.
-        private static func reopenedKey(of gone: UUID) -> UUID {
-            var bytes = Array(SHA256.hash(data: Data("zen.reopened-tab:\(gone.uuidString)".utf8)).prefix(16))
+        static func reopenedKey(of gone: UUID, for address: String? = nil) -> UUID {
+            let suffix = address.map { ":\($0)" } ?? ""
+            var bytes = Array(SHA256.hash(data: Data("zen.reopened-tab:\(gone.uuidString)\(suffix)".utf8)).prefix(16))
             bytes[6] = bytes[6] & 0x0F | 0x80
             bytes[8] = bytes[8] & 0x3F | 0x80
             return UUID(uuid: bytes.withUnsafeBytes { $0.loadUnaligned(as: uuid_t.self) })
@@ -225,13 +230,15 @@ nonisolated struct LayoutRestore {
             let token = token(of: terminal)
             let labeled = terminal.labels[ServerLabel.workspace].flatMap(UUID.init(uuidString:))
             let placement = terminal.labels[ServerLabel.place].flatMap(PanePlacement.init(label:))
+            let parent = terminal.labels[ServerLabel.parent]
             let infers = token == nil && placement != .workspace
             return Orphan(
                 terminal: LayoutDocument.Terminal(cwd: terminal.cwd, terminal: terminal.address, pane: token),
                 workspace: labeled ?? (infers ? workspace(holding: terminal.cwd) : nil),
                 tab: terminal.labels[ServerLabel.tab].flatMap(UUID.init(uuidString:)), placement: placement,
                 title: terminal.labels[ServerLabel.title],
-                parentElsewhere: terminal.labels[ServerLabel.parent]?.contains("/") == true,
+                hasParent: parent != nil,
+                parentElsewhere: parent?.contains("/") == true,
                 startedBy: terminal.labels[ServerLabel.startedBy])
         }
     }

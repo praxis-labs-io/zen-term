@@ -85,7 +85,7 @@ struct OrphanPlacerTests {
         session.adopters = [window]
         let labeled = try await session.sleeper(labels: [
             ServerLabel.workspace: workspace.uuidString, ServerLabel.tab: tab.uuidString,
-            ServerLabel.pane: Self.token(),
+            ServerLabel.pane: Self.token(), ServerLabel.parent: "t1",
         ])
         let unlabeled = try await session.sleeper(labels: [ServerLabel.pane: Self.token()])
         let scratch = try await session.sleeper(labels: [

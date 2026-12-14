@@ -2666,8 +2666,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let workspace = tabWorkspace(for: orphan, placement, taking: id) else { return false }
             let terminal = reattachments.adopting(orphan.terminal)
             let c = makeController(
-                cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: orphan.tab ?? UUID(), in: workspace,
-                restoring: .leaf(terminal), mainPane: nil)
+                cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: OrphanPlacement.tabKey(for: orphan, in: tabs),
+                in: workspace, restoring: .leaf(terminal), mainPane: nil)
             workspace.setController(c, for: id)
             wire(c, id: id)
             c.start()
