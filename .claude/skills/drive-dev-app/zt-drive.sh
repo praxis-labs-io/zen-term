@@ -74,18 +74,23 @@ validate_text() {
 # macOS. Shelling out to it made every call here fail with "command not found", which read
 # as "the app would not respond" and silently drove nothing at all.
 osa() {
-    local out rc tmp waited=0 pid
+    local out rc tmp waited=0 pid timeout=10
+    if [[ "${1:-}" == --timeout ]]; then
+        local requested="$2"
+        timeout=$((requested < timeout ? requested : timeout))
+        shift 2
+    fi
     tmp=$(mktemp -t ztosa)
     osascript "$@" >"$tmp" 2>&1 &
     pid=$!
-    while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 100 ]; do
+    while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt "$((timeout * 10))" ]; do
         sleep 0.1
         waited=$((waited + 1))
     done
     if kill -0 "$pid" 2>/dev/null; then
         kill -9 "$pid" 2>/dev/null || true
         rm -f "$tmp"
-        die "osascript timed out after 10s (hung UI?)"
+        die "osascript timed out after ${timeout}s (hung UI?)"
     fi
     # `|| rc=$?` rather than a bare `wait`: under `set -e` a non-zero wait aborts the script
     # before `rc` is ever read, so the die below never runs and the real osascript error is
@@ -111,14 +116,49 @@ count_action() {
 
 # ---------------------------------------------------------------- target
 
+pid_executable() {
+    local pid="$1" path="${2:-}" rc=0
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+    if [[ $# -eq 1 ]]; then
+        path=$(ps -ww -o comm= -p "$pid") || return 1
+    fi
+    case "$path" in
+        /*/ZenTerm) ;;
+        /*) return 1 ;;
+        ZenTerm|*/ZenTerm)
+            path=$(python3 - "$pid" <<'PY'
+import ctypes
+import sys
+
+proc_pidpath = ctypes.CDLL('/usr/lib/libSystem.B.dylib').proc_pidpath
+proc_pidpath.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+proc_pidpath.restype = ctypes.c_int
+path = ctypes.create_string_buffer(4096)
+if proc_pidpath(int(sys.argv[1]), path, len(path)) <= 0:
+    sys.exit(3)
+sys.stdout.buffer.write(path.value + b'\n')
+PY
+            ) || rc=$?
+            [[ "$rc" -ne 3 ]] || return 1
+            [[ "$rc" -eq 0 ]] || return 2 ;;
+        *) return 1 ;;
+    esac
+    [[ "$path" == /*/ZenTerm ]] || return 1
+    printf '%s\n' "$path"
+}
+
 # Return 1 when no build matches and 2 when the target cannot be determined.
 target_pid() {
-    local worktree processes pid path directory target=""
+    local worktree processes pid path directory rc target=""
     worktree=$(pwd -P) || return 2
     [[ -d "$worktree/.build" ]] || return 1
     processes=$(ps -Aww -o pid=,comm=) || return 2
     while IFS=$' \t' read -r pid path; do
-        [[ "$path" == /*/ZenTerm && ! -L "$path" ]] || continue
+        [[ "${path##*/}" == ZenTerm ]] || continue
+        rc=0
+        path=$(pid_executable "$pid" "$path") || rc=$?
+        [[ "$rc" -ne 2 ]] || return 2
+        [[ "$rc" -eq 0 && ! -L "$path" ]] || continue
         directory=$(cd -P -- "${path%/*}" 2>/dev/null && pwd -P) || continue
         while [[ -n "$directory" && ! "${directory%/*}" -ef "$worktree" ]]; do
             directory=${directory%/*}
@@ -196,10 +236,16 @@ cmd_preflight() {
         ok=1
     fi
     [ "$ok" -ne 0 ] && echo "  Grant each missing one in turn: zt-drive.sh grant accessibility, then grant screen-recording." >&2
-    local t rc=0
+    local t path rc=0
     t=$(target_pid) || rc=$?
     case "$rc" in
-        0) note "target: pid $t ($(ps -ww -o comm= -p "$t"))" ;;
+        0)
+            if path=$(pid_executable "$t"); then
+                note "target: pid $t ($path)"
+            else
+                echo "✗ Could not resolve the executable for pid $t." >&2
+                ok=1
+            fi ;;
         1) note "target: none running in this worktree" ;;
         *) ok=1 ;;
     esac
@@ -227,7 +273,9 @@ pane_token() { sed -n 's/.*"pane" *: *\([0-9][0-9]*\).*/\1/p'; }
 
 cmd_launch() {
     [ -x bin/run ] || die "run this from the worktree root (no bin/run here)"
-    local worktree t rc=0 response pane="" wait_for_exit=false log child i
+    local worktree t rc=0 response pane="" wait_for_exit=false log child
+    local deadline remaining pause windows startup_pid="" failure=""
+    local timeout=120
     local exited_reason='"reason"[[:space:]]*:[[:space:]]*"exited"'
     worktree=$(pwd -P) || die "could not resolve the worktree path"
     t=$(target_pid) || rc=$?
@@ -238,16 +286,16 @@ cmd_launch() {
         if response=$(zen pane run --name dev-build --cwd "$worktree" -- exec "$worktree/bin/run"); then
             pane=$(pane_token <<< "$response")
             [[ -n "$pane" ]] || die "zen pane run returned no pane token: $response"
-            wait_for_exit=true
             note "launching bin/run in pane dev-build ($pane)"
         else
             printf 'zen pane run failed (exit %s). Trying zen tab new.\n' "$?" >&2
-            response=$(zen tab new --cwd "$worktree" --cmd "$(printf '%q' "$worktree/bin/run") && exit") \
+            response=$(zen tab new --cwd "$worktree" --cmd "exec $(printf '%q' "$worktree/bin/run")") \
                 || die "zen tab new failed (exit $?)"
             pane=$(pane_token <<< "$response")
             [[ -n "$pane" ]] || die "zen tab new returned no pane token: $response"
             note "launching bin/run in a ZenTerm tab (pane $pane)"
         fi
+        wait_for_exit=true
     else
         log=$(mktemp -t zt-drive-run) || die "could not create a build log"
         note "launching bin/run in the background. Log: $log"
@@ -255,19 +303,43 @@ cmd_launch() {
         child=$!
     fi
 
-    for ((i=0; i<=60; i++)); do
+    deadline=$((SECONDS + timeout))
+    while :; do
         rc=0
         t=$(target_pid) || rc=$?
-        if [[ "$rc" -eq 0 ]]; then note "up: pid $t"; sleep 2; return 0; fi
-        [[ "$rc" -eq 1 ]] || die "could not select this worktree's dev build"
-        [[ "$i" -lt 60 ]] || break
+        [[ "$rc" -le 1 ]] || die "could not select this worktree's dev build"
+        if [[ -n "$startup_pid" && "$startup_pid" != "$t" ]]; then
+            failure="pid $startup_pid exited before opening a window"
+            break
+        fi
+        if [[ "$rc" -eq 0 ]]; then
+            startup_pid=$t
+            remaining=$((deadline - SECONDS))
+            if ! windows=$(osa --timeout "$((remaining > 0 ? remaining : 1))" \
+                -e 'tell application "System Events"' \
+                -e "set matches to every process whose unix id is $t" \
+                -e 'if matches is {} then return 0' \
+                -e 'return count of windows of item 1 of matches' \
+                -e 'end tell' 2>&1); then
+                failure="could not check for a window from pid $t: $windows"
+                break
+            fi
+            if [[ "$windows" =~ ^[1-9][0-9]*$ ]]; then
+                note "up: pid $t"
+                return 0
+            fi
+        fi
+
+        remaining=$((deadline - SECONDS))
+        (( remaining > 0 )) || break
+        pause=$((remaining < 2 ? remaining : 2))
 
         if "$wait_for_exit"; then
             rc=0
-            response=$(zen wait "$pane" --timeout 2) || rc=$?
+            response=$(zen wait "$pane" --timeout "$pause") || rc=$?
             if [[ "$rc" -eq 4 || ("$rc" -eq 0 && "$response" =~ $exited_reason) ]]; then
                 printf '%s\n' "$response" >&2
-                die "bin/run did not start the dev build in pane $pane (zen wait exit $rc)"
+                die "bin/run exited before a dev window opened in pane $pane (zen wait exit $rc)"
             fi
             [[ "$rc" -ne 5 ]] || continue
             printf 'zen wait did not confirm that pane %s exited (exit %s). Checking for the build process.\n' \
@@ -278,23 +350,28 @@ cmd_launch() {
             rc=0
             wait "$child" || rc=$?
             cat "$log" >&2
-            die "bin/run exited $rc before the dev build started. Log: $log"
+            die "bin/run exited $rc before a dev window opened. Log: $log"
         fi
-        sleep 2
+        sleep "$pause"
     done
     if [[ -n "$pane" ]]; then
         zen pane read --pane "$pane" --lines 40 >&2 || true
     else
         cat "$log" >&2
     fi
-    die "this worktree's dev build did not start within 120 seconds"
+    [[ -z "$failure" ]] || die "$failure"
+    if [[ -n "$startup_pid" ]]; then
+        die "pid $startup_pid did not open a window within $timeout seconds"
+    fi
+    die "this worktree's dev build did not start within $timeout seconds"
 }
 
 # Prove the RUNNING binary contains a symbol your change introduced. Without this
 # you can run a whole runbook against a stale build and learn nothing.
 cmd_verify_symbol() {
     local sym="${1:?usage: verify-symbol <symbol>}" t path
-    t=$(require_target); path=$(ps -ww -o comm= -p "$t")
+    t=$(require_target)
+    path=$(pid_executable "$t") || die "could not resolve the executable for pid $t"
     note "binary: $path"
     note "built:  $(stat -f '%Sm' "$path")"
     # No `grep -q` on a pipe under `set -o pipefail`: grep exits at the first match, the
@@ -532,7 +609,7 @@ usage: zt-drive.sh <command>
 
   preflight              check TCC permissions and list instances
   grant <permission>     open Settings for accessibility|screen-recording, unless already granted
-  launch                 start bin/run and wait for this worktree's dev build
+  launch                 start bin/run and wait for this worktree's dev window
   verify-symbol <sym>    prove the RUNNING binary contains your change
   target                 print the pid of this worktree's dev build
 
