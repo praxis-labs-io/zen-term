@@ -48,7 +48,6 @@ final class PaneHeaderControlsTests {
 
         #expect(headerCount(in: drawer) == 1, "never two headers")
         #expect(drawer.shownHeaderForTesting?.visibleControlsForTesting == [.hideBottomDrawer, .focusMode, .close])
-        #expect(drawer.header?.controlsShownForTesting == true, "focus lands in a drawer as it opens")
     }
 
     @Test func aDrawersPath_followsItsFolderTheMomentItChanges() throws {

@@ -521,7 +521,6 @@ final class PaneCanvasController: NSObject {
         let showsBorder = focusBorderIsVisible && (sharesScreen || (zoomedLeaf == nil && tree.leafIDs.count > 1))
         for (id, host) in hostByLeaf {
             host.isFocused = panesHoldFocus && (id == tree.focusedLeaf) && showsBorder
-            host.isActive = panesHoldFocus && (id == tree.focusedLeaf)
             host.isZoomed = (id == zoomedLeaf)
             refreshHeaderControls(of: id, host)
         }

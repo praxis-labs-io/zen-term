@@ -1,7 +1,6 @@
 import AppKit
 
 // How a pane header's row spends its width: whether every control but close drops out, and whether a web pane's title shows.
-// Hidden controls still take their room on an unfocused header, so a row that keeps them all can starve the address.
 struct PaneHeaderRow: Equatable {
     var collapsesControls: Bool
     var showsTitle: Bool

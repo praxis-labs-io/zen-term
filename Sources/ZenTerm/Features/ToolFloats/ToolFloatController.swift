@@ -298,7 +298,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             onControl: { [weak self] control in
                 if control == .end { self?.onHeaderClose?() } else { self?.close() }
             })
-        header.isActive = true
         if pane != nil { header.showNotices(of: surface) }
         let overlay = SurfaceFloatOverlay(card: card, content: surface.view, header: header) { [weak self] in
             self?.close()

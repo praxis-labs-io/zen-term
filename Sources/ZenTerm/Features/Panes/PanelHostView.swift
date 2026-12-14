@@ -22,9 +22,6 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
 
     var isFocused: Bool = false { didSet { if oldValue != isFocused { updateBorder() } } }
 
-    // Whether focus sits here, which the focus border shows only while panes share the screen.
-    var isActive: Bool = false { didSet { header?.isActive = isActive } }
-
     var isZoomed: Bool = false { didSet { header?.isZoomed = isZoomed } }
 
     var onSizeChange: (() -> Void)?

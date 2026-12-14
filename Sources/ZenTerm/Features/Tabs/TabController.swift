@@ -914,8 +914,6 @@ final class TabController: NSObject {
         let showsBorder = focusBorderIsVisible && panelsShareScreen
         bottomDrawerPanel?.isFocused = showsBorder && focused == .bottomDrawer
         rightDrawerPanel?.isFocused = showsBorder && focused == .rightDrawer
-        bottomDrawerPanel?.isActive = focused == .bottomDrawer
-        rightDrawerPanel?.isActive = focused == .rightDrawer
         bottomDrawerSurface?.setFocused(renders && focused == .bottomDrawer)
         rightDrawerSurface?.setFocused(renders && focused == .rightDrawer)
     }

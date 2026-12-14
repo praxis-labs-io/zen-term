@@ -75,13 +75,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
     }
 
-    var isActive = false {
-        didSet {
-            guard isActive != oldValue else { return }
-            applyControlsShown(animated: true)
-        }
-    }
-
     // Find takes the row: the chip turns to find's, and the name, path and controls step aside for the field.
     var isFinding = false {
         didSet {
@@ -313,7 +306,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let noticeTip = TooltipHost(label: "")
     private var isCollapsed = false
     private var titleFits = true
-    private var controlsShown = false
 
     init(
         content: Content, controls: [Control], onControl: @escaping (Control) -> Void
@@ -380,7 +372,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
             controlStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         applyText()
-        applyControlsShown(animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -396,7 +387,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
     override var mouseDownCanMoveWindow: Bool { false }
 
     override func hoverDidChange() {
-        applyControlsShown(animated: true)
         if !showsHover { noticeTip.hide(from: self) }
     }
 
@@ -417,12 +407,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var visibleControlsForTesting: [Control] {
         controls.filter { buttons[$0]?.isHidden == false }
     }
-    var controlsShownForTesting: Bool { controlsShown }
     func buttonForTesting(_ control: Control) -> IconButton? { buttons[control] }
-
-    #if DEBUG
-        func forceHoverForGallery() { setHovered(true) }
-    #endif
 
     private func applyTitleShown() {
         let leadsRow = !isFinding && (shownName.isEmpty || !titleFits)
@@ -494,18 +479,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
         style.lineBreakMode = truncation
         return NSAttributedString(
             string: string, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: style])
-    }
-
-    private func applyControlsShown(animated: Bool) {
-        let shown = isActive || showsHover
-        guard shown != controlsShown || !animated else { return }
-        controlsShown = shown
-        if animated {
-            Motion.fade(controlStack, to: shown ? 1 : 0)
-        } else {
-            controlStack.wantsLayer = true
-            controlStack.layer?.opacity = shown ? 1 : 0
-        }
     }
 
     @objc private func frameDidChange() { needsUpdateConstraints = true }

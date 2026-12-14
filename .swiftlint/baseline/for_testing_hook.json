@@ -166,7 +166,6 @@
 {"file":"Sources/ZenTerm/UI/NavRow.swift","text":"    var titleForTesting: String { content.title }","character":9},
 {"file":"Sources/ZenTerm/UI/PaneHeader.swift","text":"    func buttonForTesting(_ control: Control) -> IconButton? { buttons[control] }","character":10},
 {"file":"Sources/ZenTerm/UI/PaneHeader.swift","text":"    var controlsForTesting: [Control] { controls }","character":9},
-{"file":"Sources/ZenTerm/UI/PaneHeader.swift","text":"    var controlsShownForTesting: Bool { controlsShown }","character":9},
 {"file":"Sources/ZenTerm/UI/PaneHeader.swift","text":"    var nameForTesting: String { nameField.stringValue }","character":9},
 {"file":"Sources/ZenTerm/UI/PaneHeader.swift","text":"    var pathForTesting: String? { pathField.isHidden || shownReadout != nil ? nil : pathField.stringValue }","character":9},
 {"file":"Sources/ZenTerm/UI/PaneHeader.swift","text":"    var processForTesting: ProcessIcon { content.process }","character":9},
