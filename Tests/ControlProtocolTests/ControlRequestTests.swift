@@ -110,9 +110,27 @@ final class ControlRequestTests: XCTestCase {
             [
                 "view", "workspace.open", "workspace.switch", "workspace.rename", "workspace.close",
                 "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.focus", "pane.close", "pane.place",
-                "pane.resize", "page.open", "page.navigate", "page.read",
-                "worktree.open", "worktree.close", "action", "ssh.askpass",
+                "pane.snapshot", "pane.resize", "page.open", "page.navigate", "page.read", "page.eval",
+                "page.console", "page.wait", "worktree.open", "worktree.close", "action", "ssh.askpass",
             ])
+    }
+
+    func test_aReadThatAsksForLinksRoundTrips() throws {
+        let request = ControlRequest(id: 7, cmd: .pageRead, args: ControlArgs(pane: 55, links: true))
+        XCTAssertTrue(String(decoding: try ControlWire.line(request), as: UTF8.self).contains(#""links":true"#))
+        XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
+    }
+
+    func test_aLoadThatWaitsForTextSendsWaitForInSnakeCase() throws {
+        let request = ControlRequest(id: 8, cmd: .pageOpen, args: ControlArgs(address: "localhost", waitFor: "Ready"))
+        XCTAssertTrue(String(decoding: try ControlWire.line(request), as: UTF8.self).contains(#""wait_for":"Ready""#))
+        XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
+    }
+
+    func test_aConsoleReadSendsAfter() throws {
+        let request = ControlRequest(id: 9, cmd: .pageConsole, args: ControlArgs(pane: 55, after: 12))
+        XCTAssertTrue(String(decoding: try ControlWire.line(request), as: UTF8.self).contains(#""after":12"#))
+        XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
     }
 
     func test_paneArgsRoundTripAndAnUnknownDirectionIsABadRequest() throws {

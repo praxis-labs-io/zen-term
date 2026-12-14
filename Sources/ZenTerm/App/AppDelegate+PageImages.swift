@@ -1,0 +1,41 @@
+import Foundation
+
+extension AppDelegate {
+    // A page that has not drawn within this keeps the image its last load left.
+    private static let quitImagesBudget = Duration.milliseconds(500)
+
+    // Before quit tears the panes down, each showing page keeps what it shows, so a relaunch can show it.
+    func keepPageImages(then completion: @escaping () -> Void) {
+        let pages = windows.flatMap { $0.pages().map { (token: $0.page.token, page: $0.page.page) } }
+        guard !pages.isEmpty else { return completion() }
+        let store = PageImageStore.shared
+        let finish = QuitStep(completion)
+        Task {
+            Task {
+                try? await Task.sleep(for: Self.quitImagesBudget)
+                finish.run()
+            }
+            await withTaskGroup(of: Void.self) { group in
+                for page in pages {
+                    group.addTask { await store.keepImage(for: page.token, drawing: page.page.drawnImage) }
+                }
+            }
+            finish.run()
+        }
+    }
+}
+
+// Runs once, for whichever of the saves and the budget ends first.
+@MainActor
+private final class QuitStep {
+    private var action: (() -> Void)?
+
+    init(_ action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    func run() {
+        action?()
+        action = nil
+    }
+}

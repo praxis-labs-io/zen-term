@@ -1,0 +1,11 @@
+{
+  "zenterm": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "bash ./hooks/zenterm-agy-context.sh",
+        "timeout": 5
+      }
+    ]
+  }
+}

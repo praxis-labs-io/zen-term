@@ -32,10 +32,24 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var navigation: PageNavigation?
     /// `page.open` opens the page in a new tab, else beside its pane.
     public var newTab: Bool?
-    /// How wide `pane.resize` makes a pane.
+    /// `page.read` also answers the page's visible links.
+    public var links: Bool?
+    /// `page.open` and `page.navigate` answer once the page's visible text contains it. Sent as `wait_for`.
+    public var waitFor: String?
+    /// The body of the async function `page.eval` runs in the page.
+    public var script: String?
+    /// `page.console` answers only the entries past this sequence number.
+    public var after: Int?
+    /// How wide `pane.resize` makes a pane, or `page.open` the page it splits off.
     public var width: PaneExtent?
-    /// How tall `pane.resize` makes a pane.
+    /// How tall `pane.resize` makes a pane, or `page.open` the page it splits off.
     public var height: PaneExtent?
+    /// `page.open` opens the page in a float over the caller's tab, for a person to act on.
+    public var float: Bool?
+    /// `page.wait` answers once the page goes to a URL that contains it.
+    public var url: String?
+    /// The seconds `page.wait` holds before it answers `timeout`.
+    public var timeout: Int?
 
     public init(
         workspace: String? = nil, path: String? = nil, tab: String? = nil, title: String? = nil, focus: Bool? = nil,
@@ -44,8 +58,9 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         since: PaneReadSince? = nil,
         name: String? = nil,
         token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, dryRun: Bool? = nil, address: String? = nil,
-        navigation: PageNavigation? = nil, newTab: Bool? = nil, width: PaneExtent? = nil,
-        height: PaneExtent? = nil
+        navigation: PageNavigation? = nil, newTab: Bool? = nil, links: Bool? = nil,
+        waitFor: String? = nil, script: String? = nil, after: Int? = nil, width: PaneExtent? = nil,
+        height: PaneExtent? = nil, float: Bool? = nil, url: String? = nil, timeout: Int? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -68,8 +83,15 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.address = address
         self.navigation = navigation
         self.newTab = newTab
+        self.links = links
+        self.waitFor = waitFor
+        self.script = script
+        self.after = after
         self.width = width
         self.height = height
+        self.float = float
+        self.url = url
+        self.timeout = timeout
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -79,5 +101,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case dryRun = "dry_run"
         case address, navigation, width, height
         case newTab = "new_tab"
+        case links
+        case waitFor = "wait_for"
+        case script, after, float, url, timeout
     }
 }

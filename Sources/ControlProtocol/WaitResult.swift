@@ -1,7 +1,8 @@
 /// Why `pane.wait` answered, with `pane` as `pane.get` reports it or the caller's `children`. On `exited`, when known:
 /// `exitCode`, the last lines as `text`, `outputFile`, the path of a `zen pane run` pane's saved output, and
-/// `endedByUser`, `quit` or `close` when a person ended the program.
-/// `timeoutCapped` is the seconds waited when the asked timeout was longer.
+/// `endedByUser`, `quit` or `close` when a person ended the program. `timeoutCapped` is the seconds waited when the
+/// asked timeout was longer. `page.wait` answers `url` with the `url` the web pane went to, or `closed` when it closed
+/// first.
 public struct WaitResult: ControlPayload, Equatable {
     public let reason: WaitReason
     public let exitCode: Int?
@@ -9,17 +10,20 @@ public struct WaitResult: ControlPayload, Equatable {
     public let outputFile: String?
     public let endedByUser: String?
     public let pane: ListResult.Pane?
+    /// The URL a web pane went to, for `url`.
+    public let url: String?
     public let children: [Child]?
     public private(set) var timeoutCapped: Int?
 
     public init(
         reason: WaitReason, exitCode: Int? = nil, text: String? = nil, outputFile: String? = nil,
-        endedByUser: String? = nil, pane: ListResult.Pane
+        endedByUser: String? = nil, url: String? = nil, pane: ListResult.Pane
     ) {
         self.reason = reason
         self.exitCode = exitCode
         self.text = text
         self.outputFile = outputFile
+        self.url = url
         self.endedByUser = endedByUser
         self.pane = pane
         children = nil
@@ -30,6 +34,7 @@ public struct WaitResult: ControlPayload, Equatable {
         exitCode = nil
         text = nil
         outputFile = nil
+        url = nil
         endedByUser = nil
         pane = nil
         self.children = children
@@ -65,6 +70,6 @@ public struct WaitResult: ControlPayload, Equatable {
 }
 
 public enum WaitReason: String, Codable, Sendable {
-    case stopped, exited, output, message, timeout
+    case stopped, exited, output, message, timeout, url, closed
     case noChildren = "no_children"
 }

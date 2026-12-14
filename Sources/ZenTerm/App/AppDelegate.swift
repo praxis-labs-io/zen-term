@@ -9,7 +9,7 @@ import WorktreeKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var windows: [WindowController] = []
+    private(set) var windows: [WindowController] = []
     private let worktreeRemovals = WorktreeRemovalTracker()
     private let machineLogins = MachineLogins()
     private let serverAgents = ServerAgents()
@@ -19,8 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let windowFrames: WindowFrameMemory
     private let layoutViews: LayoutViewMemory
     private let layoutCopies: LayoutCopies
-    private let claudeSetupOffer = ClaudeSetupOffer()
-    private let piSetupOffer = PiSetupOffer()
+    private let agentSetupOffer = AgentSetupOffer()
     private lazy var retiredNotices = [
         RetiredSettingNotice(.sessionPersistence) { [weak self] toast in
             guard let window = self?.controlTarget() else { return false }
@@ -65,6 +64,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.keepAwake.paneHoldsChanged(server.awakeHolds)
             }
             keepAwake.paneHoldsChanged(terminalServer?.awakeHolds ?? [])
+            PageFolders.shared.serveFolder = { [weak terminalServer] folder in
+                guard let terminalServer else { throw PageFolders.NoServer() }
+                return try await terminalServer.serveFolder(folder.path, on: folder.machine)
+            }
+            PageFolders.shared.stopServing = { [weak terminalServer] folder in
+                try await terminalServer?.stopServing(folder.path, on: folder.machine)
+            }
+            PageFolders.shared.watchFolder = { [weak terminalServer] folder, since, timeout in
+                guard let terminalServer else { throw PageFolders.NoServer() }
+                return try await terminalServer.watchFolder(
+                    folder.path, on: folder.machine, since: since, timeout: timeout)
+            }
             keepAwake.endPaneHolds = { [weak self, weak terminalServer] machine, done in
                 guard let terminalServer else { return done(false) }
                 Task {
@@ -97,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             terminalServer?.onDocumentChanged = { [weak self] in self?.layoutSync?.documentChanged($0) }
             terminalServer?.onDocumentsMissed = { [weak self] in self?.layoutSync?.documentsMissed() }
             MachineCommand.useRemoteTransport(terminalServer.map(MachineCommand.remoteTransport(through:)))
+            PageForwards.use(terminalServer)
             machineRedial = terminalServer.map(MachineRedial.init(server:))
             inFlightAdds = terminalServer.map(InFlightAdds.init(server:))
         }
@@ -249,6 +261,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controlSocket = control
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
+        PageImageStore.shared = control.holdsFlavorPath ? .persistent : PageImageStore(folder: nil)
+        if control.holdsFlavorPath { registerControlSocket() }
 
         menuBar = MenuBarPresence(
             showsWithWindows: GeneralConfig.current.menuBarWithWindows,
@@ -720,8 +734,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wc.frameMemory = windowFrames
         wc.updateFlow = updateFlow
         wc.onWorkingAgentsChanged = { [weak self] in self?.keepAwake.activityChanged() }
-        wc.claudeSetupOffer = claudeSetupOffer
-        wc.piSetupOffer = piSetupOffer
+        wc.agentSetupOffer = agentSetupOffer
         wc.onClosedByRemovalAtPath = { [weak self, weak wc] path in
             self?.windows.reduce(ClosedByRemoval()) {
                 $0.adding($1.closedByRemoval(atPath: path), isThisWindow: $1 === wc)
@@ -770,7 +783,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         wc.serverKeepingWorkOnClose = { [weak self, weak wc] in wc.flatMap { self?.serverKeepingWork(closing: $0) } }
-        wc.onWillTearDown = { [weak self, weak wc] in wc.map { self?.keepWork(ofClosing: $0) } }
+        wc.onWillTearDown = { [weak self, weak wc] in
+            guard let self, let wc else { return false }
+            return self.keepWork(ofClosing: wc)
+        }
         wc.onClosed = { [weak self, weak wc] in
             guard let self, let wc else { return }
             self.windows.removeAll { $0 === wc }
@@ -887,8 +903,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // The layout is captured while the window still holds its panes, and the panes detach before the teardown.
-    private func keepWork(ofClosing wc: WindowController) {
-        guard let server = serverKeepingWork(closing: wc) else { return }
+    private func keepWork(ofClosing wc: WindowController) -> Bool {
+        guard let server = serverKeepingWork(closing: wc) else { return false }
         LastWindowNotice.shared.closed(
             keepingPrograms: wc.allTerminalSurfaces.contains { $0.isBusy && server.serves($0) })
         layoutSync?.finish(within: Self.quitLayoutBudget) {}
@@ -898,6 +914,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarAgentAges.lastWindowClosed(serverAgents.records)
         wc.endToolFloats()
         server.detach(wc.allTerminalSurfaces)
+        return true
     }
 
     // Nil when the server cannot answer, so the menu keeps what it last showed.
@@ -965,6 +982,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
+        keepPageImages { self.tearDownKeptWindows(then: completion) }
+    }
+
+    private func tearDownKeptWindows(then completion: @escaping () -> Void) {
         let written = finishLayout()
         for wc in windows { wc.endToolFloats() }
         terminalServer?.detachAll()
@@ -976,6 +997,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         for wc in windows { wc.tearDownForQuit() }
+        written.enter()
+        Task {
+            await PageFolders.shared.settleStops(within: .seconds(Self.quitEndsBudget))
+            written.leave()
+        }
         drainSessionSweeps { written.notify(queue: .main, execute: completion) }
     }
 

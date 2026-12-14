@@ -6,7 +6,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-final class WorkspaceControllerTests: WindowTestCase {
+final class WorkspaceControllerTests: XCTestCase {
     private var built: [TabController] = []
 
     override func tearDown() {
@@ -25,6 +25,29 @@ final class WorkspaceControllerTests: WindowTestCase {
         let controller = TabController(initialCWD: nil, makeSurface: { RecordingSurface() })
         built.append(controller)
         return controller
+    }
+
+    func test_anUnnamedWorkspaceReadsItsTerminalsFolder_butNotAWebPanesFolder() {
+        let opener = FileManager.default.temporaryDirectory.appendingPathComponent("scratchpad-\(UUID().uuidString)")
+        let workspace = WorkspaceController(
+            id: WorkspaceID(raw: 1), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/work/app"),
+            firstTab: TabID(1))
+        let terminal = TabController(
+            initialCWD: URL(fileURLWithPath: "/work/terminal"), makeSurface: { RecordingSurface() })
+        built.append(terminal)
+        workspace.setController(terminal, for: TabID(1))
+        XCTAssertEqual(workspace.name, "terminal")
+
+        let page = TabController(
+            initialCWD: opener, initialPage: PageLaunch(address: "report.html", record: PaneRecord()),
+            makeSurface: { RecordingSurface() })
+        built.append(page)
+        workspace.append(TabID(2))
+        workspace.setController(page, for: TabID(2))
+        workspace.select(TabID(2))
+
+        XCTAssertTrue(page.focusesPage)
+        XCTAssertEqual(workspace.name, "app")
     }
 
     func test_startsWithItsFirstTabActive() {

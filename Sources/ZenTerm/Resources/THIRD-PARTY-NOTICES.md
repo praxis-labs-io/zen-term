@@ -12,7 +12,7 @@ is the exception: it ships as a framework under `Contents/Frameworks` rather tha
 linked into the executable, so it is confirmed there instead. Swift Argument Parser
 is linked into `Contents/MacOS/zen`, the command-line tool, rather than the app. Fonts are embedded
 data with no symbols, so they were found by parsing sfnt table directories out of
-the same executable. Icons, themes, shaders, and shell integration are plain files
+the same executable. Icons, themes, shaders, the Markdown parser, its code highlighter and shell integration are plain files
 copied into the resource bundle, so they were found by listing it.
 
 Ghostty pin at the time of this audit: `v1.4.0` (83fb956). See
@@ -2878,6 +2878,229 @@ Parses the arguments of `zen`, the command-line tool that ships at `Contents/Mac
     otherwise be required by Sections 4(a), 4(b) and 4(d) of the License.
 ```
 
+### markdown-it
+
+**MIT**
+
+Renders a Markdown file in a web pane. Version 15.0.3, its `dist/browser/markdown-it.umd.min.js` from the npm package (https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz), copied unmodified to `Resources/markdown/markdown-it.min.js`. That file bundles the five packages that follow it here, at the newest versions their ranges in markdown-it's `package.json` allowed when it was vendored.
+
+```text
+Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### entities (in markdown-it)
+
+**BSD-2-Clause**
+
+Decodes HTML entities. Version 8.1.0.
+
+```text
+Copyright (c) Felix Böhm
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### linkify-it (in markdown-it)
+
+**MIT**
+
+Finds links in plain text. Version 6.1.0.
+
+```text
+Copyright (c) 2015 Vitaly Puzrin.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### mdurl (in markdown-it)
+
+**MIT**
+
+Parses and encodes URLs. Parts of it come from Node.js, whose license is part of the text below. Version 2.1.0.
+
+```text
+Copyright (c) 2015 Vitaly Puzrin, Alex Kocharin.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+.parse() is based on Joyent's node.js `url` code:
+
+Copyright Joyent, Inc. and other Node contributors. All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
+```
+
+### punycode.js (in markdown-it)
+
+**MIT**
+
+Converts internationalized domain names. Version 2.3.1.
+
+```text
+Copyright Mathias Bynens <https://mathiasbynens.be/>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### uc.micro (in markdown-it)
+
+**MIT**
+
+Unicode character classes. Version 3.0.0.
+
+```text
+Copyright Mathias Bynens <https://mathiasbynens.be/>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+### Prism
+
+**MIT**
+
+Colors fenced code in a rendered Markdown file. Version 1.30.0, from the npm package (https://registry.npmjs.org/prismjs/-/prismjs-1.30.0.tgz): `components/prism-core.min.js` and the minified components for markup, css, clike, javascript, typescript, swift, python, rust, go, bash, json and yaml, joined unmodified in that order into `Resources/markdown/prism.min.js`.
+
+```text
+MIT LICENSE
+
+Copyright (c) 2012 Lea Verou
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ### ZenTerm Server (zen-server, a modified herdr-core)
 
 **Apache-2.0**
@@ -3028,7 +3251,7 @@ SOFTWARE.
 
 The ZenTerm app icon is Lucide's `origami` mark, drawn from its SVG path data in `icon/make-icon.swift`. `origami.svg` also ships in the app's resource bundle. Reproduced whole, including the Feather portion Lucide carries. The `origami` mark is not in Lucide's list of Feather-derived icons, so only the ISC terms apply to it.
 
-The generic process chips and the command palette's category chips draw Lucide glyphs that ship in the resource bundle: `app-window.svg`, `arrow-up-down.svg`, `bot.svg`, `columns-2.svg`, `database.svg`, `file-text.svg`, `flask-conical.svg`, `folder.svg`, `gauge.svg`, `git-branch.svg`, `hammer.svg`, `hourglass.svg`, `key-round.svg`, `package.svg`, `panel-top.svg`, `scroll-text.svg`, `search.svg`, `send.svg`, `server.svg`, `settings.svg`, `terminal.svg` and `text-cursor-input.svg`. Of these, `database`, `search`, `server` and `terminal` are in the Feather-derived list below, so the MIT terms apply to them as well. The workspace picker's New Workspace and Add Workspace… rows draw `plus.svg` and `folder-plus.svg`, from lucide-static 1.79.0. `plus` is in the Feather-derived list below, so the MIT terms apply to it as well; `folder-plus` is not, so only the ISC terms apply to it. A pane header's link-state chips draw `unlink-2.svg`, `rotate-cw.svg` and `server-off.svg`, from lucide-static 1.79.0, and `hourglass.svg`; none of the three is in the Feather-derived list, so only the ISC terms apply to them. A checklist's checked box draws `check.svg`, from lucide-static 1.79.0; `check` is in the Feather-derived list below, so the MIT terms apply to it as well. A web pane's chip draws `globe.svg`, from lucide-static 1.79.0; `globe` is not in the Feather-derived list, so only the ISC terms apply to it.
+The generic process chips and the command palette's category chips draw Lucide glyphs that ship in the resource bundle: `app-window.svg`, `arrow-up-down.svg`, `bot.svg`, `columns-2.svg`, `database.svg`, `file-text.svg`, `flask-conical.svg`, `folder.svg`, `gauge.svg`, `git-branch.svg`, `hammer.svg`, `hourglass.svg`, `key-round.svg`, `package.svg`, `panel-top.svg`, `scroll-text.svg`, `search.svg`, `send.svg`, `server.svg`, `settings.svg`, `terminal.svg` and `text-cursor-input.svg`. Of these, `database`, `search`, `server` and `terminal` are in the Feather-derived list below, so the MIT terms apply to them as well. The workspace picker's New Workspace and Add Workspace… rows draw `plus.svg` and `folder-plus.svg`, from lucide-static 1.79.0. `plus` is in the Feather-derived list below, so the MIT terms apply to it as well; `folder-plus` is not, so only the ISC terms apply to it. A pane header's link-state chips draw `unlink-2.svg`, `rotate-cw.svg` and `server-off.svg`, from lucide-static 1.79.0, and `hourglass.svg`; none of the three is in the Feather-derived list, so only the ISC terms apply to them. A checklist's checked box draws `check.svg`, from lucide-static 1.79.0; `check` is in the Feather-derived list below, so the MIT terms apply to it as well. A web pane's chip draws `globe.svg`, from lucide-static 1.79.0; `globe` is not in the Feather-derived list, so only the ISC terms apply to it. A web pane showing a file draws `image.svg`, `film.svg` or `file-text.svg` for its kind; `image.svg` and `film.svg` are from lucide-static 1.79.0, and neither is in the Feather-derived list, so only the ISC terms apply to them.
 
 ```text
 ISC License
@@ -3080,7 +3303,7 @@ SOFTWARE.
 
 **CC0 1.0**
 
-The brand marks in the tool-float icon picker and the process chips: `git.svg`, `github.svg`, `linear.svg`, `neovim.svg`, `vim.svg`, `emacs.svg`, `helix.svg`, `claude.svg`, `openai.svg`, `gemini.svg`, `copilot.svg`, `opencode.svg`, `ollama.svg`, `docker.svg`, `kubernetes.svg`, `postgres.svg`, `sqlite.svg`, `htop.svg`, `slack.svg`, `spotify.svg`, `podman.svg`, `terraform.svg`, `mysql.svg`, `redis.svg`, `python.svg`, `nodedotjs.svg`, `bun.svg`, `deno.svg`, `rust.svg`, `go.svg`, `ruby.svg`, `swift.svg`, `homebrew.svg`, `npm.svg`, `pnpm.svg`, `yarn.svg` and `tmux.svg`. `gemini-color.svg` is Simple Icons' Gemini path with Gemini's gradient added. CC0 waives attribution, so this entry is a courtesy rather than an obligation. It covers the artwork only, not the trademarks the marks depict.
+The brand marks in the tool-float icon picker and the process chips: `git.svg`, `github.svg`, `linear.svg`, `neovim.svg`, `vim.svg`, `emacs.svg`, `helix.svg`, `claude.svg`, `openai.svg`, `gemini.svg`, `copilot.svg`, `opencode.svg`, `ollama.svg`, `docker.svg`, `kubernetes.svg`, `postgres.svg`, `sqlite.svg`, `htop.svg`, `slack.svg`, `spotify.svg`, `podman.svg`, `terraform.svg`, `mysql.svg`, `redis.svg`, `python.svg`, `nodedotjs.svg`, `bun.svg`, `deno.svg`, `rust.svg`, `go.svg`, `ruby.svg`, `swift.svg`, `homebrew.svg`, `npm.svg`, `pnpm.svg`, `yarn.svg` and `tmux.svg`. A web pane showing a file draws `markdown.svg`, `html5.svg` or `json.svg` for its kind. `gemini-color.svg` is Simple Icons' Gemini path with Gemini's gradient added. CC0 waives attribution, so this entry is a courtesy rather than an obligation. It covers the artwork only, not the trademarks the marks depict.
 
 ### Pi
 
@@ -3092,6 +3315,36 @@ The brand marks in the tool-float icon picker and the process chips: `git.svg`, 
 MIT License
 
 Copyright (c) 2025 Mario Zechner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Antigravity
+
+**MIT**
+
+`antigravity.svg`, the Google Antigravity mark, uses the monochrome path from [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/master/src/Antigravity/components/Mono.tsx) scaled to fit the chip. Google owns the Antigravity mark.
+
+```text
+MIT License
+
+Copyright (c) 2023 LobeHub
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

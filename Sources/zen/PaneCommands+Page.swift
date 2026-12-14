@@ -3,13 +3,15 @@ import ControlProtocol
 import Foundation
 
 extension PaneCommands {
-    struct Open: ParsableCommand {
+    struct Open: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Open a web page in a new pane, out of sight, and print the pane and its page as JSON.",
             discussion: "The address is a URL, a file, a host such as localhost:3000, or else words to search for. "
                 + "A relative file is read from this folder. Without --split or --tab, the page opens in a tab "
-                + "behind this one. zen answers once the page has loaded, and exits 1 with the reason when it "
-                + "could not, still printing the pane so it can be closed.")
+                + "behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
+                + "then carries the bounds it reached. zen answers once the page has loaded, and exits 1 with the "
+                + "reason when it could not, or when the text --wait-for names did not show, still printing the "
+                + "pane so it can be closed.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -23,6 +25,12 @@ extension PaneCommands {
         @Flag(help: "Open it in a tab behind this one.")
         var tab = false
 
+        @Flag(
+            help: ArgumentHelp(
+                "Open it in a float over this pane's tab and show it at once, for a page a person acts on, such as a "
+                    + "login. zen does not read it, run script in it or capture it while it is open."))
+        var float = false
+
         @Option(help: "The pane to open beside, or whose workspace gets the tab. This pane by default.")
         var pane: ControlAddress.Pane?
 
@@ -32,28 +40,56 @@ extension PaneCommands {
         @Flag(help: "Show it.")
         var focus = false
 
+        @Option(help: WebPane.waitForHelp)
+        var waitFor: String?
+
+        @Option(help: PaneSizeHelp.width)
+        var width: PaneExtent?
+
+        @Option(help: PaneSizeHelp.height)
+        var height: PaneExtent?
+
         func validate() throws {
+            try WebPane.validate(waitFor: waitFor)
             if split != nil, tab { throw ValidationError("Pass --split or --tab, not both.") }
+            if float, split != nil || tab || width != nil || height != nil {
+                throw ValidationError(
+                    "--float takes no --split, --tab, --width or --height: a float covers its tab at the float's size.")
+            }
+            if float, waitFor != nil {
+                throw ValidationError("A web float waits for its URL with zen wait --url.")
+            }
+            if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
+            if width != nil, split != .right {
+                throw ValidationError("--width sizes a page opened with --split right.")
+            }
+            if height != nil, split != .down {
+                throw ValidationError("--height sizes a page opened with --split down.")
+            }
             if address.allSatisfy(\.isWhitespace) { throw ValidationError("Name an address to open.") }
             if let name, !ControlAddress.Pane.isValidName(name) {
                 throw ValidationError("--name needs at least one character that is not a digit or a space.")
             }
         }
 
-        func run() throws {
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane open")
+            let address = try WebPane.absolute(address, checkingFile: route.isRelay)
             let args = ControlArgs(
-                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: try WebPane.absolute(address),
-                newTab: split == nil ? true : nil)
-            let client = WebPane.client(try WebPane.app(connection, verb: "open"))
-            try WebPane.print(try client.send(.pageOpen, args, expecting: PageResult.self))
+                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: address,
+                newTab: split == nil && !float ? true : nil, waitFor: waitFor, width: width, height: height,
+                float: float ? true : nil)
+            try WebPane.print(
+                try await route.send(.pageOpen, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }
     }
 
-    struct Navigate: ParsableCommand {
+    struct Navigate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Load another page in a web pane, or move back, forward or reload, and print its page as JSON.",
             usage: "zen pane navigate <pane> (<address> | --back | --forward | --reload)",
-            discussion: "zen answers once the page has loaded, and exits 1 with the reason when it could not.")
+            discussion: "zen answers once the page has loaded, and exits 1 with the reason when it could not, or when "
+                + "the text --wait-for names did not show.")
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -66,27 +102,92 @@ extension PaneCommands {
         @Flag(exclusivity: .exclusive, help: "Move through its history, or load its page again.")
         var navigation: PageNavigation?
 
+        @Option(help: WebPane.waitForHelp)
+        var waitFor: String?
+
         func validate() throws {
+            try WebPane.validate(waitFor: waitFor)
             if (address == nil) == (navigation == nil) {
                 throw ValidationError("Name an address, or pass one of --back, --forward or --reload.")
             }
         }
 
-        func run() throws {
-            let args = ControlArgs(
-                pane: pane, address: try address.map { try WebPane.absolute($0) }, navigation: navigation)
-            let client = WebPane.client(try WebPane.app(connection, verb: "navigate"))
-            try WebPane.print(try client.send(.pageNavigate, args, expecting: PageResult.self))
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane navigate")
+            let address = try address.map { try WebPane.absolute($0, checkingFile: route.isRelay) }
+            let args = ControlArgs(pane: pane, address: address, navigation: navigation, waitFor: waitFor)
+            try WebPane.print(
+                try await route.send(.pageNavigate, args, expecting: PageResult.self, waitingForText: waitFor != nil))
+        }
+    }
+}
+
+extension PaneCommands {
+    struct Eval: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Run a script in a web pane's page and print what it returns as JSON.",
+            discussion: "The script is the body of an async function in the page's own world, so it reads the "
+                + "page's globals and can await. zen prints {\"pane\":…,\"value\":…}, with null for a script that "
+                + "returns nothing, and exits 1 with the reason when the script throws, returns a value JSON cannot "
+                + "encode, or has not finished within 10 seconds.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @Argument(help: ArgumentHelp("The web pane's token or name.", valueName: "pane"))
+        var pane: ControlAddress.Pane
+
+        @Argument(help: "The script: the body of an async function, whose `return` gives the value.")
+        var script: String
+
+        func validate() throws {
+            if script.allSatisfy(\.isWhitespace) { throw ValidationError("Name a script to run.") }
+        }
+
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane eval")
+            let args = ControlArgs(pane: pane, script: script)
+            let answer = try await route.send(.pageEval, args, expecting: PageEvalResult.self)
+            print(try JSONOutput.text(answer))
+        }
+    }
+}
+
+extension PaneCommands {
+    struct Console: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Print a web pane's console as JSON: its warnings, errors, uncaught exceptions and failed loads.",
+            discussion: "Entries come oldest first, each with a sequence number. The pane keeps its last 200 across "
+                + "loads. --after prints only the entries past a sequence number, so passing the last one printed "
+                + "shows only what is new.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @Argument(help: ArgumentHelp("The web pane's token or name.", valueName: "pane"))
+        var pane: ControlAddress.Pane
+
+        @Option(help: ArgumentHelp("Print only the entries past this sequence number.", valueName: "seq"))
+        var after: Int?
+
+        func validate() throws {
+            if let after, after < 0 { throw ValidationError("--after must be 0 or more.") }
+        }
+
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane console")
+            let answer = try await route.send(
+                .pageConsole, ControlArgs(pane: pane, after: after), expecting: PageConsoleResult.self)
+            print(try JSONOutput.text(answer))
         }
     }
 }
 
 extension WebPane {
-    static func app(_ connection: ConnectionOptions, verb: String) throws(ZenFailure) -> ControlClient {
-        guard let client = try connection.runningClient() else {
-            throw .noInstance("ZenTerm is not running on this Mac. `zen pane \(verb)` needs its window.")
-        }
-        return client
+    static let waitForHelp = ArgumentHelp(
+        "Answer once the page's visible text contains this, 15 seconds at most after it loads. "
+            + "For a page that renders after it loads.", valueName: "text")
+
+    static func validate(waitFor: String?) throws {
+        if let waitFor, waitFor.isEmpty { throw ValidationError("--wait-for needs text to wait for.") }
     }
 
     // A load that failed, or whose text never showed, still prints the pane, so the agent that opened it can close it.

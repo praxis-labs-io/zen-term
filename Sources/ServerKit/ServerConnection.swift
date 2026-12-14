@@ -382,6 +382,25 @@ public final class ServerConnection: @unchecked Sendable {
         return ServerMachine.list(((try? JSONSerialization.jsonObject(with: reply)) as? [String: Any])?["machines"])
     }
 
+    /// Tells the server, through `app.register`, that this app takes control calls on `socket`, so a terminal on another
+    /// machine reaches it through `app.call`.
+    @concurrent
+    public func registerApp(socket: String) async throws {
+        _ = try await call("app.register", ["socket": socket])
+    }
+
+    /// The `app.call` reply: the control response line the app at `on` (nil: this server's) wrote for `request`, a
+    /// control request as JSON, from the terminal `caller` names here. Waits `timeout` seconds for the app.
+    @concurrent
+    public func callApp(_ request: Data, from caller: String, on core: String, timeout: TimeInterval) async throws
+        -> Data
+    {
+        struct Relayed: Decodable { let reply: String }
+        let object = try JSONSerialization.jsonObject(with: request)
+        let params: [String: Any] = ["request": object, "caller": caller, "on": core, "timeout": timeout]
+        return Data(try await call("app.call", params, as: Relayed.self).reply.utf8)
+    }
+
     /// The `machine.list` reply as the server sent it: `machines`, each with its state and facts.
     @concurrent
     public func machineList() async throws -> Data {
@@ -396,6 +415,44 @@ public final class ServerConnection: @unchecked Sendable {
         var params: [String: Any] = ["path": path]
         if let machine { params["on"] = machine }
         return try await call("file.read", params, as: Read.self).text
+    }
+
+    /// The URL that serves `folder`, an absolute folder on machine `machine` (nil: the server's own), over http on that
+    /// machine's 127.0.0.1, ending in `/`. Serving a folder already served answers its URL again.
+    @concurrent
+    public func serveFolder(_ folder: String, on machine: String?) async throws -> URL {
+        struct Served: Decodable { let url: String }
+        var params: [String: Any] = ["folder": folder]
+        if let machine { params["on"] = machine }
+        let served = try await call("folder.serve", params, as: Served.self).url
+        guard let url = URL(string: served) else { throw ServerError.malformedReply("folder.serve: \(served)") }
+        return url
+    }
+
+    /// Waits through `folder.watch` for the files of `folder`, served on machine `machine` (nil: the server's own), to
+    /// change from `since`, up to `timeout` seconds. Answers the folder's stamp, at once when `since` is nil, and
+    /// whether it changed. Throws `not_found` once the folder is no longer served.
+    @concurrent
+    public func watchFolder(_ folder: String, on machine: String?, since: String?, timeout: TimeInterval) async throws
+        -> (stamp: String, changed: Bool)
+    {
+        struct Watched: Decodable {
+            let stamp: String
+            let changed: Bool
+        }
+        var params: [String: Any] = ["folder": folder, "timeout": timeout]
+        if let machine { params["on"] = machine }
+        if let since { params["since"] = since }
+        let watched = try await call("folder.watch", params, as: Watched.self)
+        return (watched.stamp, watched.changed)
+    }
+
+    /// Stops serving `folder` on machine `machine` (nil: the server's own), closing its port.
+    @concurrent
+    public func stopServing(_ folder: String, on machine: String?) async throws {
+        var params: [String: Any] = ["folder": folder]
+        if let machine { params["on"] = machine }
+        _ = try await call("folder.stop", params)
     }
 
     /// Writes `data` to a file named `name` beside the terminal at `address`, on its machine, and returns its path
@@ -424,6 +481,22 @@ public final class ServerConnection: @unchecked Sendable {
     /// never logs in or installs. Throws when no machine has the name.
     public func connectMachine(named machine: String) async throws -> Data {
         try await call("machine.connect", ["machine": machine])
+    }
+
+    /// This Mac's port carrying loopback `host:port` on added machine `machine` (its name or id), over that machine's
+    /// shared ssh login. Throws `ServerError.refused` with `no_login` for a machine with no ssh login to carry it, and
+    /// `needs_login` when opening one needs a person.
+    @concurrent
+    public func forward(_ host: String, port: Int, on machine: String) async throws -> Int {
+        struct Forwarded: Decodable { let port: Int }
+        let params: [String: Any] = ["machine": machine, "host": host, "port": port]
+        return try await call("machine.forward", params, as: Forwarded.self).port
+    }
+
+    /// Ends the forward `forward(_:port:on:)` added for `host:port` on `machine`.
+    @concurrent
+    public func unforward(_ host: String, port: Int, on machine: String) async throws {
+        _ = try await call("machine.unforward", ["machine": machine, "host": host, "port": port])
     }
 
     /// Sends the terminal's program the server's stop key: Esc to one that reports status, else Ctrl-C. Answers

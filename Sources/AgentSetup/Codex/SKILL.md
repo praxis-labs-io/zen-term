@@ -178,6 +178,10 @@ zen pane close app                             # once you have what you need
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
   `url` and `title` as JSON. When the load fails they exit 1 and still print
   the pane, so close it.
+- A local file opens over HTTP through ZenTerm Server. The server watches the
+  file's containing folder and reloads the page when anything there changes, so
+  unrelated writes in that folder can reload it too. Use an isolated folder when
+  unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
@@ -196,38 +200,32 @@ building in a web pane beside you, when the user would scan it rather than
 read it top to bottom. Keep answers, short lists and status in chat.
 
 ```sh
-zen pane open ./spec.html --split right --name spec   # write the page, then show it
-zen pane navigate spec --reload                       # reload it after each change
+zen pane open ./status.html --split right --width 440pt --name status   # write the file, then show it
+zen pane open ./spec.md --split right --width 800pt --name spec         # a document that belongs in the repo
+zen pane navigate spec --reload                                         # reload a page that is not a file
 ```
 
-- Write it as one self-contained HTML file: in the repo when it belongs
-  there, such as a spec, else in a temporary folder.
+- Write a view the user scans, such as a status board, a comparison or a
+  dashboard, as a styled HTML page in a temporary folder. Lay it out for
+  scanning, with tables, color for state and the conclusion first.
+- Write a document that belongs in a repo, such as a spec, as Markdown in the
+  repo. A `.md` or `.markdown` file renders in the theme, with its tables,
+  task lists, code and the images beside it, and `zen pane read` returns the
+  rendered text.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
-- Show one page per piece of work and reload it as it changes, instead of
-  opening another.
+- Show one page per piece of work and change it in place, instead of opening
+  another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
+- To ask for review, name the pane in your reply, say what to try, ask one
+  concrete question, and end your turn.
 
-## Hand a review to the user
-
-When a decision needs the user's eyes, open one named web pane to the right
-of your own pane. Run this from your own pane and leave out `--focus`.
-
-```sh
-zen pane open http://localhost:3000/settings --split right --name settings-review
-```
-
-Once the page opens, ask in your own terminal response. Name the review pane,
-say what to try, and ask one concrete question. End your turn so the user can
-reply in your pane. Leave the review pane open while you wait.
-
-> In `settings-review` on the right, collapse the sidebar once. Should the
-> label stay visible at this width or disappear with the sidebar?
-
-If the split or the page fails to open, say so in your pane and give the user
-the URL or file path with the same question. Do not switch tabs or take focus
-to work around it.
+  > In `settings-review` on the right, collapse the sidebar once. Should the
+  > label stay visible at this width or disappear with the sidebar?
+- Leave the review pane open while you wait for the reply.
+- If the page can't open, give the URL or file path with the same question.
+  Never switch tabs or take focus to work around it.
 
 ## Waiting
 

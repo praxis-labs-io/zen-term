@@ -39,8 +39,9 @@ final class IconBadgeIconStyleTests {
     private static let brand = ProcessIcon.Look.brand(
         fill: TerminalColor(red: 10, green: 20, blue: 30), glyph: TerminalColor(red: 200, green: 210, blue: 220))
     private static let artwork = ProcessIcon.Look.artwork(fill: TerminalColor(red: 40, green: 50, blue: 60))
+    private static let favicon = ProcessIcon.Look.favicon(NSImage(size: NSSize(width: 16, height: 16)))
     private static let looks: [ProcessIcon.Look] = [
-        brand, artwork, .neutral, .muted, .faint, .purpose(.workspace), .purpose(.tab), .purpose(.pane),
+        brand, artwork, favicon, .neutral, .muted, .faint, .purpose(.workspace), .purpose(.tab), .purpose(.pane),
         .purpose(.window), .accent, .catalog, .warning,
     ]
 
@@ -75,6 +76,7 @@ final class IconBadgeIconStyleTests {
         switch look {
         case .brand(let fill, let glyph): return Drawn(fill: fill.nsColor, glyph: glyph.nsColor)
         case .artwork(let fill): return Drawn(fill: fill.nsColor, glyph: nil)
+        case .favicon: return Drawn(fill: raised, glyph: nil)
         case .faint: return Drawn(fill: raised, glyph: chrome.ink(.normal), alpha: ChromeTheme.InkLevel.faint.alpha)
         case .muted: return Drawn(fill: raised, glyph: chrome.ink(.muted))
         default: break
@@ -89,7 +91,7 @@ final class IconBadgeIconStyleTests {
         let chrome = Theme.current.chrome
         let raised = chrome.chipRaised.nsColor
         switch look {
-        case .brand, .artwork, .catalog, .faint, .muted: return tintedLook(look)
+        case .brand, .artwork, .favicon, .catalog, .faint, .muted: return tintedLook(look)
         case .warning, .accent:
             return Drawn(fill: raised, glyph: hue(look)?.nsColor ?? chrome.ink(.normal))
         default: return Drawn(fill: raised, glyph: chrome.ink(.normal))
@@ -100,7 +102,7 @@ final class IconBadgeIconStyleTests {
         let chrome = Theme.current.chrome
         let white = ChromeThemeDeriver.whiteGlyph.nsColor
         switch look {
-        case .brand, .artwork, .catalog, .faint, .muted: return tintedLook(look)
+        case .brand, .artwork, .favicon, .catalog, .faint, .muted: return tintedLook(look)
         case .warning: return Drawn(fill: chrome.deepenedWarning.nsColor, glyph: white)
         default: break
         }

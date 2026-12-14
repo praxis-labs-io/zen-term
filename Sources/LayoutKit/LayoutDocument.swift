@@ -141,10 +141,16 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
     public struct Page: Codable, Equatable, Sendable {
         public let url: String
         public let token: Int?
+        /// WebKit's opaque record of the page's history and scroll, which only the WebKit version that wrote it reads.
+        public var sessionState: Data?
 
-        public init(url: String, token: Int?) {
+        public let servedFolders: [URL: URL]?
+
+        public init(url: String, token: Int?, sessionState: Data? = nil, servedFolders: [URL: URL]? = nil) {
             self.url = url
             self.token = token
+            self.sessionState = sessionState
+            self.servedFolders = servedFolders
         }
     }
 

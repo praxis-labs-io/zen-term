@@ -11,10 +11,23 @@ struct FieldSuggestionsTests {
         _ branches: Set<String> = ["main", "feature/zen-454", "feature/zen-481", "refactor/flags"],
         notes: [String: String] = [:]
     ) -> FieldSuggestions {
-        var suggestions = FieldSuggestions(leading: .symbol("arrow.branch"))
-        suggestions.setSuggestions(branches.sorted(), notes: notes)
+        var suggestions = FieldSuggestions()
+        suggestions.setSections([section(nil, branches.sorted(), notes: notes)])
         return suggestions
     }
+
+    private func section(_ caption: String?, _ items: [String], notes: [String: String] = [:], from first: Int = 0)
+        -> FieldSuggestions.Section
+    {
+        FieldSuggestions.Section(
+            caption: caption,
+            suggestions: items.enumerated().map { index, item in
+                FieldSuggestions.Suggestion(
+                    id: first + index, text: item, row: ListRow.Content(title: item, note: notes[item]))
+            })
+    }
+
+    private func texts(_ list: FieldSuggestions) -> [String] { list.matches.map(\.text) }
 
     @Test func aQuery_listsTheBranchesItMatches() {
         var list = suggestions()
@@ -22,18 +35,18 @@ struct FieldSuggestionsTests {
         list.query("zen")
 
         #expect(list.isOpen)
-        #expect(list.matches == ["feature/zen-454", "feature/zen-481"])
+        #expect(texts(list) == ["feature/zen-454", "feature/zen-481"])
     }
 
     @Test func anEmptyQuery_andATiedScore_keepTheOrderTheyWereGiven() {
-        var list = FieldSuggestions(leading: .process(.host))
-        list.setSuggestions(["pro-box", "air", "old-box"])
+        var list = FieldSuggestions()
+        list.setSections([section(nil, ["pro-box", "air", "old-box"])])
 
         list.query("")
-        #expect(list.matches == ["pro-box", "air", "old-box"])
+        #expect(texts(list) == ["pro-box", "air", "old-box"])
 
         list.query("box")
-        #expect(list.matches == ["pro-box", "old-box"])
+        #expect(texts(list) == ["pro-box", "old-box"])
     }
 
     @Test func anExactMatch_leadsTheList_overAnEqualScoreThatSortsFirst() {
@@ -41,7 +54,7 @@ struct FieldSuggestionsTests {
 
         list.query("main")
 
-        #expect(list.matches == ["main", "MAIN-old"])
+        #expect(texts(list) == ["main", "MAIN-old"])
     }
 
     @Test func aQueryThatIsAlreadyTheOnlyMatch_closesTheList() {
@@ -58,7 +71,7 @@ struct FieldSuggestionsTests {
         list.query("main")
 
         #expect(list.isOpen)
-        #expect(list.matches.first == "main")
+        #expect(texts(list).first == "main")
     }
 
     @Test func aQueryThatMatchesNothing_closesTheList() {
@@ -77,11 +90,11 @@ struct FieldSuggestionsTests {
 
         let upStayed = list.keepsArrow(-1, query: "zen")
         #expect(upStayed)
-        #expect(list.highlightedSuggestion == "feature/zen-454", "Up wrapped from the first branch")
+        #expect(list.highlightedSuggestion?.text == "feature/zen-454", "Up wrapped from the first branch")
         _ = list.keepsArrow(1, query: "zen")
         let downStayed = list.keepsArrow(1, query: "zen")
         #expect(downStayed)
-        #expect(list.highlightedSuggestion == "feature/zen-481", "Down wrapped from the last branch")
+        #expect(list.highlightedSuggestion?.text == "feature/zen-481", "Down wrapped from the last branch")
         #expect(list.isOpen)
     }
 
@@ -111,7 +124,7 @@ struct FieldSuggestionsTests {
         list.query("zen")
         _ = list.keepsArrow(1, query: "zen")
 
-        #expect(list.pick == "feature/zen-481")
+        #expect(list.pick?.text == "feature/zen-481")
 
         list.close()
 
@@ -129,8 +142,46 @@ struct FieldSuggestionsTests {
 
         list.query("zen")
 
-        #expect(list.rows.map(\.title) == ["feature/zen-454", "feature/zen-481"])
-        #expect(list.rows[0].note?.contains("has a worktree") == true)
-        #expect(list.rows[1].note?.contains("main checkout") == true)
+        #expect(list.matches.map(\.row.title) == ["feature/zen-454", "feature/zen-481"])
+        #expect(list.matches[0].row.note?.contains("has a worktree") == true)
+        #expect(list.matches[1].row.note?.contains("main checkout") == true)
+    }
+
+    @Test func aQuery_keepsEachSectionsMatchesUnderItsCaption_andDropsASectionWithNone() {
+        var list = FieldSuggestions()
+        list.setSections([
+            section("This Pane", ["docs start", "settings"]),
+            section("Open Pages", ["projects", "docs api"], from: 2),
+        ])
+
+        list.query("")
+        #expect(list.shown.map(\.caption) == ["This Pane", "Open Pages"])
+
+        list.query("docs")
+        #expect(list.shown.map(\.caption) == ["This Pane", "Open Pages"])
+        #expect(list.shown.map { $0.suggestions.map(\.text) } == [["docs start"], ["docs api"]])
+        #expect(list.matches.map(\.id) == [0, 3], "the highlight walks the rows across the sections")
+
+        list.query("proj")
+        #expect(list.shown.map(\.caption) == ["Open Pages"])
+    }
+
+    @Test func aListThatHighlightsNothingAtFirst_picksNothingUntilAnArrowMoves() {
+        var list = FieldSuggestions(highlightsFirstMatch: false)
+        list.setSections([section("This Pane", ["docs start", "settings"])])
+
+        list.query("")
+        #expect(list.isOpen)
+        #expect(list.pick == nil, "Return submits what was typed")
+
+        _ = list.keepsArrow(1, query: "")
+        #expect(list.pick?.text == "docs start")
+        _ = list.keepsArrow(1, query: "")
+        #expect(list.pick?.text == "settings")
+
+        list.query("set")
+        #expect(list.pick == nil, "typing drops the highlight")
+        _ = list.keepsArrow(-1, query: "set")
+        #expect(list.pick?.text == "settings", "Up starts from the last row")
     }
 }

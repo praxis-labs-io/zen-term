@@ -101,13 +101,16 @@ final class AgentTitleRoutingTests: WindowTestCase {
         XCTAssertEqual(ids.count, 2, "got \(ids)")
         let unfocused = try XCTUnwrap(ids.first { $0 != c.focusedSurfaceIDForTesting })
         let surface = try XCTUnwrap(c.terminalSurfaceForTesting(unfocused) as? RecordingSurface)
-        c.identifyAgentForTesting(unfocused, name: "codex")
+        surface.delegate?.surface(surface, progressDidChange: TerminalProgress(state: .indeterminate))
+        drainMainQueue()
+        XCTAssertNil(c.agentNameForTesting(unfocused))
+        XCTAssertEqual(c.agentStateForTesting(unfocused), .working)
 
-        push(AgentTitleFixtures.codexWorking[0], from: surface)
+        push("✋ Action Required (repo)", from: surface)
 
-        XCTAssertEqual(
-            c.agentStateForTesting(unfocused), .working,
-            "an agent working in a background split still reports")
+        XCTAssertEqual(c.agentNameForTesting(unfocused), "gemini")
+        XCTAssertEqual(c.agentStateForTesting(unfocused), .blocked)
+        XCTAssertEqual(renderedAgentRows(c).first { $0.id == unfocused }?.state, .blocked)
     }
 
     func test_aCodexPromptInADrawer_readsWaiting() throws {

@@ -24,14 +24,14 @@ ZenTerm, install is a symlink to `/Applications/ZenTerm.app/Contents/MacOS/zen`,
 `zen --version` reads the version from the `Info.plist` two folders above wherever that
 symlink resolves. Moving or renaming the binary breaks every installed link.
 
-`zen setup claude`, `zen setup codex`, and `zen setup pi` read their files from
+`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` read their files from
 `Contents/Resources/ZenTerm_AgentSetup.bundle`, found the same way. Each setup records
 the app's `CFBundleVersion` and uses its `shipped-digests.txt` to recognize earlier copies.
-The app can update the Claude and Pi integrations when they start, and asks first when
-files or hook configuration have edits. Codex setup in Settings or the CLI updates shipped copies
-and stops an update when it finds an edited file. Removing the setup unregisters its
-hook and leaves edited files in place. An older app build leaves a
-newer build's untouched copies alone.
+The app updates untouched older setups when their agents start. It asks before updating
+Claude and Pi setups with edits. Codex and Antigravity setup refuse to overwrite edited files
+and leave them in place on removal. An older app build leaves a newer build's untouched copies alone.
+Antigravity records the build and each installed file's digest in its build stamp. Its shipped digest list
+identifies earlier copies by path.
 
 ## ZenTerm Server ships inside the app
 
@@ -41,7 +41,10 @@ It signs the server's executable and then its bundle as `com.drucial.ZenTerm.Ser
 zen-server's `distribution/macos-entitlements.plist`, which `bin/build-zenterm-server` copies
 to `Server/entitlements.plist`, after `zen` and before the outer app.
 On the Developer ID path both carry the hardened runtime and a timestamp, so the app's
-notarization covers the server. zen-server's `scripts/zenterm-server` compiles in
+notarization covers the server. It copies `Server/linux` to `Contents/Resources/linux`, the
+Linux payloads zen-server's install copies to a Linux machine. They are not Mach-O, so the outer
+signature seals them as resources.
+zen-server's `scripts/zenterm-server` compiles in
 ZenTerm's Developer ID team, which the server checks an installed bundle against, and an
 empty releases URL, so the bundled server refuses `update`.
 

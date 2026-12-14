@@ -109,6 +109,24 @@ struct LayoutMergeTests {
         #expect(merged.flatMap(\.tabs) == [Self.split(first), Self.split(second)])
     }
 
+    @Test func aScrollKeepsItsStateAndAnotherWritersSplit() {
+        var pageTab = Self.tab("/a")
+        var page = LayoutDocument.Page(url: "https://example.com", token: 5, sessionState: Data([1]))
+        pageTab.panes = .leaf(.init(cwd: "/a", page: page))
+        let base = Self.workspace("/a", tabs: [pageTab])
+        var mine = base
+        page.sessionState = Data([2])
+        mine.tabs[0].panes = .leaf(.init(cwd: "/a", page: page))
+        var stored = base
+        stored.tabs[0] = Self.split(pageTab)
+
+        let merged = Self.merged(base: [base], mine: [mine], stored: [stored])
+
+        #expect(merged.flatMap(\.tabs) == [Self.split(mine.tabs[0])])
+        let remoteScroll = Self.merged(base: [base], mine: [stored], stored: [mine])
+        #expect(remoteScroll.flatMap(\.tabs) == [Self.split(mine.tabs[0])])
+    }
+
     @Test func tabsFollowTheWorkspaceRules_forAnAdditionARemovalAndAMove() {
         let first = Self.tab("/a/1")
         let second = Self.tab("/a/2")

@@ -74,6 +74,6 @@ final class SuggestionFieldWindowTests: XCTestCase {
         field.setSuggestions(["feature/zen-454", "main"])
 
         XCTAssertTrue(field.isListOpen)
-        XCTAssertEqual(field.suggestionsForTesting.matches, ["feature/zen-454"])
+        XCTAssertEqual(field.suggestionsForTesting.matches.map(\.text), ["feature/zen-454"])
     }
 }

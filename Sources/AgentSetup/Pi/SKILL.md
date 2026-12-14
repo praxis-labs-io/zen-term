@@ -172,24 +172,84 @@ zen pane open localhost:3000 --name app        # a dev server; loopback hosts lo
 zen pane open ./report.html --name report      # a file, read from your folder
 zen pane open "swift structured concurrency"   # words that name no page search the web
 zen pane read app --lines 80                   # the page's text
+zen pane eval app 'return innerWidth'          # run script in the page, print its value as JSON
 zen pane navigate app localhost:3000/settings  # load another page in it
 zen pane navigate app --reload                 # or --back, --forward
+zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
 zen pane close app                             # once you have what you need
 ```
 
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
-  `url` and `title` as JSON. When the load fails they exit 1 and still print
-  the pane, so close it.
+  `url`, `title` and HTTP `status` as JSON. When the load fails they exit 1
+  and still print the pane, so close it. A 404 or 500 page loads, so they
+  exit 0: read `status` to tell.
+- A page that renders after it loads, such as a dev server's app, needs
+  `--wait-for "<text>"` on `open` or `navigate`: they answer once its text
+  shows, or exit 1 after 15 seconds.
+- A file opens over http: ZenTerm Server serves its folder, so the page can
+  `fetch` the files beside it and import their modules. Don't start an http
+  server for it. `url` is the served address; the header shows the file.
+  The page reloads on its own when a file in its folder changes, keeping
+  its scroll position. The watch skips hidden entries and reads up to
+  5,000 entries in the folder. Unrelated writes in that folder can reload the
+  page too; use an isolated folder when unrelated writes are expected.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
+- A page split beside a pane on another machine (`--split` with `--pane`)
+  belongs to that machine, so `localhost` is that machine's. It loads through
+  a forward on the machine's ssh login, and its `url` keeps the machine's
+  address. A machine added with a command has no ssh login, so that load
+  fails and says why.
 - `zen pane read` prints the page's text, not its HTML. `--lines` keeps the
   last lines; `--since-task` does not apply to a page.
+- `zen pane read <page> --links` also prints its visible links, one per line:
+  text, a tab, the URL. Pass a URL to `zen pane navigate` to follow it.
+- A download the app requests saves to `~/Downloads`. A download the page
+  requests needs the person to confirm it. Downloads from subframes are
+  blocked. The page stays. `zen pane read` prints `Downloads:` after the text,
+  one line per file: its path, a tab, and `in progress`, `done` or `failed`
+  with the reason.
+- When the page is wider than its pane, `zen pane read` ends with an
+  `Overflow:` line giving both widths in CSS pixels: the page scrolls
+  sideways, which its overlay scroll bars hide until it scrolls.
+- `zen pane eval <page> '<script>'` runs the script as an async function's
+  body in the page, with its globals, and prints what it returns. Use it to
+  measure or check a page you are building.
+- `zen pane console <page>` prints the page's errors, warnings, uncaught
+  exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
+  newer ones, so check it after each change to a page you are building.
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
-  `zen wait` refuse it. `zen pane get` and `zen list` show it as `web`, with
-  its `url`.
+  `zen wait` without `--url` refuse it. `zen pane get` and `zen list` show it
+  as `web`, with its `url`.
+- `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
+  web, header and corners included, and prints its `path`, `width`, `height`
+  and `scale`. Read the PNG to check how a page looks. A pane in a tab behind
+  the one showing exits 1.
+- Web panes on the same machine share their sign-ins.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
+
+## Hand the user a login
+
+Open a page the user has to act on, such as a login, an OAuth consent or a
+settings page, as a float over your tab. It shows at once.
+
+```sh
+zen pane open https://example.com/login --float --name login
+zen wait login --url /callback --timeout 600     # answers once the page goes there
+```
+
+- Tell the user what to do in it. The float closes when they close it or
+  click outside it.
+- `zen wait <page> --url <text>` answers once the page goes to a URL that
+  contains the text, with that `url`, even if the user got there before the
+  wait began. It exits 4 when the float closed first, and 5 on timeout. Run it
+  in the background, as any wait.
+- While the float is open, `zen pane read`, `eval` and `snapshot` refuse it,
+  since a script could read what the user types, and `snapshot` refuses the
+  other panes of its tab, which it covers. `navigate` and `close` work.
+- A page you open next on the same machine and site is signed in.
 
 ## Show work that reads better formatted
 
@@ -198,38 +258,58 @@ building in a web pane beside you, when the user would scan it rather than
 read it top to bottom. Keep answers, short lists and status in chat.
 
 ```sh
-zen pane open ./spec.html --split right --name spec   # write the page, then show it
-zen pane navigate spec --reload                       # reload it after each change
+zen pane open ./status.html --split right --width 440pt --name status   # write the file, then show it
+zen pane open ./spec.md --split right --width 800pt --name spec         # a document that belongs in the repo
+zen pane navigate spec --reload                                         # reload a page that is not a file
 ```
 
-- Write it as one self-contained HTML file: in the repo when it belongs
-  there, such as a spec, else in a temporary folder.
+- Write a view the user scans, such as a status board, a comparison or a
+  dashboard, as a styled HTML page in a temporary folder. Lay it out for
+  scanning, with tables, color for state and the conclusion first.
+- Write a document that belongs in a repo, such as a spec, as Markdown in the
+  repo. A `.md` or `.markdown` file renders in the theme, with its tables,
+  task lists, code and the images beside it, and `zen pane read` returns the
+  rendered text.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
-- Show one page per piece of work and reload it as it changes, instead of
-  opening another.
+- Show one page per piece of work and change it in place, instead of opening
+  another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
+- To ask for review, name the pane in your reply, say what to try, ask one
+  concrete question, and end your turn.
 
-## Hand a review to the user
+  > In `settings-review` on the right, collapse the sidebar once. Should the
+  > label stay visible at this width or disappear with the sidebar?
+- Leave the review pane open while you wait for the reply.
+- If the page can't open, give the URL or file path with the same question.
+  Never switch tabs or take focus to work around it.
 
-When a decision needs the user's eyes, open one named web pane to the right
-of your own pane. Run this from your own pane and leave out `--focus`.
+## Size a page
 
-```sh
-zen pane open http://localhost:3000/settings --split right --name settings-review
-```
+The user's request comes first: when they name a size, a side or a place,
+use it. Otherwise pick a width for what the page holds. These are rough
+targets, not rules.
 
-Once the page opens, ask in your own terminal response. Name the review pane,
-say what to try, and ask one concrete question. End your turn so the user can
-reply in your pane. Leave the review pane open while you wait.
+| The page holds | Target width | Where |
+| --- | --- | --- |
+| A spec, task list, notes or short comparison | about 440 pt, a sidebar | `--split right` |
+| A long document, report or design writeup | about 800 pt, a page | `--split right` |
+| A web app or site preview | 1024 pt or more | `--split right`, or a tab |
+| A page you read once | none | a tab behind |
 
-> In `settings-review` on the right, collapse the sidebar once. Should the
-> label stay visible at this width or disappear with the sidebar?
-
-If the split or the page fails to open, say so in your pane and give the user
-the URL or file path with the same question. Do not switch tabs or take focus
-to work around it.
+- Size the page as it opens: `zen pane open spec.md --split right --width 440pt`.
+  `--height` sizes a `--split down` page. The answer's `bounds` is the size it
+  reached.
+- Leave your own pane about 600 pt, near 80 columns. `zen pane get` gives
+  the tab's `canvas`. When the target and that don't both fit, open a preview in a tab with `--tab` and say where
+  it is, and give a document a narrower split.
+- A preview narrower than 768 CSS px shows most sites' phone or tablet
+  layout. Check what the page got with `zen pane eval <page> 'return innerWidth'`.
+- `--split down` gives the full width at half the height. Use it for a page
+  that is wide and short, such as a table or a log.
+- Size a page once, when you open it. Never resize a page the user has
+  resized.
 
 ## Waiting
 
@@ -273,12 +353,19 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 - A helper on another machine is still yours: `zen wait`, `zen pane read`,
   `zen pane send` and its notes work as for a helper here. It reports to you
   by your address as its machine reaches you, which its `zen context` names.
+- In a pane a Mac's app started on another machine, `zen pane open` opens
+  the page in that Mac's app, even when that machine runs an app of its own, beside your pane or in a
+  tab behind it, and `localhost` is your machine's, through a forward. A
+  file is your machine's too: its server serves the folder.
+  `navigate`, `read`, `eval`, `console`, `snapshot` and `close` reach the
+  pages your pane opened, and a snapshot lands in your machine's temporary
+  folder unless `--out` names a file.
 
 ## Verbs that need the app
 
 These change what the user sees, so they need ZenTerm running on this Mac,
 and exit 3 without it: `zen pane focus`, `zen pane open`,
-`zen pane navigate`, `zen tab select`, `zen workspace switch`,
+`zen pane navigate`, `zen pane snapshot`, `zen tab select`, `zen workspace switch`,
 `zen workspace open` and `zen action`. A web pane lives only in the app, so
 `read`, `get` and `close` on one need it too.
 
@@ -316,7 +403,8 @@ zen worktree remove my-branch
 ## Rules
 
 - Nothing you open takes the screen unless you pass `--focus`. Pass it only
-  when the user asked to see the thing.
+  when the user asked to see the thing. A `--float` page is the exception: the
+  user has to act on it, so it shows at once.
 - A close or remove refuses when it would stop running work or lose files, and
   prints what it would end. Pass `--force` only when the user asked for that.
   A helper you started closes without it.

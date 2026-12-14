@@ -329,7 +329,7 @@ final class LayoutSync {
             guard !self.isFinished, self.syncs[machine]?.slot === sync.slot, sync.slot.stored == stored else {
                 return false
             }
-            let applied = sync.recorder.applying(duringItsOwnSave: duringItsOwnSave, show)
+            let applied = sync.recorder.applying(stored, duringItsOwnSave: duringItsOwnSave, show)
             guard let applied else { return false }
             sync.slot.shown(applied)
             self.onShown()

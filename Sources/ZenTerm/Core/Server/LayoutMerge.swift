@@ -18,7 +18,7 @@ nonisolated enum LayoutMerge {
     ) -> LayoutDocument.Workspace {
         let tabs = mergedList(
             base: base?.tabs ?? [], mine: mine.tabs, stored: stored.tabs, key: \.key,
-            merge: { base, mine, stored in base.map { changed(base: $0, mine: mine, stored: stored) } ?? mine })
+            merge: mergedTab)
         guard let base else {
             var workspace = mine
             workspace.tabs = tabs
@@ -32,6 +32,29 @@ nonisolated enum LayoutMerge {
             pinnedName: changed(base: base.pinnedName, mine: mine.pinnedName, stored: stored.pinnedName),
             worktree: changed(base: base.worktree, mine: mine.worktree, stored: stored.worktree),
             tabs: tabs)
+    }
+
+    private static func mergedTab(
+        base: LayoutDocument.Tab?, mine: LayoutDocument.Tab, stored: LayoutDocument.Tab
+    ) -> LayoutDocument.Tab {
+        guard let base else { return mine }
+        let layout = base.withoutPageSessionStates == mine.withoutPageSessionStates ? stored : mine
+        let before = base.pagesByToken
+        let local = mine.pagesByToken
+        let remote = stored.pagesByToken
+        return layout.mapTerminals { terminal in
+            guard let page = terminal.page, let token = page.token else { return terminal }
+            let localPage = local[token]
+            let remotePage = remote[token]
+            var terminal = terminal
+            if let localPage, localPage.url == page.url, localPage != before[token], let state = localPage.sessionState
+            {
+                terminal.page?.sessionState = state
+            } else if let remotePage, remotePage.url == page.url {
+                terminal.page?.sessionState = remotePage.sessionState
+            }
+            return terminal
+        }
     }
 
     private static func changed<Value: Equatable>(base: Value, mine: Value, stored: Value) -> Value {

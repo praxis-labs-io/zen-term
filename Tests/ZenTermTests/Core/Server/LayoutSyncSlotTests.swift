@@ -58,6 +58,41 @@ struct LayoutSyncSlotTests {
     private let b = workspace("/b")
     private let c = workspace("/c")
 
+    @Test func oversizedPageStatesKeepTheLayoutWritable() async throws {
+        var workspace = a
+        let page = LayoutDocument.Page(url: "https://example.com", token: 3, sessionState: Data(count: 3 << 20))
+        let other = LayoutDocument.Page(url: page.url, token: 4, sessionState: page.sessionState)
+        workspace.tabs[0].panes = .split(
+            axis: .vertical, ratio: 0.5, a: .leaf(.init(cwd: "/a", page: page)),
+            b: .leaf(.init(cwd: "/a", page: other)))
+        let layout = LayoutDocument(workspaces: [workspace, b])
+        let server = Server()
+
+        try await server.slot().save(layout)
+
+        #expect(server.document?.workspaces.count == 2)
+        let saved = server.document?.workspaces.first?.tabs.first?.panes.terminals.compactMap(\.page)
+        #expect(saved?.map(\.token) == [3, 4])
+        #expect(saved?.map { $0.sessionState?.count } == [3 << 20, nil])
+    }
+
+    @Test func aTransportLimitRetriesWithoutPageStates() async throws {
+        var workspace = a
+        let page = LayoutDocument.Page(url: "https://example.com", token: 3, sessionState: Data([1]))
+        workspace.tabs[0].panes = .leaf(.init(cwd: "/a", page: page))
+        let layout = LayoutDocument(workspaces: [workspace])
+        let server = Server()
+        server.otherWriter = {
+            server.otherWriter = nil
+            throw DocumentTooLarge(bytes: 17 << 20)
+        }
+
+        try await server.slot().save(layout)
+
+        #expect(server.writes == [0, 0])
+        #expect(server.document == layout.withoutPageSessionStates)
+    }
+
     @Test func theFirstWriteReadsTheStoredCopy_andLaterWritesUseTheVersionItReturned() async throws {
         let server = Server()
         try server.store(LayoutDocument(workspaces: [a]))

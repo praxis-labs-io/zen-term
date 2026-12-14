@@ -65,6 +65,23 @@ final class TabGeometryTests {
         #expect(geometry.byToken[drawer] != nil)
     }
 
+    @Test func focusingAHiddenPageRevealsIt() throws {
+        let pane = try #require(tab.paneHandles.first?.token)
+        let page = try #require(tab.openPage("", beside: pane, toward: .right, cwd: nil, record: .init()))
+        let pageView = try #require(tab.pageHandles.first { $0.token == page }?.page.view)
+        tab.toggleZoom()
+        mounted.settle()
+        #expect(tab.isZoomed)
+        #expect(!pageView.isDescendant(of: tab.view))
+
+        tab.focusPane(token: page)
+        mounted.settle()
+
+        #expect(!tab.isZoomed)
+        #expect(tab.focusesPage)
+        #expect(pageView.isDescendant(of: tab.view))
+    }
+
     @Test func anUnmountedTab_laidOutAgain_reportsTheNewCanvas() throws {
         let before = try #require(tab.geometry().canvas)
 

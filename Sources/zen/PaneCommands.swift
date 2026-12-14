@@ -8,8 +8,8 @@ struct PaneCommands: ParsableCommand {
         commandName: "pane",
         abstract: "Run programs in, split, focus, close, type into, interrupt, read and inspect panes.",
         subcommands: [
-            Run.self, Split.self, Open.self, Navigate.self, Focus.self, Resize.self, Close.self, Send.self, Keys.self,
-            Interrupt.self, Read.self, Get.self,
+            Run.self, Split.self, Open.self, Navigate.self, Eval.self, Console.self, Focus.self, Resize.self,
+            Close.self, Send.self, Keys.self, Interrupt.self, Read.self, Get.self, Snapshot.self,
         ])
 
     struct Run: AsyncParsableCommand {
@@ -215,6 +215,59 @@ struct PaneCommands: ParsableCommand {
         }
     }
 
+    struct Snapshot: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
+            discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
+                + "width divided by scale is the pane's width in points. A pane that is not showing, such as one "
+                + "in another tab, answers an error and writes no file.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @OptionGroup var target: PaneTarget
+
+        @Option(help: ArgumentHelp("Write the PNG here instead.", valueName: "file"))
+        var out: String?
+
+        var pane: ControlAddress.Pane? { target.pane }
+
+        func validate() throws { _ = try target.required() }
+
+        func args(folder: String = FileManager.default.currentDirectoryPath) -> ControlArgs {
+            let path = out.map {
+                URL(
+                    fileURLWithPath: ($0 as NSString).expandingTildeInPath,
+                    relativeTo: URL(fileURLWithPath: folder, isDirectory: true)
+                )
+                .standardizedFileURL.path
+            }
+            return ControlArgs(path: path, pane: pane)
+        }
+
+        func run() async throws {
+            let route = try await PageRoute.pick(connection, command: "zen pane snapshot")
+            let asked = args()
+            let sent = route.isRelay ? ControlArgs(pane: pane) : asked
+            let result = try await route.send(.paneSnapshot, sent, expecting: SnapshotResult.self)
+            print(try JSONOutput.text(try Self.kept(result, at: asked.path)))
+        }
+
+        // A snapshot relayed from another machine's app carries its bytes, which land in a file here.
+        static func kept(_ result: SnapshotResult, at path: String?) throws(ZenFailure) -> SnapshotResult {
+            guard let png = result.png else { return result }
+            let file =
+                path.map { URL(fileURLWithPath: $0) }
+                ?? FileManager.default.temporaryDirectory.appendingPathComponent(
+                    "zen-snapshot-\(result.pane)-\(Int(Date().timeIntervalSince1970 * 1000)).png")
+            do {
+                try png.write(to: file, options: .atomic)
+            } catch {
+                throw .app("The snapshot could not be written to \(file.path): \(error.localizedDescription)")
+            }
+            return result.written(to: file.path)
+        }
+    }
+
     struct Resize: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Size a pane to a fraction of its tab's canvas or to points, and print its new bounds as JSON.",
@@ -263,7 +316,13 @@ struct PaneCommands: ParsableCommand {
         func validate() throws { _ = try target.required() }
 
         func run() async throws {
-            let verbs = try ServerPaneVerbs.showing(connection)
+            let args = ControlArgs(force: force ? true : nil, pane: pane)
+            let relayed = try await PageRoute.relayed(.paneClose, args, connection, expecting: NoPayload.self)
+            if relayed.page != nil { return }
+            let verbs =
+                relayed.attempted
+                ? ServerPaneVerbs(server: MachineServer.resolve())
+                : try ServerPaneVerbs.showing(connection)
             if let (app, page) = verbs.webPane(pane), let token = page.token {
                 let args = ControlArgs(force: force ? true : nil, pane: .token(token))
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
@@ -438,25 +497,33 @@ struct PaneCommands: ParsableCommand {
                     + "cursor was on as the task arrived."))
         var sinceTask = false
 
+        @Flag(help: "On a web pane, also print its visible links after its text, one per line: text, a tab, the URL.")
+        var links = false
+
         func validate() throws {
             if let lines, lines < 1 { throw ValidationError("--lines must be 1 or more.") }
             if lines != nil, sinceTask { throw ValidationError("--lines and --since-task do not go together.") }
         }
 
         func run() async throws {
-            let verbs = try ServerPaneVerbs.showing(connection)
+            let relayed = try await PageRoute.relayed(
+                .pageRead, ControlArgs(pane: pane, links: links ? true : nil), connection,
+                expecting: PageResult.self, sending: !sinceTask)
+            if let page = relayed.page { return try Self.printPage(page, lines: lines) }
+            let verbs =
+                relayed.attempted
+                ? ServerPaneVerbs(server: MachineServer.resolve())
+                : try ServerPaneVerbs.showing(connection)
             if let (app, page) = verbs.webPane(pane), let token = page.token {
                 if sinceTask {
                     throw ZenFailure.app(
                         "Pane \(page.argument) shows a web page, which takes no task. Read it without --since-task.")
                 }
-                let read = try WebPane.client(app).send(
-                    .pageRead, ControlArgs(pane: .token(token)), expecting: PageResult.self)
-                print(ServerWaitAnswer.lastLines(read.text ?? "", count: lines ?? Int.max))
-                guard let error = read.error else { return }
-                Zen.printError("zen: \(error)")
-                throw ZenFailure.answered(ZenFailure.appErrorCode)
+                let args = ControlArgs(pane: .token(token), links: links ? true : nil)
+                return try Self.printPage(
+                    try WebPane.client(app).send(.pageRead, args, expecting: PageResult.self), lines: lines)
             }
+            if links { throw ZenFailure.app("`--links` applies to a web pane.") }
             let read = try await verbs.read(pane, lines: lines, sinceTask: sinceTask)
             print(read.text)
             guard read.truncated == true else { return }
@@ -464,6 +531,16 @@ struct PaneCommands: ParsableCommand {
             print(
                 "zen: where the task began is no longer readable, so this reads from the oldest row or the screen showing.",
                 to: &standardError)
+        }
+
+        private static func printPage(_ read: PageResult, lines: Int?) throws {
+            Swift.print(ServerWaitAnswer.lastLines(read.text ?? "", count: lines ?? Int.max))
+            if let found = read.links, !found.isEmpty { Swift.print("\n" + WebPane.linkLines(found)) }
+            if let saved = read.downloads, !saved.isEmpty { Swift.print("\n" + WebPane.downloadLines(saved)) }
+            if let overflow = read.overflow { Swift.print("\n" + WebPane.overflowLine(overflow)) }
+            guard let error = read.error else { return }
+            Zen.printError("zen: \(error)")
+            throw ZenFailure.answered(ZenFailure.appErrorCode)
         }
     }
 

@@ -87,11 +87,64 @@ final class PaneCanvasControllerTests {
         #expect(!second.terminated)
     }
 
-    private static func pageLeaf(_ url: String, token: Int) -> LayoutDocument.Pane {
+    private static func pageLeaf(_ url: String, token: Int, sessionState: Data? = nil) -> LayoutDocument.Pane {
         .leaf(
             LayoutDocument.Terminal(
                 cwd: "/tmp", record: LayoutDocument.Record(name: "spec", parent: 3, outlivesParent: false),
-                page: LayoutDocument.Page(url: url, token: token)))
+                page: LayoutDocument.Page(url: url, token: token, sessionState: sessionState)))
+    }
+
+    @Test func aRestoredWebPaneComesBackToItsHistory_aScrollChangesNoLayout_andARefusedStateLoadsItsURL() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("restored-history-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = folder.appendingPathComponent("first.html")
+        let second = folder.appendingPathComponent("second.html")
+        try Data("<p>first</p>".utf8).write(to: first)
+        try Data("<body style=\"height: 5000px\">second</body>".utf8).write(to: second)
+        let token = 80_000 + Int.random(in: 0..<10_000)
+        let original = PaneCanvasController(
+            restoring: Self.pageLeaf(first.absoluteString, token: token), makeSurface: { RecordingSurface() },
+            startSurface: { _, _, _, _ in })
+        original.pageFolders = nil
+        mount(original)
+        defer { original.shutdown(by: .agent) }
+        let page = try #require(original.pageHandles.first).page
+        #expect(await page.settled(within: 10).error == nil)
+        page.load(second)
+        #expect(await page.settled(within: 10).error == nil)
+        var layoutChanges = 0
+        original.onLayoutChanged = { layoutChanges += 1 }
+        let before = page.sessionState
+        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
+        await waitUntil("WebKit to record the scroll") { page.sessionState != before }
+        #expect(layoutChanges == 0, "a scroll changed the layout")
+
+        guard case .leaf(let saved) = original.layout(address: { _ in nil }) else {
+            Issue.record("the web pane was not a leaf")
+            return
+        }
+        let state = try #require(saved.page?.sessionState, "the layout stored no session state")
+        let restored = PaneCanvasController(
+            restoring: Self.pageLeaf(first.absoluteString, token: token + 1, sessionState: state),
+            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        restored.pageFolders = nil
+        mount(restored)
+        defer { restored.shutdown(by: .agent) }
+        let back = try #require(restored.pageHandles.first).page
+        #expect(await back.settled(within: 10).error == nil)
+        #expect(back.url == second, "the restored page lost the page it was on")
+        #expect(back.canGoBack, "the restored page lost its back list")
+
+        let refused = PaneCanvasController(
+            restoring: Self.pageLeaf(first.absoluteString, token: token + 2, sessionState: Data("stale".utf8)),
+            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        refused.pageFolders = nil
+        mount(refused)
+        defer { refused.shutdown(by: .agent) }
+        let loaded = try #require(refused.pageHandles.first).page
+        #expect(await loaded.settled(within: 10).error == nil)
+        #expect(loaded.url == first, "a refused state did not load the page's URL")
     }
 
     @Test func aRestoredWebPaneShowsItsPageWithItsTokenAndRecord_andAnotherWritersSplitKeepsIt() throws {
@@ -111,7 +164,12 @@ final class PaneCanvasControllerTests {
         let page = try #require(restored.pageHandles.first, "the web pane came back as a shell")
         #expect(page.token == token)
         #expect(page.record.name == "spec" && page.record.parent == 3)
-        #expect(restored.layout(address: address) == saved, "the layout did not store the page as it was restored")
+        let stored = restored.layout(address: address).mapTerminals { terminal in
+            var terminal = terminal
+            terminal.page?.sessionState = nil
+            return terminal
+        }
+        #expect(stored == saved, "the layout did not store the page as it was restored")
 
         restored.apply(
             .split(
@@ -126,6 +184,49 @@ final class PaneCanvasControllerTests {
         restored.apply(Self.leaf("t1"), address: address, detach: { _ in })
 
         #expect(restored.pageHandles.isEmpty, "a page another writer closed stayed open")
+    }
+
+    @Test func aRestoredWebPaneShowsItsLastImageWithNoWebViewOutOfWindow_andClosingItDeletesTheImage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "restored-images-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PageImageStore(folder: folder)
+        let token = 80_000 + Int.random(in: 0..<10_000)
+        await store.save(try PageImageStoreTests.image(width: 8, height: 8), scale: 2, for: token)
+        let restored = PaneCanvasController(
+            restoring: .split(
+                axis: .vertical, ratio: 0.4, a: Self.leaf("t1"), b: Self.pageLeaf("http://localhost:1/", token: token)),
+            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        restored.pageImages = store
+        mount(restored)
+        defer { restored.shutdown(by: .agent) }
+        let terminal = try #require(restored.surface(for: restored.orderedLeafIDs[0]))
+        addresses[ObjectIdentifier(terminal)] = "t1"
+        let page = try #require(restored.pageHandles.first).page
+
+        await waitUntil("the page to show its last image") { page.isCovered }
+        #expect(!page.hasWebView, "a page in a tab that is not showing made its web view")
+
+        restored.apply(Self.leaf("t1"), address: address, detach: { _ in })
+
+        let file = try #require(await store.file(for: token))
+        await waitUntil("the closed page's image to be deleted") { !FileManager.default.fileExists(atPath: file.path) }
+    }
+
+    @Test func shuttingDownWithItsLayoutKeepsThePageImage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "retained-images-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PageImageStore(folder: folder)
+        let token = 80_000 + Int.random(in: 0..<10_000)
+        await store.save(try PageImageStoreTests.image(width: 8, height: 8), scale: 2, for: token)
+        let restored = PaneCanvasController(
+            restoring: Self.pageLeaf("about:blank", token: token), makeSurface: { RecordingSurface() },
+            startSurface: { _, _, _, _ in })
+        restored.pageImages = store
+        mount(restored)
+
+        restored.shutdown(by: .user, keepingPageImages: true)
+
+        #expect(await store.image(for: token) != nil)
     }
 
     @Test(arguments: [
@@ -149,6 +250,28 @@ final class PaneCanvasControllerTests {
             return
         }
         #expect(leaf.page != nil, "the page is on the wrong side")
+    }
+
+    @Test func aThemeChangeReachesAWebPanesMarkdownTheme() throws {
+        let original = Theme.current
+        defer { Theme.setCurrentForTesting(original) }
+        let canvas = PaneCanvasController(
+            restoring: Self.pageLeaf("about:blank", token: 90_000 + Int.random(in: 0..<10_000)),
+            makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        canvas.pageFolders = nil
+        mount(canvas)
+        defer { canvas.shutdown(by: .agent) }
+        let page = try #require(canvas.pageHandles.first).page
+        #expect(page.markdownTheme == MarkdownPage.theme(), "a new web pane took no Markdown theme")
+        var terminal = Theme.zenInk
+        terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
+        terminal.foreground = TerminalColor(red: 20, green: 20, blue: 30)
+        Theme.setCurrentForTesting(AppTheme(terminal: terminal))
+
+        canvas.canvasView.reapplyThemeTree()
+
+        #expect(page.markdownTheme["--zen-background"] == Theme.current.chrome.background.hex)
+        #expect(page.markdownTheme == MarkdownPage.theme(), "the theme change never reached the web pane")
     }
 
     @Test func aBlankPageIsStoredAsAPage_andRestoresBlank() throws {

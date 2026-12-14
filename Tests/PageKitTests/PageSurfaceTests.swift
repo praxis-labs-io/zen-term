@@ -105,7 +105,7 @@ final class PageSurfaceTests {
         page.load(held)
         #expect(await page.settled(within: 5).error == nil)
 
-        await #expect(throws: PageReadError.timedOut(0.2)) { try await self.page.text(within: 0.2) }
+        await #expect(throws: PageScriptError.timedOut(0.2)) { try await self.page.text(within: 0.2) }
     }
 
     @Test func itsUserAgentNamesSafari() async throws {

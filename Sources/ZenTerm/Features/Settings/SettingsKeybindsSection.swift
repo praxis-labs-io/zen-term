@@ -6,6 +6,7 @@ final class SettingsKeybindsSection: SettingsSection {
 
     static let groups: [(String, [KeyInterceptor.ReservedChord])] = [
         ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom]),
+        ("Web Panes", WebPanePlacement.allCases.map { .newWebPane($0) }),
         (
             "Scrollback",
             [

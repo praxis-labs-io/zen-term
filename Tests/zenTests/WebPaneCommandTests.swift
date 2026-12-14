@@ -71,6 +71,13 @@ final class WebPaneCommandTests: XCTestCase {
         }
     }
 
+    func test_aDestinationPathPassesThroughWithoutLocalValidationOrExpansion() throws {
+        try Data().write(to: folder.appending(path: "notes.md"))
+        for address in ["./missing.html", "/nowhere/missing.html", "~/notes.html", "notes.md"] {
+            XCTAssertEqual(try WebPane.absolute(address, folder: folder.path, checkingFile: false), address)
+        }
+    }
+
     func test_aNameReachesTheCallersPageBeforeAnotherPanes() {
         let view = Self.view([Self.page(40, name: "app", parent: 7), Self.page(41, name: "app", parent: 3)])
 
@@ -118,5 +125,91 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertEqual(
             ListTree.text(list).split(separator: "\n").last,
             "      40  web  named spec  Page  http://localhost:3000/")
+    }
+
+    func test_aMissingPageResolvesAgainstItsFolderAsAFolder() {
+        let folder = "/zen-missing-\(UUID().uuidString)/app"
+
+        XCTAssertThrowsError(try WebPane.absolute("./page.html", folder: folder)) {
+            XCTAssertEqual($0 as? ZenFailure, .app("No file at \(folder)/page.html."))
+        }
+    }
+
+    func test_readTakesLinks() throws {
+        let read = try XCTUnwrap(try Zen.parseAsRoot(["pane", "read", "app", "--links"]) as? PaneCommands.Read)
+        XCTAssertTrue(read.links)
+        XCTAssertFalse(try XCTUnwrap(try Zen.parseAsRoot(["pane", "read", "app"]) as? PaneCommands.Read).links)
+    }
+
+    func test_eachLinkPrintsAsItsTextATabAndItsURL() {
+        let links = [
+            PageResult.Link(text: "Docs", url: "http://localhost:3000/docs"),
+            PageResult.Link(text: "", url: "file:///tmp/a%20b.html"),
+        ]
+        XCTAssertEqual(WebPane.linkLines(links), "Docs\thttp://localhost:3000/docs\n\tfile:///tmp/a%20b.html")
+    }
+
+    func test_overflowLineGivesBothWidths() {
+        XCTAssertEqual(
+            WebPane.overflowLine(PageResult.Overflow(document: 1029, viewport: 1000)),
+            "Overflow: the page is 1029 px wide in a 1000 px viewport, so it scrolls sideways.")
+    }
+
+    func test_downloadLinesNameEachFileItsStateAndWhyOneFailed() {
+        let downloads = [
+            PageResult.Download(path: "/Users/a/Downloads/ZenTerm 2.dmg", state: .done),
+            PageResult.Download(path: "/Users/a/Downloads/big.zip", state: .inProgress),
+            PageResult.Download(
+                path: "/Users/a/Downloads/gone.zip", state: .failed, error: "The network connection was lost."),
+        ]
+        XCTAssertEqual(
+            WebPane.downloadLines(downloads),
+            "Downloads:\n/Users/a/Downloads/ZenTerm 2.dmg\tdone\n/Users/a/Downloads/big.zip\tin progress\n"
+                + "/Users/a/Downloads/gone.zip\tfailed\tThe network connection was lost.")
+    }
+
+    func test_openAndNavigateTakeWaitFor_andRefuseEmptyText() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--wait-for", "Ready"]) as? PaneCommands.Open)
+        XCTAssertEqual(open.waitFor, "Ready")
+        let navigate = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "navigate", "app", "--reload", "--wait-for", "Ready"])
+                as? PaneCommands.Navigate)
+        XCTAssertEqual(navigate.waitFor, "Ready")
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--wait-for", ""]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "--reload", "--wait-for", ""]))
+    }
+
+    func test_openTakesFloat_andNotWithASplitOrATab() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "https://example.com/login", "--float"]) as? PaneCommands.Open)
+        XCTAssertTrue(open.float)
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--split", "right"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--tab"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--width", "440pt"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--height", "0.5"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--wait-for", "Done"]))
+    }
+
+    func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {
+        let client = ControlClient(path: "/nowhere", caller: nil)
+        XCTAssertEqual(WebPane.client(client).replyTimeout, 30)
+        XCTAssertEqual(WebPane.client(client, waitingForText: true).replyTimeout, 45)
+    }
+
+    func test_evalTakesAPaneAndAScript() throws {
+        let eval = try XCTUnwrap(try Zen.parseAsRoot(["pane", "eval", "app", "return 1"]) as? PaneCommands.Eval)
+        XCTAssertEqual(eval.pane, .name("app"))
+        XCTAssertEqual(eval.script, "return 1")
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "eval", "app", " "]))
+    }
+
+    func test_consoleTakesAPaneAndAfter() throws {
+        let console = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "console", "app", "--after", "12"]) as? PaneCommands.Console)
+        XCTAssertEqual(console.pane, .name("app"))
+        XCTAssertEqual(console.after, 12)
+        XCTAssertNil(try XCTUnwrap(try Zen.parseAsRoot(["pane", "console", "app"]) as? PaneCommands.Console).after)
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "console", "app", "--after", "-1"]))
     }
 }
