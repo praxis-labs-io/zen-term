@@ -9,7 +9,7 @@ Use this skill in a ZenTerm pane, where `HC_TERMINAL_ID` is set. The SessionStar
 
 ## Antigravity tools
 
-- Call `run_command` with `WaitMsBeforeAsync: 500` for `zen` commands. If the call goes async, collect its result before retrying.
+- Call `run_command` with `WaitMsBeforeAsync: 1500` for `zen` commands. If the call goes async, collect its result before retrying.
 - Run `zen` commands with `BypassSandbox: true`, since `zen` talks to ZenTerm's local sockets outside Antigravity's sandbox. A session launched with `zen agy` allows `command(zen)` for that pane without prompting; plain `agy` may ask for approval.
 - A workspace trust prompt belongs to the person using Antigravity. Ask with `ask_question` if they need to trust a workspace. Leave their `trustedWorkspaces` settings to them.
 
@@ -26,5 +26,5 @@ Use this skill in a ZenTerm pane, where `HC_TERMINAL_ID` is set. The SessionStar
 
 ## Show work
 
-- For a page, report or diagram that reads better beside the terminal, run `zen pane open <file-or-url> --split right --name preview`. Update the file and use `zen pane navigate preview --reload`.
+- For a page, report or diagram that reads better beside the terminal, run `zen pane open <file-or-url> --split right --name preview`. A page opened from a local file path reloads when you write to the file. For other URLs, use `zen pane navigate preview --reload`.
 - Keep ordinary replies in chat. Leave a page you showed open for the person reading it.
