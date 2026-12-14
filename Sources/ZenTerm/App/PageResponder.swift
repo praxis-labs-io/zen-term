@@ -110,6 +110,13 @@ struct PageResponder {
         let wantsLinks = request.args.links == true
         Task { @MainActor in
             let load = await page.settled(within: waits.settle)
+            guard page.failure == nil else {
+                return reply(
+                    .success(
+                        PageResult(
+                            pane: token, url: load.url, title: load.title, status: load.status, error: load.error,
+                            downloads: Self.downloads(page.downloads))))
+            }
             do {
                 async let text = page.text(within: waits.script)
                 async let links = wantsLinks ? page.links(within: waits.script) : nil

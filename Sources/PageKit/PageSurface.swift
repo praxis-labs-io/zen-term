@@ -41,9 +41,11 @@ public final class PageSurface: NSObject, ServedPage {
     public var title: String {
         showing.title ?? servedFile?.lastPathComponent ?? url?.host() ?? url?.lastPathComponent ?? ""
     }
+    // The page beneath any failure, which Back uncovers and which keeps its folders, favicon and saved address.
+    private var pageURL: URL? { (downloadPageURL ?? made?.url).map { tunnel?.remote($0) ?? $0 } ?? pendingURL }
     private var showing: PageShown {
         PageShown(
-            url: (downloadPageURL ?? made?.url).map { tunnel?.remote($0) ?? $0 } ?? pendingURL,
+            url: pageURL,
             title: made?.title.flatMap { $0.isEmpty ? nil : $0 }, status: loadedStatus,
             contentType: loadedContentType
         ).covered(by: failure)
@@ -492,10 +494,13 @@ public final class PageSurface: NSObject, ServedPage {
     public var servedFolders: [URL: URL] { servedBases }
 
     /// The file the page shows, whether loaded as a file URL or served from its folder, else nil.
-    public var source: URL? {
-        guard let shown = url else { return nil }
-        return shown.isFileURL ? shown : servedFile
-    }
+    public var source: URL? { url.flatMap(file(showing:)) }
+
+    /// The address a later launch loads when WebKit refuses `sessionState`: the file or URL of the page beneath any
+    /// failure.
+    public var savedAddress: URL? { pageURL.map { file(showing: $0) ?? $0 } }
+
+    private func file(showing shown: URL) -> URL? { shown.isFileURL ? shown : servedFile(at: shown) }
 
     private var servedFile: URL? { url.flatMap(servedFile(at:)) }
 
@@ -582,7 +587,7 @@ public final class PageSurface: NSObject, ServedPage {
         guard let made else { return releaseStaleFolderHolds() }
         let list = made.backForwardList
         let local = (list.backList + list.forwardList).map(\.url) + downloadRequests.values.compactMap(\.url)
-        let needed = [url].compactMap { $0 } + local.map { tunnel?.remote($0) ?? $0 }
+        let needed = [pageURL].compactMap { $0 } + local.map { tunnel?.remote($0) ?? $0 }
         servedBases = servedBases.filter { _, base in
             needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
@@ -639,7 +644,9 @@ public final class PageSurface: NSObject, ServedPage {
     public func servedFolderMoved(_ folder: URL, to base: URL) {
         guard !hasEnded, let old = servedBases[folder], old != base else { return }
         servedBases[folder] = base
-        guard fileLoad == nil, let shown = url, let file = Self.file(at: shown, under: old, in: folder) else { return }
+        guard fileLoad == nil, let shown = pageURL, let file = Self.file(at: shown, under: old, in: folder) else {
+            return
+        }
         clearFailure()
         isNavigating = true
         let served = Self.servedURL(of: file, in: folder, at: base)
@@ -668,7 +675,7 @@ public final class PageSurface: NSObject, ServedPage {
             let shown = tunnel?.remote(item.url) ?? item.url
             let id = historyIDs.object(forKey: item) ?? NSUUID()
             historyIDs.setObject(id, forKey: item)
-            let file = shown.isFileURL ? shown : servedFile(at: shown)
+            let file = self.file(showing: shown)
             let site = PageFavicons.site(of: shown, showing: file, on: tunnel?.machine)
             return PageHistoryEntry(
                 id: id as UUID, offset: offset, url: shown, title: item.title ?? "", file: file,
@@ -1064,7 +1071,7 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private var faviconSite: String? {
-        url.flatMap { PageFavicons.site(of: $0, showing: source, on: tunnel?.machine) }
+        pageURL.flatMap { PageFavicons.site(of: $0, showing: file(showing: $0), on: tunnel?.machine) }
     }
 
     private func show(favicon: NSImage?) {
@@ -1108,8 +1115,8 @@ public final class PageSurface: NSObject, ServedPage {
 
     private func rememberStatus(of webView: WKWebView) {
         guard let entry = webView.backForwardList.currentItem, entry.url == webView.url else { return }
-        statuses.setObject(status.map { NSNumber(value: $0) }, forKey: entry)
-        contentTypes.setObject(contentType.map { $0 as NSString }, forKey: entry)
+        statuses.setObject(loadedStatus.map { NSNumber(value: $0) }, forKey: entry)
+        contentTypes.setObject(loadedContentType.map { $0 as NSString }, forKey: entry)
     }
 
     // A move within one document, such as back to a fragment, reports no load ending, so its URL and loading state
