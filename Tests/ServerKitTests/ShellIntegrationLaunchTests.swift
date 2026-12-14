@@ -90,6 +90,15 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         XCTAssertEqual(missing.environment["TERM"], "xterm-256color")
     }
 
+    func test_aLinuxMachineUsesItsTerminfoWithoutShellIntegration() {
+        let linux = MachineFacts(
+            home: "/home/deploy", shell: nil, integration: nil, os: "linux", terminfo: "/home/deploy/.terminfo")
+        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: linux, thisMac: nil, appBin: nil)
+
+        XCTAssertNil(launch.shell)
+        XCTAssertEqual(launch.environment["TERMINFO"], "/home/deploy/.terminfo")
+    }
+
     func test_aMacKeepsItsAppsTerminfo_overItsFact() {
         var mac = remote
         mac.os = "macos"
