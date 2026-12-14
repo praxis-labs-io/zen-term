@@ -38,9 +38,12 @@ final class ShellIntegrationRearmTests: XCTestCase {
         let integration = home.appendingPathComponent("shell-integration/bash")
         try FileManager.default.createDirectory(at: integration, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
-        try Data(":\n".utf8).write(to: integration.appendingPathComponent("ghostty.bash"))
+        try Data("printf 'startup sourced\\n'\n".utf8).write(to: integration.appendingPathComponent("ghostty.bash"))
+        let modernBash = ["/opt/homebrew/bin/bash", "/usr/local/bin/bash"].first {
+            FileManager.default.isExecutableFile(atPath: $0)
+        }
         let script = PaneLaunchScript.argv(
-            running: ":", in: ["/bin/bash", "-i"], closesOnExit: false, marksExit: false, onMac: false)
+            running: ":", in: [modernBash ?? "/bin/bash", "-i"], closesOnExit: false, marksExit: false, onMac: false)
         let command = try XCTUnwrap(script.last)
         let input = home.appendingPathComponent("input")
         try Data("printf 'history=%s\\n' \"$HISTFILE\"; exit\n".utf8).write(to: input)
@@ -62,6 +65,7 @@ final class ShellIntegrationRearmTests: XCTestCase {
             let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             process.waitUntilExit()
             XCTAssertEqual(process.terminationStatus, 0)
+            if modernBash != nil { XCTAssertTrue(printed.contains("startup sourced\n"), printed) }
             XCTAssertTrue(
                 printed.contains("history=\(history ?? home.appendingPathComponent(".bash_history").path)\n"), printed)
         }

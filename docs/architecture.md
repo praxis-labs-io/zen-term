@@ -1494,11 +1494,11 @@ reports none.
   uses the app's own bundled folder when its server reports none, as a dev build's or a test's
   server outside ZenTerm.app does. A machine with no folder runs its shells plain, with no prompt
   marks. On this Mac it extends the app's own `ZDOTDIR`, `ENV`, `HISTFILE`, `XDG_DATA_DIRS` and
-  `MANPATH`, which this Mac's server inherited, and checks the folders exist. Another machine's
-  environment is unknown, so there it extends the defaults, trusts the folders its server
-  reports, and sets `GHOSTTY_BIN_DIR` to its `bin`. That server appends its `bin` to a terminal's
-  `PATH` itself. `ShellIntegrationParityTests` holds it to what a real surface's shell
-  receives.
+  `MANPATH`, which this Mac's server inherited, and checks the folders exist. For another machine
+  it extends the defaults and sets `GHOSTTY_BIN_DIR` to its `bin`. On Linux, Bash launch checks
+  for its startup script on the machine and preserves its `ENV` and `HISTFILE`. The server appends
+  its `bin` to a terminal's `PATH` itself. `ShellIntegrationParityTests` holds it to what a real
+  surface's shell receives.
 - **`TerminalServer` (TerminalKit) is the app's one connection.** `AppDelegate` makes it at
   every launch. Nothing registers a login item: the first `hc` call of a launch starts the
   session's server when none runs.

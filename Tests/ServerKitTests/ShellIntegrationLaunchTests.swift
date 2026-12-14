@@ -65,15 +65,41 @@ final class ShellIntegrationLaunchTests: XCTestCase {
         }
     }
 
-    func test_bashAtBinBashOnLinuxStartsWithTheIntegration() {
-        var linux = remote
-        linux.os = "linux"
-        let launch = ShellIntegrationLaunch(argv: ["/bin/bash", "-l"], on: linux, thisMac: nil, appBin: nil)
-
-        XCTAssertEqual(launch.shell, .bash)
-        XCTAssertEqual(launch.argv, ["/bin/bash", "--posix", "-l"])
-        XCTAssertEqual(launch.environment["ENV"], "/home/deploy/ghostty/shell-integration/bash/ghostty.bash")
-        XCTAssertEqual(launch.environment["GHOSTTY_BASH_INJECT"], "1")
+    func test_aLinuxBashLaunchPreservesSettingsAndChecksTheStartupFileOnTheMachine() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let integration = home.appendingPathComponent("shell-integration/bash")
+        try FileManager.default.createDirectory(at: integration, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let bash = home.appendingPathComponent("bash")
+        let standIn = #"""
+            #!/bin/sh
+            printf '%s\n' "$1" "$HISTFILE" "${GHOSTTY_BASH_ENV-$ENV}"
+            if [ "${GHOSTTY_BASH_INJECT-}" = 1 ]; then . "$ENV"; fi
+            """#
+        try Data(standIn.utf8).write(to: bash)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bash.path)
+        let facts = MachineFacts(home: home.path, shell: nil, integration: home.path, os: "linux")
+        let launch = ShellIntegrationLaunch(argv: [bash.path, "-l"], on: facts, thisMac: nil, appBin: nil)
+        let startup = integration.appendingPathComponent("ghostty.bash")
+        for installed in [false, true] {
+            if installed { try Data("printf 'startup sourced\\n'\n".utf8).write(to: startup) }
+            let output = Pipe()
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: launch.argv[0])
+            process.arguments = Array(launch.argv.dropFirst())
+            process.environment = [
+                "HOME": home.path, "ENV": "/user-env", "HISTFILE": "/user-history", "PATH": "/bin:/usr/bin",
+            ]
+            .merging(launch.environment) { $1 }
+            process.standardOutput = output
+            try process.run()
+            let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0)
+            XCTAssertEqual(
+                printed,
+                installed ? "--posix\n/user-history\n/user-env\nstartup sourced\n" : "-l\n/user-history\n/user-env\n")
+        }
     }
 
     func test_aLinuxMachineTakesTerminfoFromItsFact_orSetsNone() {

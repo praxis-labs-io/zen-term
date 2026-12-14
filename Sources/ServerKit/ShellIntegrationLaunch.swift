@@ -49,8 +49,13 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             Self.prependDataDirectory(integration, to: &env)
             command = Self.nushellCommand(argv)
         case .bash:
+            if !machine.isMac {
+                let script = Self.bashReexec(argv, onMac: false) { PaneLaunchScript.singleQuoted($0, for: "/bin/sh") }
+                command = script.map { ["/bin/sh", "-c", $0] }
+                break
+            }
             let startup = resources + "/" + Self.bashIntegration
-            guard exists(startup), let bash = Self.bashCommand(argv, onMac: machine.isMac, env: &env) else { break }
+            guard exists(startup), let bash = Self.bashCommand(argv, onMac: true, env: &env) else { break }
             env["GHOSTTY_BASH_ENV"] = inherited["ENV"]
             env["ENV"] = startup
             if inherited["HISTFILE"] == nil, let home = machine.home {
@@ -79,16 +84,7 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
         case .nushell:
             return dataDirectoryRestage(then: exec(nushellCommand(shellArgv) ?? shellArgv)) + exec(shellArgv)
         case .bash:
-            var env: [String: String] = [:]
-            guard let bash = bashCommand(shellArgv, onMac: onMac, env: &env) else { return exec(shellArgv) }
-            let startup = #""$GHOSTTY_RESOURCES_DIR/\#(bashIntegration)""#
-            let exports = env.sorted { $0.key < $1.key }.map { "export \($0.key)=\(word($0.value)); " }.joined()
-            let history =
-                #"if ! command printenv HISTFILE >/dev/null; then export HISTFILE="${HISTFILE-$HOME/.bash_history}"; "#
-                + "export GHOSTTY_BASH_UNEXPORT_HISTFILE=1; fi; "
-            return "if [ -n \"${GHOSTTY_RESOURCES_DIR-}\" ] && [ -r \(startup) ]; then "
-                + #"export GHOSTTY_BASH_ENV="${ENV-}"; "# + "export ENV=\(startup); "
-                + history + exports + "\(exec(bash)); fi; " + exec(shellArgv)
+            return bashReexec(shellArgv, onMac: onMac, quoting: word) ?? exec(shellArgv)
         case .fish, nil:
             return exec(shellArgv)
         }
@@ -186,6 +182,20 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
     }
 
     private static let bashIntegration = "shell-integration/bash/ghostty.bash"
+
+    private static func bashReexec(_ argv: [String], onMac: Bool, quoting word: (String) -> String) -> String? {
+        var env: [String: String] = [:]
+        guard let bash = bashCommand(argv, onMac: onMac, env: &env) else { return nil }
+        let startup = #""$GHOSTTY_RESOURCES_DIR/\#(bashIntegration)""#
+        let exports = env.sorted { $0.key < $1.key }.map { "export \($0.key)=\(word($0.value)); " }.joined()
+        let history =
+            #"if ! command printenv HISTFILE >/dev/null; then export HISTFILE="${HISTFILE-$HOME/.bash_history}"; "#
+            + "export GHOSTTY_BASH_UNEXPORT_HISTFILE=1; fi; "
+        return "if [ -n \"${GHOSTTY_RESOURCES_DIR-}\" ] && [ -f \(startup) ] && [ -r \(startup) ]; then "
+            + #"export GHOSTTY_BASH_ENV="${ENV-}"; "# + "export ENV=\(startup); "
+            + history + exports + "exec \(bash.map(word).joined(separator: " ")); fi; "
+            + "exec \(argv.map(word).joined(separator: " "))"
+    }
 
     private static func bashCommand(_ argv: [String], onMac: Bool, env: inout [String: String]) -> [String]? {
         guard !(onMac && argv[0] == "/bin/bash") else { return nil }

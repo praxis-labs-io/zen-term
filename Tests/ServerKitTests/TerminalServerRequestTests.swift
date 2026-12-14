@@ -229,7 +229,7 @@ final class TerminalServerRequestTests: XCTestCase {
         XCTAssertNil(here.params["on"])
     }
 
-    func test_aPaneOnALinuxMachine_startsBashAtBinBashWithTheIntegration_andItsTerminfo() {
+    func test_aPaneOnALinuxMachine_startsBashAtBinBashWithTheIntegration_andItsTerminfo() throws {
         let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
         let data = "/home/deploy/.local/share/zenterm-server"
         let facts = ServerMachineFacts(
@@ -241,8 +241,9 @@ final class TerminalServerRequestTests: XCTestCase {
 
         let request = server.runRequest(running: "/bin/bash", for: config, labels: [:])
 
-        XCTAssertEqual(request.argv, ["/bin/bash", "--posix", "-l", "-i"])
-        XCTAssertEqual(request.environment["ENV"], data + "/shell-integration/bash/ghostty.bash")
+        XCTAssertEqual(Array(request.argv.prefix(2)), ["/bin/sh", "-c"])
+        XCTAssertTrue(try XCTUnwrap(request.argv.last).contains("exec '/bin/bash' '--posix' '-l' '-i'"))
+        XCTAssertEqual(request.environment["GHOSTTY_RESOURCES_DIR"], data)
         XCTAssertEqual(request.environment["TERMINFO"], "/home/deploy/.terminfo")
         XCTAssertEqual(request.environment["TERM"], "xterm-256color")
     }
