@@ -630,8 +630,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   The Agents rows join it with `agentWait(of:)` and sort blocked and done together (oldest
   first), then working, then idle, ties in sidebar order. Pi and Antigravity report OSC 7501
   themselves, so they need no screen-reading state rules. A row's title is its 7501 title,
-  else, for Claude and Codex until they exit, the task in their pane title (`AgentRules.taskTitle`:
-  Claude's without its status glyph, Codex's between its prompt and its folder; any other pane
+  else, for Claude, Codex and Antigravity until they exit, the task in their pane title (`AgentRules.taskTitle`:
+  Claude's and Antigravity's without a status glyph, Codex's between its prompt and its folder; any other pane
   title is the shell's), else its name. Never its message, which stays in the tooltip and follows
   the title in the accessibility label, and never a state word. Its second line is its workspace
   alone. It leads
