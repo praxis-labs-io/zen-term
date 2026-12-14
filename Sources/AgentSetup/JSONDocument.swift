@@ -46,6 +46,10 @@ struct JSONDocument {
         self.data = data
     }
 
+    func repeats(_ key: String, at path: [Step]) -> Bool {
+        (node(at: path)?.children.count { $0.key == key } ?? 0) > 1
+    }
+
     mutating func set(_ value: Value, at path: [Step]) {
         guard let last = path.last else { return }
         if let node = node(at: path) {

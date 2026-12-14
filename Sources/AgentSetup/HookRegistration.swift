@@ -21,14 +21,16 @@ struct HookRegistration {
         if String(decoding: data, as: UTF8.self).allSatisfy(\.isWhitespace) {
             return empty
         }
-        guard let object = try? JSONSerialization.jsonObject(with: data), object is [String: Any],
-            String(data: data, encoding: .utf8) != nil
-        else {
+        guard let object = try? JSONSerialization.jsonObject(with: data), object is [String: Any] else {
             throw .malformed(url, "isn't a JSON object")
+        }
+        guard String(data: data, encoding: .utf8) != nil, !data.contains(0) else {
+            throw .malformed(url, "isn't UTF-8")
         }
         let document = JSONDocument(validated: data)
         let settings = HookRegistration(document: document, url: url, script: script, matching: matching)
-        _ = try settings.sessionStart(at: url)
+        let groups = try settings.sessionStart(at: url)
+        try settings.checkRepeatedKeys(in: groups.indices, at: url)
         return settings
     }
 
@@ -151,5 +153,14 @@ struct HookRegistration {
             throw .malformed(url, "has a \"hooks.SessionStart\" that isn't a list")
         }
         return list
+    }
+
+    private func checkRepeatedKeys(in groups: Range<Int>, at url: URL) throws(AgentSetupError) {
+        let keys: [(String, [JSONDocument.Step])] =
+            [("hooks", []), ("SessionStart", [.key("hooks")])]
+            + groups.map { ("hooks", Self.sessionStartPath + [.index($0)]) }
+        if let repeated = keys.first(where: { document.repeats($0.0, at: $0.1) }) {
+            throw .malformed(url, "has more than one \"\(repeated.0)\" key in one object")
+        }
     }
 }

@@ -356,6 +356,32 @@ final class ClaudeSetupTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: skillURL.path))
     }
 
+    func test_settingsThatAreNotUTF8RefuseAndStayAsTheyWere() throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for encoding in [String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf16] {
+            let original = try XCTUnwrap(#"{"model": "opus"}"#.data(using: encoding))
+            try original.write(to: settingsURL)
+
+            XCTAssertThrowsError(try setup.install())
+            XCTAssertEqual(try Data(contentsOf: settingsURL), original)
+        }
+    }
+
+    func test_aRepeatedKeyOnTheWayToTheHookRefuses() throws {
+        let repeated = [
+            #"{"hooks": {}, "hooks": {}}"#,
+            #"{"hooks": {"SessionStart": [], "SessionStart": []}}"#,
+            #"{"hooks": {"SessionStart": [{"hooks": [], "hooks": []}]}}"#,
+        ]
+        for text in repeated {
+            try writeSettings(text)
+
+            XCTAssertThrowsError(try setup.install(), text)
+            XCTAssertThrowsError(try setup.remove(), text)
+            XCTAssertEqual(try String(contentsOf: settingsURL, encoding: .utf8), text)
+        }
+    }
+
     func test_writesThroughASymlinkedSettingsFile() throws {
         let dotfiles = root.appendingPathComponent("dotfiles")
         try FileManager.default.createDirectory(at: dotfiles, withIntermediateDirectories: true)
