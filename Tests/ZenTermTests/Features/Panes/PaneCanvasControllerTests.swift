@@ -573,6 +573,11 @@ final class PaneCanvasControllerTests {
         for frame in controller.paneFrames().values {
             #expect(frame.width >= PaneFloor.width - 0.5 && canvas.contains(frame))
         }
+        let widest = controller.hostsForTesting[first]?.bounds.width ?? 0
+        controller.resize(.left)
+        layout()
+        let stepBack = 0.04 * 2000
+        #expect(abs(widest - (controller.hostsForTesting[first]?.bounds.width ?? 0) - stepBack) <= 1)
     }
 
     @Test(.reducedMotion) func aSplit_refusesWhenEitherNewPaneWouldFallBelowItsFloor() throws {
