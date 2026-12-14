@@ -350,7 +350,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
         chip.translatesAutoresizingMaskIntoConstraints = false
         addressBox.onResize = { [weak self] in
-            guard let self, self.content.address != nil, !self.isEditingAddress else { return }
+            guard let self, self.content.address != nil else { return }
+            guard !self.isEditingAddress else { return self.addressSuggestions.reposition() }
             self.applyText()
         }
         [chip, nameField, addressBox, controlStack].forEach(addSubview)

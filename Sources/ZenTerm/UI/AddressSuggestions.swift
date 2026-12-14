@@ -55,5 +55,7 @@ final class AddressSuggestions {
         held = nil
     }
 
+    func reposition() { list.reposition() }
+
     func reapplyTheme() { list.reapplyTheme() }
 }
