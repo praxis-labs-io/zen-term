@@ -41,7 +41,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
                 width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
                 key: "drawer-resize-step", caption: "Drawer resize step",
-                blurb: "How far each pane resize shortcut moves a drawer", range: 4...400,
+                blurb: "Points per resize shortcut", range: 4...400,
                 read: { $0.drawerResizeStep },
                 width: ChromeMetrics.ControlWidth.number)
             self.addNumericRow(
@@ -78,7 +78,7 @@ final class SettingsAppearanceSection: SettingsFormSection {
         toolbarList = list
         addCustomRow(
             key: "hide-toolbar-buttons", caption: "Toolbar buttons",
-            description: "Shortcuts still work when hidden",
+            description: "Shortcuts work when hidden",
             control: list, focusStop: list, width: ChromeMetrics.ControlWidth.list,
             refresh: { [weak self] in
                 self?.toolbarList?.setItems(Self.toolbarItems(), title: Self.toolbarSummary())

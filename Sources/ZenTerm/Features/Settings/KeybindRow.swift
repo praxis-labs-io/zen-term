@@ -18,10 +18,7 @@ final class KeybindRow: NSView, ThemeReapplying {
     init(action: KeyInterceptor.ReservedChord, title: String) {
         self.action = action
 
-        let label = NSTextField(labelWithString: title)
-        label.font = ChromeType.font(.body)
-        label.textColor = Theme.current.chrome.ink(.normal)
-        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let label = SettingsDetail.rowLabel(title, role: .body, ink: .normal)
         titleLabel = label
 
         super.init(frame: .zero)

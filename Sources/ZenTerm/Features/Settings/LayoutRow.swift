@@ -10,10 +10,7 @@ final class LayoutRow: NSView, ThemeReapplying {
     var isDimmed = false { didSet { reapplyTheme() } }
 
     init(caption: String, description: String?, control: NSView, controlWidth: CGFloat?) {
-        let label = NSTextField(labelWithString: caption)
-        label.font = ChromeType.font(.body)
-        label.textColor = Theme.current.chrome.ink(.normal)
-        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let label = SettingsDetail.rowLabel(caption, role: .body, ink: .normal)
 
         control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
@@ -57,9 +54,7 @@ final class LayoutRow: NSView, ThemeReapplying {
 
     private static func column(primary: NSView, note: String?) -> (NSView, NSTextField?) {
         guard let note else { return (primary, nil) }
-        let noteLabel = NSTextField(labelWithString: note)
-        noteLabel.font = ChromeType.font(.caption)
-        noteLabel.textColor = Theme.current.chrome.ink(.muted)
+        let noteLabel = SettingsDetail.rowLabel(note, role: .caption, ink: .muted)
         let stack = NSStackView(views: [primary, noteLabel])
         stack.orientation = .vertical
         stack.spacing = ChromeMetrics.Spacing.s2

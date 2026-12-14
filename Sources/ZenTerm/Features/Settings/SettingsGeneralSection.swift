@@ -13,7 +13,7 @@ final class SettingsGeneralSection: SettingsFormSection {
                 blurb: "System banner when the app is unfocused", read: { $0.agentNotifications })
             self.addTextRow(
                 key: "agents", caption: "Agent programs",
-                blurb: "claude, codex, pi, agy, antigravity and gemini are built in",
+                blurb: "Added to the built-in agents",
                 placeholder: "opencode, aider",
                 read: { $0.agents.joined(separator: ", ") })
             self.addToggleRow(
@@ -35,7 +35,7 @@ final class SettingsGeneralSection: SettingsFormSection {
                 read: { Self.dismissalIndex($0.completionToast) },
                 token: { LayoutFormat.toastDismissalToken(Self.dismissals[$0]) })
             self.addNumericRow(
-                key: "toast-duration", caption: "How long a notice that clears itself stays up",
+                key: "toast-duration", caption: "How long an Auto notice stays up",
                 blurb: "Seconds", range: 1...60,
                 read: { CGFloat($0.toastDuration) })
         }
@@ -56,8 +56,8 @@ final class SettingsGeneralSection: SettingsFormSection {
         }
         addGroup("Menu Bar") {
             self.addToggleRow(
-                key: "menu-bar-with-windows", caption: "Show ZenTerm in the menu bar while a window is open",
-                blurb: "With no window open, it shows there either way", read: { $0.menuBarWithWindows })
+                key: "menu-bar-with-windows", caption: "Show in the menu bar with a window open",
+                blurb: "It shows there with no window open", read: { $0.menuBarWithWindows })
         }
         addGroup("Updates") {
             self.addToggleRow(
@@ -131,25 +131,24 @@ final class SettingsGeneralSection: SettingsFormSection {
     private func setupDescription(for agent: ManagedAgent, state: AgentSetupState) -> String {
         let folder = AgentCodeSetup.folderName(for: agent)
         if state == .newer, !agent.permitsReplacingEdits {
-            return "A newer version of ZenTerm installed this setup in \(folder)."
+            return "Installed by a newer ZenTerm"
         }
         switch agent {
-        case .claude: return "The zen skill and a session hook, in \(folder)"
-        case .pi: return "The zen skill and an extension, in \(folder)"
-        case .codex where state != .notInstalled:
-            return "Review the session hook in Codex with /hooks. The files are in \(folder)."
-        case .codex, .agy:
-            return "The zen skill and a session hook in \(folder)"
+        case .claude: return "Skill and session hook in \(folder)"
+        case .pi: return "Skill and extension in \(folder)"
+        case .codex where state != .notInstalled: return "Review the session hook with /hooks in Codex"
+        case .codex: return "Skill and session hook in \(folder)"
+        case .agy: return "Plugin in \(folder)"
         }
     }
 
     private func updateDescription(for agent: ManagedAgent, state: AgentSetupState) -> String? {
         switch state {
-        case .outdated: "An older version is installed."
+        case .outdated: "An older version is installed"
         case .edited:
             agent.permitsReplacingEdits
-                ? "Your zen setup has changes, and updating replaces them."
-                : "Repair missing files. Move edited files aside before updating."
+                ? "Updating replaces your edits"
+                : "Move any edited files aside, then update"
         case .notInstalled, .newer, .current: nil
         }
     }
