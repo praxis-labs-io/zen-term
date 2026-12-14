@@ -83,9 +83,12 @@ public struct ShellIntegrationLaunch: Equatable, Sendable {
             guard let bash = bashCommand(shellArgv, onMac: onMac, env: &env) else { return exec(shellArgv) }
             let startup = #""$GHOSTTY_RESOURCES_DIR/\#(bashIntegration)""#
             let exports = env.sorted { $0.key < $1.key }.map { "export \($0.key)=\(word($0.value)); " }.joined()
+            let history =
+                #"if ! command printenv HISTFILE >/dev/null; then export HISTFILE="${HISTFILE-$HOME/.bash_history}"; "#
+                + "export GHOSTTY_BASH_UNEXPORT_HISTFILE=1; fi; "
             return "if [ -n \"${GHOSTTY_RESOURCES_DIR-}\" ] && [ -r \(startup) ]; then "
                 + #"export GHOSTTY_BASH_ENV="${ENV-}"; "# + "export ENV=\(startup); "
-                + exports + "\(exec(bash)); fi; " + exec(shellArgv)
+                + history + exports + "\(exec(bash)); fi; " + exec(shellArgv)
         case .fish, nil:
             return exec(shellArgv)
         }
