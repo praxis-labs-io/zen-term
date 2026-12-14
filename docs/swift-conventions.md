@@ -167,7 +167,8 @@ runs under `cell.cellSize.width`, so size a chip from `cellSize`.
 **A non-truncating label holds its container, and the window, open.** High compression resistance
 makes its intrinsic width a floor that can stop the window reaching `contentMinSize`. Give it a
 truncating `lineBreakMode` and lower horizontal compression resistance on the label itself; setting it
-on the enclosing stack is not enough.
+on the enclosing stack is not enough. A Settings row's text comes from `SettingsDetail.rowLabel`,
+which does both.
 
 **Two optional constraints at the same priority have no stable winner.** A relayout can pick either
 solution and the layout jumps. Order them strictly (for example 251 over 250), both below the window

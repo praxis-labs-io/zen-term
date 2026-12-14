@@ -30,6 +30,17 @@ enum SettingsDetail {
         return scroll
     }
 
+    // A row's text truncates before it widens Settings past its pane or window.
+    static func rowLabel(_ text: String, role: ChromeType.Role, ink: ChromeTheme.InkLevel) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.font = ChromeType.font(role)
+        label.textColor = Theme.current.chrome.ink(ink)
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }
+
     static let captionGap = ChromeMetrics.Spacing.s10
     static let rowGap = ChromeMetrics.Spacing.s4
     static let groupGap = ChromeMetrics.Spacing.s20
