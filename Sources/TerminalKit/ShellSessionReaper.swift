@@ -21,17 +21,23 @@ public final class ShellSessionReaper {
     private let queue = DispatchQueue(
         label: "com.drucial.zenterm.shell-session-reaper", qos: .userInitiated)
     private let pending = DispatchGroup()
+    private let ledger: ShellSessionLedger
 
     private let coalesceLock = NSLock()
     private var sweepScheduled = false
 
-    // Tests replace these to end a drain's timeout and to see the quit wait poll, without waiting either out.
-    var expireDrain: (TimeInterval, @escaping () -> Void) -> Void = { timeout, expire in
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { expire() }
-    }
+    private let expireDrain: (TimeInterval, @escaping () -> Void) -> Void
     var didPollForQuit: () -> Void = {}
 
-    private init() {}
+    init(
+        ledger: ShellSessionLedger = .shared,
+        expireDrain: @escaping (TimeInterval, @escaping () -> Void) -> Void = { timeout, expire in
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { expire() }
+        }
+    ) {
+        self.ledger = ledger
+        self.expireDrain = expireDrain
+    }
 
     /// Sweeps `session` off the main thread. Safe for a session that is already gone.
     public func reap(session: pid_t) {
@@ -57,7 +63,7 @@ public final class ShellSessionReaper {
     func sweepOrphans() {
         pending.enter()
         defer { pending.leave() }
-        let orphans = ShellSessionLedger.shared.takeOrphans()
+        let orphans = ledger.takeOrphans()
         guard !orphans.isEmpty else { return }
         reap(sessions: Set(orphans))
     }
@@ -108,16 +114,15 @@ public final class ShellSessionReaper {
         let waitDeadline = Date().addingTimeInterval(max(0, timeout - Self.sweepReserve))
         let didPoll = didPollForQuit
         pending.enter()
-        DispatchQueue.global(qos: .userInitiated).async {
+        drain(timeout: timeout, completion: completion)
+        ledger.worker.async(qos: .userInitiated) {
             defer { self.pending.leave() }
-            while !ShellSessionLedger.shared.isEmpty, Date() < waitDeadline {
+            while !self.ledger.isEmpty, Date() < waitDeadline {
                 didPoll()
                 Thread.sleep(forTimeInterval: Self.quitPoll)
             }
-            let stragglers = ShellSessionLedger.shared.takeAll()
+            let stragglers = self.ledger.takeAll()
             if !stragglers.isEmpty { self.reap(sessions: Set(stragglers)) }
-            let left = Self.sweepReserve + max(0, waitDeadline.timeIntervalSinceNow)
-            DispatchQueue.main.async { self.drain(timeout: left, completion: completion) }
         }
     }
 }

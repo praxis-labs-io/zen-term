@@ -235,10 +235,12 @@ fixtures live in `ZenTermAppTestSupport`.
   every session; `ShellSessionReaper` sweeps those whose leader exited (`SIGTERM`, 150ms,
   `SIGKILL`, off-main), watching each leader with a kqueue exit source. A surface cannot
   name its own session (libghostty forks under `/usr/bin/login`), so nothing attributes
-  and only leaderless sessions are swept.
+  and only leaderless sessions are swept. Closes in the same main queue turn share one
+  process table walk before the first surface is freed.
 - **Quit drives teardown by hand.** `windowWillClose` does not fire on termination, so
   `applicationShouldTerminate` tears down every window and waits (capped) on
-  `ShellSessionReaper.drainForQuit` and the worktree removal tracker.
+  `ShellSessionReaper.drainForQuit` and the worktree removal tracker. Shell sampling and
+  the quit drain share a serial worker. Main arms the quit deadline before queuing the drain.
 - **Every input event libghostty sees is an explicit `NSView` override.** Nothing
   catches the rest, so a missing override drops events silently. Modifier events carry
   which side moved (`ghosttySidedMods`, key events only; mouse callbacks take unsided

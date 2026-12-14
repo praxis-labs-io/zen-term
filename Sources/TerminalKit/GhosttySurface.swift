@@ -3,6 +3,10 @@ import AppLog
 internal import GhosttyKit
 
 final class GhosttySurface: NSObject, TerminalSurface {
+    typealias MakeSurface =
+        (TerminalSurfaceConfig, inout ghostty_surface_config_s, GhosttyExternalIO?) -> ghostty_surface_t?
+
+    private let makeSurface: MakeSurface
     let hostView = GhosttyHostView()
     var surfacePtr: ghostty_surface_t?
     private var lastTitle = ""
@@ -98,7 +102,8 @@ final class GhosttySurface: NSObject, TerminalSurface {
         if let externalIO { externalIO.interrupt(done) } else { done(LocalForeground.interrupt(surfacePtr)) }
     }
 
-    override init() {
+    init(makeSurface: @escaping MakeSurface = GhosttyApp.makeSurface) {
+        self.makeSurface = makeSurface
         super.init()
         hostView.owner = self
         observeAppActive()
@@ -123,7 +128,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     // Syncs focus and occlusion at birth: libghostty defaults a new surface to focused and visible.
     private func begin(_ config: TerminalSurfaceConfig, external: GhosttyExternalIO?, scrollbackLimitBytes: Int?) {
-        guard closer == nil else { return }
+        guard closer == nil, surfacePtr == nil else { return }
         externalIO = external
         machine = config.machine
         var cfg = ghostty_surface_config_new()
@@ -136,23 +141,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         cfg.font_size = config.fontSize.map { Float($0) } ?? 0
         cfg.scrollback_limit_bytes = scrollbackLimitBytes ?? 0
 
-        let command: String? = config.command.map { cmd in
-            ([cmd] + config.args).map(GhosttyShellWord.quote).joined(separator: " ")
-        }
-
-        let ghosttyApp = GhosttyApp.shared(theme: config.theme, behavior: config.behavior)
-        ghosttyApp.adoptColorScheme(for: config.theme)
-        surfacePtr = cfg.withStrings(
-            workingDirectory: config.workingDirectory?.path,
-            command: command,
-            environment: config.environment
-        ) { cfg in
-            guard let externalIO else { return ghostty_surface_new(ghosttyApp.app, &cfg) }
-            return externalIO.withCallbacks { callbacks in
-                cfg.external_io = callbacks
-                return ghostty_surface_new(ghosttyApp.app, &cfg)
-            }
-        }
+        surfacePtr = makeSurface(config, &cfg, external)
 
         hostView.surfacePtr = surfacePtr
         hostView.externalIO = externalIO
@@ -389,16 +378,18 @@ final class GhosttySurface: NSObject, TerminalSurface {
 
     func terminate(by closer: TerminalCloser) {
         self.closer = closer
-        defer { externalIO?.end(by: closer) }
+        releaseBackend()
+    }
+
+    deinit { releaseBackend() }
+
+    private func releaseBackend() {
+        defer { externalIO?.end(by: closer ?? .agent) }
         SecureInput.shared.removeScoped(secureInputID)
         cancelShaderSettle()
         removeAppActiveObservers()
-        if let surfacePtr { release(surfacePtr) }
-    }
-
-    // Records sessions before the free, which closes the pty; the reap after it catches what SIGHUP missed.
-    private func release(_ surfacePtr: ghostty_surface_t) {
-        ShellSessionLedger.shared.record(ShellSession.leaderChildren())
+        guard let surfacePtr else { return }
+        ShellSessionLedger.shared.recordLeaderChildrenOncePerTurn()
         #if DEBUG
             SurfaceRegistry.record(shellSession: LocalForeground.session(of: surfacePtr), of: self)
         #endif
@@ -406,14 +397,6 @@ final class GhosttySurface: NSObject, TerminalSurface {
         self.surfacePtr = nil
         hostView.surfacePtr = nil
         handle.free(surfacePtr, drawingInto: hostView, after: externalIO)
-    }
-
-    // Backstop for a release that skips `terminate(by:)`, which no person asked for.
-    deinit {
-        defer { externalIO?.end(by: .agent) }
-        SecureInput.shared.removeScoped(secureInputID)
-        removeAppActiveObservers()
-        if let surfacePtr { release(surfacePtr) }
     }
 
     func focusDidChange(_ focused: Bool) {
