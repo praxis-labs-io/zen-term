@@ -10,7 +10,7 @@ protocol KeyModeHosting: AnyObject {
 }
 
 final class KeyInterceptor {
-    enum ReservedChord: Hashable {
+    nonisolated enum ReservedChord: Hashable, Sendable {
         case splitVertical, splitHorizontal
         case navLeft, navRight, navUp, navDown
         case prevPane, nextPane

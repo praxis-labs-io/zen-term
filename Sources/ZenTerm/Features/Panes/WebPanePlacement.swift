@@ -1,6 +1,6 @@
 import PaneKit
 
-enum WebPanePlacement: CaseIterable, Hashable {
+nonisolated enum WebPanePlacement: CaseIterable, Hashable, Sendable {
     case newTab, left, right, up, down
 
     var side: Direction? {

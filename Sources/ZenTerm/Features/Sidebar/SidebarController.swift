@@ -679,8 +679,6 @@ final class SidebarController {
         return kinds + [SidebarFilterMenu.Section(title: "View", items: view)]
     }
 
-    // Agent Processes is the `agent-processes` setting, so Settings and this list agree. The reload renders every window's
-    // list before the click returns, so the next click reads the value this one wrote.
     func toggleAgentFilter(at index: Int) {
         if AttentionTone.allCases.indices.contains(index) {
             let state = AttentionTone.allCases[index]
@@ -691,15 +689,16 @@ final class SidebarController {
             groupsAgentsByMachine.toggle()
             return renderAgents(agents)
         }
-        do {
-            try ConfigWriter.apply(scalars: ["agent-processes": GeneralConfig.current.agentProcesses ? "false" : "true"]
-            )
-        } catch {
-            Log.warning("Sidebar: couldn't write agent-processes: \(error.localizedDescription)", category: .config)
-            return
+        AppConfig.write {
+            let value = GeneralConfig.current.agentProcesses ? "false" : "true"
+            return { try ConfigWriter.apply(scalars: ["agent-processes": value], configRoot: $0) }
+        } completion: { [weak self] result in
+            if case .failure(let error) = result {
+                Log.warning("Sidebar: couldn't write agent-processes: \(error.localizedDescription)", category: .config)
+            } else if let self {
+                self.renderAgents(self.agents)
+            }
         }
-        AppConfig.reload()
-        renderAgents(agents)
     }
 
     private static let nothingShown = "No agents match the filter."

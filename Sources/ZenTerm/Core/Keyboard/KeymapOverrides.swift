@@ -1,7 +1,7 @@
 import Foundation
 
 /// Records deliberate unbinds, which a `[Chord: Action]` map cannot tell apart from defaults.
-struct KeymapOverrides: Equatable {
+nonisolated struct KeymapOverrides: Equatable, Sendable {
     var binds: [Chord: KeyInterceptor.ReservedChord]
     var unbound: Set<KeyInterceptor.ReservedChord>
 
@@ -30,7 +30,7 @@ struct KeymapOverrides: Equatable {
         Set(binds.filter { $0.value == action }.map(\.key))
     }
 
-    init(config: GeneralConfig) {
+    @MainActor init(config: GeneralConfig) {
         self.init(binds: Self.reserved(in: config.keymap), unbound: config.unboundActions)
     }
 

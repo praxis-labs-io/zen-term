@@ -2,14 +2,14 @@ import CoreGraphics
 import Foundation
 import ServerKit
 
-enum ConfigWriter {
+nonisolated enum ConfigWriter {
     static func apply(
         scalars: [String: String] = [:],
         removals: Set<String> = [],
         keybinds: KeymapOverrides? = nil,
         floatUpserts: [ToolFloat] = [],
         floatRemovals: Set<String> = [],
-        configRoot: URL = ConfigLoader.defaultRoot
+        configRoot: URL
     ) throws {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
         let url = ConfigFolder.generalConfig(in: configRoot)
@@ -129,7 +129,7 @@ enum ConfigWriter {
     }
 
     /// Stamps every float so a config with no `order:` fields becomes a contiguous sequence.
-    static func applyFloatOrder(_ floats: [ToolFloat], configRoot: URL = ConfigLoader.defaultRoot) throws {
+    static func applyFloatOrder(_ floats: [ToolFloat], configRoot: URL) throws {
         let resequenced = floats.enumerated().map { index, float -> ToolFloat in
             var float = float
             float.order = index + 1

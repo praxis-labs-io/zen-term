@@ -65,6 +65,7 @@ final class SettingsKeybindsSection: SettingsSection {
     private weak var resetAllMessage: ResetFlashLabel?
     private var configObserver: NSObjectProtocol?
     private var hasMissedConfigReload = false
+    private var isSaving = false
 
     init(capturer: KeybindCapturing?) {
         capture = ShortcutCapture(capturer: capturer)
@@ -91,13 +92,6 @@ final class SettingsKeybindsSection: SettingsSection {
         hasMissedConfigReload = false
         desired = KeymapOverrides(config: .current)
         refreshRows()
-    }
-
-    /// Runs before an edit: `commitRebind` writes 0.7s before `releaseCapture` replays the deferred reload.
-    private func rebaseIfReloadDeferred() {
-        guard hasMissedConfigReload else { return }
-        hasMissedConfigReload = false
-        desired = KeymapOverrides(config: .current)
     }
 
     func makeDetailView() -> NSView {
@@ -176,6 +170,7 @@ final class SettingsKeybindsSection: SettingsSection {
     }
 
     private func beginCapture(for row: KeybindRow) {
+        guard !isSaving else { return }
         guard capture.isAvailable else {
             row.showMessage(ShortcutCapture.unavailableMessage)
             return
@@ -221,16 +216,22 @@ final class SettingsKeybindsSection: SettingsSection {
     }
 
     private func commitRebind(_ row: KeybindRow, to chord: Chord) {
+        guard !isSaving else { return }
         capture.stopListening()
-        rebaseIfReloadDeferred()
-        desired.bind(row.action, to: [chord])
-        guard persist(reportingRow: row) else {
-            endCapture(row)
-            return
-        }
-        capture.acknowledge(chord, note: "Shortcut saved.") { [weak self, weak row] in
-            self?.releaseCapture()
-            row?.setCapturing(false)
+        persist(reportingRow: row) {
+            if let reason = ShortcutCapture.refusal(
+                of: chord, ownAction: row.action, keymap: GeneralConfig.current.keymap)
+            {
+                throw RefusedShortcut(message: reason)
+            }
+            $0.bind(row.action, to: [chord])
+        } completion: { [weak self, weak row] saved in
+            guard let self, let row, self.capturingRow === row else { return }
+            guard saved else { return self.endCapture(row) }
+            self.capture.acknowledge(chord, note: "Shortcut saved.") { [weak self, weak row] in
+                self?.releaseCapture()
+                row?.setCapturing(false)
+            }
         }
     }
 
@@ -242,19 +243,25 @@ final class SettingsKeybindsSection: SettingsSection {
 
     /// Takes an occupied default chord, since refusing would deadlock a swapped pair.
     private func reset(_ row: KeybindRow) {
-        rebaseIfReloadDeferred()
-        let displaced = defaultChordConflict(for: row.action)
-        desired.bind(row.action, to: KeymapDefaults.chords(of: row.action))
-        guard persist(reportingRow: row) else { return }
-        if let (chord, owner) = displaced { reportDisplacement(of: owner, losing: chord, to: row.action) }
-        row.focusChip()
+        guard !isSaving else { return }
+        var displaced: (Chord, KeyInterceptor.ReservedChord)?
+        persist(reportingRow: row) { [weak self] in
+            displaced = self?.defaultChordConflict(for: row.action)
+            $0.bind(row.action, to: KeymapDefaults.chords(of: row.action))
+        } completion: { [weak self, weak row] saved in
+            guard saved, let self, let row else { return }
+            if let (chord, owner) = displaced { self.reportDisplacement(of: owner, losing: chord, to: row.action) }
+            row.focusChip()
+        }
     }
 
     private func remove(_ row: KeybindRow) {
-        rebaseIfReloadDeferred()
-        desired.unbind(row.action)
-        guard persist(reportingRow: row) else { return }
-        row.focusChip()
+        guard !isSaving else { return }
+        persist(reportingRow: row) {
+            $0.unbind(row.action)
+        } completion: { [weak row] saved in
+            if saved { row?.focusChip() }
+        }
     }
 
     /// Runs after `persist`, whose row refresh would clear the message.
@@ -284,27 +291,52 @@ final class SettingsKeybindsSection: SettingsSection {
     }
 
     private func resetAll() {
-        desired = KeymapOverrides(defaults: KeymapDefaults.map)
-        guard persist(reportingRow: rows.last) else { return }
-        resetAllMessage?.flash("Defaults restored.")
+        guard !isSaving else { return }
+        persist(reportingRow: rows.last) {
+            $0 = KeymapOverrides(defaults: KeymapDefaults.map)
+        } completion: {
+            [weak self] saved in
+            if saved { self?.resetAllMessage?.flash("Defaults restored.") }
+        }
     }
 
-    @discardableResult
-    private func persist(reportingRow: KeybindRow?) -> Bool {
-        do {
-            try ConfigWriter.apply(keybinds: desired)
-        } catch {
-            desired = KeymapOverrides(config: .current)
-            refreshRows()
-            (reportingRow ?? rows.first)?.showMessage(
-                "Couldn't write config: \(error.localizedDescription)", kind: .failure)
-            return false
+    private struct RefusedShortcut: Error {
+        let message: String
+    }
+
+    private func persist(
+        reportingRow: KeybindRow?, edit: @escaping (inout KeymapOverrides) throws -> Void,
+        completion: @escaping (Bool) -> Void
+    ) {
+        isSaving = true
+        AppConfig.write {
+            var overrides = KeymapOverrides(config: .current)
+            do {
+                try edit(&overrides)
+            } catch {
+                return { _ in throw error }
+            }
+            let snapshot = overrides
+            return { try ConfigWriter.apply(keybinds: snapshot, configRoot: $0) }
+        } completion: { [weak self, weak reportingRow] result in
+            guard let self else { return }
+            self.isSaving = false
+            self.desired = KeymapOverrides(config: .current)
+            self.hasMissedConfigReload = false
+            switch result {
+            case .success:
+                for row in self.rows.filter({ $0.messageKind == .failure }) { row.showMessage(nil) }
+                self.refreshRows()
+                completion(true)
+            case .failure(let error):
+                self.refreshRows()
+                let message =
+                    (error as? RefusedShortcut)?.message
+                    ?? "Couldn't write config: \(error.localizedDescription)"
+                (reportingRow ?? self.rows.first)?.showMessage(message, kind: .failure)
+                completion(false)
+            }
         }
-        AppConfig.reload()
-        for row in rows.filter({ $0.messageKind == .failure }) { row.showMessage(nil) }
-        desired = KeymapOverrides(config: .current)
-        refreshRows()
-        return true
     }
 
     /// Leaves `.failure` messages alone: a refresh doesn't resolve a write that failed.

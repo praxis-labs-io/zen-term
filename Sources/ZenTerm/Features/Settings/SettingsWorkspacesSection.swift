@@ -5,7 +5,9 @@ final class SettingsWorkspacesSection: SettingsSection {
     var navTitle: String { "Workspaces" }
     var onExitToNav: (() -> Void)?
     var onEditWorkspace: ((Workspace?) -> Void)?
-    var onReorder: ((_ moved: Workspace, _ with: Workspace) -> Bool)?
+    var onReorder: ((_ moved: Workspace, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)?
+
+    private var isReordering = false
 
     private var rows: [WorkspaceRow] = []
     private var addButton: AppButton?
@@ -125,20 +127,24 @@ final class SettingsWorkspacesSection: SettingsSection {
         if hadFocus { stack.window?.makeFirstResponder(wasAddButton ? addButton : detailStops().first) }
     }
 
-    /// Deferred a turn because the re-render frees this row while its `keyDown` is on the stack.
     private func move(_ row: WorkspaceRow?, delta: Int) {
-        guard let row else { return }
-        var list = rows.map(\.workspace)
-        guard let from = list.firstIndex(where: { $0.title == row.workspace.title }) else { return }
-        let to = from + delta
-        guard list.indices.contains(to) else { return }
-        let moved = list[from]
-        let neighbour = list[to]
-        list.swapAt(from, to)
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.onReorder?(moved, neighbour) == true else { return }
-            self.populate(with: list, focusing: moved.title)
+        guard !isReordering, let row, let onReorder else { return }
+        let generation = mountGeneration
+        let moved = row.workspace
+        isReordering = true
+        onReorder(moved, delta) { [weak self, weak row] saved in
+            guard let self else { return }
+            guard saved, generation == self.mountGeneration else {
+                self.isReordering = false
+                return
+            }
+            ConfigLoader.loadWorkspaces { [weak self, weak row] workspaces in
+                guard let self else { return }
+                self.isReordering = false
+                guard generation == self.mountGeneration else { return }
+                let focused = self.rowsStack?.window?.firstResponder
+                self.populate(with: workspaces, focusing: focused === row ? moved.title : nil)
+            }
         }
     }
 

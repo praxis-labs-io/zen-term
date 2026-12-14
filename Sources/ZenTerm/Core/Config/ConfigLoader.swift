@@ -99,18 +99,71 @@ enum ConfigLoader {
     }
 
     static func loadWorkspaces(configRoot: URL = defaultRoot, completion: @escaping ([Workspace]) -> Void) {
-        loadQueue.async {
-            let workspaces = WorkspacesParser.load(from: configRoot)
-            DispatchQueue.main.async { completion(workspaces) }
-            validationQueue.async { warnAboutMissingDirectories(workspaces) }
+        enqueue(
+            preparing: {
+                {
+                    let workspaces = WorkspacesParser.load(from: configRoot)
+                    workspaceWarningQueue.async { warnAboutMissingDirectories(workspaces) }
+                    return workspaces
+                }
+            }, completion: completion)
+    }
+
+    static func write<Value: Sendable>(
+        configRoot: URL = defaultRoot,
+        _ write: @escaping @Sendable (URL) throws -> Value,
+        completion: @escaping @MainActor (Result<Value, Error>) -> Void
+    ) {
+        self.write(configRoot: configRoot, preparing: { write }, completion: completion)
+    }
+
+    static func write<Value: Sendable>(
+        configRoot: URL = defaultRoot,
+        preparing write: @escaping @MainActor () -> @Sendable (URL) throws -> Value,
+        completion: @escaping @MainActor (Result<Value, Error>) -> Void
+    ) {
+        enqueue(
+            preparing: {
+                let operation = write()
+                return { Result { try operation(configRoot) } }
+            }, completion: completion)
+    }
+
+    private static var pendingLoads: [() -> Void] = []
+    private static var isLoading = false
+
+    private static func enqueue<Value: Sendable>(
+        preparing prepare: @escaping @MainActor () -> @Sendable () -> Value,
+        completion: @escaping @MainActor (Value) -> Void
+    ) {
+        pendingLoads.append {
+            let operation = prepare()
+            loadQueue.async {
+                let value = operation()
+                DispatchQueue.main.async {
+                    completion(value)
+                    isLoading = false
+                    startNextLoad()
+                }
+            }
         }
+        startNextLoad()
+    }
+
+    private static func startNextLoad() {
+        guard !isLoading, !pendingLoads.isEmpty else { return }
+        isLoading = true
+        pendingLoads.removeFirst()()
     }
 
     private static let loadQueue = DispatchQueue(label: "com.zenterm.config-load", qos: .userInitiated)
 
     /// Separate from the load queue so a hung mount's `stat` cannot block the next load.
-    nonisolated private static let validationQueue = DispatchQueue(
-        label: "com.zenterm.config-validate", qos: .utility)
+    nonisolated static let validationQueue = DispatchQueue(
+        label: "com.zenterm.config-validate", qos: .utility, attributes: .concurrent)
+
+    nonisolated private static let workspaceWarningQueue = DispatchQueue(
+        label: "com.zenterm.workspace-warnings", qos: .utility)
 
     nonisolated private static let warnedPaths = Mutex<Set<String>>([])
 

@@ -4,7 +4,9 @@ final class SettingsToolsSection: SettingsSection {
     var navTitle: String { "Tools" }
     var onExitToNav: (() -> Void)?
     var onEditFloat: ((ToolFloat?) -> Void)?
-    var onReorder: (([ToolFloat]) -> Void)?
+    var onReorder: ((_ moved: String, _ delta: Int, _ completion: @escaping (Bool) -> Void) -> Void)?
+
+    private var isReordering = false
 
     private var rows: [ToolFloatRow] = []
     private var addButton: AppButton?
@@ -132,23 +134,22 @@ final class SettingsToolsSection: SettingsSection {
             ChromeMetrics.Spacing.s16, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 2])
     }
 
-    // Deferred a runloop turn: the rebuild frees this row while its `keyDown` is still on the stack.
     private func move(_ row: ToolFloatRow?, delta: Int) {
-        guard let row else { return }
-        var floats = GeneralConfig.current.floats
-        guard let from = floats.firstIndex(where: { $0.id == row.float.id }) else { return }
-        let to = from + delta
-        guard floats.indices.contains(to) else { return }
-        floats.swapAt(from, to)
+        guard !isReordering, let row, let onReorder else { return }
 
         let movedID = row.float.id
-        DispatchQueue.main.async { [weak self] in
+        isReordering = true
+        onReorder(movedID, delta) { [weak self] saved in
             guard let self else { return }
-            self.onReorder?(floats)
+            self.isReordering = false
+            guard saved else { return }
+            let hadFocus = self.rowsStack?.window?.firstResponder === row
             self.populateRows()
             guard let moved = self.rows.first(where: { $0.float.id == movedID }) else { return }
-            moved.window?.makeFirstResponder(moved)
-            KeyboardFocus.reveal(moved, among: self.detailStops())
+            if hadFocus {
+                moved.window?.makeFirstResponder(moved)
+                KeyboardFocus.reveal(moved, among: self.detailStops())
+            }
         }
     }
 

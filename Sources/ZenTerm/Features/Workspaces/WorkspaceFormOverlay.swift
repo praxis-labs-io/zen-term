@@ -1,7 +1,7 @@
 import AppKit
 import WorktreeKit
 
-final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
+final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
     // Taller than `FormCard.maxHeight` so the tab drawing and a few env rows fit before the body scrolls.
     static let maxHeight: CGFloat = 580
     private static let nameWidth: CGFloat = 210
@@ -24,8 +24,13 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
 
     private let editingWorkspace: Workspace?
     private let existingTitles: Set<String>
-    private let onSubmit: (Workspace) -> String?
-    private let onDelete: (() -> String?)?
+    private let onSubmit: (Workspace, @escaping WriteCompletion) -> Void
+    private let onSaved: (Workspace) -> Void
+    private let onDelete: ((@escaping WriteCompletion) -> Void)?
+    private let onDeleted: () -> Void
+    private let folderValidation = DirectoryValidation()
+    private var folderExists: Bool?
+    private var isCheckingFolder = false
     private var form: WorkspaceForm
 
     private lazy var header = ModalHeader(
@@ -55,20 +60,24 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
 
     init(
         editing: Workspace? = nil, existingTitles: Set<String>,
-        onSubmit: @escaping (Workspace) -> String?, onCancel: @escaping () -> Void,
-        onDismiss: @escaping () -> Void, onDelete: (() -> String?)? = nil
+        onSubmit: @escaping (Workspace, @escaping WriteCompletion) -> Void,
+        onSaved: @escaping (Workspace) -> Void, onCancel: @escaping () -> Void,
+        onDismiss: @escaping () -> Void, onDelete: ((@escaping WriteCompletion) -> Void)? = nil,
+        onDeleted: @escaping () -> Void
     ) {
         self.editingWorkspace = editing
         self.existingTitles = existingTitles
         self.onSubmit = onSubmit
         self.onDelete = onDelete
+        self.onSaved = onSaved
+        self.onDeleted = onDeleted
         self.form = WorkspaceForm(editing: editing)
         super.init(width: ChromeMetrics.Modal.wide, onCancel: onCancel, onDismiss: onDismiss)
         card.heightAnchor.constraint(lessThanOrEqualToConstant: Self.maxHeight).isActive = true
         embed(buildContent())
         prefill()
         renderTabs()
-        refreshValidity()
+        folderChanged()
         openingInputs = inputs
     }
 
@@ -97,7 +106,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if !confirm.isShowing, Chord(event: event) == Self.launchFocusChord {
+        if !isBusy, !confirm.isShowing, Chord(event: event) == Self.launchFocusChord {
             return drawing.openFocusedAtFocusedRegion()
         }
         return super.performKeyEquivalent(with: event)
@@ -106,6 +115,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     func owns(_ chord: Chord) -> Bool { chord == Self.submitChord || chord == Self.launchFocusChord }
 
     func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+        guard !isBusy else { return true }
         if chord != .renameTab { tabStrip.commitRename() }
         switch chord {
         case .newTab: addTab()
@@ -453,13 +463,16 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
             row.valueBox.setText(ws.env[key] ?? "")
         }
         carryPicker.setCarried(ws.carry)
-        carryPicker.workspaceFolder = ws.path
     }
 
     private func closeForm() { cancelDiscardingChanges() }
 
     private func delete() {
-        guard !isDismissing, let editingWorkspace, confirm.card == nil else { return }
+        guard !isBusy, !isDismissing, let editingWorkspace, confirm.card == nil else { return }
+        if isCheckingFolder {
+            folderValidation.cancel()
+            isCheckingFolder = false
+        }
         let name = editingWorkspace.title
         confirm.present(
             ConfirmCard(
@@ -476,9 +489,10 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func performDelete() {
-        errorLabel.clear()
-        if let failure = onDelete?() { errorLabel.show(failure) }
-        if !isDismissing { focus(deleteButton) }
+        guard let onDelete else { return }
+        save(
+            disabling: [addButton, deleteButton, cancelButton], errorLabel: errorLabel,
+            onFailure: { [weak self] in self?.focus(self?.deleteButton) }, onSuccess: onDeleted, write: onDelete)
     }
 
     private var folderName: String { WorkspaceForm.folderName(folderPicker.text) }
@@ -496,8 +510,13 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     private func folderChanged() {
         if form.nameFollowsFolder { titleField.setText(folderName) }
         refreshNamePlaceholder()
-        carryPicker.workspaceFolder = resolvedFolder().flatMap { PathDisplay.isDirectory($0) ? $0 : nil }
+        isCheckingFolder = false
+        folderValidation.cancel()
+        folderExists = nil
+        carryPicker.workspaceFolder = nil
         refreshValidity()
+        guard let folder = resolvedFolder(), !folderPicker.text.contains("\"") else { return }
+        checkFolder(folder) { [weak self] in self?.refreshValidity() }
     }
 
     private func refreshNamePlaceholder() {
@@ -507,15 +526,39 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func submit() {
-        guard !isDismissing, !confirm.isShowing else { return }
+        guard !isCheckingFolder, !isBusy, !isDismissing, !isTearingDown, !confirm.isShowing else { return }
         errorLabel.clear()
+        folderExists = nil
+        let validation = validate(submitting: true)
+        guard validation.isValid else { return validation.revealFirstInvalid() }
+        guard let folder = resolvedFolder() else { return }
+        isCheckingFolder = true
+        checkFolder(folder) { [weak self] in
+            guard let self else { return }
+            self.isCheckingFolder = false
+            self.submitValidatedWorkspace()
+        }
+    }
+
+    private func checkFolder(_ folder: URL, then done: @escaping () -> Void) {
+        folderValidation.check {
+            folder
+        } completion: { [weak self] _, exists in
+            guard let self, !self.isDismissing, !self.isTearingDown else { return }
+            self.folderExists = exists
+            self.carryPicker.workspaceFolder = exists ? folder : nil
+            done()
+        }
+    }
+
+    private func submitValidatedWorkspace() {
         let validation = validate(submitting: true)
         guard validation.isValid else { return validation.revealFirstInvalid() }
         guard let workspace = buildWorkspace() else { return }
-        if let failure = onSubmit(workspace) {
-            errorLabel.show(failure)
-            focus(addButton)
-        }
+        save(
+            disabling: [addButton, deleteButton, cancelButton], errorLabel: errorLabel,
+            onFailure: { [weak self] in self?.focus(self?.addButton) }, onSuccess: { [onSaved] in onSaved(workspace) },
+            write: { onSubmit(workspace, $0) })
     }
 
     private func reveal(tab index: Int, then focusIt: @escaping () -> Void) -> () -> Void {
@@ -572,7 +615,7 @@ final class WorkspaceFormOverlay: ModalShell, ModalOverlay {
             folderMessage = "Choose or type a workspace folder."
         } else if folderText.contains("\"") {
             folderMessage = "The path can't contain a \" character."
-        } else if !folderText.isEmpty, let folder = resolvedFolder(), !PathDisplay.isDirectory(folder) {
+        } else if folderExists == false {
             folderMessage = "That folder doesn't exist."
         }
         validation.flag(folderGroup, folderMessage, at: folderPicker.field.field)

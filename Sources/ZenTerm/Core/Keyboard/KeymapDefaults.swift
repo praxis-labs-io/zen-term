@@ -1,7 +1,7 @@
 import Foundation
 
 /// One chord per action, except increase font size, which also needs ⌘⇧= for the US ⌘+ keypress.
-enum KeymapDefaults {
+nonisolated enum KeymapDefaults {
     static func chords(of action: KeyInterceptor.ReservedChord) -> [Chord] {
         map.filter { $0.value == action }.map(\.key)
     }

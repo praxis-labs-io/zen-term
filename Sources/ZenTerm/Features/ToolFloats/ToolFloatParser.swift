@@ -5,17 +5,17 @@ import ServerKit
 
 enum ToolFloatParser {
     /// Defaults are shared with `ConfigWriter`, which omits a field equal to its default.
-    static let defaultIcon = "square.on.square"
-    static let defaultFraction: CGFloat = 0.85
-    static let defaultPersist: ToolFloat.Persistence = .ephemeral
+    nonisolated static let defaultIcon = "square.on.square"
+    nonisolated static let defaultFraction: CGFloat = 0.85
+    nonisolated static let defaultPersist: ToolFloat.Persistence = .ephemeral
 
     static let fractionRange: ClosedRange<CGFloat> = 0.2...1.0
     static func clampedFraction(_ value: Double) -> CGFloat {
         CGFloat(min(max(value, Double(fractionRange.lowerBound)), Double(fractionRange.upperBound)))
     }
-    static func fractionText(_ value: CGFloat) -> String { String(format: "%g", Double(value)) }
+    nonisolated static func fractionText(_ value: CGFloat) -> String { String(format: "%g", Double(value)) }
 
-    static func slug(forTitle title: String) -> String {
+    nonisolated static func slug(forTitle title: String) -> String {
         var slug = ""
         var pendingSeparator = false
         for character in title.lowercased() {
@@ -31,12 +31,12 @@ enum ToolFloatParser {
     }
 
     /// `ConfigWriter` matches lines through this, so it can never disagree with the parser on which float a line is.
-    static func identity(fields: [String: String]) -> String? {
+    nonisolated static func identity(fields: [String: String]) -> String? {
         let id = slug(forTitle: fields["title"] ?? "")
         return id.isEmpty ? nil : id
     }
 
-    static func fields(_ value: String) -> [String: String] {
+    nonisolated static func fields(_ value: String) -> [String: String] {
         var fields: [String: String] = [:]
         for token in tokenize(value) {
             guard let colon = token.firstIndex(of: ":") else { continue }
@@ -182,13 +182,13 @@ enum ToolFloatParser {
         }
     }
 
-    static func resolveDir(_ text: String) -> URL? {
+    nonisolated static func resolveDir(_ text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
         return URL(fileURLWithPath: PathDisplay.expandingHome(trimmed)).standardizedFileURL
     }
 
-    private static func tokenize(_ value: String) -> [String] {
+    nonisolated private static func tokenize(_ value: String) -> [String] {
         var tokens: [String] = []
         var current = ""
         var inQuotes = false
