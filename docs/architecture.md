@@ -308,6 +308,14 @@ reload, and its path slot is the address, editable on click. The control socket 
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
 
+**A web pane loads any http page.** The bundle's Info.plist, which `bin/package-app` writes, sets
+`NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's
+own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
+plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
+applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
+and `PageFailureView` covers the page with the chrome's words for it and Reload, while `page.open`
+and `page.navigate` answer with WebKit's message.
+
 **A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
 site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else
 `/favicon.ico`. `PageFavicons` fetches and decodes off the main thread and keeps one answer per
@@ -360,7 +368,8 @@ machine is another one gets a `MachinePageTunnel`, and `PageSurface` sends each 
 loopback host, a followed main-frame link to one, and a reload, through it. The tunnel asks
 `PageForwards.shared`, which calls ZenTerm Server's `machine.forward`: the server adds `ssh -O
 forward` to the machine's ControlMaster login, or opens a batch-mode one, and answers with this
-Mac's port. `PageSurface.url` maps the local port back, so the layout and the control socket hold
+Mac's port. A `*.localhost` page keeps its host name in the forwarded URL, so a
+multi-tenant dev server reads it in the Host header, with this Mac's port. `PageSurface.url` maps the local port back, so the layout and the control socket hold
 the machine's address. Remote panes restore that address through a new forward. WebKit history
 is saved for this Mac's panes only because it can contain ports assigned to forwards.
 `PageForwards` counts the panes riding each forward and calls

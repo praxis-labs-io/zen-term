@@ -298,6 +298,7 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Praxis Labs. MIT licensed.</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
   <key>NSMicrophoneUsageDescription</key><string>A program running in ${BUNDLE_NAME} wants to use your microphone.</string>
 ${SPARKLE_KEYS}
 </dict>
@@ -359,6 +360,12 @@ MIC_USAGE="$(/usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$
 [[ -n "$MIC_USAGE" ]] || {
     echo "✗ the signed app's Info.plist lacks NSMicrophoneUsageDescription" >&2
     echo "  without it macOS refuses a pane program's microphone request with no prompt" >&2
+    exit 1
+}
+WEB_CONTENT_LOADS="$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' "$STAGE/Contents/Info.plist" 2>/dev/null || true)"
+[[ "$WEB_CONTENT_LOADS" == "true" ]] || {
+    echo "✗ the signed app's Info.plist lacks NSAllowsArbitraryLoadsInWebContent set to true" >&2
+    echo "  without it a web pane refuses every plain-http page but bare localhost" >&2
     exit 1
 }
 

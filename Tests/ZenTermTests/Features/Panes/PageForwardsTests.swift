@@ -57,6 +57,16 @@ final class PageForwardsTests {
         #expect(tunnel.remote(local) == address)
     }
 
+    @Test func aLocalhostSubdomainKeepsItsHostThroughTheForward() async throws {
+        let tunnel = forwards.tunnel(on: "rohan")
+        defer { tunnel.close() }
+        let address = try #require(URL(string: "http://team.localhost:3000/app"))
+        let local = try await tunnel.open(address)
+        #expect(forwarded == ["rohan 127.0.0.1:3000"])
+        #expect(local == URL(string: "http://team.localhost:4100/app")!)
+        #expect(tunnel.remote(local) == address)
+    }
+
     @Test func theSamePortHereKeepsTheURL() async throws {
         recorder.localPort = 3000
         let tunnel = forwards.tunnel(on: "rohan")

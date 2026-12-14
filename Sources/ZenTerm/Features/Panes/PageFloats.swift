@@ -170,6 +170,7 @@ final class PageFloats: NSObject {
 
 extension PageFloats: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
+        PageFailureView.reflect(page)
         entries.first { $0.page === page }?.overlay.header?.content = PaneCanvasController.pageHeaderContent(
             page, workspace: workspace)
     }
