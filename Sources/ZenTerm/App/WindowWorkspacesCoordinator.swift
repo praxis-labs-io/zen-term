@@ -34,9 +34,10 @@ final class WindowWorkspacesCoordinator {
         openWorkspace(on: owner.activeWorkspace.machineID, named: name, config: nil)
     }
 
-    // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
+    // A machine is asked for its home when its server has none; a switch or modal made while it answers keeps the screen.
     func openWorkspace(on id: String?, named name: String? = nil, config: Workspace?) {
         owner.closeModal()
+        let askedFrom = owner.activeWorkspace.id
         MachineWorkspaces.folder(of: config, on: id, among: owner.listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
             if let refusal = MachineWorkspaces.refusal(
@@ -44,9 +45,9 @@ final class WindowWorkspacesCoordinator {
             {
                 return owner.showToast(refusal)
             }
-            owner.activate(
-                appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id).id,
-                transition: .instant)
+            let opened = appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id).id
+            guard owner.activeWorkspace.id == askedFrom, owner.modal == nil, !owner.forms.isConfirmOpen else { return }
+            owner.activate(opened, transition: .instant)
         }
     }
 
