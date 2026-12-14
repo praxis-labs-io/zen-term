@@ -1102,7 +1102,7 @@ extension PageSurface: WKNavigationDelegate {
         let native = nativeDownloadRequest.flatMap { $0.url == url ? $0.policy : nil }
         let remainsBlocked = navigationDownloadPolicy == .block && navigationAction.navigationType == .other
         let policy = PageDownloadPolicy(
-            sourceIsMain: Self.sourceFrame(of: navigationAction)?.isMainFrame != false && native != .block
+            sourceIsMain: (Self.sourceFrame(of: navigationAction)?.isMainFrame ?? (native != nil)) && native != .block
                 && (native != nil || !remainsBlocked),
             targetIsMain: mainFrame, requestedByApp: native == .automatic)
         if mainFrame { nativeDownloadRequest = nil }
