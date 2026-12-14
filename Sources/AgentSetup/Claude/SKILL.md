@@ -21,6 +21,13 @@ zen help <command> <verb>    # e.g. zen help worktree create
 If `zen` fails with exit 3, the verb needs ZenTerm's window and no app runs on
 this machine, or this machine's ZenTerm Server can't be reached.
 
+## Agent setup
+
+`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
+and its session integration. Add `--keep-edits` to install missing or outdated
+integrations. The command reports why it skips an edited, newer, or current
+integration.
+
 ## Where you are
 
 - `zen context` prints where you run: your pane, your machine, and as a helper,

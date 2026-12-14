@@ -3,6 +3,7 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 final class GitRepoStatusProbeTests: XCTestCase {
     private let air = Machine.remote("air")

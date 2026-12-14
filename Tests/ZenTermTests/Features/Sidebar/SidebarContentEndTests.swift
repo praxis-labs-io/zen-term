@@ -6,6 +6,7 @@ import Testing
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @Suite(.leakChecked, .serialized)
 @MainActor

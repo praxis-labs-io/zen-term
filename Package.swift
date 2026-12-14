@@ -89,7 +89,7 @@ let package = Package(
         ),
         .target(
             name: "ServerKit",
-            dependencies: ["AppLog", "ControlProtocol"],
+            dependencies: ["AppLog", "ControlProtocol", "Digests"],
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -103,7 +103,7 @@ let package = Package(
         ),
         .target(
             name: "WorktreeKit",
-            dependencies: ["AppLog", "ServerKit"],
+            dependencies: ["AppLog", "Digests", "ServerKit"],
             swiftSettings: warningsAsErrors
         ),
         .target(
@@ -111,7 +111,12 @@ let package = Package(
             swiftSettings: swift6
         ),
         .target(
+            name: "Digests",
+            swiftSettings: swift6
+        ),
+        .target(
             name: "AgentSetup",
+            dependencies: ["Digests"],
             resources: [.copy("Claude"), .copy("Codex"), .copy("Pi"), .copy("Agy")],
             swiftSettings: swift6
         ),
@@ -147,7 +152,7 @@ let package = Package(
         ),
         .target(
             name: "ZenTermTestSupport",
-            dependencies: ["TerminalKit", "TestProcessDefaults", "WorktreeKit"],
+            dependencies: ["TerminalKit", "ServerKit", "TestProcessDefaults", "WorktreeKit"],
             path: "Tests/ZenTermTestSupport",
             swiftSettings: warningsAsErrors
         ),
@@ -169,7 +174,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ServerKitTests",
-            dependencies: ["ServerKit", "TerminalKit", "ServerTestSupport", "ZenTermTestSupport"],
+            dependencies: ["ServerKit", "TerminalKit", "ZenTermTestSupport"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -195,9 +200,14 @@ let package = Package(
         .testTarget(
             name: "zenTests",
             dependencies: [
-                "zen", "ControlProtocol", "LayoutKit", "ServerKit", "ServerTestSupport", "TestProcessDefaults",
+                "zen", "ControlProtocol", "LayoutKit", "ServerKit", "TestProcessDefaults",
                 "WorktreeKit", "ZenTermTestSupport",
             ],
+            swiftSettings: warningsAsErrors
+        ),
+        .testTarget(
+            name: "DigestsTests",
+            dependencies: ["Digests", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -206,11 +216,24 @@ let package = Package(
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
+            name: "ZenTermAppTestSupport",
+            dependencies: ["ZenTerm", "ZenTermTestSupport"],
+            path: "Tests/ZenTermAppTestSupport",
+            swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
+        ),
+        .testTarget(
+            name: "IntegrationTests",
+            dependencies: [
+                "ZenTerm", "zen", "AgentSetup", "AppLog", "ControlProtocol", "LayoutKit", "PageKit",
+                "ServerKit", "ServerTestSupport", "TerminalKit", "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
+            ],
+            swiftSettings: warningsAsErrors
+        ),
+        .testTarget(
             name: "ZenTermTests",
             dependencies: [
-                "ZenTerm", "TabKit", "LayoutKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport",
-                "WorktreeKit",
-                "ZenTermTestSupport",
+                "ZenTerm", "TabKit", "LayoutKit", "ControlProtocol", "AgentSetup", "ServerKit",
+                "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
             ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),

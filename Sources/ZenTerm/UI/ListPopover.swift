@@ -89,12 +89,6 @@ final class ListPopover {
 
     var isOpen: Bool { card != nil }
 
-    var cardFrame: NSRect { card?.frame ?? .zero }
-
-    var cardForTesting: NSView? { card }
-
-    func filterForTesting(_ event: NSEvent) -> NSEvent? { swallows(Press(event)) ? nil : event }
-
     func open(rows: [Row]) {
         guard let (window, contentView) = openingContext() else { return }
         present(rowsCard(rows), in: window, on: contentView)

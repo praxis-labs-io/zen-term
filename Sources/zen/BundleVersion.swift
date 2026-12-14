@@ -11,7 +11,8 @@ enum BundleVersion {
             let contents = executable?.resolvingSymlinksInPath().deletingLastPathComponent()
                 .deletingLastPathComponent(),
             contents.lastPathComponent == "Contents",
-            let info = NSDictionary(contentsOf: contents.appendingPathComponent("Info.plist")),
+            let data = try? Data(contentsOf: contents.appendingPathComponent("Info.plist")),
+            let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
             let version = info["CFBundleShortVersionString"] as? String
         else { return unbundled }
         return version

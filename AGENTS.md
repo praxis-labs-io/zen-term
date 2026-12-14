@@ -55,7 +55,7 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   It builds the Mac server and the Linux payloads. The same three scripts refuse a
   missing server or payload, or one built from other inputs.
 - `bin/run` (build and launch, filters linker noise) / `swift build` / `swift test`
-- `bin/check` is **the full local gate** (mirrors CI): `bin/lint`, then build and
+- `bin/check` is **the macOS gate** (mirrors the macOS CI jobs): `bin/lint`, then build and
   test. Between those two, `bin/check-warnings` fails on any compiler warning from
   `Sources` or `Tests`, because `.treatAllWarnings` leaves an isolation warning in a
   Swift 5 target a warning. CI runs its tests through `bin/ci-test`, which runs the same
@@ -83,6 +83,9 @@ Terminal-native. Xcode must be installed for the toolchain, but you never open i
   type that has dropped to the file's threshold: delete its line. `bin/check` and CI run
   tests with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, so an XCTest assertion fails a
   Swift Testing test. Xcode 27.0 is the reference toolchain, the one CI selects.
+- The Linux zen CI job uses `bin/linux-zen compile` to build static aarch64 and
+  x86_64 binaries. It builds on pushes to main and on ready pull requests that
+  change Linux build inputs or a target in `zen`'s dependency graph in `Package.swift`.
 - **Stop a dev build by its exact binary, never by a loose pattern.** Use
   `zt-drive.sh quit` (the `drive-dev-app` skill), or `pgrep -f '\.build/.*/ZenTerm$'`
   and check it matched one process. `Products/Debug/ZenTerm` also matches
@@ -160,7 +163,7 @@ view-level test covers that.
   and a stalled main thread is a beachball. Work off-main, hop back to main
   for the UI update.
 - **Comments follow the global comment rules.** Contract docs go only on `public` API
-  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit` and `AppLog`, never in `ZenTerm`
+  in `TerminalKit`, `ServerKit`, `PaneKit`, `TabKit`, `LayoutKit`, `WorktreeKit`, `Digests` and `AppLog`, never in `ZenTerm`
   (an app target) and never in tests.
 
 - **Read `docs/swift-conventions.md` before touching window sizing, event routing,
@@ -288,7 +291,9 @@ to main.
 ### How a PR gets to main
 
 Main requires the three `Build & Test` shards and `Lint` (the "CI must pass" ruleset),
-and does not require a branch to be up to date. These override ship-feature and the
+and does not require a branch to be up to date. Pull requests that change only docs,
+specs, or skills skip `Build & Test` and run `Lint` (changes under `docs/config/`
+still run `Build & Test` because `ReferenceConfigTests` reads them). These override ship-feature and the
 global rules for this repo:
 
 - **CI is the gate. Agents never run `bin/check`.** Before a push, run `bin/lint` and

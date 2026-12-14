@@ -137,7 +137,8 @@ struct PaneCommands: ParsableCommand {
             return PaneRunPlan.Launch(
                 shell: ConfiguredShell.read(config).argv(accountShell: account),
                 facts: MachineFacts(
-                    home: facts?.home ?? home, shell: facts?.shell, integration: facts?.integration, bin: facts?.bin),
+                    home: facts?.home ?? home, shell: facts?.shell, integration: facts?.integration, bin: facts?.bin,
+                    os: facts?.os, terminfo: facts?.terminfo),
                 environment: environment,
                 appBin: facts?.bin ?? MachineServer.build(of: zen).executable.deletingLastPathComponent().path,
                 folder: folder)

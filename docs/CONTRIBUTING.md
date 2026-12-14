@@ -37,7 +37,7 @@ script. A fresh worktree needs
 
 You need Xcode 26 or later. The manifest declares `swift-tools-version: 6.2`, so
 an older toolchain refuses to resolve it, and the Metal compiler is not in the
-Command Line Tools alone. CI builds, tests and lints with Xcode 27.0, and that is
+Command Line Tools alone. CI builds and tests macOS with Xcode 27.0, and that is
 the toolchain whose results count: `swift format` ships with it, so another
 version can format the same file differently.
 
@@ -46,7 +46,9 @@ Instruments; everything else is the terminal.
 
 ## The gate
 
-`bin/check` is the whole thing, and it runs the same steps CI does. CI runs its tests
+`bin/check` runs the macOS gate. Pull requests that change only docs, specs, or
+skills skip `Build & Test` and run `Lint`. Changes under `docs/config/` still run
+`Build & Test` because `ReferenceConfigTests` reads them. CI runs its macOS tests
 through `bin/ci-test`, which also samples a test still running past the time limit,
 samples and stops a test that prints nothing for 3 minutes, records the machine's busiest
 processes beside each of those samples, and names the test a crashed
@@ -54,6 +56,12 @@ test process was running, with its crash report in the test-log artifact. CI spl
 different class than it does locally. CI also turns off XCTest's in-process symbolication, so a test
 that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from `Sources` or `Tests`, including one an
 incremental build does not print again. Both also fail a test that runs past the time limit.
+
+The Linux zen CI job compiles static aarch64 and x86_64 binaries on pushes to main
+and on ready pull requests that change the package, the Linux build inputs or a
+target that `zen` depends on. It reads the target dependencies from `Package.swift`.
+With the pinned swift.org toolchain and static Linux SDK installed, run
+`bin/linux-zen compile` to run the same build locally.
 
 | Command | Does |
 | --- | --- |

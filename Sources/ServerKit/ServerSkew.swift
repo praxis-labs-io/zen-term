@@ -1,10 +1,17 @@
-import Darwin
 import Foundation
+
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Musl)
+    import Musl
+#elseif canImport(Glibc)
+    import Glibc
+#endif
 
 /// Why a session's running core is not the server this endpoint's executable would start.
 public enum ServerSkew: Equatable, Sendable {
     case version(running: String, bundled: String)
-    /// `running` is the path macOS reports for the core's executable: nil when the executable was deleted or cannot
+    /// `running` is the path the kernel reports for the core's executable: nil when the executable was deleted or cannot
     /// be read, and `bundled` when an install replaced the file there.
     case executable(running: String?, bundled: String)
 

@@ -5,6 +5,7 @@ import ZenTermTestSupport
 import os
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @Suite(.leakChecked)
 @MainActor

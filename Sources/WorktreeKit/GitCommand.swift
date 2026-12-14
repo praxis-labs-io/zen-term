@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 // Blocking by design: callers own the hop off the main thread.
 public nonisolated enum GitCommand {
@@ -59,10 +59,8 @@ public nonisolated enum GitCommand {
         }
 
         public var errorDescription: String? {
-            let formatter = DateComponentsFormatter()
-            formatter.unitsStyle = .full
-            formatter.allowedUnits = [.minute, .second]
-            return "git timed out after \(formatter.string(from: after) ?? "\(Int(after)) seconds")."
+            let duration = Duration.seconds(after).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+            return "git timed out after \(duration)."
         }
     }
 
@@ -71,7 +69,7 @@ public nonisolated enum GitCommand {
         var lastNo: Date?
     }
 
-    private static let availability = OSAllocatedUnfairLock(initialState: Availability())
+    private static let availability = Mutex(Availability())
     private static let availabilityProbeTimeout: TimeInterval = 10
     private static let noRecheckInterval: TimeInterval = 30
 
@@ -83,8 +81,12 @@ public nonisolated enum GitCommand {
             return false
         }
         if let known { return known }
-        let probe = MachineCommand.run(
-            ["xcode-select", "-p"], in: nil, on: .thisMac, timeout: availabilityProbeTimeout)
+        #if os(macOS)
+            let argv = ["xcode-select", "-p"]
+        #else
+            let argv = ["git", "--version"]
+        #endif
+        let probe = MachineCommand.run(argv, in: nil, on: .thisMac, timeout: availabilityProbeTimeout)
         let isAvailable = (try? probe.get().status) == 0
         availability.withLock {
             $0.isKnown = isAvailable

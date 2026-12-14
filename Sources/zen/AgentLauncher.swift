@@ -1,5 +1,12 @@
-import Darwin
 import Foundation
+
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Musl)
+    import Musl
+#elseif canImport(Glibc)
+    import Glibc
+#endif
 
 enum AgentLauncher {
     static func envCommand(
@@ -28,6 +35,9 @@ enum AgentLauncher {
         let command = envCommand(for: program, arguments: arguments, environment: environment, executable: executable)
         var argv = command.map { strdup($0) } + [nil]
         defer { for argument in argv { free(argument) } }
+        #if os(Linux)
+            signal(SIGPIPE, SIG_DFL)
+        #endif
         _ = execv(command[0], &argv)
         let error = errno
         throw .app("Couldn't start \(displayName): \(String(cString: strerror(error))).")

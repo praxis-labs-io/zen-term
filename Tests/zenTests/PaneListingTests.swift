@@ -2,6 +2,7 @@ import ControlProtocol
 import Foundation
 import ServerKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import zen
 

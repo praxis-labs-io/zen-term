@@ -82,10 +82,6 @@ final class LayoutRow: NSView, ThemeReapplying {
         descriptionLabel?.stringValue = text
     }
 
-    var renderedMessageForTesting: String? {
-        messageLabel.isHidden ? nil : messageLabel.stringValue
-    }
-
     func reapplyTheme() {
         let chrome = Theme.current.chrome
         captionLabel.textColor = isDimmed ? chrome.ink(.faint) : chrome.ink(.normal)

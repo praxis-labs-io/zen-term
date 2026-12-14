@@ -61,12 +61,12 @@ public final class LogFileSink: Sendable {
         let fm = FileManager.default
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
         if !fm.fileExists(atPath: activeURL.path) {
-            fm.createFile(atPath: activeURL.path, contents: nil)
+            _ = fm.createFile(atPath: activeURL.path, contents: nil)
         }
         let size = (try? activeURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         if size > 0, size + data.count > maxBytes {
             rotate()
-            fm.createFile(atPath: activeURL.path, contents: nil)
+            _ = fm.createFile(atPath: activeURL.path, contents: nil)
         }
         guard let handle = try? FileHandle(forWritingTo: activeURL) else { return }
         defer { try? handle.close() }

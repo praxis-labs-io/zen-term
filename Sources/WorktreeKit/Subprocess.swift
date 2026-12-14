@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 // Blocking by design: callers own the hop off the main thread.
 public nonisolated enum Subprocess {
@@ -27,7 +27,7 @@ public nonisolated enum Subprocess {
 
     // `close()` runs on the main thread, so it never waits on a spawn: a launch it overtakes stops its own child.
     public final class LaunchGate: Sendable {
-        private let isOpen = OSAllocatedUnfairLock(initialState: true)
+        private let isOpen = Mutex(true)
 
         public init() {}
 

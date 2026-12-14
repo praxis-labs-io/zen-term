@@ -5,6 +5,7 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 class WindowTestCase: XCTestCase {
     /// Captured at init, before any setup hook can pin it.
