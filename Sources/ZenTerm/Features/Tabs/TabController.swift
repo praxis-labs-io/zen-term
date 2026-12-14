@@ -294,8 +294,9 @@ final class TabController: NSObject {
     var onFocusChanged: (() -> Void)?
 
     // The window frame size, measured from `current`, whose canvas holds every pane at its floor.
+    // Nil while a drawer in Focus Mode has detached the canvas, which then keeps a width the window no longer sets.
     func windowSizeHoldingPaneFloors(from current: NSSize) -> NSSize? {
-        guard let room = paneCanvas.roomAboveFloors else { return nil }
+        guard canvas.superview != nil, let room = paneCanvas.roomAboveFloors else { return nil }
         return NSSize(width: current.width - room.width, height: current.height - room.height)
     }
 

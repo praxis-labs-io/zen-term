@@ -74,6 +74,9 @@ final class TabGeometryTests {
         #expect(geometry.size == nil)
         #expect(geometry.byToken[pane] == nil)
         #expect(geometry.byToken[drawer] != nil)
+        #expect(
+            tab.windowSizeHoldingPaneFloors(from: NSSize(width: 1400, height: 900)) == nil,
+            "a detached canvas holds the window to a width it no longer has")
     }
 
     @Test func focusingAHiddenPageRevealsIt() throws {
