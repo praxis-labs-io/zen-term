@@ -695,8 +695,11 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// A page on another machine asks its tunnel again first, since the forward ends with the machine's login. A site
-    /// found to have no favicon is asked again.
-    public func reload() { reload(preservingScroll: nil) }
+    /// found to have no favicon is asked again. After a failed load it retries the failed address.
+    public func reload() {
+        guard failure?.url == nil else { return retryFailedLoad() }
+        reload(preservingScroll: nil)
+    }
 
     private func reload(preservingScroll offset: CGPoint?) {
         guard coverLoading == nil else { return }
@@ -752,8 +755,9 @@ public final class PageSurface: NSObject, ServedPage {
         }
     }
 
+    /// Does nothing while a failure covers the page, so keys never reach a page the person cannot see.
     public func focus() {
-        guard let made else { return }
+        guard let made, failure == nil else { return }
         made.window?.makeFirstResponder(made)
     }
 
@@ -1011,7 +1015,7 @@ public final class PageSurface: NSObject, ServedPage {
         let shown =
             (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
             ?? (error.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap(URL.init(string:))
-        let failed = requested ?? shown.map { servedFile(at: $0) ?? tunnel?.remote($0) ?? $0 }
+        let failed = (requested ?? shown.map { tunnel?.remote($0) ?? $0 }).map { servedFile(at: $0) ?? $0 }
         let code = error.domain == NSURLErrorDomain ? URLError.Code(rawValue: error.code) : nil
         failure = PageFailure(url: failed ?? pendingURL, code: code, message: error.localizedDescription)
         delegate?.pageDidChange(self)

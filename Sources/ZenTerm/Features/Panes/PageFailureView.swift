@@ -13,11 +13,19 @@ final class PageFailureView: NSView, ThemeReapplying {
     static func reflect(_ page: PageSurface) {
         let shown = page.view.subviews.lazy.compactMap { $0 as? PageFailureView }.first
         guard let failure = page.failure else {
-            shown?.removeFromSuperview()
+            guard let shown else { return }
+            let heldFocus = shown.window?.firstResponder === shown.reload
+            shown.removeFromSuperview()
+            if heldFocus { page.focus() }
             return
         }
         let view = shown ?? PageFailureView(page)
         view.show(failure)
+        if let window = view.window, let responder = window.firstResponder as? NSView,
+            responder.isDescendant(of: page.view), !responder.isDescendant(of: view)
+        {
+            window.makeFirstResponder(view.reload.isHidden ? nil : view.reload)
+        }
     }
 
     private init(_ page: PageSurface) {
@@ -34,6 +42,7 @@ final class PageFailureView: NSView, ThemeReapplying {
         addressLabel.maximumNumberOfLines = 1
         addressLabel.isSelectable = true
         addressLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        reload.isKeyboardFocusable = true
         reload.onTap = { [weak self] in self?.page?.retryFailedLoad() }
 
         let stack = NSStackView(views: [badge, titleLabel, messageLabel, addressLabel, reload])
