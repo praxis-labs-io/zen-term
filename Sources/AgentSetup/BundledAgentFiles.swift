@@ -3,7 +3,7 @@ import Foundation
 
 public struct BundledAgentFiles: Equatable, Sendable {
     // Bundle.module can terminate when the executable lives inside the app bundle.
-    static let bundleName = "ZenTerm_AgentSetup"
+    package static let bundleName = "ZenTerm_AgentSetup"
     static let shippedDigestsFileName = "shipped-digests.txt"
 
     public let contents: [Data]

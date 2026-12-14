@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build zen for Linux into the app's payload layout, and check a built payload against its own Linux server.
 #
-#   bin/linux-zen preflight     fails unless this Mac has what build and check need
-#   bin/linux-zen build         writes Server/linux/<arch>/zen.gz and ZenTerm_AgentSetup.bundle beside each server
-#   bin/linux-zen check <dir>   expands each <dir>/<arch>/zen.gz on the Mac and checks it in a Linux container
+#   bin/linux-zen preflight            fails unless this Mac has what build and check need
+#   bin/linux-zen build                writes Server/linux/<arch>/zen.gz and ZenTerm_AgentSetup.bundle beside each server
+#   bin/linux-zen check <dir> <version>  expands each <dir>/<arch>/zen.gz on the Mac and checks it in a Linux container
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -16,7 +16,7 @@ CHECK_IMAGE="debian:stable-slim"
 SWIFTLY="$(command -v swiftly || echo "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swiftly")"
 
 usage() {
-    echo "usage: bin/linux-zen preflight | compile | build | check <dir>" >&2
+    echo "usage: bin/linux-zen preflight | compile | build | check <dir> <version>" >&2
     exit 2
 }
 
@@ -82,7 +82,7 @@ need_docker() {
 
 # `zen list` spawns `zenterm-server connect` beside it, which starts the server and says hello before it answers.
 check() (
-    local payload="$1"
+    local payload="$1" version="$2"
     need_docker
     staging="$(mktemp -d -t zenterm-linux-check)"
     trap 'rm -rf "$staging"' EXIT
@@ -107,10 +107,13 @@ check() (
         local build_number
         build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$staged/$RESOURCES/Info.plist")"
         if ! docker run --rm -i --platform "$platform" -v "$staged:/payload:ro" "$CHECK_IMAGE" \
-            sh -es -- "$build_number" <<'SMOKE'
+            sh -es -- "$build_number" "$version" <<'SMOKE'
 mkdir -p /root/.local/bin
 cp -R /payload/. /root/.local/bin/
 export PATH="/root/.local/bin:$PATH" SHELL=/bin/sh
+printed="$(zen --version)"
+printf 'zen --version: %s\n' "$printed"
+test "$printed" = "$2"
 zen list
 zen setup claude --keep-edits
 zen setup pi --keep-edits
@@ -140,6 +143,6 @@ case "${1:-} $#" in
     "preflight 1") need_toolchain && need_docker ;;
     "compile 1") build "" ;;
     "build 1") build "$ROOT/Server/linux" ;;
-    "check 2") check "$2" ;;
+    "check 3") check "$2" "$3" ;;
     *) usage ;;
 esac

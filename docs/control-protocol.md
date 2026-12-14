@@ -614,8 +614,8 @@ its answer, then exits 0 for `stopped`, `output`, `no_children` or `exited` with
 any other `exitCode` or none, 5 for `timeout` and 6 for `message`. A wait on `children` exits 4 when any child's
 `reason` is such an `exited`, unless the wait answered `timeout` or `message`.
 
-`zen --version` prints the version of the ZenTerm.app it sits in, through a symlink too, and
-`0.0.0+src` for a build from source. A response whose `v` is newer than the protocol `zen`
+`zen --version` prints the version of the ZenTerm.app it sits in, through a symlink too, or on a
+Linux machine the version of the release that installed it, and `0.0.0+src` for a build from source. A response whose `v` is newer than the protocol `zen`
 speaks is refused with exit 1, before its result is read, and the message names both
 versions.
 

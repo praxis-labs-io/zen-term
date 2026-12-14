@@ -41,6 +41,15 @@ final class BundleVersionTests: XCTestCase {
         XCTAssertEqual(BundleVersion.of(executable: link), "1.7.0")
     }
 
+    func test_outsideAnAppItReadsTheAgentSetupBundleBesideIt() throws {
+        let bundle = root.appendingPathComponent("bin/ZenTerm_AgentSetup.bundle")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let info = ["CFBundleShortVersionString": "1.7.0"] as NSDictionary
+        try info.write(to: bundle.appendingPathComponent("Info.plist"))
+
+        XCTAssertEqual(BundleVersion.of(executable: root.appendingPathComponent("bin/zen")), "1.7.0")
+    }
+
     func test_outsideAnAppItIsABuildFromSource() {
         XCTAssertEqual(BundleVersion.of(executable: root.appendingPathComponent("debug/zen")), "0.0.0+src")
     }
