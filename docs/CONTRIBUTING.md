@@ -42,7 +42,7 @@ Instruments; everything else is the terminal.
 
 ## The gate
 
-`bin/check` is the whole thing, and it runs the same steps CI does. CI runs its tests
+`bin/check` is the whole thing, and it runs the same steps CI does. Pull requests that change only docs, specs, or skills skip `Build & Test` and run `Lint` (changes under `docs/config/` still run `Build & Test` because `ReferenceConfigTests` reads them). CI runs its tests
 through `bin/ci-test`, which also samples a test still running past the time limit,
 samples and stops a test that prints nothing for 3 minutes, records the machine's busiest
 processes beside each of those samples, and names the test a crashed

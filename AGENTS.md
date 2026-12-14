@@ -287,7 +287,9 @@ to main.
 ### How a PR gets to main
 
 Main requires the three `Build & Test` shards and `Lint` (the "CI must pass" ruleset),
-and does not require a branch to be up to date. These override ship-feature and the
+and does not require a branch to be up to date. Pull requests that change only docs,
+specs, or skills skip `Build & Test` and run `Lint` (changes under `docs/config/`
+still run `Build & Test` because `ReferenceConfigTests` reads them). These override ship-feature and the
 global rules for this repo:
 
 - **CI is the gate. Agents never run `bin/check`.** Before a push, run `bin/lint` and
