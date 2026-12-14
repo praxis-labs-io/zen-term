@@ -5,15 +5,16 @@ import Foundation
 final class ShellSessionLedger {
     static let shared = ShellSessionLedger()
 
+    let worker = DispatchQueue(label: "com.drucial.zenterm.shell-session-ledger", qos: .utility)
+
     private let lock = NSLock()
     private var known: Set<pid_t> = []
 
     private var watches: [pid_t: DispatchSourceProcess] = [:]
+    private var recordedLeaderChildrenThisTurn = false
 
     private let sampleLock = NSLock()
     private var sampleDeadline: Date?
-
-    private init() {}
 
     var isEmpty: Bool {
         lock.lock()
@@ -29,6 +30,21 @@ final class ShellSessionLedger {
             watches[pid] = makeWatch(for: pid)
         }
         lock.unlock()
+    }
+
+    func recordLeaderChildrenOncePerTurn(
+        foregroundSession: pid_t? = nil,
+        parent: (pid_t) -> pid_t? = LocalForeground.system.parent,
+        walk: () -> Set<pid_t> = ShellSession.leaderChildren
+    ) {
+        if let foregroundSession, parent(foregroundSession) == getpid() {
+            record([foregroundSession])
+        }
+        guard Thread.isMainThread else { return record(walk()) }
+        guard !recordedLeaderChildrenThisTurn else { return }
+        recordedLeaderChildrenThisTurn = true
+        DispatchQueue.main.async { self.recordedLeaderChildrenThisTurn = false }
+        record(walk())
     }
 
     private func makeWatch(for pid: pid_t) -> DispatchSourceProcess {
@@ -52,7 +68,7 @@ final class ShellSessionLedger {
         sampleDeadline = deadline
         sampleLock.unlock()
 
-        DispatchQueue.global(qos: .utility).async {
+        worker.async {
             while true {
                 self.record(ShellSession.leaderChildren())
                 Thread.sleep(forTimeInterval: interval)

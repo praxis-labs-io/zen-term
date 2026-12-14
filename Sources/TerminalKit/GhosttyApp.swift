@@ -81,6 +81,25 @@ final class GhosttyApp {
 
     func tick() { ghostty_app_tick(app) }
 
+    static func makeSurface(
+        _ config: TerminalSurfaceConfig, backend: inout ghostty_surface_config_s, externalIO: GhosttyExternalIO?
+    ) -> ghostty_surface_t? {
+        let app = shared(theme: config.theme, behavior: config.behavior)
+        app.adoptColorScheme(for: config.theme)
+        let command = config.command.map { ([$0] + config.args).map(GhosttyShellWord.quote).joined(separator: " ") }
+        return backend.withStrings(
+            workingDirectory: config.workingDirectory?.path,
+            command: command,
+            environment: config.environment
+        ) { cfg in
+            guard let externalIO else { return ghostty_surface_new(app.app, &cfg) }
+            return externalIO.withCallbacks { callbacks in
+                cfg.external_io = callbacks
+                return ghostty_surface_new(app.app, &cfg)
+            }
+        }
+    }
+
     // libghostty's app focus gates cursor blink and is otherwise set only once at creation.
     private func observeAppFocus() {
         let center = NotificationCenter.default
