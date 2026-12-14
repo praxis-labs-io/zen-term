@@ -2,12 +2,11 @@ import AppKit
 import PaneKit
 
 final class SplitContainerView: NSView {
-    // A floor holds against a window resize drag, so the window stops where a pane meets it, and stays below required, so
-    // a canvas that something else squeezes shrinks its panes instead of breaking the layout. A ratio yields to the
-    // window staying put, so a ratio that breaks a floor never grows the window, and to the floors. A nested ratio
-    // yields to every ratio above it, so a divider being moved lands where it was put and the panes inside give way.
-    private static let floorPriority = NSLayoutConstraint.Priority(999)
-    private static let outermostRatioPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 10
+    // Both sit below the window staying put, so neither ever grows the window: `WindowController.windowWillResize`
+    // stops a resize drag at the floors instead. A ratio yields to the floors, and a nested ratio to every ratio above
+    // it, so a divider being moved lands where it was put and the panes inside give way.
+    private static let floorPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 1
+    private static let outermostRatioPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 11
     private let depth: Int
     // A multiplier is immutable, so `setRatio` swaps the constraint.
     private var ratioConstraint: NSLayoutConstraint?

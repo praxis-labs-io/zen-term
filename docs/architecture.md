@@ -288,10 +288,12 @@ pane's `TerminalSurfaceDelegate`. Zoom changes only what `rebuildViews()` mounts
 root. Keyboard resize, a divider drag and `pane.resize` share one apply: it sets the ratio in the tree,
 swaps one constraint in place, and clamps it against the split's rendered extent so every pane on both
 sides keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), nested panes included. A split refuses
-unless the pane holds two panes at the floor. Each leaf container also holds its floor at priority 999,
-above a window resize drag, so the window stops at the size the panes need. A ratio's constraint sits
-below `windowSizeStayPut`, so a ratio that breaks a floor, restored or left by a window shrink, renders
-fitted without growing the window, and comes back when the window grows.
+unless the pane holds two panes at the floor, and its other side meets its floor too. A window
+resize drag stops where a pane of the active tab meets its floor (`WindowController.windowWillResize`).
+Each leaf container holds its floor just below `windowSizeStayPut`, and each ratio below that, a nested
+ratio below every ratio above it. So a ratio that breaks a floor, restored or left by a squeeze, renders
+fitted and comes back when there is room, a moved divider lands where it was put, and no floor ever
+grows the window: a drawer or a docked sidebar that squeezes the canvas squeezes its panes.
 Each split container owns the `SplitDivider` over its own gutter, stacked above both
 children, so a nested split needs nothing extra. `launchByLeaf` keeps the spawn config
 for `retryStart`.

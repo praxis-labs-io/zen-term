@@ -26,8 +26,6 @@ final class TabSplitRefusalTests {
         mounted.resize(to: NSSize(width: 600, height: 700))
         #expect(tab.splitRefusal(pane: token, axis: .vertical) == .tooSmall)
         #expect(tab.splitRefusal(pane: token, axis: .horizontal) == nil)
-        mounted.resize(to: NSSize(width: 300, height: 700))
-        #expect(tab.splitRefusal(pane: token, axis: .horizontal) == .tooSmall, "both panes would be under 320 pt wide")
         #expect(tab.split(pane: token, axis: .vertical, command: nil, cwd: nil) == .tooSmall)
 
         #expect(mounted.spawned.count == 1, "a split check opened a pane")

@@ -781,6 +781,14 @@ final class PaneCanvasController: NSObject {
         return newLeaf
     }
 
+    // How far the canvas can shrink before a pane meets its floor, negative where a pane is already under it.
+    var roomAboveFloors: NSSize {
+        let gap = Double(ChromeMetrics.panelGap)
+        return NSSize(
+            width: canvasView.bounds.width - tree.root.minimumExtent(on: .vertical, gap: gap),
+            height: canvasView.bounds.height - tree.root.minimumExtent(on: .horizontal, gap: gap))
+    }
+
     func hasRoomToSplit(token: Int, axis: SplitAxis) -> Bool {
         guard let host = leafID(token: token).flatMap({ hostByLeaf[$0] }) else { return false }
         return Self.hasRoomToSplit(host, axis)

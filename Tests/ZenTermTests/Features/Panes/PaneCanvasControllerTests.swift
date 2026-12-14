@@ -401,11 +401,11 @@ final class PaneCanvasControllerTests {
 
     @Test(.reducedMotion) func aDividerLandsWhereItWasPut_whileThePanesNestedBesideItGiveWay() throws {
         func pair(_ n: Int) -> LayoutDocument.Pane {
-            .split(axis: .vertical, ratio: 0.8, a: Self.leaf("t\(n)"), b: Self.leaf("t\(n + 1)"))
+            .split(axis: .vertical, ratio: 0.7, a: Self.leaf("t\(n)"), b: Self.leaf("t\(n + 1)"))
         }
         let restored = PaneCanvasController(
             restoring: .split(
-                axis: .vertical, ratio: 0.3, a: Self.leaf("t1"),
+                axis: .vertical, ratio: 0.32, a: Self.leaf("t1"),
                 b: .split(
                     axis: .horizontal, ratio: 0.25, a: pair(2),
                     b: .split(
@@ -417,10 +417,10 @@ final class PaneCanvasControllerTests {
         holdLikeAWindow(restored, NSSize(width: 1600, height: 1200))
         let left = try #require(restored.paneFrames().first { $0.value.minX == 0 }?.key)
 
-        #expect(restored.resize(token: left, axis: .vertical, to: .points(860)))
+        #expect(restored.resize(token: left, axis: .vertical, to: .points(732)))
         restored.canvasView.layoutSubtreeIfNeeded()
 
-        #expect(abs((restored.paneFrames()[left]?.width ?? 0) - 860) <= 1)
+        #expect(abs((restored.paneFrames()[left]?.width ?? 0) - 732) <= 1)
         for frame in restored.paneFrames().values { #expect(frame.width >= PaneFloor.width - 0.5) }
     }
 
