@@ -48,6 +48,11 @@ final class SuggestionList {
         rowViews = []
     }
 
+    func refit() {
+        guard popover.isOpen else { return }
+        popover.refit()
+    }
+
     func reapplyTheme() {
         guard popover.isOpen else { return }
         show(reload: true)

@@ -87,7 +87,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
         didSet {
             guard isFinding != oldValue else { return }
             chip.show(shownProcess)
-            nameField.isHidden = isFinding
             controlStack.isHidden = isFinding || !showsControls
             applyText()
         }
@@ -151,6 +150,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
             pathField.onFocus = editable ? { [weak self] in self?.beginAddressEdit() } : nil
             pathField.onEditorDetached = editable ? { [weak self] in self?.endAddressEdit() } : nil
             addressFill.isActive = editable
+            titleCap.isActive = editable
+            titleFloor.isActive = editable
+            needsUpdateConstraints = true
+            addressWant.isActive = editable
             addressBox.isField = editable
         }
     }
@@ -192,6 +195,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         pathField.stringValue = content.address?.full ?? content.path ?? ""
         pathField.currentEditor()?.selectAll(nil)
         addressBox.isEditing = true
+        needsUpdateConstraints = true
         onAddressBegin?()
         addressSuggestions.open()
     }
@@ -290,10 +294,25 @@ final class PaneHeader: ControlView, ThemeReapplying {
         fill.priority = .defaultLow
         return fill
     }()
+    // It outranks the title's compression resistance, so a narrowing header truncates the title before the address.
+    private lazy var addressWant: NSLayoutConstraint = {
+        let want = addressBox.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+        want.priority = .defaultLow + 1
+        return want
+    }()
+    // It outranks the address's want, so a title shows at its floor or hides, never as a sliver.
+    private lazy var titleFloor: NSLayoutConstraint = {
+        let floor = nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+        floor.priority = .defaultLow + 2
+        return floor
+    }()
+    private lazy var titleCap = nameField.widthAnchor.constraint(
+        lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.paneTitleMax)
     private let controlStack = NSStackView()
     private var buttons: [Control: IconButton] = [:]
     private let noticeTip = TooltipHost(label: "")
     private var isCollapsed = false
+    private var titleFits = true
     private var controlsShown = false
 
     init(
@@ -339,7 +358,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
         chip.translatesAutoresizingMaskIntoConstraints = false
         addressBox.onResize = { [weak self] in
-            guard let self, self.content.address != nil, !self.isEditingAddress else { return }
+            guard let self, self.content.address != nil else { return }
+            guard !self.isEditingAddress else { return self.addressSuggestions.refit() }
             self.applyText()
         }
         [chip, nameField, addressBox, controlStack].forEach(addSubview)
@@ -404,6 +424,13 @@ final class PaneHeader: ControlView, ThemeReapplying {
         func forceHoverForGallery() { setHovered(true) }
     #endif
 
+    private func applyTitleShown() {
+        let leadsRow = !isFinding && (shownName.isEmpty || !titleFits)
+        nameField.isHidden = isFinding || leadsRow
+        pathAfterName.isActive = !leadsRow
+        pathLeadsRow.isActive = leadsRow
+    }
+
     private func ink(of field: NSTextField) -> NSColor? {
         guard field.attributedStringValue.length > 0 else { return nil }
         return field.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
@@ -418,10 +445,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         let ink = Theme.current.chrome.ink(.muted)
         nameField.attributedStringValue = Self.text(
             shownName, font: Self.nameFont, ink: ink, truncation: .byTruncatingTail)
-        let leadsRow = !isFinding && shownName.isEmpty
-        nameField.isHidden = isFinding || leadsRow
-        pathAfterName.isActive = !leadsRow
-        pathLeadsRow.isActive = leadsRow
+        applyTitleShown()
         addressBox.glyphSymbol = content.address?.glyph?.symbol
         addressBox.badgeWord = content.address?.badge?.rawValue
         if let readout = shownReadout {
@@ -486,19 +510,38 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     @objc private func frameDidChange() { needsUpdateConstraints = true }
 
-    // The path truncates first, then the name; every control but close drops out once the name would get less room than they take.
+    private static func cellWidth(of address: String) -> CGFloat {
+        let cell = NSTextFieldCell(textCell: address)
+        cell.font = pathFont
+        return ceil(cell.cellSize.width)
+    }
+
+    private static func controlsWidth(_ count: Int) -> CGFloat {
+        ChromeMetrics.Height.xs * CGFloat(count) + ChromeMetrics.Spacing.s2 * CGFloat(max(count - 1, 0))
+    }
+
+    private static func staysCollapsed(_ control: Control) -> Bool { control == .close || control == .end }
+
+    // A path truncates before the name, a web address after it, and a web title too narrow to read hides.
     override func updateConstraints() {
-        let gap = ChromeMetrics.Spacing.s8
-        let buttonCount = controls.count
-        let fullControls =
-            ChromeMetrics.Height.xs * CGFloat(buttonCount)
-            + ChromeMetrics.Spacing.s2 * CGFloat(max(buttonCount - 1, 0))
-        let nameFloor = min(nameField.intrinsicContentSize.width, fullControls)
-        let needed = IconBadge.Size.small.side + gap + nameFloor + gap + fullControls
-        let collapsed = bounds.width > 0 && bounds.width < needed
-        if collapsed != isCollapsed {
-            isCollapsed = collapsed
-            for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
+        let wholeAddress = isEditingAddress ? pathField.stringValue : content.address?.shown
+        addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
+        let hasTitle = !isFinding && !shownName.isEmpty
+        titleFloor.constant = PaneHeaderRow.titleFloor(nameField.intrinsicContentSize.width)
+        let row = PaneHeaderRow.fitting(
+            .init(
+                row: bounds.width, chip: IconBadge.Size.small.side,
+                title: holdsAddress && !hasTitle ? nil : nameField.intrinsicContentSize.width,
+                address: holdsAddress && !addressBox.isHidden ? addressWant.constant : nil,
+                controls: Self.controlsWidth(controls.count),
+                collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count)))
+        if row.collapsesControls != isCollapsed {
+            isCollapsed = row.collapsesControls
+            for (control, button) in buttons { button.isHidden = isCollapsed && !Self.staysCollapsed(control) }
+        }
+        if row.showsTitle != titleFits {
+            titleFits = row.showsTitle
+            applyTitleShown()
         }
         super.updateConstraints()
     }
@@ -507,6 +550,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 extension PaneHeader: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         addressSuggestions.type(pathField.stringValue)
+        needsUpdateConstraints = true
     }
 
     // An IME composition owns Return and Esc, as in Find.

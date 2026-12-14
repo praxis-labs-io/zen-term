@@ -41,6 +41,8 @@ enum ChromeMetrics {
         static let number: CGFloat = 64
         static let text: CGFloat = 200
         static let list: CGFloat = 220
+        static let paneTitleMin: CGFloat = 48
+        static let paneTitleMax: CGFloat = 160
     }
 
     enum Modal {
