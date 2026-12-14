@@ -2,7 +2,7 @@ import Foundation
 import ServerKit
 import WorktreeKit
 
-enum WorkspacesWriter {
+nonisolated enum WorkspacesWriter {
     enum WriteError: Error, LocalizedError {
         case titleExists(String)
 
@@ -49,11 +49,7 @@ enum WorkspacesWriter {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    static func failure(_ error: Error) -> String {
-        "Couldn't write the workspaces file: \(error.localizedDescription)"
-    }
-
-    static func append(_ ws: Workspace, configRoot: URL = ConfigLoader.defaultRoot) throws {
+    static func append(_ ws: Workspace, configRoot: URL) throws {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
         let url = configRoot.appendingPathComponent("workspaces")
         let existing = try ConfigFileIO.readExistingOrEmpty(url)
@@ -72,7 +68,7 @@ enum WorkspacesWriter {
     }
 
     /// Comments inside the edited section are not preserved.
-    static func update(_ ws: Workspace, originalTitle: String, configRoot: URL = ConfigLoader.defaultRoot) throws {
+    static func update(_ ws: Workspace, originalTitle: String, configRoot: URL) throws {
         let url = configRoot.appendingPathComponent("workspaces")
         let existing = try ConfigFileIO.readExistingOrEmpty(url)
         if ws.title != originalTitle,
@@ -91,7 +87,7 @@ enum WorkspacesWriter {
         try ConfigFileIO.writePreservingSymlink(lines.joined(separator: "\n"), to: url)
     }
 
-    static func remove(title: String, configRoot: URL = ConfigLoader.defaultRoot) throws {
+    static func remove(title: String, configRoot: URL) throws {
         let url = configRoot.appendingPathComponent("workspaces")
         let existing = try ConfigFileIO.readExistingOrEmpty(url)
         var lines = existing.components(separatedBy: "\n")
@@ -105,10 +101,25 @@ enum WorkspacesWriter {
     }
 
     static func swap(
-        _ title: String, with other: String, configRoot: URL = ConfigLoader.defaultRoot
+        _ title: String, with other: String, configRoot: URL
     ) throws -> Bool {
         let url = configRoot.appendingPathComponent("workspaces")
-        var lines = try ConfigFileIO.readExistingOrEmpty(url).components(separatedBy: "\n")
+        let text = try ConfigFileIO.readExistingOrEmpty(url)
+        return try swap(title, with: other, text: text, url: url)
+    }
+
+    static func move(_ title: String, by delta: Int, configRoot: URL) throws {
+        let url = configRoot.appendingPathComponent("workspaces")
+        let text = try ConfigFileIO.readExistingOrEmpty(url)
+        let workspaces = WorkspacesParser.parse(text)
+        guard let from = workspaces.firstIndex(where: { $0.title == title }),
+            workspaces.indices.contains(from + delta), delta != 0
+        else { return }
+        _ = try swap(title, with: workspaces[from + delta].title, text: text, url: url)
+    }
+
+    private static func swap(_ title: String, with other: String, text: String, url: URL) throws -> Bool {
+        var lines = text.components(separatedBy: "\n")
         guard let a = locateBlock(titled: title, in: lines),
             let b = locateBlock(titled: other, in: lines)
         else { return false }

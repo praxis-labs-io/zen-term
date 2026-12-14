@@ -271,33 +271,37 @@ class SettingsFormSection: SettingsSection {
     }
 
     func write(_ key: String, _ value: String, row: String) {
-        persist({ try ConfigWriter.apply(scalars: [key: value]) }, reportKey: row)
+        persist({ try ConfigWriter.apply(scalars: [key: value], configRoot: $0) }, reportKey: row)
     }
     func writeOrRemove(_ key: String, _ value: String?, row: String) {
         if let value {
             write(key, value, row: row)
         } else {
-            persist({ try ConfigWriter.apply(removals: [key]) }, reportKey: row)
+            persist({ try ConfigWriter.apply(removals: [key], configRoot: $0) }, reportKey: row)
         }
     }
     private func resetAll() {
-        guard persist({ try ConfigWriter.apply(removals: Set(self.scalarKeys)) }, reportKey: nil) else { return }
-        resetAllMessage?.flash("Defaults restored.")
+        let keys = Set(scalarKeys)
+        persist(
+            { try ConfigWriter.apply(removals: keys, configRoot: $0) }, reportKey: nil,
+            onSuccess: { [weak self] in self?.resetAllMessage?.flash("Defaults restored.") })
     }
 
-    @discardableResult
-    private func persist(_ write: () throws -> Void, reportKey: String?) -> Bool {
-        do {
-            try write()
-        } catch {
-            for refresher in refreshers { refresher() }
-            (reportKey.flatMap(rowFor) ?? rows.first)?.showMessage(
-                "Couldn't write config: \(error.localizedDescription)")
-            return false
+    private final func persist(
+        _ write: @escaping @Sendable (URL) throws -> Void, reportKey: String?, onSuccess: (() -> Void)? = nil
+    ) {
+        AppConfig.write(write) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                self.refreshRows()
+                onSuccess?()
+            case .failure(let error):
+                for refresher in self.refreshers { refresher() }
+                (reportKey.flatMap(self.rowFor) ?? self.rows.first)?.showMessage(
+                    "Couldn't write config: \(error.localizedDescription)")
+            }
         }
-        AppConfig.reload()
-        refreshRows()
-        return true
     }
 
     /// Skips a row showing a `.failure`: an unrelated write does not resolve what the user just did.

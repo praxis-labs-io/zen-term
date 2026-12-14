@@ -47,26 +47,32 @@ struct KeybindConflict: Equatable {
 }
 
 enum KeybindConflictResolver {
-    @discardableResult
-    static func accept(_ conflict: KeybindConflict) -> Bool {
-        write(conflict.accepting(KeymapOverrides(config: .current)))
+    static func accept(_ conflict: KeybindConflict, completion: @escaping (Bool) -> Void) {
+        write(conflict, resolve: conflict.accepting, completion: completion)
     }
 
-    @discardableResult
-    static func revert(_ conflict: KeybindConflict) -> Bool {
-        write(conflict.reverting(KeymapOverrides(config: .current)))
+    static func revert(_ conflict: KeybindConflict, completion: @escaping (Bool) -> Void) {
+        write(conflict, resolve: conflict.reverting, completion: completion)
     }
 
-    private static func write(_ overrides: KeymapOverrides) -> Bool {
-        do {
-            try ConfigWriter.apply(keybinds: overrides)
-        } catch {
-            Log.warning(
-                "Keymap: couldn't write the config to resolve a shortcut conflict: "
-                    + error.localizedDescription, category: .keybinds)
-            return false
+    private static func write(
+        _ conflict: KeybindConflict, resolve: @escaping (KeymapOverrides) -> KeymapOverrides,
+        completion: @escaping (Bool) -> Void
+    ) {
+        AppConfig.write {
+            guard KeybindConflict.all(in: .current).contains(conflict) else { return { _ in } }
+            let overrides = resolve(KeymapOverrides(config: .current))
+            return { try ConfigWriter.apply(keybinds: overrides, configRoot: $0) }
+        } completion: { result in
+            switch result {
+            case .success:
+                completion(true)
+            case .failure(let error):
+                Log.warning(
+                    "Keymap: couldn't write the config to resolve a shortcut conflict: "
+                        + error.localizedDescription, category: .keybinds)
+                completion(false)
+            }
         }
-        AppConfig.reload()
-        return true
     }
 }

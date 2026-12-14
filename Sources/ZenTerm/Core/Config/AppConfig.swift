@@ -34,6 +34,42 @@ enum AppConfig {
         SessionFontSize.seed(from: GeneralConfig.current)
     }
 
+    static func write(
+        _ write: @escaping @Sendable (URL) throws -> Void,
+        completion: @escaping @MainActor (Result<Void, Error>) -> Void
+    ) {
+        self.write(preparing: { write }, completion: completion)
+    }
+
+    static func write(
+        preparing write: @escaping @MainActor () -> @Sendable (URL) throws -> Void,
+        completion: @escaping @MainActor (Result<Void, Error>) -> Void
+    ) {
+        #if DEBUG
+            let state = scopedState
+        #endif
+        ConfigLoader.write {
+            #if DEBUG
+                $scopedState.withValue(state) { write() }
+            #else
+                write()
+            #endif
+        } completion: { result in
+            #if DEBUG
+                $scopedState.withValue(state) { finishWrite(result, completion: completion) }
+            #else
+                finishWrite(result, completion: completion)
+            #endif
+        }
+    }
+
+    private static func finishWrite(
+        _ result: Result<Void, Error>, completion: @MainActor (Result<Void, Error>) -> Void
+    ) {
+        if case .success = result { reload() }
+        completion(result)
+    }
+
     /// Re-seeds the session font size before broadcasting, because observers run in registration order.
     static func reload(force: Bool = false) {
         let oldConfig = GeneralConfig.current

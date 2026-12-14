@@ -144,21 +144,32 @@ final class SidebarFiltersTests {
         #expect(notes.contains(Self.nothingShown))
     }
 
-    @Test func agentProcesses_writesTheSettingAndReloadsIt_soEachClickFlipsIt() throws {
+    @Test func agentProcesses_writesTheSettingAndReloadsIt_soEachClickFlipsIt() async throws {
         sidebar.renderAgents([agent(1, .working), agent(2, .working, role: .process)])
         #expect(listedAgents == [1, 2])
 
-        sidebar.toggleAgentFilter(at: 4)
+        await toggleAgentProcesses()
 
         #expect(listedAgents == [1])
         #expect(!GeneralConfig.current.agentProcesses)
         let written = try String(contentsOf: configRoot.appendingPathComponent("config"), encoding: .utf8)
         #expect(written.contains("agent-processes = false"))
 
-        sidebar.toggleAgentFilter(at: 4)
+        await toggleAgentProcesses()
 
         #expect(listedAgents == [1, 2])
         #expect(GeneralConfig.current.agentProcesses)
+    }
+
+    private func toggleAgentProcesses() async {
+        var observer: NSObjectProtocol?
+        await withCheckedContinuation { (reloaded: CheckedContinuation<Void, Never>) in
+            observer = NotificationCenter.default.addObserver(forName: .configDidChange, object: nil, queue: .main) {
+                _ in reloaded.resume()
+            }
+            sidebar.toggleAgentFilter(at: AttentionTone.allCases.count)
+        }
+        if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
     @Test func pressingTheAgentFilter_opensItsList_andARowFiltersTheAgents() async throws {

@@ -1,6 +1,6 @@
 import AppKit
 
-struct Chord: Hashable {
+nonisolated struct Chord: Hashable, Sendable {
     var command: Bool
     var shift: Bool
     var option: Bool
@@ -80,7 +80,7 @@ struct Chord: Hashable {
         return token + (Chord.wordForSpecialKey[key] ?? key)
     }
 
-    init?(event: NSEvent) {
+    @MainActor init?(event: NSEvent) {
         let flags = event.modifierFlags
         let key: String
         if let special = Chord.glyphForSpecialKey(event.keyCode) {

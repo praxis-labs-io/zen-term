@@ -294,11 +294,21 @@ final class WindowFormsCoordinator {
         }
         let toolsSection = SettingsToolsSection()
         toolsSection.onEditFloat = { [weak self] float in self?.openToolFloatForm(editing: float) }
-        toolsSection.onReorder = { [weak self] floats in self?.reorderToolFloats(floats) }
+        toolsSection.onReorder = { [weak self] moved, delta, done in
+            guard let self else { return done(false) }
+            self.reorderToolFloats(moved, by: delta, completion: done)
+        }
         let workspacesSection = SettingsWorkspacesSection()
         workspacesSection.onEditWorkspace = { [weak self] ws in self?.openWorkspaceForm(editing: ws) }
-        workspacesSection.onReorder = { [weak self] moved, neighbour in
-            self?.reorderWorkspaces(moved, with: neighbour) ?? false
+        workspacesSection.onReorder = { [weak self] moved, delta, done in
+            ConfigLoader.write {
+                try WorkspacesWriter.move(moved.title, by: delta, configRoot: $0)
+            } completion: { result in
+                if case .failure(let error) = result {
+                    self?.owner.toasts.show(Self.reorderWorkspacesFailedToast(reason: error.localizedDescription))
+                }
+                done((try? result.get()) != nil)
+            }
         }
         let machinesSection = SettingsMachinesSection(cards: machineCardHost()) { [weak owner] in
             owner?.listMachines?() ?? []
@@ -379,9 +389,14 @@ final class WindowFormsCoordinator {
         conflictToasts = kept
         for conflict in conflicts where !kept.contains(where: { $0.conflict == conflict }) {
             weak var toast: ToastView?
-            let answer = { [weak owner] (resolve: (KeybindConflict) -> Bool) in
-                guard resolve(conflict) else { return }
-                toast.map { owner?.toasts.dismiss($0) }
+            var isResolving = false
+            let answer = { [weak owner] (resolve: (KeybindConflict, @escaping (Bool) -> Void) -> Void) in
+                guard !isResolving else { return }
+                isResolving = true
+                resolve(conflict) { saved in
+                    isResolving = false
+                    if saved { toast.map { owner?.toasts.dismiss($0) } }
+                }
             }
             let actions = Self.conflictActions(
                 conflict, revert: { answer(KeybindConflictResolver.revert) },
@@ -426,43 +441,33 @@ final class WindowFormsCoordinator {
             editing: float,
             existingIDs: existingIDs,
             capturer: owner.keybindCapturer,
-            onSubmit: { [weak self] built in
-                self?.submitToolFloat(built, replacing: originalID, returnTo: returnTo)
+            onSubmit: { built, done in
+                let removals: Set<String> = (originalID.map { $0 != built.id ? [$0] : [] }) ?? []
+                AppConfig.write {
+                    try ConfigWriter.apply(floatUpserts: [built], floatRemovals: removals, configRoot: $0)
+                } completion: { result in
+                    done(result.failureMessage("Couldn't save \(built.id) to ZenTerm's config"))
+                }
             },
+            onSaved: { [weak self] in self?.finishToolFloatForm(returnTo) },
             onCancel: { [weak self] in self?.finishToolFloatForm(returnTo) },
             onDismiss: { [weak self, weak owner] in
                 self?.toolFormReturn = nil
                 owner?.closeModal()
             },
-            onDelete: float.map { existing in { [weak self] in self?.deleteToolFloat(existing) } }
+            onDelete: float.map { existing in
+                { done in
+                    AppConfig.write {
+                        try ConfigWriter.apply(floatRemovals: [existing.id], configRoot: $0)
+                    } completion: {
+                        done($0.failureMessage("Couldn't delete \(existing.id) from ZenTerm's config"))
+                    }
+                }
+            },
+            onDeleted: { [weak self] in self?.reopenSettingsOnTools() }
         )
         toolFormReturn = returnTo
         owner.presentModal(form, kind: .toolFloatForm)
-    }
-
-    private func deleteToolFloat(_ float: ToolFloat) -> String? {
-        do {
-            try ConfigWriter.apply(floatRemovals: [float.id])
-        } catch {
-            return "Couldn't delete \(float.id) from ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        reopenSettingsOnTools()
-        return nil
-    }
-
-    private func submitToolFloat(
-        _ float: ToolFloat, replacing originalID: String?, returnTo: ToolFormReturn = .settings
-    ) -> String? {
-        let removals: Set<String> = (originalID.map { $0 != float.id ? [$0] : [] }) ?? []
-        do {
-            try ConfigWriter.apply(floatUpserts: [float], floatRemovals: removals)
-        } catch {
-            return "Couldn't save \(float.id) to ZenTerm's config: \(error.localizedDescription)"
-        }
-        AppConfig.reload()
-        finishToolFloatForm(returnTo)
-        return nil
     }
 
     private func finishToolFloatForm(_ returnTo: ToolFormReturn) {
@@ -473,15 +478,23 @@ final class WindowFormsCoordinator {
         }
     }
 
-    // Leaves Settings open: rebuilding it would lose the user's place in the list mid-⌥↓.
-    private func reorderToolFloats(_ floats: [ToolFloat]) {
-        do {
-            try ConfigWriter.applyFloatOrder(floats)
-        } catch {
-            owner.toasts.show(Self.reorderToolFloatsFailedToast(reason: error.localizedDescription))
-            return
+    private func reorderToolFloats(_ moved: String, by delta: Int, completion: @escaping (Bool) -> Void) {
+        AppConfig.write {
+            var floats = GeneralConfig.current.floats
+            guard let from = floats.firstIndex(where: { $0.id == moved }),
+                floats.indices.contains(from + delta)
+            else { return { _ in } }
+            floats.swapAt(from, from + delta)
+            let reordered = floats
+            return { try ConfigWriter.applyFloatOrder(reordered, configRoot: $0) }
+        } completion: { [weak self] result in
+            if case .failure(let error) = result {
+                self?.owner.toasts.show(Self.reorderToolFloatsFailedToast(reason: error.localizedDescription))
+                completion(false)
+            } else {
+                completion(true)
+            }
         }
-        AppConfig.reload()
     }
 
     private func machineCardHost() -> MachineCards.Host? {
@@ -522,51 +535,41 @@ final class WindowFormsCoordinator {
             let form = WorkspaceFormOverlay(
                 editing: workspace,
                 existingTitles: existingTitles,
-                onSubmit: { [weak self] built in
-                    guard let self else { return nil }
-                    guard let originalTitle else { return self.submitNewWorkspace(built) }
-                    return self.submitWorkspace(
-                        built, replacing: originalTitle, then: onSaved.map { saved in { saved(built) } } ?? done)
+                onSubmit: { built, complete in
+                    ConfigLoader.write { root in
+                        if let originalTitle {
+                            try WorkspacesWriter.update(built, originalTitle: originalTitle, configRoot: root)
+                        } else {
+                            try WorkspacesWriter.append(built, configRoot: root)
+                        }
+                    } completion: {
+                        complete($0.failureMessage("Couldn't write the workspaces file"))
+                    }
+                },
+                onSaved: { [weak owner] built in
+                    if originalTitle == nil {
+                        owner?.closeModal()
+                        owner?.openWorkspace(built)
+                    } else if let onSaved {
+                        onSaved(built)
+                    } else {
+                        done()
+                    }
                 },
                 onCancel: done,
                 onDismiss: { [weak owner] in owner?.closeModal() },
                 onDelete: workspace.map { existing in
-                    { [weak self] in self?.deleteWorkspace(existing, then: done) }
-                }
+                    { complete in
+                        ConfigLoader.write {
+                            try WorkspacesWriter.remove(title: existing.title, configRoot: $0)
+                        } completion: {
+                            complete($0.failureMessage("Couldn't write the workspaces file"))
+                        }
+                    }
+                },
+                onDeleted: done
             )
             owner.presentModal(form, kind: .workspaceForm)
-        }
-    }
-
-    private func submitWorkspace(
-        _ ws: Workspace, replacing originalTitle: String, then done: @escaping () -> Void
-    ) -> String? {
-        do {
-            try WorkspacesWriter.update(ws, originalTitle: originalTitle)
-        } catch {
-            return WorkspacesWriter.failure(error)
-        }
-        done()
-        return nil
-    }
-
-    private func deleteWorkspace(_ ws: Workspace, then done: @escaping () -> Void) -> String? {
-        do {
-            try WorkspacesWriter.remove(title: ws.title)
-        } catch {
-            return WorkspacesWriter.failure(error)
-        }
-        done()
-        return nil
-    }
-
-    // Leaves Settings open: rebuilding it would lose the user's place in the list mid-⌥↓.
-    private func reorderWorkspaces(_ moved: Workspace, with neighbour: Workspace) -> Bool {
-        do {
-            return try WorkspacesWriter.swap(moved.title, with: neighbour.title)
-        } catch {
-            owner.toasts.show(Self.reorderWorkspacesFailedToast(reason: error.localizedDescription))
-            return false
         }
     }
 
@@ -578,17 +581,6 @@ final class WindowFormsCoordinator {
     private func reopenSettingsOnWorkspaces() {
         owner.closeModal()
         openSettings(landing: .workspaces)
-    }
-
-    private func submitNewWorkspace(_ ws: Workspace) -> String? {
-        do {
-            try WorkspacesWriter.append(ws)
-        } catch {
-            return WorkspacesWriter.failure(error)
-        }
-        owner.closeModal()
-        owner.openWorkspace(ws)
-        return nil
     }
 
     func runPaletteAction(_ action: PaletteCommand.Action) {
@@ -725,5 +717,12 @@ final class WindowFormsCoordinator {
         if conflict.isRevertable { actions.append(ToastAction(title: "Revert", kind: .cancel, run: revert)) }
         if conflict.isAcceptable { actions.append(ToastAction(title: "Accept", kind: .primary, run: accept)) }
         return actions
+    }
+}
+
+extension Result where Failure == Error {
+    fileprivate func failureMessage(_ context: String) -> String? {
+        if case .failure(let error) = self { return "\(context): \(error.localizedDescription)" }
+        return nil
     }
 }

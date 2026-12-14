@@ -130,7 +130,7 @@ struct WorkspaceForm: Equatable {
     static func folderName(_ folderText: String) -> String {
         let trimmed = folderText.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return "" }
-        let name = URL(fileURLWithPath: PathDisplay.expandingHome(trimmed)).lastPathComponent
+        let name = URL(fileURLWithPath: PathDisplay.expandingHome(trimmed), isDirectory: true).lastPathComponent
         return name == "/" ? "" : name
     }
 

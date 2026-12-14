@@ -1,6 +1,6 @@
 import AppKit
 
-final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
+final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     private struct Inputs: Equatable {
         let title, icon, command, dir, width, height: String
@@ -11,8 +11,12 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
     private let editingFloat: ToolFloat?
     private let existingIDs: Set<String>
     private let capture: ShortcutCapture
-    private let onSubmit: (ToolFloat) -> String?
-    private let onDelete: (() -> String?)?
+    private let onSubmit: (ToolFloat, @escaping WriteCompletion) -> Void
+    private let onDelete: ((@escaping WriteCompletion) -> Void)?
+    private let onSaved: () -> Void
+    private let onDeleted: () -> Void
+    private let folderValidation = DirectoryValidation()
+    private var isCheckingFolder = false
 
     private lazy var header = ModalHeader(
         title: editingFloat == nil ? "New Tool Float" : "Edit Tool Float", chip: .tool)
@@ -58,13 +62,16 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
 
     init(
         editing: ToolFloat?, existingIDs: Set<String>, capturer: KeybindCapturing?,
-        onSubmit: @escaping (ToolFloat) -> String?, onCancel: @escaping () -> Void,
-        onDismiss: @escaping () -> Void, onDelete: (() -> String?)? = nil
+        onSubmit: @escaping (ToolFloat, @escaping WriteCompletion) -> Void,
+        onSaved: @escaping () -> Void, onCancel: @escaping () -> Void, onDismiss: @escaping () -> Void,
+        onDelete: ((@escaping WriteCompletion) -> Void)? = nil, onDeleted: @escaping () -> Void
     ) {
         self.editingFloat = editing
         self.existingIDs = existingIDs
         self.capture = ShortcutCapture(capturer: capturer)
         self.onDelete = onDelete
+        self.onSaved = onSaved
+        self.onDeleted = onDeleted
         self.onSubmit = onSubmit
         super.init(width: ChromeMetrics.Modal.standard, onCancel: onCancel, onDismiss: onDismiss)
         card.heightAnchor.constraint(lessThanOrEqualToConstant: FormCard.maxHeight).isActive = true
@@ -125,8 +132,8 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         self.commandGroup = commandGroup
 
         wireField(dirPicker.field)
-        dirPicker.field.onChange = { [weak self] in self?.refreshValidity() }
-        dirPicker.onPicked = { [weak self] _ in self?.refreshValidity() }
+        dirPicker.field.onChange = { [weak self] in self?.folderChanged() }
+        dirPicker.onPicked = { [weak self] _ in self?.folderChanged() }
         dirPicker.wireNav(
             onVertical: { [weak self] in self?.moveVertical($0) },
             onTabForward: { [weak self] in self?.moveTab(1) })
@@ -331,19 +338,43 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func submit() {
-        guard !isDismissing, !confirm.isShowing else { return }
+        guard !isCheckingFolder, !isBusy, !isDismissing, !isTearingDown, !confirm.isShowing else { return }
         errorLabel.clear()
         let validation = validate(submitting: true)
         guard validation.isValid else { return validation.revealFirstInvalid() }
-        guard let float = buildFloat() else { return }
-        if let failure = onSubmit(float) {
-            showFailure(failure)
-            focusInitialResponder()
+        let text = dirPicker.text
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return submitValidatedFloat(dir: nil) }
+        isCheckingFolder = true
+        folderValidation.check {
+            ToolFloatParser.resolveDir(text)
+        } completion: { [weak self] folder, exists in
+            guard let self, !self.isDismissing, !self.isTearingDown else { return }
+            self.isCheckingFolder = false
+            let validation = self.validate(submitting: true, folderExists: exists)
+            guard validation.isValid else { return validation.revealFirstInvalid() }
+            self.submitValidatedFloat(dir: folder)
         }
     }
 
+    private func folderChanged() {
+        folderValidation.cancel()
+        isCheckingFolder = false
+        refreshValidity()
+    }
+
+    private func submitValidatedFloat(dir: URL?) {
+        guard let float = buildFloat(dir: dir) else { return }
+        endCapture()
+        save(
+            disabling: [submitButton, deleteButton, cancelButton], errorLabel: errorLabel,
+            onFailure: { [weak self] in self?.focusInitialResponder() }, onSuccess: onSaved,
+            write: { onSubmit(float, $0) })
+    }
+
     private func delete() {
-        guard !isDismissing, let editingFloat, confirm.card == nil else { return }
+        guard !isBusy, !isDismissing, let editingFloat, confirm.card == nil else { return }
+        folderValidation.cancel()
+        isCheckingFolder = false
         endCapture()
         errorLabel.clear()
         let name = editingFloat.title
@@ -361,27 +392,24 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
     }
 
     private func performDelete() {
-        if let failure = onDelete?() {
-            showFailure(failure)
-            focus(deleteButton)
-        }
+        guard let onDelete else { return }
+        save(
+            disabling: [submitButton, deleteButton, cancelButton], errorLabel: errorLabel,
+            onFailure: { [weak self] in self?.focus(self?.deleteButton) }, onSuccess: onDeleted, write: onDelete)
     }
 
-    private func showFailure(_ message: String) { errorLabel.show(message) }
-
-    private func buildFloat() -> ToolFloat? {
+    private func buildFloat(dir: URL?) -> ToolFloat? {
         let title = titleField.text.trimmingCharacters(in: .whitespaces)
         let command = commandField.text.trimmingCharacters(in: .whitespaces)
         let id = ToolFloatParser.slug(forTitle: title)
         guard !id.isEmpty, !command.isEmpty, let chord = capturedChord else { return nil }
-        let pinnedDir = dirPicker.text.trimmingCharacters(in: .whitespaces)
         return ToolFloat(
             id: id,
             order: editingFloat?.order ?? Self.nextOrder(),
             title: title,
             icon: iconPicker.selected,
             command: command,
-            dir: ToolFloatParser.resolveDir(pinnedDir),
+            dir: dir,
             widthFraction: fraction(widthField),
             heightFraction: fraction(heightField),
             requiresGitRepo: gitSegment.selectedIndex == 1,
@@ -396,7 +424,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
 
     /// The float grammar has no quote escape, so a `"` can't round-trip.
     @discardableResult
-    private func validate(submitting: Bool) -> FormValidation {
+    private func validate(submitting: Bool, folderExists: Bool? = nil) -> FormValidation {
         var validation = FormValidation()
 
         let title = titleField.text.trimmingCharacters(in: .whitespaces)
@@ -429,9 +457,7 @@ final class ToolFloatFormOverlay: ModalShell, ModalOverlay {
         var dirMessage: String?
         if dirText.contains("\"") {
             dirMessage = "Can't contain a \" character."
-        } else if submitting, let dirURL = ToolFloatParser.resolveDir(dirText),
-            !PathDisplay.isDirectory(dirURL)
-        {
+        } else if folderExists == false {
             dirMessage = "That folder doesn't exist."
         }
         validation.flag(dirGroup, dirMessage, at: dirPicker.field.field)

@@ -3,7 +3,7 @@ import ControlProtocol
 import TabKit
 import TerminalKit
 
-struct ToolFloat: Equatable {
+nonisolated struct ToolFloat: Equatable, Sendable {
     /// Derived from the title, not the order: titles change only by rename, order changes routinely.
     let id: String
     var order: Int
@@ -32,7 +32,7 @@ struct ToolFloat: Equatable {
 
 extension ToolFloat {
     /// Its `toggle` is only the default chord; render glyphs from `CommandCatalog.spec(for:)`.
-    static let scratch = ToolFloat(
+    nonisolated static let scratch = ToolFloat(
         id: "scratch",
         order: 0,
         title: "Scratch",
@@ -47,7 +47,7 @@ extension ToolFloat {
         showsInToolbar: true,
         scope: .tab)
 
-    static let builtInIDs: Set<String> = [scratch.id]
+    nonisolated static let builtInIDs: Set<String> = [scratch.id]
 
     // A float id is a slug, so the `/` in `tab/id` can never collide with a user float's id.
     static func registryKey(_ id: String, in tab: TabID?) -> String {
@@ -55,7 +55,7 @@ extension ToolFloat {
         return "\(tab.raw)/\(id)"
     }
 
-    static func isBuiltIn(_ id: String) -> Bool { builtInIDs.contains(id) }
+    nonisolated static func isBuiltIn(_ id: String) -> Bool { builtInIDs.contains(id) }
 
     static var paneCard: ToolFloat { .scratch }
 

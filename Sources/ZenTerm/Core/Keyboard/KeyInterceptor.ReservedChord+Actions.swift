@@ -1,7 +1,7 @@
 import Foundation
 
 extension KeyInterceptor.ReservedChord {
-    var actionToken: String {
+    nonisolated var actionToken: String {
         switch self {
         case .splitVertical: return "split_vertical"
         case .splitHorizontal: return "split_horizontal"
