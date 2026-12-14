@@ -9,6 +9,7 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 // Session persistence end to end: the app launches through AppDelegate on a zen-server of the test's own.
 @Suite(

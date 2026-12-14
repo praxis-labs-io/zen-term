@@ -4,9 +4,10 @@ import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @MainActor
-@Suite(.serialized, .leakChecked, .reducedMotion)
+@Suite(.serialized, .leakChecked, ReducedMotion())
 final class RepoPickerWorktreeChurnTests {
     private let git = FakeRunner.install()
     private let root = URL(fileURLWithPath: "/zenterm-wt-churn", isDirectory: true)

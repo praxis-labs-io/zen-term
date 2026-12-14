@@ -152,7 +152,7 @@ let package = Package(
         ),
         .target(
             name: "ZenTermTestSupport",
-            dependencies: ["TerminalKit", "TestProcessDefaults", "WorktreeKit"],
+            dependencies: ["TerminalKit", "ServerKit", "TestProcessDefaults", "WorktreeKit"],
             path: "Tests/ZenTermTestSupport",
             swiftSettings: warningsAsErrors
         ),
@@ -174,7 +174,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ServerKitTests",
-            dependencies: ["ServerKit", "TerminalKit", "ServerTestSupport", "ZenTermTestSupport"],
+            dependencies: ["ServerKit", "TerminalKit", "ZenTermTestSupport"],
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
@@ -200,7 +200,7 @@ let package = Package(
         .testTarget(
             name: "zenTests",
             dependencies: [
-                "zen", "ControlProtocol", "LayoutKit", "ServerKit", "ServerTestSupport", "TestProcessDefaults",
+                "zen", "ControlProtocol", "LayoutKit", "ServerKit", "TestProcessDefaults",
                 "WorktreeKit", "ZenTermTestSupport",
             ],
             swiftSettings: warningsAsErrors
@@ -216,11 +216,24 @@ let package = Package(
             swiftSettings: warningsAsErrors
         ),
         .testTarget(
+            name: "ZenTermAppTestSupport",
+            dependencies: ["ZenTerm", "ZenTermTestSupport"],
+            path: "Tests/ZenTermAppTestSupport",
+            swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
+        ),
+        .testTarget(
+            name: "IntegrationTests",
+            dependencies: [
+                "ZenTerm", "zen", "AgentSetup", "AppLog", "ControlProtocol", "LayoutKit", "PageKit",
+                "ServerKit", "ServerTestSupport", "TerminalKit", "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
+            ],
+            swiftSettings: warningsAsErrors
+        ),
+        .testTarget(
             name: "ZenTermTests",
             dependencies: [
-                "ZenTerm", "TabKit", "LayoutKit", "ControlProtocol", "AgentSetup", "ServerKit", "ServerTestSupport",
-                "WorktreeKit",
-                "ZenTermTestSupport",
+                "ZenTerm", "TabKit", "LayoutKit", "ControlProtocol", "AgentSetup", "ServerKit",
+                "WorktreeKit", "ZenTermAppTestSupport", "ZenTermTestSupport",
             ],
             swiftSettings: warningsAsErrors + [.defaultIsolation(MainActor.self)]
         ),

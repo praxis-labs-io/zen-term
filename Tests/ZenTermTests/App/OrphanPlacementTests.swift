@@ -10,6 +10,7 @@ import ZenTermTestSupport
 
 @testable import TerminalKit
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @Suite(.leakChecked)
 @MainActor

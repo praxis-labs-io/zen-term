@@ -4,7 +4,9 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
+@MainActor
 final class WorktreeRemovalTrackerTests: XCTestCase {
     private let clock = ManualClock()
     private lazy var tracker = WorktreeRemovalTracker(clock: clock)

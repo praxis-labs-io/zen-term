@@ -4,6 +4,7 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 final class AgentRulesTests: XCTestCase {
     func test_geminiTitleGlyphsPublishStateTransitions() {

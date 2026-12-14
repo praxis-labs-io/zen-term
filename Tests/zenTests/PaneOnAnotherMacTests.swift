@@ -1,6 +1,7 @@
 import ControlProtocol
 import ServerKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import zen
 

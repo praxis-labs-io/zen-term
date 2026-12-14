@@ -1,9 +1,11 @@
 import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 // WorktreeStore against real git, one test per git command it runs; WorktreeStoreTests holds the decisions.
+@MainActor
 final class WorktreeStoreGitTests: XCTestCase {
     private var root: URL!
     private var repo: URL!

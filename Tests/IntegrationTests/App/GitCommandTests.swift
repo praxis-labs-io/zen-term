@@ -1,8 +1,10 @@
 import XCTest
+import ZenTermTestSupport
 
 @testable import WorktreeKit
 @testable import ZenTerm
 
+@MainActor
 final class GitCommandTests: XCTestCase {
     func test_errorDescription_keepsTheFailureAndDropsThePreamble() {
         let failure = GitCommand.Failure(

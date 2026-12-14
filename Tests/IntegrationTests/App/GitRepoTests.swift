@@ -1,9 +1,11 @@
 import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 import os
 
 @testable import ZenTerm
 
+@MainActor
 final class GitRepoTests: XCTestCase {
     private var root: URL!
 

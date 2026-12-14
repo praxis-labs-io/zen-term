@@ -2,6 +2,7 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 final class AgentStateTrackerTests: XCTestCase {
     private let id = SurfaceIDs.mint()

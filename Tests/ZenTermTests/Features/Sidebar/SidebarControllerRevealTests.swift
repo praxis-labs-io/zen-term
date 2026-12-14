@@ -3,6 +3,7 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @MainActor
 final class SidebarControllerRevealTests: XCTestCase {

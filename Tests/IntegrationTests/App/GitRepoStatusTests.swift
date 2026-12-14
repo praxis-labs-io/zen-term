@@ -4,6 +4,7 @@ import ZenTermTestSupport
 @testable import WorktreeKit
 @testable import ZenTerm
 
+@MainActor
 final class GitRepoStatusTests: XCTestCase {
     private var root: URL!
 

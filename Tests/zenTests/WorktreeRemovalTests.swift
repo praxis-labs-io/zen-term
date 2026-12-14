@@ -3,6 +3,7 @@ import LayoutKit
 import ServerKit
 import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import zen
 
