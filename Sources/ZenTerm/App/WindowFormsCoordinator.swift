@@ -65,7 +65,7 @@ final class WindowFormsCoordinator {
                         on: machine, among: owner?.listMachines?() ?? [], through: owner?.terminalServer
                     ) { done($0 ?? []) }
                 },
-                onOpenOnMachine: { [weak owner] in owner?.openWorkspace(on: $0, config: $1) },
+                onOpenOnMachine: { [weak owner] in owner?.openWorkspace(on: $0, named: $1?.title, config: $1) },
                 onDismiss: { [weak owner] in owner?.closeModal() }
             )
             owner.presentModal(picker, kind: .repoPicker)

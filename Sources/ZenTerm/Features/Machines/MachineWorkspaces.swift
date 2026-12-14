@@ -22,17 +22,19 @@ enum MachineWorkspaces {
     }
 
     static func folder(
-        of config: Workspace?, on machineID: String, among machines: [TerminalKit.Machine],
+        of config: Workspace?, on machineID: String?, among machines: [TerminalKit.Machine],
         then done: @escaping (URL) -> Void
     ) {
         if let config { return done(config.path) }
+        guard let machineID else { return done(ShellLaunch.defaultCWD) }
         home(of: machineID, among: machines, then: done)
     }
 
     // The machine can change while the picker is up or its home is asked for, so an opening checks it again.
-    static func refusal(on machineID: String, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
+    static func refusal(on machineID: String?, among machines: [TerminalKit.Machine], newerLayout: Set<String>)
         -> ToastContent?
     {
+        guard let machineID else { return nil }
         let listed = machines.first { $0.id == machineID }
         let machine = listed?.name ?? MachineNames.name(machineID)
         if newerLayout.contains(machineID) {

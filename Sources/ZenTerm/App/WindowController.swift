@@ -1560,12 +1560,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     // The home folder, not the focused pane's: a workspace is a place, and folder identity makes two on one folder collide.
     func newWorkspace(named name: String? = nil) {
-        closeModal()
-        activate(appendWorkspace(named: name, at: ShellLaunch.defaultCWD, config: nil).id, transition: .instant)
+        openWorkspace(on: activeWorkspace.machineID, named: name, config: nil)
     }
 
     // A machine's home folder is asked of it when its server reports none, so the workspace opens once it answers.
-    func openWorkspace(on id: String, config: Workspace?) {
+    func openWorkspace(on id: String?, named name: String? = nil, config: Workspace?) {
         closeModal()
         MachineWorkspaces.folder(of: config, on: id, among: listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
@@ -1574,7 +1573,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             {
                 return showToast(refusal)
             }
-            activate(appendWorkspace(named: config?.title, at: folder, config: config, on: id).id, transition: .instant)
+            activate(appendWorkspace(named: name, at: folder, config: config, on: id).id, transition: .instant)
         }
     }
 
