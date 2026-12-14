@@ -6,7 +6,7 @@ description: >-
   and chords into its panes, screenshots to inspect state. Manual invocation only,
   never auto-run: it synthesizes OS-level input, so use it when Drew asks for it,
   not because a runbook step looks automatable. Never targets the installed or Dev
-  app.
+  app or a dev build in another worktree.
 ---
 
 # Driving the dev app (zen-term)
@@ -43,12 +43,12 @@ app and `ZenTerm Dev.app` daily, and a Claude Code session usually lives in a pa
 of one of them. A keystroke goes to whatever is frontmost. Targeting by name will
 eventually type a command into the session driving it.
 
-So `zt-drive.sh` resolves its target **by binary path**: `bin/run` produces
-a `ZenTerm` binary under `.build/`, and the other instances are bundles under
-/Applications. The script accepts only a `.build/` path, which makes it
-structurally incapable of driving the instance hosting a session. **Do not add a
-by-name lookup.** That single property is the safety model; everything else is
-secondary.
+The script resolves its target by executable path. Run it from the worktree
+root. It accepts one running `ZenTerm` binary under that worktree's `.build/`
+directory. Path aliases such as `/tmp` and `/private/tmp` refer to the same
+worktree. Builds in other worktrees and app bundles are outside that directory.
+If two builds match, the script reports both process IDs and refuses to drive
+either. **Do not add a by-name lookup.**
 
 On top of it: every input action focuses the target and re-confirms the frontmost
 pid immediately before sending, and aborts if it does not match. Focus is racy, so
@@ -161,13 +161,18 @@ Run everything from the worktree root.
 S=.claude/skills/drive-dev-app/zt-drive.sh
 
 $S preflight                      # permissions + what is already running
-$S launch                         # bin/run in a `dev-build` pane (else a tab, else the background), waits for it
+$S launch                         # start bin/run and wait for this worktree's dev build
 $S verify-symbol drainAllSessions # PROVE the build has your change
 ```
 
 **`verify-symbol` is not optional.** Drew's Dev app can be hours stale, and a
 runbook run against a stale binary tests the bug you are trying to fix and passes
 for the wrong reason. Pass any symbol your change introduces.
+
+`launch` reports errors from `zen` and returns an error if the build does not
+start. Inside ZenTerm it tries a `dev-build` pane, then a tab if the pane command
+fails. Outside ZenTerm it starts `bin/run` in the background and prints the log
+path.
 
 Then drive it:
 

@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
 # Drive an in-flight `bin/run` dev build of ZenTerm.
 #
-# THE SAFETY MODEL, in one line: the target is resolved by binary path, never by
-# name. `bin/run` produces a `ZenTerm` binary under `.build/`; the installed app and
-# ZenTerm Dev.app live in bundles under /Applications. This script only ever accepts
-# a `.build/` path, so it structurally cannot drive the instance hosting a Claude
-# Code session. Every input action re-confirms the frontmost pid immediately before
-# sending, and refuses if it does not match.
-#
-# Both instances present to System Events as "ZenTerm". Targeting by name WILL
-# eventually type into the wrong one. Do not add a by-name path to this script.
+# Run from the worktree root. The target must be a ZenTerm binary under that
+# worktree's .build/ directory. Every input action checks the frontmost pid
+# immediately before sending.
 set -euo pipefail
 
 die() { echo "✗ $*" >&2; exit 1; }
@@ -117,26 +111,35 @@ count_action() {
 
 # ---------------------------------------------------------------- target
 
-# The pid of the running worktree build, or empty. Refuses to return a bundle app.
+# Return 1 when no build matches and 2 when the target cannot be determined.
 target_pid() {
-    local pids
-    pids=$(pgrep -f '\.build/.*/ZenTerm$' || true)
-    [ -z "$pids" ] && return 1
-    [ "$(echo "$pids" | wc -l)" -gt 1 ] && die "more than one .build ZenTerm running: $(echo "$pids" | tr '\n' ' ')"
-    echo "$pids"
+    local worktree processes pid path directory target=""
+    worktree=$(pwd -P) || return 2
+    [[ -d "$worktree/.build" ]] || return 1
+    processes=$(ps -Aww -o pid=,comm=) || return 2
+    while IFS=$' \t' read -r pid path; do
+        [[ "$path" == /*/ZenTerm && ! -L "$path" ]] || continue
+        directory=$(cd -P -- "${path%/*}" 2>/dev/null && pwd -P) || continue
+        while [[ -n "$directory" && ! "${directory%/*}" -ef "$worktree" ]]; do
+            directory=${directory%/*}
+        done
+        [[ -n "$directory" && "$directory" -ef "$worktree/.build" ]] || continue
+        if [[ -n "$target" ]]; then
+            printf 'More than one ZenTerm in %s/.build/ (pids %s and %s).\n' "$worktree" "$target" "$pid" >&2
+            return 2
+        fi
+        target=$pid
+    done <<< "$processes"
+    [[ -n "$target" ]] || return 1
+    printf '%s\n' "$target"
 }
 
 require_target() {
-    local t
-    t=$(target_pid) || die "no .build ZenTerm running — launch one with: $0 launch"
-    # Belt and braces: prove the path really is a .build binary, never a bundle.
-    local path
-    path=$(ps -o comm= -p "$t")
-    case "$path" in
-        *.build/*/ZenTerm) : ;;
-        *) die "refusing: pid $t is '$path', not a .build binary" ;;
-    esac
-    echo "$t"
+    local t rc=0
+    t=$(target_pid) || rc=$?
+    [[ "$rc" -ne 1 ]] || die "no dev build running in this worktree. Launch one with $0 launch"
+    [[ "$rc" -eq 0 ]] || die "could not select this worktree's dev build"
+    printf '%s\n' "$t"
 }
 
 # ---------------------------------------------------------------- focus guard
@@ -193,7 +196,13 @@ cmd_preflight() {
         ok=1
     fi
     [ "$ok" -ne 0 ] && echo "  Grant each missing one in turn: zt-drive.sh grant accessibility, then grant screen-recording." >&2
-    if t=$(target_pid 2>/dev/null); then note "target: pid $t ($(ps -o comm= -p "$t"))"; else note "target: none running"; fi
+    local t rc=0
+    t=$(target_pid) || rc=$?
+    case "$rc" in
+        0) note "target: pid $t ($(ps -ww -o comm= -p "$t"))" ;;
+        1) note "target: none running in this worktree" ;;
+        *) ok=1 ;;
+    esac
     note "other ZenTerm instances (never targeted):"
     ps -Ao pid,comm | grep -E "MacOS/ZenTerm" | grep -v grep | sed 's/^/    /' || echo "    none"
     return $ok
@@ -214,40 +223,78 @@ cmd_grant() {
 }
 
 # A pane closes on any exit, and `zen wait <token>` still reads how it ended; a zen without `pane run` gets a tab.
-pane_token() { sed -n 's/.*"pane" *: *\([0-9]*\).*/\1/p'; }
+pane_token() { sed -n 's/.*"pane" *: *\([0-9][0-9]*\).*/\1/p'; }
 
 cmd_launch() {
-    target_pid >/dev/null 2>&1 && die "a .build ZenTerm is already running (pid $(target_pid))"
     [ -x bin/run ] || die "run this from the worktree root (no bin/run here)"
-    local where pane=""
+    local worktree t rc=0 response pane="" wait_for_exit=false log child i
+    local exited_reason='"reason"[[:space:]]*:[[:space:]]*"exited"'
+    worktree=$(pwd -P) || die "could not resolve the worktree path"
+    t=$(target_pid) || rc=$?
+    [[ "$rc" -ne 0 ]] || die "this worktree's dev build is already running (pid $t)"
+    [[ "$rc" -eq 1 ]] || die "could not select this worktree's dev build"
+
     if [ -n "${ZEN_CONTROL_SOCK:-}" ] && command -v zen >/dev/null 2>&1; then
-        if pane=$(zen pane run --name dev-build "cd $(printf '%q' "$PWD") && bin/run" 2>/dev/null | pane_token) \
-            && [ -n "$pane" ]; then
+        if response=$(zen pane run --name dev-build --cwd "$worktree" -- exec "$worktree/bin/run"); then
+            pane=$(pane_token <<< "$response")
+            [[ -n "$pane" ]] || die "zen pane run returned no pane token: $response"
+            wait_for_exit=true
             note "launching bin/run in pane dev-build ($pane)"
-            where="zen wait $pane"
-        elif pane=$(zen tab new --cwd "$PWD" --cmd "bin/run && exit" | pane_token) && [ -n "$pane" ]; then
-            note "launching bin/run in a ZenTerm tab (pane $pane): this zen has no pane run"
-            where="zen pane read --pane $pane --lines 40"
+        else
+            printf 'zen pane run failed (exit %s). Trying zen tab new.\n' "$?" >&2
+            response=$(zen tab new --cwd "$worktree" --cmd "$(printf '%q' "$worktree/bin/run") && exit") \
+                || die "zen tab new failed (exit $?)"
+            pane=$(pane_token <<< "$response")
+            [[ -n "$pane" ]] || die "zen tab new returned no pane token: $response"
+            note "launching bin/run in a ZenTerm tab (pane $pane)"
         fi
+    else
+        log=$(mktemp -t zt-drive-run) || die "could not create a build log"
+        note "launching bin/run in the background. Log: $log"
+        nohup bin/run >"$log" 2>&1 &
+        child=$!
     fi
-    if [ -z "$pane" ]; then
-        note "launching bin/run in the background"
-        nohup bin/run >/tmp/zt-drive-run.log 2>&1 &
-        where="/tmp/zt-drive-run.log"
-    fi
-    local i t
-    for i in $(seq 1 60); do
-        if t=$(target_pid 2>/dev/null); then note "up: pid $t"; sleep 2; return 0; fi
+
+    for ((i=0; i<=60; i++)); do
+        rc=0
+        t=$(target_pid) || rc=$?
+        if [[ "$rc" -eq 0 ]]; then note "up: pid $t"; sleep 2; return 0; fi
+        [[ "$rc" -eq 1 ]] || die "could not select this worktree's dev build"
+        [[ "$i" -lt 60 ]] || break
+
+        if "$wait_for_exit"; then
+            rc=0
+            response=$(zen wait "$pane" --timeout 2) || rc=$?
+            if [[ "$rc" -eq 4 || ("$rc" -eq 0 && "$response" =~ $exited_reason) ]]; then
+                printf '%s\n' "$response" >&2
+                die "bin/run did not start the dev build in pane $pane (zen wait exit $rc)"
+            fi
+            [[ "$rc" -ne 5 ]] || continue
+            printf 'zen wait did not confirm that pane %s exited (exit %s). Checking for the build process.\n' \
+                "$pane" "$rc" >&2
+            wait_for_exit=false
+        fi
+        if [[ -z "$pane" ]] && ! kill -0 "$child" 2>/dev/null; then
+            rc=0
+            wait "$child" || rc=$?
+            cat "$log" >&2
+            die "bin/run exited $rc before the dev build started. Log: $log"
+        fi
         sleep 2
     done
-    die "did not come up in 120s — see $where"
+    if [[ -n "$pane" ]]; then
+        zen pane read --pane "$pane" --lines 40 >&2 || true
+    else
+        cat "$log" >&2
+    fi
+    die "this worktree's dev build did not start within 120 seconds"
 }
 
 # Prove the RUNNING binary contains a symbol your change introduced. Without this
 # you can run a whole runbook against a stale build and learn nothing.
 cmd_verify_symbol() {
     local sym="${1:?usage: verify-symbol <symbol>}" t path
-    t=$(require_target); path=$(ps -o comm= -p "$t")
+    t=$(require_target); path=$(ps -ww -o comm= -p "$t")
     note "binary: $path"
     note "built:  $(stat -f '%Sm' "$path")"
     # No `grep -q` on a pipe under `set -o pipefail`: grep exits at the first match, the
@@ -452,7 +499,10 @@ cmd_quit() {
 # Always run this at the end. Anything spawned for a runbook is the runbook's to
 # clean up, and a leaked fixture is the user's machine, not a tidiness problem.
 cmd_sweep() {
-    note "worktree ZenTerm:  $(pgrep -f '\.build/.*/ZenTerm$' | tr '\n' ' ' || echo none)"
+    local t rc=0
+    t=$(target_pid) || rc=$?
+    [[ "$rc" -ne 2 ]] || die "could not select this worktree's dev build"
+    note "worktree ZenTerm:  ${t:-none}"
     note "high-CPU orphans:  $(ps -Ao pid,ppid,%cpu,comm | awk '$2==1 && $3>50 {print $1}' | tr '\n' ' ' || echo none)"
     note "check your own fixtures by name, e.g.: pgrep -fl slowserver.py"
 }
@@ -482,9 +532,9 @@ usage: zt-drive.sh <command>
 
   preflight              check TCC permissions and list instances
   grant <permission>     open Settings for accessibility|screen-recording, unless already granted
-  launch                 start bin/run in a ZenTerm pane (else the background), wait for it
+  launch                 start bin/run and wait for this worktree's dev build
   verify-symbol <sym>    prove the RUNNING binary contains your change
-  target                 print the target pid (refuses bundle apps)
+  target                 print the pid of this worktree's dev build
 
   run <command>          paste a command line into the focused pane and press Return
   paste <text>           paste validated text into the focused field, no Return
