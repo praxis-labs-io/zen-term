@@ -47,13 +47,19 @@ Instruments; everything else is the terminal.
 ## The gate
 
 `bin/check` runs the macOS gate. Pull requests that change only docs, specs, or
-skills skip `Build & Test` and run `Lint`. Changes under `docs/config/` still run
-`Build & Test` because `ReferenceConfigTests` reads them. CI runs its macOS tests
-through `bin/ci-test`, which also samples a test still running past the time limit,
+skills satisfy the `Unit Tests` and `Integration Tests` checks with skip steps
+on Ubuntu. Changes under `docs/config/` run the macOS builds and tests because
+`ReferenceConfigTests` reads those files. The two test jobs run on separate
+macOS runners. Each builds and runs its suite serially with
+`bin/ci-test --unit` or `bin/ci-test --integration`. The integration runner
+prepares ZenTerm Server and Homebrew bash. You can run unit tests locally with
+`swift test --parallel --skip '^IntegrationTests\.'`. Each job summary reports
+wall time. The script samples a
+test still running past the time limit,
 samples and stops a test that prints nothing for 3 minutes, records the machine's busiest
 processes beside each of those samples, and names the test a crashed
-test process was running, with its crash report in the test-log artifact. CI splits the test classes across three runners, so a test can run after a
-different class than it does locally. CI also turns off XCTest's in-process symbolication, so a test
+test process was running, with its crash report in the test-log artifact. CI
+turns off XCTest's in-process symbolication, so a test
 that fails there by throwing reports `<unknown>:0`; run it locally for its line. Both fail on any compiler warning from `Sources` or `Tests`, including one an
 incremental build does not print again. Both also fail a test that runs past the time limit.
 
