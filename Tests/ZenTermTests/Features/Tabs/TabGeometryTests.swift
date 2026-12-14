@@ -5,20 +5,17 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class TabGeometryTests {
-    private let originalConfig = GeneralConfig.current
     private let mounted: MountedTab
 
     init() {
-        GeneralConfig.setCurrentForTesting(.builtIn)
         mounted = MountedTab()
     }
 
     isolated deinit {
         mounted.shutdown()
-        GeneralConfig.setCurrentForTesting(originalConfig)
     }
 
     private var tab: TabController { mounted.tab }

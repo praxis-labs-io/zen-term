@@ -34,12 +34,34 @@ enum Motion {
         static let toast: TimeInterval = 4
     }
 
-    static var isReduceMotionEnabled: () -> Bool = {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    @MainActor final class Settings {
+        var isReduced: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        var landing: (@escaping () -> Void) -> () -> Void = { $0 }
+    }
+
+    private static let processSettings = Settings()
+
+    #if DEBUG
+        @TaskLocal static var scopedSettings: Settings?
+    #endif
+
+    private static var settings: Settings {
+        #if DEBUG
+            if let scopedSettings { return scopedSettings }
+        #endif
+        return processSettings
+    }
+
+    static var isReduceMotionEnabled: () -> Bool {
+        get { settings.isReduced }
+        set { settings.isReduced = newValue }
     }
 
     // Every completion that waits on Core Animation passes through here, so a test can hold it and land it.
-    static var landing: (@escaping () -> Void) -> () -> Void = { $0 }
+    static var landing: (@escaping () -> Void) -> () -> Void {
+        get { settings.landing }
+        set { settings.landing = newValue }
+    }
 
     static func springScaleFade(_ view: NSView, appearing: Bool, completion: (() -> Void)? = nil) {
         view.wantsLayer = true

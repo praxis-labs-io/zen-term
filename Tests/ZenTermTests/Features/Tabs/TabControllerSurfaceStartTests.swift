@@ -10,18 +10,12 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .serialized)
 @MainActor
 final class TabControllerSurfaceStartTests {
-    private let originalConfig = GeneralConfig.current
     private var spawned: [RecordingSurface] = []
     private var starts: [(surface: TerminalSurface, id: SurfaceID)] = []
     private var controller: TabController?
 
-    init() {
-        GeneralConfig.setCurrentForTesting(.builtIn)
-    }
-
     isolated deinit {
         controller?.shutdown(by: .agent)
-        GeneralConfig.setCurrentForTesting(originalConfig)
     }
 
     private func makeController() -> TabController {

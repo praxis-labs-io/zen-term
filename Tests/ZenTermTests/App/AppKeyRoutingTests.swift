@@ -32,9 +32,6 @@ struct AppKeyRoutingTests {
 
     private func wiredKeys(of delegate: AppDelegate, to target: RecordingKeyTarget) throws -> KeyInterceptor {
         _ = NSApplication.shared
-        let original = GeneralConfig.current
-        GeneralConfig.setCurrentForTesting(.builtIn)
-        defer { GeneralConfig.setCurrentForTesting(original) }
         try #require(
             GeneralConfig.builtIn.keymap[try #require(Chord(event: try Self.commandD.event()))] == .splitVertical)
         return delegate.wireKeysForTesting(to: target)

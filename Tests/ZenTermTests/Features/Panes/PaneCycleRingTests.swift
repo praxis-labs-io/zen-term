@@ -4,7 +4,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class PaneCycleRingTests {
     private let mounted = MountedTab()

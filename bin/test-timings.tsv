@@ -54,7 +54,6 @@ GhosttyModifierReleaseTests	0.00
 GhosttyOpenURLTests	0.02
 GhosttyProgramExitMarkTests	0.27
 GhosttyProgramStatusTests	0.49
-GitProbeCancelTests	0.52
 GitRepoInsideTests	0.00
 GridPlacementTests	0.00
 HintFooterTests	0.02

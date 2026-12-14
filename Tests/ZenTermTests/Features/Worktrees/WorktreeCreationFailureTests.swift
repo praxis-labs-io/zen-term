@@ -6,9 +6,9 @@ import ZenTermTestSupport
 @testable import ZenTerm
 
 // What a create that fails hands back, on canned git; WorktreeCreationTests runs a create against real git.
-@Suite(.leakChecked, .serialized)
+@Suite(.leakChecked, .serialized, .fakeRunner)
 final class WorktreeCreationFailureTests {
-    private let git = FakeRunner.install()
+    private let git = FakeRunnerScope.current
     private let root: URL
     private let repo: URL
 
@@ -22,7 +22,6 @@ final class WorktreeCreationFailureTests {
     }
 
     deinit {
-        MachineCommand.runOverrideForTesting = nil
         try? FileManager.default.removeItem(at: root)
     }
 
