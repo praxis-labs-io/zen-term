@@ -110,8 +110,13 @@ and Zig from `mise.toml`. The build refuses a zen-server pin whose `vendor/ghost
 from the app's, and applies the same `patches/ghostty-*.patch` to the server's ghostty, so the
 server's libghostty-vt and the surface's libghostty are the same patched ghostty. A terminal
 with no viewer runs at the server's headless size, so the server's own reflow decides what a
-reattach paints. `bin/build-stamp` stamps it with the zen-server pin, the ghostty pin, the
-script, `mise.toml`, the patches and `bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
+reattach paints. The same script builds a static musl server per Linux `uname -m` into
+`Server/linux/<arch>/` (`aarch64`, `x86_64`) through zen-server's `scripts/zenterm-server --linux`,
+with Zig as the C compiler and linker, and puts beside it the `xterm-ghostty` terminfo source
+(`terminfo/xterm-ghostty.terminfo`, from `infocmp -x`) and ghostty's `shell-integration/`, both
+taken from the GhosttyKit build of the same pin. `bin/build-stamp` stamps them with the zen-server
+pin, the ghostty pin, the script, `bin/build-ghosttykit`, `mise.toml`, the patches and
+`bin/lib/ghostty-patches.sh`, and `bin/run`, `bin/check` and `bin/release` refuse a
 missing or stale one as they do GhosttyKit.
 
 **A pane draws its terminal's grid, not its own, while another viewer sets the size.** Each
