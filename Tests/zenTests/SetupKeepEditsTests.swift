@@ -106,6 +106,22 @@ struct SetupKeepEditsTests {
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hooks.json").path))
     }
 
+    @Test(arguments: agents)
+    func setupResumesWhenOnlyTheShippedSkillWasWritten(agent: ManagedAgent) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("skills/zen/SKILL.md")
+        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try skill.write(to: path)
+
+        let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+        let retry = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+
+        #expect(result.first?.hasPrefix("Installed ") == true)
+        #expect(try Data(contentsOf: path) == skill)
+        #expect(retry.first?.hasPrefix("Skipped \(agent.displayName) setup: current.") == true)
+    }
+
     @Test
     func setupAcceptsAParentComponentInTheConfigPath() throws {
         let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()

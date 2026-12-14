@@ -85,7 +85,17 @@ public struct AgentSetup: Sendable {
         }
         if plugin.edited { return .edited }
         if forStartup, try installedLegacySkill(registration: registration) != nil { return .outdated }
-        guard installed.allSatisfy({ $0 != nil }), registration?.isRegistered() != false else { return .edited }
+        let registrationIsCurrent = registration?.isRegistered() != false
+        guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
+            if preservingLinks,
+                registration?.hasOwnEntry() != true || registrationIsCurrent,
+                zip(installed, recognized).allSatisfy({ $0.0 == nil || $0.1 }),
+                try contents(of: stampURL) == nil
+            {
+                return .outdated
+            }
+            return .edited
+        }
         if installed == files.contents.map(Optional.some) { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         return recognized.allSatisfy { $0 } ? .outdated : .edited
