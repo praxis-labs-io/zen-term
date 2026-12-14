@@ -475,6 +475,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         layoutContainer()
         yieldSidebarIfNarrow()
         window.delegate = self
+        window.paneFloorSize = { [weak self] in self?.activeController?.windowSizeHoldingPaneFloors(from: $0) }
         window.onPress = { [weak self] in self?.markUsed() }
         wireModes()
         attentionCoordinator.observeChanges()
@@ -2778,7 +2779,7 @@ extension WindowController: NSWindowDelegate {
     func windowDidEndLiveResize(_ notification: Notification) { rememberFrame() }
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        activeController?.windowSizeKeepingPaneFloors(frameSize, from: sender.frame.size) ?? frameSize
+        window.sizeKeepingPaneFloors(frameSize)
     }
 
     func windowDidMove(_ notification: Notification) { rememberFrame() }

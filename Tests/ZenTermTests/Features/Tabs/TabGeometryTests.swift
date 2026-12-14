@@ -21,18 +21,17 @@ final class TabGeometryTests {
 
     private var tab: TabController { mounted.tab }
 
-    @Test func aWindowResize_stopsWhereAPaneMeetsItsFloor_andGrowsFreely() throws {
+    @Test func theWindowSizeHoldingThePaneFloors_isTheCurrentSizeLessTheCanvasRoomAboveThem() throws {
         tab.split(.vertical)
         mounted.settle()
         let canvas = try #require(tab.geometry(in: mounted.root).canvas)
         let needed = NSSize(width: 2 * PaneFloor.width + ChromeMetrics.panelGap, height: PaneFloor.height)
         let window = NSSize(width: 1400, height: 900)
 
-        let shrunk = tab.windowSizeKeepingPaneFloors(NSSize(width: 100, height: 100), from: window)
-        #expect(abs(shrunk.width - (window.width - (canvas.width - needed.width))) <= 0.5)
-        #expect(abs(shrunk.height - (window.height - (canvas.height - needed.height))) <= 0.5)
-        let grown = NSSize(width: 2000, height: 1200)
-        #expect(tab.windowSizeKeepingPaneFloors(grown, from: window) == grown)
+        let floor = tab.windowSizeHoldingPaneFloors(from: window)
+
+        #expect(abs(floor.width - (window.width - (canvas.width - needed.width))) <= 0.5)
+        #expect(abs(floor.height - (window.height - (canvas.height - needed.height))) <= 0.5)
     }
 
     @Test func anOpenDrawer_isMeasuredInTheWindow_andTheCanvasGivesUpItsWidthAndTheGap() throws {

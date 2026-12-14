@@ -293,12 +293,10 @@ final class TabController: NSObject {
 
     var onFocusChanged: (() -> Void)?
 
-    // A window resize stops where a pane meets its floor, and never grows a window whose panes are already squeezed.
-    func windowSizeKeepingPaneFloors(_ proposed: NSSize, from current: NSSize) -> NSSize {
+    // The window frame size, measured from `current`, whose canvas holds every pane at its floor.
+    func windowSizeHoldingPaneFloors(from current: NSSize) -> NSSize {
         let room = paneCanvas.roomAboveFloors
-        return NSSize(
-            width: max(proposed.width, current.width - max(room.width, 0)),
-            height: max(proposed.height, current.height - max(room.height, 0)))
+        return NSSize(width: current.width - room.width, height: current.height - room.height)
     }
 
     var onLayoutChanged: (() -> Void)? {

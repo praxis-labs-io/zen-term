@@ -289,7 +289,8 @@ root. Keyboard resize, a divider drag and `pane.resize` share one apply: it sets
 swaps one constraint in place, and clamps it against the split's rendered extent so every pane on both
 sides keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), nested panes included. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
-resize drag stops where a pane of the active tab meets its floor (`WindowController.windowWillResize`).
+resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
+`setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.
 Each leaf container holds its floor just below `windowSizeStayPut`, and each ratio below that, a nested
 ratio below every ratio above it. So a ratio that breaks a floor, restored or left by a squeeze, renders
 fitted and comes back when there is room, a moved divider lands where it was put, and no floor ever

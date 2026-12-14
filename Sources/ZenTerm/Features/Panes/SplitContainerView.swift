@@ -2,7 +2,7 @@ import AppKit
 import PaneKit
 
 final class SplitContainerView: NSView {
-    // Both sit below the window staying put, so neither ever grows the window: `WindowController.windowWillResize`
+    // Both sit below the window staying put, so neither ever grows the window: `HostWindow.sizeKeepingPaneFloors`
     // stops a resize drag at the floors instead. A ratio yields to the floors, and a nested ratio to every ratio above
     // it, so a divider being moved lands where it was put and the panes inside give way.
     private static let floorPriority = NSLayoutConstraint.Priority.windowSizeStayPut - 1
