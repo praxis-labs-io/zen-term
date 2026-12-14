@@ -808,7 +808,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar?.windowsChanged(anyOpen: true)
         if let restoring { wc.restore(restoring.workspaces, active: restoring.activeWorkspace) }
         wc.mountAndStart()
-        if restoring != nil { wc.window.setFrameWithinLimits(wc.window.frame, animate: false) }
+        if restoring != nil {
+            wc.window.setFrameWithinLimits(wc.window.frame, animate: false)
+            wc.yieldSidebarIfNarrow(forPanes: true)
+        }
         wc.window.makeKeyAndOrderFront(nil)
         if endsWindowless { configApplier.resurfaceConfigNotices() }
         for notice in retiredNotices { notice.windowOpened() }

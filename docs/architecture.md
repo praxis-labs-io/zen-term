@@ -820,11 +820,13 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   sidebar, because the card's rides in and out with it while the window's holds its spot
   through a dock slide. They are only ever swapped while the card covers that corner, and
   docked they resolve to the same frame.
-  **A window under `SidebarController.minimumDockableWidth` cannot dock**, that floor being
-  the window's own minimum plus the sidebar's. There the toggle floats the card instead,
-  and taking the window below it while docked makes the sidebar yield to collapsed without
-  changing `SidebarDockMemory`. ⌃⌘S docks and collapses above that width and floats
-  below it.
+  **A window too narrow for the docked sidebar cannot dock** (`SidebarController.canDock`): it
+  needs `minimumDockableWidth`, the window's own minimum plus the sidebar's, and room for the
+  active tab's panes at their floors beside the sidebar. There the toggle floats the card instead,
+  and a resize drag, or a restored frame, that takes the window below it while docked makes the
+  sidebar yield to collapsed without changing `SidebarDockMemory`, so the drag carries on down to
+  the panes' floor. Growing the window never redocks it. ⌃⌘S always collapses a docked sidebar,
+  and docks a collapsed one where the window can dock and floats it where it cannot.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
   name up to the first dot, the name zen-server gives its core. A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
