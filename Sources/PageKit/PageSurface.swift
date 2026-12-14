@@ -371,7 +371,10 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func loadRequest(_ request: URLRequest, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
-        guard let url = request.url else { return }
+        guard let requested = request.url else { return }
+        let url = Self.webKitForm(of: requested)
+        var request = request
+        request.url = url
         nativeDownloadRequest = (url, downloadPolicy)
         if url.isFileURL {
             awaited = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -708,7 +711,7 @@ public final class PageSurface: NSObject, ServedPage {
         made?.stopLoading()
         tunnelOpening = Task { [weak self] in
             do {
-                let local = try await tunnel.open(url)
+                let local = Self.webKitForm(of: try await tunnel.open(url))
                 guard let self, !Task.isCancelled else { return }
                 self.tunnelOpening = nil
                 if reloading, local == self.webView.url {
@@ -1070,15 +1073,37 @@ public final class PageSurface: NSObject, ServedPage {
 }
 
 extension PageSurface: WKNavigationDelegate {
+    // WebKit can pass a nil source frame or request despite nonnull, and bridging that nil to URLRequest traps.
+    private static func sourceFrame(of navigationAction: WKNavigationAction) -> WKFrameInfo? {
+        navigationAction.value(forKey: "sourceFrame") as? WKFrameInfo
+    }
+
+    private static func sourceURL(of navigationAction: WKNavigationAction) -> URL? {
+        navigationAction.value(forKeyPath: "sourceFrame.request.URL") as? URL
+    }
+
+    // WebKit reports a navigation in this form, so the app's own load matches what the delegate sees.
+    private static func webKitForm(of url: URL) -> URL {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        else { return url }
+        parts.scheme = scheme
+        parts.percentEncodedHost = parts.percentEncodedHost?.lowercased()
+        if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
+        if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+        return parts.url ?? url
+    }
+
     public func webView(
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
         let mainFrame = navigationAction.targetFrame?.isMainFrame != false
         let url = navigationAction.request.url
         let native = nativeDownloadRequest.flatMap { $0.url == url ? $0.policy : nil }
+        let sourceFrame = Self.sourceFrame(of: navigationAction)
         let remainsBlocked = navigationDownloadPolicy == .block && navigationAction.navigationType == .other
         let policy = PageDownloadPolicy(
-            sourceIsMain: navigationAction.sourceFrame.isMainFrame && native != .block
+            sourceIsMain: (sourceFrame?.isMainFrame ?? (native != nil)) && native != .block
                 && (native != nil || !remainsBlocked),
             targetIsMain: mainFrame, requestedByApp: native == .automatic)
         if mainFrame { nativeDownloadRequest = nil }
@@ -1089,7 +1114,7 @@ extension PageSurface: WKNavigationDelegate {
         }
         guard let tunnel, mainFrame, let url, PageAddress.isLoopback(url), native == nil
         else { return .allow }
-        let source = navigationAction.sourceFrame.request.url
+        let source = Self.sourceURL(of: navigationAction) ?? (sourceFrame?.isMainFrame == true ? webView.url : nil)
         let defaultPort = url.scheme == "https" ? 443 : 80
         let sameOrigin =
             source?.scheme == url.scheme && source?.host() == url.host()
