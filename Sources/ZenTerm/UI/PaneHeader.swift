@@ -519,7 +519,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
         }
         let wholeAddress = isEditingAddress ? pathField.stringValue : content.address?.shown
-        addressWant.constant = addressBox.width(showing: wholeAddress.map(Self.cellWidth) ?? 0)
+        addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
         super.updateConstraints()
     }
 }
