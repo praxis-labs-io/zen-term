@@ -104,9 +104,13 @@ public final class PageSurface: NSObject, ServedPage {
     private var isNavigating = false
     // The navigation a load, reload or history move started, so its cancel is told from one a later load replaced.
     private var awaited: WKNavigation? {
-        didSet { folderReloadScroll = nil }
+        didSet {
+            folderReloadScroll = nil
+            folderReloadScrollCheck = nil
+        }
     }
     private var folderReloadScroll: (navigation: WKNavigation, url: URL, offset: CGPoint)?
+    private var folderReloadScrollCheck: WKNavigation?
     // A page restored from the back-forward cache commits with no response, so each history entry keeps its status.
     private var response: (url: URL?, status: Int?, contentType: String?)?
     private let statuses = NSMapTable<WKBackForwardListItem, NSNumber>.weakToStrongObjects()
@@ -165,18 +169,26 @@ public final class PageSurface: NSObject, ServedPage {
         return body.innerText.includes(target);
         """
 
+    // WebKit can apply its history offset after the DOM load event and before didFinish.
     private static let restoresReloadScroll = """
         await new Promise(resolve => {
             const listeners = new AbortController();
             const finish = () => {
                 listeners.abort();
+                delete globalThis.zenFinishReloadScroll;
                 resolve();
             };
             const restore = () => window.scrollTo({ left, top, behavior: 'instant' });
+            const atOffset = () => Math.abs(window.scrollX - left) < 1 && Math.abs(window.scrollY - top) < 1;
+            let restoredEarly = false;
             const ready = () => {
                 restore();
-                const restored = Math.abs(window.scrollX - left) < 1 && Math.abs(window.scrollY - top) < 1;
-                if (restored || document.readyState === 'complete') finish();
+                restoredEarly = atOffset();
+                if (restoredEarly) resolve();
+            };
+            globalThis.zenFinishReloadScroll = () => {
+                if (!atOffset()) restore();
+                finish();
             };
             for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
                 window.addEventListener(event, event => {
@@ -184,9 +196,9 @@ public final class PageSurface: NSObject, ServedPage {
                 }, { capture: true, signal: listeners.signal });
             }
             window.addEventListener('load', () => {
-                restore();
-                finish();
+                if (restoredEarly && !atOffset()) finish();
             }, { once: true, signal: listeners.signal });
+            window.addEventListener('pagehide', finish, { once: true, signal: listeners.signal });
             if (document.readyState === 'loading') {
                 document.addEventListener('DOMContentLoaded', ready, { once: true, signal: listeners.signal });
             } else {
@@ -738,6 +750,7 @@ public final class PageSurface: NSObject, ServedPage {
     public func end() {
         hasEnded = true
         folderReloadScroll = nil
+        folderReloadScrollCheck = nil
         fileLoad = nil
         servedBases.removeAll()
         folders?.keep([], for: self)
@@ -978,6 +991,7 @@ public final class PageSurface: NSObject, ServedPage {
         guard fileLoad == nil, tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         if folderReloadScroll?.navigation === navigation { folderReloadScroll = nil }
+        if folderReloadScrollCheck === navigation { folderReloadScrollCheck = nil }
         let error = error as NSError
         guard !Self.becameDownload(error) else { return }
         guard error.code != NSURLErrorCancelled else { return cancelled(navigation) }
@@ -1174,6 +1188,7 @@ extension PageSurface: WKNavigationDelegate {
         guard tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
         if let scroll = folderReloadScroll, scroll.navigation === navigation, webView.url == scroll.url {
+            folderReloadScrollCheck = scroll.navigation
             webView.callAsyncJavaScript(
                 Self.restoresReloadScroll,
                 arguments: ["left": scroll.offset.x, "top": scroll.offset.y], in: nil, in: .defaultClient
@@ -1182,6 +1197,7 @@ extension PageSurface: WKNavigationDelegate {
             }
         } else {
             folderReloadScroll = nil
+            folderReloadScrollCheck = nil
         }
         downloadPageURL = nil
         nativeDownloadRequest = nil
@@ -1200,6 +1216,10 @@ extension PageSurface: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
         guard fileLoad == nil, tunnelOpening == nil else { return }
         if isNavigating, let navigation, let awaited, navigation !== awaited { return }
+        if let folderReloadScrollCheck, folderReloadScrollCheck === navigation {
+            self.folderReloadScrollCheck = nil
+            webView.evaluateJavaScript("globalThis.zenFinishReloadScroll?.()", in: nil, in: .defaultClient) { _ in }
+        }
         failure = nil
         if cover != nil, webView.window?.isVisible == true {
             finishedBehindCover = true

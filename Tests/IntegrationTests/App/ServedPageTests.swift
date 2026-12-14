@@ -89,8 +89,7 @@ final class ServedPageTests {
         return script
     }
 
-    @Test(.disabled("ZEN-1307: ServedPageTests.swift:110:24 timed out waiting for the reload to keep its scroll"))
-    func writingAFileInTheFolderReloadsThePage_atItsScrollPosition() async throws {
+    @Test func writingAFileInTheFolderReloadsThePage_atItsScrollPosition() async throws {
         let page = PageSurface(folders: folders)
         defer { page.end() }
         let script = try await loadTallPage(page)
@@ -98,15 +97,36 @@ final class ServedPageTests {
             !folders.watchedFolders.isEmpty
         }
 
-        _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
-        try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
+        let offset = try await page.evaluate("scrollTo(0, 1200); return scrollY", within: 5)
+        try #require(offset == "1200")
+        let resource = try await LoopbackSite([:])
+        defer { resource.stop() }
+        try """
+        history.scrollRestoration = 'manual';
+        const pending = document.createElement('iframe');
+        pending.id = 'pending';
+        pending.src = '\(resource.url("/held"))';
+        document.body.append('two', pending);
+        addEventListener('pageshow', () => {
+            scrollTo(0, 0);
+            document.body.dataset.pageshowOffset = scrollY;
+        }, { once: true });
+        """.write(to: script, atomically: true, encoding: .utf8)
+        await waitUntil("the new document to restore its scroll while loading") {
+            try await page.evaluate("return [!!document.getElementById('pending'), scrollY]", within: 2)
+                == "[true,1200]"
+        }
+        #expect(page.isLoading)
+        _ = try await page.evaluate("document.getElementById('pending').remove()", within: 2)
         await expectReloadAtScrollPosition(page)
+        #expect(try await page.evaluate("return document.body.dataset.pageshowOffset", within: 2) == #""0""#)
     }
 
     private func expectReloadAtScrollPosition(_ page: PageSurface) async {
         #expect(await page.waitForText("two", within: 5))
+        #expect(await page.settled(within: 5).error == nil)
         await waitUntil("the reload to keep its scroll") {
-            (try? await page.evaluate("return scrollY", within: 5)) == "1200"
+            try await page.evaluate("return scrollY", within: 5) == "1200"
         }
     }
 }
