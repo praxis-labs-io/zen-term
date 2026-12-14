@@ -79,6 +79,101 @@ final class ClaudeSetupTests: XCTestCase {
         XCTAssertEqual(try sessionStartCommands(), ["bash $HOME/.claude/hooks/other.sh", hookCommand])
     }
 
+    private func settingsText() throws -> String {
+        try String(contentsOf: settingsURL, encoding: .utf8)
+    }
+
+    func test_installAndRemoveEditOnlyTheHookAndKeepKeyOrderAndIndentation() throws {
+        let original = """
+            {
+                "zeta": true,
+                "hooks": {
+                    "Stop": [],
+                    "SessionStart": [
+                        {
+                            "matcher": "startup",
+                            "hooks": [{"type": "command", "command": "bash other.sh"}]
+                        }
+                    ]
+                },
+                "alpha": {"b": 1, "a": 2}
+            }
+
+            """
+        try writeSettings(original)
+
+        _ = try setup.install()
+
+        let entry = """
+            ,
+                        {
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "command": "\(hookCommand)",
+                                    "timeout": 5
+                                }
+                            ]
+                        }
+
+            """
+        let end = "\n        ]\n    },"
+        XCTAssertEqual(
+            try settingsText(),
+            original.replacingOccurrences(of: end, with: String(entry.dropLast()) + end))
+
+        _ = try setup.remove()
+
+        XCTAssertEqual(try settingsText(), original)
+    }
+
+    func test_installAddsTheHooksKeyLastAndRemoveRestoresTheFile() throws {
+        let original = "{\n\t\"zeta\" : 1,\n\t\"alpha\" : 2\n}\n"
+        try writeSettings(original)
+
+        _ = try setup.install()
+
+        XCTAssertTrue(try settingsText().hasPrefix("{\n\t\"zeta\" : 1,\n\t\"alpha\" : 2,\n\t\"hooks\" : {\n\t\t"))
+        XCTAssertEqual(try sessionStartCommands(), [hookCommand])
+
+        _ = try setup.remove()
+
+        XCTAssertEqual(try settingsText(), original)
+    }
+
+    func test_installKeepsAOneLineFileOnOneLine() throws {
+        try writeSettings(#"{"zeta":1,"alpha":2}"#)
+
+        _ = try setup.install()
+
+        XCTAssertFalse(try settingsText().contains("\n"))
+        XCTAssertEqual(try sessionStartCommands(), [hookCommand])
+
+        _ = try setup.remove()
+
+        XCTAssertEqual(try settingsText(), #"{"zeta":1,"alpha":2}"#)
+    }
+
+    func test_removeKeepsAHookSharingTheGroup() throws {
+        try writeSettings(
+            """
+            {"hooks": {"SessionStart": [{"hooks": [
+              {"type": "command", "command": "bash $HOME/.claude/hooks/zenterm-context.sh"},
+              {"type": "command", "command": "bash other.sh"}
+            ]}]}}
+            """)
+
+        _ = try setup.remove()
+
+        XCTAssertEqual(
+            try settingsText(),
+            """
+            {"hooks": {"SessionStart": [{"hooks": [
+              {"type": "command", "command": "bash other.sh"}
+            ]}]}}
+            """)
+    }
+
     func test_aRerunChangesNothing() throws {
         try writeSettings(unrelated)
         _ = try setup.install()
@@ -145,8 +240,8 @@ final class ClaudeSetupTests: XCTestCase {
     func test_anEditedSessionStartEntryReadsAsEdited() throws {
         _ = try setup.install()
         let edited = try String(contentsOf: settingsURL, encoding: .utf8)
-            .replacingOccurrences(of: "\"timeout\" : 5", with: "\"timeout\" : 10")
-        XCTAssertTrue(edited.contains("\"timeout\" : 10"))
+            .replacingOccurrences(of: "\"timeout\": 5", with: "\"timeout\": 10")
+        XCTAssertTrue(edited.contains("\"timeout\": 10"))
         try writeSettings(edited)
 
         XCTAssertEqual(try newer(skill: Data("skill v2\n".utf8)).state(), .edited)
