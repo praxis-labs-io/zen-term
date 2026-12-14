@@ -1100,9 +1100,10 @@ extension PageSurface: WKNavigationDelegate {
         let mainFrame = navigationAction.targetFrame?.isMainFrame != false
         let url = navigationAction.request.url
         let native = nativeDownloadRequest.flatMap { $0.url == url ? $0.policy : nil }
+        let sourceFrame = Self.sourceFrame(of: navigationAction)
         let remainsBlocked = navigationDownloadPolicy == .block && navigationAction.navigationType == .other
         let policy = PageDownloadPolicy(
-            sourceIsMain: (Self.sourceFrame(of: navigationAction)?.isMainFrame ?? (native != nil)) && native != .block
+            sourceIsMain: (sourceFrame?.isMainFrame ?? (native != nil)) && native != .block
                 && (native != nil || !remainsBlocked),
             targetIsMain: mainFrame, requestedByApp: native == .automatic)
         if mainFrame { nativeDownloadRequest = nil }
@@ -1113,7 +1114,7 @@ extension PageSurface: WKNavigationDelegate {
         }
         guard let tunnel, mainFrame, let url, PageAddress.isLoopback(url), native == nil
         else { return .allow }
-        let source = Self.sourceURL(of: navigationAction)
+        let source = Self.sourceURL(of: navigationAction) ?? (sourceFrame?.isMainFrame == true ? webView.url : nil)
         let defaultPort = url.scheme == "https" ? 443 : 80
         let sameOrigin =
             source?.scheme == url.scheme && source?.host() == url.host()
