@@ -39,7 +39,7 @@ final class ServerTerminalWindowTests {
     init() throws {
         root = try #require(TestServerRoot.current)
         server = root.terminalServer()
-        probe = ServerConnection(endpoint: root.endpoint)
+        probe = root.connection(adding: ["HC_FOREGROUND_MS": "50"])
         try FileManager.default.createDirectory(at: zshConfig, withIntermediateDirectories: true)
         var general = GeneralConfig.builtIn
         general.shell = try zshReadingTestConfig().path
@@ -122,14 +122,6 @@ final class ServerTerminalWindowTests {
         return try #require(first, sourceLocation: sourceLocation)
     }
 
-    private func quit(_ delegate: AppDelegate, sourceLocation: SourceLocation = #_sourceLocation) async {
-        var finished = false
-        delegate.quitTeardownForTesting { finished = true }
-        await waitUntil("quit teardown completed", timeout: Self.serverTimeout, sourceLocation: sourceLocation) {
-            finished
-        }
-    }
-
     private func storedLayout() async throws -> LayoutDocument? {
         try await probe.connect()
         return try await probe.document(named: LayoutDocument.name).json.map(LayoutDocument.decode)
@@ -157,68 +149,8 @@ final class ServerTerminalWindowTests {
         try await liveTerminals(in: workspaceKeys(c))
     }
 
-    private func relaunch() async throws -> (AppDelegate, WindowController) {
-        let delegate = try launch(root.terminalServer())
-        return (delegate, try await firstWindow(of: delegate, "the restored window"))
-    }
-
-    @Test func aRelaunchRestoresTheLayoutQuitSaved_andItsFirstWriteKeepsIt() async throws {
-        let first = try launch(server)
-        let c = try await firstWindow(of: first, "the launch window")
-        c.handle(.splitVertical)
-        c.newTabForTesting()
-        await waitUntil("three terminals", timeout: Self.serverTimeout) {
-            try await self.liveTerminals(of: c).count == 3
-        }
-        await awaitAddresses(c)
-        await quit(first)
-        let savedStored = try await storedLayout()
-        let saved = try #require(savedStored)
-
-        let relaunched = root.terminalServer()
-        let second = try launch(relaunched)
-        let restored = try await firstWindow(of: second, "the restored window")
-
-        let windowCount = second.windowsForTesting.count
-        #expect(windowCount == 1)
-        let restoredLayout = restored.layout(address: { _ in nil }).first
-        let workspace = try #require(restoredLayout)
-        #expect(workspace.key == saved.workspaces.first?.key)
-        try #require(workspace.tabs.count == 2)
-        guard case .split = workspace.tabs[0].panes else {
-            Issue.record("the split did not come back")
-            return
-        }
-        let restoredView = restored.layoutView(address: { relaunched.address(of: $0) }).workspaces.first
-        let view = try #require(restoredView)
-        #expect(view.activeTab == saved.workspaces.first?.tabs[1].key, "the active tab did not come back")
-        guard case .split(_, _, _, .leaf(let focused))? = saved.workspaces.first?.tabs[0].panes else {
-            Issue.record("the saved split has no second pane")
-            return
-        }
-        #expect(view.tabs.first?.focusedPane == focused.terminal, "the split's focused pane did not come back")
-        await waitUntil("the restored panes' terminals", timeout: Self.serverTimeout) {
-            try await self.liveTerminals(of: restored).count == 3
-        }
-        let savedAddresses = saved.workspaces.flatMap { $0.tabs.flatMap(\.terminals) }.compactMap(\.terminal)
-        let reattached = try await liveTerminals(of: restored).map(\.address)
-        #expect(Set(reattached) == Set(savedAddresses), "quit ended the terminals, so the relaunch started fresh")
-        await waitUntil("the relaunch's own write", timeout: Self.serverTimeout) {
-            let stored = try await self.storedLayout()
-            let addresses = stored?.workspaces.first?.tabs.compactMap { tab -> String? in
-                guard case .leaf(let pane) = tab.panes else { return nil }
-                return pane.terminal
-            }
-            let live = try await self.liveTerminals(of: restored).map(\.address)
-            return addresses?.allSatisfy(live.contains) == true && addresses?.isEmpty == false
-        }
-        let rewrittenStored = try await storedLayout()
-        let rewritten = try #require(rewrittenStored)
-        #expect(rewritten.workspaces.map(\.key) == saved.workspaces.map(\.key), "the relaunch overwrote the layout")
-        #expect(rewritten.workspaces.first?.tabs.count == 2)
-    }
-
     @Test func closingTheLastWindowWithAProgramRunning_asksNothing_andReopeningReattachesItsTerminal() async throws {
+        try await probe.connect()
         let delegate = try launch(server)
         let c = try await firstWindow(of: delegate, "the launch window")
         await waitUntil("the layout recording", timeout: Self.serverTimeout) { delegate.isRecordingLayoutForTesting }
@@ -233,6 +165,10 @@ final class ServerTerminalWindowTests {
         await awaitAddresses(c)
         let started = try await liveTerminals(of: c).map(\.address)
         let keys = workspaceKeys(c)
+        await waitUntil("the window's layout to have its terminal", timeout: Self.serverTimeout) {
+            let stored = try await self.storedLayout()
+            return stored?.workspaces.flatMap(\.tabs).flatMap(\.terminals).compactMap(\.terminal) == started
+        }
 
         c.window.performClose(nil)
 

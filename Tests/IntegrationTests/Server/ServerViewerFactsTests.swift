@@ -11,7 +11,12 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerViewerFactsTests: ServedSurfaceSuite {
-    @Test func aDetachedTerminalAnswersOSC11OSC4AndDSR996FromTheLastThemeSent() async throws {
+    @Test func theServerAnswersQueriesAndKeepsTheTypingViewersSize() async throws {
+        try await answerFromTheDetachedTheme()
+        try await checkAutomaticInputKeepsTheTypingViewersSize()
+    }
+
+    private func answerFromTheDetachedTheme() async throws {
         let dark = Self.theme(background: TerminalColor(red: 0x10, green: 0x20, blue: 0x30))
         var light = Self.theme(background: TerminalColor(red: 0xf0, green: 0xf0, blue: 0xe0))
         light.ansi[1] = TerminalColor(red: 0xa1, green: 0xb2, blue: 0xc3)
@@ -39,7 +44,7 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
         #expect(answers.contains("\u{1b}[?997;2n"), "a light background answers light: \(answers.debugDescription)")
     }
 
-    @Test func aReplyArrivesAsAutomaticInput_soItNeverMakesItsViewerTheOneWhoseSizeCounts() async throws {
+    private func checkAutomaticInputKeepsTheTypingViewersSize() async throws {
         let reply = Data("\u{1b}[?62;22c".utf8)
         let script =
             "stty raw -echo; head -c 1 > /dev/null; printf 'TYPED\\r\\n'; "
@@ -78,13 +83,5 @@ final class ServerViewerFactsTests: ServedSurfaceSuite {
             foreground: TerminalColor(red: 0xee, green: 0xee, blue: 0xee),
             cursor: TerminalColor(red: 0xff, green: 0x00, blue: 0x80), selectionBackground: gray,
             ansi: Array(repeating: gray, count: 16))
-    }
-}
-
-private final class StatusSpy: TerminalSurfaceDelegate {
-    var statuses: [TerminalProgramStatus?] = []
-
-    func surface(_ s: TerminalSurface, programStatusDidChange status: TerminalProgramStatus?) {
-        statuses.append(status)
     }
 }

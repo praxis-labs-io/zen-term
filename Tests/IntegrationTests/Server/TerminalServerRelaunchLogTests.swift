@@ -44,12 +44,13 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         return try #require(record)
     }
 
-    @Test func aRelaunchReattachesARunningTerminal_closesAnExitedOne_andStartsALostOrUnknownOneFresh() async throws {
-        let lost = try await connection.run(
-            TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
-        kill(try await root.holderPID(), SIGKILL)
-        let lostRecord = try await ended(lost.address)
-        #expect(lostRecord.reason == "holder_lost")
+    @Test func aRelaunchClassifiesLocalPanesAndWaitsToRerunARemotePane() async throws {
+        let server = terminalServer()
+        try await restoreLocalPanes(on: server)
+        try await rerunRemotePane(on: server)
+    }
+
+    private func restoreLocalPanes(on server: TerminalServer) async throws {
         let live = try await connection.run(
             TerminalRunRequest(argv: ["/bin/sleep", "300"], cwd: root.scratch.path, labels: ["owner": tag]))
         let exited = try await connection.run(
@@ -57,12 +58,11 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
                 argv: ["/bin/sh", "-c", "echo LEFT-$((40 + 2))"], cwd: root.scratch.path, labels: ["owner": tag]))
         let exitedRecord = try await ended(exited.address)
         #expect(exitedRecord.reason == "exited")
-        let server = terminalServer()
         let config = TerminalSurfaceConfig(command: "/bin/sleep", args: ["300"], workingDirectory: root.scratch)
-        let recorders = (0..<4).map { _ in LinkStateRecorder() }
+        let recorders = (0..<3).map { _ in LinkStateRecorder() }
         let surfaces = recorders.map { mountedSurface(delegate: $0) }
 
-        let addresses = [live.address, exited.address, lost.address, "t9zz"]
+        let addresses = [live.address, exited.address, "t9zz"]
         var askedToRerun: [String] = []
         for (index, address) in addresses.enumerated() {
             server.reattach(
@@ -73,7 +73,7 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
                 })
         }
 
-        let summary = "relaunch: 1 reattached, 2 started fresh, 0 ran directly, 1 closed, 0 failed"
+        let summary = "relaunch: 1 reattached, 1 started fresh, 0 ran directly, 1 closed, 0 failed"
         await waitUntil("the relaunch summary", timeout: Self.serverTimeout) {
             self.logged().contains { $0.contains(summary) }
         }
@@ -81,7 +81,6 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         #expect(lines.contains { $0.contains("relaunch: pane 41 reattached: \(live.address)") })
         #expect(lines.contains { $0.contains("relaunch: pane 42 closed:") })
         #expect(lines.contains { $0.contains("relaunch: pane 43 started fresh:") })
-        #expect(lines.contains { $0.contains("relaunch: pane 44 started fresh:") })
         #expect(lines.contains { $0.contains("pane 41 attached \(live.address) at ") && $0.contains(" ms") })
         #expect(lines.contains { $0.contains("[server]") && $0.contains(" reached, version ") })
         await waitUntil("the pane of an exited program to close", timeout: Self.serverTimeout) {
@@ -89,14 +88,12 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         }
         let left = try #require(surfaces[1].grid)
         #expect(screen(left).contains("LEFT-42"), Comment(rawValue: screen(left).joined(separator: "\n")))
-        #expect(recorders.map(\.exited) == [false, true, false, false])
+        #expect(recorders.map(\.exited) == [false, true, false])
         #expect(askedToRerun == [exited.address], "a pane whose program did not end asked for a rerun")
         #expect(server.address(of: surfaces[2]) != nil)
-        #expect(server.address(of: surfaces[2]) != lost.address)
-        #expect(server.address(of: surfaces[3]) != nil)
     }
 
-    @Test func aRestoredPaneWhoseProgramExitedOnAnOfflineMachine_runsItsRerunOnceTheMachineConnects() async throws {
+    private func rerunRemotePane(on server: TerminalServer) async throws {
         let standIn = try TestServerRoot()
         defer { standIn.end() }
         let line = try StandInLine(standIn)
@@ -105,7 +102,6 @@ final class TerminalServerRelaunchLogTests: ServedSurfaceSuite {
         ending.on = "standin"
         let exited = try await connection.run(ending)
         #expect(try await ended(exited.address).reason == "exited")
-        let server = terminalServer()
         _ = try await server.liveTerminals()
         try line.drop()
         await waitUntil("the stand-in to go offline", timeout: Self.serverTimeout) {

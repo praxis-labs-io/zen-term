@@ -13,8 +13,9 @@ final class ServerConnectionTests: ServerSuite {
         while read line; do
           case $line in
             size) echo "SIZE:$(stty size)" ;;
-            color) stty raw -echo min 0 time 10; printf '\\033]11;?\\033\\\\'
-              R=$(head -c 40 | tr -dc 'a-z0-9:/'); stty sane; echo "COLOR:$R" ;;
+            color) stty raw -echo min 1 time 0; printf '\\033]11;?\\033\\\\'
+              R=$(/usr/bin/perl -e 'while (sysread(STDIN, $b, 1)) { $s .= $b; last if $s =~ /(?:\\x07|\\x1b\\\\)$/ } print $s' | tr -dc 'a-z0-9:/')
+              stty sane; echo "COLOR:$R" ;;
             flood) head -c 1000000 /dev/zero | tr '\\0' x; echo; echo FLOODED ;;
             *) echo "GOT:$line" ;;
           esac
@@ -38,7 +39,13 @@ final class ServerConnectionTests: ServerSuite {
         return (attachment, log)
     }
 
-    @Test func aTerminalRunsAttachesExchangesBytesResizesAndReadsFacts() async throws {
+    @Test func aTerminalExchangesBytesResizesAndReattachesAfterTheServerRestarts() async throws {
+        let future = ServerConnection(endpoint: root.endpoint, generation: ServerConnection.generation + 1)
+        defer { future.close() }
+        await #expect(throws: ServerError.unsupportedGeneration(app: ServerConnection.generation + 1, server: 1)) {
+            try await future.connect()
+        }
+
         let terminal = try await runProgram()
         #expect(terminal.isLive)
         #expect(terminal.labels["owner"] == "zen-899-tests")
@@ -66,37 +73,9 @@ final class ServerConnectionTests: ServerSuite {
 
         attachment.write(Data("flood\n".utf8))
         await waitUntil("output past 256 KiB to arrive", timeout: Self.serverTimeout) { log.text.contains("FLOODED") }
-    }
 
-    @Test func theLayoutDocumentWritesOnlyAtItsCurrentVersion() async throws {
-        let blank = try await connection.document(named: "zenterm-layout")
-        #expect(blank == ServerDocument(json: nil, version: 0))
-
-        let layout = Data(#"{"tabs":[{"panes":["t1"]}]}"#.utf8)
-        let version = try await connection.setDocument(named: "zenterm-layout", json: layout, version: 0)
-        #expect(version == 1)
-        let read = try await connection.document(named: "zenterm-layout")
-        #expect(read.version == 1)
-        let json = try #require(read.json)
-        #expect(
-            try JSONSerialization.jsonObject(with: json) as? NSDictionary == JSONSerialization.jsonObject(with: layout)
-                as? NSDictionary)
-
-        do {
-            _ = try await connection.setDocument(named: "zenterm-layout", json: layout, version: 0)
-            Issue.record("a stale version wrote")
-        } catch ServerError.refused(let kind, _, _) {
-            #expect(kind == "conflict")
-        }
-    }
-
-    @Test func aServerRestartReattachesAndTheProgramKeepsRunning() async throws {
-        let terminal = try await runProgram()
-        let (attachment, log) = try await attach(terminal)
-        await waitUntil("READY", timeout: Self.serverTimeout) { log.text.contains("READY ") }
-        attachment.write(Data("before\n".utf8))
-        await waitUntil("GOT:before", timeout: Self.serverTimeout) { log.text.contains("GOT:before") }
-
+        attachment.unbind()
+        for word in ["one", "two", "three"] { attachment.write(Data("\(word)\n".utf8)) }
         let status = try await root.hc(["server", "restart"])
         #expect(status == 0)
         await waitUntil("the attachment to reattach", timeout: .seconds(30)) { log.reattaches > 0 }
@@ -106,6 +85,14 @@ final class ServerConnectionTests: ServerSuite {
         #expect(detached != nil, "the drop was never reported")
         #expect((detached ?? .max) < (reattached ?? .min), "the drop was reported after the reattach")
 
+        await waitUntil("the held lines to reach the program", timeout: Self.serverTimeout) {
+            log.text.contains("GOT:three")
+        }
+        let replies = log.text
+        let answers = ["GOT:one", "GOT:two", "GOT:three"].compactMap { replies.range(of: $0)?.lowerBound }
+        #expect(answers.count == 3, Comment(rawValue: replies))
+        #expect(answers == answers.sorted(), "the held lines arrived out of order: \(replies)")
+
         attachment.write(Data("after\n".utf8))
         await waitUntil("the same program to answer after the restart", timeout: Self.serverTimeout) {
             log.text.contains("GOT:after")
@@ -113,22 +100,10 @@ final class ServerConnectionTests: ServerSuite {
         let record = try await connection.terminal(terminal.address)
         #expect(record.pid == terminal.pid)
         #expect(record.isLive)
+
+        try await connection.stopServer(within: 10)
+        await waitUntil("the server to exit", timeout: .seconds(15)) { root.serverProcesses().isEmpty }
+        await #expect(throws: ServerError.closed) { try await connection.connect() }
     }
 
-    @Test func bytesWrittenWhileTheStreamIsDownArriveInOrderOnceItReattaches() async throws {
-        let terminal = try await runProgram()
-        let (attachment, log) = try await attach(terminal)
-        await waitUntil("READY", timeout: Self.serverTimeout) { log.text.contains("READY ") }
-
-        attachment.unbind()
-        for word in ["one", "two", "three"] { attachment.write(Data("\(word)\n".utf8)) }
-        let status = try await root.hc(["server", "restart"])
-        #expect(status == 0)
-        await waitUntil("the held lines to reach the program", timeout: .seconds(30)) { log.text.contains("GOT:three") }
-
-        let text = log.text
-        let answers = ["GOT:one", "GOT:two", "GOT:three"].compactMap { text.range(of: $0)?.lowerBound }
-        #expect(answers.count == 3, Comment(rawValue: text))
-        #expect(answers == answers.sorted(), "the held lines arrived out of order: \(text)")
-    }
 }

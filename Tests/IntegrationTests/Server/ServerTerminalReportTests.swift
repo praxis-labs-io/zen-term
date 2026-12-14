@@ -10,6 +10,8 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class ServerTerminalReportTests: ServedSurfaceSuite {
+    override class var serverEnvironment: [String: String] { ["HC_FOREGROUND_MS": "50"] }
+
     private static let prompt = """
         printf 'READY\\n'
         while read line; do
@@ -17,28 +19,13 @@ final class ServerTerminalReportTests: ServedSurfaceSuite {
             secret) stty -echo ;;
             open) stty echo ;;
             exit*) exit ${line#exit } ;;
-            die) kill -9 $$ ;;
           esac
         done
         """
 
-    @Test func theProgramsExitCodeReachesSurfaceDidExit() async throws {
+    @Test func thePaneReportsSecureInputAndTheProgramsExit() async throws {
         let spy = ExitSpy()
         let (surface, grid) = try await served(Self.prompt, delegate: spy)
-        let ready = await awaitLine(grid) { $0 == "READY" }
-        #expect(ready != nil, "\(screen(grid))")
-
-        type("exit 7", into: surface)
-
-        await waitUntil("the program's exit to reach the surface", timeout: Self.serverTimeout) {
-            !spy.exits.isEmpty
-        }
-        #expect(spy.exits == [7])
-        #expect(surface.foreground == nil, "an ended terminal still reports a foreground")
-    }
-
-    @Test func echoOffTurnsSecureInputOn_andEchoOnTurnsItOff() async throws {
-        let (surface, grid) = try await served(Self.prompt)
         let ready = await awaitLine(grid) { $0 == "READY" }
         #expect(ready != nil, "\(screen(grid))")
         await waitUntil("the terminal to report its foreground", timeout: Self.serverTimeout) {
@@ -55,6 +42,14 @@ final class ServerTerminalReportTests: ServedSurfaceSuite {
         await waitUntil("echo on to turn secure input off", timeout: Self.serverTimeout) {
             !surface.wantsSecureInput
         }
+
+        type("exit 7", into: surface)
+
+        await waitUntil("the program's exit to reach the surface", timeout: Self.serverTimeout) {
+            !spy.exits.isEmpty
+        }
+        #expect(spy.exits == [7])
+        #expect(surface.foreground == nil, "an ended terminal still reports a foreground")
     }
 
     private func type(_ line: String, into surface: GhosttySurface) {

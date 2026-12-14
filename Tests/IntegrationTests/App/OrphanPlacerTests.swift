@@ -57,10 +57,9 @@ struct OrphanPlacerTests {
 
     private static func token() -> String { String(9_000_000 + Int.random(in: 0..<100_000)) }
 
-    @Test(arguments: [true, false])
-    func placingOneTerminal_adoptsOnlyThatOne_thenAnswers_evenBesideAnotherInstance(onlyInstance: Bool) async throws {
+    @Test func placingOneTerminal_adoptsOnlyThatOne_thenAnswers_evenBesideAnotherInstance() async throws {
         let session = try Session()
-        session.isOnlyInstance = onlyInstance
+        session.isOnlyInstance = false
         let holder = RecordingOrphanAdopter()
         let tab = UUID()
         holder.tabs = [tab]

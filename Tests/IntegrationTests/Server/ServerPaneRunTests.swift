@@ -18,7 +18,7 @@ final class ServerPaneRunTests: ServerSuite {
     private static let waitSeconds = Int(serverTimeout.components.seconds)
 
     // The fixture stays idle after the first task, so watching for working would use the full send window.
-    override class var serverEnvironment: [String: String] { ["HC_STARTED_MS": "0"] }
+    override class var serverEnvironment: [String: String] { ["HC_STARTED_MS": "0", "HC_SETTLE_MS": "0"] }
 
     private func parent() async throws -> ServerTerminal {
         try await connection.run(
@@ -27,8 +27,14 @@ final class ServerPaneRunTests: ServerSuite {
                 labels: ["owner": "zen-1170-tests"]))
     }
 
-    @Test func aWaitRightAfterARunWithATask_waitsForTheTasksTurn() async throws {
+    @Test func aParentWaitsForItsLocalAndRemoteHelpers() async throws {
         let lead = try await parent()
+        try await checkKilledChild(of: lead)
+        try await checkFirstTask(of: lead)
+        try await checkRemoteChildren(of: lead)
+    }
+
+    private func checkFirstTask(of lead: ServerTerminal) async throws {
         let task = "review the auth module"
         var request = TerminalRunRequest(
             argv: ["/bin/sh", "-c", Self.agent], cwd: "/tmp", labels: ["owner": "zen-1170-tests"],
@@ -52,12 +58,11 @@ final class ServerPaneRunTests: ServerSuite {
             done.status == "done", "the wait ended on the helper's startup report: \(String(describing: done.status))")
     }
 
-    @Test func aHelperRunOnAnotherMachine_isTheCallersChild_answersItsWaitHere_andNotesItsParentHere() async throws {
+    private func checkRemoteChildren(of lead: ServerTerminal) async throws {
         let air = try TestServerRoot()
         defer { air.end() }
         let line = try StandInLine(air)
         #expect(try await root.hc(["machine", "add", "--via", line.via.path, "--name", "air"]) == 0)
-        let lead = try await parent()
         var request = TerminalRunRequest(
             argv: ["/bin/sh", "-c", "read go; exit 3"], cwd: air.scratch.path, labels: ["owner": "zen-1122-tests"])
         request.on = "air"
@@ -82,8 +87,7 @@ final class ServerPaneRunTests: ServerSuite {
         #expect(!screen.contains("\(waitedThere) "), Comment(rawValue: screen))
     }
 
-    @Test func aHelperItsParentKilled_isNoNewsToTheParentsChildrenWait() async throws {
-        let lead = try await parent()
+    private func checkKilledChild(of lead: ServerTerminal) async throws {
         var request = TerminalRunRequest(argv: ["/bin/cat"], cwd: "/tmp")
         request.setParent(lead.address)
         let helper = try await connection.run(request)

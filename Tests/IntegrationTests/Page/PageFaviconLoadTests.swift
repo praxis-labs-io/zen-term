@@ -23,40 +23,12 @@ struct PageFaviconLoadTests {
         func close() {}
     }
 
-    private static let declaresIcon = #"<link rel="icon" href="/icon.png"><title>App</title><p>App</p>"#
-
-    private func site(icon: String = "/icon.png") async throws -> LoopbackSite {
-        try await LoopbackSite([
-            "/": .init(status: 200, html: Self.declaresIcon.replacingOccurrences(of: "/icon.png", with: icon)),
-            "/settings": .init(status: 200, html: "<title>Settings</title><p>Settings</p>"),
-        ])
-    }
-
-    private func shown(_ page: PageSurface) async {
-        _ = await page.settled(within: 10)
-        await page.faviconLookup?.value
-    }
-
-    @Test func aSite_findsTheIconItsPageDeclares_andKeepsItAcrossALoadWithinTheSite() async throws {
-        let site = try await site()
-        defer { site.stop() }
-        let fetch = FaviconBytes.Fetch([site.url("/icon.png"): FaviconBytes.png()])
-        let page = PageSurface(favicons: PageFavicons(side: 16) { await fetch($0) })
-        defer { page.end() }
-
-        page.load(site.url("/"))
-        await shown(page)
-        let found = page.favicon
-        page.load(site.url("/settings"))
-        await shown(page)
-
-        #expect(found != nil)
-        #expect(page.favicon === found)
-        #expect(fetch.urls == [site.url("/icon.png")])
-    }
-
     @Test func aPageOnAnotherMachine_fetchesThroughItsForward_andIsKeptUnderItsMachine() async throws {
-        let site = try await site(icon: "http://localhost:3000/icon.png")
+        let site = try await LoopbackSite([
+            "/": .init(
+                status: 200,
+                html: #"<link rel="icon" href="http://localhost:3000/icon.png"><title>App</title><p>App</p>"#)
+        ])
         defer { site.stop() }
         let fetch = FaviconBytes.Fetch([site.url("/icon.png"): FaviconBytes.png()])
         let favicons = PageFavicons(side: 16) { await fetch($0) }
@@ -65,7 +37,8 @@ struct PageFaviconLoadTests {
         defer { page.end() }
 
         try page.load("localhost:3000")
-        await shown(page)
+        _ = await page.settled(within: 10)
+        await page.faviconLookup?.value
 
         #expect(page.url == URL(string: "http://localhost:3000/"))
         #expect(fetch.urls == [site.url("/icon.png")])

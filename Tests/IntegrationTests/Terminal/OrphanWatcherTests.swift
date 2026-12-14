@@ -128,7 +128,7 @@ final class OrphanWatcherTests: XCTestCase {
 
         let drained = expectation(description: "quit drain finished")
         let start = Date()
-        ShellSessionReaper.shared.drainForQuit(timeout: 1.0) { drained.fulfill() }
+        ShellSessionReaper.shared.drainForQuit(timeout: 0) { drained.fulfill() }
         wait(for: [drained], timeout: 10.0)
 
         XCTAssertLessThan(

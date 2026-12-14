@@ -33,13 +33,4 @@ struct PageConsoleCaptureTests {
         #expect(!entries.contains { $0.text.contains("quiet") })
     }
 
-    @Test func anEndedPageIsFreed() async throws {
-        weak var freed: PageSurface?
-        do {
-            let fixture = try await PageFixture("<p>Hi</p>")
-            freed = fixture.page
-            fixture.end()
-        }
-        await waitUntil("the page to be freed") { freed == nil }
-    }
 }

@@ -47,8 +47,10 @@ final class ServedPageTests {
         for (name, text) in files { try text.write(to: site.appending(path: name), atomically: true, encoding: .utf8) }
     }
 
-    @Test func aFilePageFetchesItsDataAndRunsItsModules_andItsFolderStopsWithThePage() async throws {
+    @Test func aServedPageFetchesModulesReloadsAtItsScrollAndReleasesItsFolder() async throws {
+        folders.watchFolder = nil
         let page = PageSurface(folders: folders)
+        defer { page.end() }
         page.load(site.appending(path: "index.html"))
 
         let load = await page.settled(within: 10)
@@ -58,6 +60,14 @@ final class ServedPageTests {
         #expect(page.source == site.appending(path: "index.html"))
         #expect(await page.waitForText("fetched", within: 5))
         #expect(await page.waitForText("imported", within: 5))
+
+        let script = try await loadTallPage(page)
+        let servedFolder = try #require(page.servedFolders.keys.first)
+
+        _ = try await page.evaluate("history.scrollRestoration = 'manual'; scrollTo(0, 1200)", within: 5)
+        try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
+        page.servedFolderChanged(servedFolder)
+        await expectReloadAtScrollPosition(page)
 
         page.end()
         await waitUntil("the folder to stop", timeout: TestServerRoot.answerTimeout) {
@@ -90,19 +100,6 @@ final class ServedPageTests {
 
         _ = try await page.evaluate("scrollTo(0, 1200)", within: 5)
         try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
-        await expectReloadAtScrollPosition(page)
-    }
-
-    @Test func aFolderChangeRestoresScrollWithoutWebKitHistoryRestoration() async throws {
-        folders.watchFolder = nil
-        let page = PageSurface(folders: folders)
-        defer { page.end() }
-        let script = try await loadTallPage(page)
-        let servedFolder = try #require(page.servedFolders.keys.first)
-
-        _ = try await page.evaluate("history.scrollRestoration = 'manual'; scrollTo(0, 1200)", within: 5)
-        try "document.body.append('two');".write(to: script, atomically: true, encoding: .utf8)
-        page.servedFolderChanged(servedFolder)
         await expectReloadAtScrollPosition(page)
     }
 

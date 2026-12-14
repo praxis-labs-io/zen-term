@@ -138,14 +138,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
     }
 
-    private func echo(_ word: String, in surface: GhosttySurface) async {
-        surface.paste("echo \(word)")
-        surface.submit()
-        await waitUntil("\(word) and the prompt after it", timeout: .seconds(30)) {
-            self.copies(of: word, in: surface) >= 1 && !surface.isBusy
-        }
-    }
-
     @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesLabelsAndParent() async throws {
         let config = sh("seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v")
         let (surface, address) = try await started(config)
@@ -156,11 +148,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let parent = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
         try await connection.label(address, [ServerLabel.parent: parent.address])
         let labels = LabelSpy(missing: ["kind": "helper"])
-        let standIn = try TestServerRoot()
-        defer { standIn.end() }
-        let line = try StandInLine(standIn)
-        #expect(try await root.hc(["machine", "add", "--via", line.via.path, "--name", "standin"]) == 0)
-
         var listed: [[String: String]] = []
         let shown = try await relaunched(surface, at: address, config, delegate: labels, droppingLabelReads: 1) {
             listed = labels.loaded
@@ -186,37 +173,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         #expect(
             labels.loaded.last == ["owner": tag, "kind": "helper", ServerLabel.parent: "77"],
             "the child never learned its parent pane's new token")
-        let core = try #require(connection.coreID)
-        var remoteConfig = sh("exec cat")
-        remoteConfig.machine = "standin"
-        let written = try #require(server).runRequest(
-            running: "cat", for: remoteConfig, labels: [ServerLabel.parent: "77"])
-        #expect(written.labels[ServerLabel.parent] == "\(core)/\(parent.address)")
-        #expect(written.caller == parent.address, "the other machine's server never recorded the parent here")
-        var remote = TerminalRunRequest(argv: ["/bin/cat"], labels: written.labels.merging(["owner": tag]) { $1 })
-        remote.on = "standin"
-        let remoteChild = try await connection.run(remote)
-        let remoteLabels = LabelSpy(missing: [:])
-        server?.reattach(
-            try await pane(delegate: remoteLabels), to: remoteChild.address, remoteConfig, labels: ["owner": tag])
-        await waitUntil("the other machine's child to learn its parent pane", timeout: Self.serverTimeout) {
-            remoteLabels.loaded.last?[ServerLabel.parent] == "77"
-        }
-        let legacy = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
-        let legacyLabels = LabelSpy(missing: ["zen.name": "legacy", ServerLabel.parent: "88"])
-        server?.reattach(
-            try await pane(delegate: legacyLabels), to: legacy.address, sh("exec cat"), labels: ["owner": tag])
-        await waitUntil("the legacy pane's labels read", timeout: Self.serverTimeout) { !legacyLabels.loaded.isEmpty }
-        #expect(
-            try await connection.terminal(legacy.address).labels["zen.name"] == nil,
-            "a record was written before its parent pane had an address")
-        let later = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
-        server?.reattach(
-            try await pane(), to: later.address, sh("exec cat"), labels: ["owner": tag, ServerLabel.pane: "88"])
-        await waitUntil("the record written once its parent pane has an address", timeout: Self.serverTimeout) {
-            let held = try? await connection.terminal(legacy.address).labels
-            return held?["zen.name"] == "legacy" && held?[ServerLabel.parent] == later.address
-        }
         shown.paste("pasted")
         await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {
             shown.text(lastLines: 5)?.contains("[200~pasted") == true

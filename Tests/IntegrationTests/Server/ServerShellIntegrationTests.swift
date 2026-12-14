@@ -109,21 +109,7 @@ final class ServerShellIntegrationTests: ServedSurfaceSuite {
 
         type("false\r")
         await waitUntil("the exit code", timeout: Self.serverTimeout) { spy.finished.last?.exitCode == 1 }
-    }
-
-    @Test func aProgramSeesXterm256colorAndInfocmpResolvesIt() async throws {
-        let script = """
-            printf 'TERM=%s\\n' "$TERM"
-            infocmp -x >/dev/null 2>&1 && echo INFOCMP=ok || echo INFOCMP=missing
-            exec sleep 100
-            """
-        let argv = ["/bin/sh", "-c", script]
-        let launch = ShellIntegrationLaunch(
-            argv: argv, on: .thisMac(reported: nil), thisMac: ProcessInfo.processInfo.environment,
-            appBin: ShellIntegrationLaunch.executableDirectory)
-        let terminal = try await connection.run(
-            TerminalRunRequest(argv: launch.argv, environment: launch.environment, labels: ["owner": "zen-777-tests"]))
-        let (_, grid) = try await attachedSurface(to: terminal)
+        type("printf 'TERM=%s\\n' \"$TERM\"; infocmp -x >/dev/null 2>&1 && echo INFOCMP=ok || echo INFOCMP=missing\r")
 
         let term = await awaitLine(grid) { $0.hasPrefix("TERM=") }
         let info = await awaitLine(grid) { $0.hasPrefix("INFOCMP=") }
