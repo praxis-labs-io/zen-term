@@ -225,6 +225,8 @@ zen pane navigate spec --reload                                         # reload
   > label stay visible at this width or disappear with the sidebar?
 - Leave the review pane open while you wait for the reply.
 - If the page can't open, give the URL or file path with the same question.
+  For a preview on another machine, use a URL the user can reach if you have
+  one. Otherwise name the machine and say how to open the preview there.
   Never switch tabs or take focus to work around it.
 
 ## Waiting
