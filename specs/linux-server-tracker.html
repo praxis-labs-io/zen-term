@@ -10,11 +10,14 @@
 <tr><td>#801</td><td>ZEN-1126 Linux zen, <code>--keep-edits</code></td></tr>
 <tr><td>#807</td><td>ZEN-1301, ZEN-1306 bash integration, terminfo, kept runs</td></tr>
 <tr><td>#809</td><td>ZEN-1303, ZEN-1304, ZEN-1305 zen.gz, notices, Linux zen CI job</td></tr>
+<tr><td>#819</td><td>ZEN-1309 Linux zen --version prints the release version</td></tr>
+<tr><td>#821</td><td>ZEN-1312 zen setup keeps settings.json key order and indentation</td></tr>
+<tr><td>zen-server #59, #824</td><td>ZEN-1310 zen-server pins Rust 1.95.0 and Zig 0.17.0; zen-term pin moved to 2b14cb1</td></tr>
 <tr><td>—</td><td>ZEN-1311 notarized with the payloads; Add Machine from a packaged app</td></tr>
-<tr><td>#815</td><td>docs: shipped design folded into <code>docs/architecture.md</code> (auto-merge on)</td></tr></table>
+<tr><td>#815</td><td>docs: shipped design folded into <code>docs/architecture.md</code> </td></tr></table>
 <h2>Related, outside this project</h2>
 <table><tr><th>Ticket</th><th>Project</th><th>What</th></tr>
-<tr><td>ZEN-1330</td><td>CI and test suite overhaul</td><td>Decide whether the Linux zen CI job is required</td></tr>
+<tr><td>ZEN-1330</td><td>CI and test suite overhaul</td><td>Done in #820: Linux zen is a required check</td></tr>
 <tr><td>ZEN-1307, ZEN-1321</td><td>CI</td><td>Web pane test flakes hit while shipping</td></tr>
 <tr><td>ZEN-1331</td><td>Linux server</td><td>Canceled: terminfo() already reads the hex 78/ layout</td></tr></table>
 <script>
@@ -27,20 +30,6 @@ const STATES = {
   blocked: { label:"Blocked",     color:"var(--d)" },
 };
 const lanes = [
-  { name:"Small fixes, any order", tickets:[
-    { id:"ZEN-1309", state:"working", size:"S", repo:"zen-term", title:"Print the release version from Linux zen --version",
-      why:"Linux zen prints 0.0.0+src, so a bug report from Linux can't name its build.",
-      done:["zen --version on Linux prints the version and build the Mac zen from that release prints","bin/linux-zen check asserts it"],
-      next:"Sonnet helper zen-1309 implementing, then PR. Find where the Mac build stamps the version and pass the same value to bin/linux-zen build." },
-    { id:"ZEN-1312", state:"working", size:"S", repo:"zen-term", title:"Keep ~/.claude/settings.json key order when zen setup adds its hook",
-      why:"Setup rewrites the whole file with sorted keys, so a one-hook change touches every line.",
-      done:["Adding or removing the hook keeps every other key's order and the indentation","Tested with keys out of sorted order"],
-      next:"Sonnet helper zen-1312 implementing, then PR. Edit only hooks.SessionStart in the AgentSetup settings writer, or use an order-keeping encoder." },
-    { id:"ZEN-1310", state:"working", size:"S", repo:"zen-server", title:"Pin the Rust and Zig toolchains the Linux build needs",
-      why:"zen-server has no pin, and its Linux build borrows zen-term's Rust 1.95 and Zig 0.17.",
-      done:["One pin the scripts read, matching zen-term's","scripts/zenterm-server --linux runs from a fresh checkout"],
-      next:"Sonnet helper zen-1310 implementing, then PR. Choose mise.toml or rust-toolchain.toml plus a documented Zig version; herdr-core upstream stays lean." },
-  ]},
   { name:"Handback design, in order", tickets:[
     { id:"ZEN-1201", state:"backlog", size:"M", repo:"zen-term", title:"Show a waiting float or split whose tab is gone on a machine no app runs on",
       why:"On a Linux machine nothing decides the tab is gone, so the terminal stays unshown. It keeps running and zen reaches it.",
