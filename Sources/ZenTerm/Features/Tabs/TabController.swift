@@ -40,6 +40,7 @@ final class TabController: NSObject {
     private let content = NSView()
     private let paneCanvas: PaneCanvasController
     private let paneFloats: PaneFloats
+    private lazy var pageFloats = makePageFloats()
     private let canvas: NSView
 
     private static var bottomDrawerFraction: CGFloat { GeneralConfig.current.bottomDrawerFraction }
@@ -156,8 +157,8 @@ final class TabController: NSObject {
     var pinnedTitle: String?
     var title: String { pinnedTitle ?? liveTitle }
     var liveTitle: String { paneCanvas.title }
-    // The folder the tab's name reads, which a focused drawer does not change.
-    var paneFolder: URL? { paneCanvas.focusedCWD }
+    // The folder the tab's name reads, which a focused drawer or web pane does not change: a page's folder only resolves its addresses.
+    var paneFolder: URL? { paneCanvas.focusesPage ? nil : paneCanvas.focusedCWD }
     // Falls back to the pane, because nil reads downstream as "no repository".
     var focusedCWD: URL? { focusedDrawerSurface?.currentDirectory ?? paneCanvas.focusedCWD }
 
@@ -200,10 +201,13 @@ final class TabController: NSObject {
 
     var isDrawerFocused: Bool { focusedPanel != .pane }
 
-    // The pane the tab is named for, which a focused drawer does not change.
-    var focusedPaneSurfaceID: SurfaceID? { paneCanvas.focusedSurfaceID }
-
     var focusesPage: Bool { paneCanvas.focusesPage }
+
+    var tabChip: ProcessIcon? {
+        if let chip = paneCanvas.focusedPageChip { return chip }
+        guard let id = paneCanvas.focusedSurfaceID, let surface = paneCanvas.surface(id) else { return nil }
+        return running(id, surface).process
+    }
 
     var focusedSurfaceID: SurfaceID? {
         switch focusedPanel {
@@ -279,6 +283,8 @@ final class TabController: NSObject {
     var onOverlayStateChanged: (() -> Void)?
 
     var onRequestToast: ((ToastContent) -> Void)?
+    var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
+    var onFocusOpenPage: ((Int) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
@@ -406,6 +412,8 @@ final class TabController: NSObject {
         }
         paneCanvas.onSurfaceStartFailed = { [weak self] retry, close in self?.onPaneStartFailed?(retry, close) }
         paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
+        paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         wireFloats()
     }
 
@@ -526,16 +534,55 @@ final class TabController: NSObject {
         paneCanvas.paneHandles.first { addressOf($0.surface) == address }
     }
 
-    var pageHandles: [PageHandle] { paneCanvas.pageHandles }
+    var pageHandles: [PageHandle] { paneCanvas.pageHandles + pageFloats.handles }
+
+    func closePageFloat() -> Bool { pageFloats.closeTopmost() }
+
+    func openFloatPage(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
+        pageFloats.open(address, cwd: cwd ?? sessionCWD, record: record)
+    }
+
+    private func makePageFloats() -> PageFloats {
+        let floats = PageFloats(
+            host: content, folders: paneCanvas.pageFolders, workspace: openedCWD, favicons: paneCanvas.pageFavicons,
+            machine: machine)
+        floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
+        floats.onTopClosed = { [weak self] in self?.restoreUnifiedFocus() }
+        floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
+        floats.onConfirmPageDownload = { [weak paneCanvas] page, name, site, answer in
+            guard let paneCanvas else { return answer(false) }
+            paneCanvas.page(page, confirmDownload: name, from: site, answer: answer)
+        }
+        floats.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
+        floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
+        return floats
+    }
 
     func openPage(_ address: String, beside token: Int, toward side: Direction, cwd: URL?, record: PaneRecord) -> Int? {
         paneCanvas.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
     }
 
-    func focusPane(token: Int) { paneCanvas.focus(token: token) }
+    func focusPane(token: Int) {
+        if pageFloats.contains(token: token) { return pageFloats.focus(token: token) }
+        if zoomedPanel != .pane || paneCanvas.focusedPaneToken != token { exitZoomIfNeeded(animated: false) }
+        paneCanvas.focus(token: token)
+    }
+
+    func openWebPane(_ address: String, toward side: Direction) {
+        if isZoomed { return toastZoomBlocked("open a web pane") }
+        guard let anchor = paneCanvas.focusedPaneToken,
+            let token = paneCanvas.openPage(address, beside: anchor, toward: side, cwd: nil, record: PaneRecord())
+        else { return NSSound.beep() }
+        paneCanvas.focus(token: token)
+        if address.isEmpty { editAddress(ofPage: token) }
+    }
+
+    func editAddress(ofPage token: Int) { paneCanvas.editAddress(ofPage: token) }
 
     func close(pane token: Int, by closer: TerminalCloser) {
         if paneFloats.contains(token: token) { return paneFloats.close(token: token, by: closer) }
+        if pageFloats.contains(token: token) { return pageFloats.close(token: token) }
         paneCanvas.close(token: token, by: closer)
     }
 
@@ -544,7 +591,7 @@ final class TabController: NSObject {
         paneCanvas.updateRecord(token: token, change)
     }
 
-    func isFloatPane(token: Int) -> Bool { paneFloats.contains(token: token) }
+    func isFloatPane(token: Int) -> Bool { paneFloats.contains(token: token) || pageFloats.contains(token: token) }
 
     // Starts hidden, sized to the card the window will show it in, so showing it does not reflow it.
     func openFloatPane(
@@ -619,6 +666,7 @@ final class TabController: NSObject {
 
     func shutdown(by closer: TerminalCloser, keepingPageImages: Bool = false) {
         paneFloats.shutdown(by: closer)
+        pageFloats.shutdown()
         paneCanvas.shutdown(by: closer, keepingPageImages: keepingPageImages)
         bottomDrawerSurface?.terminate(by: closer)
         bottomDrawerSurface = nil
@@ -759,6 +807,7 @@ final class TabController: NSObject {
     }
 
     func restoreUnifiedFocus() {
+        if pageFloats.focusTopmost() { return }
         switch focusedPanel {
         case .pane: paneCanvas.focusActivePane()
         case .bottomDrawer: focusDrawer(.bottom)

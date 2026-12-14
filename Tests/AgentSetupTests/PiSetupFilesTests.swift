@@ -18,11 +18,11 @@ final class PiSetupFilesTests: XCTestCase {
 
     private func makeApp() throws -> URL {
         let contents = root.appendingPathComponent("ZenTerm.app/Contents")
-        let pi = contents.appendingPathComponent("Resources/\(PiSetupFiles.bundleName).bundle/Pi")
+        let pi = contents.appendingPathComponent("Resources/\(BundledAgentFiles.bundleName).bundle/Pi")
         try FileManager.default.createDirectory(at: pi, withIntermediateDirectories: true)
         try Data("skill".utf8).write(to: pi.appendingPathComponent("SKILL.md"))
-        try Data("extension".utf8).write(to: pi.appendingPathComponent(PiSetup.extensionFileName))
-        try Data("aaa\nbbb\n".utf8).write(to: pi.appendingPathComponent(PiSetupFiles.shippedDigestsFileName))
+        try Data("extension".utf8).write(to: pi.appendingPathComponent("zenterm.js"))
+        try Data("aaa\nbbb\n".utf8).write(to: pi.appendingPathComponent(BundledAgentFiles.shippedDigestsFileName))
         try Data(
             #"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleVersion</key>"#
                 .appending("<string>412</string></dict></plist>").utf8
@@ -38,13 +38,13 @@ final class PiSetupFilesTests: XCTestCase {
         Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
     }
 
-    private var shipped: PiSetupFiles? {
-        PiSetupFiles.bundled(beside: buildFolder.appendingPathComponent("zen"))
+    private var shipped: BundledAgentFiles? {
+        BundledAgentFiles.bundled(for: .pi, beside: buildFolder.appendingPathComponent("zen"))
     }
 
     private func runExtension(environment: [String: String]) throws -> [String: String] {
         let extensionFile = root.appendingPathComponent("zenterm.mjs")
-        try XCTUnwrap(shipped).extensionFile.write(to: extensionFile)
+        try XCTUnwrap(shipped).contents[1].write(to: extensionFile)
         let harness = root.appendingPathComponent("harness.mjs")
         try Data(
             """
@@ -100,9 +100,9 @@ final class PiSetupFilesTests: XCTestCase {
 
     func test_readsTheFilesInTheAppsResources() throws {
         XCTAssertEqual(
-            PiSetupFiles.bundled(beside: try makeApp()),
-            PiSetupFiles(
-                skill: Data("skill".utf8), extensionFile: Data("extension".utf8),
+            BundledAgentFiles.bundled(for: .pi, beside: try makeApp()),
+            BundledAgentFiles(
+                [Data("skill".utf8), Data("extension".utf8)],
                 shippedDigests: ["aaa", "bbb"], build: 412))
     }
 
@@ -112,25 +112,25 @@ final class PiSetupFilesTests: XCTestCase {
         try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: zen)
 
-        XCTAssertNotNil(PiSetupFiles.bundled(beside: link))
+        XCTAssertNotNil(BundledAgentFiles.bundled(for: .pi, beside: link))
     }
 
     func test_aBuildFromSourceReadsTheBundleBesideIt() throws {
         let files = try XCTUnwrap(shipped)
 
-        XCTAssertTrue(String(decoding: files.skill, as: UTF8.self).hasPrefix("---\nname: zen\n"))
-        XCTAssertTrue(String(decoding: files.extensionFile, as: UTF8.self).contains("before_agent_start"))
+        XCTAssertTrue(String(decoding: files.contents[0], as: UTF8.self).hasPrefix("---\nname: zen\n"))
+        XCTAssertTrue(String(decoding: files.contents[1], as: UTF8.self).contains("before_agent_start"))
     }
 
     func test_theShippedListNamesTheSkillAndExtensionThisBuildShips() throws {
         let files = try XCTUnwrap(shipped)
 
-        for (name, data) in [("SKILL.md", files.skill), (PiSetup.extensionFileName, files.extensionFile)] {
-            let digest = PiSetupFiles.digest(of: data)
+        for (name, data) in [("SKILL.md", files.contents[0]), ("zenterm.js", files.contents[1])] {
+            let digest = BundledAgentFiles.digest(of: data)
             XCTAssertTrue(
                 files.isShipped(data),
                 "\(name) changed. Add the line \(digest) to Sources/AgentSetup/Pi/"
-                    + "\(PiSetupFiles.shippedDigestsFileName), so the next build can replace this copy.")
+                    + "\(BundledAgentFiles.shippedDigestsFileName), so the next build can replace this copy.")
         }
     }
 
@@ -150,7 +150,7 @@ final class PiSetupFilesTests: XCTestCase {
     }
 
     func test_theExtensionReadsNoPaneJSON() throws {
-        let extensionFile = String(decoding: try XCTUnwrap(shipped).extensionFile, as: UTF8.self)
+        let extensionFile = String(decoding: try XCTUnwrap(shipped).contents[1], as: UTF8.self)
 
         XCTAssertFalse(extensionFile.contains("JSON.parse"))
         XCTAssertFalse(extensionFile.contains("ZEN_CONTROL_SOCK"))
@@ -159,7 +159,7 @@ final class PiSetupFilesTests: XCTestCase {
     func test_shippedCopiesHaveNoEmDashes() throws {
         let files = try XCTUnwrap(shipped)
 
-        XCTAssertFalse(String(decoding: files.skill, as: UTF8.self).contains("\u{2014}"))
-        XCTAssertFalse(String(decoding: files.extensionFile, as: UTF8.self).contains("\u{2014}"))
+        XCTAssertFalse(String(decoding: files.contents[0], as: UTF8.self).contains("\u{2014}"))
+        XCTAssertFalse(String(decoding: files.contents[1], as: UTF8.self).contains("\u{2014}"))
     }
 }

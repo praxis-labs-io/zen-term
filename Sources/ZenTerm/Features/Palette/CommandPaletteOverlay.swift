@@ -15,11 +15,18 @@ final class CommandPaletteOverlay: PaletteOverlay {
     // Filtered rows lose their header, so they name their category instead.
     private var namesCategories = false
 
+    // A relative path typed as an address resolves against it.
+    private let folder: URL?
+    private let local: Bool
+    private var pageLookup: Task<Void, Never>?
+
     init(
-        commands: @escaping () -> [PaletteCommand],
+        commands: @escaping () -> [PaletteCommand], folder: URL? = nil, local: Bool = true,
         onRun: @escaping (PaletteCommand.Action) -> Void, onDismiss: @escaping () -> Void
     ) {
         self.resolveCommands = commands
+        self.folder = folder
+        self.local = local
         let resolved = commands()
         self.commands = resolved
         self.rows = Self.grouped(resolved)
@@ -73,8 +80,10 @@ final class CommandPaletteOverlay: PaletteOverlay {
         return false
     }
 
-    /// A category-only hit ranks below every title hit, so it never preselects a command the query did not name.
+    /// A query that names a page leads with its open rows. A category-only hit ranks below every title hit, so it never
+    /// preselects a command the query did not name.
     override func applyFilter(query: String) {
+        pageLookup?.cancel()
         let q = query.trimmingCharacters(in: .whitespaces)
         namesCategories = !q.isEmpty
         for case let row as CommandRowView in rowViews { row.namesCategory = namesCategories }
@@ -98,6 +107,12 @@ final class CommandPaletteOverlay: PaletteOverlay {
                     return a.command.title.localizedCaseInsensitiveCompare(b.command.title) == .orderedAscending
                 }
                 .map { .command($0.command) }
+            pageLookup = Task { [weak self, folder, local] in
+                let pages = await CommandCatalog.pageCommands(for: q, folder: folder, local: local)
+                guard let self, !Task.isCancelled, !pages.isEmpty else { return }
+                self.rows.insert(contentsOf: pages.map { .command($0) }, at: 0)
+                self.refreshRows()
+            }
         }
     }
 

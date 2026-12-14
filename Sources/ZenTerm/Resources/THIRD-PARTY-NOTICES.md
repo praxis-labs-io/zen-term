@@ -3251,7 +3251,7 @@ SOFTWARE.
 
 The ZenTerm app icon is Lucide's `origami` mark, drawn from its SVG path data in `icon/make-icon.swift`. `origami.svg` also ships in the app's resource bundle. Reproduced whole, including the Feather portion Lucide carries. The `origami` mark is not in Lucide's list of Feather-derived icons, so only the ISC terms apply to it.
 
-The generic process chips and the command palette's category chips draw Lucide glyphs that ship in the resource bundle: `app-window.svg`, `arrow-up-down.svg`, `bot.svg`, `columns-2.svg`, `database.svg`, `file-text.svg`, `flask-conical.svg`, `folder.svg`, `gauge.svg`, `git-branch.svg`, `hammer.svg`, `hourglass.svg`, `key-round.svg`, `package.svg`, `panel-top.svg`, `scroll-text.svg`, `search.svg`, `send.svg`, `server.svg`, `settings.svg`, `terminal.svg` and `text-cursor-input.svg`. Of these, `database`, `search`, `server` and `terminal` are in the Feather-derived list below, so the MIT terms apply to them as well. The workspace picker's New Workspace and Add Workspace… rows draw `plus.svg` and `folder-plus.svg`, from lucide-static 1.79.0. `plus` is in the Feather-derived list below, so the MIT terms apply to it as well; `folder-plus` is not, so only the ISC terms apply to it. A pane header's link-state chips draw `unlink-2.svg`, `rotate-cw.svg` and `server-off.svg`, from lucide-static 1.79.0, and `hourglass.svg`; none of the three is in the Feather-derived list, so only the ISC terms apply to them. A checklist's checked box draws `check.svg`, from lucide-static 1.79.0; `check` is in the Feather-derived list below, so the MIT terms apply to it as well. A web pane's chip draws `globe.svg`, from lucide-static 1.79.0; `globe` is not in the Feather-derived list, so only the ISC terms apply to it.
+The generic process chips and the command palette's category chips draw Lucide glyphs that ship in the resource bundle: `app-window.svg`, `arrow-up-down.svg`, `bot.svg`, `columns-2.svg`, `database.svg`, `file-text.svg`, `flask-conical.svg`, `folder.svg`, `gauge.svg`, `git-branch.svg`, `hammer.svg`, `hourglass.svg`, `key-round.svg`, `package.svg`, `panel-top.svg`, `scroll-text.svg`, `search.svg`, `send.svg`, `server.svg`, `settings.svg`, `terminal.svg` and `text-cursor-input.svg`. Of these, `database`, `search`, `server` and `terminal` are in the Feather-derived list below, so the MIT terms apply to them as well. The workspace picker's New Workspace and Add Workspace… rows draw `plus.svg` and `folder-plus.svg`, from lucide-static 1.79.0. `plus` is in the Feather-derived list below, so the MIT terms apply to it as well; `folder-plus` is not, so only the ISC terms apply to it. A pane header's link-state chips draw `unlink-2.svg`, `rotate-cw.svg` and `server-off.svg`, from lucide-static 1.79.0, and `hourglass.svg`; none of the three is in the Feather-derived list, so only the ISC terms apply to them. A checklist's checked box draws `check.svg`, from lucide-static 1.79.0; `check` is in the Feather-derived list below, so the MIT terms apply to it as well. A web pane's chip draws `globe.svg`, from lucide-static 1.79.0; `globe` is not in the Feather-derived list, so only the ISC terms apply to it. A web pane showing a file draws `image.svg`, `film.svg` or `file-text.svg` for its kind; `image.svg` and `film.svg` are from lucide-static 1.79.0, and neither is in the Feather-derived list, so only the ISC terms apply to them.
 
 ```text
 ISC License
@@ -3303,7 +3303,7 @@ SOFTWARE.
 
 **CC0 1.0**
 
-The brand marks in the tool-float icon picker and the process chips: `git.svg`, `github.svg`, `linear.svg`, `neovim.svg`, `vim.svg`, `emacs.svg`, `helix.svg`, `claude.svg`, `openai.svg`, `gemini.svg`, `copilot.svg`, `opencode.svg`, `ollama.svg`, `docker.svg`, `kubernetes.svg`, `postgres.svg`, `sqlite.svg`, `htop.svg`, `slack.svg`, `spotify.svg`, `podman.svg`, `terraform.svg`, `mysql.svg`, `redis.svg`, `python.svg`, `nodedotjs.svg`, `bun.svg`, `deno.svg`, `rust.svg`, `go.svg`, `ruby.svg`, `swift.svg`, `homebrew.svg`, `npm.svg`, `pnpm.svg`, `yarn.svg` and `tmux.svg`. `gemini-color.svg` is Simple Icons' Gemini path with Gemini's gradient added. CC0 waives attribution, so this entry is a courtesy rather than an obligation. It covers the artwork only, not the trademarks the marks depict.
+The brand marks in the tool-float icon picker and the process chips: `git.svg`, `github.svg`, `linear.svg`, `neovim.svg`, `vim.svg`, `emacs.svg`, `helix.svg`, `claude.svg`, `openai.svg`, `gemini.svg`, `copilot.svg`, `opencode.svg`, `ollama.svg`, `docker.svg`, `kubernetes.svg`, `postgres.svg`, `sqlite.svg`, `htop.svg`, `slack.svg`, `spotify.svg`, `podman.svg`, `terraform.svg`, `mysql.svg`, `redis.svg`, `python.svg`, `nodedotjs.svg`, `bun.svg`, `deno.svg`, `rust.svg`, `go.svg`, `ruby.svg`, `swift.svg`, `homebrew.svg`, `npm.svg`, `pnpm.svg`, `yarn.svg` and `tmux.svg`. A web pane showing a file draws `markdown.svg`, `html5.svg` or `json.svg` for its kind. `gemini-color.svg` is Simple Icons' Gemini path with Gemini's gradient added. CC0 waives attribution, so this entry is a courtesy rather than an obligation. It covers the artwork only, not the trademarks the marks depict.
 
 ### Pi
 
@@ -3315,6 +3315,36 @@ The brand marks in the tool-float icon picker and the process chips: `git.svg`, 
 MIT License
 
 Copyright (c) 2025 Mario Zechner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Antigravity
+
+**MIT**
+
+`antigravity.svg`, the Google Antigravity mark, uses the monochrome path from [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/master/src/Antigravity/components/Mono.tsx) scaled to fit the chip. Google owns the Antigravity mark.
+
+```text
+MIT License
+
+Copyright (c) 2023 LobeHub
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

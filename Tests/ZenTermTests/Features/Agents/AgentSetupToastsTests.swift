@@ -12,37 +12,37 @@ final class AgentSetupToastsTests {
     private static let offerTitle = "Teach Pi to Use zen?"
     private static let updateTitle = "Update zen for Pi?"
     private static let updatedTitle = "Updated zen for Pi"
-    private let files = PiSetupFiles(
-        skill: Data("skill".utf8), extensionFile: Data("extension".utf8),
+    private let files = BundledAgentFiles(
+        [Data("skill".utf8), Data("extension".utf8)],
         shippedDigests: [
-            PiSetupFiles.digest(of: Data("older".utf8)), PiSetupFiles.digest(of: Data("extension".utf8)),
+            BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("extension".utf8)),
         ])
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-setup-\(UUID().uuidString)")
     private let suiteName = "zenterm-pi-offer-\(UUID().uuidString)"
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
     private let presenter: ToastPresenter
-    private let offer: PiSetupOffer
+    private let offer: AgentSetupOffer
     private let agentSetup: AgentSetupToasts
 
     init() throws {
-        PiCodeSetup.filesOverrideForTesting = files
-        PiCodeSetup.configRootOverrideForTesting = root
+        AgentCodeSetup.testFiles[.pi] = files
+        AgentCodeSetup.testEnvironments[.pi] = ["PI_CODING_AGENT_DIR": root.path]
         let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
-        let offer = PiSetupOffer(defaults: try #require(UserDefaults(suiteName: suiteName)))
+        let offer = AgentSetupOffer(defaults: try #require(UserDefaults(suiteName: suiteName)))
         self.presenter = presenter
         self.offer = offer
-        agentSetup = AgentSetupToasts(toasts: { presenter }, claudeOffer: { nil }, piOffer: { offer })
+        agentSetup = AgentSetupToasts(toasts: { presenter }, offer: { offer })
     }
 
     isolated deinit {
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: root)
-        PiCodeSetup.filesOverrideForTesting = nil
-        PiCodeSetup.configRootOverrideForTesting = nil
+        AgentCodeSetup.testFiles[.pi] = nil
+        AgentCodeSetup.testEnvironments[.pi] = nil
     }
 
     private func piStarted() {
-        offer.piStarted { [agentSetup] in agentSetup.showPiStartup($0) }
+        offer.started(.pi) { [agentSetup] in agentSetup.showStartup($0, for: .pi) }
     }
 
     private func toast(titled title: String) -> ToastView? {
@@ -56,9 +56,9 @@ final class AgentSetupToastsTests {
     }
 
     private func install(skill: Data) throws {
-        let setup = PiSetup(configRoot: root, files: files)
+        let setup = AgentSetup(.pi, files: files, environment: ["PI_CODING_AGENT_DIR": root.path])
         _ = try setup.install()
-        try skill.write(to: setup.skillURL)
+        try skill.write(to: root.appendingPathComponent("skills/zen/SKILL.md"))
     }
 
     @Test func setUpInstallsAndConfirms() async throws {
@@ -71,7 +71,7 @@ final class AgentSetupToastsTests {
         setUp.performClick(nil)
 
         await waitUntil("the Pi setup confirmation") { toast(titled: "Pi Can Use zen") != nil }
-        #expect(try PiSetup(configRoot: root, files: files).state() == .current)
+        #expect(try AgentSetup(.pi, files: files, environment: ["PI_CODING_AGENT_DIR": root.path]).state() == .current)
     }
 
     @Test func anOlderShippedSetupIsUpdatedInPlace() async throws {
@@ -80,7 +80,7 @@ final class AgentSetupToastsTests {
         piStarted()
 
         await waitUntil("the Pi update notice") { toast(titled: Self.updatedTitle) != nil }
-        #expect(try PiSetup(configRoot: root, files: files).state() == .current)
+        #expect(try AgentSetup(.pi, files: files, environment: ["PI_CODING_AGENT_DIR": root.path]).state() == .current)
         #expect(toast(titled: Self.updateTitle) == nil)
     }
 
@@ -91,6 +91,6 @@ final class AgentSetupToastsTests {
         piStarted()
 
         await waitUntil("the Pi update offer") { toast(titled: Self.updateTitle) != nil }
-        #expect(try Data(contentsOf: PiSetup(configRoot: root, files: files).skillURL) == edited)
+        #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == edited)
     }
 }

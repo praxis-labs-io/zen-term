@@ -7,6 +7,9 @@ final class LoopbackSite: Sendable {
     struct Page: Sendable {
         let status: Int
         let html: String
+        var method: String?
+        var body: String?
+        var headers: [String: String] = [:]
     }
 
     private let listener: NWListener
@@ -64,11 +67,28 @@ final class LoopbackSite: Sendable {
                 if !isComplete { self.read(connection, received: received) }
                 return
             }
-            let path = head.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+            let request = head.split(separator: " ")
+            let path = request.dropFirst().first.map(String.init) ?? "/"
             guard let page = self.pages[path] else { return }
+            if let method = page.method, request.first.map(String.init) != method {
+                connection.cancel()
+                return
+            }
+            if let body = page.body, let range = received.range(of: Data("\r\n\r\n".utf8)) {
+                let payload = received[range.upperBound...]
+                if payload.count < body.utf8.count, !isComplete {
+                    self.read(connection, received: received)
+                    return
+                }
+                guard String(decoding: payload, as: UTF8.self) == body else {
+                    connection.cancel()
+                    return
+                }
+            }
             let body = Data(page.html.utf8)
             let header =
                 "HTTP/1.1 \(page.status) Status\r\nContent-Type: text/html\r\nContent-Length: \(body.count)\r\n"
+                + page.headers.sorted(by: { $0.key < $1.key }).map { "\($0.key): \($0.value)\r\n" }.joined()
                 + "Connection: close\r\n\r\n"
             connection.send(
                 content: Data(header.utf8) + body,

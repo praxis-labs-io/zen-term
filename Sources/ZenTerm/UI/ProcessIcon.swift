@@ -8,6 +8,8 @@ struct ProcessIcon: Equatable {
     enum Look: Equatable {
         case brand(fill: TerminalColor, glyph: TerminalColor)
         case artwork(fill: TerminalColor)
+        // The one look whose image arrives at runtime: a site's favicon, compared by identity.
+        case favicon(NSImage)
         case neutral
         case muted
         case faint
@@ -52,6 +54,7 @@ struct ProcessIcon: Equatable {
     var image: NSImage? {
         switch look {
         case .artwork: return BrandMark.artwork(mark)
+        case .favicon(let image): return image
         case .catalog: return IconCatalog.image(mark, weight: .regular)
         case .brand, .neutral, .muted, .faint, .purpose, .accent, .warning: return BrandMark.image(mark)
         }
@@ -95,6 +98,22 @@ struct ProcessIcon: Equatable {
     static let reconnecting = warning("Reconnecting", "rotate-cw")
     static let waiting = warning("Waiting", "hourglass")
     static let notConnected = warning("Not Connected", "server-off")
+
+    // A page showing a file takes its kind's chip, whatever favicon it declares; a site takes its favicon, else the globe.
+    static func forPage(file: URL?, contentType: String?, favicon: NSImage? = nil) -> ProcessIcon {
+        guard let file else {
+            return favicon.map { ProcessIcon(name: web.name, mark: web.mark, look: .favicon($0), scale: brandScale) }
+                ?? web
+        }
+        switch PageFileKind.of(file, contentType: contentType) {
+        case .markdown: return brand("Markdown", "markdown", 0x000000, 0xFFFFFF)
+        case .html: return brand("HTML", "html5", 0xE34F26, 0xFFFFFF)
+        case .json: return brand("JSON", "json", 0x000000, 0xFFFFFF)
+        case .image: return kind("Image", "image", .blue)
+        case .video: return kind("Video", "film", .blue)
+        case .document: return kind("Document", "file-text", .blue)
+        }
+    }
 
     static func sizedBy(_ owner: TerminalSizeOwner) -> ProcessIcon {
         switch owner {
@@ -145,7 +164,7 @@ struct ProcessIcon: Equatable {
     // An agent names itself in words (`Claude Code`), so any one of them can be its program.
     static func forAgent(_ name: String) -> ProcessIcon {
         let words = Set(name.lowercased().split { !$0.isLetter }.map(String.init))
-        return agents.first { words.contains($0.program) }?.icon ?? unknownAgent
+        return agents.first { !words.isDisjoint(with: $0.names) }?.icon ?? unknownAgent
     }
 
     // Lucide draws inside a margin the brand marks lack, so its glyphs take a slightly larger box.
@@ -183,14 +202,15 @@ struct ProcessIcon: Equatable {
         TerminalColor(red: UInt8(hex >> 16 & 0xFF), green: UInt8(hex >> 8 & 0xFF), blue: UInt8(hex & 0xFF))
     }
 
-    private static let agents: [(program: String, icon: ProcessIcon)] = [
-        ("claude", brand("Claude Code", "claude", 0xD97757, 0xFFFFFF)),
-        ("codex", brand("Codex", "openai", 0xFFFFFF, 0x0D0D0D)),
-        ("gemini", artwork("Gemini", "gemini-color", 0xFFFFFF)),
-        ("copilot", brand("Copilot", "copilot", 0x0D1117, 0xFFFFFF)),
-        ("opencode", brand("OpenCode", "opencode", 0x0A0A0A, 0xF1ECEC, scale: 0.9)),
-        ("pi", artwork("Pi", "pi-agent", 0x141414)),
-        ("ollama", brand("Ollama", "ollama", 0xFFFFFF, 0x000000)),
+    private static let agents: [(names: [String], icon: ProcessIcon)] = [
+        (["claude"], brand("Claude Code", "claude", 0xD97757, 0xFFFFFF)),
+        (["codex"], brand("Codex", "openai", 0xFFFFFF, 0x0D0D0D)),
+        (["agy", "antigravity"], brand("Antigravity", "antigravity", 0x0F1117, 0xFFFFFF)),
+        (["gemini"], artwork("Gemini", "gemini-color", 0xFFFFFF)),
+        (["copilot"], brand("Copilot", "copilot", 0x0D1117, 0xFFFFFF)),
+        (["opencode"], brand("OpenCode", "opencode", 0x0A0A0A, 0xF1ECEC, scale: 0.9)),
+        (["pi"], artwork("Pi", "pi-agent", 0x141414)),
+        (["ollama"], brand("Ollama", "ollama", 0xFFFFFF, 0x000000)),
     ]
 
     // Brand colors are the one place the chrome names a color: they belong to the brand, never the theme.
@@ -249,15 +269,18 @@ struct ProcessIcon: Equatable {
     ]
 
     private static let byProgram: [String: ProcessIcon] = Dictionary(
-        agents.map { ($0.program, $0.icon) } + programs.flatMap { entry in entry.names.map { ($0, entry.icon) } },
+        (agents + programs).flatMap { entry in entry.names.map { ($0, entry.icon) } },
         uniquingKeysWith: { first, _ in first })
 
     private static let byMark: [String: ProcessIcon] = Dictionary(
         (agents.map(\.icon) + programs.map(\.icon)).map { ($0.mark, $0) }, uniquingKeysWith: { first, _ in first })
 
     static var allForTesting: [ProcessIcon] {
-        [shell, unknownAgent, worktree] + agents.map(\.icon) + programs.map(\.icon)
+        [shell, unknownAgent, worktree, web] + agents.map(\.icon) + programs.map(\.icon)
+            + ["md", "html", "json", "png", "mp4", "pdf"].map {
+                forPage(file: URL(fileURLWithPath: "/page.\($0)"), contentType: nil)
+            }
     }
 
-    static var programNamesForTesting: [String] { agents.map(\.program) + programs.flatMap(\.names) }
+    static var programNamesForTesting: [String] { (agents + programs).flatMap(\.names) }
 }

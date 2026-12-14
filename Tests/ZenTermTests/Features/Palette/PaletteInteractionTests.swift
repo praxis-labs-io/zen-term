@@ -194,6 +194,38 @@ final class PaletteInteractionTests {
         #expect(ran == .closePane)
     }
 
+    @Test func commandPalette_anAddressLeadsWithItsOpenRows_andReturnOpensItInANewTab() async {
+        var ran: PaletteCommand.Action?
+        let overlay = CommandPaletteOverlay(
+            commands: { CommandCatalog.commands(tabCount: 1, workspaceCount: 1) }, onRun: { ran = $0 },
+            onDismiss: {})
+        mount(overlay)
+        overlay.layoutSubtreeIfNeeded()
+
+        type("linear.app", into: overlay)
+        await waitUntil("the open rows") { self.rows(in: overlay).first?.title == "Open linear.app in New Tab" }
+        overlay.layoutSubtreeIfNeeded()
+
+        #expect(
+            rows(in: overlay).prefix(5).map(\.title) == [
+                "Open linear.app in New Tab", "Open linear.app in New Pane Left", "Open linear.app in New Pane Right",
+                "Open linear.app in New Pane Up", "Open linear.app in New Pane Down",
+            ])
+        pressReturn(on: overlay)
+        #expect(ran == .openPage(address: "linear.app", placement: .newTab))
+    }
+
+    @Test func commandPalette_aCommandSearch_listsNoOpenRows() {
+        let overlay = catalogPalette()
+        mount(overlay)
+
+        type("web pane", into: overlay)
+        overlay.layoutSubtreeIfNeeded()
+
+        #expect(rows(in: overlay).allSatisfy { !$0.title.hasPrefix("Open ") || $0.title.hasPrefix("Open Workspace") })
+        #expect(rows(in: overlay).first?.title.hasPrefix("New Web Pane") == true)
+    }
+
     private func catalogPalette() -> CommandPaletteOverlay {
         CommandPaletteOverlay(
             commands: { CommandCatalog.commands(tabCount: 3, workspaceCount: 1) }, onRun: { _ in }, onDismiss: {})

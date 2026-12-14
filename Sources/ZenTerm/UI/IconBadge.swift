@@ -103,6 +103,8 @@ final class IconBadge: NSView, ThemeReapplying {
             return Paint(fill: fill.nsColor, glyph: glyph.nsColor)
         case .artwork(let fill):
             return Paint(fill: fill.nsColor, glyph: nil)
+        case .favicon:
+            return Paint(fill: raised, glyph: nil)
         case .catalog:
             return Paint(fill: raised, glyph: chrome.ink(.normal))
         case .neutral, .muted, .faint, .purpose, .accent, .warning:

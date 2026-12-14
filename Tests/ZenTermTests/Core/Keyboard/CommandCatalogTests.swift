@@ -51,6 +51,8 @@ final class CommandCatalogTests: XCTestCase {
                 "Toggle Bottom Drawer", "Toggle Right Drawer",
                 "Close Tab",
                 "Split Horizontally", "Split Vertically",
+                "New Web Pane in New Tab", "New Web Pane Left", "New Web Pane Right", "New Web Pane Up",
+                "New Web Pane Down",
                 "Focus Pane Left", "Focus Pane Down", "Focus Pane Up", "Focus Pane Right",
                 "Focus Previous Pane", "Focus Next Pane",
                 "Resize Pane Left", "Resize Pane Down", "Resize Pane Up", "Resize Pane Right",
@@ -150,7 +152,7 @@ final class CommandCatalogTests: XCTestCase {
     }
 
     func test_everyEntry_hasTitle_andShortcut() {
-        let unbound: Set<String> = [
+        let listed: Set<String> = [
             KeyInterceptor.ReservedChord.checkForUpdates.actionToken,
             KeyInterceptor.ReservedChord.reportIssue.actionToken,
             KeyInterceptor.ReservedChord.newTool.actionToken,
@@ -163,6 +165,8 @@ final class CommandCatalogTests: XCTestCase {
             KeyInterceptor.ReservedChord.keepAwakeForOneHour.actionToken,
             KeyInterceptor.ReservedChord.keepAwakeWithDisplay.actionToken,
         ]
+        let unbound = listed.union(
+            WebPanePlacement.allCases.map { KeyInterceptor.ReservedChord.newWebPane($0).actionToken })
         for command in CommandCatalog.commands(
             tabCount: 9, workspaceCount: 9, keepAwakeIsOn: true, agentsWorking: true)
         {
@@ -248,6 +252,69 @@ final class CommandCatalogTests: XCTestCase {
             XCTAssertEqual(spec.shortcut, "", spec.title)
             XCTAssertTrue(chord.isEditableInSettings, spec.title)
             XCTAssertEqual(KeyInterceptor.ReservedChord(token: chord.actionToken), chord, spec.title)
+        }
+    }
+
+    func test_webPaneCommands_arePaneCommands_withNoDefaultShortcut() {
+        for placement in WebPanePlacement.allCases {
+            let chord = KeyInterceptor.ReservedChord.newWebPane(placement)
+            let spec = CommandCatalog.spec(for: chord)
+            XCTAssertEqual(spec.category, .panes, spec.title)
+            XCTAssertEqual(spec.icon, .web, spec.title)
+            XCTAssertEqual(spec.shortcut, "", spec.title)
+            XCTAssertTrue(chord.isEditableInSettings, spec.title)
+            XCTAssertEqual(KeyInterceptor.ReservedChord(token: chord.actionToken), chord, spec.title)
+        }
+    }
+
+    func test_aWebPaneCommand_showsTheShortcutTheKeymapBindsIt() {
+        var config = GeneralConfig.builtIn
+        config.keymap[Chord(command: true, option: true, key: "w")] = .newWebPane(.right)
+        GeneralConfig.setCurrentForTesting(config)
+
+        let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .newWebPane(.right) }
+        XCTAssertEqual(right?.shortcut, "⌘⌥W")
+    }
+
+    func test_eachPlacementOpensOnItsSide_andTheTabPlacementOnNone() {
+        XCTAssertEqual(WebPanePlacement.allCases.map(\.side), [nil, .left, .right, .up, .down])
+    }
+
+    func test_aQueryThatNamesAPage_listsOpenRowsForEveryPlacement_tabFirst() async {
+        let rows = await CommandCatalog.pageCommands(for: " linear.app ", folder: nil)
+
+        XCTAssertEqual(
+            rows.map(\.title),
+            [
+                "Open linear.app in New Tab", "Open linear.app in New Pane Left", "Open linear.app in New Pane Right",
+                "Open linear.app in New Pane Up", "Open linear.app in New Pane Down",
+            ])
+        XCTAssertEqual(
+            rows.map(\.action), WebPanePlacement.allCases.map { .openPage(address: "linear.app", placement: $0) })
+        XCTAssertTrue(rows.allSatisfy { $0.shortcut.isEmpty && $0.icon == .web })
+    }
+
+    func test_aRemotePathListsOpenRowsWithoutLookingOnThisMac() async {
+        let folder = URL(fileURLWithPath: "/project", isDirectory: true)
+        let query = "/project/report.html"
+        let remote = await CommandCatalog.pageCommands(for: query, folder: folder, local: false)
+        XCTAssertEqual(remote.count, 5)
+        XCTAssertEqual(remote.first?.action, .openPage(address: query, placement: .newTab))
+    }
+
+    func test_onlyAQueryThatNamesAPage_listsOpenRows() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("palette-page-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder.appendingPathComponent("spec.html"))
+
+        for page in ["localhost:3000", "https://example.com", "example.com/docs", "spec.html"] {
+            let commands = await CommandCatalog.pageCommands(for: page, folder: folder)
+            XCTAssertEqual(commands.count, 5, page)
+        }
+        for search in ["", "split", "new tab", "close.", "keep awake", "localhost 3000", folder.path] {
+            let commands = await CommandCatalog.pageCommands(for: search, folder: folder)
+            XCTAssertEqual(commands.count, 0, search)
         }
     }
 }

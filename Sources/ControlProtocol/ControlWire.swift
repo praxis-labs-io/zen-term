@@ -28,13 +28,17 @@ public enum ControlWire {
 
     /// Whether `cmd` can hold its answer past `longestReplyWait`, and so sets its own deadline with `answerWait`.
     public static func setsOwnDeadline(_ cmd: ControlCommand) -> Bool {
-        cmd == .sshAskpass
+        cmd == .sshAskpass || cmd == .pageWait
     }
 
-    /// The seconds the app takes at most to answer `cmd`: `ssh.askpass` `longestLoginAnswer` plus `answerMargin`, any
-    /// other command `longestReplyWait`.
+    /// The seconds the app takes at most to answer `cmd`: `ssh.askpass` `longestLoginAnswer` and `page.wait`
+    /// `longestPaneWait`, each plus `answerMargin`, any other command `longestReplyWait`.
     public static func answerWait(for cmd: ControlCommand) -> Int {
-        cmd == .sshAskpass ? longestLoginAnswer + answerMargin : longestReplyWait
+        switch cmd {
+        case .sshAskpass: longestLoginAnswer + answerMargin
+        case .pageWait: longestPaneWait + answerMargin
+        default: longestReplyWait
+        }
     }
 
     /// One encoded line with its trailing newline.

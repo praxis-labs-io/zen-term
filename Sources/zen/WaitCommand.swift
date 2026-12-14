@@ -7,10 +7,12 @@ struct WaitCommand: AsyncParsableCommand {
         commandName: "wait",
         abstract:
             "Wait until a pane's agent stops, its program exits, text appears, or it sends this pane something, "
-            + "and print why as JSON. --children waits on the helpers this pane started instead.",
+            + "and print why as JSON. --children waits on the helpers this pane started instead, and --url on a "
+            + "web pane's page.",
         discussion:
-            "Exits 0 when the program exited 0, the text appeared or the agent stopped, 4 when the program exited "
-            + "with another code or none, 5 on timeout and 6 on a message.")
+            "Exits 0 when the program exited 0, the text appeared, the agent stopped or the page reached the URL, 4 "
+            + "when the program exited with another code or none, or the web pane closed first, 5 on timeout and 6 "
+            + "on a message.")
 
     @OptionGroup var connection: ConnectionOptions
 
@@ -29,6 +31,12 @@ struct WaitCommand: AsyncParsableCommand {
 
     @Option(
         help: ArgumentHelp(
+            "Answer once the web pane's page goes to a URL that contains this text, such as a login's callback, "
+                + "even if it went there before the wait began.", valueName: "text"))
+    var url: String?
+
+    @Option(
+        help: ArgumentHelp(
             "Seconds to wait before answering timeout, capped at \(ControlWire.longestPaneWait). "
                 + "The default answers under the 2-minute default of agents' shell tools."))
     var timeout: Int = ControlWire.defaultPaneWait
@@ -41,6 +49,9 @@ struct WaitCommand: AsyncParsableCommand {
         default: break
         }
         if children != nil, output != nil { throw ValidationError("--output takes a pane, not --children.") }
+        if children != nil, url != nil { throw ValidationError("--url takes a web pane, not --children.") }
+        if output != nil, url != nil { throw ValidationError("Pass --output or --url, not both.") }
+        if url?.isEmpty == true { throw ValidationError("--url must not be empty.") }
         guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
         if output?.isEmpty == true { throw ValidationError("--output must not be empty.") }
         if output?.contains(where: \.isNewline) == true {
@@ -49,6 +60,7 @@ struct WaitCommand: AsyncParsableCommand {
     }
 
     func run() async throws {
+        if let url { return try WaitAnswer.print(WaitAnswer.capping(try await waitForURL(url), asked: timeout)) }
         let verbs = try ServerPaneVerbs.showing(connection)
         try verbs.refuseWebPane(pane, command: "zen wait")
         let seconds = WaitAnswer.seconds(timeout)
@@ -59,5 +71,20 @@ struct WaitCommand: AsyncParsableCommand {
                 try await verbs.wait(on: pane, output: output, seconds: seconds)
             }
         try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
+    }
+
+    // A web pane lives only in the app, so the app holds the wait, past the seconds it waits by its own margin.
+    private func waitForURL(_ url: String) async throws(ZenFailure) -> WaitResult {
+        let seconds = WaitAnswer.seconds(timeout)
+        let route = try await PageRoute.pick(connection, command: "zen wait --url")
+        let answer = try await route.answer(
+            .pageWait, ControlArgs(pane: pane, url: url, timeout: seconds), expecting: WaitResult.self,
+            within: time_t(seconds + 2 * ControlWire.answerMargin))
+        switch answer {
+        case .success(let result): return result
+        case .failure(let error) where error.code == .notFound:
+            throw .app("\(error.message) --url waits on a web pane. A terminal pane takes --output.")
+        case .failure(let error): throw ControlClient.failure(error)
+        }
     }
 }

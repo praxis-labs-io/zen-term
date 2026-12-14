@@ -71,6 +71,13 @@ final class WebPaneCommandTests: XCTestCase {
         }
     }
 
+    func test_aDestinationPathPassesThroughWithoutLocalValidationOrExpansion() throws {
+        try Data().write(to: folder.appending(path: "notes.md"))
+        for address in ["./missing.html", "/nowhere/missing.html", "~/notes.html", "notes.md"] {
+            XCTAssertEqual(try WebPane.absolute(address, folder: folder.path, checkingFile: false), address)
+        }
+    }
+
     func test_aNameReachesTheCallersPageBeforeAnotherPanes() {
         let view = Self.view([Self.page(40, name: "app", parent: 7), Self.page(41, name: "app", parent: 3)])
 
@@ -171,6 +178,17 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertEqual(navigate.waitFor, "Ready")
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--wait-for", ""]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "--reload", "--wait-for", ""]))
+    }
+
+    func test_openTakesFloat_andNotWithASplitOrATab() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "https://example.com/login", "--float"]) as? PaneCommands.Open)
+        XCTAssertTrue(open.float)
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--split", "right"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--tab"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--width", "440pt"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--height", "0.5"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--wait-for", "Done"]))
     }
 
     func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {

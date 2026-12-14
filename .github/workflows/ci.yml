@@ -25,29 +25,84 @@ env:
   SWIFT_TESTING_XCTEST_INTEROP_MODE: complete
 
 jobs:
+  # Classifies whether a PR touches anything outside docs, specs, and skills.
+  # docs/config/* still runs Build & Test because ReferenceConfigTests reads it.
+  changes:
+    name: Detect Changes
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.check.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" != "pull_request" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            echo "No merge parent found; running Build & Test."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD) || {
+            echo "Failed to diff PR merge commit; running Build & Test."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [[ -z "$files" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          while IFS= read -r file; do
+            case "$file" in
+              docs/config|docs/config/*) code=true; break ;;
+              docs/*|specs/*|.agents/*|README.md|AGENTS.md|CLAUDE.md|LICENSE) ;;
+              *) code=true; break ;;
+            esac
+          done <<<"$files"
+          echo "PR requires Build & Test: $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   build-test:
     name: Build & Test (${{ matrix.shard }} of ${{ strategy.job-total }})
-    # Skip draft PRs; run on pushes to main and once a PR is ready for review.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: xcode-27
+    needs: changes
+    # Skip draft PRs; fail closed and run on xcode-27 if Detect Changes fails so required checks never skip on failure.
+    if: always() && !cancelled() && needs.changes.result != 'cancelled' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    # Docs-only PRs still expand the three required check names on ubuntu-latest so branch protection passes with zero macOS minutes.
+    runs-on: ${{ (needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && 'ubuntu-latest' || 'xcode-27' }}
     # Each shard builds, then runs its share of the test classes one at a time. bin/ci-test-shard balances them.
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
+      - name: Skip Build & Test (docs-only PR)
+        if: needs.changes.result == 'success' && needs.changes.outputs.code == 'false'
+        run: echo "Only docs, specs, or skills changed; skipping Build & Test."
+
       # No submodule content here on purpose: only the cache-miss paths need the ghostty
       # and zen-server sources, and each build script inits its submodule itself. This
       # keeps the common (cache-hit) run from cloning either. Full history, for the file times below.
       - uses: actions/checkout@v4
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         with:
           fetch-depth: 0
 
       # A checkout gives every file the current time, so a restored .build treats every source as changed. Each file's
       # last commit time is the same on the run that saved the cache and on this one unless the file changed since.
       - name: Set file times to their last commit
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: |
-          git log --format='format:%ct' --name-only --no-renames HEAD | python3 -c '
+          git log --first-parent --diff-merges=first-parent --format='format:%ct' --name-only --no-renames HEAD | python3 -c '
           import os, sys
           seen, stamp = set(), 0
           for line in sys.stdin:
@@ -61,18 +116,21 @@ jobs:
           '
 
       - name: Toolchain
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: swift --version
 
       # A PR restores the caches its base branch saved. Branches other than main save
       # theirs in build-caches.yml. SwiftPM saves on main only, so its large entries don't
       # fill the repo's 10 GB quota.
       - name: Build inputs
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: ./.github/actions/build-inputs
         with:
-          save: ${{ github.event_name == 'push' && matrix.shard == 1 }}
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 }}
 
       - name: Restore SwiftPM
         id: spm
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: actions/cache/restore@v4
         with:
           path: .build
@@ -81,41 +139,130 @@ jobs:
             spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-${{ hashFiles('Package.resolved') }}-
             spm-${{ runner.os }}-${{ env.DEVELOPER_DIR }}-
 
-      # The bash shell integration test needs bash 4 or newer, and macOS ships bash 3.2.
-      - name: Install bash
+      # Build and check warnings before tests so Save SwiftPM runs on main even if a test flakes or a newer merge cancels the run during tests.
+      - name: Build
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        timeout-minutes: 15
         run: |
-          brew install bash
-          "$(brew --prefix)/bin/bash" --version | head -1
+          swift build --build-tests
+          bin/check-warnings
+
+      - name: Save SwiftPM
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.spm.outputs.cache-hit != 'true'"
+        uses: actions/cache/save@v4
+        with:
+          path: .build
+          key: ${{ steps.spm.outputs.cache-primary-key }}
+
+      # The bash shell integration test needs bash 4 or newer, and macOS ships bash 3.2.
+      # Cache the Homebrew Cellar entries so normal runs avoid 12 to 23 s of brew installs per shard.
+      - name: Resolve Homebrew prefix
+        id: brew
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        run: |
+          if [[ -x /opt/homebrew/bin/brew ]]; then
+            prefix=/opt/homebrew
+          elif [[ -x /usr/local/bin/brew ]]; then
+            prefix=/usr/local
+          else
+            prefix=$(brew --prefix)
+          fi
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+
+      - name: Restore bash
+        id: bash
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.brew.outputs.prefix }}/bin/bash
+            ${{ steps.brew.outputs.prefix }}/opt/bash
+            ${{ steps.brew.outputs.prefix }}/opt/ncurses
+            ${{ steps.brew.outputs.prefix }}/Cellar/bash
+            ${{ steps.brew.outputs.prefix }}/Cellar/ncurses
+          key: homebrew-bash-${{ runner.os }}-${{ runner.arch }}-${{ env.DEVELOPER_DIR }}-v1
+
+      - name: Install bash (cache miss only)
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && steps.bash.outputs.cache-hit != 'true'"
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: brew install bash
+
+      - name: Verify bash
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        shell: /bin/bash -eo pipefail {0}
+        env:
+          PREFIX: ${{ steps.brew.outputs.prefix }}
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: |
+          if ! "$PREFIX/bin/bash" --version >/dev/null 2>&1; then
+            rm -rf "$PREFIX/bin/bash" "$PREFIX/opt/bash" "$PREFIX/Cellar/bash" "$PREFIX/opt/ncurses" "$PREFIX/Cellar/ncurses"
+            brew install bash
+          fi
+          "$PREFIX/bin/bash" --version | head -1
+
+      - name: Save bash
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.bash.outputs.cache-hit != 'true'"
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.brew.outputs.prefix }}/bin/bash
+            ${{ steps.brew.outputs.prefix }}/opt/bash
+            ${{ steps.brew.outputs.prefix }}/opt/ncurses
+            ${{ steps.brew.outputs.prefix }}/Cellar/bash
+            ${{ steps.brew.outputs.prefix }}/Cellar/ncurses
+          key: ${{ steps.bash.outputs.cache-primary-key }}
 
       # A process's first recorded issue otherwise parses the test bundle's DWARF, 3 to 7 s on a cold runner. A thrown error then reports <unknown>:0.
       - name: Turn off XCTest's in-process symbolication
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: defaults write -g XCTDisableAggressiveSymbolication -bool YES
 
-      # The limit covers the build, the warning check and the suite, including a build with no SwiftPM cache.
       # bin/ci-test stops a test that prints nothing for 3 minutes, well inside this limit, after sampling its stack.
       # It also samples a test still running past the time limit, and names that sample in the failure.
       # Its log lives outside .build, which Save SwiftPM caches.
       - name: Test
-        timeout-minutes: 30
+        if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        timeout-minutes: 20
         env:
           CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log
           CI_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: bin/ci-test
+        run: bin/ci-test --skip-build
 
       - name: Upload the test log and any samples
-        if: failure()
+        if: "failure() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: actions/upload-artifact@v4
         with:
           name: test-log-${{ matrix.shard }}
           path: ${{ runner.temp }}/test-log
           if-no-files-found: ignore
 
-      - name: Save SwiftPM
-        if: github.event_name == 'push' && matrix.shard == 1 && steps.spm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .build
-          key: ${{ steps.spm.outputs.cache-primary-key }}
+  # Keeps the 4 newest SwiftPM caches on main so ~600 MB entries never crowd out ghosttykit or zenterm-server against the 10 GB quota.
+  # Runs on main pushes only so fork PRs never receive actions: write, and in parallel with build-test so cancelled test runs still prune.
+  prune-caches:
+    name: Prune Old SwiftPM Caches
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Keep latest 4 SwiftPM caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          ids=$(gh api --paginate --slurp "repos/$REPO/actions/caches?key=spm-&ref=refs/heads/main&sort=created_at&direction=desc&per_page=100" \
+            | jq -r '[.[].actions_caches[]] | .[4:] | .[].id') || {
+            echo "::warning::Failed to list SwiftPM caches; skipping prune."
+            exit 0
+          }
+          for id in $ids; do
+            echo "Deleting old SwiftPM cache $id"
+            gh api -X DELETE "repos/$REPO/actions/caches/$id" || true
+          done
 
   lint:
     name: Lint
@@ -137,4 +284,3 @@ jobs:
 
       - name: Lint
         run: bin/lint
-
