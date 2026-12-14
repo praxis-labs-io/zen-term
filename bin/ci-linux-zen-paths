@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Print whether a PR changes an input to the static Linux zen build."""
+
+import json
+import subprocess
+import sys
+
+manifest = json.loads(subprocess.check_output(["swift", "package", "dump-package"]))
+targets = {target["name"]: target for target in manifest["targets"]}
+paths = {
+    ".github/actions/build-inputs/",
+    ".github/workflows/ci.yml",
+    "Package.resolved",
+    "Package.swift",
+    "bin/ci-linux-zen-paths",
+    "bin/lib/app-build.sh",
+    "bin/lib/linux-swift.sh",
+    "bin/linux-zen",
+}
+
+pending = ["zen"]
+visited = set()
+while pending:
+    name = pending.pop()
+    if name in visited:
+        continue
+    visited.add(name)
+    target = targets[name]
+    path = target.get("path") or f"Sources/{name}"
+    paths.add(path.rstrip("/"))
+    for dependency in target["dependencies"]:
+        for kind, details in dependency.items():
+            if kind in ("byName", "target") and details[0] in targets:
+                pending.append(details[0])
+
+result = subprocess.run(
+    ["git", "--literal-pathspecs", "diff", "--quiet", "--no-renames", sys.argv[1], "HEAD", "--", *sorted(paths)],
+    check=False,
+)
+if result.returncode not in (0, 1):
+    sys.exit(result.returncode)
+print("true" if result.returncode == 1 else "false")
