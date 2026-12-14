@@ -18,24 +18,22 @@ final class AgentSetupToastsTests {
             BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("extension".utf8)),
         ])
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-setup-\(UUID().uuidString)")
-    private let suiteName = "zenterm-pi-offer-\(UUID().uuidString)"
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
     private let presenter: ToastPresenter
     private let offer: AgentSetupOffer
     private let agentSetup: AgentSetupToasts
 
     init() throws {
+        let offer = AgentSetupOffer(defaults: try TemporaryDefaults.make())
         AgentCodeSetup.testFiles[.pi] = files
         AgentCodeSetup.testEnvironments[.pi] = ["PI_CODING_AGENT_DIR": root.path]
         let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
-        let offer = AgentSetupOffer(defaults: try #require(UserDefaults(suiteName: suiteName)))
         self.presenter = presenter
         self.offer = offer
         agentSetup = AgentSetupToasts(toasts: { presenter }, offer: { offer })
     }
 
     isolated deinit {
-        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: root)
         AgentCodeSetup.testFiles[.pi] = nil
         AgentCodeSetup.testEnvironments[.pi] = nil

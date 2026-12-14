@@ -10,20 +10,18 @@ import ZenTermTestSupport
 @MainActor
 final class CodexSetupToastsTests {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("codex-setup-\(UUID())")
-    private let suite = UUID().uuidString
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
     private let defaults: UserDefaults
     private let files = BundledAgentFiles(
         [Data("skill".utf8), Data("hook".utf8)], shippedDigests: [BundledAgentFiles.digest(of: Data("older".utf8))])
 
     init() throws {
-        defaults = try #require(UserDefaults(suiteName: suite))
+        defaults = try TemporaryDefaults.make()
         AgentCodeSetup.testEnvironments[.codex] = environment
         AgentCodeSetup.testFiles[.codex] = files
     }
 
     isolated deinit {
-        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
         AgentCodeSetup.testEnvironments[.codex] = nil
         AgentCodeSetup.testFiles[.codex] = nil

@@ -1,5 +1,6 @@
 import PaneKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -42,9 +43,7 @@ final class NavRegistryTests: XCTestCase {
     }
 
     func test_aRelaunchedRegistry_mintsAboveEveryTokenTheLastOneIssued() throws {
-        let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try TemporaryDefaults.make()
         let before = recording(NavRegistry(defaults: defaults, flavor: "app"))
         let stale = (0..<3).map { _ in before.mintToken() }
 
@@ -57,9 +56,7 @@ final class NavRegistryTests: XCTestCase {
     }
 
     func test_aSecondInstanceOfTheFlavor_neverLowersTheStoredHighestToken() throws {
-        let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try TemporaryDefaults.make()
         let first = recording(NavRegistry(defaults: defaults, flavor: "app"))
         let second = NavRegistry(defaults: defaults, flavor: "app")
         let issued = (0..<10).map { _ in first.mintToken() }
@@ -71,9 +68,7 @@ final class NavRegistryTests: XCTestCase {
     }
 
     func test_aRegistryNotRecording_leavesTheStoredHighestTokenAlone() throws {
-        let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try TemporaryDefaults.make()
         defaults.set(40, forKey: NavRegistry.highestIssuedTokenKey(flavor: "app"))
         let pidPathInstance = NavRegistry(defaults: defaults, flavor: "app")
 
@@ -82,9 +77,7 @@ final class NavRegistryTests: XCTestCase {
     }
 
     func test_eachFlavor_countsItsOwnTokens() throws {
-        let suite = "zenterm-nav-tokens-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try TemporaryDefaults.make()
         let app = recording(NavRegistry(defaults: defaults, flavor: "app"))
         _ = (0..<5).map { _ in app.mintToken() }
 

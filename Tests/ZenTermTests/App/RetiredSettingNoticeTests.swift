@@ -7,17 +7,12 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 final class RetiredSettingNoticeTests {
-    private let suite = "RetiredSettingNoticeTests-\(UUID().uuidString)"
     private let defaults: UserDefaults
     private var shown: [ToastContent] = []
     private var windowTakesIt = true
 
     init() throws {
-        defaults = try #require(UserDefaults(suiteName: suite))
-    }
-
-    deinit {
-        defaults.removePersistentDomain(forName: suite)
+        defaults = try TemporaryDefaults.make()
     }
 
     private func makeNotice(_ setting: RetiredSettingNotice.Setting = .sessionPersistence) -> RetiredSettingNotice {

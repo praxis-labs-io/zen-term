@@ -745,14 +745,6 @@ final class SidebarController {
 
     var updateButtonForTesting: IconButton { updateButton }
 
-    // Each reset starts docked in a suite of its own, so no test reads or writes the dock choice in standard defaults.
-    static func resetLastChoiceForTesting() {
-        let suite = "ZenTermTests.SidebarDocked"
-        UserDefaults().removePersistentDomain(forName: suite)
-        guard let defaults = UserDefaults(suiteName: suite) else { return }
-        SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
-    }
-
     #if DEBUG
         var branchProbesSettledForTesting: Bool { branchProbes.values.allSatisfy(\.isSettledForTesting) }
     #endif

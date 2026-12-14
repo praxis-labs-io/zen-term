@@ -37,9 +37,7 @@ final class ControlActionTests: WindowTestCase {
     }
 
     func test_aNamedActionRunsInTheFrontWindowOverTheSocket() async throws {
-        let suite = "zenterm-control-smoke-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try TemporaryDefaults.make()
         let delegate = AppDelegate(windowFrames: WindowFrameMemory(defaults: defaults))
         defer { Self.closeAllWindows() }
         delegate.addWindowForTesting()
@@ -49,7 +47,7 @@ final class ControlActionTests: WindowTestCase {
         XCTAssertEqual(paneCount(front), 1)
         XCTAssertEqual(paneCount(back), 1)
 
-        let folder = URL(fileURLWithPath: "/tmp").appendingPathComponent(suite)
+        let folder = URL(fileURLWithPath: "/tmp").appendingPathComponent("zenterm-control-smoke-\(UUID().uuidString)")
         let controlPath = folder.appendingPathComponent("control.sock").path
         let control = delegate.startControlSocket(placement: .fixed(controlPath))
         defer {

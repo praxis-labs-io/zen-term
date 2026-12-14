@@ -108,7 +108,6 @@
 {"file":"Sources/ZenTerm/Features/Sidebar/SidebarAgentRow.swift","text":"    var itemForTesting: SidebarAgentItem? { item }","character":9},
 {"file":"Sources/ZenTerm/Features/Sidebar/SidebarController.swift","text":"        var branchProbesSettledForTesting: Bool { branchProbes.values.allSatisfy(\\.isSettledForTesting) }","character":13},
 {"file":"Sources/ZenTerm/Features/Sidebar/SidebarController.swift","text":"        var branchProbesSettledForTesting: Bool { branchProbes.values.allSatisfy(\\.isSettledForTesting) }","character":84},
-{"file":"Sources/ZenTerm/Features/Sidebar/SidebarController.swift","text":"    static func resetLastChoiceForTesting() {","character":17},
 {"file":"Sources/ZenTerm/Features/Sidebar/SidebarController.swift","text":"    var updateButtonForTesting: IconButton { updateButton }","character":9},
 {"file":"Sources/ZenTerm/Features/Sidebar/SidebarEdgeReveal.swift","text":"    func clickForTesting(_ event: NSEvent) -> NSEvent? { clickPassingThrough(event) }","character":10},
 {"file":"Sources/ZenTerm/Features/Sidebar/SidebarEdgeReveal.swift","text":"    var stripForTesting: NSView { strip }","character":9},

@@ -20,22 +20,20 @@ final class ClaudeSetupToastsTests {
     private let edited = Data("my own skill".utf8)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(
         "claude-setup-\(UUID().uuidString)")
-    private let suiteName = "zenterm-claude-offer-\(UUID().uuidString)"
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
     private let offer: AgentSetupOffer
     private let agentSetup: AgentSetupToasts
 
     init() throws {
+        let offer = AgentSetupOffer(defaults: try TemporaryDefaults.make())
         AgentCodeSetup.testFiles[.claude] = files
         AgentCodeSetup.testEnvironments[.claude] = ["CLAUDE_CONFIG_DIR": root.path]
         let presenter = ToastPresenter(host: host, topInset: 0, trailingInset: 0)
-        let offer = AgentSetupOffer(defaults: try #require(UserDefaults(suiteName: suiteName)))
         self.offer = offer
         agentSetup = AgentSetupToasts(toasts: { presenter }, offer: { offer })
     }
 
     isolated deinit {
-        UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: root)
         AgentCodeSetup.testFiles[.claude] = nil
         AgentCodeSetup.testEnvironments[.claude] = nil

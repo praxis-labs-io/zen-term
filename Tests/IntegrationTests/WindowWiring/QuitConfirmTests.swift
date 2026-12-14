@@ -10,7 +10,6 @@ import ZenTermTestSupport
 final class QuitConfirmTests: WindowTestCase {
     private var spawned: [RecordingSurface] = []
     private var originalConfig: GeneralConfig!
-    private let defaultsSuite = "zenterm-quit-smoke-\(UUID().uuidString)"
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -28,12 +27,11 @@ final class QuitConfirmTests: WindowTestCase {
         TerminalSurfaceFactory.makeOverride = nil
         GeneralConfig.setCurrentForTesting(originalConfig)
         spawned = []
-        defer { UserDefaults(suiteName: defaultsSuite)?.removePersistentDomain(forName: defaultsSuite) }
         try super.tearDownWithError()
     }
 
     private func twoWindows() throws -> (AppDelegate, [WindowController]) {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsSuite))
+        let defaults = try TemporaryDefaults.make()
         let delegate = AppDelegate(windowFrames: WindowFrameMemory(defaults: defaults))
         delegate.addWindowForTesting()
         delegate.addWindowForTesting()
