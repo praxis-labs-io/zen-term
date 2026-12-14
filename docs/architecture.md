@@ -289,8 +289,9 @@ root. Keyboard resize, a divider drag and `pane.resize` share one apply: it sets
 swaps one constraint in place, and clamps it against the split's rendered extent so every pane on both
 sides keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), nested panes included. A split refuses
 unless the pane holds two panes at the floor. Each leaf container also holds its floor at priority 999,
-above a window resize drag and above the ratio's 998, so the window stops at the size the panes need
-and a restored ratio that breaks a floor renders fitted.
+above a window resize drag, so the window stops at the size the panes need. A ratio's constraint sits
+below `windowSizeStayPut`, so a ratio that breaks a floor, restored or left by a window shrink, renders
+fitted without growing the window, and comes back when the window grows.
 Each split container owns the `SplitDivider` over its own gutter, stacked above both
 children, so a nested split needs nothing extra. `launchByLeaf` keeps the spawn config
 for `retryStart`.
