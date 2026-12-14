@@ -7,23 +7,72 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct PageTunnelTests {
-    @Test func aForwardedRootWithoutASlashLoadsFromABlankFrame() async throws {
-        try await #require(processExitsWith: .success) { @MainActor in
-            let site = try await LoopbackSite(["/": .init(status: 200, html: "<p>Forwarded root</p>")])
-            defer { site.stop() }
-            let remote = try #require(URL(string: "http://localhost:3000"))
+    @Test func aForwardedRootWithoutASlashLoadsWithoutOpeningItsForwardAgain() async throws {
+        let site = try await LoopbackSite(["/": .init(status: 200, html: "<p>Forwarded root</p>")])
+        defer { site.stop() }
+        let remote = try #require(URL(string: "http://localhost:3000"))
+        let tunnel = FakeTunnel()
+        tunnel.destinations[remote] = site.url("")
+        let page = page(through: tunnel)
+        defer { page.end() }
+
+        page.load(remote)
+        let load = await page.settled(within: 5)
+        #expect(load.status == 200)
+        #expect(tunnel.opened == [remote])
+        #expect(try await page.text(within: 2) == "Forwarded root")
+    }
+
+    @Test func aLoopbackNavigationWithNoSourceFrameOpensThroughTheTunnel() async {
+        await #expect(processExitsWith: .success) { @MainActor in
+            let remote = URL(string: "http://localhost:3000/")!
             let tunnel = FakeTunnel()
-            tunnel.destinations[remote] = site.url("")
             let page = PageSurface()
             page.tunnel = tunnel
             defer { page.end() }
 
-            page.load(remote)
-            let load = await page.settled(within: 5)
-            try #require(load.status == 200)
-            try #require(tunnel.opened == [remote])
-            try #require(try await page.text(within: 2) == "Forwarded root")
+            let policy = await page.webView(WKWebView(), decidePolicyFor: SourcelessAction(remote))
+            #expect(policy == .cancel)
+            _ = await page.settled(within: 5)
+            #expect(tunnel.opened == [remote])
         }
+    }
+
+    @Test func aSandboxedForwardedPageFollowsALinkOnItsOwnForward() async throws {
+        let site = try await LoopbackSite([
+            "/": .init(
+                status: 200, html: "<p>Start</p>",
+                headers: ["Content-Security-Policy": "sandbox allow-scripts"]),
+            "/next": .init(status: 200, html: "<p>Next</p>"),
+        ])
+        defer { site.stop() }
+        let remote = try #require(URL(string: "http://localhost:3000/"))
+        let tunnel = FakeTunnel()
+        tunnel.destinations[remote] = site.url("/")
+        tunnel.otherForward = site.url("/next")
+        let page = page(through: tunnel)
+        defer { page.end() }
+
+        page.load(remote)
+        _ = await page.settled(within: 5)
+        _ = try? await page.evaluate("location.href = '/next'", within: 2)
+        #expect(await page.waitForText("Next", within: 4))
+        #expect(tunnel.opened == [remote])
+    }
+
+    // A navigation the app starts can reach the delegate with no source frame.
+    private final class SourcelessAction: WKNavigationAction {
+        private let target: URLRequest
+
+        init(_ url: URL) {
+            target = URLRequest(url: url)
+            super.init()
+        }
+
+        override var request: URLRequest { target }
+        override var sourceFrame: WKFrameInfo { unsafeBitCast(WKFrameInfo?.none, to: WKFrameInfo.self) }
+        override var targetFrame: WKFrameInfo? { nil }
+        override var navigationType: WKNavigationType { .other }
     }
 
     @MainActor

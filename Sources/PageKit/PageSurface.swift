@@ -1081,6 +1081,11 @@ public final class PageSurface: NSObject, ServedPage {
 }
 
 extension PageSurface: WKNavigationDelegate {
+    // WebKit can pass a nil source frame or request despite nonnull, and bridging that nil to URLRequest traps.
+    private static func sourceURL(of navigationAction: WKNavigationAction) -> URL? {
+        navigationAction.value(forKeyPath: "sourceFrame.request.URL") as? URL
+    }
+
     public func webView(
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
@@ -1100,11 +1105,11 @@ extension PageSurface: WKNavigationDelegate {
         }
         guard let tunnel, mainFrame, let url, PageAddress.isLoopback(url), native == nil
         else { return .allow }
-        let source = navigationAction.sourceFrame.securityOrigin
+        let source = Self.sourceURL(of: navigationAction)
         let defaultPort = url.scheme == "https" ? 443 : 80
         let sameOrigin =
-            source.protocol == url.scheme && source.host == url.host()
-            && (source.port == 0 ? defaultPort : source.port) == (url.port ?? defaultPort)
+            source?.scheme == url.scheme && source?.host() == url.host()
+            && (source?.port ?? defaultPort) == (url.port ?? defaultPort)
         if tunnel.carries(url),
             sameOrigin || navigationAction.navigationType == .backForward || navigationAction.navigationType == .reload
         {
