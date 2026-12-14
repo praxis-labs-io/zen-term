@@ -1,8 +1,33 @@
 #!/usr/bin/env bash
-# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards: fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, samples then stops a test process that goes silent, records what the whole machine was running beside each sample, and names the case a test process was running when it died by a signal, keeping its crash report.
+# CI's test run, or with CI_TEST_SHARD=K/N its Kth of N shards. Pass --skip-build when the caller already ran `swift build --build-tests` and `bin/check-warnings`. Fails on a compiler warning or a test over the time limit, prints each test's line as it ends, samples a test still running past the time limit, samples then stops a test process that goes silent, records what the whole machine was running beside each sample, and names the case a test process was running when it died by a signal, keeping its crash report.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+skip_build=0
+pass_through=()
+while (($#)); do
+  case "$1" in
+    --skip-build)
+      skip_build=1
+      shift
+      ;;
+    --)
+      pass_through+=("$@")
+      break
+      ;;
+    *)
+      pass_through+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if ((skip_build)) && [[ ! -d .build ]]; then
+  echo "✗ --skip-build requires an existing .build directory; run 'swift build --build-tests' and 'bin/check-warnings' first." >&2
+  exit 1
+fi
+
 source bin/lib/unfinished-cases.sh
 stall="${CI_TEST_STALL_SECONDS:-180}"
 snapshot_seconds="${CI_TEST_SNAPSHOT_SECONDS:-15}"
@@ -111,8 +136,10 @@ within() {
   perl -e 'alarm shift; exec @ARGV or exit 127' "$seconds" "$@"
 }
 
-swift build --build-tests || exit 1
-bin/check-warnings || exit 1
+if ((!skip_build)); then
+  swift build --build-tests || exit 1
+  bin/check-warnings || exit 1
+fi
 
 selection=()
 expected=()
@@ -125,7 +152,7 @@ fi
 
 : >"$log"
 # Parallel Swift Testing durations include time spent behind other tests, which the time limit would count.
-NSUnbufferedIO=YES swift test --skip-build --no-parallel ${selection[@]+"${selection[@]}"} "$@" >"$log" 2>&1 &
+NSUnbufferedIO=YES swift test --skip-build --no-parallel ${selection[@]+"${selection[@]}"} ${pass_through[@]+"${pass_through[@]}"} >"$log" 2>&1 &
 tests=$!
 tail -n +1 -f "$log" &
 printer=$!

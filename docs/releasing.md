@@ -53,7 +53,10 @@ It signs the server's executable and then its bundle as `com.drucial.ZenTerm.Ser
 zen-server's `distribution/macos-entitlements.plist`, which `bin/build-zenterm-server` copies
 to `Server/entitlements.plist`, after `zen` and before the outer app.
 On the Developer ID path both carry the hardened runtime and a timestamp, so the app's
-notarization covers the server. zen-server's `scripts/zenterm-server` compiles in
+notarization covers the server. It copies `Server/linux` to `Contents/Resources/linux`, the
+Linux payloads zen-server's install copies to a Linux machine. They are not Mach-O, so the outer
+signature seals them as resources.
+zen-server's `scripts/zenterm-server` compiles in
 ZenTerm's Developer ID team, which the server checks an installed bundle against, and an
 empty releases URL, so the bundled server refuses `update`.
 

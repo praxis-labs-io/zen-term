@@ -215,7 +215,8 @@ or a server `zen` can't read, keeps the app's:
 - `machine`: the added machine a workspace runs on, by the name ZenTerm Server gives it.
   Absent for a workspace on this Mac.
 - A workspace's `title` is its current name: a rename's while one is set, else its config
-  title, else the name it opened with, else its active tab's folder.
+  title, else the name it opened with. An unnamed workspace uses the focused terminal's folder
+  in its active tab, or the workspace's own folder if that pane is a web pane or has no folder.
 - `worktree`: present when the workspace was opened from a worktree. `parent` is
   the folder of the workspace it belongs to.
 - `token`: the pane's `$ZEN_PANE` token, from its terminal's `zen.pane` label. Absent for a
@@ -286,8 +287,8 @@ folder or title matches, with its tabs and launch focus, in the caller's window.
 ### `workspace.rename`
 
 `args`: `workspace`, `title` (required). Names the workspace for this session; the
-workspaces file is never written. An empty `title` gives it back its config title, the
-name it opened with, or its active tab's folder.
+workspaces file is never written. An empty `title` clears the session rename and restores the
+workspace's name according to the same rules as `zen list`.
 
 ### `workspace.close`
 
@@ -657,6 +658,11 @@ Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The
 `zen codex --workspace-access [arguments...]` launches Codex from a pane with an invocation-only workspace
 permissions profile that allows the ZenTerm Server socket and the app socket when present.
 It forwards arguments to Codex. Legacy Codex sandbox settings take precedence over profiles.
+`zen agy [arguments...]` launches Antigravity from a pane with an invocation-only `--settings`
+permission rule (`command(zen)`) that allows `zen` commands without prompting or changing
+`~/.gemini/antigravity-cli/settings.json`. Programs launched in ZenTerm panes run with the pane
+shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
+`agy` and refuses a caller-supplied `--settings`.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this

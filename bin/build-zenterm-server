@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# Build ZenTerm Server.app into Server/ from the pinned vendor/zen-server, with Rust and Zig from mise.toml.
+# Build ZenTerm Server.app and the Linux install payloads into Server/ from the pinned vendor/zen-server, with Rust and Zig from mise.toml.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 SERVER_SRC="$ROOT/vendor/zen-server"
 OUT="$ROOT/Server"
+GHOSTTY_RESOURCES="$ROOT/Sources/TerminalKit/Resources/ghostty-resources"
+LINUX_TARGETS=(aarch64-unknown-linux-musl x86_64-unknown-linux-musl)
 
 command -v mise >/dev/null 2>&1 || {
     echo "✗ mise not found: install it with: brew install mise" >&2
     exit 1
 }
+
+# The payloads take ghostty's terminfo and shell integration from the GhosttyKit build of the same pin and patches.
+"$ROOT/bin/build-stamp" verify ghosttykit
 
 PIN="$(git rev-parse HEAD:vendor/zen-server)"
 echo "▸ checking out zen-server $PIN"
@@ -37,6 +42,16 @@ echo "▸ building ZenTerm Server.app (a clean build takes a few minutes)"
 mise exec -- "$SERVER_SRC/scripts/zenterm-server" "$OUT"
 cp "$SERVER_SRC/distribution/macos-entitlements.plist" "$OUT/entitlements.plist"
 
+# One folder per Linux `uname -m`, laid out as zen-server's install copies it to a machine.
+for triple in "${LINUX_TARGETS[@]}"; do
+    payload="$OUT/linux/${triple%%-*}"
+    echo "▸ building the Linux server for $triple"
+    mise exec -- "$SERVER_SRC/scripts/zenterm-server" --linux "$triple" "$payload"
+    mkdir -p "$payload/terminfo"
+    infocmp -x -A "$GHOSTTY_RESOURCES/terminfo" xterm-ghostty | sed "/^#/d" > "$payload/terminfo/xterm-ghostty.terminfo"
+    cp -R "$GHOSTTY_RESOURCES/ghostty/shell-integration" "$payload/shell-integration"
+done
+
 "$ROOT/bin/build-stamp" write zenterm-server
 
-echo "✓ done: $OUT/ZenTerm Server.app"
+echo "✓ done: $OUT/ZenTerm Server.app and $OUT/linux"

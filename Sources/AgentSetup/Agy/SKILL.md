@@ -10,14 +10,14 @@ Use this skill in a ZenTerm pane, where `HC_TERMINAL_ID` is set. The SessionStar
 ## Antigravity tools
 
 - Call `run_command` with `WaitMsBeforeAsync: 500` for `zen` commands. If the call goes async, collect its result before retrying.
-- When Antigravity's sandbox blocks access to ZenTerm's local sockets, request `BypassSandbox: true` for the specific `zen` command. Antigravity may ask for approval.
+- Run `zen` commands with `BypassSandbox: true`, since `zen` talks to ZenTerm's local sockets outside Antigravity's sandbox. A session launched with `zen agy` allows `command(zen)` for that pane without prompting; plain `agy` may ask for approval.
 - A workspace trust prompt belongs to the person using Antigravity. Ask with `ask_question` if they need to trust a workspace. Leave their `trustedWorkspaces` settings to them.
 
 ## Panes and helpers
 
 - `zen pane get` shows your pane and any helper name and parent. `zen list --pretty` marks your pane as `you`. Use a pane's name, token or address to target it.
 - Run builds, tests and watchers in a named pane, for example `zen pane run --name tests -- swift test`. Use `zen pane read --pane tests --lines 40` to read output. Use `zen wait tests` for completion or `zen pane run --name dev --wait --output "ready" -- npm run dev` for a readiness line. Read an existing pane before starting another copy.
-- Start an Antigravity helper with `zen pane run --name review --task "Review the patch. Report findings without editing." agy`. Give it a scope and a result to report. `zen wait review` reports a stop, exit or message. Read the result before closing your helper pane.
+- Start an Antigravity helper with `zen pane run --name review --task "Review the patch. Report findings without editing." -- zen agy`. Give it a scope and a result to report. `zen wait review` reports a stop, exit or message. Read the result before closing your helper pane.
 - Send a message with `zen pane send --pane <pane> --enter "Message"`. A response of `{"queued":true}` means ZenTerm will deliver it once the recipient's input clears.
 - If you are a helper, report completion or a task question to your parent with `zen pane send --pane <parent> --enter "Message"`, then end your turn. Use `ask_question` for the user when you have no parent.
 - Interrupt or close only panes you opened. Leave approval and sign-in prompts to the person using the pane.
