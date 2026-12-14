@@ -14,18 +14,10 @@ import WorktreeKit
 final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay {
     let window: HostWindow
 
-    private var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
-    private var activeWorkspace: WorkspaceController
+    private(set) var workspaces: [WorkspaceController] { didSet { onLayoutChanged?() } }
+    private(set) var activeWorkspace: WorkspaceController
     private var nextWorkspaceID = 2
-    private var attentionCards: [TabID: ToastView] = [:]
-    // A tab's notice answers one surface, which may be a drawer or a float, and stands whether or not its card shows.
-    private var noticeSurfaces: [TabID: SurfaceID?] = [:]
-    private var cardTitles: [TabID: () -> String] = [:]
-    private let attention = AttentionStore()
-    private let agents = AgentRoster()
-    private let agentStates = AgentStateTracker(clock: WindowController.clock)
     let terminalServer: TerminalServer?
-    private static let commandCompletionThreshold: TimeInterval = 10
     private var nextTabID = 1
 
     // `TabID`s are unique only within a window, so notification identity pairs this with the tab id.
@@ -55,11 +47,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private var fontSizeCard: FontSizeCard?
     private var fontSizeDismissal: DispatchWorkItem?
-    // The poll can see an agent exit before its result arrives, and only the result can tell a crash.
-    private var exitsAwaitingResult: Set<SurfaceID> = []
-    private var processBusy = BusyFallWatch()
-    private var exitedProcesses: Set<SurfaceID> = []
-    private var listedProcesses: [SurfaceID: ProcessIcon] = [:]
 
     func showFontSize(_ text: String) {
         if let card = fontSizeCard {
@@ -104,7 +91,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // Lazy so `container`, `tabBar` and the tab machinery exist before its closures run.
-    private lazy var floats: ToolFloatController = {
+    private(set) lazy var floats: ToolFloatController = {
         let controller = ToolFloatController(
             presentOverlay: { [weak self] overlay in self?.presentWindowFloat(overlay) },
             sessionCWD: { [weak self] in self?.activeController?.sessionCWD },
@@ -127,40 +114,37 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.onStateChanged = { [weak self] in
             guard let self else { return }
             self.window.floatCoversPanes = self.floats.coversPanes
-            self.renderDock()
+            self.attentionCoordinator.renderDock()
             self.sidebar.markShownAgent(self.shownSurface)
         }
         controller.onFocusChanged = { [weak self] in self?.syncWindowFocus() }
         controller.onRequestToast = { [weak self] content in self?.toasts.show(content) }
         controller.onToolMissing = { [weak self] in self?.toasts.showDismissible($0) }
         controller.onProgress = { [weak self] surface, progress in
-            self?.progressChanged(surface: surface, progress: progress)
+            self?.attentionCoordinator.progressChanged(surface: surface, progress: progress)
         }
         controller.onProgramStatus = { [weak self] surface, status in
-            self?.programStatusChanged(surface: surface, status: status)
+            self?.attentionCoordinator.programStatusChanged(surface: surface, status: status)
         }
         controller.onTitle = { [weak self] surface, title in
-            self?.titleChanged(surface: surface, title: title)
+            self?.attentionCoordinator.titleChanged(surface: surface, title: title)
         }
         controller.onSurfaceRegistered = { [weak self] surface, tab in
-            self?.attention.register(surface, tab: tab)
+            self?.attentionCoordinator.register(surface, tab: tab)
         }
         controller.onSurfaceReleased = { [weak self] surface in
-            self?.attention.release(surface)
-            self?.agents.drop(surface)
-            self?.agentStates.drop(surface)
-            self?.renderAgents()
+            self?.attentionCoordinator.release([surface])
         }
         controller.onProgramLaunched = { [weak self] surface, command in
-            self?.programLaunched(surface, command)
+            self?.attentionCoordinator.programLaunched(surface, command)
         }
-        controller.onShown = { [weak self] surface in self?.surfaceShown(surface) }
+        controller.onShown = { [weak self] surface in self?.attentionCoordinator.surfaceShown(surface) }
         controller.onNotification = { [weak self] surface, n, spec, owner in
-            self?.floatNotified(surface: surface, n, from: spec, owner: owner)
+            self?.attentionCoordinator.floatNotified(surface: surface, n, from: spec, owner: owner)
         }
         controller.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
         controller.paneHeaderContent = { [weak self] id, surface in self?.floatPaneHeader(id, surface) }
-        controller.program = { [weak self] id, surface in self?.program(id, surface) }
+        controller.program = { [weak self] id, surface in self?.attentionCoordinator.program(id, surface) }
         controller.onHeaderClose = { [weak self] in self?.requestCloseFloat() }
         return controller
     }()
@@ -168,7 +152,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func floatPaneHeader(_ id: SurfaceID, _ surface: TerminalSurface) -> PaneHeader.Content? {
         guard let found = pane(where: { $0.surfaceID == id }) else { return nil }
         return PaneIdentity.header(
-            named: found.pane.record.name, running: program(id, surface), directory: found.pane.cwd)
+            named: found.pane.record.name, running: attentionCoordinator.program(id, surface), directory: found.pane.cwd
+        )
     }
 
     private func requestCloseFloat() {
@@ -182,11 +167,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // Always laid out, so a float pane opened in a tab that is not showing sizes to the card it will show in.
     private let floatArea = NSLayoutGuide()
 
-    private let tabBar: TabBarView
-    // What each tab last showed, so the title poll re-renders when a program changes, not on every tick.
-    private var tabProcesses: [TabID: ProcessIcon?] = [:]
-    private let dock: ToggleDock
-    private let sidebar: SidebarController
+    let tabBar: TabBarView
+    let dock: ToggleDock
+    let sidebar: SidebarController
     private var mountedCanvas: NSView?
     private var focusReturn: SidebarFocusStop?
     private var windowIsKey = true
@@ -220,7 +203,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var listMachines: (() -> [TerminalKit.Machine])?
     private let pageFolders: PageFolderServer?
-    private lazy var offline = OfflineMachineGate(
+    private(set) lazy var offline = OfflineMachineGate(
         machines: { [weak self] in self?.listMachines?() ?? [] }, show: { [weak self] in self?.toasts.show($0) })
     var newerLayoutMachines: (() -> Set<String>)?
 
@@ -265,8 +248,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private var appliesElsewhere = false
 
     var agentSetupOffer: AgentSetupOffer?
-    private lazy var agentSetupToasts = AgentSetupToasts(
-        toasts: { [weak self] in self?.toasts }, offer: { [weak self] in self?.agentSetupOffer })
 
     func tabCount(atPath path: URL) -> Int {
         allTabIDs.filter { isClosedByRemoval($0, atPath: path) }.count
@@ -304,6 +285,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private(set) lazy var forms = WindowFormsCoordinator(owner: self)
+    private(set) lazy var attentionCoordinator = WindowAttentionCoordinator(owner: self)
 
     var isConfirmOpen: Bool { forms.isConfirmOpen }
     var isModalOverlayOpen: Bool { modal != nil }
@@ -318,7 +300,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     var onWillTearDown: (() -> Bool)?
     var serverKeepingWorkOnClose: (() -> TerminalServer?)?
 
-    private var didTearDown = false
+    private(set) var didTearDown = false
 
     var sessionCWD: URL? { activeController?.sessionCWD }
     var focusedPaneIsVim: Bool { !sidebar.hasFocus && activeController?.focusedPaneIsVim == true }
@@ -373,31 +355,26 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         toasts.show(toast)
     }
 
-    private var activeController: TabController? { activeWorkspace.activeController }
+    var activeController: TabController? { activeWorkspace.activeController }
 
-    private var activeTabIDs: [TabID] { activeWorkspace.tabIDs }
+    var activeTabIDs: [TabID] { activeWorkspace.tabIDs }
 
     private var allTabIDs: [TabID] { workspaces.flatMap(\.tabIDs) }
 
     private var allTabControllers: [TabController] { workspaces.flatMap(\.controllers) }
 
     // A tab's callbacks outlive its workspace being active, so every lookup by id searches all of them.
-    private func workspace(of id: TabID) -> WorkspaceController? {
+    func workspace(of id: TabID) -> WorkspaceController? {
         workspaces.first { $0.tabIDs.contains(id) }
     }
 
     private func workspace(holding surface: SurfaceID) -> WorkspaceController? {
-        attention.tab(of: surface).flatMap(workspace(of:))
+        attentionCoordinator.registeredTab(for: surface).flatMap(workspace(of:))
     }
 
     func controller(_ id: TabID) -> TabController? { workspace(of: id)?.controller(id) }
 
-    private func title(of id: TabID) -> String { workspace(of: id)?.title(id) ?? "shell" }
-
-    private func attentionTitle(of id: TabID) -> String {
-        guard workspaces.count > 1, let workspace = workspace(of: id) else { return title(of: id) }
-        return "\(workspace.name): \(title(of: id))"
-    }
+    func title(of id: TabID) -> String { workspace(of: id)?.title(id) ?? "shell" }
 
     init(
         contentRect: NSRect, initialCWD: URL?, terminalServer: TerminalServer? = nil, sidebarDocked: Bool? = nil,
@@ -483,7 +460,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onNewWorktree = { [weak self] in self?.forms.createWorktreeFromSidebar($0) }
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
         onRenameWorkspace = { [weak self] in self?.openRenameWorkspace($0) }
-        sidebar.onJump = { [weak self] in self?.toggleAgentRow($0) }
+        sidebar.onJump = { [weak self] in self?.attentionCoordinator.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onMachineAction = { [weak self] in self?.forms.runPaletteAction(.machine($0)) }
         sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
@@ -500,10 +477,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         window.delegate = self
         window.onPress = { [weak self] in self?.markUsed() }
         wireModes()
-        attention.onChange = { [weak self] in
-            self?.renderAttention()
-            self?.onWorkingAgentsChanged?()
-        }
+        attentionCoordinator.observeChanges()
 
         configObserver = NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
@@ -521,7 +495,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     self.sidebar.reapplyChromeLayout()
                     for controller in self.allTabControllers { controller.reapplyChromeLayout() }
                     self.floats.applyHeaderShown()
-                    self.renderAgents()
+                    self.attentionCoordinator.renderAgents()
                 }
                 if change.contains(.theme) {
                     TooltipPresenter.shared.dismiss()
@@ -540,12 +514,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 if change.contains(.floats) {
                     self.floats.prune(against: ToolFloatCatalog.all)
                     self.dock.setToolFloats(ToolFloatCatalog.userDefined)
-                    self.renderDock()
+                    self.attentionCoordinator.renderDock()
                 }
                 if change.contains(.toolbarButtons) {
                     if GeneralConfig.current.hiddenToolbarButtons.contains(.keepAwake) { self.keepAwakeMenu?.close() }
                     self.sidebar.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
-                    self.renderDock()
+                    self.attentionCoordinator.renderDock()
                 }
                 if change.contains(.keymap) || change.contains(.floats) {
                     (self.modal?.overlay as? PaletteOverlay)?.reapplyKeymap()
@@ -667,7 +641,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .search(let event):
             search.handle(event, from: surface, panel: modeTarget?.host)
         case .recordLoaded:
-            renderAgents()
+            attentionCoordinator.renderAgents()
         case .openRemoteFile(let link):
             remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
         }
@@ -753,18 +727,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 }
             }
         }
-        if activeTabIDs.contains(where: { controller($0)?.tabChip != tabProcesses[$0] ?? nil }) { changed = true }
+        if attentionCoordinator.tabProcessesChanged { changed = true }
         activeController?.refreshHeaders()
         floats.refreshHeader()
         if refreshWorkspaceNames() { changed = true }
         if changed { renderTabBar() }
-        if listedProcesses.contains(where: { id, shown in terminalSurface(id).map(ProcessIcon.running(in:)) != shown })
-        {
-            renderAgents()
-        }
-
-        if busyDots() != lastBusyDots { renderDock() }
-        trackAgentExits()
+        attentionCoordinator.refreshPolledAttention()
         checkForRemovedWorktrees()
         sidebar.refreshBranches()
     }
@@ -829,16 +797,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         worktreeRemovedToasts[id] = toast
     }
 
-    private func busyDots() -> (Bool, Bool, Bool) {
-        let overlay = activeController?.overlayState
-        return (
-            overlay?.bottomBusy ?? false, overlay?.rightBusy ?? false,
-            floats.isBusy(ToolFloat.scratch.id)
-        )
-    }
-
-    private var lastBusyDots = (false, false, false)
-
     isolated deinit {
         stopTitlePoll?()
     }
@@ -846,7 +804,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private let reattachments = PaneReattachments()
     private lazy var paneLauncher = PaneSurfaceLauncher(
         terminalServer: terminalServer, reattachments: reattachments,
-        onProfileReady: { [weak self] in self?.offerAgentSetup($0) })
+        onProfileReady: { [weak self] in self?.attentionCoordinator.offerAgentSetup($0) })
+
+    func agentSetupProfile(for surface: TerminalSurface?) -> AgentSetupOffer.Profile {
+        paneLauncher.agentSetupProfile(for: surface)
+    }
 
     private func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
@@ -897,7 +859,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         activeController?.refreshHeaders()
         guard mountedCanvas !== canvas else {
             restoreFocusToActive()
-            renderDock()
+            attentionCoordinator.renderDock()
             return finished()
         }
         let outgoing = mountedCanvas
@@ -908,7 +870,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         mountedCanvas = canvas
         onLayoutChanged?()
         restoreFocusToActive()
-        renderDock()
+        attentionCoordinator.renderDock()
 
         switch transition {
         case .instant:
@@ -929,7 +891,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         restoreFocusToActive()
         mountedCanvas?.removeFromSuperview()
         mountedCanvas = nil
-        renderDock()
+        attentionCoordinator.renderDock()
     }
 
     private func slideOffset(from edge: SlideEdge) -> CGVector {
@@ -1020,7 +982,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func restoreFocusToActive() {
         if modal == nil, !isConfirmOpen { focusActive() }
         syncWindowFocus()
-        if floats.isOpen { answerFocusedAgent() }
+        if floats.isOpen { attentionCoordinator.answerFocusedAgent() }
     }
 
     // One surface reports focused: the focused one in the key window's active tab, as libghostty's own apprt does.
@@ -1152,14 +1114,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         forms.cancelConfirm(navigating: true)
         let oldIndex = workspace.activeID.flatMap { workspace.tabIDs.firstIndex(of: $0) } ?? 0
         workspace.select(id)
-        visit(id)
+        attentionCoordinator.visit(id)
         let newIndex = workspace.tabIDs.firstIndex(of: id) ?? 0
         mount(.slide(from: slideFrom ?? (newIndex > oldIndex ? .fromRight : .fromLeft)))
-        renderAttention()
+        attentionCoordinator.renderAttention()
     }
 
     /// Brings a tab on screen wherever it lives: its workspace first, then the tab itself.
-    private func reveal(_ id: TabID) {
+    func reveal(_ id: TabID) {
         guard let workspace = workspace(of: id) else { return }
         guard workspace === activeWorkspace else {
             workspace.select(id)
@@ -1182,8 +1144,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let transition = transition ?? slide(to: id)
         activeWorkspace = workspace
         mount(transition, then: finished)
-        if let tab = workspace.activeID { visit(tab) }
-        renderAttention()
+        if let tab = workspace.activeID { attentionCoordinator.visit(tab) }
+        attentionCoordinator.renderAttention()
     }
 
     private func slide(to new: WorkspaceID) -> MountTransition {
@@ -1226,7 +1188,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
     }
 
-    private var order: WorkspaceOrder {
+    var order: WorkspaceOrder {
         WorkspaceOrder(
             workspaces, machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
     }
@@ -1332,19 +1294,17 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             mountedCanvas = nil
         }
         for surfaceID in tabController?.surfaceIDs ?? [] {
-            agents.drop(surfaceID)
-            agentStates.drop(surfaceID)
+            attentionCoordinator.dropAgent(surfaceID)
         }
         tabController?.shutdown(by: closer)
         floats.shutdownScope(id, by: closer)
-        clearAttention(id)
-        attention.dropTab(id)
+        attentionCoordinator.dropTab(id)
         guard workspace.close(id) else { return closeWorkspace(workspace, by: closer) }
         if remounting {
-            if let active = activeWorkspace.activeID { visit(active) }
+            if let active = activeWorkspace.activeID { attentionCoordinator.visit(active) }
             mount(.instant)
         }
-        renderAttention()
+        attentionCoordinator.renderAttention()
     }
 
     private func closeWorkspace(_ workspace: WorkspaceController, by closer: TerminalCloser) {
@@ -1358,7 +1318,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             return window.close()
         }
         guard workspace === activeWorkspace else {
-            renderAttention()
+            attentionCoordinator.renderAttention()
             return
         }
         land(at: place)
@@ -1370,13 +1330,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let next = workspaces.first(where: { $0.id == landing }) else { return }
         activeWorkspace = next
         mount(.slide(from: place < remaining.count ? .fromBottom : .fromTop))
-        if let tab = next.activeID { visit(tab) }
-        renderAttention()
+        if let tab = next.activeID { attentionCoordinator.visit(tab) }
+        attentionCoordinator.renderAttention()
     }
 
     private func togglesRunningFloat(_ chord: KeyInterceptor.ReservedChord) -> Bool {
         guard case .toggleToolFloat(let id) = chord else { return false }
-        return floats.surfaceID(id) != nil && (floats.activeID == id || floatAttention(id) >= .completed)
+        return floats.surfaceID(id) != nil
+            && (floats.activeID == id || attentionCoordinator.floatAttention(id) >= .completed)
     }
 
     private func toggleRunningFloat(_ id: String) -> Bool {
@@ -1407,7 +1368,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         } else {
             overlay.animateIn()
         }
-        renderDock()
+        attentionCoordinator.renderDock()
     }
 
     func closeModal() {
@@ -1422,7 +1383,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         overlay.animateOut { overlay.removeFromSuperview() }
         returnFocusAfterOverlay()
-        renderDock()
+        attentionCoordinator.renderDock()
     }
 
     func workspace(id: WorkspaceID) -> WorkspaceController? { workspaces.first { $0.id == id } }
@@ -1451,7 +1412,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         window.hoverCover = card
         card.focusInitialResponder()
         card.animateIn()
-        renderDock()
+        attentionCoordinator.renderDock()
     }
 
     func unmountConfirm(_ card: ConfirmCard) {
@@ -1460,7 +1421,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         card.animateOut { card.removeFromSuperview() }
         returnFocusAfterOverlay()
         sidebar.edgeReveal.recheck()
-        renderDock()
+        attentionCoordinator.renderDock()
     }
 
     private func openWorkspace(at path: URL) -> WorkspaceController? {
@@ -1508,9 +1469,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             active: workspace === activeWorkspace, tabs: tabs)
     }
 
-    func runsAgent(_ pane: PaneHandle) -> Bool { agents.live(pane.surfaceID) != nil }
+    func runsAgent(_ pane: PaneHandle) -> Bool { runsAgent(pane.surfaceID) }
 
-    var workingAgents: Set<SurfaceID> { attention.working }
+    var workingAgents: Set<SurfaceID> { attentionCoordinator.workingAgents }
 
     func listing(of pane: PaneHandle, in tab: TabID) -> ListResult.Pane {
         let workspace = workspace(of: tab)
@@ -1518,12 +1479,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func listing(of pane: PaneHandle, tabNamed: Bool) -> ListResult.Pane {
-        let agent = agents.agents[pane.surfaceID].map { agent in
-            let tone = AttentionTone(
-                wait: attention.agentWait(of: pane.surfaceID), working: attention.isWorking(pane.surfaceID))
-            return ListResult.agent(
-                name: agent.name, state: ListResult.agentState(tone), report: agentStates.status(of: pane.surfaceID))
-        }
+        let agent = attentionCoordinator.agentListing(for: pane.surfaceID)
         let parent = pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
         return ListResult.Pane(
             token: pane.token, address: terminalServer?.address(of: pane.surface),
@@ -1562,7 +1518,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func updateRecord(pane token: Int, _ change: (inout PaneRecord) -> Void) {
         guard let (tab, _) = pane(token: token) else { return }
         controller(tab)?.updateRecord(pane: token, change)
-        renderAgents()
+        attentionCoordinator.renderAgents()
     }
 
     func holdsWorkspace(_ id: WorkspaceID) -> Bool { workspaces.contains { $0.id == id } }
@@ -1583,7 +1539,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func firstPaneToken(of tab: TabID) -> Int? { controller(tab)?.paneHandles.first?.token }
 
-    func runsAgent(_ surface: SurfaceID) -> Bool { agents.agents[surface].map { !$0.hasExited } ?? false }
+    func runsAgent(_ surface: SurfaceID) -> Bool { attentionCoordinator.runsAgent(surface) }
 
     func hasAgent(atOrAbove token: Int) -> Bool {
         var seen: Set<Int> = []
@@ -1833,7 +1789,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // Async: an agent exit arrives inside its surface callback, which closing a pane would re-enter.
-    private func closeFloatsOutlivingTheirAgents() {
+    func closeFloatsOutlivingTheirAgents() {
         guard !didTearDown else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.didTearDown else { return }
@@ -2323,7 +2279,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             if stops.indices.contains(n - 1) { activate(stops[n - 1]) }
         case .prevWorkspace: cycleWorkspace(-1)
         case .nextWorkspace: cycleWorkspace(1)
-        case .nextWaitingAgent: jumpToNextWaitingAgent()
+        case .nextWaitingAgent: attentionCoordinator.jumpToNextWaitingAgent()
         case .toggleAgentPicker: forms.toggleAgentPicker()
         case .closeWorkspace:
             Log.info("close workspace", category: .workspace)
@@ -2629,7 +2585,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             else { return }
             workspace.setTitle(c.title, for: id)
             self.refreshWorkspaceNames()
-            self.renderAttention()
+            self.attentionCoordinator.renderAttention()
         }
         c.onLastPaneClosed = { [weak self] in self?.closeTab(id, by: $0) }
         c.onPaneTokensReleased = { [weak self] tokens in
@@ -2637,14 +2593,16 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let self else { return }
             for peer in self.familyWindows { peer.closeChildren(of: tokens, terminals: !self.appliesElsewhere) }
         }
-        c.running = { [weak self] id, surface in self?.program(id, surface) ?? PaneIdentity.running(in: surface) }
+        c.running = { [weak self] id, surface in
+            self?.attentionCoordinator.program(id, surface) ?? PaneIdentity.running(in: surface)
+        }
         c.onHeaderControl = { [weak self, weak c] chord in
             guard let self, c === self.activeController else { return }
             self.handle(chord)
         }
         c.floatPanePresenter = floats
         c.removedWorktree = { [weak self] in self?.workspace(of: id)?.removedWorktree }
-        c.onOverlayStateChanged = { [weak self] in self?.renderDock() }
+        c.onOverlayStateChanged = { [weak self] in self?.attentionCoordinator.renderDock() }
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
         c.openPagesElsewhere = { [weak self, weak c] in OpenPages.outside(c, in: self?.familyWindows ?? []) }
@@ -2662,7 +2620,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.forms.cancelConfirm(navigating: true)
             self.forms.confirmCard?.reclaimKeyboard()
             self.endModes()
-            self.answerFocusedAgent()
+            self.attentionCoordinator.answerFocusedAgent()
             self.syncWindowFocus()
         }
         c.focusPastLeftEdge = { [weak self, weak c] in
@@ -2673,448 +2631,34 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.flatMap { Self.sidebarHint(for: direction, sidebarDocked: $0.sidebar.isDocked) }
         }
         c.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
-        c.onProgress = { [weak self] surface, progress in self?.progressChanged(surface: surface, progress: progress) }
-        c.onProgramStatus = { [weak self] surface, status in
-            self?.programStatusChanged(surface: surface, status: status)
+        c.onProgress = { [weak self] surface, progress in
+            self?.attentionCoordinator.progressChanged(surface: surface, progress: progress)
         }
-        c.onTitle = { [weak self] surface, title in self?.titleChanged(surface: surface, title: title) }
-        c.onSurfaceShown = { [weak self] surface in self?.surfaceShown(surface) }
+        c.onProgramStatus = { [weak self] surface, status in
+            self?.attentionCoordinator.programStatusChanged(surface: surface, status: status)
+        }
+        c.onTitle = { [weak self] surface, title in
+            self?.attentionCoordinator.titleChanged(surface: surface, title: title)
+        }
+        c.onSurfaceShown = { [weak self] surface in self?.attentionCoordinator.surfaceShown(surface) }
         c.onSurfacesRegistered = { [weak self] ids in
-            for pane in ids { self?.attention.register(pane, tab: id) }
+            for pane in ids { self?.attentionCoordinator.register(pane, tab: id) }
             self?.onLayoutChanged?()
         }
         c.onSurfacesReleased = { [weak self] ids in
             self?.onLayoutChanged?()
             for pane in ids { self?.floats.hidePane(pane) }
-            for pane in ids {
-                self?.attention.release(pane)
-                self?.agents.drop(pane)
-                self?.agentStates.drop(pane)
-            }
-            self?.renderAgents()
+            self?.attentionCoordinator.release(ids)
         }
-        c.onProgramLaunched = { [weak self] surface, command in self?.programLaunched(surface, command) }
+        c.onProgramLaunched = { [weak self] surface, command in
+            self?.attentionCoordinator.programLaunched(surface, command)
+        }
         c.onNotification = { [weak self] surface, n in
-            self?.agentNotified(surface: surface, id: id, notification: n)
+            self?.attentionCoordinator.agentNotified(surface: surface, id: id, notification: n)
         }
         c.onCommandFinished = { [weak self] surface, result in
-            self?.commandFinished(surface: surface, id: id, result: result)
+            self?.attentionCoordinator.commandFinished(surface: surface, id: id, result: result)
         }
-    }
-
-    // The banner lands on `owner`: a hidden Scratch asking for input is usually not in the active tab.
-    private func floatNotified(
-        surface: SurfaceID?, _ notification: TerminalNotification, from spec: ToolFloat, owner: TabID?
-    ) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let activeID = self.activeWorkspace.activeID ?? Self.untabbedCardSlot
-            let message = notification.body.isEmpty ? notification.title : notification.body
-            let target = owner.flatMap { self.workspace(of: $0) == nil ? nil : $0 } ?? activeID
-            let address = self.floatCardAddress(spec, owner: owner, target: target)
-            self.land(
-                notification, from: surface, on: target, seen: self.isFloatShown(spec, surface), address: address,
-                message: message)
-        }
-    }
-
-    private func agentNotified(surface: SurfaceID?, id: TabID, notification: TerminalNotification) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.workspace(of: id) != nil else { return }
-            let message = notification.body.isEmpty ? notification.title : notification.body
-            self.land(
-                notification, from: surface, on: id, seen: self.isSeen(surface, in: id),
-                address: self.paneCardAddress(surface, in: id), message: message)
-        }
-    }
-
-    private func land(
-        _ notification: TerminalNotification, from surface: SurfaceID?, on id: TabID, seen: Bool, address: CardAddress,
-        message: String
-    ) {
-        guard isFromAgent(surface, notification) else {
-            return landNonAgentNotification(on: id, surface: surface, seen: seen, address: address, message: message)
-        }
-        switch notificationKind(surface, notification) {
-        case .stateless:
-            noteStatelessNotification(surface, notification, on: id, address: address, message: message)
-        case .ask:
-            landAsk(notification, from: surface, on: id, seen: seen, address: address, message: message)
-        case .idlePrompt:
-            landIdlePrompt(notification, from: surface, on: id, seen: seen, address: address, message: message)
-        }
-    }
-
-    // Progress already caught the turn end, so the prompt only carries the banner a missed turn end still owes.
-    private func landIdlePrompt(
-        _ notification: TerminalNotification, from surface: SurfaceID?, on id: TabID, seen: Bool, address: CardAddress,
-        message: String
-    ) {
-        guard let surface, agentStates.reportsProgress(surface) else {
-            return landAsk(notification, from: surface, on: id, seen: seen, address: address, message: message)
-        }
-        if attention.agentWait(of: surface) == .turnEnd { pushBanner(for: id, address: address, message: message) }
-    }
-
-    private func landAsk(
-        _ notification: TerminalNotification, from surface: SurfaceID?, on id: TabID, seen: Bool, address: CardAddress,
-        message: String
-    ) {
-        pushBanner(for: id, address: address, message: message)
-        surface.map { attention.ask($0, seen: seen) }
-        surface.map { agentSignalled($0, name: notification.title, message: message) }
-        renderAgents()
-        guard !seen else { return }
-        presentAttentionCard(.waiting, for: id, address: address, message: message, surface: surface)
-    }
-
-    private struct CardAddress {
-        let title: () -> String
-        let titleTail: String?
-        let destination: CardDestination?
-    }
-
-    private func floatCardAddress(_ spec: ToolFloat, owner: TabID?, target: TabID) -> CardAddress {
-        CardAddress(
-            title: { [weak self] in owner == nil ? spec.title : self?.attentionTitle(of: target) ?? spec.title },
-            titleTail: owner == nil ? nil : ": \(spec.title)",
-            destination: CardDestination(
-                shortcut: { CommandCatalog.spec(for: .toggleToolFloat(spec.id)).shortcut },
-                open: { [weak self] in
-                    guard let self else { return }
-                    owner.map { self.reveal($0) }
-                    if self.floats.activeID != spec.id { self.handle(.toggleToolFloat(spec.id)) }
-                }))
-    }
-
-    private func paneCardAddress(_ surface: SurfaceID?, in id: TabID) -> CardAddress {
-        let edge = drawerEdge(of: surface, in: id)
-        return CardAddress(
-            title: { [weak self] in self?.attentionTitle(of: id) ?? "" }, titleTail: drawerTail(edge),
-            destination: edge.map { drawerDestination($0, in: id) } ?? floatPaneDestination(surface, in: id))
-    }
-
-    // Bringing a float pane's tab forward leaves the float hidden, so Switch shows it.
-    private func floatPaneDestination(_ surface: SurfaceID?, in id: TabID) -> CardDestination? {
-        guard let surface, controller(id)?.isFloatPane(surface) == true else { return nil }
-        return CardDestination(
-            shortcut: { [weak self] in self?.switchShortcut(for: id) ?? "" },
-            open: { [weak self] in self?.focus(surface, in: id) })
-    }
-
-    private func cardAddress(of surface: SurfaceID, in id: TabID) -> CardAddress {
-        guard let float = floats.float(of: surface) else { return paneCardAddress(surface, in: id) }
-        return floatCardAddress(float.spec, owner: float.tab, target: id)
-    }
-
-    private func pushBanner(for id: TabID, address: CardAddress, message: String) {
-        guard
-            AgentNotifier.shouldPushNotification(
-                appActive: NSApp.isActive, enabled: GeneralConfig.current.agentNotifications)
-        else { return }
-        AgentNotifier.shared.notify(
-            .tab(windowID: windowID, tabID: id), title: address.title() + (address.titleTail ?? ""), body: message)
-    }
-
-    private func isFloatShown(_ spec: ToolFloat, _ surface: SurfaceID?) -> Bool {
-        floats.activeID == spec.id && floats.surfaceID(spec.id) == surface && Self.isPresent(window)
-    }
-
-    private func isFromAgent(_ surface: SurfaceID?, _ notification: TerminalNotification) -> Bool {
-        guard let surface, agents.live(surface) == nil else { return true }
-        return AgentRoster.agentName(notifying: notification.title, listed: GeneralConfig.current.listedAgents) != nil
-    }
-
-    private func notificationKind(
-        _ surface: SurfaceID?, _ notification: TerminalNotification
-    ) -> AgentRules.NotificationKind {
-        let listed = surface.flatMap { agents.live($0)?.name }
-        let name = listed ?? (notification.title.isEmpty ? nil : notification.title)
-        let reportsStatus = surface.map { agentStates.status(of: $0) != nil } ?? false
-        return AgentRules.notificationKind(body: notification.body, agentName: name, reportsStatus: reportsStatus)
-    }
-
-    // Its state already moved, so it carries only words a row lacks and the banner an unseen turn end still owes.
-    private func noteStatelessNotification(
-        _ surface: SurfaceID?, _ notification: TerminalNotification, on id: TabID, address: CardAddress,
-        message: String
-    ) {
-        guard let surface else { return }
-        identifyAgent(surface, name: notification.title.isEmpty ? nil : notification.title, source: .signal)
-        if !notification.body.isEmpty, agentStates.status(of: surface) == nil {
-            agents.setMessage(surface, notification.body)
-        }
-        if attention.agentWait(of: surface) == .turnEnd { pushBanner(for: id, address: address, message: message) }
-        renderAgents()
-    }
-
-    private func landNonAgentNotification(
-        on id: TabID, surface: SurfaceID?, seen: Bool, address: CardAddress, message: String
-    ) {
-        guard !seen, attention.state(tab: id) != .waiting else { return }
-        surface.map { attention.record($0, .completed, seen: false) }
-        presentAttentionCard(.completed(.positive), for: id, address: address, message: message, surface: surface)
-        renderAttention()
-    }
-
-    private func raiseAskCard(_ surface: SurfaceID, in id: TabID, message: String) {
-        let address = cardAddress(of: surface, in: id)
-        pushBanner(for: id, address: address, message: message)
-        presentAttentionCard(.waiting, for: id, address: address, message: message, surface: surface)
-    }
-
-    private func finishTurn(_ surface: SurfaceID) {
-        guard let tab = tab(of: surface) else { return }
-        attention.endTurn(surface, seen: isSeen(surface, in: tab))
-        guard attention.agentWait(of: surface) == .turnEnd, !askOutranksTurnEnd(in: tab) else { return }
-        presentAttentionCard(
-            .waiting, for: tab, address: cardAddress(of: surface, in: tab), message: Self.turnEndMessage,
-            surface: surface)
-    }
-
-    // A tab shows one card, and a finished turn is never worth more than a question whose card is up or off.
-    private func askOutranksTurnEnd(in tab: TabID) -> Bool {
-        guard let surface = noticeSurfaces[tab] ?? nil, attention.agentWait(of: surface) == .ask else { return false }
-        return attentionCards[tab] != nil || GeneralConfig.current.attentionToast == .off
-    }
-
-    static let turnEndMessage = "Finished its turn."
-
-    private func commandFinished(surface: SurfaceID?, id: TabID, result: TerminalCommandResult) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.workspace(of: id) != nil else { return }
-            if let surface, self.isProcessPane(surface) { self.processFinished(surface) }
-            let crashedAgent = surface.map { self.agentExited($0, in: id, result: result) } ?? false
-            guard !crashedAgent, !self.isSeen(surface, in: id),
-                result.duration >= Self.commandCompletionThreshold,
-                self.attention.state(tab: id) != .waiting
-            else { return }
-
-            surface.map { self.attention.record($0, .completed, seen: false) }
-            self.presentAttentionCard(
-                .completed(result.exitCode.map { $0 == 0 ? .positive : .warning } ?? .positive), for: id,
-                address: self.paneCardAddress(surface, in: id), message: CommandResultMessage.text(for: result),
-                surface: surface)
-            self.renderAttention()
-        }
-    }
-
-    // Only `indeterminate` means working: a determinate report is a real progress bar, not an agent turn.
-    private func progressChanged(surface: SurfaceID, progress: TerminalProgress?) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            if progress?.state == .indeterminate, !self.attention.isWorking(surface) {
-                self.agentSignalled(surface, name: "", message: nil)
-            }
-            guard self.agents.contains(surface) else { return }
-            self.agentStates.noteProgress(AgentRules.progressRegion(progress), of: surface)
-            self.deriveAgentState(surface)
-        }
-    }
-
-    private func titleChanged(surface: SurfaceID, title: String) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let previous = self.agentStates.title(of: surface)
-            self.agentStates.noteTitle(title, of: surface)
-            let detected = AgentRules.agentName(matching: title, for: self.agents.agents[surface])
-            let joined = detected != nil
-            if joined || self.agents.live(surface)?.name?.lowercased() == "codex" {
-                self.identifyAgent(surface, name: detected, source: .signal)
-            }
-            guard self.agents.contains(surface) else {
-                if self.listedProcesses[surface] != nil { self.renderAgents() }
-                return
-            }
-            if self.attention.agentWait(of: surface) != nil, self.agentStates.status(of: surface) == nil,
-                AgentRules.isClaudeResuming(from: previous, to: title, agentName: self.agents.agents[surface]?.name)
-            {
-                self.answerAgent(surface)
-            }
-            guard !self.deriveAgentState(surface) else { return }
-            if self.agentStates.state(of: surface) == .working { self.noteTitleMessage(surface) }
-            let name = self.agents.agents[surface]?.name
-            if joined
-                || AgentRules.taskTitle(fromPane: title, agentName: name)
-                    != AgentRules.taskTitle(fromPane: previous, agentName: name)
-            {
-                self.renderAgents()
-            }
-        }
-    }
-
-    // The tail is the live tool name, so it moves many times inside one turn the state never leaves.
-    private func noteTitleMessage(_ surface: SurfaceID) {
-        guard attention.agentWait(of: surface) == nil, agentStates.status(of: surface) == nil,
-            let message = AgentRules.message(
-                fromTitle: agentStates.title(of: surface), agentName: agents.agents[surface]?.name),
-            agents.agents[surface]?.message != message
-        else { return }
-        agents.setMessage(surface, message)
-        renderAgents()
-    }
-
-    private func programStatusChanged(surface: SurfaceID, status: TerminalProgramStatus?) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            guard self.agents.agents[surface]?.hasExited != true else { return }
-            if let status {
-                let name = status.app.map(AgentKey.listed)
-                self.identifyAgent(surface, name: name, source: .status)
-            }
-            guard self.agents.contains(surface) else { return }
-            let previous = self.agentStates.status(of: surface)
-            self.agentStates.noteStatus(status, of: surface)
-            let moved = self.deriveAgentState(surface)
-            if let status { self.agents.setMessage(surface, status.message) }
-            let step = AgentStatusStep(previous: previous, status: status)
-            if !moved, step.asksAgain { self.raiseAsk(surface) }
-            self.renderAgents()
-        }
-    }
-
-    @discardableResult
-    private func deriveAgentState(_ surface: SurfaceID) -> Bool {
-        guard let agent = agents.agents[surface] else { return false }
-        let outcome = AgentStateEngine.evaluate(
-            AgentRules.rules(for: agent.name), title: agentStates.title(of: surface),
-            progress: agentStates.progress(of: surface), status: agentStates.status(of: surface))
-        let wasHolding = agentStates.isHoldingIdle(surface)
-        let wasBlocked = agentStates.state(of: surface) == .blocked
-        guard let next = agentStates.publish(surface, outcome) else {
-            if !wasHolding {
-                agentStates.onIdleHoldEnd(of: surface) { [weak self] in self?.deriveAgentState(surface) }
-            }
-            return false
-        }
-        Log.info("agent \(agent.name ?? AgentRoster.unnamed): \(outcome.label)", category: .workspace)
-        if attention.agentWait(of: surface) != nil, wasBlocked || (next == .working && AgentKey.of(agent.name) != nil) {
-            answerAgent(surface)
-        }
-        applyDerived(next, to: surface)
-        return true
-    }
-
-    private func applyDerived(_ state: AgentSignalState, to surface: SurfaceID) {
-        switch state {
-        case .working:
-            if attention.agentWait(of: surface) != .ask { takeDownNotice(of: surface) }
-            attention.setWorking(surface, true)
-            noteTitleMessage(surface)
-        case .idle:
-            let endedTurn = attention.isWorking(surface)
-            if endedTurn { answerAgent(surface) }
-            attention.setWorking(surface, false)
-            if attention.agentWait(of: surface) == nil { agents.setMessage(surface, nil) }
-            if endedTurn, agents.agents[surface]?.name != nil { finishTurn(surface) }
-        case .blocked:
-            attention.setWorking(surface, false)
-            raiseAsk(surface)
-        }
-        renderAgents()
-    }
-
-    private func raiseAsk(_ surface: SurfaceID) {
-        guard let tab = tab(of: surface) else { return }
-        let seen = isSeen(surface, in: tab)
-        attention.ask(surface, seen: seen)
-        let status = agentStates.status(of: surface)
-        let message = AgentAsk.message(status, title: agentStates.title(of: surface))
-        let address = cardAddress(of: surface, in: tab)
-        pushBanner(for: tab, address: address, message: message)
-        guard !seen else { return }
-        presentAttentionCard(.waiting, for: tab, address: address, message: message, surface: surface)
-    }
-
-    // A window float belongs to no tab, so it asks from whichever tab is showing it.
-    private func tab(of surface: SurfaceID) -> TabID? {
-        attention.tab(of: surface)
-            ?? (floats.float(of: surface) != nil ? activeWorkspace.activeID ?? Self.untabbedCardSlot : nil)
-    }
-
-    // Never minted: a float asking while its workspace has no active tab still needs a key for its card.
-    private static let untabbedCardSlot = TabID(0)
-
-    /// A card whose Switch opens something other than a tab, with that thing's own shortcut.
-    private struct CardDestination {
-        let shortcut: () -> String
-        let open: () -> Void
-    }
-
-    private enum AttentionCard {
-        case waiting
-        case completed(ToastVariant)
-    }
-
-    private func presentAttentionCard(
-        _ card: AttentionCard, for id: TabID, address: CardAddress, message: String, surface: SurfaceID?
-    ) {
-        let title = address.title
-        let titleTail = address.titleTail
-        let content: ToastContent
-        let dismissal: GeneralConfig.ToastDismissal
-        switch card {
-        case .waiting:
-            content = Self.waitingCardToast(title: title(), titleTail: titleTail, message: message)
-            dismissal = GeneralConfig.current.attentionToast
-        case .completed(let variant):
-            content = Self.completedCardToast(variant, title: title(), titleTail: titleTail, message: message)
-            dismissal = GeneralConfig.current.completionToast
-        }
-        noticeSurfaces.updateValue(surface, forKey: id)
-        guard dismissal != .off else { return }
-        if let old = attentionCards[id] { toasts.dismiss(old) }
-        let destination =
-            address.destination
-            ?? CardDestination(
-                shortcut: { [weak self] in self?.switchShortcut(for: id) ?? "" },
-                open: { [weak self] in self?.reveal(id) })
-        let actions = Self.attentionCardActions(
-            shortcut: destination.shortcut, dismiss: { [weak self] in self?.answer(id, surface: surface) },
-            open: destination.open)
-        attentionCards[id] = mountAttentionToast(
-            for: id, surface: surface, content: content, title: title, actions: actions,
-            autoDismiss: dismissal == .auto)
-    }
-
-    private func drawerEdge(of surface: SurfaceID?, in id: TabID) -> DrawerEdge? {
-        guard let surface, let drawers = controller(id)?.drawerSurfaceIDs else { return nil }
-        if surface == drawers.right { return .right }
-        if surface == drawers.bottom { return .bottom }
-        return nil
-    }
-
-    /// The part of a card's title naming the drawer that asked, after its tab's name.
-    private func drawerTail(_ edge: DrawerEdge?) -> String? {
-        edge.map { $0 == .right ? ": right drawer" : ": bottom drawer" }
-    }
-
-    /// Switch on a drawer's card opens the drawer, in its own tab: selecting a tab you are already in does nothing.
-    private func drawerDestination(_ edge: DrawerEdge, in id: TabID) -> CardDestination {
-        let chord: KeyInterceptor.ReservedChord = edge == .right ? .toggleRightDrawer : .toggleBottomDrawer
-        return CardDestination(
-            shortcut: { CommandCatalog.spec(for: chord).shortcut },
-            open: { [weak self] in
-                guard let self else { return }
-                self.reveal(id)
-                let overlay = self.controller(id)?.overlayState
-                let isOpen = edge == .right ? overlay?.isRightOpen : overlay?.isBottomOpen
-                if isOpen != true { self.handle(chord) }
-            })
-    }
-
-    // Layout is not enough: a pane you can see in a window you are not in has not been seen.
-    private func isSeen(_ surface: SurfaceID?, in id: TabID) -> Bool {
-        if let surface, let float = floats.float(of: surface) { return isFloatShown(float.spec, surface) }
-        return isOnScreen(surface, in: id) && Self.isPresent(window)
-    }
-
-    /// A surface is on screen while its tab is active and, for a drawer, the drawer is open.
-    private func isOnScreen(_ surface: SurfaceID?, in id: TabID) -> Bool {
-        guard id == activeWorkspace.activeID else { return false }
-        guard let surface else { return true }
-        if floats.shownPaneSurface == surface { return true }
-        return controller(id)?.isOnScreen(surface) ?? true
     }
 
     // Presence, not just focus: an agent that speaks while you are in another app has not been seen.
@@ -3124,301 +2668,23 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     // A branch switched on another machine shows within this; probing it every tick would hold most of its exec slots.
     static let remoteBranchProbeInterval: TimeInterval = 10
 
-    private var presentFocusedSurface: SurfaceID? {
-        Self.isPresent(window) ? focusedSurface : nil
-    }
-
-    private var focusedSurface: SurfaceID? {
-        guard modal == nil, !sidebar.hasFocus else { return nil }
-        return shownSurface
-    }
-
-    var shownSurface: SurfaceID? {
-        if let float = floats.activeID { return floats.surfaceID(float) }
-        if let pane = floats.shownPaneSurface { return pane }
-        return activeController?.focusedSurfaceID
-    }
-
-    // Coming on screen answers the toast, the tab and a finished turn, never an ask: looking is not answering.
-    private func answerFocusedAgent() {
-        if let surface = presentFocusedSurface {
-            attention.markSeen(surface)
-        }
-        renderAttention()
-    }
-
-    // Runs on every keystroke the chrome passed on, which includes ones the find field takes before the pane.
-    func keyReachedFocus(_ event: NSEvent) {
-        guard !search.isEditing, let surface = presentFocusedSurface, takesKeys(surface) else { return }
-        answerTypedAgent()
-    }
-
-    // A key the chrome passed on can still land in a card, field or button of the window instead of the pane.
-    private func takesKeys(_ surface: SurfaceID) -> Bool {
-        guard let view = terminalSurface(surface)?.view, let responder = window.firstResponder as? NSView else {
-            return false
-        }
-        return responder.isDescendant(of: view)
-    }
-
-    func answerTypedAgent() {
-        guard !search.isEditing, let surface = presentFocusedSurface,
-            attention.agentWait(of: surface) != nil, !awaitsSignalAnswer(surface)
-        else { return }
-        answerAgent(surface)
-    }
-
-    // An arrow key at a prompt sends nothing, so an agent that signals its own answer is never answered by a key.
-    private func awaitsSignalAnswer(_ surface: SurfaceID) -> Bool {
-        guard let agent = agents.live(surface), attention.agentWait(of: surface) == .ask else { return false }
-        if agentStates.status(of: surface) != nil { return true }
-        let key = AgentKey.of(agent.name)
-        return key == "gemini" ? agentStates.state(of: surface) == .blocked : key != nil
-    }
-
-    // The row takes its tone from the store and its words from the roster, so both clear here or the row lies.
-    private func answerAgent(_ surface: SurfaceID) {
-        if attention.agentWait(of: surface) != nil { agents.setMessage(surface, nil) }
-        attention.answerAgent(surface)
-    }
-
-    private func programLaunched(_ surface: SurfaceID, _ command: String) {
-        let listed = GeneralConfig.current.listedAgents
-        guard let name = AgentRoster.agentName(launching: command, listed: listed) else { return }
-        identifyAgent(surface, name: name, source: .launch)
-        renderAgents()
-    }
-
-    private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
-        agents.identify(surface, name: name, source: source)
-        offerAgentSetup(surface)
-    }
-
-    private func offerAgentSetup(_ id: SurfaceID) {
-        agentSetupOffer?.identified(
-            agents.live(id)?.name, profile: paneLauncher.agentSetupProfile(for: terminalSurface(id))
-        ) { [weak self] in self?.agentSetupToasts.showStartup($1, for: $0) }
-    }
-
-    private func agentSignalled(_ surface: SurfaceID, name: String, message: String?) {
-        identifyAgent(surface, name: name.isEmpty ? nil : name, source: .signal)
-        agents.setMessage(surface, message)
-    }
-
-    // Only a named agent's crash asks; any other exit lands as a command finishing.
-    private func agentExited(_ surface: SurfaceID, in id: TabID, result: TerminalCommandResult) -> Bool {
-        guard let agent = agents.agents[surface] else { return false }
-        let message = CommandResultMessage.text(for: result)
-        exitsAwaitingResult.remove(surface)
-        agents.markExited(surface, message: message)
-        let crashed = agent.name != nil && CommandResultMessage.isCrash(result)
-        if crashed {
-            let seen = isSeen(surface, in: id)
-            takeDownTurnEndNotice(of: surface)
-            attention.endCrashedAgent(surface, seen: seen)
-            agentStates.drop(surface)
-            if !seen { raiseAskCard(surface, in: id, message: message) }
-        } else {
-            endAgent(surface)
-        }
-        renderAgents()
-        closeFloatsOutlivingTheirAgents()
-        return crashed
-    }
-
-    private func endAgent(_ surface: SurfaceID) {
-        takeDownTurnEndNotice(of: surface)
-        attention.endAgent(surface)
-        agentStates.drop(surface)
-    }
-
-    private func takeDownTurnEndNotice(of surface: SurfaceID) {
-        if attention.agentWait(of: surface) == .turnEnd { takeDownNotice(of: surface) }
-    }
-
-    private func trackAgentExits() {
-        let before = agents.agents
-        let settling = exitsAwaitingResult
-        exitsAwaitingResult = []
-        for id in settling { endAgent(id) }
-        for (id, agent) in before {
-            agents.trackBusy(id, terminalSurface(id)?.isBusy ?? false)
-            if !agent.hasExited, agents.agents[id]?.hasExited == true { exitsAwaitingResult.insert(id) }
-            if agentStates.isHoldingIdle(id) { deriveAgentState(id) }
-        }
-        let processesExited = trackProcessExits()
-        if !settling.isEmpty || agents.agents != before || processesExited { renderAgents() }
-        if !exitsAwaitingResult.isEmpty { closeFloatsOutlivingTheirAgents() }
-    }
-
-    // Unlisted too: a pane with no agent above it can gain one later, and must not return as live.
-    private func isProcessPane(_ surface: SurfaceID) -> Bool {
-        agents.agents[surface] == nil && panesBySurface()[surface]?.record.parent != nil
-    }
-
-    private func processFinished(_ surface: SurfaceID) {
-        exitedProcesses.insert(surface)
-        renderAgents()
-    }
-
-    private func trackProcessExits() -> Bool {
-        let parented = panesBySurface().values.filter { $0.record.parent != nil }
-        let ids = Set(parented.map(\.surfaceID))
-        processBusy.keep(only: ids)
-        exitedProcesses.formIntersection(ids)
-        let fell = parented.filter {
-            agents.agents[$0.surfaceID] == nil && processBusy.fell($0.surfaceID, isBusy: $0.surface.isBusy)
-        }
-        exitedProcesses.formUnion(fell.map(\.surfaceID))
-        return !fell.isEmpty
-    }
-
-    private func terminalSurface(_ id: SurfaceID) -> TerminalSurface? {
-        for workspace in workspaces {
-            for tab in workspace.tabIDs {
-                if let surface = workspace.controller(tab)?.surface(id) { return surface }
-            }
-        }
-        return floats.surface(id)
-    }
-
-    func renderAgents() {
-        for (id, agent) in agents.agents
-        where agent.hasExited && !exitsAwaitingResult.contains(id) && attention.agentWait(of: id) == nil
-            && !attention.isWorking(id)
-        {
-            agents.drop(id)
-            agentStates.drop(id)
-            exitedProcesses.insert(id)
-        }
-        let items = agentItems()
-        listedProcesses = Dictionary(uniqueKeysWithValues: items.filter { !$0.showsState }.map { ($0.id, $0.process) })
-        sidebar.renderAgents(items)
-        sidebar.markShownAgent(shownSurface)
-        (modal?.overlay as? AgentPickerOverlay)?.show(items, machines: sidebar.machineNames)
-        renderTabChips(agents: items)
-    }
-
-    func agentItems() -> [SidebarAgentItem] {
-        let panes = panesBySurface()
-        let agentRows = agents.agents.compactMap { id, agent -> AgentFamilies.Member? in
-            guard let place = agentPlace(id) else { return nil }
-            let wait = attention.agentWait(of: id)
-            let state = AttentionTone(wait: wait, working: attention.isWorking(id))
-            let message = wait == .turnEnd ? Self.turnEndMessage : agent.message
-            let paneTitle =
-                agent.hasExited ? nil : AgentRules.taskTitle(fromPane: agentStates.title(of: id), agentName: agent.name)
-            let title = agentStates.status(of: id)?.title ?? paneTitle ?? agent.name ?? AgentRoster.unnamed
-            let name = agent.name.flatMap { $0.isEmpty ? nil : $0 }
-            let process = name.map(ProcessIcon.forAgent) ?? .unknownAgent
-            let label = SidebarAgentItem.agentLabel(name: name, title: title, process: process)
-            var item = SidebarAgentItem(
-                id: id, state: state, summary: title,
-                detail: place.name, message: message)
-            item.process = process
-            item.place = place.listed
-            item.offlineState = place.offlineState
-            item.agentLabel = label
-            let pane = panes[id]
-            item.canClose = pane.map { $0.drawer == nil } ?? false
-            return AgentFamilies.Member(
-                item: item, since: attention.agentSince(of: id), position: place.position, token: pane?.token,
-                parent: pane?.record.parent, isAgent: true)
-        }
-        let processRows = panes.values.compactMap { pane -> AgentFamilies.Member? in
-            guard pane.record.parent != nil, agents.agents[pane.surfaceID] == nil,
-                pane.location == .float || !exitedProcesses.contains(pane.surfaceID),
-                let place = agentPlace(pane.surfaceID)
-            else { return nil }
-            let title =
-                pane.record.name ?? (pane.surface.title.isEmpty ? SidebarAgentItem.unnamedProcess : pane.surface.title)
-            var item = SidebarAgentItem(
-                id: pane.surfaceID, state: .idle, summary: title, detail: place.name, message: nil)
-            item.process = ProcessIcon.running(in: pane.surface)
-            item.place = place.listed
-            item.offlineState = place.offlineState
-            item.canClose = pane.drawer == nil
-            return AgentFamilies.Member(
-                item: item, since: nil, position: place.position, token: pane.token, parent: pane.record.parent,
-                isAgent: false)
-        }
-        let parents = Dictionary(
-            panes.values.compactMap { pane in pane.record.parent.map { (pane.token, $0) } },
-            uniquingKeysWith: { first, _ in first })
-        return AgentFamilies.arrange(agentRows + processRows, parents: parents)
-    }
-
-    private func panesBySurface() -> [SurfaceID: PaneHandle] {
-        var panes: [SurfaceID: PaneHandle] = [:]
-        for workspace in workspaces {
-            for tab in workspace.tabIDs {
-                for pane in workspace.controller(tab)?.paneHandles ?? [] {
-                    panes[pane.surfaceID] = pane
-                }
-            }
-        }
-        return panes
-    }
-
-    private func agentPlace(_ id: SurfaceID) -> AgentPlace? {
-        if let float = floats.float(of: id) {
-            let tab = float.tab.flatMap { tab in workspace(of: tab).map { (tab, $0) } }
-            guard let (tab, workspace) = tab else { return AgentPlace(name: float.spec.title, position: [Int.max]) }
-            return AgentPlace(workspace, position: place(of: tab, in: workspace) + [Int.max], gate: offline)
-        }
-        for workspace in workspaces {
-            for tab in workspace.tabIDs {
-                guard let index = workspace.controller(tab)?.surfaceIDs.firstIndex(of: id) else { continue }
-                return AgentPlace(workspace, position: place(of: tab, in: workspace) + [index], gate: offline)
-            }
-        }
-        return nil
-    }
-
-    private func place(of tab: TabID, in workspace: WorkspaceController) -> [Int] {
-        [order.position(of: workspace.id) ?? 0, workspace.tabIDs.firstIndex(of: tab) ?? 0]
-    }
-
-    // Steps from where you are rather than tracking a cursor, so answering or a new wait cannot strand the cycle.
-    private func jumpToNextWaitingAgent() {
-        let waiting = agentItems().filter(\.state.isWaiting)
-        guard !waiting.isEmpty else { return toastNothingWaiting() }
-        let current = waiting.firstIndex { $0.id == focusedSurface }
-        let next = waiting[((current ?? -1) + 1) % waiting.count]
-        Log.info("jump to waiting agent", category: .workspace)
-        jumpToAgent(next.id)
-    }
-
-    private func toastNothingWaiting() {
-        let elsewhere = AttentionCenter.shared.blockedCount(excluding: windowID) > 0
-        toasts.show(Self.nothingWaitingToast(elsewhere: elsewhere))
-    }
-
-    private func toggleAgentRow(_ surface: SurfaceID) {
-        if floats.shownPaneSurface == surface { return floats.hidePane(surface) }
-        jumpToAgent(surface)
-    }
-
     func reveal(surfaceWhere matches: (TerminalSurface) -> Bool) -> Bool {
         if let place = pane(where: { matches($0.surface) }) {
             focus(place.pane.surfaceID, in: place.tab)
             return true
         }
         let float = floats.allSurfaces.first(where: matches).flatMap { floats.idBySurface[ObjectIdentifier($0)] }
-        float.map(jumpToAgent)
+        float.map(attentionCoordinator.jumpToAgent)
         return float != nil
     }
 
-    func jumpToAgent(_ surface: SurfaceID) {
-        if let float = floats.float(of: surface) {
-            float.tab.map { reveal($0) }
-            forms.cancelPendingModal()
-            floats.reveal(surface)
-        } else if let tab = attention.tab(of: surface) {
-            focus(surface, in: tab)
-        }
-        answerFocusedAgent()
-    }
+    var shownSurface: SurfaceID? { attentionCoordinator.shownSurface }
+
+    func agentItems() -> [SidebarAgentItem] { attentionCoordinator.agentItems() }
+
+    func jumpToAgent(_ surface: SurfaceID) { attentionCoordinator.jumpToAgent(surface) }
+
+    func keyReachedFocus(_ event: NSEvent) { attentionCoordinator.keyReachedFocus() }
 
     func focus(_ surface: SurfaceID, in tab: TabID) {
         reveal(tab)
@@ -3429,34 +2695,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         if floats.isOpen { closeFloatForTabChange() }
         controller(tab)?.focus(surface: surface)
-    }
-
-    /// Answers whatever `surface` asked now that it is on screen, and takes down the card it raised.
-    private func surfaceShown(_ surface: SurfaceID) {
-        attention.markSeen(surface)
-        answerFocusedAgent()
-        takeDownNotice(of: surface)
-    }
-
-    /// Clears the tab and the surface that asked. A window float belongs to no tab, so the tab alone would miss it.
-    private func answer(_ id: TabID, surface: SurfaceID?) {
-        surface.map { attention.markSeen($0) }
-        clearAttention(id)
-    }
-
-    private func mountAttentionToast(
-        for id: TabID, surface: SurfaceID? = nil, content: ToastContent, title: @escaping () -> String,
-        actions: [ToastAction], autoDismiss: Bool
-    ) -> ToastView {
-        let toast = toasts.showSticky(content, actions: actions, autoDismiss: autoDismiss)
-        cardTitles[id] = title
-        toast.onClose = { [weak self] in self?.answer(id, surface: surface) }
-        toast.onDismissed = { [weak self, weak toast] in
-            guard let self, let toast, self.attentionCards[id] === toast else { return }
-            self.attentionCards[id] = nil
-            self.cardTitles[id] = nil
-        }
-        return toast
     }
 
     func openWorkspaceForTesting(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
@@ -3482,117 +2720,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func controllerForTesting(tab id: TabID) -> TabController? { controller(id) }
 
-    private func clearAttention(_ id: TabID) {
-        attention.markSeen(tab: id)
-        takeDownNotice(id)
-    }
-
-    /// Answers what the tab shows on arrival; a closed drawer or Scratch keeps its ask and card.
-    private func visit(_ id: TabID) {
-        attention.visit(id) { isOnScreen($0, in: id) }
-        answerFocusedAgent()
-        if isOnScreen(noticeSurfaces[id] ?? nil, in: id) { takeDownNotice(id) }
-    }
-
-    private func takeDownNotice(of surface: SurfaceID) {
-        guard let id = noticeSurfaces.first(where: { $0.value == surface })?.key else { return }
-        takeDownNotice(id)
-    }
-
-    private func takeDownNotice(_ id: TabID) {
-        noticeSurfaces[id] = nil
-        cardTitles[id] = nil
-        if let toast = attentionCards.removeValue(forKey: id) { toasts.dismiss(toast) }
-        AgentNotifier.shared.clear(.tab(windowID: windowID, tabID: id))
-    }
-
-    private func renderAttention() {
-        renderTabBar()
-        renderDock()
-        publishAttention()
-    }
-
-    /// What other windows read. Every path that changes what this window is waiting on has to end here.
-    private func publishAttention() {
-        guard !didTearDown else { return }
-        AttentionCenter.shared.update(windowID: windowID, blockedCount: attention.blockedCount)
-    }
-
-    // A tab shows what its agents' rows show, so it reads the same items, after their rows.
-    private func renderTabChips(agents: [SidebarAgentItem]) {
-        let tones = Dictionary(grouping: agents) { attention.tab(of: $0.id) }.mapValues { Set($0.map(\.state)) }
-        tabProcesses = Dictionary(uniqueKeysWithValues: activeTabIDs.map { ($0, controller($0)?.tabChip) })
-        let items = activeTabIDs.enumerated().map { i, id in
-            TabBarItem(
-                id: id, index: i + 1,
-                title: title(of: id),
-                isActive: id == activeWorkspace.activeID,
-                indicator: TabChip.Indicator(tones[id] ?? []),
-                process: tabProcesses[id] ?? nil)
-        }
-        tabBar.render(items)
-    }
-
-    // An agent by its own name, since some run under a runtime (`gemini` is `node`); anything else by its program.
-    private func program(_ surfaceID: SurfaceID, _ surface: TerminalSurface) -> PaneIdentity.Running {
-        if let agent = agents.agents[surfaceID], !agent.hasExited, let name = agent.name {
-            return PaneIdentity.Running(process: ProcessIcon.forAgent(name), name: name)
-        }
-        return PaneIdentity.running(in: surface)
-    }
-
     func machinesChanged() {
         renderTabBar()
-        renderAgents()
+        attentionCoordinator.renderAgents()
         MachineRecipes.take(
             into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))
     }
 
-    private func renderTabBar() {
+    func renderTabBar() {
         window.title = activeWorkspace.name
         sidebar.render(
             order: order, workspaces: workspaces, active: activeWorkspace,
             machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
-        renderAgents()
-        for (id, card) in attentionCards {
-            cardTitles[id].map { card.setTitle($0()) }
-            card.refreshShortcuts()
-        }
-    }
-
-    private func switchShortcut(for id: TabID) -> String {
-        guard let workspace = workspace(of: id) else { return "" }
-        guard workspace === activeWorkspace else {
-            guard workspace.activeID == id,
-                let number = order.position(of: workspace.id).map({ $0 + 1 }), number <= 9
-            else { return "" }
-            return CommandCatalog.spec(for: .selectWorkspace(number)).shortcut
-        }
-        guard let index = workspace.tabIDs.firstIndex(of: id).map({ $0 + 1 }), index <= 9 else { return "" }
-        return CommandCatalog.spec(for: .selectTab(index)).shortcut
-    }
-
-    private func renderDock() {
-        let overlay = activeController?.overlayState ?? OverlayState()
-        dock.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
-        dock.render(
-            overlay: overlay, floatID: floats.activeID,
-            tab: activeWorkspace.activeID,
-            isLiveInBackground: floats.isLiveInBackground, isFloatBusy: floats.isBusy,
-            drawerAttention: { [weak self] edge in self?.drawerAttention(edge) ?? .idle },
-            floatAttention: { [weak self] id in self?.floatAttention(id) ?? .idle })
-        lastBusyDots = busyDots()
-        sidebar.setOpenModal(palette: modal?.kind == .commandPalette, settings: modal?.kind == .settings)
-    }
-
-    private func floatAttention(_ id: String) -> SurfaceAttention {
-        floats.surfaceID(id).map(attention.state(of:)) ?? .idle
-    }
-
-    private func drawerAttention(_ edge: DrawerEdge) -> SurfaceAttention {
-        guard let ids = activeController?.drawerSurfaceIDs else { return .idle }
-        guard let id = edge == .bottom ? ids.bottom : ids.right else { return .idle }
-        return attention.state(of: id)
+        attentionCoordinator.renderAgents()
+        attentionCoordinator.refreshCards()
     }
 
     private func bindFirstControllerIfNeeded() {
@@ -3607,7 +2748,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard !didTearDown else { return }
         didTearDown = true
         let keepsPages = onWillTearDown?() == true || keepingPages
-        AttentionCenter.shared.forget(windowID: windowID)
+        attentionCoordinator.windowWillClose()
         forms.cancelPendingModal()
         modal?.overlay.windowWillTearDown()
         forms.cancelConfirm()
@@ -3656,22 +2797,7 @@ extension WindowController: NSWindowDelegate {
         syncWindowFocus()
         sidebar.edgeReveal.recheck()
         sidebar.refreshBranches()
-        answerPanesInView()
-        answerFocusedAgent()
-    }
-
-    // Coming back looks at every pane in view, not only the focused one.
-    private func answerPanesInView() {
-        guard Self.isPresent(window) else { return }
-        if let active = activeWorkspace.activeID { attention.visit(active) { isSeen($0, in: active) } }
-        for surface in agents.agents.keys where attention.agentWait(of: surface) == .turnEnd {
-            guard let tab = tab(of: surface), isSeen(surface, in: tab) else { continue }
-            attention.markSeen(surface)
-        }
-        for (id, surface) in noticeSurfaces where isSeen(surface, in: id) {
-            surface.map { attention.markSeen($0) }
-            takeDownNotice(id)
-        }
+        attentionCoordinator.windowDidBecomeKey()
     }
 
     // Quit never fires `windowWillClose`, so without this every shell is orphaned.
