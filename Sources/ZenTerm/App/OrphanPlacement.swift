@@ -34,4 +34,12 @@ enum OrphanPlacement {
         case .besidePane, .itsTab, .itsWorkspace, .activeWorkspace: return nil
         }
     }
+
+    // Only this Mac's orphan rehashes a colliding key; another machine's keeps zen.tab so every Mac converges.
+    static func tabKey(for orphan: LayoutRestore.Orphan, in keys: Set<UUID>) -> UUID {
+        guard let tab = orphan.tab else { return UUID() }
+        guard orphan.machineID == nil, keys.contains(tab) else { return tab }
+        let distinct = LayoutRestore.Orphan.reopenedKey(of: tab, for: orphan.terminal.terminal)
+        return keys.contains(distinct) ? UUID() : distinct
+    }
 }

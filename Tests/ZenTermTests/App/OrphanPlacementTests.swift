@@ -76,21 +76,34 @@ struct OrphanPlacementTests {
         #expect(PaneDirection.down.axis == .horizontal)
     }
 
-    @Test func aSplitPlacement_opensBesideItsPane_andAsAFloatInItsTabWhenNoWindowShowsThatPane() {
-        let tab = UUID()
+    @Test func aSplitPlacement_opensBesideItsPane_andFallsBackToAFloatOnlyWhenParented() {
+        let (tab, workspace) = (UUID(), UUID())
         let window = RecordingOrphanAdopter()
         window.tabs = [tab]
+        window.workspaces = [workspace]
         window.splittableAddresses = ["t3"]
+        var parented = labels(place: "down:t4", tab: tab, workspace: workspace)
+        parented[ServerLabel.parent] = "t4"
+        let unparented = LiveTerminal(
+            address: "t11", cwd: "/", labels: labels(place: "down:t4", tab: tab, workspace: workspace))
 
         place(
             [
                 LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "right:t3", tab: tab)),
-                LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "down:t4", tab: tab)),
+                LiveTerminal(address: "t10", cwd: "/", labels: parented),
+                unparented,
             ], in: window)
 
         #expect(window.placed.map(\.address) == ["t9", "t10"])
         #expect(window.placed.map(\.placement) == [.besidePane, .itsTab])
         #expect(window.placed.first?.beside == "t3")
+
+        place(
+            [unparented], in: window, settledLayout: Self.layout([(workspace, [tab])]), afterTheWait: true)
+
+        #expect(window.placed.last?.address == "t11")
+        #expect(window.placed.last?.placement == .itsWorkspace)
+        #expect(window.placed.last?.tab != tab)
     }
 
     @Test func aSplitIsOfferedOnlyUnderTheTabKeyItsZenTabGives_evenBesideAnotherInstance() {
@@ -181,6 +194,82 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.itsWorkspace])
         #expect(window.placed.map(\.workspace) == [active])
         #expect(window.placed.first?.tab != missing, "the reopened tab took the key the other Mac's write holds")
+    }
+
+    @Test func anotherAppsPaneInAnAlreadyOpenTab_waitsForItsLayoutWrite_thenOpensAsATabIfStillUnshown() {
+        let (existing, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.tabs = [existing]
+        window.workspaces = [workspace]
+        let split = LiveTerminal(
+            address: "t154", cwd: "/",
+            labels: ServerLabel.forPane(tab: existing, workspace: workspace).merging([
+                ServerLabel.pane: "5365", ServerLabel.startedBy: "air-core",
+            ]) { $1 })
+
+        place([split], in: window, settledLayout: Self.layout([(workspace, [existing])]), core: "work-core")
+
+        #expect(
+            window.placed.isEmpty,
+            "another Mac's split in an already-open tab was adopted as a float before its layout write landed")
+
+        place(
+            [split], in: window, settledLayout: Self.layout([(workspace, [existing])]), afterTheWait: true,
+            core: "work-core")
+
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+        #expect(window.placed.map(\.workspace) == [workspace])
+        #expect(window.placed.first?.tab != existing)
+    }
+
+    @Test func aParentlessLocalOrphanWhoseTabIsOpen_opensInItsWorkspace_withADistinctTabKey() {
+        let (existing, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.tabs = [existing]
+        window.workspaces = [workspace]
+        let first = LiveTerminal(
+            address: "t9", cwd: "/",
+            labels: ServerLabel.forPane(tab: existing, workspace: workspace).merging([
+                ServerLabel.pane: "5258", ServerLabel.startedBy: "pro-core",
+            ]) { $1 })
+        let second = LiveTerminal(
+            address: "t10", cwd: "/",
+            labels: ServerLabel.forPane(tab: existing, workspace: workspace).merging([
+                ServerLabel.pane: "5259", ServerLabel.startedBy: "pro-core",
+            ]) { $1 })
+
+        place([first], in: window, core: "pro-core")
+
+        #expect(window.placed.map(\.placement) == [.itsWorkspace], "a parentless pane hid in an unreachable float")
+
+        let orphans = LayoutRestore.orphans(among: [first, second], configuredFolders: [:])
+        let keptKey = OrphanPlacement.tabKey(for: orphans[0], in: [])
+        let firstKey = OrphanPlacement.tabKey(for: orphans[0], in: [existing])
+        let secondKey = OrphanPlacement.tabKey(for: orphans[1], in: [existing])
+        var remote = orphans[0]
+        remote.machineID = "air-core"
+        #expect(keptKey == existing)
+        #expect(firstKey != existing)
+        #expect(secondKey != existing && secondKey != firstKey)
+        #expect(
+            OrphanPlacement.tabKey(for: remote, in: [existing]) == existing,
+            "another machine's terminal diverged from its zen.tab key")
+    }
+
+    @Test func anUnknownLocalCore_doesNotTreatAnAppPaneAsAnotherApps() {
+        let (tab, workspace) = (UUID(), UUID())
+        let window = RecordingOrphanAdopter()
+        window.workspaces = [workspace]
+        let pane = LiveTerminal(
+            address: "t9", cwd: "/",
+            labels: ServerLabel.forPane(tab: tab, workspace: workspace).merging([
+                ServerLabel.pane: "5258", ServerLabel.startedBy: "pro-core",
+            ]) { $1 })
+
+        place([pane], in: window, core: nil)
+
+        #expect(window.placed.map(\.placement) == [.itsWorkspace])
+        #expect(window.placed.first?.tab == tab)
     }
 
     @Test func thisAppsOwnPaneWhoseTabIsNotHere_opensAtOnceUnderItsOwnKey() {
@@ -550,19 +639,22 @@ struct OrphanPlacementTests {
         #expect(window.placed.map(\.placement) == [.newWorkspace, .itsWorkspace])
     }
 
-    @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsTheTabItsKeyNamesWhenThatOneIsOpen() {
+    @Test func aTabPlacement_opensANewTabInItsWorkspace_andJoinsAnOpenTabOnlyWhenParented() {
         let (open, fresh, workspace) = (UUID(), UUID(), UUID())
         let window = RecordingOrphanAdopter()
         window.tabs = [open]
         window.workspaces = [workspace]
+        var parented = labels(place: "tab", tab: open, workspace: workspace)
+        parented[ServerLabel.parent] = "t1"
 
         place(
             [
                 LiveTerminal(address: "t9", cwd: "/", labels: labels(place: "tab", tab: fresh, workspace: workspace)),
-                LiveTerminal(address: "t10", cwd: "/", labels: labels(place: "tab", tab: open, workspace: workspace)),
+                LiveTerminal(address: "t10", cwd: "/", labels: parented),
+                LiveTerminal(address: "t11", cwd: "/", labels: labels(place: "tab", tab: open, workspace: workspace)),
             ], in: window)
 
-        #expect(window.placed.map(\.placement) == [.itsWorkspace, .itsTab])
+        #expect(window.placed.map(\.placement) == [.itsWorkspace, .itsTab, .itsWorkspace])
     }
 
     @Test func anotherMachinesTerminal_opensANewTabOnlyWithTheKeyItsZenTabLabelGives() {

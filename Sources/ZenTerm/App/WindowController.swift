@@ -2637,9 +2637,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
-        let tabs = workspaces.filter { placement.admits($0, for: orphan) }.flatMap {
-            $0.tabIDs.compactMap($0.controller)
-        }
+        let tabs = workspaces.filter { placement.admits($0, for: orphan) }.flatMap(\.controllers)
         switch placement {
         case .besidePane:
             let addressOf = { [terminalServer] in terminalServer?.address(of: $0) }
@@ -2665,9 +2663,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let id = mintTabID()
             guard let workspace = tabWorkspace(for: orphan, placement, taking: id) else { return false }
             let terminal = reattachments.adopting(orphan.terminal)
+            let keys = Set(familyWindows.flatMap(\.allTabControllers).map(\.key))
             let c = makeController(
-                cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: orphan.tab ?? UUID(), in: workspace,
-                restoring: .leaf(terminal), mainPane: nil)
+                cwd: terminal.cwd.map { URL(fileURLWithPath: $0) }, key: OrphanPlacement.tabKey(for: orphan, in: keys),
+                in: workspace, restoring: .leaf(terminal), mainPane: nil)
             workspace.setController(c, for: id)
             wire(c, id: id)
             c.start()

@@ -155,8 +155,8 @@ final class OrphanPlacer {
             }
             if adopt(found, Self.placements(of: found, intoItsTabOnly: intoItsTabOnly, core: core)) { continue }
             if Self.waitsForItsTab(found, core: core) {
-                if adopt(found.reopeningItsGoneTab(into: found.workspace), [.itsTab]) { continue }
-                guard !intoItsTabOnly, let into = reopening(found) else { continue }
+                if found.opensAsFloat, adopt(found.reopeningItsGoneTab(into: found.workspace), [.itsTab]) { continue }
+                guard !intoItsTabOnly, let into = reopening(found, core: core) else { continue }
                 if into.contains(where: { adopt(found.reopeningItsGoneTab(into: $0), [.itsWorkspace]) })
                     || recovered?.adopt(found.reopeningItsGoneTab(into: nil), into: .recoveredWorkspace) == true
                 {
@@ -176,12 +176,21 @@ final class OrphanPlacer {
 
     // A split, another machine's new tab or a new workspace takes the key its label gives, so every Mac uses the same one.
     static func placements(of orphan: LayoutRestore.Orphan, intoItsTabOnly: Bool, core: String?) -> [OrphanPlacement] {
+        if isAnotherAppsPane(orphan, core: core) { return [] }
         let splits = if case .beside? = orphan.placement, orphan.tab != nil { true } else { false }
-        let inItsTab: [OrphanPlacement] = splits ? [.besidePane, .itsTab] : [.itsTab]
+        let inItsTab: [OrphanPlacement] = (splits ? [.besidePane] : []) + (orphan.opensAsFloat ? [.itsTab] : [])
         guard !intoItsTabOnly, orphan.machineID == nil || orphan.tab != nil, !waitsForItsTab(orphan, core: core) else {
             return inItsTab
         }
         return inItsTab + [.itsWorkspace] + (orphan.placement == .workspace ? [.newWorkspace] : [])
+    }
+
+    // Another app's pane carries no `zen.place`, so it waits for that app's layout write even when its tab is open here.
+    private static func isAnotherAppsPane(_ orphan: LayoutRestore.Orphan, core: String?) -> Bool {
+        guard orphan.placement == nil, orphan.tab != nil, let core, let startedBy = orphan.startedBy else {
+            return false
+        }
+        return startedBy != core
     }
 
     // Only `tab` makes a tab under its key. A float, a split or another app's pane waits for the tab its key names to
@@ -191,13 +200,13 @@ final class OrphanPlacer {
         guard orphan.tab != nil else { return false }
         switch orphan.placement {
         case .float?, .beside?: return true
-        case nil: return orphan.startedBy.map { $0 != core } ?? false
+        case nil: return isAnotherAppsPane(orphan, core: core)
         case .tab?, .workspace?: return false
         }
     }
 
     // Only the Mac a terminal runs on decides its tab is gone, so one Mac picks the workspace and the others join it.
-    private func reopening(_ orphan: LayoutRestore.Orphan) -> [UUID]? {
+    private func reopening(_ orphan: LayoutRestore.Orphan, core: String?) -> [UUID]? {
         guard orphan.machineID == nil, let key = orphan.tab, let address = orphan.terminal.terminal,
             let since = firstSeen[address]
         else { return nil }
@@ -209,16 +218,18 @@ final class OrphanPlacer {
             return nil
         case .unknown: return nil
         }
-        let elsewhere = orphan.parentElsewhere ? (server()?.machines ?? []).map { settling($0.id) } : []
-        switch Self.fate(
-            ofTab: key, in: orphan.workspace, here: layout, elsewhere: elsewhere,
-            parentElsewhere: orphan.parentElsewhere)
-        {
-        case .held, .unknown: return nil
-        case .catchingUp:
-            recheckWithBackoff()
-            return nil
-        case .gone: break
+        if !Self.isAnotherAppsPane(orphan, core: core), orphan.opensAsFloat {
+            let elsewhere = orphan.parentElsewhere ? (server()?.machines ?? []).map { settling($0.id) } : []
+            switch Self.fate(
+                ofTab: key, in: orphan.workspace, here: layout, elsewhere: elsewhere,
+                parentElsewhere: orphan.parentElsewhere)
+            {
+            case .held, .unknown: return nil
+            case .catchingUp:
+                recheckWithBackoff()
+                return nil
+            case .gone: break
+            }
         }
         let due = since.addingTimeInterval(LayoutRecorder.longestWait)
         guard clock.now >= due else {
