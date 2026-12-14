@@ -75,7 +75,8 @@ public final class PageSurface: NSObject, ServedPage {
     }
     /// What the page has logged, kept across its loads.
     public internal(set) var console = PageConsole()
-    /// The main-frame URLs the page has gone to, as `url` reads them, including one it could not load.
+    /// The main-frame URLs WebKit reports the page going to, the machine's for a remote page, including one it could
+    /// not load.
     public let visits = PageVisits()
     /// The files the page has downloaded into `downloadsFolder`.
     public private(set) var downloads = PageDownloads()
@@ -281,7 +282,7 @@ public final class PageSurface: NSObject, ServedPage {
         let moved: @Sendable (Any, Any) -> Void = { [weak self] _, _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.url.map(self.visits.record)
+                self.pageURL.map(self.visits.record)
                 self.delegate?.pageDidChange(self)
                 self.settleWithinDocumentSoon()
             }
@@ -880,9 +881,8 @@ public final class PageSurface: NSObject, ServedPage {
                 }
             }
         }
-        let error =
-            failure?.message
-            ?? (isNavigating || webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil)
+        let stillLoading =
+            isNavigating || webView.isLoading ? "The page was still loading after \(Int(seconds)) seconds." : nil
         let shown: String? =
             failure != nil
             ? nil
@@ -891,7 +891,8 @@ public final class PageSurface: NSObject, ServedPage {
                     complete($0.map { $0 as? String ?? "" })
                 }
             }
-        let title = shown.flatMap { $0.isEmpty ? nil : $0 } ?? self.title
+        let error = failure?.message ?? stillLoading
+        let title = failure == nil ? shown.flatMap { $0.isEmpty ? nil : $0 } ?? self.title : self.title
         return PageLoad(url: url?.absoluteString, title: title, status: status, error: error)
     }
 

@@ -269,7 +269,9 @@ struct PageResponder {
                             error: load.error ?? sizeError, bounds: bounds)))
             }
             let shown = await page.waitForText(text, within: waits.text)
-            let error = shown ? nil : "The page did not show \"\(text)\" within \(Int(waits.text)) seconds."
+            let error =
+                page.failure?.message
+                ?? (shown ? nil : "The page did not show \"\(text)\" within \(Int(waits.text)) seconds.")
             reply(
                 .success(
                     PageResult(
