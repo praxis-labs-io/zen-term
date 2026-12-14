@@ -43,19 +43,22 @@ final class WindowWorkspacesCoordinator {
     // A machine is asked for its home when its server has none; a switch or modal made while it answers keeps the screen.
     func openWorkspace(on id: String?, named name: String? = nil, config: Workspace?) {
         owner.closeModal()
-        let askedFrom = owner.activeWorkspace.id
+        if let refusal = refusal(on: id) { return owner.showToast(refusal) }
+        let askedFrom = (owner.activeWorkspace.id, owner.activeWorkspace.activeID)
         MachineWorkspaces.folder(of: config, on: id, among: owner.listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
-            if let refusal = MachineWorkspaces.refusal(
-                on: id, among: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? [])
-            {
-                return owner.showToast(refusal)
-            }
+            if let refusal = refusal(on: id) { return owner.showToast(refusal) }
             let opened = appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id).id
-            let screenChanged = owner.activeWorkspace.id != askedFrom || owner.modal != nil
-            guard !screenChanged, owner.forms.pendingModal.kind == nil, !owner.forms.isConfirmOpen else { return }
+            let moved = (owner.activeWorkspace.id, owner.activeWorkspace.activeID) != askedFrom
+            let covered = owner.modal != nil || owner.forms.pendingModal.kind != nil || owner.forms.isConfirmOpen
+            guard !moved, !covered else { return }
             owner.activate(opened, transition: .instant)
         }
+    }
+
+    private func refusal(on id: String?) -> ToastContent? {
+        MachineWorkspaces.refusal(
+            on: id, among: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? [])
     }
 
     func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machineID: String?) -> Int? {

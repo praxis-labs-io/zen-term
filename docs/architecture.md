@@ -470,8 +470,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   workspace keeps its config title as its identity, and empty clears it. A renamed worktree
   shows its name where it would show its branch: its sidebar row, the collapsed lead and
   ⌘P's Open row.
-  ⌘⌃T opens one at the end of the sidebar, in the home folder: a workspace is a place, and one opened on the focused pane's folder
-  would collide with the open workspace already identified by it. A workspace is open when
+  ⌘⌃T opens one on the focused workspace's machine, at the end of its section, in that machine's home folder: a workspace
+  is a place, and one opened on the focused pane's folder would collide with the open workspace already identified by it.
+  A section's add button opens one on its own machine. A workspace is open when
   one with a config entry is open at its folder, so renaming it in Settings does not open a
   second copy.
 - **Folder identity spans windows, so ⌘P never opens a second copy of a running
