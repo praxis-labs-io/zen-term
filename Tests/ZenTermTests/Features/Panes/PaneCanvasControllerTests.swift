@@ -382,6 +382,7 @@ final class PaneCanvasControllerTests {
         #expect(frames.count == 3)
         for frame in frames {
             #expect(frame.width >= PaneFloor.width - 0.5 && frame.height >= PaneFloor.height - 0.5)
+            #expect(CGRect(x: 0, y: 0, width: 900, height: 600).insetBy(dx: -0.5, dy: -0.5).contains(frame))
         }
     }
 
@@ -555,8 +556,9 @@ final class PaneCanvasControllerTests {
             layout()
         }
 
-        for host in controller.hostsForTesting.values {
-            #expect(host.bounds.width >= PaneFloor.width - 0.5)
+        let canvas = CGRect(x: 0, y: 0, width: 2000, height: 1200).insetBy(dx: -0.5, dy: -0.5)
+        for frame in controller.paneFrames().values {
+            #expect(frame.width >= PaneFloor.width - 0.5 && canvas.contains(frame))
         }
     }
 
