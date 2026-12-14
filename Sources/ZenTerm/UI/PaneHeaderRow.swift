@@ -4,7 +4,7 @@ import AppKit
 struct PaneHeaderRow: Equatable {
     var collapsesControls: Bool
     var showsTitle: Bool
-    // A web title's width: its floor, then the address's name, then the title up to its cap, then the field's folders and empty space.
+    // A web title's width: its floor, then the address's narrowest form, then the title up to its cap, then the field's folders and empty space.
     var titleWidth: CGFloat?
 
     struct Widths {
@@ -14,7 +14,7 @@ struct PaneHeaderRow: Equatable {
         var address: CGFloat?
         var controls: CGFloat
         var collapsedControls: CGFloat
-        // The field's claim ahead of the title's growth past its floor: a file's name at rest, the whole row while editing.
+        // The field's claim ahead of the title's growth past its floor: its narrowest form at rest, the whole row while editing.
         var addressAhead: CGFloat?
     }
 

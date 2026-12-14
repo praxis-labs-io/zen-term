@@ -293,9 +293,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
         want.priority = .defaultLow + 1
         return want
     }()
-    // It outranks the address's want, so the title holds the width `PaneHeaderRow` gives it, never a sliver.
+    // It outranks the address's want and fill, so the title holds exactly the width `PaneHeaderRow` gives it.
     private lazy var titleRoom: NSLayoutConstraint = {
-        let room = nameField.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+        let room = nameField.widthAnchor.constraint(equalToConstant: 0)
         room.priority = .defaultLow + 2
         return room
     }()
@@ -509,7 +509,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count),
                 addressAhead: isEditingAddress
                     ? .infinity
-                    : content.address.map { addressBox.width(showing: Self.cellWidth(of: $0.name + $0.detail)) }))
+                    : content.address.map {
+                        addressBox.width(
+                            showing: Self.cellWidth(of: $0.fitted(within: 0, measure: Self.cellWidth).shown))
+                    }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls
             for (control, button) in buttons { button.isHidden = isCollapsed && !Self.staysCollapsed(control) }
