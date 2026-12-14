@@ -15,7 +15,8 @@
 <h2>Related, outside this project</h2>
 <table><tr><th>Ticket</th><th>Project</th><th>What</th></tr>
 <tr><td>ZEN-1330</td><td>CI and test suite overhaul</td><td>Decide whether the Linux zen CI job is required</td></tr>
-<tr><td>ZEN-1307, ZEN-1321</td><td>CI</td><td>Web pane test flakes hit while shipping</td></tr></table>
+<tr><td>ZEN-1307, ZEN-1321</td><td>CI</td><td>Web pane test flakes hit while shipping</td></tr>
+<tr><td>ZEN-1331</td><td>Linux server</td><td>Canceled: terminfo() already reads the hex 78/ layout</td></tr></table>
 <script>
 const STATES = {
   backlog: { label:"Backlog",     color:"var(--i)" },
@@ -27,22 +28,18 @@ const STATES = {
 };
 const lanes = [
   { name:"Small fixes, any order", tickets:[
-    { id:"ZEN-1309", state:"backlog", size:"S", repo:"zen-term", title:"Print the release version from Linux zen --version",
+    { id:"ZEN-1309", state:"working", size:"S", repo:"zen-term", title:"Print the release version from Linux zen --version",
       why:"Linux zen prints 0.0.0+src, so a bug report from Linux can't name its build.",
       done:["zen --version on Linux prints the version and build the Mac zen from that release prints","bin/linux-zen check asserts it"],
-      next:"Find where the Mac build stamps the version and pass the same value to bin/linux-zen build." },
-    { id:"ZEN-1312", state:"backlog", size:"S", repo:"zen-term", title:"Keep ~/.claude/settings.json key order when zen setup adds its hook",
+      next:"Sonnet helper zen-1309 implementing, then PR. Find where the Mac build stamps the version and pass the same value to bin/linux-zen build." },
+    { id:"ZEN-1312", state:"working", size:"S", repo:"zen-term", title:"Keep ~/.claude/settings.json key order when zen setup adds its hook",
       why:"Setup rewrites the whole file with sorted keys, so a one-hook change touches every line.",
       done:["Adding or removing the hook keeps every other key's order and the indentation","Tested with keys out of sorted order"],
-      next:"Edit only hooks.SessionStart in the AgentSetup settings writer, or use an order-keeping encoder." },
-    { id:"ZEN-1331", state:"backlog", size:"S", repo:"zen-server", title:"Report the terminfo folder when ncurses writes hashed folders only",
-      why:"Such a machine reports no terminfo, so its panes get no TERMINFO.",
-      done:["machine.list reports the folder and a pane finds xterm-ghostty","The installer warns only when the entry is really missing","Install tests cover a hashed layout"],
-      next:"Teach install-resources.sh to find the entry in a hashed layout." },
-    { id:"ZEN-1310", state:"backlog", size:"S", repo:"zen-server", title:"Pin the Rust and Zig toolchains the Linux build needs",
+      next:"Sonnet helper zen-1312 implementing, then PR. Edit only hooks.SessionStart in the AgentSetup settings writer, or use an order-keeping encoder." },
+    { id:"ZEN-1310", state:"working", size:"S", repo:"zen-server", title:"Pin the Rust and Zig toolchains the Linux build needs",
       why:"zen-server has no pin, and its Linux build borrows zen-term's Rust 1.95 and Zig 0.17.",
       done:["One pin the scripts read, matching zen-term's","scripts/zenterm-server --linux runs from a fresh checkout"],
-      next:"Choose mise.toml or rust-toolchain.toml plus a documented Zig version; herdr-core upstream stays lean." },
+      next:"Sonnet helper zen-1310 implementing, then PR. Choose mise.toml or rust-toolchain.toml plus a documented Zig version; herdr-core upstream stays lean." },
   ]},
   { name:"Handback design, in order", tickets:[
     { id:"ZEN-1201", state:"backlog", size:"M", repo:"zen-term", title:"Show a waiting float or split whose tab is gone on a machine no app runs on",
