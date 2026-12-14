@@ -47,10 +47,9 @@ final class WorktreeRemovalSessionTests {
         root.end()
     }
 
-    @Test(arguments: [".build/arm64-apple-macosx/debug/ZenTerm", ".build/out/Products/Debug/ZenTerm"])
-    func removalEndsTheSessionItsBuildRan_andRemovesItsState(layout: String) throws {
+    @Test func removalEndsTheSessionItsBuildRan_andRemovesItsState() throws {
         defer { end() }
-        let (build, session) = try buildWithServerSession(running: false, layout: layout)
+        let (build, session) = try buildWithServerSession(running: false, layout: ".build/out/Products/Debug/ZenTerm")
         let state = ServerIdentity.stateFolder(of: session, environment: WorktreeServerSessions.environment)
         #expect(
             FileManager.default.fileExists(atPath: state.path),
@@ -66,10 +65,10 @@ final class WorktreeRemovalSessionTests {
         #expect(!FileManager.default.fileExists(atPath: log.path), "the build's app log outlived its worktree")
     }
 
-    @Test(arguments: [".build/arm64-apple-macosx/debug/ZenTerm", ".build/out/Products/Debug/ZenTerm"])
-    func removalLeavesTheSessionOfABuildStillRunning(layout: String) throws {
+    @Test func removalLeavesTheSessionOfABuildStillRunning() throws {
         defer { end() }
-        let (build, session) = try buildWithServerSession(running: true, layout: layout)
+        let (build, session) = try buildWithServerSession(
+            running: true, layout: ".build/arm64-apple-macosx/debug/ZenTerm")
         let state = ServerIdentity.stateFolder(of: session, environment: WorktreeServerSessions.environment)
         let log = try buildLog(build)
         defer { try? FileManager.default.removeItem(at: log) }

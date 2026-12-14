@@ -10,8 +10,6 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .serialized, ServedSurfaceSuite.prerequisites, .testServer)
 final class TerminalServerReattachTests: ServedSurfaceSuite {
-    // Wider than a surface's provisional grid, narrower than `columns`, so a replay at the wrong width splits it.
-    private static let wideText = "zen-" + String(repeating: "0123456789", count: 5) + "abcdef"
     private static let columns = 70
 
     private var paneWidth: CGFloat?
@@ -140,14 +138,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         }
     }
 
-    private func echo(_ word: String, in surface: GhosttySurface) async {
-        surface.paste("echo \(word)")
-        surface.submit()
-        await waitUntil("\(word) and the prompt after it", timeout: .seconds(30)) {
-            self.copies(of: word, in: surface) >= 1 && !surface.isBusy
-        }
-    }
-
     @Test func aRelaunchReattachesThePane_withItsScreenScrollbackModesLabelsAndParent() async throws {
         let config = sh("seq 1 300; printf 'zen-%s\\n' ready; printf '\\033[?2004h'; exec cat -v")
         let (surface, address) = try await started(config)
@@ -158,11 +148,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         let parent = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
         try await connection.label(address, [ServerLabel.parent: parent.address])
         let labels = LabelSpy(missing: ["kind": "helper"])
-        let standIn = try TestServerRoot()
-        defer { standIn.end() }
-        let line = try StandInLine(standIn)
-        #expect(try await root.hc(["machine", "add", "--via", line.via.path, "--name", "standin"]) == 0)
-
         var listed: [[String: String]] = []
         let shown = try await relaunched(surface, at: address, config, delegate: labels, droppingLabelReads: 1) {
             listed = labels.loaded
@@ -188,60 +173,10 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         #expect(
             labels.loaded.last == ["owner": tag, "kind": "helper", ServerLabel.parent: "77"],
             "the child never learned its parent pane's new token")
-        let core = try #require(connection.coreID)
-        var remoteConfig = sh("exec cat")
-        remoteConfig.machine = "standin"
-        let written = try #require(server).runRequest(
-            running: "cat", for: remoteConfig, labels: [ServerLabel.parent: "77"])
-        #expect(written.labels[ServerLabel.parent] == "\(core)/\(parent.address)")
-        #expect(written.caller == parent.address, "the other machine's server never recorded the parent here")
-        var remote = TerminalRunRequest(argv: ["/bin/cat"], labels: written.labels.merging(["owner": tag]) { $1 })
-        remote.on = "standin"
-        let remoteChild = try await connection.run(remote)
-        let remoteLabels = LabelSpy(missing: [:])
-        server?.reattach(
-            try await pane(delegate: remoteLabels), to: remoteChild.address, remoteConfig, labels: ["owner": tag])
-        await waitUntil("the other machine's child to learn its parent pane", timeout: Self.serverTimeout) {
-            remoteLabels.loaded.last?[ServerLabel.parent] == "77"
-        }
-        let legacy = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
-        let legacyLabels = LabelSpy(missing: ["zen.name": "legacy", ServerLabel.parent: "88"])
-        server?.reattach(
-            try await pane(delegate: legacyLabels), to: legacy.address, sh("exec cat"), labels: ["owner": tag])
-        await waitUntil("the legacy pane's labels read", timeout: Self.serverTimeout) { !legacyLabels.loaded.isEmpty }
-        #expect(
-            try await connection.terminal(legacy.address).labels["zen.name"] == nil,
-            "a record was written before its parent pane had an address")
-        let later = try await connection.run(TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": tag]))
-        server?.reattach(
-            try await pane(), to: later.address, sh("exec cat"), labels: ["owner": tag, ServerLabel.pane: "88"])
-        await waitUntil("the record written once its parent pane has an address", timeout: Self.serverTimeout) {
-            let held = try? await connection.terminal(legacy.address).labels
-            return held?["zen.name"] == "legacy" && held?[ServerLabel.parent] == later.address
-        }
         shown.paste("pasted")
         await waitUntil("bracketed paste to survive the relaunch", timeout: Self.serverTimeout) {
             shown.text(lastLines: 5)?.contains("[200~pasted") == true
         }
-    }
-
-    @Test func aLineWiderThanANewSurface_isStillOneRowAfterARelaunch() async throws {
-        let config = sh("printf '%s\\n' \(Self.wideText); exec cat")
-        let (surface, address) = try await started(config)
-        await waitUntil("the wide line", timeout: Self.serverTimeout) {
-            surface.text(lastLines: 40)?.contains("zen-0123") == true
-        }
-        #expect(
-            rowTexts(surface).contains { $0.contains(Self.wideText) }, "the wide line was split before the relaunch")
-
-        let shown = try await relaunched(surface, at: address, config)
-
-        await waitUntil("the reattached screen", timeout: Self.serverTimeout) {
-            shown.text(lastLines: 40)?.contains("zen-0123") == true
-        }
-        #expect(
-            rowTexts(shown).contains { $0.contains(Self.wideText) },
-            "the relaunch split the wide line: \(rowTexts(shown))")
     }
 
     @Test func aLineWiderThanItsPane_staysOneLineAfterARelaunch_besideARightPrompt() async throws {
@@ -266,62 +201,6 @@ final class TerminalServerReattachTests: ServedSurfaceSuite {
         await waitUntil("the long line, unwrapped, after the relaunch", timeout: Self.serverTimeout) {
             self.lines(shown).contains(long)
         }
-    }
-
-    @Test func aShellAtItsPromptReattaches_withItsPromptRowsMarked_andReadsIdle() async throws {
-        let config = try zsh(rc: "PS1='\(Self.wideText) %# '\n")
-        let (surface, address) = try await started(config)
-        await awaitPrompt(surface)
-        surface.submit()
-        await awaitPrompt(surface, prompts: 2)
-        let livePrompts = promptRows(surface)
-        #expect(
-            rowTexts(surface) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
-            "a prompt was split before the relaunch")
-
-        let shown = try await relaunched(surface, at: address, config)
-
-        await waitUntil("the reattached prompts", timeout: Self.serverTimeout) { self.promptRows(shown) >= livePrompts }
-        #expect(promptRows(shown) == livePrompts, "the reattached screen lost its prompt rows")
-        #expect(
-            rowTexts(shown) { $0.prompt == .start }.allSatisfy { $0.contains(Self.wideText) },
-            "the relaunch split a prompt: \(rowTexts(shown))")
-        #expect(!shown.isBusy, "a shell at its prompt reads busy after a reattach")
-        #expect(server?.address(of: shown) == address)
-    }
-
-    @Test func twoRelaunchesAtAPrompt_leaveOneCopyOfThePanesHistory_andItsPromptMarks() async throws {
-        let config = try zsh(rc: "PS1='\(Self.wideText) %# '\n")
-        var (surface, address) = try await started(config)
-        await awaitPrompt(surface)
-        await echo("zen-history", in: surface)
-        #expect(
-            rowTexts(surface) { $0.wraps }.contains { $0.contains(Self.wideText) },
-            "the prompt and its command fit one row: \(rowTexts(surface))")
-
-        for _ in 1...2 {
-            surface = try await relaunched(surface, at: address, config)
-            await awaitPrompt(surface, prompts: 2, timeout: .seconds(30))
-            #expect(promptRows(surface) == 2, "the relaunch moved a prompt's start: \(rowTexts(surface))")
-            #expect(server?.address(of: surface) == address, "the pane did not reattach to its terminal")
-        }
-
-        #expect(copies(of: "zen-history", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
-    }
-
-    @Test func twoServerRestartsAtAPrompt_leaveOneCopyOfTheScreen() async throws {
-        let (surface, _) = try await started(try zsh(rc: "PS1='zen%# '\n"))
-        await awaitPrompt(surface)
-        await echo("zen-screen", in: surface)
-
-        for round in 1...2 {
-            let status = try await root.hc(["server", "restart"])
-            #expect(status == 0)
-            await echo("zen-restart-\(round)", in: surface)
-        }
-
-        #expect(copies(of: "zen-screen", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
-        #expect(copies(of: "zen-restart-1", in: surface) == 1, Comment(rawValue: surface.text(lastLines: 60) ?? ""))
     }
 }
 

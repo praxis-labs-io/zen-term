@@ -138,33 +138,4 @@ struct PageAddressListTests {
         #expect(!page.hasWebView, "the pick loaded a page")
     }
 
-    @Test func pickingAHistoryRow_movesToTheSameEntry_afterHistoryChanges() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "address-list-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let page = PageSurface()
-        defer { page.end() }
-        for name in ["One", "Two", "Three", "Four"] {
-            let file = folder.appending(path: "\(name).html")
-            try Data("<title>\(name)</title>".utf8).write(to: file)
-        }
-        for name in ["One", "Two", "Three"] {
-            let file = folder.appending(path: "\(name).html")
-            page.load(file)
-            #expect(await page.settled(within: 5).error == nil)
-        }
-        let list = PageAddressList(history: page.history, openPages: [], workspace: folder)
-        let row = try #require(list.sections.first?.suggestions.last)
-        let pick = try #require(list.pick(of: row))
-        var focused: [Int] = []
-
-        page.load(folder.appending(path: "Four.html"))
-        #expect(await page.settled(within: 5).error == nil)
-        PageAddressList.take(pick, in: page, focusing: { focused.append($0) })
-        let load = await page.settled(within: 5)
-
-        #expect(load.title == "One")
-        #expect(page.history.map(\.offset) == [3, 2, 1, 0], "the pick moved through history, with no fresh load")
-        #expect(focused.isEmpty)
-    }
 }

@@ -70,4 +70,11 @@ final class ShellIntegrationRearmTests: XCTestCase {
                 printed.contains("history=\(history ?? home.appendingPathComponent(".bash_history").path)\n"), printed)
         }
     }
+
+    func test_aConfiguredPosixShellOutsideTheKnownFamilies_stillReadsItsOwnScript() {
+        let argv = PaneLaunchScript.argv(
+            running: "make", in: ["/usr/bin/mksh", "-l", "-i"], closesOnExit: false, marksExit: true)
+
+        XCTAssertEqual(Array(argv.prefix(4)), ["/usr/bin/mksh", "-l", "-i", "-c"])
+    }
 }

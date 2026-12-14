@@ -231,6 +231,14 @@ jobs:
           CI_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bin/ci-test --skip-build
 
+      - name: Server performance budgets
+        if: "matrix.shard == 1 && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
+        timeout-minutes: 5
+        env:
+          CI_TEST_LOG_DIR: ${{ runner.temp }}/test-log/server-budgets
+          ZENTERM_MEASURE_SERVER_BUDGETS: "1"
+        run: bin/ci-test --skip-build --filter IntegrationTests.ServerTerminalBudgetTests
+
       - name: Upload the test log and any samples
         if: "failure() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: actions/upload-artifact@v4

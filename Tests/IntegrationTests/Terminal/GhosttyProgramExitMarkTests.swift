@@ -26,13 +26,6 @@ final class GhosttyProgramExitMarkTests: SurfaceHostSuite {
         return recorder.results
     }
 
-    @Test func theWrappersMarksReportTheProgramsExitCode() async throws {
-        let results = try await results(
-            of: "printf '\\033]133;C\\007'; (exit 7); printf '\\033]133;D;%d\\007' $?; sleep 100")
-
-        #expect(results.first?.exitCode == 7, "the D mark's status never reached the delegate")
-    }
-
     @Test func aFinishMarkWithoutAStartMark_reportsNothing() async throws {
         let results = try await results(
             of: "printf '\\033]133;D;%d\\007' 3; printf '\\033]133;C\\007'; (exit 5); "

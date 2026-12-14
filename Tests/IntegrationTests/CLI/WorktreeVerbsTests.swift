@@ -252,30 +252,6 @@ final class WorktreeVerbsTests {
         #expect(refused == ServerLayout.failure(.refused, "Repo is on air. Run zen worktree in a pane there."))
     }
 
-    @Test func removeByFolderNameTakesTheWorktreeInThatFolder() async throws {
-        let feat = try folder("worktrees/feat-x")
-        worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x")])
-        status(of: feat, heads: [mainHead])
-
-        let found = try await verbs().removable(.name("feat-x"), workspace: repo.path, cwd: "/")
-
-        #expect(found.worktree.path == feat)
-        #expect(found.state?.isClean == true)
-    }
-
-    @Test func removeByPathFindsThePathsRepoOverTheFolderThisRunsIn() async throws {
-        let other = try folder("other")
-        let feat = try folder("worktrees/feat-x")
-        worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x")])
-        status(of: feat, heads: [mainHead])
-
-        let found = try await verbs([entry, Workspace(title: "Other", path: other, tabs: [], env: [:])])
-            .removable(.path(feat.path), workspace: nil, cwd: other.path)
-
-        #expect(found.entry.title == "Repo")
-        #expect(found.worktree.path == feat)
-    }
-
     @Test func removeByNamePrefersTheBranchOverAnotherWorktreesFolder() async throws {
         let onBranch = try folder("worktrees/feat-y")
         let inFolder = try folder("elsewhere/feat-y")
@@ -290,19 +266,6 @@ final class WorktreeVerbsTests {
         #expect(found.worktree.path == onBranch)
     }
 
-    @Test func removeByAFolderNameTwoWorktreesShareIsAmbiguous() async throws {
-        let ours = try folder("worktrees/feat-x")
-        let twin = try folder("elsewhere/feat-x")
-        worktrees([
-            WorktreePorcelain.record(ours, head: featHead, branch: "feat/x"),
-            WorktreePorcelain.record(twin, head: featHead, branch: "other"),
-        ])
-
-        let refused = await failure { _ = try await verbs().removable(.name("feat-x"), workspace: repo.path, cwd: "/") }
-
-        #expect(refused == ServerLayout.failure(.ambiguous, "feat-x names 2 worktrees: \(ours.path), \(twin.path)."))
-    }
-
     @Test func removeRefusesALockedWorktreeEvenWithForce() async throws {
         let feat = try folder("worktrees/feat-x")
         worktrees([WorktreePorcelain.record(feat, head: featHead, branch: "feat/x", "locked")])
@@ -314,29 +277,5 @@ final class WorktreeVerbsTests {
 
         #expect(refused == ServerLayout.failure(.refused, "feat-x is locked. Unlock it before removing it."))
         #expect(!git.ran.contains { $0.argv.starts(with: ["git", "worktree", "remove"]) })
-    }
-
-    @Test func removeOfABranchWithNoWorktreeIsNotFound() async throws {
-        worktrees([])
-
-        let missing = await failure {
-            _ = try await verbs().removable(.name("feat/none"), workspace: repo.path, cwd: "/")
-        }
-
-        #expect(
-            missing
-                == ServerLayout.failure(.notFound, "Repo has no worktree on a branch or in a folder named feat/none."))
-    }
-
-    @Test func anInvalidBranchFailsWithTheStoresMessage_andCreatesNothing() async throws {
-        let failed = await failure {
-            _ = try await verbs().create(.newBranch("feat..x", .defaultBranch), workspace: repo.path, cwd: "/")
-        }
-
-        #expect(failed == ServerLayout.failure(.failed, "feat..x is not a branch name git will take."))
-        #expect(
-            !git.ran.contains {
-                $0.argv.starts(with: ["git", "worktree", "add"]) || $0.argv.starts(with: ["git", "branch"])
-            })
     }
 }

@@ -1900,9 +1900,8 @@ reports none.
 - **`bin/measure-server-budgets` holds a server pane to its budgets**: throughput, keystroke
   echo, attach time, replay size and server memory. Throughput and echo are measured beside
   a direct pane in the same run. Echo alternates keystrokes between the two panes over three
-  rounds and holds the median round to its budget. `ServerTerminalBudgetTests` holds the budgets and runs in
-  every `swift test`, so `bin/check` and CI fail on a missed budget. The script runs only those
-  tests and prints each measurement beside its budget.
+  rounds and holds the median round to its budget. The script and one CI shard's
+  performance step run `ServerTerminalBudgetTests` outside the default test run.
 - **Its tests run the ZenTerm Server build** (`Server/zenterm-server`, or the binary
   `ZENTERM_SERVER_PATH` names) and skip without one. Each test runs its own server, with
   its own `HC_SESSION`, state and config under `/tmp`.

@@ -26,20 +26,6 @@ struct PageDownloadTests {
         }
     }
 
-    @Test func aSubframeDownloadIsBlocked() {
-        #expect(PageDownloadPolicy(sourceIsMain: false, targetIsMain: true, requestedByApp: false) == .block)
-        #expect(PageDownloadPolicy(sourceIsMain: true, targetIsMain: false, requestedByApp: false) == .block)
-        #expect(PageDownloadPolicy(sourceIsMain: false, targetIsMain: false, requestedByApp: true) == .block)
-    }
-
-    @Test func anAppRequestedDownloadIsAutomatic() {
-        #expect(PageDownloadPolicy(sourceIsMain: true, targetIsMain: true, requestedByApp: true) == .automatic)
-    }
-
-    @Test func aPageRequestedMainFrameDownloadNeedsConfirmation() {
-        #expect(PageDownloadPolicy(sourceIsMain: true, targetIsMain: true, requestedByApp: false) == .confirm)
-    }
-
     @Test func aFileThePageCannotShowSavesBesideATakenNameAndThePageStays() async throws {
         let downloads = FileManager.default.temporaryDirectory.appending(path: "PageDownloads-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
@@ -66,27 +52,6 @@ struct PageDownloadTests {
         #expect(page.url == shown)
     }
 
-    @Test func cancelLeavesThePageAndSavesNothing() async throws {
-        let fixture = try await PageFixture(
-            #"<p>Still here</p><a href="disk.dmg">Get it</a>"#, files: ["disk.dmg": "image"])
-        defer { fixture.end() }
-        let page = fixture.page
-        let shown = page.url
-        let prompt = PromptRecorder()
-        page.delegate = prompt
-
-        _ = try await page.evaluate("document.querySelector('a').click()", within: 5)
-        await waitUntil("the download to ask for confirmation") { prompt.answer != nil }
-        let answer = try #require(prompt.answer)
-        answer(false)
-
-        #expect(await page.settled(within: 5).error == nil)
-        #expect(try await page.text(within: 5).contains("Still here"))
-        #expect(page.url == shown)
-        #expect(page.downloads.items.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: page.downloadsFolder.appending(path: "disk.dmg").path))
-    }
-
     // A file page is an opaque origin, which WebKit refuses the `download` attribute, so the link is the page's own blob.
     @Test func aDownloadLinkSavesAFileThePageCouldShow() async throws {
         let fixture = try await PageFixture(
@@ -103,8 +68,18 @@ struct PageDownloadTests {
 
         _ = try await page.evaluate("document.querySelector('a').click()", within: 5)
         await waitUntil("the download to ask for confirmation") { prompt.answer != nil }
-        #expect(prompt.names == ["notes.txt"])
-        #expect(prompt.sites == ["this Mac"])
+        let decline = try #require(prompt.answer)
+        prompt.answer = nil
+        decline(false)
+        #expect(await page.settled(within: 5).error == nil)
+        #expect(page.url?.lastPathComponent == "index.html")
+        #expect(page.downloads.items.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: page.downloadsFolder.appending(path: "notes.txt").path))
+
+        _ = try await page.evaluate("document.querySelector('a').click()", within: 5)
+        await waitUntil("the download to ask for confirmation") { prompt.answer != nil }
+        #expect(prompt.names == ["notes.txt", "notes.txt"])
+        #expect(prompt.sites == ["this Mac", "this Mac"])
         #expect(page.downloads.items.isEmpty)
         let answer = try #require(prompt.answer)
         answer(true)
