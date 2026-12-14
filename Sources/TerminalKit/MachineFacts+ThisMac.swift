@@ -6,6 +6,6 @@ extension MachineFacts {
     static func thisMac(reported: ServerMachineFacts?) -> MachineFacts {
         MachineFacts(
             home: reported?.home ?? NSHomeDirectory(), shell: reported?.shell,
-            integration: reported?.integration ?? TerminalKitResources.ghosttyResourcesPath)
+            integration: reported?.integration ?? TerminalKitResources.ghosttyResourcesPath, os: "macos")
     }
 }

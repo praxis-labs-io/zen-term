@@ -140,7 +140,8 @@ struct PaneOpenPlan {
     private static func launched(_ command: String?, cwd: String?, launch: PaneRunPlan.Launch) -> TerminalRunRequest {
         let argv =
             command.flatMap { $0.isEmpty ? nil : $0 }.map {
-                PaneLaunchScript.argv(running: $0, in: launch.shell, closesOnExit: false, marksExit: false)
+                PaneLaunchScript.argv(
+                    running: $0, in: launch.shell, closesOnExit: false, marksExit: false, onMac: launch.facts.isMac)
             } ?? launch.shell
         let integration = ShellIntegrationLaunch(
             argv: argv, on: launch.facts, thisMac: launch.machine == nil ? launch.environment : nil,

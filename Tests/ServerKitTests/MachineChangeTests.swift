@@ -142,7 +142,7 @@ struct MachineChangeTests {
             listed.facts
                 == MachineFacts(
                     home: "/Users/drew", shell: ["/bin/zsh", "-l"],
-                    integration: "/Users/drew/.local/share/zenterm-server"))
+                    integration: "/Users/drew/.local/share/zenterm-server", os: "macos"))
         #expect(older.facts == MachineFacts(home: nil, shell: nil, integration: nil))
     }
 
