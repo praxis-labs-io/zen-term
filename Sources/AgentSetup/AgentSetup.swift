@@ -64,9 +64,14 @@ public struct AgentSetup: Sendable {
     private func state(forStartup: Bool, preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
         if preservingLinks {
             let destinations = copies.map(\.url) + [stampURL, agent.registrationURL(in: configRoot)].compactMap { $0 }
-            if isSymbolicLink(configuredRoot) || destinations.contains(where: followsSymbolicLink) { return .edited }
+            if ([configuredRoot] + destinations).contains(where: followsSymbolicLink) { return .edited }
         }
-        let registration = try agent.readRegistration(in: configRoot)
+        let registration: HookRegistration?
+        do {
+            registration = try agent.readRegistration(in: configRoot)
+        } catch  where preservingLinks && error.isMalformed {
+            return .edited
+        }
         let installed = try installedCopies()
         let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
@@ -88,17 +93,22 @@ public struct AgentSetup: Sendable {
 
     private func followsSymbolicLink(_ url: URL) -> Bool {
         var location = url
-        let rootDepth = configRoot.pathComponents.count
-        while location.pathComponents.count > rootDepth {
-            if isSymbolicLink(location) { return true }
+        while location.pathComponents.count > 1 {
+            if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: location.path) {
+                #if os(macOS)
+                    if Self.macOSAliases[location.path] != destination { return true }
+                #else
+                    return true
+                #endif
+            }
             location.deleteLastPathComponent()
         }
         return false
     }
 
-    private func isSymbolicLink(_ url: URL) -> Bool {
-        (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
-    }
+    #if os(macOS)
+        private static let macOSAliases = ["/etc": "private/etc", "/tmp": "private/tmp", "/var": "private/var"]
+    #endif
 
     public func install(preservingLegacySkill: Bool = false) throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)

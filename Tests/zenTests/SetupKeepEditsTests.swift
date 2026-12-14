@@ -146,33 +146,34 @@ struct SetupKeepEditsTests {
         #expect(try Data(contentsOf: target.appendingPathComponent("SKILL.md")) == Data("older skill".utf8))
     }
 
-    @Test(arguments: agents)
-    func setupPreservesFilesInASymbolicConfigRoot(agent: ManagedAgent) throws {
+    @Test(arguments: agents, [false, true])
+    func setupPreservesFilesInALinkedConfigPath(agent: ManagedAgent, linkIsAncestor: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let target = root.appendingPathComponent("managed-config")
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         let alias = root.appendingPathComponent("config")
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: target)
-        try prepare(.outdated, for: agent, in: alias)
+        let config = linkIsAncestor ? alias.appendingPathComponent("config") : alias
+        try prepare(.outdated, for: agent, in: config)
 
-        let result = try setup(agent, in: alias, build: 10, skill: skill, arguments: ["--keep-edits"])
+        let result = try setup(agent, in: config, build: 10, skill: skill, arguments: ["--keep-edits"])
 
         #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == target.path)
-        #expect(try Data(contentsOf: target.appendingPathComponent("skills/zen/SKILL.md")) == Data("older skill".utf8))
+        #expect(try Data(contentsOf: config.appendingPathComponent("skills/zen/SKILL.md")) == Data("older skill".utf8))
     }
 
-    @Test(arguments: [ManagedAgent.claude, .codex])
-    func setupSkipsLinkedSettingsBeforeParsing(agent: ManagedAgent) throws {
+    @Test(arguments: [ManagedAgent.claude, .codex], [false, true])
+    func setupPreservesMalformedSettings(agent: ManagedAgent, linked: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let path = root.appendingPathComponent(agent == .codex ? "hooks.json" : "settings.json")
-        let target = root.appendingPathComponent("managed-settings.json")
+        let target = linked ? root.appendingPathComponent("managed-settings.json") : path
         let malformed = Data("{".utf8)
         try malformed.write(to: target)
-        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
+        if linked { try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target) }
 
         let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
 
