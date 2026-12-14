@@ -1,5 +1,6 @@
 import AppKit
 import AppLog
+import ImageIO
 import TerminalKit
 
 // An update's notes and its answers, opened from the sidebar card; it follows the offer while open.
@@ -8,10 +9,14 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
 
     private static let sectionGap = ChromeMetrics.Spacing.s16
 
+    private static var bundledIcons: [URL: NSImage?] = [:]
+
     private let flow: UpdateFlow
     private let openLink: (URL) -> Void
     private let onClose: () -> Void
+    private let iconBundleURL: URL
     private(set) var state: UpdateCardView.State
+    private var iconLoadTask: Task<Void, Never>?
 
     private let header = NSStackView()
     private let icon = NSImageView()
@@ -26,12 +31,13 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
 
     init(
         flow: UpdateFlow, state: UpdateCardView.State, openLink: @escaping (URL) -> Void,
-        onClose: @escaping () -> Void
+        onClose: @escaping () -> Void, iconBundleURL: URL = Bundle.main.bundleURL
     ) {
         self.flow = flow
         self.state = state
         self.openLink = openLink
         self.onClose = onClose
+        self.iconBundleURL = iconBundleURL
         closeButton = IconButton(symbol: "xmark", accessibilityLabel: "Close", restInk: .muted, onClick: onClose)
         super.init(width: ChromeMetrics.Modal.compact, dimsWindow: true, onCancel: onClose)
         embed(buildContent())
@@ -39,6 +45,8 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    isolated deinit { iconLoadTask?.cancel() }
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -55,8 +63,46 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
         render()
     }
 
+    // Avoids NSApp.applicationIconImage, whose IconServices XPC call blocks the main thread under load.
+    @concurrent
+    static func loadBundledIcon(
+        in bundleURL: URL,
+        read: @Sendable (URL) -> Data? = { try? Data(contentsOf: $0) }
+    ) async -> CGImage? {
+        guard bundleURL.pathExtension == "app" || bundleURL.pathExtension == "bundle" else { return nil }
+        let iconURL = bundleURL.appendingPathComponent("Contents/Resources/AppIcon.icns")
+        guard let data = read(iconURL), let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 128,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            ?? CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
     private func buildContent() -> NSView {
-        icon.image = NSApp.applicationIconImage
+        if let cached = Self.bundledIcons[iconBundleURL] {
+            icon.image = cached ?? BrandMark.image("origami")
+        } else {
+            icon.image = BrandMark.image("origami")
+            if iconBundleURL.pathExtension == "app" || iconBundleURL.pathExtension == "bundle" {
+                let bundleURL = iconBundleURL
+                iconLoadTask = Task { [weak self] in
+                    let cgImage = await Self.loadBundledIcon(in: bundleURL)
+                    guard !Task.isCancelled else { return }
+                    let side = ChromeMetrics.Height.xl
+                    let loaded = cgImage.map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) }
+                    Self.bundledIcons[bundleURL] = loaded
+                    guard let self, let loaded else { return }
+                    self.icon.image = loaded
+                    self.icon.contentTintColor = nil
+                }
+            } else {
+                Self.bundledIcons[iconBundleURL] = .some(nil)
+            }
+        }
         icon.imageScaling = .scaleProportionallyUpOrDown
         NSLayoutConstraint.activate([
             icon.widthAnchor.constraint(equalToConstant: ChromeMetrics.Height.xl),
@@ -100,6 +146,7 @@ final class UpdateNotesOverlay: ModalShell, ModalOverlay {
 
     private func render() {
         let chrome = Theme.current.chrome
+        icon.contentTintColor = icon.image?.isTemplate == true ? chrome.accent.nsColor : nil
         for arrangedSubview in body.arrangedSubviews { arrangedSubview.removeFromSuperview() }
         addFullWidth(header)
         let release = state.release
