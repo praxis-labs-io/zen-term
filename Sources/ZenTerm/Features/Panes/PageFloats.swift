@@ -151,7 +151,6 @@ final class PageFloats: NSObject {
                 default: self?.close(token: token)
                 }
             })
-        header.isActive = true
         header.onAddressSubmit = { [weak page] typed in
             guard let page else { return false }
             do {
