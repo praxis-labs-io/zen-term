@@ -3,6 +3,14 @@ import ControlProtocol
 import Foundation
 import ServerKit
 
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Musl)
+    import Musl
+#elseif canImport(Glibc)
+    import Glibc
+#endif
+
 struct PaneCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "pane",
@@ -12,12 +20,33 @@ struct PaneCommands: ParsableCommand {
             Close.self, Send.self, Keys.self, Interrupt.self, Read.self, Get.self, Snapshot.self,
         ])
 
+    private static func readText(from source: String, read: (Int) throws -> Data?) throws -> String {
+        let limit = ServerFrame.maxPayload
+        var bytes = Data()
+        do {
+            while bytes.count <= limit,
+                let chunk = try read(min(64 * 1024, limit - bytes.count + 1)), !chunk.isEmpty
+            {
+                bytes.append(chunk)
+            }
+        } catch {
+            throw ValidationError("Could not read \(source): \(error.localizedDescription)")
+        }
+        guard bytes.count <= limit else {
+            throw ValidationError("The text from \(source) exceeds the server request limit of \(limit) bytes.")
+        }
+        guard let text = String(validating: bytes, as: UTF8.self) else {
+            throw ValidationError("The text from \(source) must be UTF-8.")
+        }
+        return text
+    }
+
     struct Run: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Run a program in a new pane, out of sight, and print the pane as JSON.",
             discussion: "Run from an agent's pane, it opens in a hidden float, which its row in the Agents list "
                 + "opens. A float closes when that agent exits. Otherwise, or with --outlive-parent, it opens in a "
-                + "tab behind this one. The pane closes when the program exits, unless --keep. With --task, zen "
+                + "tab behind this one. The pane closes when the program exits, unless --keep. With a first task, zen "
                 + "answers once the task is sent, or says why it was not. With ZenTerm closed, the program runs, "
                 + "and its pane opens when ZenTerm next opens. With --machine, it runs on that machine. A float "
                 + "opens in this pane's tab, and a tab opens in the workspace there that holds its folder, else in a "
@@ -28,8 +57,12 @@ struct PaneCommands: ParsableCommand {
         @Option(help: "A name for the pane, unique among the panes this pane starts. It works anywhere a token does.")
         var name: String?
 
-        @Option(help: "A first message to send the program once it reports it is ready.")
+        @Option(help: "A first message to send the program once it reports it is ready. Excludes --task-file.")
         var task: String?
+
+        @Option(
+            help: ArgumentHelp("Read the first message from a local UTF-8 file. Excludes --task.", valueName: "path"))
+        var taskFile: String?
 
         @Option(help: "Split the pane instead of opening a float or tab: right or down.")
         var split: PaneDirection?
@@ -79,7 +112,7 @@ struct PaneCommands: ParsableCommand {
         @Option(
             help: ArgumentHelp(
                 "With --wait, answer once this text appears in the pane's output, matched as the pane opens, "
-                    + "or with --task, as the task is sent."))
+                    + "or with a first task, as the task is sent."))
         var output: String?
 
         @Argument(parsing: .captureForPassthrough, help: "The command to run, in a shell.")
@@ -105,6 +138,7 @@ struct PaneCommands: ParsableCommand {
         // Passthrough capture takes a leading `--help` as the command, so it is asked for here.
         func validate() throws {
             if let first = command.first, ["--help", "-h"].contains(first) { throw CleanExit.helpRequest(self) }
+            if task != nil, taskFile != nil { throw ValidationError("Pass --task or --task-file, not both.") }
             if commandLine.isEmpty { throw ValidationError("pane run needs a command to run.") }
             if float, tab { throw ValidationError("Pass --float or --tab, not both.") }
             if replace, name == nil { throw ValidationError("--replace needs --name, the pane to replace.") }
@@ -120,10 +154,24 @@ struct PaneCommands: ParsableCommand {
         }
 
         func options(in folder: String) throws -> PaneRunPlan.Options {
-            PaneRunPlan.Options(
-                command: commandLine, name: name, task: task, split: split, float: float ? true : (tab ? false : nil),
+            let firstTask = try taskFile.map { try Self.readTask(at: CommandPath.absolute($0, in: folder)) } ?? task
+            return PaneRunPlan.Options(
+                command: commandLine, name: name, task: firstTask, split: split,
+                float: float ? true : (tab ? false : nil),
                 cwd: try machine == nil ? cwd.map { try CommandPath.folder($0, in: folder) } : cwd, keep: keep,
                 outliveParent: outliveParent, replace: replace, machine: machine)
+        }
+
+        private static func readTask(at path: String) throws -> String {
+            let source = "--task-file at \(path)"
+            let file: FileHandle
+            do {
+                file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+            } catch {
+                throw ValidationError("Could not read \(source): \(error.localizedDescription)")
+            }
+            defer { try? file.close() }
+            return try readText(from: source, read: file.read(upToCount:))
         }
 
         // The pane starts as the app starts one on this machine: its config's shell, and the app's binaries on PATH.
@@ -147,8 +195,9 @@ struct PaneCommands: ParsableCommand {
         func run() async throws {
             let environment = ProcessInfo.processInfo.environment
             let folder = FileManager.default.currentDirectoryPath
+            let plan = try options(in: folder)
             let ran = try await ServerPaneVerbs.showing(connection).run(
-                try options(in: folder), beside: pane, focus: focus,
+                plan, beside: pane, focus: focus,
                 waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil,
                 output: output
             ) { Self.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
@@ -361,10 +410,14 @@ struct PaneCommands: ParsableCommand {
 
     struct Send: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Paste text into a pane. Control characters arrive as spaces.",
-            usage: "zen pane send [<pane>] <text> [<options>]",
+            abstract: "Paste text into a pane.",
+            usage: "zen pane send [[<pane>] <text>] [<options>]",
             discussion:
-                "Into an agent whose person has unsent text at its prompt, it is queued until they send or clear "
+                "Use - as text to read UTF-8 from standard input. With no text, zen reads standard input if it is "
+                + "not a terminal. Empty standard input is a usage error. "
+                + "With bracketed paste, line feeds arrive in one block. Otherwise line feeds arrive as Return. "
+                + "Unsafe control characters arrive as spaces. "
+                + "Into an agent whose person has unsent text at its prompt, it is queued until they send or clear "
                 + "it, or, in Claude Code, stop typing for 60 seconds, and prints {\"queued\":true}. "
                 + "It refuses while the agent waits on the user, except from that agent's helper, which is "
                 + "queued the same way until the agent is free. " + PaneTarget.thisPaneByDefault)
@@ -372,17 +425,17 @@ struct PaneCommands: ParsableCommand {
         @OptionGroup var connection: ConnectionOptions
 
         @Argument(help: ArgumentHelp("The pane, when the text follows it. Otherwise the text.", valueName: "pane"))
-        var leading: String
+        var leading: String?
 
-        @Argument(help: ArgumentHelp("The text. Several lines arrive as one block.", valueName: "text"))
+        @Argument(help: ArgumentHelp("The text to paste, or - to read standard input.", valueName: "text"))
         var trailing: String?
 
         @Option(name: .customLong("pane"), help: "The pane, as an option instead of an argument.")
         var paneOption: ControlAddress.Pane?
 
-        var pane: ControlAddress.Pane? { trailing == nil ? paneOption : ControlAddress.Pane(leading) }
+        var pane: ControlAddress.Pane? { trailing == nil ? paneOption : leading.flatMap(ControlAddress.Pane.init) }
 
-        var text: String { trailing ?? leading }
+        var text: String? { trailing ?? leading }
 
         @Flag(help: "Press Return after it, which runs the block once.")
         var enter = false
@@ -403,11 +456,27 @@ struct PaneCommands: ParsableCommand {
             guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
         }
 
+        func message(
+            stdinIsTerminal: Bool = isatty(STDIN_FILENO) != 0,
+            readStdin: (Int) throws -> Data? = { try FileHandle.standardInput.read(upToCount: $0) }
+        ) throws -> String {
+            if let text, text != "-" { return text }
+            if text == nil, stdinIsTerminal {
+                throw ValidationError("pane send needs text. Pass - to read standard input.")
+            }
+            let message = try readText(from: "standard input", read: readStdin)
+            guard !message.isEmpty else {
+                throw ValidationError("Standard input contains no text.")
+            }
+            return message
+        }
+
         func run() async throws {
+            let message = try message()
             let verbs = try ServerPaneVerbs.showing(connection)
             try verbs.refuseWebPane(pane, command: "zen pane send")
             let sent = try await verbs.send(
-                text, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
+                message, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
             if let answer = sent.wait {
                 try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
             } else if sent.queued {

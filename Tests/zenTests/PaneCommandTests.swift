@@ -259,7 +259,6 @@ final class PaneCommandTests: XCTestCase {
     func test_aBadDirectionLineCountOrKeyIsAUsageError() {
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "split", "--dir", "left"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "read", "--lines", "0"]), 2)
-        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "send"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "send", "go", "--wait", "--timeout", "0"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34", "down", "ctrl-1"]), 2)
         XCTAssertEqual(Zen.exitCode(parsing: ["pane", "keys", "34"]), 2)
