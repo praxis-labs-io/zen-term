@@ -194,6 +194,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         pathField.stringValue = content.address?.full ?? content.path ?? ""
         pathField.currentEditor()?.selectAll(nil)
         addressBox.isEditing = true
+        needsUpdateConstraints = true
         onAddressBegin?()
         addressSuggestions.open()
     }
@@ -496,6 +497,12 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     @objc private func frameDidChange() { needsUpdateConstraints = true }
 
+    private static func cellWidth(of address: String) -> CGFloat {
+        let cell = NSTextFieldCell(textCell: address)
+        cell.font = pathFont
+        return ceil(cell.cellSize.width)
+    }
+
     // A path truncates before the name, a web address after it; every control but close drops out once the name would get less room than they take.
     override func updateConstraints() {
         let gap = ChromeMetrics.Spacing.s8
@@ -510,10 +517,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
             isCollapsed = collapsed
             for (control, button) in buttons { button.isHidden = collapsed && control != .close && control != .end }
         }
-        let wholeAddress = content.address.map {
-            ceil(NSAttributedString(string: $0.shown, attributes: [.font: Self.pathFont]).size().width)
-        }
-        addressWant.constant = addressBox.width(showing: wholeAddress ?? 0)
+        let wholeAddress = isEditingAddress ? pathField.stringValue : content.address?.shown
+        addressWant.constant = addressBox.width(showing: wholeAddress.map(Self.cellWidth) ?? 0)
         super.updateConstraints()
     }
 }
@@ -521,6 +526,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 extension PaneHeader: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         addressSuggestions.type(pathField.stringValue)
+        needsUpdateConstraints = true
     }
 
     // An IME composition owns Return and Esc, as in Find.
