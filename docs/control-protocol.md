@@ -680,7 +680,9 @@ and nothing when it arrived. `zen pane run --wait` also takes `--output`.
 `zen pane keys [<pane>] <key>... [--force]` takes the keys as the arguments after the pane, or as
 every argument with `--pane`, and a name that is not a key is a usage error.
 `zen pane run [--name [--replace]] [--task <text>|--task-file <path>] [--split right|down] [--float|--tab] [--pane] [--machine] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
-everything after its options, and after a `--`, as the command. One argument is a shell line as
+everything after `--` or starting with the first positional argument as the command.
+Use `--` before the command to pass a literal `--socket` to it. An unknown option before the
+command is a usage error. One argument is a shell line as
 written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A leading `--help` or
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
 `zen wait`'s included, is a token when it is all digits and a name otherwise.

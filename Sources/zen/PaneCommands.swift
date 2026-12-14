@@ -115,7 +115,9 @@ struct PaneCommands: ParsableCommand {
                     + "or with a first task, as the task is sent."))
         var output: String?
 
-        @Argument(parsing: .captureForPassthrough, help: "The command to run, in a shell.")
+        @Argument(
+            parsing: .captureForPassthrough,
+            help: "The command and its arguments. Use -- before a command that starts with a dash.")
         var command: [String] = []
 
         // Passthrough capture keeps a `--` that separates the command from zen's options.
@@ -138,6 +140,9 @@ struct PaneCommands: ParsableCommand {
         // Passthrough capture takes a leading `--help` as the command, so it is asked for here.
         func validate() throws {
             if let first = command.first, ["--help", "-h"].contains(first) { throw CleanExit.helpRequest(self) }
+            if let first = command.first, first.hasPrefix("-"), first != "-", first != "--" {
+                throw ValidationError("Unknown option '\(first)'.")
+            }
             if task != nil, taskFile != nil { throw ValidationError("Pass --task or --task-file, not both.") }
             if commandLine.isEmpty { throw ValidationError("pane run needs a command to run.") }
             if float, tab { throw ValidationError("Pass --float or --tab, not both.") }

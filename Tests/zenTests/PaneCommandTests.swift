@@ -191,6 +191,31 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(server.commandLine, "npm run dev")
     }
 
+    func test_runRejectsUnknownOptionsBeforeTheCommand() {
+        for option in ["--wiat", "-z"] {
+            for options in [[], ["--name", "dev"]] {
+                let arguments = ["pane", "run"] + options + [option, "echo", "hi"]
+                XCTAssertThrowsError(try Zen.parseAsRoot(arguments)) {
+                    XCTAssertEqual(Zen.exitCode(for: $0), .validationFailure)
+                    XCTAssertEqual(Zen.message(for: $0), "Unknown option '\(option)'.")
+                }
+            }
+        }
+    }
+
+    func test_runPassesThroughOptionsAfterTheCommandOrSeparator() throws {
+        for (arguments, commandLine) in [
+            (["echo", "--wiat"], "echo --wiat"),
+            (["ls", "-la"], "ls -la"),
+            (["--", "--anything"], "--anything"),
+            (["--name", "foo", "--", "--wiat"], "--wiat"),
+            (["-", "--wiat"], "- --wiat"),
+        ] {
+            let run = try XCTUnwrap(try Zen.parseAsRoot(["pane", "run"] + arguments) as? PaneCommands.Run)
+            XCTAssertEqual(run.commandLine, commandLine)
+        }
+    }
+
     func test_replaceAsksToReplace_andNeedsAName() throws {
         let replacing = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "run", "--name", "dev", "--replace", "npm run dev"]) as? PaneCommands.Run)
