@@ -334,8 +334,7 @@ final class WindowAttentionCoordinator {
             let previous = coordinator.agentStates.title(of: surface)
             coordinator.agentStates.noteTitle(title, of: surface)
             let detected = AgentRules.agentName(matching: title, for: coordinator.agents.agents[surface])
-            let joined = detected != nil
-            if joined || coordinator.agents.live(surface)?.name?.lowercased() == "codex" {
+            if let detected {
                 coordinator.identifyAgent(surface, name: detected, source: .signal)
             }
             guard coordinator.agents.contains(surface) else {
@@ -351,7 +350,7 @@ final class WindowAttentionCoordinator {
             guard !coordinator.deriveAgentState(surface) else { return }
             if coordinator.agentStates.state(of: surface) == .working { coordinator.noteTitleMessage(surface) }
             let name = coordinator.agents.agents[surface]?.name
-            if joined
+            if detected != nil
                 || AgentRules.taskTitle(fromPane: title, agentName: name)
                     != AgentRules.taskTitle(fromPane: previous, agentName: name)
             {
@@ -595,16 +594,17 @@ final class WindowAttentionCoordinator {
         attention.answerAgent(surface)
     }
 
+    // Drawers and floats can report a launch before the window can find the surface.
     func programLaunched(_ surface: SurfaceID, _ command: String) {
         let listed = GeneralConfig.current.listedAgents
         guard let name = AgentRoster.agentName(launching: command, listed: listed) else { return }
-        identifyAgent(surface, name: name, source: .launch)
+        agents.identify(surface, name: name, source: .launch)
         renderAgents()
+        DispatchQueue.main.async { [weak self] in self?.offerAgentSetup(surface) }
     }
 
     private func identifyAgent(_ surface: SurfaceID, name: String?, source: AgentRoster.Source) {
-        agents.identify(surface, name: name, source: source)
-        offerAgentSetup(surface)
+        if agents.identify(surface, name: name, source: source) { offerAgentSetup(surface) }
     }
 
     func offerAgentSetup(_ id: SurfaceID) {

@@ -7,9 +7,9 @@ final class AgentRosterTests: XCTestCase {
 
     func test_aRealName_replacesAMissingOne_atTheSameRank() {
         let roster = AgentRoster()
-        roster.identify(id, name: nil, source: .signal)
+        XCTAssertFalse(roster.identify(id, name: nil, source: .signal))
 
-        roster.identify(id, name: "Claude Code", source: .signal)
+        XCTAssertTrue(roster.identify(id, name: "Claude Code", source: .signal))
 
         XCTAssertEqual(roster.agents[id]?.name, "Claude Code")
     }
@@ -25,9 +25,10 @@ final class AgentRosterTests: XCTestCase {
 
     func test_aRealName_isKept_againstAnotherAtTheSameRank() {
         let roster = AgentRoster()
-        roster.identify(id, name: "Claude Code", source: .signal)
+        XCTAssertTrue(roster.identify(id, name: "Claude Code", source: .signal))
 
-        roster.identify(id, name: "Codex", source: .signal)
+        XCTAssertFalse(roster.identify(id, name: "Codex", source: .signal))
+        XCTAssertFalse(roster.identify(id, name: "Claude Code", source: .status))
 
         XCTAssertEqual(roster.agents[id]?.name, "Claude Code")
     }

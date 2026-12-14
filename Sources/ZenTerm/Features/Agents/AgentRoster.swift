@@ -50,15 +50,18 @@ final class AgentRoster {
         agents[id].flatMap { $0.hasExited ? nil : $0 }
     }
 
-    func identify(_ id: SurfaceID, name: String?, source: Source) {
+    @discardableResult
+    func identify(_ id: SurfaceID, name: String?, source: Source) -> Bool {
         guard var agent = agents[id] else {
             agents[id] = Agent(name: name, source: source)
-            return
+            return name != nil
         }
-        guard name != nil, agent.name == nil || source > agent.source else { return }
+        guard let name, agent.name == nil || source > agent.source else { return false }
+        let liveNameChanged = !agent.hasExited && agent.name != name
         agent.name = name
         agent.source = source
         agents[id] = agent
+        return liveNameChanged
     }
 
     func setMessage(_ id: SurfaceID, _ message: String?) {

@@ -1,17 +1,29 @@
 import AgentSetup
+import AppLog
 import ControlProtocol
 import Foundation
 
 final class AgentSetupOffer {
+    typealias StartupCompletion = @MainActor (Result<AgentCodeSetup.Startup, AgentSetupError>) -> Void
+    typealias StartupCheck = @MainActor (ManagedAgent, @escaping StartupCompletion) -> Void
+
     enum Profile {
         case app, customCodex, external
     }
 
     private let defaults: UserDefaults
+    private let checkStartup: StartupCheck
     private var checked: Set<ManagedAgent> = []
+    private var inFlight: Set<ManagedAgent> = []
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        checkStartup: @escaping StartupCheck = { agent, complete in
+            AgentCodeSetup.started(agent) { complete($0) }
+        }
+    ) {
         self.defaults = defaults
+        self.checkStartup = checkStartup
     }
 
     func identified(
@@ -33,10 +45,17 @@ final class AgentSetupOffer {
         guard !checked.contains(agent) else { return }
         if agent == .codex, profile != .app { return }
         if agent == .agy, profile == .external { return }
-        checked.insert(agent)
-        AgentCodeSetup.started(agent) { [weak self] result in
-            guard let self, case .success(let startup) = result, isShown(startup, for: agent) else { return }
-            show(startup)
+        guard inFlight.insert(agent).inserted else { return }
+        checkStartup(agent) { [weak self] result in
+            guard let self else { return }
+            defer { inFlight.remove(agent) }
+            switch result {
+            case .success(let startup):
+                if isShown(startup, for: agent) { show(startup) }
+                checked.insert(agent)
+            case .failure(let error):
+                Log.warning("Could not check setup for \(agent.displayName): \(error.message)", category: .config)
+            }
         }
     }
 
