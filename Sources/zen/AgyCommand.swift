@@ -8,8 +8,8 @@ struct AgyCommand: ParsableCommand {
         discussion: """
             Run inside a ZenTerm pane. Passes an invocation-only --settings permission rule (command(zen)) \
             so Antigravity can run zen commands without prompting or editing ~/.gemini/antigravity-cli/settings.json. \
-            Programs launched in ZenTerm panes run with the pane shell's permissions; other Antigravity commands \
-            stay in its sandbox. Arguments pass through to agy, except --settings.
+            Programs launched in ZenTerm panes run with the pane shell's permissions; Antigravity's own sandbox \
+            setting stays unchanged. Arguments pass through to agy, except --settings.
             """)
 
     @Argument(parsing: .captureForPassthrough, help: "Arguments to pass to Antigravity.")
@@ -24,7 +24,7 @@ struct AgyCommand: ParsableCommand {
         guard let pane = environment[MachineServer.callerKey], !pane.isEmpty else {
             throw ZenFailure.app("Run zen agy inside a ZenTerm pane.")
         }
-        let forwarded = AgentLauncher.forwardedArguments(arguments)
+        let forwarded = arguments.first == "--" ? Array(arguments.dropFirst()) : arguments
         if Self.passesSettingsFlag(forwarded) {
             throw ZenFailure.app(
                 #"zen agy passes --settings for command(zen). Run agy with your --settings and include "command(zen)" in permissions.allow."#
@@ -49,14 +49,22 @@ struct AgyCommand: ParsableCommand {
         let permissions: Permissions
     }
 
+    private static let valueTakingFlags: Set<String> = [
+        "add-dir", "agent", "conversation", "effort", "i", "input-format", "json-schema", "log-file", "mode",
+        "model", "output-format", "p", "print", "print-timeout", "project", "prompt", "prompt-interactive", "r",
+        "remote-agent", "resume",
+    ]
+
     private static func passesSettingsFlag(_ arguments: [String]) -> Bool {
-        for argument in arguments {
-            if argument == "--" { return false }
-            if argument == "--settings" || argument == "-settings"
-                || argument.hasPrefix("--settings=") || argument.hasPrefix("-settings=")
-            {
-                return true
-            }
+        var index = 0
+        while index < arguments.count {
+            let argument = arguments[index]
+            guard argument != "--", argument != "-", argument.hasPrefix("-") else { return false }
+            let trimmed = argument.hasPrefix("--") ? argument.dropFirst(2) : argument.dropFirst(1)
+            let hasInlineValue = trimmed.contains("=")
+            let name = String(trimmed.prefix { $0 != "=" })
+            if name == "settings" { return true }
+            index += !hasInlineValue && valueTakingFlags.contains(name) ? 2 : 1
         }
         return false
     }

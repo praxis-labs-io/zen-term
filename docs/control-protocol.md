@@ -658,7 +658,7 @@ It forwards arguments to Codex. Legacy Codex sandbox settings take precedence ov
 `zen agy [arguments...]` launches Antigravity from a pane with an invocation-only `--settings`
 permission rule (`command(zen)`) that allows `zen` commands without prompting or changing
 `~/.gemini/antigravity-cli/settings.json`. Programs launched in ZenTerm panes run with the pane
-shell's permissions; other Antigravity commands stay in its sandbox. It forwards arguments to
+shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
 `agy` and refuses a caller-supplied `--settings`.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an

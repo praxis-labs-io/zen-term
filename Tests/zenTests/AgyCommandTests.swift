@@ -57,6 +57,8 @@ final class AgyCommandTests: XCTestCase {
             ["-settings=custom.json"],
             ["--", "--settings", "{}"],
             ["--sandbox", "--settings={}"],
+            ["-p", "--", "--settings", "{}"],
+            ["--mode=auto", "--settings", "{}"],
         ] {
             let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"] + forwarded) as? AgyCommand)
             XCTAssertThrowsError(try command.launchArguments(environment: paneEnvironment), "\(forwarded)") { error in
@@ -66,10 +68,16 @@ final class AgyCommandTests: XCTestCase {
             }
         }
 
-        let afterSeparator = try XCTUnwrap(
-            try Zen.parseAsRoot(["agy", "--sandbox", "--", "--settings"]) as? AgyCommand)
-        let arguments = try afterSeparator.launchArguments(environment: paneEnvironment)
-        XCTAssertEqual(Array(arguments.dropFirst(2)), ["--sandbox", "--", "--settings"])
+        for allowed in [
+            ["--sandbox", "--", "--settings"],
+            ["-p", "--settings"],
+            ["--prompt", "--settings={}"],
+            ["plugin", "list", "--settings"],
+        ] {
+            let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"] + allowed) as? AgyCommand)
+            let arguments = try command.launchArguments(environment: paneEnvironment)
+            XCTAssertEqual(Array(arguments.dropFirst(2)), allowed)
+        }
     }
 
     func test_envCommandPrependsExecutableFolderToPath() {

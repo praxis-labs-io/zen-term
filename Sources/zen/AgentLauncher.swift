@@ -2,10 +2,6 @@ import Darwin
 import Foundation
 
 enum AgentLauncher {
-    static func forwardedArguments(_ arguments: [String]) -> [String] {
-        arguments.first == "--" ? Array(arguments.dropFirst()) : arguments
-    }
-
     static func envCommand(
         for program: String,
         arguments: [String],

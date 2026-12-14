@@ -54,7 +54,7 @@ struct CodexCommand: ParsableCommand {
             "-c", "permissions.zen-term.network.enabled=true",
             "-c", "permissions.zen-term.network.domains={}",
             "-c", "permissions.zen-term.network.unix_sockets={\(allowed)}",
-        ] + AgentLauncher.forwardedArguments(arguments)
+        ] + arguments
     }
 
     func run() throws {

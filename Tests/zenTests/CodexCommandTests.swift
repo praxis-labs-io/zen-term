@@ -55,13 +55,12 @@ final class CodexCommandTests: XCTestCase {
         )
     }
 
-    func test_launchStripsLeadingPassthroughSeparator() throws {
+    func test_launchPreservesLeadingEndOfOptionsMarkerForDashPrefixedPrompts() throws {
         let command = try XCTUnwrap(
-            try Zen.parseAsRoot(["codex", "--workspace-access", "--", "-m", "o3"]) as? CodexCommand)
+            try Zen.parseAsRoot(["codex", "--workspace-access", "--", "-literal prompt"]) as? CodexCommand)
         let arguments = try command.launchArguments(
             environment: ["HC_TERMINAL_ID": "codex-fixture-no-app", "HC_TERMINAL_SOCKET": "/tmp/server.sock"])
-        XCTAssertEqual(Array(arguments.suffix(2)), ["-m", "o3"])
-        XCTAssertFalse(arguments.contains("--"))
+        XCTAssertEqual(Array(arguments.suffix(2)), ["--", "-literal prompt"])
     }
 
     func test_launchRequiresAPaneWithAnAbsoluteServerSocket() throws {
