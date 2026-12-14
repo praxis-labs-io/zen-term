@@ -425,6 +425,9 @@ modal slot, tab bar and dock. Its `WindowFormsCoordinator` presents forms, picke
 Settings and confirms, and tracks config notice cards. Its `WindowAttentionCoordinator`
 derives agent state from terminal events, tracks which panes and notices the user has seen,
 and renders agent rows, attention cards, tab indicators and dock badges.
+Its `WindowControlCoordinator` builds control socket listings, finds panes and pages,
+tracks which child panes close with their parents, and snapshots and restores window
+layouts. It also adopts running terminals that have no open pane.
 `WorkspaceController` owns one workspace: a `TabList`, its `TabController`s and their titles. `TabController` owns one tab: a
 `PaneCanvasController`, two drawers, its float panes (`PaneFloats`) and its web floats
 (`PageFloats`).
