@@ -10,13 +10,15 @@ final class SidebarUpdateButtonTests: XCTestCase {
     private let release = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: false)
     private let critical = AppUpdate.Release(version: "9.9.9", notes: [], notesURL: nil, isCritical: true)
     private let originalReduceMotion = Motion.isReduceMotionEnabled
+    private var originalDockMemory: SidebarDockMemory!
     private var container: NSView!
     private var sidebars: [SidebarController] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        originalDockMemory = SidebarDockMemory.shared
+        SidebarDockMemory.shared = SidebarDockMemory(defaults: try TemporaryDefaults.make())
         Motion.isReduceMotionEnabled = { true }
-        SidebarController.resetLastChoiceForTesting()
         container = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800))
     }
 
@@ -24,7 +26,7 @@ final class SidebarUpdateButtonTests: XCTestCase {
         for sidebar in sidebars { sidebar.shutdown() }
         sidebars = []
         container = nil
-        SidebarController.resetLastChoiceForTesting()
+        SidebarDockMemory.shared = originalDockMemory
         Motion.isReduceMotionEnabled = originalReduceMotion
         try super.tearDownWithError()
     }

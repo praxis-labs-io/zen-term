@@ -260,6 +260,14 @@ custom_rules:
     excluded_match_kinds: [comment, doccomment, string]
     message: "Use a deterministic test seam. Reserve waitUntil for IntegrationTests."
     severity: error
+  persistent_defaults_in_tests:
+    name: "Persistent UserDefaults suite in a test"
+    included: "(?:^|/)Tests/.*\\.swift$"
+    excluded: "(?:^|/)Tests/ZenTermTestSupport/TemporaryDefaults\\.swift$"
+    regex: "\\bUserDefaults\\s*(?:\\.\\s*init\\s*)?\\(\\s*suiteName\\s*:"
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Create an isolated defaults suite with TemporaryDefaults.make()."
+    severity: error
   for_testing_hook:
     name: "ForTesting identifier in production code"
     included: "Sources/.*\\.swift"

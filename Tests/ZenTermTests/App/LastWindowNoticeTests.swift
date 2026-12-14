@@ -7,17 +7,12 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 final class LastWindowNoticeTests {
-    private let suite = "LastWindowNoticeTests-\(UUID().uuidString)"
     private let defaults: UserDefaults
     private let notice: LastWindowNotice
 
     init() throws {
-        defaults = try #require(UserDefaults(suiteName: suite))
+        defaults = try TemporaryDefaults.make()
         notice = LastWindowNotice(defaults: defaults)
-    }
-
-    deinit {
-        defaults.removePersistentDomain(forName: suite)
     }
 
     private func message(_ prompt: ConfirmPrompt?) -> String? {

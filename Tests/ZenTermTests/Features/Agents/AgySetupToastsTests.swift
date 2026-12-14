@@ -9,10 +9,8 @@ import ZenTermTestSupport
 @MainActor
 final class AgySetupToastsTests {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("agy-startup-\(UUID())")
-    private let suite = UUID().uuidString
 
     isolated deinit {
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
         AgentCodeSetup.testEnvironments[.agy] = nil
         AgentCodeSetup.testFiles[.agy] = nil
@@ -28,7 +26,7 @@ final class AgySetupToastsTests {
         let copies = ["digests", "skill", "script", "hooks", "manifest"].map { Data($0.utf8) }
         let files = BundledAgentFiles(copies)
         let environment = ["HOME": root.path]
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try TemporaryDefaults.make()
         AgentCodeSetup.testEnvironments[.agy] = environment
         AgentCodeSetup.testFiles[.agy] = files
         let offer = AgentSetupOffer(defaults: defaults)

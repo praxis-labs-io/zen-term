@@ -29,7 +29,7 @@ final class ServerTerminalWindowTests {
     private let probe: ServerConnection
     private let originalConfig = GeneralConfig.current
     private let originalOverride = TerminalSurfaceFactory.makeOverride
-    private let viewsSuite = "zenterm-server-views-\(UUID().uuidString)"
+    private let viewsDefaults: UserDefaults
     private var delegates: [AppDelegate] = []
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private let originalClock = WindowController.clock
@@ -37,6 +37,7 @@ final class ServerTerminalWindowTests {
         .appendingPathComponent("zenterm-server-agents-\(UUID().uuidString)")
 
     init() throws {
+        viewsDefaults = try TemporaryDefaults.make()
         root = try #require(TestServerRoot.current)
         server = root.terminalServer()
         probe = root.connection(adding: ["HC_FOREGROUND_MS": "50"])
@@ -63,7 +64,6 @@ final class ServerTerminalWindowTests {
         for c in delegates.flatMap(\.windowsForTesting) {
             c.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         }
-        UserDefaults().removePersistentDomain(forName: viewsSuite)
         TerminalSurfaceFactory.makeOverride = originalOverride
         GeneralConfig.setCurrentForTesting(originalConfig)
         AgentNotifier.shared.onActivate = nil
@@ -101,10 +101,10 @@ final class ServerTerminalWindowTests {
         return zsh
     }
 
-    private func launch(_ server: TerminalServer, ownsServerTerminals: Bool = true) throws -> AppDelegate {
-        let defaults = try #require(UserDefaults(suiteName: viewsSuite))
+    private func launch(_ server: TerminalServer, ownsServerTerminals: Bool = true) -> AppDelegate {
         let delegate = AppDelegate(
-            windowFrames: WindowFrameMemory(defaults: defaults), layoutViews: LayoutViewMemory(defaults: defaults))
+            windowFrames: WindowFrameMemory(defaults: viewsDefaults),
+            layoutViews: LayoutViewMemory(defaults: viewsDefaults))
         delegates.append(delegate)
         delegate.layoutLoadBudget.clock = ManualClock()
         delegate.terminalServer = server
@@ -157,7 +157,7 @@ final class ServerTerminalWindowTests {
         defer { defaults.set(originalNotice, forKey: noticeKey) }
 
         try await probe.connect()
-        let delegate = try launch(server)
+        let delegate = launch(server)
         let c = try await firstWindow(of: delegate, "the launch window")
         await waitUntil("the layout recording", timeout: Self.serverTimeout) { delegate.isRecordingLayoutForTesting }
         let anySurface = c.anyTerminalSurface

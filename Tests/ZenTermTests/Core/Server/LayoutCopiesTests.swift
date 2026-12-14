@@ -9,9 +9,7 @@ struct LayoutCopiesTests {
     private let defaults: UserDefaults
 
     init() throws {
-        let suite = "LayoutCopiesTests-\(UUID().uuidString)"
-        defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
+        defaults = try TemporaryDefaults.make()
     }
 
     private func copy(_ id: String, _ name: String, version: UInt64) -> LayoutCopies.Copy {

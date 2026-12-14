@@ -11,9 +11,8 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class SidebarMachineSectionsTests {
-    private let suite = "zenterm-sidebar-folds-\(UUID().uuidString)"
     private let originalReduceMotion = Motion.isReduceMotionEnabled
-    private lazy var folds = SidebarFolds(defaults: UserDefaults(suiteName: suite)!)
+    private let folds: SidebarFolds
     private var activated: [SidebarRowID] = []
     private lazy var sidebar = SidebarController(
         onPalette: {}, onSettings: {}, onToggle: {}, onActivate: { [unowned self] in self.activated.append($0) },
@@ -22,13 +21,13 @@ final class SidebarMachineSectionsTests {
         folds: folds, probeBranch: { _, _ in .init() })
     private let air = TerminalKit.Machine(id: "id-air", name: "air", state: .connected)
 
-    init() {
+    init() throws {
+        folds = SidebarFolds(defaults: try TemporaryDefaults.make())
         Motion.isReduceMotionEnabled = { true }
     }
 
     isolated deinit {
         sidebar.shutdown()
-        UserDefaults().removePersistentDomain(forName: suite)
         Motion.isReduceMotionEnabled = originalReduceMotion
     }
 

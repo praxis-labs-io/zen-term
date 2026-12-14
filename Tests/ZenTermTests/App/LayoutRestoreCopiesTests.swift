@@ -24,9 +24,7 @@ struct LayoutRestoreCopiesTests {
     }
 
     @Test func aReopenReadsTheCopiesOnlyOnceTheLastWindowsWriteLands() async throws {
-        let suite = "LayoutRestoreCopiesTests-\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try TemporaryDefaults.make()
         let copies = LayoutCopies(defaults: defaults)
         copies.keep(try Self.copy(version: 1))
         let written = try Self.copy(version: 2)

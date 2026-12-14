@@ -2,21 +2,20 @@ import Foundation
 import LayoutKit
 import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
 final class LayoutViewMemoryTests: XCTestCase {
-    private var suiteName = ""
     private var defaults: UserDefaults!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        suiteName = "zenterm-layout-view-\(UUID().uuidString)"
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defaults = try TemporaryDefaults.make()
     }
 
     override func tearDownWithError() throws {
-        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
         try super.tearDownWithError()
     }
 

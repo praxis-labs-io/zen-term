@@ -14,12 +14,13 @@ final class SidebarControllerRevealTests: XCTestCase {
     private var originalConfig: GeneralConfig!
     private var container: NSView!
     private var sidebars: [SidebarController] = []
-    private var dockSuite: String?
+    private var originalDockMemory: SidebarDockMemory!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        SidebarController.resetLastChoiceForTesting()
         originalConfig = GeneralConfig.current
+        originalDockMemory = SidebarDockMemory.shared
+        SidebarDockMemory.shared = SidebarDockMemory(defaults: try TemporaryDefaults.make())
         var config = GeneralConfig.builtIn
         config.panelGap = ChromeMetrics.windowGutter * 2
         GeneralConfig.setCurrentForTesting(config)
@@ -29,12 +30,11 @@ final class SidebarControllerRevealTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        SidebarController.resetLastChoiceForTesting()
-        if let dockSuite { UserDefaults().removePersistentDomain(forName: dockSuite) }
         for sidebar in sidebars { sidebar.shutdown() }
         sidebars = []
         container = nil
         landings.discard()
+        SidebarDockMemory.shared = originalDockMemory
         Motion.isReduceMotionEnabled = originalReduceMotion
         Motion.landing = originalLanding
         GeneralConfig.setCurrentForTesting(originalConfig)
@@ -77,14 +77,8 @@ final class SidebarControllerRevealTests: XCTestCase {
         clock.advance(by: SidebarEdgeReveal.Timing().exitGrace)
     }
 
-    private func storedDockDefaults() throws -> UserDefaults {
-        let suite = "zenterm-sidebar-dock-\(UUID().uuidString)"
-        dockSuite = suite
-        return try XCTUnwrap(UserDefaults(suiteName: suite))
-    }
-
     func test_toggling_storesTheChoiceForTheNextLaunch() throws {
-        let defaults = try storedDockDefaults()
+        let defaults = try TemporaryDefaults.make()
         SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
         let sidebar = makeSidebar(docked: true)
 
@@ -96,7 +90,7 @@ final class SidebarControllerRevealTests: XCTestCase {
     }
 
     func test_aWindowWithNoRestoredState_opensAsTheLastLaunchLeftIt() throws {
-        let defaults = try storedDockDefaults()
+        let defaults = try TemporaryDefaults.make()
         defaults.set(false, forKey: SidebarDockMemory.key)
         SidebarDockMemory.shared = SidebarDockMemory(defaults: defaults)
 
