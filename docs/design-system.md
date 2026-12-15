@@ -95,7 +95,7 @@ every theme. They live in `ProcessIcon`'s registry and nowhere else; no call sit
 one. Everything else comes from the system: the shape (`Radius.icon(_:)`, continuous
 corners), the size and mark box (`IconBadge.Size`), the edge (`fill(alpha:)` with `border`,
 at `Border.width`) and the sheen (`ChipSheen`), a fixed alpha mask lit from 12° left of straight above that every chip shares, and a machine emblem's tile in a longer, lighter spread.
-A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`, `.notConnected`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
+A pane header's link chips (`ProcessIcon.disconnected`, `.reconnecting`, `.waiting`, `.notConnected`) and a failed page's badge (`.notConnected`, `.missingFile`, `.missingFolder`) take a soft `tint(_:alpha:)` of `warning` at `badgeTint` over `chipRaised`, behind the glyph in `warning`. A chip with no brand (a shell, a generic program, a worktree in a tab) takes `chipRaised`, a lift a
 step above the floats solved like the raised fills, and `ink(.normal)`. Brand color means a
 program runs, or a web pane shows a Markdown, HTML or JSON file, so a resting shell and a
 worktree are never branded. A web pane showing a site draws the site's favicon in its own colors on `chipRaised`
@@ -197,6 +197,7 @@ needs fixing, not a new step.
 | `ControlWidth.number`, `.text`, `.list` | A Settings or form control's width: a number field, a text field, a dropdown or list |
 | `ControlWidth.paneTitleMax` | The widest a web pane header's title grows |
 | `ControlWidth.paneTitleMin` | The narrowest a web pane header's title truncates to: with less room it hides |
+| `PaneState.messageWidth` | Where a state shown in place of a pane's content, such as a failed page, wraps its message |
 | `Modal.compact`, `.standard`, `.wide` | A modal's width. `Modal.settingsHeight` is the Settings card's height |
 
 A pane and the floating sidebar take `Radius.surface` on every corner except those in a window corner,

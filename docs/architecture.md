@@ -255,7 +255,18 @@ fixtures live in `ZenTermAppTestSupport`.
   arrives as one block and skips the unsafe-paste prompt, and control bytes become spaces.
   To submit, call `submit()`, which writes Return outside the paste: a `"\r"` paste lands
   inside the brackets, where zsh inserts it as text.
-- **Links open on ⌘-click only**; ⌘-hover shows `LinkPreviewView`.
+- **Links open on ⌘-click only**; ⌘-hover shows `LinkPreviewView`, with control, zero-width
+  and direction-changing characters written out as `\u{XXXX}`.
+- **A program's link is checked before it opens.** libghostty marks an OSC 8 link `OSC8` and a
+  link it found in the text `UNKNOWN`. `ClickedLink` opens a found link as clicked. A program's
+  link opens on its own only for `http` and `https` with a host and `mailto` with an address.
+  `ProgramLinkPolicy` judges a file after `..`, symlinks and one Finder alias resolve, off the
+  main thread. Any other scheme, and a file that runs no code, waits on a confirm naming what
+  opens it (`HeldLinkPrompt`). An app or other bundle, a script, a launching file such as
+  `.command` or `.fileloc`, an executable file with no known type, a missing file, hidden
+  characters, or a link that names nothing are refused with a toast. In a pane on another
+  machine, a program's file link must name that machine, its name must not launch or script,
+  and the confirm hands it to `RemoteFileOpener`.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is
@@ -315,10 +326,13 @@ reload, and its path slot is the address, editable on click. The control socket 
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
 plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
 applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
-and `PageFailureView` covers the page with the chrome's words for it and Reload, while `page.open`
+and `PageFailureView` covers the page with the chrome's words for it, while `page.open`
 and `page.navigate` answer with WebKit's message. While it covers the page, `PageSurface` reports the
 failed address and none of the page's title, status or favicon (`PageShown`), and Back from a load
-that failed before it committed uncovers the page beneath.
+that failed before it committed uncovers the page beneath. A page opened from a file also fails when
+its folder answers 404 for the file, or when its folder is missing or its machine out of reach
+(`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
+page loads once it is served, as the folder's watch reloads a 404 once the file appears.
 
 **A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
 site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else
@@ -1602,7 +1616,7 @@ reports none.
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
 - **A file link in a pane on another machine opens a copy from that machine.** libghostty
-  resolves a path against this Mac's files, so `GhosttySurface` opens only a link with a scheme
+  resolves a path against this Mac's files, so `ClickedLink` opens only a link with a scheme
   other than `file` itself, and hands a path or `file://` link in a pane with a machine to the
   chrome as a `RemoteFileLink`, left as clicked: a relative one joins the pane's `foreground`
   folder. `RemoteFileOpener` fetches a regular file with one `sh` script through `machine.exec`,

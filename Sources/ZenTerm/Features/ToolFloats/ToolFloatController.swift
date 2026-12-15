@@ -321,8 +321,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     func applyHeaderShown() { activeFloat?.overlay.applyHeaderShown() }
 
-    var activeFloatIsBusy: Bool { activeFloat?.surface.isBusy ?? false }
-
     func endActive() {
         guard let active = activeFloat, active.spec != nil else { return }
         let persists = active.spec?.persist != .ephemeral
@@ -503,9 +501,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         guard let active = activeFloat, s === active.surface else { return }
         onSurfaceEvent?(s, event)
     }
-    func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
-        relay(s, .openRemoteFile(link))
-    }
+    func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) { relay(s, .openRemoteFile(link)) }
+    func surface(_ s: TerminalSurface, heldLink link: HeldLink) { relay(s, .heldLink(link)) }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         relay(s, .scrollPosition(position))
     }

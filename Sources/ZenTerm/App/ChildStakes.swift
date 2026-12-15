@@ -30,6 +30,11 @@ struct ChildStakes {
         names(of: running.filter { $0.window !== window }) + floats.filter { $0.window !== window }.map(\.title)
     }
 
+    func names(closingWindow window: WindowController?, or inside: [String]) -> [String] {
+        guard let window else { return inside + names }
+        return window.runningNamesInWindow() + names(outside: window)
+    }
+
     func held(by window: WindowController) -> ChildStakes {
         ChildStakes(
             running: running.filter { $0.window === window }, floats: floats.filter { $0.window === window },

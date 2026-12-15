@@ -159,8 +159,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func requestCloseFloat() {
         if let pane = floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
-        guard floats.activeFloatIsBusy else { return floats.endActive() }
-        forms.presentConfirm(CloseWarning.prompt(closing: .float, naming: [])) { [weak self] in
+        guard let surface = floats.shownSurface, surface.isBusy else { return floats.endActive() }
+        let program = PaneCanvasController.runningProgram(in: surface)
+        forms.presentConfirm(CloseWarning.prompt(closing: .float(running: program))) { [weak self] in
             self?.floats.endActive()
         }
     }
@@ -619,8 +620,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             search.handle(event, from: surface, panel: modeTarget?.host)
         case .recordLoaded:
             attentionCoordinator.renderAgents()
-        case .openRemoteFile(let link):
-            remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
+        case .openRemoteFile(let link): remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
+        case .heldLink(let link): HeldLinkPrompt.present(link, in: self, remoteFiles: remoteFileOpener)
         }
     }
 
@@ -1865,7 +1866,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let close = offline.rechecking(activeWorkspace, .close) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }
-            forms.presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
+            forms.presentConfirm(
+                CloseWarning.prompt(closing: .drawer(running: active.focusedDrawerProgram)), onConfirm: close)
             return
         }
         let pane = focusedPane(of: tab)
@@ -1907,12 +1909,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             || (lastPane && controlCoordinator.isRunning(tab: tab))
         guard needsConfirm else { return close() }
 
+        let program = pane?.surface.flatMap(PaneCanvasController.runningProgram)
         let subject: CloseWarning.Subject =
-            closesWindow ? .lastPane(running: windowIsRunning) : (lastPane ? .tab : .pane)
-        let names =
-            closesWindow
-            ? runningNamesInWindow() + children.names(outside: self)
-            : (lastPane ? controlCoordinator.hiddenRunningNames(inTab: tab) : []) + children.names
+            closesWindow ? .lastPane(running: windowIsRunning) : (lastPane ? .tab : .pane(running: program))
+        let named = (closesWindow ? windowIsRunning : lastPane) ? [program].compactMap { $0 } : []
+        let hidden = lastPane ? controlCoordinator.hiddenRunningNames(inTab: tab) : []
+        let names = named + children.names(closingWindow: closesWindow ? self : nil, or: hidden)
         forms.presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
             scope: .tab(tab), onConfirm: close)
@@ -1931,10 +1933,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         let subject: CloseWarning.Subject =
             closesWindow ? .lastTab(running: windowIsRunning) : .tab
-        let names =
-            closesWindow
-            ? runningNamesInWindow() + children.names(outside: self)
-            : controlCoordinator.hiddenRunningNames(inTab: id) + children.names
+        let names = children.names(
+            closingWindow: closesWindow ? self : nil, or: controlCoordinator.hiddenRunningNames(inTab: id))
         forms.presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
             scope: .tab(id),
@@ -1959,10 +1959,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         let subject: CloseWarning.Subject =
             closesWindow ? .lastWorkspace(running: windowIsRunning) : .workspace(workspace.name)
-        let names =
-            closesWindow
-            ? runningNamesInWindow() + children.names(outside: self)
-            : controlCoordinator.runningTabNames(in: workspace) + children.names
+        let names = children.names(
+            closingWindow: closesWindow ? self : nil, or: controlCoordinator.runningTabNames(in: workspace))
         let close = offline.rechecking(workspace, .close) { [weak self] in
             self?.closeTabs(of: workspace) { self?.closeTab($0, by: .user) }
         }

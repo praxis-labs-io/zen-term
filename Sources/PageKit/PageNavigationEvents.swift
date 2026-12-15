@@ -89,6 +89,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         page.races.endAll()
         page.records.committed(in: webView)
         page.servedHistory.committed(navigation, in: webView)
+        page.showMissingServedFile()
         page.keepServedInHistory()
         if page.faviconFinder.show(page.faviconFinder.cached(for: page.faviconSite)) {
             page.delegate?.pageDidChange(page)
@@ -101,7 +102,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         else { return }
         if page.isNavigating, let navigation, let awaited = page.awaited, navigation !== awaited { return }
         page.folderReload.finished(navigation, in: webView)
-        page.failure = nil
+        page.failure = page.missingServedFile
         if page.cover.view != nil, webView.window?.isVisible == true {
             page.cover.holdFinish { [weak page] in page?.uncover() }
         } else {

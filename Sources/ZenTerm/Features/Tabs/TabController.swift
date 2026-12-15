@@ -272,6 +272,7 @@ final class TabController: NSObject {
     }
 
     var focusedDrawerIsBusy: Bool { focusedDrawerSurface?.isBusy == true }
+    @MainActor var focusedDrawerProgram: String? { focusedDrawerSurface.flatMap(PaneCanvasController.runningProgram) }
 
     var overlayState: OverlayState {
         OverlayState(
@@ -1538,6 +1539,9 @@ extension TabController: TerminalSurfaceDelegate {
     }
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
         relay(s, .openRemoteFile(link))
+    }
+    func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
+        relay(s, .heldLink(link))
     }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         relay(s, .scrollPosition(position))

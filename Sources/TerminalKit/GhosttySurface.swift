@@ -730,10 +730,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
         guard let ptr = openURL.url else { return }
         let string = String(
             decoding: UnsafeRawBufferPointer(start: ptr, count: Int(openURL.len)), as: UTF8.self)
-        switch TerminalLinkTarget(string, machine: machine, folder: lastCwd) {
-        case .url(let url), .file(let url): NSWorkspace.shared.open(url)
-        case .remoteFile(let link): delegate?.surface(self, wantsToOpenRemoteFile: link)
-        }
+        ClickedLink(string, kind: openURL.kind, machine: machine, folder: lastCwd).open(from: self)
     }
 
     // The external backend has no pty to read, so its terminal reports what the exec backend reads from one.
