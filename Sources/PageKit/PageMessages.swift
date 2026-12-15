@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import os
 
 /// Waiters on a page's `window.zen.send(value)` messages.
 @MainActor
@@ -19,6 +20,7 @@ public final class PageMessages {
 
     private var waiterOrder: [UUID] = []
     private var waiters: [UUID: Waiter] = [:]
+    private let cancelledIDs = OSAllocatedUnfairLock(initialState: Set<UUID>())
     private var hasEnded = false
 
     public init() {}
@@ -26,12 +28,16 @@ public final class PageMessages {
     /// Delivers `value` to the oldest held wait, returning whether a wait took it.
     public func deliver(_ value: JSONValue) -> Bool {
         guard !hasEnded else { return false }
-        while !waiterOrder.isEmpty {
-            let id = waiterOrder.removeFirst()
+        while let id = waiterOrder.first {
+            if cancelledIDs.withLock({ $0.remove(id) != nil }) {
+                finish(id, with: .cancelled)
+                continue
+            }
             if waiters[id] != nil {
                 finish(id, with: .message(value))
                 return true
             }
+            waiterOrder.removeFirst()
         }
         return false
     }
@@ -49,9 +55,13 @@ public final class PageMessages {
         if Task.isCancelled { return .cancelled }
         if hasEnded { return .ended }
         let id = UUID()
+        let cancelledIDs = self.cancelledIDs
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                guard !Task.isCancelled else { return continuation.resume(returning: .cancelled) }
+                guard !Task.isCancelled else {
+                    _ = cancelledIDs.withLock { $0.remove(id) }
+                    return continuation.resume(returning: .cancelled)
+                }
                 let timer = Task { @MainActor in
                     try? await Task.sleep(for: .seconds(seconds))
                     if !Task.isCancelled { self.finish(id, with: .timedOut) }
@@ -60,11 +70,14 @@ public final class PageMessages {
                 waiters[id] = Waiter(continuation: continuation, timer: timer)
             }
         } onCancel: {
+            _ = cancelledIDs.withLock { $0.insert(id) }
             Task { @MainActor in self.finish(id, with: .cancelled) }
         }
     }
 
     private func finish(_ id: UUID, with outcome: Outcome) {
+        _ = cancelledIDs.withLock { $0.remove(id) }
+        if let index = waiterOrder.firstIndex(of: id) { waiterOrder.remove(at: index) }
         guard let waiter = waiters.removeValue(forKey: id) else { return }
         waiter.timer.cancel()
         waiter.continuation.resume(returning: outcome)

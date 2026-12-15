@@ -205,6 +205,7 @@ extension PageFloats: PageSurfaceDelegate {
     func pageDidFinishLoad(_ page: PageSurface) {}
 
     func page(_ page: PageSurface, didSendMessage json: String) async -> String? {
-        await onPageMessage?(page, json) ?? "This page has no parent pane."
+        guard let onPageMessage else { return "This page has no parent pane." }
+        return await onPageMessage(page, json)
     }
 }

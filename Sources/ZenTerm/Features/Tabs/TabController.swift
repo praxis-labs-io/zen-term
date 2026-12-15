@@ -569,7 +569,8 @@ final class TabController: NSObject {
         floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         floats.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
         floats.onPageMessage = { [weak self] page, json in
-            await self?.onPageMessage?(page, json) ?? "This page has no parent pane."
+            guard let handler = self?.onPageMessage else { return "This page has no parent pane." }
+            return await handler(page, json)
         }
         return floats
     }
@@ -1647,6 +1648,7 @@ extension TabController: PageSurfaceDelegate {
     }
 
     func page(_ page: PageSurface, didSendMessage json: String) async -> String? {
-        await onPageMessage?(page, json) ?? "This page has no parent pane."
+        guard let onPageMessage else { return "This page has no parent pane." }
+        return await onPageMessage(page, json)
     }
 }

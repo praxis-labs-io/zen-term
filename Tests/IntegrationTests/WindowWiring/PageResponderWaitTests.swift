@@ -138,4 +138,48 @@ final class PageResponderWaitTests: WindowTestCase {
         }
         XCTAssertEqual(result.reason, .closed)
     }
+
+    func test_unwaitedMessageForwardsNilErrorThroughTabCanvasAndFloatWithoutTreatingSuccessAsMissingParent()
+        async throws
+    {
+        let c = makeWindow()
+        let parentToken = try XCTUnwrap(spawned.first?.lastConfig?.environment["ZEN_PANE"].flatMap(Int.init))
+        let tab = try XCTUnwrap(c.pane(token: parentToken)?.tab)
+        let tabController = try XCTUnwrap(c.controller(tab))
+
+        let splitPageToken = try XCTUnwrap(
+            c.openPage(
+                PageLaunch(
+                    address: "http://127.0.0.1:4555/tok/index.html",
+                    record: PaneRecord(name: "split-opt", parent: parentToken)),
+                beside: parentToken, in: tab, toward: .right, cwd: nil))
+        let splitPage = try XCTUnwrap(c.page(token: splitPageToken)?.page.page)
+        defer { splitPage.end() }
+
+        let floatPageToken = tabController.openFloatPage(
+            PageLaunch(
+                address: "http://127.0.0.1:4555/tok/float.html",
+                record: PaneRecord(name: "float-opt", parent: parentToken)),
+            cwd: nil)
+        let floatPage = try XCTUnwrap(c.page(token: floatPageToken)?.page.page)
+        defer { floatPage.end() }
+
+        let splitDelegate = try XCTUnwrap(splitPage.delegate)
+        let floatDelegate = try XCTUnwrap(floatPage.delegate)
+        let shellReply = await splitDelegate.page(splitPage, didSendMessage: #"{"choice":"left"}"#)
+        XCTAssertEqual(shellReply, "The parent pane is at a shell, not running an agent.")
+        let floatShellReply = await floatDelegate.page(floatPage, didSendMessage: #"{"choice":"left"}"#)
+        XCTAssertEqual(floatShellReply, "The parent pane is at a shell, not running an agent.")
+
+        let originalHandler = tabController.onPageMessage
+        defer { tabController.onPageMessage = originalHandler }
+        tabController.onPageMessage = { _, _ in nil }
+
+        let splitAccepted = await splitDelegate.page(splitPage, didSendMessage: #"{"choice":"left"}"#)
+        XCTAssertNil(splitAccepted)
+        let floatAccepted = await floatDelegate.page(floatPage, didSendMessage: #"{"choice":"left"}"#)
+        XCTAssertNil(floatAccepted)
+        let tabAccepted = await tabController.page(splitPage, didSendMessage: #"{"choice":"left"}"#)
+        XCTAssertNil(tabAccepted)
+    }
 }

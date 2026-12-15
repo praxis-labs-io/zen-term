@@ -65,53 +65,88 @@ final class WaitCommandTests: XCTestCase {
         XCTAssertNil(command.url)
         XCTAssertEqual(command.timeout, 120)
 
-        let sockPath = "/tmp/zt-wait-\(getpid())-\(UUID().uuidString.prefix(8)).sock"
-        unlink(sockPath)
-        defer { unlink(sockPath) }
-        var addr = try XCTUnwrap(UnixSocket.address(for: sockPath))
-        let listener = socket(AF_UNIX, SOCK_STREAM, 0)
-        XCTAssertGreaterThanOrEqual(listener, 0)
-        defer { close(listener) }
-        let bound = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        XCTAssertEqual(bound, 0)
-        XCTAssertEqual(Darwin.listen(listener, 2), 0)
-
         let pane = ListResult.Pane(
             token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "options", parent: 31,
             kind: "web", url: "http://127.0.0.1:4555/tok/index.html")
         let expected = WaitResult(reason: .message, value: .object(["choice": .string("left")]), pane: pane)
 
-        let serverDone = expectation(description: "server handled page.wait")
-        var capturedRequest: ControlRequest?
-        DispatchQueue.global().async {
-            let conn = accept(listener, nil, nil)
-            if conn >= 0 {
-                var line = Data()
-                var byte: UInt8 = 0
-                while read(conn, &byte, 1) == 1, byte != 0x0A { line.append(byte) }
-                capturedRequest = try? ControlRequest.decode(line).get()
-                if let request = capturedRequest, let data = try? expected.responseLine(id: request.id) {
-                    _ = UnixSocket.writeAll(data, to: conn)
-                }
-                close(conn)
-            }
-            serverDone.fulfill()
+        var capturedClient: ControlClient?
+        var capturedArgs: ControlArgs?
+        let client = ControlClient(path: "/app.sock", caller: ControlCaller(pane: 31))
+        let result = try command.waitForMessage(token: 41, timeout: 120, through: client) { sentClient, args in
+            capturedClient = sentClient
+            capturedArgs = args
+            return expected
         }
 
-        let client = ControlClient(path: sockPath, caller: ControlCaller(pane: 31))
-        let result = try command.waitForMessage(token: 41, timeout: 120, through: client)
-        wait(for: [serverDone], timeout: 2)
-
-        XCTAssertEqual(capturedRequest?.cmd, .pageWait)
-        XCTAssertEqual(capturedRequest?.args.pane, .token(41))
-        XCTAssertNil(capturedRequest?.args.url)
-        XCTAssertEqual(capturedRequest?.args.timeout, 120)
-        XCTAssertEqual(capturedRequest?.caller, ControlCaller(pane: 31))
+        XCTAssertEqual(capturedClient?.replyTimeout, time_t(120 + 2 * ControlWire.answerMargin))
+        XCTAssertEqual(capturedClient?.caller, ControlCaller(pane: 31))
+        XCTAssertEqual(capturedArgs?.pane, .token(41))
+        XCTAssertNil(capturedArgs?.url)
+        XCTAssertEqual(capturedArgs?.timeout, 120)
         XCTAssertEqual(result, expected)
         XCTAssertEqual(WaitAnswer.exitCode(for: result), 6)
+    }
+
+    func test_resolvePaneWaitPrefersLocalAppShowingCallerOrNamedSocket_andChecksLocalWebPaneBeforeTerminalWait()
+        async throws
+    {
+        let page = ListResult.Pane(
+            token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "options", parent: 31,
+            kind: WebPane.kind, url: "http://127.0.0.1:4555/tok/index.html")
+        let tab = ViewResult.Tab(key: UUID(), id: "w1.t1", title: "", active: true, panes: [page])
+        let workspace = ViewResult.Workspace(
+            key: UUID(), title: "app", folder: "/src/app", machine: nil, configured: false, worktree: nil,
+            active: true, tabs: [tab])
+        let view = ViewResult(windows: [ViewResult.Window(id: "w1", key: true, workspaces: [workspace])])
+
+        let shownVerbs = ServerPaneVerbs(
+            server: MachineServer.resolve(environment: [:]),
+            app: ControlClient(path: "/app.sock", caller: ControlCaller(pane: 31)),
+            shown: view)
+        let localAnswer = WaitResult(reason: .message, value: .bool(true), pane: page)
+        let pickedLocal = try await WaitCommand.resolvePaneWait(
+            pane: .name("options"), socketNamed: false, verbs: shownVerbs,
+            relay: {
+                XCTFail("relay should not be checked when the local app shows this pane")
+                return (false, nil)
+            },
+            waitPage: { _, token in
+                XCTAssertEqual(token, 41)
+                return localAnswer
+            },
+            waitTerminal: {
+                XCTFail("terminal wait should not run for a web pane")
+                return WaitResult(reason: .timeout, pane: page)
+            })
+        XCTAssertEqual(pickedLocal, localAnswer)
+
+        let unshownVerbs = ServerPaneVerbs(
+            server: MachineServer.resolve(environment: [:]),
+            app: ControlClient(path: "/app.sock", caller: nil),
+            shown: view)
+        let relayedAnswer = WaitResult(reason: .message, value: .string("from-relay"), pane: page)
+        let pickedRelay = try await WaitCommand.resolvePaneWait(
+            pane: .name("options"), socketNamed: false, verbs: unshownVerbs,
+            relay: { (true, relayedAnswer) },
+            waitPage: { _, _ in
+                XCTFail("local app should yield to relay when caller is not shown")
+                return localAnswer
+            },
+            waitTerminal: { WaitResult(reason: .timeout, pane: page) })
+        XCTAssertEqual(pickedRelay, relayedAnswer)
+
+        let pickedLocalAfterRelayMiss = try await WaitCommand.resolvePaneWait(
+            pane: .name("options"), socketNamed: false, verbs: unshownVerbs,
+            relay: { (true, nil) },
+            waitPage: { _, token in
+                XCTAssertEqual(token, 41)
+                return localAnswer
+            },
+            waitTerminal: {
+                XCTFail("local web pane should be checked before terminal wait")
+                return WaitResult(reason: .timeout, pane: page)
+            })
+        XCTAssertEqual(pickedLocalAfterRelayMiss, localAnswer)
     }
 }

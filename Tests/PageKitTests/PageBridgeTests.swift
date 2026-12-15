@@ -88,7 +88,17 @@ struct PageBridgeTests {
         let cancelled = Task { await messages.wait(within: 5) }
         await Task.yield()
         cancelled.cancel()
+        #expect(!messages.deliver(.string("dropped")))
         #expect(await cancelled.value == .cancelled)
+
+        let staleCancelled = Task { await messages.wait(within: 5) }
+        await Task.yield()
+        let liveWait = Task { await messages.wait(within: 5) }
+        await Task.yield()
+        staleCancelled.cancel()
+        #expect(messages.deliver(.string("to-live")))
+        #expect(await staleCancelled.value == .cancelled)
+        #expect(await liveWait.value == .message(.string("to-live")))
 
         async let closing = messages.wait(within: 5)
         await Task.yield()
