@@ -128,7 +128,25 @@ struct PaneHeaderRowTests {
         #expect(row == PaneHeaderRow(collapsesControls: false, showsTitle: true))
     }
 
-    @Test func hidingUnavailableControls_reclaimsWidthForControlsAndTitle() throws {
+    @Test func fewerAvailableControls_reclaimWidthInRowFitting() {
+        let full = PaneHeaderRow.fitting(
+            .init(row: 450, chip: 16, title: 300, address: 220, controls: 130, collapsedControls: close))
+        let reduced = PaneHeaderRow.fitting(
+            .init(row: 450, chip: 16, title: 300, address: 220, controls: 86, collapsedControls: close))
+
+        #expect(!full.collapsesControls && !reduced.collapsesControls)
+        #expect((reduced.titleWidth ?? 0) > (full.titleWidth ?? 0))
+
+        let narrowFull = PaneHeaderRow.fitting(
+            .init(row: 300, chip: 16, title: 300, address: 145, controls: 130, collapsedControls: close))
+        let narrowReduced = PaneHeaderRow.fitting(
+            .init(row: 300, chip: 16, title: 300, address: 145, controls: 86, collapsedControls: close))
+
+        #expect(narrowFull.collapsesControls)
+        #expect(!narrowReduced.collapsesControls)
+    }
+
+    @Test func hidingUnavailableControls_reclaimsWidthInPaneHeader() throws {
         let url = try #require(URL(string: "https://linear.app/zenterm/issue/ZEN-1361"))
         let header = PaneHeader(
             content: .init(
@@ -156,26 +174,10 @@ struct PaneHeaderRowTests {
             header.visibleControlsForTesting == [.reload, .splitHorizontal, .splitVertical, .close],
             "omitting hidden controls lets the remaining four fit without collapsing")
 
-        let stack = try #require(header.buttonForTesting(.close)?.superview)
-        let fourControlWidth = stack.frame.width
         header.setEnabled(true, .back)
         header.setEnabled(true, .focusMode)
         container.layoutSubtreeIfNeeded()
         #expect(header.visibleControlsForTesting == [.close], "bringing both back collapses the narrow row again")
-
-        container.setFrameSize(NSSize(width: 520, height: 40))
-        container.layoutSubtreeIfNeeded()
-        let titleField = try #require(header.subviews.compactMap { $0 as? NSTextField }.first)
-        let widthWithAll = titleField.frame.width
-        let sixControlWidth = stack.frame.width
-
-        header.setEnabled(false, .back)
-        header.setEnabled(false, .focusMode)
-        container.layoutSubtreeIfNeeded()
-
-        #expect(stack.frame.width == fourControlWidth)
-        #expect(fourControlWidth < sixControlWidth)
-        #expect(titleField.frame.width > widthWithAll, "reclaimed control width grows the truncated title")
     }
 
     @Test func aControlReenabledWhileCollapsed_staysHiddenUntilTheHeaderWidens() {
