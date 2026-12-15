@@ -25,7 +25,6 @@ struct PagePanel {
                 onControl(control)
                 switch control {
                 case .back: page?.goBack()
-                case .forward: page?.goForward()
                 case .reload: page?.reload()
                 default: break
                 }
@@ -57,7 +56,6 @@ struct PagePanel {
     static func refresh(_ header: PaneHeader, showing page: PageSurface, workspace: URL?) {
         header.content = PaneCanvasController.pageHeaderContent(page, workspace: workspace)
         header.setEnabled(page.canGoBack, .back)
-        header.setEnabled(page.canGoForward, .forward)
     }
 }
 

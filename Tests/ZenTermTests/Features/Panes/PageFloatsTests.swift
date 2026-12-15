@@ -31,4 +31,22 @@ final class PageFloatsTests {
         #expect(page.theme["--zen-background"] == Theme.current.chrome.background.hex)
         #expect(page.theme == PageTheme.variables(), "the theme change never reached the web float")
     }
+
+    @Test func aWebFloatHeader_hidesBackWithNoHistory_andOmitsForward() throws {
+        let token = floats.open(.init(address: "about:blank"), cwd: nil)
+        let page = try #require(floats.handles.first { $0.token == token }?.content.page)
+        let header = try #require(host.subviews.compactMap { $0 as? SurfaceFloatOverlay }.last?.header)
+
+        #expect(header.controlsForTesting == [.back, .reload, .end])
+        #expect(header.visibleControlsForTesting == [.reload, .end])
+        #expect(header.buttonForTesting(.back)?.isHidden == true)
+        #expect(header.buttonForTesting(.back)?.isEnabled == false)
+
+        header.setEnabled(true, .back)
+        #expect(header.visibleControlsForTesting == [.back, .reload, .end])
+
+        floats.pageDidChange(page)
+        #expect(header.visibleControlsForTesting == [.reload, .end])
+        #expect(header.buttonForTesting(.back)?.isHidden == true)
+    }
 }

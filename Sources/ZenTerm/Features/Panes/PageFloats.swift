@@ -156,11 +156,10 @@ final class PageFloats: NSObject {
     private func header(of page: PageSurface, token: Int, cwd: URL?) -> PaneHeader {
         let header = PaneHeader(
             content: PaneCanvasController.pageHeaderContent(page, workspace: workspace),
-            controls: [.back, .forward, .reload, .end],
+            controls: [.back, .reload, .end],
             onControl: { [weak self, weak page] control in
                 switch control {
                 case .back: page?.goBack()
-                case .forward: page?.goForward()
                 case .reload: page?.reload()
                 default: self?.close(token: token)
                 }
@@ -179,6 +178,7 @@ final class PageFloats: NSObject {
             of: page, workspace: workspace, openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
             recent: history, focus: { [weak self] in self?.onFocusOpenPage?($0) },
             open: { [weak self] in self?.onOpenRecentPage?($0) })
+        PagePanel.refresh(header, showing: page, workspace: workspace)
         return header
     }
 }
@@ -187,8 +187,9 @@ extension PageFloats: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
         RecentPage(showing: page).map { history.record($0, shownBy: page) }
-        entries.first { $0.page === page }?.overlay.header?.content = PaneCanvasController.pageHeaderContent(
-            page, workspace: workspace)
+        if let header = entries.first(where: { $0.page === page })?.overlay.header {
+            PagePanel.refresh(header, showing: page, workspace: workspace)
+        }
     }
 
     func pageWantsFocus(_ page: PageSurface) {}

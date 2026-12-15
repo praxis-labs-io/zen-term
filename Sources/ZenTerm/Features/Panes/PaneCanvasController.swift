@@ -378,7 +378,7 @@ final class PaneCanvasController: NSObject {
 
     private func pageHostView(for id: PaneID, _ page: PageSurface) -> NSView {
         let host = PagePanel(
-            controls: [.back, .forward, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
+            controls: [.back, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
             workspace: workspaceFolder, folder: { [weak self] in self?.cwdByLeaf[id] },
             openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
             recent: pageHistory, focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },
