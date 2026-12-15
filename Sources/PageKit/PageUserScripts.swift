@@ -50,7 +50,6 @@ final class PageUserScripts {
 
     // A document Back or Forward brings from WebKit's page cache runs no user script, so it takes the theme here.
     func reapply(in webView: WKWebView) {
-        guard carried.theme else { return }
         webView.callAsyncJavaScript(
             PageThemeScript.applies, arguments: ["values": theme], in: nil, in: PageThemeScript.world)
     }
