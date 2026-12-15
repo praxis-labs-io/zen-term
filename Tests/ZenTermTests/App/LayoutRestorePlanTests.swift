@@ -190,7 +190,7 @@ final class LayoutRestorePlanTests: XCTestCase {
 
         let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
 
-        XCTAssertEqual(restore.scratchByTab, [tabKey: "s1", otherKey: "s2"])
+        XCTAssertEqual(restore.scratchByTab, [tabKey: live[0], otherKey: live[1]])
         XCTAssertEqual(restore.strayScratch, ["s3"])
         XCTAssertEqual(restore.orphans, [], "a Scratch terminal is never an orphan")
     }

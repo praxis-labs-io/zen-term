@@ -35,12 +35,22 @@ final class PaneSurfaceLauncher {
     }
 
     func start(
-        labels: [String: String], reattaching kept: String? = nil,
+        labels: [String: String], reattaching kept: String? = nil, requiresServer: Bool = false,
         rerun: (@MainActor (Int) async -> TerminalSurfaceConfig?)? = nil
     ) -> SurfaceStart {
         { [weak self] surface, id, launch, own in
-            guard let self else { return surface.start(launch) }
-            guard let terminalServer else { return startDirect(surface, launch) }
+            guard let self else {
+                if requiresServer { surface.delegate?.surfaceDidFailToStart(surface) } else { surface.start(launch) }
+                return
+            }
+            guard let terminalServer else {
+                if requiresServer {
+                    surface.delegate?.surfaceDidFailToStart(surface)
+                } else {
+                    startDirect(surface, launch)
+                }
+                return
+            }
             let config = PaneEnvironment.leavingThisMac(ShellLaunch.resolvingShell(launch))
             let token = launch.environment[NavSocketServer.paneTokenKey]
             var labels = labels.merging(own) { $1 }
@@ -59,7 +69,8 @@ final class PaneSurfaceLauncher {
                     onFreshLaunch: started,
                     rerun: pane.flatMap { pane in rerun.map { rerun in { await rerun(pane) } } })
             } else {
-                terminalServer.start(surface, config, labels: labels, onStart: { started(launch) })
+                terminalServer.start(
+                    surface, config, labels: labels, requiresServer: requiresServer, onStart: { started(launch) })
             }
         }
     }

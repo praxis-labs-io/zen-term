@@ -98,6 +98,31 @@ final class ServerListingTests: XCTestCase {
         ])
     }
 
+    func test_auxiliaryPaneResolvesItsAppTokenAndAddressOnAnotherMachine() throws {
+        let remote = try ServerTerminal.fixture([
+            "address": "air/t7", "labels": ["zen.tool": "scratch", "zen.started-by": "mac-core"],
+        ])
+        let listed = ListResult.Pane(
+            token: 57, address: remote.address, drawer: nil, float: true, title: "", cwd: nil, busy: false, agent: nil)
+        let view = ViewResult(windows: [
+            .init(
+                id: "w1", key: true,
+                workspaces: [
+                    .init(
+                        key: UUID(), title: "Work", folder: "/work", machine: "air", configured: false, worktree: nil,
+                        active: true,
+                        tabs: [
+                            .init(key: UUID(), id: "w1.t1", title: "work", active: true, panes: [listed])
+                        ])
+                ])
+        ])
+        let panes = ServerPanes(terminals: [remote], live: layout([remote]), shown: view)
+
+        XCTAssertEqual(try panes.pane(.token(57)).address, remote.address)
+        XCTAssertEqual(try panes.pane(.name(remote.address)).address, remote.address)
+        XCTAssertEqual(panes.listing(remote).token, 57)
+    }
+
     private func view(withTerminalFacts: Bool) -> ViewResult {
         func shown(_ pane: ListResult.Pane) -> ListResult.Pane {
             withTerminalFacts || pane.address == nil

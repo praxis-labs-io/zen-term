@@ -48,8 +48,10 @@ final class WindowControlCoordinator {
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: owner.windowID, tab: id.raw), title: owner.title(of: id),
                 active: id == workspace.activeID,
-                panes: (tab.paneHandles + tab.pageHandles).map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
-                    .map(geometry.placing),
+                panes: (panes(in: id, of: tab) + tab.pageHandles).map {
+                    listing(of: $0, tabNamed: tab.pinnedTitle != nil)
+                }
+                .map(geometry.placing),
                 environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv, size: geometry.size)
         }
         return ViewResult.Workspace(
@@ -95,8 +97,12 @@ final class WindowControlCoordinator {
     }
 
     func pane(where matches: (PaneHandle) -> Bool) -> (tab: TabID, pane: PaneHandle)? {
-        for tab in tabs { if let pane = tab.tab.paneHandles.first(where: matches) { return (tab.id, pane) } }
+        for tab in tabs { if let pane = panes(in: tab.id, of: tab.tab).first(where: matches) { return (tab.id, pane) } }
         return nil
+    }
+
+    private func panes(in id: TabID, of tab: TabController?) -> [PaneHandle] {
+        (tab?.paneHandles ?? []) + [owner.floats.scratch(in: id)].compactMap { $0 }
     }
 
     func panes(childOf parent: Int) -> [(tab: TabID, pane: PaneHandle)] {
@@ -140,12 +146,6 @@ final class WindowControlCoordinator {
 
     func pages() -> [(tab: TabID, page: PaneHandle)] {
         tabs.flatMap { tab in tab.tab.pageHandles.map { (tab.id, $0) } }
-    }
-
-    func focusedPane(of tab: TabID) -> PaneHandle? {
-        guard let c = owner.controller(tab) else { return nil }
-        let focused = owner.floats.shownPaneSurface.flatMap { c.isFloatPane($0) ? $0 : nil } ?? c.focusedSurfaceID
-        return c.paneHandles.first { $0.surfaceID == focused }
     }
 
     func tabsClosing(atPath path: URL) -> [TabID] {
@@ -256,7 +256,7 @@ final class WindowControlCoordinator {
         let every = windows.flatMap { window in
             window.workspaces.flatMap { workspace in
                 workspace.tabIDs.flatMap { id in
-                    (workspace.controller(id)?.paneHandles ?? []).map {
+                    window.controlCoordinator.panes(in: id, of: workspace.controller(id)).map {
                         ChildStakes.Pane(window: window, tab: id, pane: $0)
                     }
                 }
@@ -312,7 +312,8 @@ final class WindowControlCoordinator {
         let floats =
             cascadedTabs.flatMap { key in
                 windows.first { ObjectIdentifier($0) == key.window }.map { window in
-                    window.floats.runningTitles(scope: key.tab).map { (window: window, title: $0) }
+                    let scratch = window.floats.scratch(in: key.tab)?.surface
+                    return window.floats.runningTitles(scope: key.tab) { $0 !== scratch }.map { (window, $0) }
                 } ?? []
             }
             + otherWindows.flatMap { window in
@@ -370,6 +371,10 @@ final class WindowControlCoordinator {
 
     func removePane(_ token: Int, in tab: TabID, by closer: TerminalCloser) {
         guard let c = owner.controller(tab) else { return }
+        if owner.floats.scratch(in: tab)?.token == token {
+            owner.floats.endScratch(in: tab, by: closer)
+            return
+        }
         if c.isSinglePane, !c.isFloatPane(token: token) { return owner.removeTab(tab, by: closer) }
         c.close(pane: token, by: closer)
     }
@@ -476,17 +481,6 @@ final class WindowControlCoordinator {
             machineID: orphan.machineID, key: made.key)
         owner.appendWorkspace(workspace)
         return workspace
-    }
-
-    func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
-        guard let id = owner.allTabIDs.first(where: { owner.controller($0)?.key == key }),
-            let workspace = owner.workspace(of: id)
-        else { return false }
-        return owner.floats.adoptScratch(
-            in: id, cwd: owner.controller(id)?.sessionCWD, on: owner.controller(id)?.machine() ?? .thisMac,
-            backingScale: owner.window.backingScaleFactor,
-            start: owner.paneLauncher.start(
-                labels: ServerLabel.forTool(tab: key, workspace: workspace.key), reattaching: address))
     }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
