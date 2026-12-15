@@ -74,10 +74,6 @@ final class MarkdownPageTests {
         ```
         """
 
-    private static let drawn = """
-        new Promise((done) => document.addEventListener('zenDiagramsDrawn', done, { once: true }))
-        """
-
     private func value(_ script: String, in page: PageSurface) async throws -> String {
         try await page.evaluate("return \(script)", within: 5)
     }
@@ -140,8 +136,8 @@ final class MarkdownPageTests {
         _ = await page.settled(within: 5)
         _ = try await page.evaluate(
             """
-            if (document.querySelector('[aria-busy]')) await \(Self.drawn);
-            window.redrawn = \(Self.drawn);
+            const figure = document.querySelector('figure');
+            window.redrawn = new Promise((done) => new MutationObserver(done).observe(figure, { childList: true }));
             """, within: 5)
 
         let label = "getComputedStyle(document.querySelector('figure svg .nodeLabel')).color"

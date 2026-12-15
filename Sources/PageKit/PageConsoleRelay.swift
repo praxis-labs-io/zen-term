@@ -4,7 +4,6 @@ import WebKit
 @MainActor
 final class PageConsoleRelay: NSObject, WKScriptMessageHandler {
     static let name = "zenConsole"
-    private static let longestText = 2000
 
     static let forwardsConsole = WKUserScript(
         source: """
@@ -52,7 +51,7 @@ final class PageConsoleRelay: NSObject, WKScriptMessageHandler {
             let kind = (body["kind"] as? String).flatMap(PageConsole.Kind.init(rawValue:)),
             let text = body["text"] as? String
         else { return }
-        let source = (body["source"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(Self.longestText)) }
-        page?.console.append(kind, String(text.prefix(Self.longestText)), source: source)
+        let source = (body["source"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        page?.console.append(kind, text, source: source)
     }
 }

@@ -17,6 +17,7 @@ final class PageUserScripts {
     private let baseStylesheet: String?
     private(set) var theme: [String: String] = [:]
     private var carried = Carried()
+    var carriesMarkdown: Bool { carried.markdown }
 
     init(markdown: PageMarkdown?, baseStylesheet: String?) {
         self.markdown = markdown
@@ -59,7 +60,7 @@ final class PageUserScripts {
     func reapply(in webView: WKWebView) {
         webView.callAsyncJavaScript(
             PageThemeScript.applies, arguments: ["values": theme], in: nil, in: PageThemeScript.world)
-        if carried.markdown { webView.evaluateJavaScript(PageMarkdown.redraws, in: nil, in: PageMarkdown.world) }
+        webView.evaluateJavaScript(PageMarkdown.redraws, in: nil, in: PageMarkdown.world)
     }
 
     private func reinstall(in webView: WKWebView) {

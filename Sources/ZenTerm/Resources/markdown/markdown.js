@@ -88,6 +88,36 @@
             rowEven: background,
             critBkgColor: tint(token('ansi-1'), 0.4),
             critBorderColor: token('ansi-1'),
+            doneTaskBkgColor: color('fill-active'),
+            doneTaskBorderColor: color('ink-faint'),
+            altSectionBkgColor: background,
+            excludeBkgColor: color('fill-rest'),
+            gridColor: color('divider'),
+            todayLineColor: token('ansi-1'),
+            vertLineColor: token('ansi-4'),
+            taskTextClickableColor: color('accent'),
+            branchLabelColor: background,
+            archEdgeColor: color('ink-muted'),
+            archEdgeArrowColor: color('ink-muted'),
+            archGroupBorderColor: color('ink-faint'),
+            wardleyEvolutionColor: token('ansi-1'),
+            radar: { graticuleColor: color('divider') },
+            cynefin: {
+                cliffColor: token('ansi-1'), complexBg: fill(1), complicatedBg: fill(0),
+                chaoticBg: fill(5), clearBg: fill(2), confusionBg: fill(3),
+            },
+            emUiFill: color('fill-rest'),
+            emUiStroke: color('ink-faint'),
+            emProcessorFill: fill(3),
+            emProcessorStroke: palette[3],
+            emReadModelFill: fill(1),
+            emReadModelStroke: palette[1],
+            emCommandFill: fill(0),
+            emCommandStroke: palette[0],
+            emEventFill: fill(2),
+            emEventStroke: palette[2],
+            emSwimlaneBackgroundOdd: color('fill-rest'),
+            emSwimlaneBackgroundStroke: color('divider'),
             pieStrokeColor: background,
             pieOuterStrokeColor: background,
             pieOpacity: '1',
@@ -102,6 +132,7 @@
     const post = (message) => window.webkit.messageHandlers.zenMarkdown.postMessage(message);
     const describe = (error) => String((error && error.message) || error);
 
+    const longestSource = 50000;
     const drawsDiagrams = (diagrams) => {
         const page = location.href.split('#')[0];
         const report = (text, line) => post({ error: `Mermaid: ${text}`, source: `${page}:${line}` });
@@ -119,33 +150,36 @@
             loading ??= post({ load: 'mermaid' });
             await loading;
             mermaid.initialize({
-                startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
+                startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, maxTextSize: Infinity,
                 theme: 'base', themeVariables, fontFamily: themeVariables.fontFamily,
                 fontSize: parseFloat(themeVariables.fontSize),
             });
         };
         let drawnTheme = null;
+        let draws = 0;
         const drawAll = async () => {
             const variables = diagramTheme();
             const theme = JSON.stringify(variables);
             if (theme === drawnTheme) return;
             drawnTheme = theme;
+            draws += 1;
             const unready = await prepare(variables).then(() => null, (error) => error || 'Mermaid did not load');
             for (const [index, diagram] of diagrams.entries()) {
                 if (diagram.failed) continue;
                 try {
                     if (unready) throw unready;
-                    const { svg } = await mermaid.render(`zen-diagram-${index}`, diagram.source);
+                    if (diagram.source.length > longestSource)
+                        throw new Error(`The diagram is over ${longestSource} characters.`);
+                    const { svg } = await mermaid.render(`zen-diagram-${index}-${draws}`, diagram.source);
                     diagram.figure.innerHTML = svg;
                 } catch (error) {
                     fail(diagram, error);
                 }
                 diagram.figure.removeAttribute('aria-busy');
             }
-            document.dispatchEvent(new Event('zenDiagramsDrawn'));
         };
         let drawing = Promise.resolve();
-        return () => { drawing = drawing.then(drawAll); };
+        return { redraw: () => { drawing = drawing.then(drawAll); }, drawn: () => drawing };
     };
 
     const md = markdownit({ linkify: true, highlight }).use(taskLists).use(diagramFences);
@@ -163,6 +197,6 @@
         diagram.figure = figures[index];
         diagram.code = diagram.figure.firstElementChild;
     });
-    globalThis.zenMarkdown = { redraw: drawsDiagrams(diagrams) };
+    globalThis.zenMarkdown = drawsDiagrams(diagrams);
     zenMarkdown.redraw();
 })();

@@ -28,7 +28,9 @@ public struct PageMarkdown: Sendable {
 
     static let marker = "zenMarkdownSetup"
 
-    static let redraws = "globalThis.zenMarkdown?.redraw()"
+    static let redraws = "globalThis.zenMarkdown?.redraw(); null"
+
+    static let awaitsDiagrams = "await globalThis.zenMarkdown?.drawn(); return true;"
 
     static func names(_ url: URL) -> Bool { ["md", "markdown"].contains(url.pathExtension.lowercased()) }
 

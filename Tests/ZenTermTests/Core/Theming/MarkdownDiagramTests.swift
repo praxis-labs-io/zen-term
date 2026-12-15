@@ -11,12 +11,14 @@ struct MarkdownDiagramTests {
     private static let document = """
         const posts = [];
         const rendered = [];
+        const ids = [];
         const configs = [];
         let loads = true;
         let theme = {};
         const library = {
             initialize: (config) => configs.push(config),
             render: async (id, source) => {
+                ids.push(id);
                 rendered.push(source);
                 if (source.includes('broken')) throw new Error('Parse error on line 1');
                 return { svg: `<svg>${rendered.length}</svg>` };
@@ -27,7 +29,6 @@ struct MarkdownDiagramTests {
             if (message.load && !loads) throw new Error('Mermaid is missing');
             if (message.load) globalThis.mermaid = library;
         } } } } };
-        class Event { constructor(type) { this.type = type; } }
         class Element {
             constructor(tag) { this.tag = tag; this.children = []; this.busy = true; }
             set innerHTML(html) {
@@ -48,7 +49,7 @@ struct MarkdownDiagramTests {
         const location = { href: 'http://127.0.0.1/notes.md#top' };
         const getComputedStyle = () => ({ getPropertyValue: (name) => theme[name] || '' });
         const document = {
-            head: new Element('head'), documentElement: {}, dispatchEvent() {},
+            head: new Element('head'), documentElement: {},
             createElement: (tag) => new Element(tag),
             body: { textContent: '', replaceChildren: (shown) => { article = shown; } },
         };
@@ -123,8 +124,12 @@ struct MarkdownDiagramTests {
     @Test func everyThemeVariableOfTheDiagramIsSet() throws {
         try render(Self.block("one"))
 
-        let unset = "Object.entries(configs[0].themeVariables).filter(([, value]) => /NaN|undefined|^$/.test(value))"
-        #expect(run("\(unset).map(([name]) => name).join()") == "")
+        let unset = """
+            Object.entries(configs[0].themeVariables)
+                .filter(([, value]) => /NaN|undefined|""/.test(JSON.stringify(value) ?? 'undefined'))
+                .map(([name]) => name).join()
+            """
+        #expect(run(unset) == "")
     }
 
     @Test func aNewThemeRedrawsWithoutAskingAgain_andTheSameOneDoesNot() throws {
@@ -140,6 +145,7 @@ struct MarkdownDiagramTests {
         #expect(run("rendered.length") == "2")
         #expect(run("configs.at(-1).themeVariables.background") == "#405060")
         #expect(run("posts.length") == "1")
+        #expect(run("ids[0] !== ids[1]") == "true", "Mermaid removes the shown diagram when it draws under its id")
     }
 
     @Test func aBlockMermaidCannotParseShowsItsSourceAndTheError_andIsReportedOnce() throws {
@@ -155,6 +161,14 @@ struct MarkdownDiagramTests {
         #expect(
             run("JSON.stringify(posts.slice(1))")
                 == #"[{"error":"Mermaid: Parse error on line 1","source":"http://127.0.0.1/notes.md:3"}]"#)
+    }
+
+    @Test func aBlockOverTheLimitShowsItsSourceInsteadOfMermaidsPlaceholder() throws {
+        try render(Self.block(String(repeating: "a", count: 50001)))
+
+        #expect(run("rendered.length") == "0")
+        #expect(run("article.figures[0].children[1].textContent") == "The diagram is over 50000 characters.")
+        #expect(run("posts.length") == "2")
     }
 
     @Test func aBlockShowsItsSourceWhenMermaidIsMissing() throws {

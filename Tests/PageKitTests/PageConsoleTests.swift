@@ -14,6 +14,13 @@ struct PageConsoleTests {
         #expect(console.entries.last?.seq == 201)
     }
 
+    @Test func aLongEntryIsCut() {
+        var console = PageConsole()
+        console.append(.error, String(repeating: "a", count: 5000), source: String(repeating: "b", count: 5000))
+        #expect(console.entries.first?.text.count == 2000)
+        #expect(console.entries.first?.source?.count == 2000)
+    }
+
     @Test func afterAnswersOnlyLaterEntries() {
         var console = PageConsole()
         console.append(.error, "a")
