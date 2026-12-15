@@ -24,6 +24,7 @@ final class AddressSuggestions {
     }
 
     @objc private func pageHistoryCleared() {
+        held = nil
         if isOpen { reopen() }
     }
 

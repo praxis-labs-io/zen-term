@@ -63,6 +63,36 @@ struct PageHistoryTests {
         #expect(history.pages.map(\.title) == ["Settings", "Inbox"])
     }
 
+    @Test func aWaitingTitleNeverReplacesAnotherPanesNewerVisit() throws {
+        let clock = ManualClock()
+        let history = PageHistory(file: nil, clock: clock)
+        let (left, right) = (NSObject(), NSObject())
+        history.record(try page("https://a.com/", "One"), shownBy: left)
+
+        history.record(try page("https://a.com/", "Two"), shownBy: left)
+        history.record(try page("https://a.com/", "Three"), shownBy: right)
+        clock.advance(by: PageHistory.titleSettles)
+
+        #expect(history.pages.map(\.title) == ["Three"])
+    }
+
+    @Test func clearingReadsTheListAgain_evenWhileNoRowMatches() {
+        var reads = 0
+        let suggestions = AddressSuggestions(anchor: NSView())
+        suggestions.source = {
+            reads += 1
+            return PageAddressList(history: [], openPages: [], recent: [], workspace: nil, machine: nil)
+        }
+        suggestions.open()
+        suggestions.type("a")
+        #expect(reads == 1)
+
+        PageHistory(file: nil).clear()
+        suggestions.type("ab")
+
+        #expect(reads == 2)
+    }
+
     @Test func aClearTheFileDidNotTakeSaysSo() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try Data().write(to: folder)

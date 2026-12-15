@@ -59,7 +59,7 @@ final class PageHistory {
     // A viewer still on the page it showed last refreshes its title, so a reload moves nothing to the top.
     func record(_ page: RecentPage, shownBy viewer: AnyObject) {
         let last = shown.object(forKey: viewer) as String?
-        last.map { titles.removeValue(forKey: $0)?() }
+        for id in Set([last, page.id].compactMap { $0 }) { titles.removeValue(forKey: id)?() }
         shown.setObject(page.id as NSString, forKey: viewer)
         if last != page.id {
             pages = Self.merged([page] + pages)
