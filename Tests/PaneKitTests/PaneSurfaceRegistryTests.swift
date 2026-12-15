@@ -33,6 +33,7 @@ private final class EndedPages: PageFolderServer {
     func keep(_ folders: Set<URL>, for page: ServedPage) {
         if folders.isEmpty { ended.append(ObjectIdentifier(page)) }
     }
+    func folder(serving url: URL) -> (folder: URL, base: URL)? { nil }
 }
 
 @MainActor
