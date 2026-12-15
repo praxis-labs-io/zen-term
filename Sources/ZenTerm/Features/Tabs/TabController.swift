@@ -272,6 +272,9 @@ final class TabController: NSObject {
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
+    var onPageMessage: ((PageSurface, String) async -> String?)? {
+        didSet { paneCanvas.onPageMessage = onPageMessage }
+    }
 
     var onPaneStartFailed: ((@escaping () -> Void, @escaping () -> Void) -> Void)?
 
@@ -565,6 +568,9 @@ final class TabController: NSObject {
         floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         floats.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
+        floats.onPageMessage = { [weak self] page, json in
+            await self?.onPageMessage?(page, json) ?? "This page has no parent pane."
+        }
         return floats
     }
 
@@ -1638,5 +1644,9 @@ extension TabController: PageSurfaceDelegate {
     func pageDidFinishLoad(_ page: PageSurface) {
         guard let edge = drawerEdge(showing: page), let token = drawers[edge]?.token else { return }
         paneCanvas.keepImage(of: page, for: token)
+    }
+
+    func page(_ page: PageSurface, didSendMessage json: String) async -> String? {
+        await onPageMessage?(page, json) ?? "This page has no parent pane."
     }
 }
