@@ -454,9 +454,10 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// What the page shows, with its pixels per point, drawn in or out of a window. Nil when the page has no web view
-    /// or no size yet, is still covered, or WebKit cannot draw it.
-    public func drawnImage() async -> (image: CGImage, scale: CGFloat)? {
-        guard !hasEnded, let made, cover.view == nil, made.bounds.width > 0,
+    /// or no size yet, WebKit cannot draw it, or the cover still shows and `beneathCover` is false. A page with no
+    /// window never reports its paint, so its cover lifts only a second after its load finishes.
+    public func drawnImage(beneathCover: Bool = false) async -> (image: CGImage, scale: CGFloat)? {
+        guard !hasEnded, let made, beneathCover || cover.view == nil, made.bounds.width > 0,
             made.bounds.height > 0, let shown = try? await made.takeSnapshot(configuration: nil),
             shown.size.width > 0, let image = shown.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }

@@ -373,7 +373,8 @@ refused over its work. An agent that quits while its pane stays open closes noth
 
 Writes a PNG of the pane as it shows, a terminal or a web pane, header and corners included, at the
 window's backing scale, and answers `capture: "window"`. A web pane in a tab that is not showing is
-drawn from its page instead, at its page's size without the header, and answers `capture: "page"`.
+drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
+one showing a failed load is `failed` with the error.
 It writes to `path`, which must be absolute, or else to a new file in
 `Caches/ZenTerm/snapshots`, which keeps the newest 64 automatic saves, readable only by the user.
 A terminal in a tab that is not showing is `refused`, naming the tab, and so is a pane covered by a

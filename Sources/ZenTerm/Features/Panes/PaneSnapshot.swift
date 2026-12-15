@@ -96,11 +96,18 @@ enum PaneSnapshot {
             scale: Double(scale))
     }
 
-    static func takePage(token: Int, page: PageSurface, settle: Double, path: String?) async throws -> SnapshotResult {
+    static func takePage(
+        token: Int, page: PageSurface, settle: Double, path: String?, isAllowed: () -> ControlError?
+    ) async throws -> SnapshotResult {
+        await page.waitForCover()
         _ = await page.settled(within: settle)
-        guard let drawn = await page.drawnImage() else {
+        if let failure = page.failure {
+            throw ControlError(.failed, "Web pane \(token) shows a failed load, not a page: \(failure.message)")
+        }
+        guard let drawn = await page.drawnImage(beneathCover: true) else {
             throw ControlError(.failed, "Web pane \(token) has drawn no page yet, so there is nothing to capture.")
         }
+        if let refusal = isAllowed() { throw refusal }
         let destination = try await write(drawn.image, token: token, to: path)
         return SnapshotResult(
             pane: token, path: destination.path, capture: .page, width: drawn.image.width, height: drawn.image.height,

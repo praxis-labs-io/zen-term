@@ -56,6 +56,9 @@ struct PageViewTests {
         #expect(page.view.window == nil)
         #expect(CGFloat(drawn.image.width) / drawn.scale == 120)
         let color = NSBitmapImageRep(cgImage: drawn.image).colorAt(x: drawn.image.width / 2, y: drawn.image.height / 2)
-        #expect(color?.usingColorSpace(.sRGB)?.redComponent ?? 0 > 0.9, "\(String(describing: color))")
+            .flatMap { $0.usingColorSpace(.sRGB) }
+        #expect(
+            (color?.redComponent ?? 0) > 0.9 && (color?.greenComponent ?? 1) < 0.3 && (color?.blueComponent ?? 1) < 0.3,
+            "\(String(describing: color))")
     }
 }

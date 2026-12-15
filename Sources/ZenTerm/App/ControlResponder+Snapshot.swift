@@ -36,27 +36,40 @@ extension ControlResponder {
         let isUnderFloat = {
             target.window.pages().contains(where: { $0.tab == target.tab && $0.page.location == .float })
         }
+        let capture = PaneSnapshot.capture(of: target.token, isPage: target.page != nil, in: target.window.listing())
+        if case .failure(let error) = capture { return reply(.failure(error)) }
+        if case .success(.page) = capture, let page = target.page {
+            guard !isUnderFloat() else { return reply(.failure(Self.underFloat(target.token))) }
+            Task { @MainActor in
+                do {
+                    let relayed = request.caller?.terminal != nil
+                    let result = try await PaneSnapshot.takePage(
+                        token: target.token, page: page, settle: pages.waits.settle,
+                        path: relayed ? nil : request.args.path
+                    ) { isUnderFloat() ? Self.underFloat(target.token) : nil }
+                    reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
+                } catch let error as ControlError {
+                    reply(.failure(error))
+                } catch {
+                    reply(
+                        .failure(
+                            ControlError(.failed, "The page could not be captured: \(error.localizedDescription)")))
+                }
+            }
+            return
+        }
         guard let floatRevision = PageFloats.snapshotRevision(in: target.window.window), !isUnderFloat() else {
             return reply(.failure(Self.underFloat(target.token)))
         }
-        let capture = PaneSnapshot.capture(of: target.token, isPage: target.page != nil, in: target.window.listing())
-        let isUnchanged = { PageFloats.snapshotRevision(in: target.window.window) == floatRevision && !isUnderFloat() }
         Task { @MainActor in
             do {
                 let relayed = request.caller?.terminal != nil
-                let path = relayed ? nil : request.args.path
-                let result: SnapshotResult
-                if case .page = try capture.get(), let page = target.page {
-                    result = try await PaneSnapshot.takePage(
-                        token: target.token, page: page, settle: pages.waits.settle, path: path)
-                    guard isUnchanged() else { throw Self.underFloat(target.token) }
-                } else {
-                    result = try await PaneSnapshot.take(
-                        token: target.token, address: address, content: target.content, window: target.window.window,
-                        path: path
-                    ) {
-                        PaneSnapshot.isInShownTab(target.token, of: target.window.listing()) && isUnchanged()
-                    }
+                let result = try await PaneSnapshot.take(
+                    token: target.token, address: address, content: target.content, window: target.window.window,
+                    path: relayed ? nil : request.args.path
+                ) {
+                    PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
+                        && PageFloats.snapshotRevision(in: target.window.window) == floatRevision && !isUnderFloat()
                 }
                 reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
             } catch let error as ControlError {

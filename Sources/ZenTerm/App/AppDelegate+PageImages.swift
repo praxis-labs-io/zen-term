@@ -19,7 +19,7 @@ extension AppDelegate {
             }
             await withTaskGroup(of: Void.self) { group in
                 for page in pages {
-                    group.addTask { await store.keepImage(for: page.token, drawing: page.page.drawnImage) }
+                    group.addTask { await store.keepImage(for: page.token, drawing: { await page.page.drawnImage() }) }
                 }
             }
             finish.run()
