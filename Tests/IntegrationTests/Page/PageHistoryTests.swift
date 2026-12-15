@@ -48,7 +48,7 @@ struct PageHistoryTests {
         #expect(initial.url == site.url("/one").absoluteString)
         #expect(initial.title == "One")
         #expect(initial.status == 200)
-        await page.faviconLookup?.value
+        await page.faviconFinder.lookup?.value
         let foundIcon = try #require(page.favicon)
         await #expect(throws: PageScriptError.timedOut(0)) {
             try await page.evaluate("return new Promise(() => {})", within: 0)
@@ -67,7 +67,7 @@ struct PageHistoryTests {
 
         page.load(site.url("/two"))
         #expect(await page.settled(within: 5).status == 404)
-        await page.faviconLookup?.value
+        await page.faviconFinder.lookup?.value
         #expect(page.favicon === foundIcon)
         #expect(fetch.urls == [site.url("/icon.png")])
         page.load(site.url("/three"))

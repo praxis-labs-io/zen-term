@@ -12,7 +12,8 @@ struct ServedPagePathTests {
         let outside = try #require(URL(string: base.absoluteString + "sub%2f%2e%2e%2f%2e%2e%2foutside.html"))
         let inside = try #require(URL(string: base.absoluteString + "sub/inside.html"))
 
-        #expect(PageSurface.file(at: outside, under: base, in: folder) == nil)
-        #expect(PageSurface.file(at: inside, under: base, in: folder) == folder.appending(path: "sub/inside.html"))
+        #expect(PageServedFolders.file(at: outside, under: base, in: folder) == nil)
+        #expect(
+            PageServedFolders.file(at: inside, under: base, in: folder) == folder.appending(path: "sub/inside.html"))
     }
 }
