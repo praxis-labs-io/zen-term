@@ -113,6 +113,7 @@ final class PaneCanvasControllerTests {
             b: .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: "t1", pane: token)))
         let restored = PaneCanvasController(
             restoring: saved, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        restored.pageImages = PageImageStore(folder: nil)
         mount(restored)
         defer { restored.shutdown(by: .agent) }
 
