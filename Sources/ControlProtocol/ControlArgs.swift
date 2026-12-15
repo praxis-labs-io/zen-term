@@ -56,6 +56,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var drawer: ListResult.Drawer?
     public var cwd: String?
     public var command: String?
+    /// `page.open` keeps the web pane open after its parent closes. Sent as `outlive_parent`.
+    public var outliveParent: Bool?
 
     public init(
         workspace: String? = nil, path: String? = nil, tab: String? = nil, title: String? = nil, focus: Bool? = nil,
@@ -67,7 +69,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         navigation: PageNavigation? = nil, newTab: Bool? = nil, links: Bool? = nil,
         waitFor: String? = nil, script: String? = nil, after: Int? = nil, width: PaneExtent? = nil,
         height: PaneExtent? = nil, float: Bool? = nil, url: String? = nil, timeout: Int? = nil,
-        edge: ListResult.Drawer? = nil, drawer: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil
+        edge: ListResult.Drawer? = nil, drawer: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil,
+        outliveParent: Bool? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -103,6 +106,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.drawer = drawer
         self.cwd = cwd
         self.command = command
+        self.outliveParent = outliveParent
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -115,5 +119,6 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case links
         case waitFor = "wait_for"
         case script, after, float, url, timeout, edge, drawer, cwd, command
+        case outliveParent = "outlive_parent"
     }
 }

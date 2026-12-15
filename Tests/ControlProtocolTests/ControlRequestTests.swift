@@ -140,6 +140,20 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
     }
 
+    func test_aPageOpenWithOutliveParentRoundTripsInSnakeCase() throws {
+        let request = ControlRequest(
+            id: 8, cmd: .pageOpen, args: ControlArgs(address: "localhost", outliveParent: true))
+        let wire = try ControlWire.line(request)
+        XCTAssertTrue(String(decoding: wire, as: UTF8.self).contains(#""outlive_parent":true"#))
+        XCTAssertEqual(try ControlRequest.decode(wire).get(), request)
+
+        let plain = ControlRequest(id: 9, cmd: .pageOpen, args: ControlArgs(address: "localhost"))
+        XCTAssertFalse(String(decoding: try ControlWire.line(plain), as: UTF8.self).contains("outlive_parent"))
+        XCTAssertEqual(
+            rejection(#"{"v":1,"id":10,"cmd":"page.open","args":{"address":"localhost","outlive_parent":"yes"}}"#)?
+                .error.code, .badRequest)
+    }
+
     func test_aConsoleReadSendsAfter() throws {
         let request = ControlRequest(id: 9, cmd: .pageConsole, args: ControlArgs(pane: 55, after: 12))
         XCTAssertTrue(String(decoding: try ControlWire.line(request), as: UTF8.self).contains(#""after":12"#))

@@ -93,6 +93,33 @@ final class DrawerPageTests {
         #expect(layoutView().rightDrawerOpen)
     }
 
+    @Test func reopeningADrawerPageUpdatesOutlivesParentAndPersistsIt() throws {
+        let token = tab.openDrawerPage(
+            .init(address: "http://localhost:1/spec", record: .init(name: "spec", parent: 5, outlivesParent: false)),
+            at: .right, cwd: URL(fileURLWithPath: "/tmp"))
+        mounted.settle()
+        #expect(tab.drawerHandle(.right)?.record == PaneRecord(name: "spec", parent: 5, outlivesParent: false))
+
+        let reused = tab.openDrawerPage(
+            .init(address: "http://localhost:1/spec", record: .init(name: "spec", parent: 5, outlivesParent: true)),
+            at: .right, cwd: URL(fileURLWithPath: "/tmp"))
+        mounted.settle()
+
+        #expect(reused == token)
+        #expect(tab.drawerHandle(.right)?.record == PaneRecord(name: "spec", parent: 5, outlivesParent: true))
+        let saved = tab.layout { _ in nil }.drawers
+        #expect(saved.right?.record == LayoutDocument.Record(name: "spec", parent: 5, outlivesParent: true))
+        tab.close(pane: token, by: .agent)
+
+        let restored = MountedTab()
+        defer { restored.shutdown() }
+        restored.tab.restoreDrawers(saved, view: nil)
+        restored.settle()
+        #expect(
+            restored.tab.drawerHandle(.right)?.record
+                == PaneRecord(name: "spec", parent: 5, outlivesParent: true, labelsPending: true))
+    }
+
     @Test func aPageCountsAsNoRunningDrawer_whereAProgramDoes() throws {
         _ = open()
         tab.toggleDrawer(.right)

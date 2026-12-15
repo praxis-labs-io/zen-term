@@ -61,12 +61,19 @@ extension PaneCommands {
         @Option(help: PaneSizeHelp.height)
         var height: PaneExtent?
 
+        @Flag(help: "Keep the web pane open after this pane closes. Otherwise it closes with it.")
+        var outliveParent = false
+
         func validate() throws {
             try WebPane.validate(waitFor: waitFor)
             if split != nil, tab { throw ValidationError("Pass --split or --tab, not both.") }
             if float, split != nil || tab || width != nil || height != nil {
                 throw ValidationError(
                     "--float takes no --split, --tab, --width or --height: a float covers its tab at the float's size.")
+            }
+            if float, outliveParent {
+                throw ValidationError(
+                    "--float takes no --outlive-parent: a web float closes with its tab and parent.")
             }
             if drawer != nil, split != nil || tab || float || width != nil || height != nil {
                 throw ValidationError(
@@ -93,7 +100,8 @@ extension PaneCommands {
             ControlArgs(
                 focus: focus ? true : nil, force: force ? true : nil, pane: pane, dir: split, name: name,
                 address: address, newTab: split == nil && !float && drawer == nil ? true : nil, waitFor: waitFor,
-                width: width, height: height, float: float ? true : nil, drawer: drawer)
+                width: width, height: height, float: float ? true : nil, drawer: drawer,
+                outliveParent: outliveParent ? true : nil)
         }
 
         func run() async throws {

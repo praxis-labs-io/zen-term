@@ -55,4 +55,17 @@ final class ControlResizeTests: XCTestCase {
         XCTAssertNotEqual(
             answer(ControlArgs(force: true, address: "localhost", drawer: .right), cmd: .pageOpen)?.code, .badRequest)
     }
+
+    func test_aFloatPageRefusesOutliveParent_andOtherPlacementsAllowIt() {
+        XCTAssertEqual(
+            answer(ControlArgs(address: "localhost", float: true, outliveParent: true), cmd: .pageOpen)?.code,
+            .badRequest)
+        for args in [
+            ControlArgs(address: "localhost", newTab: true, outliveParent: true),
+            ControlArgs(dir: .right, address: "localhost", outliveParent: true),
+            ControlArgs(address: "localhost", drawer: .right, outliveParent: true),
+        ] {
+            XCTAssertNotEqual(answer(args, cmd: .pageOpen)?.code, .badRequest, "\(args)")
+        }
+    }
 }

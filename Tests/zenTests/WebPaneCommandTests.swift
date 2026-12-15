@@ -201,6 +201,24 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--width", "440pt"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--height", "0.5"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--wait-for", "Done"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--outlive-parent"]))
+    }
+
+    func test_openTakesOutliveParent_andOmitsItByDefault() throws {
+        let plain = try XCTUnwrap(try Zen.parseAsRoot(["pane", "open", "localhost:3000"]) as? PaneCommands.Open)
+        XCTAssertNil(plain.args(loading: "localhost:3000").outliveParent)
+
+        for flags in [
+            ["--outlive-parent"],
+            ["--tab", "--outlive-parent"],
+            ["--split", "right", "--outlive-parent"],
+            ["--split", "down", "--outlive-parent"],
+            ["--drawer", "right", "--outlive-parent"],
+        ] {
+            let open = try XCTUnwrap(
+                try Zen.parseAsRoot(["pane", "open", "localhost:3000"] + flags) as? PaneCommands.Open, "\(flags)")
+            XCTAssertEqual(open.args(loading: "localhost:3000").outliveParent, true, "\(flags)")
+        }
     }
 
     func test_openTakesADrawer_andSendsNoNewTab_andForceOnlyWithOne() throws {
