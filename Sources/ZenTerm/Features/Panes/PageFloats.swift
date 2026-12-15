@@ -71,6 +71,7 @@ final class PageFloats: NSObject {
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
     var onOpenRecentPage: ((RecentPage) -> Void)?
+    var onPageMessage: ((PageSurface, String) async -> String?)?
 
     init(
         host: NSView, folders: PageFolderServer?, workspace: URL?, favicons: PageFavicons?,
@@ -202,4 +203,9 @@ extension PageFloats: PageSurfaceDelegate {
     }
 
     func pageDidFinishLoad(_ page: PageSurface) {}
+
+    func page(_ page: PageSurface, didSendMessage json: String) async -> String? {
+        guard let onPageMessage else { return "This page has no parent pane." }
+        return await onPageMessage(page, json)
+    }
 }

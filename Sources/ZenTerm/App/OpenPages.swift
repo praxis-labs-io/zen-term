@@ -9,6 +9,9 @@ enum OpenPages {
         tab.openPagesElsewhere = { [weak tab] in outside(tab, in: windows()) }
         tab.onFocusOpenPage = { focus($0, in: windows()) }
         tab.onOpenRecentPage = { [weak window] recent in window.map { open(recent, from: $0) } }
+        tab.onPageMessage = { [weak window] page, json in
+            await PageMessageDelivery.deliver(json, from: page, in: window)
+        }
     }
 
     static func outside(_ tab: TabController?, in windows: [WindowController]) -> [PageAddressList.OpenPage] {

@@ -48,4 +48,32 @@ final class PageWireTests: XCTestCase {
         XCTAssertTrue(line.contains(#""kind":"web""#), line)
         XCTAssertEqual(try JSONDecoder().decode(ListResult.Pane.self, from: Data(line.utf8)), pane)
     }
+
+    func test_pageWaitWithoutURLDecodesAndWaitResultCarriesJSONValue() throws {
+        let request = try ControlRequest.decode(
+            Data(#"{"v":1,"id":4,"cmd":"page.wait","args":{"pane":41,"timeout":30}}"#.utf8)
+        ).get()
+        XCTAssertEqual(request.cmd, .pageWait)
+        XCTAssertEqual(request.args.pane, .token(41))
+        XCTAssertNil(request.args.url)
+        XCTAssertEqual(request.args.timeout, 30)
+
+        let pane = ListResult.Pane(
+            token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, kind: "web",
+            url: "http://127.0.0.1:4555/tok/index.html")
+        let choice = WaitResult(reason: .message, value: .object(["choice": .string("b")]), pane: pane)
+        let choiceLine = try ControlWire.line(choice)
+        XCTAssertTrue(text(choiceLine).contains(#""value":{"choice":"b"}"#), text(choiceLine))
+        XCTAssertEqual(try JSONDecoder().decode(WaitResult.self, from: choiceLine), choice)
+
+        let nullValue = WaitResult(reason: .message, value: .null, pane: pane)
+        let nullLine = try ControlWire.line(nullValue)
+        XCTAssertTrue(text(nullLine).contains(#""value":null"#), text(nullLine))
+        XCTAssertEqual(try JSONDecoder().decode(WaitResult.self, from: nullLine), nullValue)
+
+        let timedOut = WaitResult(reason: .timeout, pane: pane)
+        let timedOutLine = try ControlWire.line(timedOut)
+        XCTAssertFalse(text(timedOutLine).contains(#""value""#), text(timedOutLine))
+        XCTAssertEqual(try JSONDecoder().decode(WaitResult.self, from: timedOutLine), timedOut)
+    }
 }

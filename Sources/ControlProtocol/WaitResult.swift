@@ -1,8 +1,8 @@
 /// Why `pane.wait` answered, with `pane` as `pane.get` reports it or the caller's `children`. On `exited`, when known:
 /// `exitCode`, the last lines as `text`, `outputFile`, the path of a `zen pane run` pane's saved output, and
 /// `endedByUser`, `quit` or `close` when a person ended the program. `timeoutCapped` is the seconds waited when the
-/// asked timeout was longer. `page.wait` answers `url` with the `url` the web pane went to, or `closed` when it closed
-/// first.
+/// asked timeout was longer. `page.wait` answers `url` with the `url` the web pane went to, `message` with the JSON
+/// `value` the page sent, or `closed` when it closed first.
 public struct WaitResult: ControlPayload, Equatable {
     public let reason: WaitReason
     public let exitCode: Int?
@@ -12,18 +12,21 @@ public struct WaitResult: ControlPayload, Equatable {
     public let pane: ListResult.Pane?
     /// The URL a web pane went to, for `url`.
     public let url: String?
+    /// The JSON value a web pane sent, for `message`.
+    public let value: JSONValue?
     public let children: [Child]?
     public private(set) var timeoutCapped: Int?
 
     public init(
         reason: WaitReason, exitCode: Int? = nil, text: String? = nil, outputFile: String? = nil,
-        endedByUser: String? = nil, url: String? = nil, pane: ListResult.Pane
+        endedByUser: String? = nil, url: String? = nil, value: JSONValue? = nil, pane: ListResult.Pane
     ) {
         self.reason = reason
         self.exitCode = exitCode
         self.text = text
         self.outputFile = outputFile
         self.url = url
+        self.value = value
         self.endedByUser = endedByUser
         self.pane = pane
         children = nil
@@ -35,9 +38,42 @@ public struct WaitResult: ControlPayload, Equatable {
         text = nil
         outputFile = nil
         url = nil
+        value = nil
         endedByUser = nil
         pane = nil
         self.children = children
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case reason, exitCode, text, outputFile, endedByUser, pane, url, value, children, timeoutCapped
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        reason = try c.decode(WaitReason.self, forKey: .reason)
+        exitCode = try c.decodeIfPresent(Int.self, forKey: .exitCode)
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+        outputFile = try c.decodeIfPresent(String.self, forKey: .outputFile)
+        endedByUser = try c.decodeIfPresent(String.self, forKey: .endedByUser)
+        pane = try c.decodeIfPresent(ListResult.Pane.self, forKey: .pane)
+        url = try c.decodeIfPresent(String.self, forKey: .url)
+        value = c.contains(.value) ? try c.decode(JSONValue.self, forKey: .value) : nil
+        children = try c.decodeIfPresent([Child].self, forKey: .children)
+        timeoutCapped = try c.decodeIfPresent(Int.self, forKey: .timeoutCapped)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(reason, forKey: .reason)
+        try c.encodeIfPresent(exitCode, forKey: .exitCode)
+        try c.encodeIfPresent(text, forKey: .text)
+        try c.encodeIfPresent(outputFile, forKey: .outputFile)
+        try c.encodeIfPresent(endedByUser, forKey: .endedByUser)
+        try c.encodeIfPresent(pane, forKey: .pane)
+        try c.encodeIfPresent(url, forKey: .url)
+        try c.encodeIfPresent(value, forKey: .value)
+        try c.encodeIfPresent(children, forKey: .children)
+        try c.encodeIfPresent(timeoutCapped, forKey: .timeoutCapped)
     }
 
     public func capped(at seconds: Int) -> WaitResult {

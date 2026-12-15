@@ -31,6 +31,12 @@ final class WaitAnswerTests: XCTestCase {
     func test_aWaitOnAWebPaneExits0AtItsURLAnd4WhenItClosedFirst() {
         XCTAssertEqual(code(.url), 0)
         XCTAssertEqual(code(.closed), 4)
+        let web = ListResult.Pane(
+            token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, kind: "web",
+            url: "http://127.0.0.1:4555/tok/index.html")
+        XCTAssertEqual(
+            WaitAnswer.exitCode(for: WaitResult(reason: .message, value: .object(["choice": .string("a")]), pane: web)),
+            6)
     }
 
     func test_aWaitOnChildrenExits4WhenAnyChildsProgramFailed() {

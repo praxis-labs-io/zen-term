@@ -8,6 +8,7 @@ final class PageUserScripts {
     struct Carried: Equatable {
         var markdown = false
         var served = false
+        var bridge = false
 
         // The script expression a document must meet to take the theme, nil for a page that never takes it.
         var themeCondition: String? { served ? "true" : markdown ? PageMarkdown.rendersDocument : nil }
@@ -16,7 +17,7 @@ final class PageUserScripts {
     private let markdown: PageMarkdown?
     private let baseStylesheet: String?
     private(set) var theme: [String: String] = [:]
-    private var carried = Carried()
+    private(set) var carried = Carried()
     var carriesMarkdown: Bool { carried.markdown }
 
     init(markdown: PageMarkdown?, baseStylesheet: String?) {
@@ -27,6 +28,7 @@ final class PageUserScripts {
     func install(in scripts: WKUserContentController) {
         scripts.addUserScript(PageConsoleRelay.forwardsConsole)
         scripts.addUserScript(PagePaintRelay.reportsPaint)
+        if carried.bridge { scripts.addUserScript(PageBridgeRelay.installsBridge) }
         if let condition = carried.themeCondition {
             scripts.addUserScript(PageThemeScript.userScript(theme: theme, base: baseStylesheet, when: condition))
         }
@@ -40,10 +42,14 @@ final class PageUserScripts {
         scripts.addScriptMessageHandler(relay, contentWorld: PageMarkdown.world, name: PageMarkdownRelay.name)
     }
 
-    func carry(for url: URL?, served: Bool, in webView: WKWebView?) {
-        let next = Carried(markdown: markdown != nil && url.map(PageMarkdown.names) == true, served: served)
-        guard next != carried, let webView else { return }
+    func carry(for url: URL?, served: Bool, loopback: Bool, in webView: WKWebView?) {
+        let next = Carried(
+            markdown: markdown != nil && url.map(PageMarkdown.names) == true,
+            served: served,
+            bridge: served || loopback)
+        guard next != carried else { return }
         carried = next
+        guard let webView else { return }
         reinstall(in: webView)
     }
 

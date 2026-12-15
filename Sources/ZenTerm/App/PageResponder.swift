@@ -39,6 +39,13 @@ struct PageResponder {
         return nil
     }
 
+    func locatePane(_ token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
+        for window in windows() {
+            if let found = window.pane(token: token) { return (window, found.tab, found.pane) }
+        }
+        return nil
+    }
+
     // A name reaches the caller's own web pane first, and another web pane only when no terminal answers to it, so a
     // web pane never takes a name a terminal answered to before.
     func page(_ address: ControlAddress.Pane?, for request: ControlRequest) -> PagePlace? {
@@ -196,11 +203,11 @@ struct PageResponder {
         }
     }
 
-    // Answers `url` with the first URL the page went to that holds the text, even one before the wait began, so a
-    // person who finished first still counts.
+    // With `url`, answers once the page goes to a URL holding it (even before the wait began). Without `url`, holds
+    // for the parent pane until the page sends a JSON message through `window.zen.send(value)`.
     func waitPage(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
-        guard let text = request.args.url, !text.isEmpty else {
-            return reply(.failure(ControlError(.badRequest, "page.wait needs a url to wait for.")))
+        if let text = request.args.url, text.isEmpty {
+            return reply(.failure(ControlError(.badRequest, "page.wait needs a non-empty url to wait for.")))
         }
         guard let place = page(request.args.pane, for: request) else {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
@@ -208,17 +215,60 @@ struct PageResponder {
         let seconds = min(max(request.args.timeout ?? ControlWire.defaultPaneWait, 1), ControlWire.longestPaneWait)
         let token = place.pane.token
         let opened = place.window.listing(of: place.pane, in: place.tab)
-        let wait = Task { @MainActor in
-            let outcome = await place.page.visits.wait(containing: text, within: Double(seconds))
-            let pane = locate(page: token).map { $0.window.listing(of: $0.pane, in: $0.tab) } ?? opened
-            switch outcome {
-            case .reached(let url): reply(.success(WaitResult(reason: .url, url: url.absoluteString, pane: pane)))
-            case .ended: reply(.success(WaitResult(reason: .closed, pane: pane)))
-            case .timedOut: reply(.success(WaitResult(reason: .timeout, pane: pane)))
-            case .cancelled: break
+        let wait: Task<Void, Never>
+        if let text = request.args.url {
+            wait = holdWait(token: token, opened: opened, reply: reply) {
+                switch await place.page.visits.wait(containing: text, within: Double(seconds)) {
+                case .reached(let url): { WaitResult(reason: .url, url: url.absoluteString, pane: $0) }
+                case .ended: { WaitResult(reason: .closed, pane: $0) }
+                case .timedOut: { WaitResult(reason: .timeout, pane: $0) }
+                case .cancelled: nil
+                }
+            }
+        } else {
+            let parent = place.pane.record.parent
+            if let refusal = Self.messageWaitRefusal(
+                for: token, parent: parent, caller: request.caller?.pane,
+                parentExists: parent.map { locatePane($0) != nil } ?? false)
+            {
+                return reply(.failure(refusal))
+            }
+            wait = holdWait(token: token, opened: opened, reply: reply) {
+                let outcome = await place.page.messages.wait(within: Double(seconds))
+                return { Self.messageWaitResult(outcome, pane: $0) }
             }
         }
         hangup.onHangup { wait.cancel() }
+    }
+
+    static func messageWaitRefusal(for token: Int, parent: Int?, caller: Int?, parentExists: Bool) -> ControlError? {
+        guard let parent else {
+            return ControlError(.refused, "Web pane \(token) has no parent pane.")
+        }
+        guard caller == parent, parentExists else {
+            return ControlError(.refused, "Only web pane \(token)'s parent pane can wait for messages from it.")
+        }
+        return nil
+    }
+
+    static func messageWaitResult(_ outcome: PageMessages.Outcome, pane: ListResult.Pane) -> WaitResult? {
+        switch outcome {
+        case .message(let value): WaitResult(reason: .message, value: value, pane: pane)
+        case .ended: WaitResult(reason: .closed, pane: pane)
+        case .timedOut: WaitResult(reason: .timeout, pane: pane)
+        case .cancelled: nil
+        }
+    }
+
+    private func holdWait(
+        token: Int, opened: ListResult.Pane, reply: @escaping (ControlReply) -> Void,
+        awaitOutcome: @escaping @MainActor () async -> ((ListResult.Pane) -> WaitResult?)?
+    ) -> Task<Void, Never> {
+        Task { @MainActor in
+            guard let build = await awaitOutcome() else { return }
+            let pane = locate(page: token).map { $0.window.listing(of: $0.pane, in: $0.tab) } ?? opened
+            if let result = build(pane) { reply(.success(result)) }
+        }
     }
 
     // Answers at once without waiting for a load: the console is what the page has logged so far.

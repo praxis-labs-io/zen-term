@@ -320,6 +320,11 @@ page means there. `PaneHandle` carries the same content to the control socket. A
 reload, and its path slot is the address, editable on click. The control socket reaches it through
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
+`PageBridgeRelay` injects `window.zen.send(value)` on main frames under served folders or loopback
+hosts, validating JSON, a 16 KiB UTF-8 cap, and `<zen`/`</zen` tag safety; it resolves a held
+`PageMessages` wait for `page.wait` (`reason: "message"`), or else `PageMessageDelivery` wraps the
+JSON without a `reply` attribute and sends it through `TerminalServer.send` to the page's running,
+unblocked `PaneRecord.parent` agent.
 
 **A drawer can hold a web page.** `TabController` keeps one `Drawer` per edge: its `PaneContent`, panel and
 token. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no

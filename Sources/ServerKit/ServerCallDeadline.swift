@@ -15,7 +15,7 @@ enum ServerCallDeadline {
 
     static func seconds(for method: String, _ params: [String: Any]) -> TimeInterval {
         let waited = params["timeout"] as? TimeInterval ?? 0
-        if method == "terminal.wait" || method == "folder.watch" {
+        if method == "terminal.wait" || method == "folder.watch" || method == "app.call" {
             return waited + route(params)
         }
         if method == "terminal.send" {

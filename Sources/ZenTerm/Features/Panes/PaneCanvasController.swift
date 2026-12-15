@@ -104,6 +104,7 @@ final class PaneCanvasController: NSObject {
     var onFocusOpenPage: ((Int) -> Void)?
     var onOpenRecentPage: ((RecentPage) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
+    var onPageMessage: ((PageSurface, String) async -> String?)?
 
     private func clearZoomIfLeafGone() {
         if let z = zoomedLeaf, !tree.leafIDs.contains(z) {
@@ -1116,6 +1117,11 @@ extension PaneCanvasController: PageSurfaceDelegate {
     func pageDidFinishLoad(_ page: PageSurface) {
         guard let id = registry.leaf(showing: page), let token = tokenByLeaf[id] else { return }
         keepImage(of: page, for: token)
+    }
+
+    func page(_ page: PageSurface, didSendMessage json: String) async -> String? {
+        guard let onPageMessage else { return "This page has no parent pane." }
+        return await onPageMessage(page, json)
     }
 
     func keepImage(of page: PageSurface, for token: Int) {

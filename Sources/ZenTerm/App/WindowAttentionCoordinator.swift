@@ -12,9 +12,9 @@ final class WindowAttentionCoordinator {
     // A tab's notice answers one surface, which may be a drawer or a float, and stands whether or not its card shows.
     private var noticeSurfaces: [TabID: SurfaceID?] = [:]
     private var cardTitles: [TabID: () -> String] = [:]
-    private let attention = AttentionStore()
+    let attention = AttentionStore()
     private let agents = AgentRoster()
-    private let agentStates = AgentStateTracker(clock: WindowController.clock)
+    let agentStates = AgentStateTracker(clock: WindowController.clock)
     private static let commandCompletionThreshold: TimeInterval = 10
     // The poll can see an agent exit before its result arrives, and only the result can tell a crash.
     private var exitsAwaitingResult: Set<SurfaceID> = []

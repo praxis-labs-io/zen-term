@@ -46,7 +46,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var height: PaneExtent?
     /// `page.open` opens the page in a float over the caller's tab, for a person to act on.
     public var float: Bool?
-    /// `page.wait` answers once the page goes to a URL that contains it.
+    /// `page.wait` answers once the page goes to a URL that contains it, or waits for a message when nil.
     public var url: String?
     /// The seconds `page.wait` holds before it answers `timeout`.
     public var timeout: Int?

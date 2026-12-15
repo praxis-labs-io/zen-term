@@ -1,4 +1,5 @@
 import AppKit
+import ControlProtocol
 import WebKit
 
 /// A web pane's page: a WKWebView, its history and the reads an agent makes of it. The WKWebView is made the first
@@ -51,6 +52,8 @@ public final class PageSurface: NSObject, ServedPage {
     /// The main-frame URLs WebKit reports the page going to, the machine's for a remote page, including one it could
     /// not load.
     public let visits = PageVisits()
+    /// Waiters for JSON messages sent by `window.zen.send(value)` on this page.
+    public let messages = PageMessages()
     /// The files the page has downloaded into `downloadsFolder`.
     public var downloads: PageDownloads { downloadSaver.downloads }
     public let downloadsFolder: URL
@@ -130,11 +133,14 @@ public final class PageSurface: NSObject, ServedPage {
         userScripts.answerRenderer(of: self, in: scripts)
         let relay = PageConsoleRelay()
         scripts.add(relay, contentWorld: .page, name: PageConsoleRelay.name)
+        let bridge = PageBridgeRelay()
+        scripts.addScriptMessageHandler(bridge, contentWorld: .page, name: PageBridgeRelay.name)
         let paint = PagePaintRelay()
         scripts.add(paint, contentWorld: .defaultClient, name: PagePaintRelay.name)
         let webView = PageWebView(frame: frame.bounds, configuration: configuration)
         made = webView
         relay.page = self
+        bridge.page = self
         paint.page = self
         #if DEBUG
             webView.isInspectable = true
@@ -309,7 +315,20 @@ public final class PageSurface: NSObject, ServedPage {
 
     func carryScripts(for loaded: URL?) {
         let shown = loaded.map { tunnel?.remote($0) ?? $0 }
-        userScripts.carry(for: loaded, served: shown.map(servedFolderSet.serves) == true, in: made)
+        let served = shown.map(servedFolderSet.serves) == true
+        let loopback = shown.map(PageAddress.isLoopback) == true
+        userScripts.carry(for: loaded, served: served, loopback: loopback, in: made)
+    }
+
+    func isServedURL(_ url: URL) -> Bool {
+        let shown = tunnel?.remote(url) ?? url
+        return servedFolderSet.serves(shown)
+    }
+
+    func receiveBridgeMessage(json: String, value: JSONValue) async -> String? {
+        if messages.deliver(value) { return nil }
+        guard let delegate else { return "This page has no parent pane." }
+        return await delegate.page(self, didSendMessage: json)
     }
 
     func loadServedURL(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
@@ -468,6 +487,7 @@ public final class PageSurface: NSObject, ServedPage {
         faviconFinder.end()
         tunnel?.close()
         visits.end()
+        messages.end()
         downloadSaver.end()
         resumeWaiters()
         races.endAll()
