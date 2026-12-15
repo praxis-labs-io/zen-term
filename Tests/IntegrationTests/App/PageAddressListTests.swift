@@ -35,7 +35,7 @@ struct PageAddressListTests {
     }
 
     private func list() -> PageAddressList {
-        PageAddressList(history: history, openPages: openPages, workspace: workspace)
+        PageAddressList(history: history, openPages: openPages, recent: [], workspace: workspace, machine: nil)
     }
 
     @Test func thisPaneListsItsHistoryInTheOrderGiven_withTheCurrentPageMarked() {
@@ -80,7 +80,7 @@ struct PageAddressListTests {
             PageAddressList.OpenPage(
                 token: 2, title: "Chart", url: file, file: file, contentType: "image/png", workspace: "", folder: nil),
         ]
-        let list = PageAddressList(history: history, openPages: openPages, workspace: nil)
+        let list = PageAddressList(history: history, openPages: openPages, recent: [], workspace: nil, machine: nil)
         let siteChip = ProcessIcon.forPage(file: nil, contentType: nil, favicon: icon)
         let fileChip = ProcessIcon.forPage(file: file, contentType: "image/png")
 
@@ -92,8 +92,8 @@ struct PageAddressListTests {
     }
 
     @Test func aSectionWithNoRows_isLeftOut() {
-        let noneOpen = PageAddressList(history: history, openPages: [], workspace: workspace)
-        let blank = PageAddressList(history: [], openPages: openPages, workspace: workspace)
+        let noneOpen = PageAddressList(history: history, openPages: [], recent: [], workspace: workspace, machine: nil)
+        let blank = PageAddressList(history: [], openPages: openPages, recent: [], workspace: workspace, machine: nil)
 
         #expect(noneOpen.sections.map(\.caption) == ["This Pane"])
         #expect(blank.sections.map(\.caption) == ["Open Pages"])
@@ -121,7 +121,8 @@ struct PageAddressListTests {
 
     @Test func aRowsPick_isItsHistoryEntryOrItsPane() {
         let history = history
-        let list = PageAddressList(history: history, openPages: openPages, workspace: workspace)
+        let list = PageAddressList(
+            history: history, openPages: openPages, recent: [], workspace: workspace, machine: nil)
         let rows = list.sections.flatMap(\.suggestions)
 
         #expect(rows.map(list.pick(of:)) == history.map { .history($0.id) } + [.page(token: 41)])
@@ -132,7 +133,7 @@ struct PageAddressListTests {
         defer { page.end() }
         var focused: [Int] = []
 
-        PageAddressList.take(.page(token: 41), in: page, focusing: { focused.append($0) })
+        PageAddressList.take(.page(token: 41), in: page, focusing: { focused.append($0) }, opening: { _ in })
 
         #expect(focused == [41])
         #expect(!page.hasWebView, "the pick loaded a page")

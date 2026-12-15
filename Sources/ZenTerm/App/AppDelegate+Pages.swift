@@ -4,12 +4,14 @@ extension AppDelegate {
     // A page that has not drawn within this keeps the image its last load left.
     private static let quitImagesBudget = Duration.milliseconds(500)
 
-    // Before quit tears the panes down, each showing page keeps what it shows, so a relaunch can show it.
-    func keepPageImages(then completion: @escaping () -> Void) {
+    // Before quit tears the panes down, each showing page keeps what it shows, so a relaunch can show it, and the page
+    // history finishes its write.
+    func keepPages(then completion: @escaping () -> Void) {
         let pages = windows.flatMap {
             $0.pages().compactMap { place in place.page.page.map { (token: place.page.token, page: $0) } }
         }
-        guard !pages.isEmpty else { return completion() }
+        let history = PageHistory.shared
+        guard !pages.isEmpty || !history.isSaved else { return completion() }
         let store = PageImageStore.shared
         let finish = QuitStep(completion)
         Task {
@@ -18,6 +20,7 @@ extension AppDelegate {
                 finish.run()
             }
             await withTaskGroup(of: Void.self) { group in
+                group.addTask { await history.finishSaving() }
                 for page in pages {
                     group.addTask { await store.keepImage(for: page.token, drawing: { await page.page.drawnImage() }) }
                 }

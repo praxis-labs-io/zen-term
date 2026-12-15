@@ -14,6 +14,8 @@ struct FieldSuggestions {
     struct Section: Equatable {
         var caption: String?
         var suggestions: [Suggestion]
+        // The most matches shown at once, since each keystroke builds every shown row again. A query searches them all.
+        var shownLimit = Int.max
     }
 
     // A field whose Return submits what was typed highlights nothing until an arrow or the pointer picks a row.
@@ -70,7 +72,8 @@ struct FieldSuggestions {
     private func matching(_ query: String) -> [Section] {
         let ranked = sections.compactMap { section -> Section? in
             let kept = Self.ranked(section.suggestions, for: query)
-            return kept.isEmpty ? nil : Section(caption: section.caption, suggestions: kept)
+            guard !kept.isEmpty else { return nil }
+            return Section(caption: section.caption, suggestions: Array(kept.prefix(section.shownLimit)))
         }
         return ranked.flatMap(\.suggestions).map(\.text) == [query] ? [] : ranked
     }

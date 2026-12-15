@@ -137,6 +137,9 @@ enum CommandCatalog {
         case .keepAwakeUntilAgentsFinish: return app("Keep Awake Until Agents Finish", glyph, chord)
         case .keepAwakeForOneHour: return app("Keep Awake for 1 Hour", glyph, chord)
         case .keepAwakeWithDisplay: return app("Keep Mac and Display Awake", glyph, chord)
+        case .clearPageHistory:
+            return .init(
+                title: "Page: Clear History", shortcut: glyph, category: .panes, chord: chord, ownIcon: .web)
         case .newWebPane(let placement):
             return .init(title: placement.commandTitle, shortcut: glyph, category: .panes, chord: chord, ownIcon: .web)
         }
@@ -166,7 +169,7 @@ enum CommandCatalog {
         chords += [
             .splitHorizontal, .splitVertical,
         ]
-        chords += WebPanePlacement.allCases.map { .newWebPane($0) }
+        chords += WebPanePlacement.allCases.map { .newWebPane($0) } + [.clearPageHistory]
         chords += [
             .navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane,
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,

@@ -1691,7 +1691,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             Log.info("close window", category: .tabs)
             requestCloseWindow()
         case .newWindow, .reloadConfig, .checkForUpdates,
-            .increaseFontSize, .decreaseFontSize, .resetFontSize,
+            .increaseFontSize, .decreaseFontSize, .resetFontSize, .clearPageHistory,
             .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay:
             onAppGlobalCommand?(chord)
         case .toggleBottomDrawer:
@@ -2035,10 +2035,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         c.onOverlayStateChanged = { [weak self] in self?.attentionCoordinator.renderDock() }
         c.onLayoutChanged = { [weak self] in self?.onLayoutChanged?() }
         c.onRequestToast = { [weak self] content in self?.toasts.show(content) }
-        c.openPagesElsewhere = { [weak self, weak c] in
-            OpenPages.outside(c, in: self?.controlCoordinator.familyWindows ?? [])
-        }
-        c.onFocusOpenPage = { [weak self] in OpenPages.focus($0, in: self?.controlCoordinator.familyWindows ?? []) }
+        OpenPages.connect(c, in: self)
         c.onConfirmPageDownload = { [weak self] prompt, answer in
             guard let self, !self.didTearDown, self.modal == nil, !self.isConfirmOpen else { return answer(false) }
             self.forms.presentConfirm(prompt, onConfirm: { answer(true) }, onCancel: { answer(false) })

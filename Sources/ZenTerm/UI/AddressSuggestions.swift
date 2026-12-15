@@ -19,6 +19,13 @@ final class AddressSuggestions {
             guard let self, let pick = held?.pick(of: suggestion) else { return }
             onPick?(pick)
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(pageHistoryCleared), name: .pageHistoryDidClear, object: nil)
+    }
+
+    @objc private func pageHistoryCleared() {
+        held = nil
+        if isOpen { reopen() }
     }
 
     // The address the field holds as editing begins is not a query, so the whole list shows until a key is typed.

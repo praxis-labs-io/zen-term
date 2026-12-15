@@ -259,6 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
         PageImageStore.shared = control.holdsFlavorPath ? .persistent : PageImageStore(folder: nil)
+        if control.holdsFlavorPath { PageHistory.shared = .persistent }
         if control.holdsFlavorPath { registerControlSocket() }
 
         menuBar = MenuBarPresence(
@@ -349,6 +350,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             updateController.checkForUpdates()
+            return
+        }
+        if case .clearPageHistory = chord {
+            let history = PageHistory.shared
+            history.clear()
+            Task {
+                await history.finishSaving()
+                announce(PageHistory.clearedToast(stored: history.isStored))
+            }
             return
         }
         if case .keepAwake = chord, keepAwake.hold != nil { return }
@@ -888,6 +898,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyController()?.exportDiagnostics()
     }
 
+    @objc func clearPageHistory(_ sender: Any?) { route(.clearPageHistory, in: keyTarget()) }
+
     @objc func reportAnIssue(_ sender: Any?) {
         keyController()?.forms.openReportIssue()
     }
@@ -992,7 +1004,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
-        keepPageImages { self.tearDownKeptWindows(then: completion) }
+        keepPages { self.tearDownKeptWindows(then: completion) }
     }
 
     private func tearDownKeptWindows(then completion: @escaping () -> Void) {
@@ -1157,9 +1169,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if endsProgramsAtQuit { return quitEndingPrograms(keptBy: kept) }
         guard let key = controlTarget() else {
             let written = finishLayout()
-            worktreeRemovals.whenIdle {
-                self.drainSessionSweeps {
-                    written.notify(queue: .main) { self.replyToQuit(mayEndSession: kept == nil) }
+            keepPages {
+                self.worktreeRemovals.whenIdle {
+                    self.drainSessionSweeps {
+                        written.notify(queue: .main) { self.replyToQuit(mayEndSession: kept == nil) }
+                    }
                 }
             }
             return .terminateLater
