@@ -226,34 +226,48 @@ struct PageResponder {
                 }
             }
         } else {
-            guard let parent = place.pane.record.parent else {
-                return reply(.failure(ControlError(.refused, "Web pane \(token) has no parent pane.")))
-            }
-            guard request.caller?.pane == parent, locatePane(parent) != nil else {
-                return reply(
-                    .failure(
-                        ControlError(.refused, "Only web pane \(token)'s parent pane can wait for messages from it.")))
+            let parent = place.pane.record.parent
+            if let refusal = Self.messageWaitRefusal(
+                for: token, parent: parent, caller: request.caller?.pane,
+                parentExists: parent.map { locatePane($0) != nil } ?? false)
+            {
+                return reply(.failure(refusal))
             }
             wait = holdWait(token: token, opened: opened, reply: reply) {
-                switch await place.page.messages.wait(within: Double(seconds)) {
-                case .message(let value): { WaitResult(reason: .message, value: value, pane: $0) }
-                case .ended: { WaitResult(reason: .closed, pane: $0) }
-                case .timedOut: { WaitResult(reason: .timeout, pane: $0) }
-                case .cancelled: nil
-                }
+                let outcome = await place.page.messages.wait(within: Double(seconds))
+                return { Self.messageWaitResult(outcome, pane: $0) }
             }
         }
         hangup.onHangup { wait.cancel() }
     }
 
+    static func messageWaitRefusal(for token: Int, parent: Int?, caller: Int?, parentExists: Bool) -> ControlError? {
+        guard let parent else {
+            return ControlError(.refused, "Web pane \(token) has no parent pane.")
+        }
+        guard caller == parent, parentExists else {
+            return ControlError(.refused, "Only web pane \(token)'s parent pane can wait for messages from it.")
+        }
+        return nil
+    }
+
+    static func messageWaitResult(_ outcome: PageMessages.Outcome, pane: ListResult.Pane) -> WaitResult? {
+        switch outcome {
+        case .message(let value): WaitResult(reason: .message, value: value, pane: pane)
+        case .ended: WaitResult(reason: .closed, pane: pane)
+        case .timedOut: WaitResult(reason: .timeout, pane: pane)
+        case .cancelled: nil
+        }
+    }
+
     private func holdWait(
         token: Int, opened: ListResult.Pane, reply: @escaping (ControlReply) -> Void,
-        awaitOutcome: @escaping @MainActor () async -> ((ListResult.Pane) -> WaitResult)?
+        awaitOutcome: @escaping @MainActor () async -> ((ListResult.Pane) -> WaitResult?)?
     ) -> Task<Void, Never> {
         Task { @MainActor in
             guard let build = await awaitOutcome() else { return }
             let pane = locate(page: token).map { $0.window.listing(of: $0.pane, in: $0.tab) } ?? opened
-            reply(.success(build(pane)))
+            if let result = build(pane) { reply(.success(result)) }
         }
     }
 

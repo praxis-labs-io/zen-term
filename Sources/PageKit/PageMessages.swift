@@ -21,9 +21,12 @@ public final class PageMessages {
     private var waiterOrder: [UUID] = []
     private var waiters: [UUID: Waiter] = [:]
     private let cancelledIDs = OSAllocatedUnfairLock(initialState: Set<UUID>())
+    private let sleep: @Sendable (Double) async -> Void
     private var hasEnded = false
 
-    public init() {}
+    public init(sleep: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
+        self.sleep = sleep
+    }
 
     /// Delivers `value` to the oldest held wait, returning whether a wait took it.
     public func deliver(_ value: JSONValue) -> Bool {
@@ -62,8 +65,9 @@ public final class PageMessages {
                     _ = cancelledIDs.withLock { $0.remove(id) }
                     return continuation.resume(returning: .cancelled)
                 }
+                let sleep = self.sleep
                 let timer = Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(seconds))
+                    await sleep(seconds)
                     if !Task.isCancelled { self.finish(id, with: .timedOut) }
                 }
                 waiterOrder.append(id)

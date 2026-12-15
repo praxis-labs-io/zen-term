@@ -105,6 +105,16 @@ struct PageBridgeTests {
         messages.end()
         #expect(await closing == .ended)
         #expect(await messages.wait(within: 5) == .ended)
+
+        let gate = AsyncStream<Void>.makeStream()
+        let timed = PageMessages(sleep: { _ in
+            for await _ in gate.stream { break }
+        })
+        async let expiring = timed.wait(within: 30)
+        await Task.yield()
+        gate.continuation.yield()
+        gate.continuation.finish()
+        #expect(await expiring == .timedOut)
     }
 
     @Test func bridgeUserScriptIsInstalledOnlyForServedOrLoopbackPages() {
@@ -120,16 +130,23 @@ struct PageBridgeTests {
         #expect(!remoteController.userScripts.contains { $0.source.contains(PageBridgeRelay.name) })
 
         scripts.carry(for: loopback, served: false, loopback: true, in: nil)
+        let loopbackController = WKUserContentController()
+        scripts.install(in: loopbackController)
+        #expect(scripts.carried.bridge)
+        #expect(scripts.carried.themeCondition == nil)
+        #expect(loopbackController.userScripts.contains { $0.source.contains(PageBridgeRelay.name) })
+
+        scripts.carry(for: served, served: true, loopback: true, in: nil)
+        let servedController = WKUserContentController()
+        scripts.install(in: servedController)
+        #expect(scripts.carried.bridge)
+        #expect(scripts.carried.themeCondition == "true")
+        #expect(servedController.userScripts.contains { $0.source.contains(PageBridgeRelay.name) })
+
+        scripts.carry(for: remote, served: false, loopback: false, in: nil)
+        let backToRemote = WKUserContentController()
+        scripts.install(in: backToRemote)
         #expect(!scripts.carried.bridge)
-
-        let bridged = PageUserScripts.Carried(served: false, bridge: true)
-        #expect(bridged.themeCondition == nil)
-        let servedBridge = PageUserScripts.Carried(served: true, bridge: true)
-        #expect(servedBridge.themeCondition == "true")
-
-        #expect(
-            PageBridgeMessage.isAllowed(
-                isMainFrame: true, originProtocol: "http", originHost: "127.0.0.1", requestURL: served,
-                isServed: { $0 == served }))
+        #expect(!backToRemote.userScripts.contains { $0.source.contains(PageBridgeRelay.name) })
     }
 }

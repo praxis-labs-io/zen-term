@@ -47,8 +47,9 @@ final class PageUserScripts {
             markdown: markdown != nil && url.map(PageMarkdown.names) == true,
             served: served,
             bridge: served || loopback)
-        guard next != carried, let webView else { return }
+        guard next != carried else { return }
         carried = next
+        guard let webView else { return }
         reinstall(in: webView)
     }
 

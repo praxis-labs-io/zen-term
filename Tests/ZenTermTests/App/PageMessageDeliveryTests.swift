@@ -1,4 +1,6 @@
 import ControlProtocol
+import Foundation
+import PageKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -115,5 +117,75 @@ struct PageMessageDeliveryTests {
                 throw StubError.disconnected
             })
         #expect(disconnected != nil)
+    }
+
+    @Test func messageWaitRequiresLivingParentAndMapsOutcomes() throws {
+        #expect(
+            PageResponder.messageWaitRefusal(for: 41, parent: nil, caller: 31, parentExists: true)?.code == .refused)
+        #expect(PageResponder.messageWaitRefusal(for: 41, parent: 31, caller: 99, parentExists: true)?.code == .refused)
+        #expect(
+            PageResponder.messageWaitRefusal(for: 41, parent: 31, caller: nil, parentExists: true)?.code == .refused)
+        #expect(
+            PageResponder.messageWaitRefusal(for: 41, parent: 31, caller: 31, parentExists: false)?.code == .refused)
+        #expect(PageResponder.messageWaitRefusal(for: 41, parent: 31, caller: 31, parentExists: true) == nil)
+
+        let pane = ListResult.Pane(
+            token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "opt", parent: 31,
+            kind: "web", url: "http://127.0.0.1:4555/tok/index.html")
+        #expect(
+            PageResponder.messageWaitResult(.message(.object(["choice": .string("a")])), pane: pane)
+                == WaitResult(reason: .message, value: .object(["choice": .string("a")]), pane: pane))
+        #expect(PageResponder.messageWaitResult(.ended, pane: pane) == WaitResult(reason: .closed, pane: pane))
+        #expect(PageResponder.messageWaitResult(.timedOut, pane: pane) == WaitResult(reason: .timeout, pane: pane))
+        #expect(PageResponder.messageWaitResult(.cancelled, pane: pane) == nil)
+    }
+
+    @Test func splitDrawerAndFloatPagesForwardMessagesThroughTabController() async throws {
+        let mounted = MountedTab()
+        defer { mounted.shutdown() }
+        let tab = mounted.tab
+        let parentToken = try #require(tab.paneHandles.first?.token)
+
+        let splitToken = try #require(
+            tab.openPage(
+                PageLaunch(address: "", record: PaneRecord(name: "split-opt", parent: parentToken)),
+                beside: parentToken, toward: .right, cwd: nil))
+        let drawerToken = tab.openDrawerPage(
+            PageLaunch(address: "", record: PaneRecord(name: "drawer-opt", parent: parentToken)),
+            at: .right, cwd: nil)
+        let floatToken = tab.openFloatPage(
+            PageLaunch(address: "", record: PaneRecord(name: "float-opt", parent: parentToken)), cwd: nil)
+        mounted.settle()
+
+        let splitPage = try #require(tab.pageHandles.first { $0.token == splitToken }?.page)
+        let drawerPage = try #require(tab.pageHandles.first { $0.token == drawerToken }?.page)
+        let floatPage = try #require(tab.pageHandles.first { $0.token == floatToken }?.page)
+        let splitDelegate = try #require(splitPage.delegate)
+        let drawerDelegate = try #require(drawerPage.delegate)
+        let floatDelegate = try #require(floatPage.delegate)
+
+        #expect(await splitDelegate.page(splitPage, didSendMessage: #"{"a":1}"#) == "This page has no parent pane.")
+        #expect(await drawerDelegate.page(drawerPage, didSendMessage: #"{"a":2}"#) == "This page has no parent pane.")
+        #expect(await floatDelegate.page(floatPage, didSendMessage: #"{"a":3}"#) == "This page has no parent pane.")
+
+        var forwarded: [(ObjectIdentifier, String)] = []
+        var reply: String?
+        tab.onPageMessage = { page, json in
+            forwarded.append((ObjectIdentifier(page), json))
+            return reply
+        }
+
+        #expect(await splitDelegate.page(splitPage, didSendMessage: #"{"from":"split"}"#) == nil)
+        #expect(await drawerDelegate.page(drawerPage, didSendMessage: #"{"from":"drawer"}"#) == nil)
+        #expect(await floatDelegate.page(floatPage, didSendMessage: #"{"from":"float"}"#) == nil)
+
+        reply = "The parent agent is waiting on the user."
+        #expect(await splitDelegate.page(splitPage, didSendMessage: #"{"from":"split-2"}"#) == reply)
+        #expect(await drawerDelegate.page(drawerPage, didSendMessage: #"{"from":"drawer-2"}"#) == reply)
+        #expect(await floatDelegate.page(floatPage, didSendMessage: #"{"from":"float-2"}"#) == reply)
+        #expect(forwarded.count == 6)
+        #expect(forwarded[0].0 == ObjectIdentifier(splitPage))
+        #expect(forwarded[1].0 == ObjectIdentifier(drawerPage))
+        #expect(forwarded[2].0 == ObjectIdentifier(floatPage))
     }
 }
