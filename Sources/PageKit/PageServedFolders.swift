@@ -62,10 +62,17 @@ final class PageServedFolders {
         return Self.servedURL(of: file, in: folder, at: base)
     }
 
-    // A folder stays served while the page shows or can go back or forward to one of its files.
+    // A folder stays served while the page shows or can go back or forward to one of its files. A page that went to
+    // a folder's served URL without asking for it holds that folder too, so a later launch serves it again.
     func keep(needed: [URL]) {
         bases = bases.filter { _, base in
             needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
+        }
+        if let server, page?.tunnel == nil {
+            for url in needed where !bases.values.contains(where: { url.absoluteString.hasPrefix($0.absoluteString) }) {
+                guard let (folder, base) = server.folder(serving: url) else { continue }
+                bases[folder] = base
+            }
         }
         releaseStaleHolds()
     }

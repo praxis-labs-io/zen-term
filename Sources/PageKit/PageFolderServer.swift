@@ -10,4 +10,7 @@ public protocol PageFolderServer: AnyObject {
     /// Holds only `folders`, all on the machine `page` served them from, for `page`. A folder no page holds stops
     /// being served.
     func keep(_ folders: Set<URL>, for page: ServedPage)
+    /// The folder on this Mac whose served URL `url` is under, as a page asked for it, with that served URL. Nil for
+    /// a URL no folder served now is under.
+    func folder(serving url: URL) -> (folder: URL, base: URL)?
 }
