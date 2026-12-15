@@ -11,7 +11,9 @@ struct PagePanel {
     // The folder a typed file address reads against.
     let folder: () -> URL?
     let openPages: () -> [PageAddressList.OpenPage]
+    let recent: PageHistory
     let focusOpenPage: (Int) -> Void
+    let openRecentPage: (RecentPage) -> Void
     let onControl: (PaneHeader.Control) -> Void
     let onAddressBegin: () -> Void
     let onFocusRequest: () -> Void
@@ -38,7 +40,9 @@ struct PagePanel {
             }
         }
         header.onAddressBegin = onAddressBegin
-        header.listAddresses(of: page, workspace: workspace, openPages: openPages, focus: focusOpenPage)
+        header.listAddresses(
+            of: page, workspace: workspace, openPages: openPages, recent: recent, focus: focusOpenPage,
+            open: openRecentPage)
         header.onAddressEnd = { [weak page] in page?.focus() }
         page.view.wantsLayer = true
         page.view.layer?.cornerRadius = ChromeMetrics.Radius.control

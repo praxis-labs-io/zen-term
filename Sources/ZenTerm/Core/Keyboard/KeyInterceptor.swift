@@ -39,6 +39,7 @@ final class KeyInterceptor {
         case reloadConfig
         case checkForUpdates
         case reportIssue
+        case clearPageHistory
         case newTool
         // App-wide: libghostty binds the same chords but applies each to the focused surface only.
         case increaseFontSize, decreaseFontSize, resetFontSize

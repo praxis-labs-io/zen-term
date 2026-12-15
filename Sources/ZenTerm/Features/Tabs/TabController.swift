@@ -268,6 +268,7 @@ final class TabController: NSObject {
     var onRequestToast: ((ToastContent) -> Void)?
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
+    var onOpenRecentPage: ((RecentPage) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
@@ -404,6 +405,7 @@ final class TabController: NSObject {
         paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
         paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
+        paneCanvas.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
         wireFloats()
     }
 
@@ -550,7 +552,7 @@ final class TabController: NSObject {
     private func makePageFloats() -> PageFloats {
         let floats = PageFloats(
             host: content, folders: paneCanvas.pageFolders, workspace: openedCWD, favicons: paneCanvas.pageFavicons,
-            machine: machine)
+            history: paneCanvas.pageHistory, machine: machine)
         floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
         floats.onTopClosed = { [weak self] in self?.restoreUnifiedFocus() }
         floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
@@ -561,6 +563,7 @@ final class TabController: NSObject {
         floats.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
         floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
+        floats.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
         return floats
     }
 
@@ -754,7 +757,8 @@ final class TabController: NSObject {
             controls: [.back, .forward, .reload] + drawerControls(edge), workspace: openedCWD,
             folder: { [weak self] in self?.drawers[edge]?.pageFolder },
             openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
-            focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },
+            recent: paneCanvas.pageHistory, focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },
+            openRecentPage: { [weak self] in self?.onOpenRecentPage?($0) },
             onControl: { [weak self] in self?.handle($0, at: edge) },
             onAddressBegin: { [weak self] in self?.markDrawerFocused(edge) },
             onFocusRequest: { [weak self] in self?.focusDrawer(edge) }
@@ -1610,6 +1614,7 @@ extension TabController: TerminalSurfaceDelegate {
 extension TabController: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
+        RecentPage(showing: page).map { paneCanvas.pageHistory.record($0, shownBy: page) }
         guard let edge = drawerEdge(showing: page) else { return }
         refreshDrawerHeader(edge)
         onLayoutChanged?()

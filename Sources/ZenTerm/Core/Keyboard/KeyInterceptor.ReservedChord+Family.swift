@@ -14,7 +14,7 @@ extension KeyInterceptor.ReservedChord {
             pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectWorkspace,
             prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, nextWaitingAgent, toggleAgentPicker,
             keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay,
-            newWebPane
+            newWebPane, clearPageHistory
 
         struct Surfaces: OptionSet {
             let rawValue: Int
@@ -42,7 +42,7 @@ extension KeyInterceptor.ReservedChord {
             case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
                 return [.settings, .zen]
             case .reloadConfig, .checkForUpdates, .reportIssue, .increaseFontSize, .decreaseFontSize,
-                .resetFontSize:
+                .resetFontSize, .clearPageHistory:
                 return [.palette, .zen]
             case .selectAll:
                 return .zen
@@ -92,6 +92,7 @@ extension KeyInterceptor.ReservedChord {
             case .reloadConfig: return [.reloadConfig]
             case .checkForUpdates: return [.checkForUpdates]
             case .reportIssue: return [.reportIssue]
+            case .clearPageHistory: return [.clearPageHistory]
             case .newTool: return [.newTool]
             case .increaseFontSize: return [.increaseFontSize]
             case .decreaseFontSize: return [.decreaseFontSize]
@@ -174,6 +175,7 @@ extension KeyInterceptor.ReservedChord {
         case .reloadConfig: return .reloadConfig
         case .checkForUpdates: return .checkForUpdates
         case .reportIssue: return .reportIssue
+        case .clearPageHistory: return .clearPageHistory
         case .newTool: return .newTool
         case .increaseFontSize: return .increaseFontSize
         case .decreaseFontSize: return .decreaseFontSize

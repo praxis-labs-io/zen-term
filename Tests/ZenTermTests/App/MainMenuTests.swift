@@ -29,6 +29,19 @@ final class MainMenuTests: XCTestCase {
         }
     }
 
+    func test_editMenu_clearsThePageHistory() {
+        let app = NSApplication.shared
+        let saved = app.mainMenu
+        defer { app.mainMenu = saved }
+
+        MainMenu.install()
+
+        let edit = app.mainMenu?.items.first { $0.submenu?.title == "Edit" }?.submenu
+        let item = edit?.items.first { $0.title == "Clear Page History" }
+        XCTAssertEqual(item?.action, #selector(AppDelegate.clearPageHistory(_:)))
+        XCTAssertEqual(item?.keyEquivalent, "", "a rebindable shortcut never lands on the item")
+    }
+
     func test_theMultilineBoxes_allowUndo() {
         XCTAssertTrue(TextAreaBox(placeholder: "note").textView.allowsUndo)
     }

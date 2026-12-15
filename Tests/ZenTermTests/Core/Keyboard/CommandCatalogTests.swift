@@ -52,7 +52,7 @@ final class CommandCatalogTests: XCTestCase {
                 "Close Tab",
                 "Split Horizontally", "Split Vertically",
                 "New Web Pane in New Tab", "New Web Pane Left", "New Web Pane Right", "New Web Pane Up",
-                "New Web Pane Down",
+                "New Web Pane Down", "Page: Clear History",
                 "Focus Pane Left", "Focus Pane Down", "Focus Pane Up", "Focus Pane Right",
                 "Focus Previous Pane", "Focus Next Pane",
                 "Resize Pane Left", "Resize Pane Down", "Resize Pane Up", "Resize Pane Right",
@@ -155,6 +155,7 @@ final class CommandCatalogTests: XCTestCase {
         let listed: Set<String> = [
             KeyInterceptor.ReservedChord.checkForUpdates.actionToken,
             KeyInterceptor.ReservedChord.reportIssue.actionToken,
+            KeyInterceptor.ReservedChord.clearPageHistory.actionToken,
             KeyInterceptor.ReservedChord.newTool.actionToken,
             KeyInterceptor.ReservedChord.renameTab.actionToken,
             KeyInterceptor.ReservedChord.renameWorkspace.actionToken,
@@ -265,6 +266,14 @@ final class CommandCatalogTests: XCTestCase {
             XCTAssertTrue(chord.isEditableInSettings, spec.title)
             XCTAssertEqual(KeyInterceptor.ReservedChord(token: chord.actionToken), chord, spec.title)
         }
+    }
+
+    func test_clearPageHistory_isAPaletteCommand_withNoDefaultShortcut() {
+        let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .clearPageHistory }
+
+        XCTAssertEqual(entry?.title, "Page: Clear History")
+        XCTAssertEqual(entry?.shortcut, "")
+        XCTAssertEqual(KeyInterceptor.ReservedChord(token: "clear_page_history"), .clearPageHistory)
     }
 
     func test_aWebPaneCommand_showsTheShortcutTheKeymapBindsIt() {

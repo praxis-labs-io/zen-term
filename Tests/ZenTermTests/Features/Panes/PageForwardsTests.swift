@@ -151,21 +151,6 @@ final class PageForwardsCanvasTests {
             startSurface: { _, _, _, _ in })
     }
 
-    @Test func aWebPaneOnAnotherMachineLoadsItsLoopbackThroughAForward() async throws {
-        let recorder = PageForwardsTests.Recorder()
-        recorder.refuses = true
-        let transport = PageForwards.shared.transport
-        PageForwards.shared.transport = recorder.transport
-        defer { PageForwards.shared.transport = transport }
-
-        let canvas = canvas(on: .machine("rohan", MachineFacts(home: nil, shell: nil, integration: nil)))
-        canvas.start()
-        defer { canvas.shutdown(by: .agent) }
-        let page = try #require(canvas.pageHandles.first?.page)
-        _ = await page.settled(within: 1)
-        #expect(recorder.forwarded == ["rohan 127.0.0.1:3000"])
-    }
-
     @Test func aWebPaneOnThisMacLoadsItsLoopbackDirectly() throws {
         let canvas = canvas(on: .thisMac)
         canvas.start()

@@ -30,6 +30,7 @@ final class PaneCanvasController: NSObject {
     // A restored web pane's leaf before its page exists: the history and scroll it comes back to.
     private var storedPagesByLeaf: [PaneID: LayoutDocument.Page] = [:]
     var pageImages = PageImageStore.shared
+    var pageHistory = PageHistory.shared
     var pageFolders: PageFolderServer? = PageFolders.shared
     var pageFavicons: PageFavicons? = PaneCanvasController.chipFavicons
     static let chipFavicons = PageFavicons(side: IconBadge.Size.regular.imageSide)
@@ -101,6 +102,7 @@ final class PaneCanvasController: NSObject {
     var onRequestToast: ((ToastContent) -> Void)?
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
+    var onOpenRecentPage: ((RecentPage) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
 
     private func clearZoomIfLeafGone() {
@@ -378,7 +380,8 @@ final class PaneCanvasController: NSObject {
             controls: [.back, .forward, .reload, .splitHorizontal, .splitVertical, .focusMode, .close],
             workspace: workspaceFolder, folder: { [weak self] in self?.cwdByLeaf[id] },
             openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
-            focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },
+            recent: pageHistory, focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },
+            openRecentPage: { [weak self] in self?.onOpenRecentPage?($0) },
             onControl: { [weak self] control in
                 self?.focus(id)
                 control.chord.map { self?.onHeaderControl?($0) }
@@ -1067,6 +1070,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
 extension PaneCanvasController: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
+        RecentPage(showing: page).map { pageHistory.record($0, shownBy: page) }
         guard let id = registry.leaf(showing: page) else { return }
         refreshHeader(of: id)
         if id == tree.focusedLeaf { onTitleChanged?() }
