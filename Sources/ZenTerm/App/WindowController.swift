@@ -1296,7 +1296,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             floats.shutdown(by: closer)
             return window.close()
         }
-        guard workspace === activeWorkspace else { return attentionCoordinator.renderAttention() }
+        guard workspace === activeWorkspace else {
+            workspacesCoordinator.refreshPalette()
+            return attentionCoordinator.renderAttention()
+        }
         guard let next = workspaces.first(where: { $0.id == (landing ?? workspaces.first?.id) }) else { return }
         activeWorkspace = next
         mount(transition)
@@ -2132,7 +2135,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func machinesChanged() {
         renderTabBar()
         attentionCoordinator.renderAgents()
-        (modal?.overlay as? CommandPaletteOverlay)?.reapplyKeymap()
+        workspacesCoordinator.refreshPalette()
         MachineRecipes.take(
             into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))
     }

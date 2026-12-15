@@ -43,7 +43,11 @@ final class WindowWorkspacesCoordinator {
 
     func foldsChanged() {
         owner.attentionCoordinator.refreshCards()
-        (owner.modal?.overlay as? CommandPaletteOverlay)?.reapplyKeymap()
+        refreshPalette()
+    }
+
+    func refreshPalette() {
+        (owner.modal?.overlay as? CommandPaletteOverlay)?.refreshCommands()
     }
 
     func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {

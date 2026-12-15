@@ -510,4 +510,33 @@ final class PaletteInteractionTests {
         pressReturn(on: overlay)
         #expect(chosen?.title == "beta", "a query that matches takes the selection off New Workspace")
     }
+
+    @Test func commandPalette_refreshCommands_preservesSelectionAndDropsStaleEntries() {
+        var workspaceCount = 3
+        var ran: KeyInterceptor.ReservedChord?
+        let overlay = CommandPaletteOverlay(
+            commands: { CommandCatalog.commands(tabCount: 1, workspaceCount: workspaceCount) },
+            onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})
+        mount(overlay)
+        type("select workspace", into: overlay)
+        #expect(overlay.numberOfRows() == 3)
+
+        send(#selector(NSResponder.moveDown(_:)), to: overlay)
+        let second = overlay.selected
+        #expect(second == 1)
+
+        overlay.refreshCommands()
+        #expect(overlay.selected == second)
+
+        workspaceCount = 2
+        overlay.refreshCommands()
+        #expect(overlay.numberOfRows() == 2)
+        #expect(overlay.selected == second)
+
+        workspaceCount = 1
+        overlay.refreshCommands()
+        #expect(overlay.numberOfRows() == 1)
+        pressReturn(on: overlay)
+        #expect(ran == .selectWorkspace(1))
+    }
 }
