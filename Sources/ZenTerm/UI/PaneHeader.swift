@@ -126,7 +126,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     var onNoticeChanged: (() -> Void)?
 
-    // A web pane's path slot is a read-only address pill; clicking it opens the address picker.
     var onAddressSubmit: ((String) -> Bool)? {
         didSet {
             let holds = onAddressSubmit != nil
@@ -168,6 +167,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
         picker.onDismiss = { [weak self] in
             self?.addressBox.isPickerOpen = false
             self?.onAddressEnd?()
+        }
+        picker.onFocusLost = { [weak self] in
+            self?.addressBox.isPickerOpen = false
         }
         addressPicker = picker
         return picker

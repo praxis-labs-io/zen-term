@@ -67,7 +67,6 @@ final class ListPopover {
     private weak var boundsView: NSView?
     private let maxWidth: CGFloat?
     private let headerView: NSView?
-    private let customHost: (() -> NSView?)?
     private var card: PopoverCard?
     private var rowsHost: RowsHost?
     private var shownRows: (rows: [Row], contentHeight: CGFloat)?
@@ -92,8 +91,7 @@ final class ListPopover {
 
     init(
         anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false,
-        boundsView: NSView? = nil, maxWidth: CGFloat? = nil, headerView: NSView? = nil,
-        host: (() -> NSView?)? = nil
+        boundsView: NSView? = nil, maxWidth: CGFloat? = nil, headerView: NSView? = nil
     ) {
         self.anchor = anchor
         self.anchorToggles = anchorToggles
@@ -102,7 +100,6 @@ final class ListPopover {
         self.boundsView = boundsView
         self.maxWidth = maxWidth
         self.headerView = headerView
-        self.customHost = host
     }
 
     isolated deinit {
@@ -124,17 +121,30 @@ final class ListPopover {
         return (x, width)
     }
 
+    static func cardHeight(
+        headerHeight: CGFloat?, rowsEmpty: Bool, contentHeight: CGFloat, maxHeight: CGFloat
+    ) -> CGFloat {
+        let total: CGFloat
+        if let headerHeight {
+            total =
+                rowsEmpty ? headerHeight : headerHeight + ChromeMetrics.Border.width + contentHeight + Self.inset * 2
+        } else {
+            total = contentHeight + Self.inset * 2
+        }
+        return min(total, maxHeight)
+    }
+
     func open(rows: [Row]) {
-        guard card == nil, let contentView = resolvedHostView() else { return }
-        present(rowsCard(rows), in: anchor.window, on: contentView)
+        guard let (window, contentView) = openingContext() else { return }
+        present(rowsCard(rows), in: window, on: contentView)
     }
 
     func open(content: NSView) {
-        guard card == nil, let contentView = resolvedHostView() else { return }
-        present(contentCard(content, in: contentView), in: anchor.window, on: contentView)
+        guard let (window, contentView) = openingContext() else { return }
+        present(contentCard(content, in: contentView), in: window, on: contentView)
     }
 
-    /// Updates rows in place so a pinned header keeps first responder while filtering.
+    // Updates rows in place so a pinned header keeps first responder while filtering.
     func replace(rows: [Row]) {
         guard let card else { return }
         guard let rowsHost else {
@@ -162,7 +172,7 @@ final class ListPopover {
     }
 
     private func unmountForReplace() -> NSView? {
-        guard let old = card, let contentView = resolvedHostView() else { return nil }
+        guard let old = card, let contentView = anchor.window?.contentView else { return nil }
         old.removeFromSuperview()
         rowsHost = nil
         return contentView
@@ -209,7 +219,7 @@ final class ListPopover {
     }
 
     func reposition() {
-        guard let card, let contentView = resolvedHostView() else { return }
+        guard let card, let contentView = anchor.window?.contentView else { return }
         card.layoutSubtreeIfNeeded()
         let size = card.frame.size
         let placementView = boundsView ?? anchor
@@ -232,13 +242,14 @@ final class ListPopover {
         card.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    private func resolvedHostView() -> NSView? {
-        customHost?() ?? anchor.window?.contentView
+    private func openingContext() -> (NSWindow, NSView)? {
+        guard card == nil, let window = anchor.window, let contentView = window.contentView else { return nil }
+        return (window, contentView)
     }
 
-    private func present(_ built: PopoverCard, in window: NSWindow?, on contentView: NSView) {
+    private func present(_ built: PopoverCard, in window: NSWindow, on contentView: NSView) {
         mount(built, on: contentView)
-        if let window { startDismissing(in: window) }
+        startDismissing(in: window)
         Motion.springScaleFade(built, appearing: true)
     }
 
@@ -299,7 +310,7 @@ final class ListPopover {
         let width: CGFloat
         if let boundsView, let maxWidth {
             let boundsWidth =
-                resolvedHostView().map { boundsView.convert(boundsView.bounds, to: $0).width }
+                anchor.window?.contentView.map { boundsView.convert(boundsView.bounds, to: $0).width }
                 ?? boundsView.bounds.width
             width = min(maxWidth, boundsWidth)
         } else {
@@ -313,26 +324,20 @@ final class ListPopover {
         }
         let room = roomBesideAnchor()
         let cap = growsToRoom ? room : min(room, Self.maxHeight)
-        let headerHeight = measuredHeaderHeight()
-        let totalHeight: CGFloat
-        if headerView != nil {
-            totalHeight =
-                rows.isEmpty ? headerHeight : headerHeight + ChromeMetrics.Border.width + contentHeight + Self.inset * 2
-        } else {
-            totalHeight = contentHeight + Self.inset * 2
-        }
-        return NSSize(width: width, height: min(totalHeight, cap))
+        let height = Self.cardHeight(
+            headerHeight: measuredHeaderHeight(), rowsEmpty: rows.isEmpty, contentHeight: contentHeight, maxHeight: cap)
+        return NSSize(width: width, height: height)
     }
 
-    private func measuredHeaderHeight() -> CGFloat {
-        guard let headerView else { return 0 }
+    private func measuredHeaderHeight() -> CGFloat? {
+        guard let headerView else { return nil }
         headerView.layoutSubtreeIfNeeded()
         return headerView.fittingSize.height
     }
 
     // The taller of the spaces below and above the anchor, the two places `reposition` puts the card.
     private func roomBesideAnchor() -> CGFloat {
-        guard let contentView = resolvedHostView() else { return Self.minRoom }
+        guard let contentView = anchor.window?.contentView else { return Self.minRoom }
         let placementView = boundsView ?? anchor
         let origin = placementView.convert(placementView.bounds, to: contentView)
         let below = origin.minY - Self.gap - Self.margin
@@ -360,7 +365,7 @@ final class ListPopover {
         return stack
     }
 
-    /// Each row joins the stack before its width constraint, which throws without a common ancestor.
+    // Each row joins the stack before its width constraint, which throws without a common ancestor.
     private func populate(_ rows: [Row], in stack: NSStackView) -> CGFloat {
         for existing in stack.arrangedSubviews { existing.removeFromSuperview() }
         var contentHeight: CGFloat = 0

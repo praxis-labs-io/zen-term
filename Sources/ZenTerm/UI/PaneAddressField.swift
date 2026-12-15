@@ -99,6 +99,10 @@ final class PaneAddressField: ControlView {
 
     func width(showing textWidth: CGFloat) -> CGFloat { leadingRoom + textWidth + badgeRoom + trailingRoom }
 
+    override var acceptsFirstResponder: Bool { isField }
+
+    override func drawFocusRingMask() {}
+
     override func layout() {
         super.layout()
         guard bounds.width != laidOutWidth else { return }
@@ -117,12 +121,33 @@ final class PaneAddressField: ControlView {
         onOpenPicker?()
     }
 
+    override func keyDown(with event: NSEvent) {
+        guard isField, KeyboardFocus.key(for: event) == .activate else { return super.keyDown(with: event) }
+        onOpenPicker?()
+    }
+
     override func resetCursorRects() {
         guard isField else { return }
         addCursorRect(bounds, cursor: .arrow)
     }
 
+    override func isAccessibilityElement() -> Bool { isField }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { isField ? .button : super.accessibilityRole() }
+
+    override func accessibilityLabel() -> String? { isField ? "Address" : super.accessibilityLabel() }
+
+    override func accessibilityValue() -> Any? { isField ? text.stringValue : super.accessibilityValue() }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isField else { return false }
+        onOpenPicker?()
+        return true
+    }
+
     override func hoverDidChange() { applyChrome(animated: true) }
+
+    override func focusDidChange() { applyChrome(animated: false) }
 
     func reapplyTheme() { applyChrome(animated: false) }
 
@@ -152,6 +177,6 @@ final class PaneAddressField: ControlView {
         }
         let fill = chrome.fill(isPickerOpen ? .active : showsHover ? .hover : .rest)
         if animated { easeFill(fill) } else { snapFill(fill) }
-        showFocusRing(isPickerOpen)
+        showFocusRing(isPickerOpen || hasKeyboardFocus)
     }
 }

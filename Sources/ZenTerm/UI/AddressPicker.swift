@@ -1,7 +1,75 @@
 import AppKit
 
-// A web pane's address picker: an editable URL input pinned atop a filterable list of pane history, open pages and recent pages.
 final class AddressPicker: NSObject {
+    struct State {
+        enum Submit: Equatable {
+            case pick(PageAddressList.Pick)
+            case text(String)
+        }
+
+        private(set) var input = ""
+        private(set) var typed = ""
+        private(set) var isOpen = false
+        private(set) var suggestions = FieldSuggestions(highlightsFirstMatch: false)
+        private var held: PageAddressList?
+
+        var shown: [FieldSuggestions.Section] { suggestions.shown }
+        var matches: [FieldSuggestions.Suggestion] { suggestions.matches }
+        var highlighted: Int? { suggestions.highlighted }
+        var pick: PageAddressList.Pick? { suggestions.pick.flatMap { held?.pick(of: $0) } }
+
+        // The pre-filled address is not a query, so every section shows until a key is typed.
+        mutating func open(address: String, list: PageAddressList?) {
+            isOpen = true
+            input = address
+            typed = ""
+            load(list)
+        }
+
+        mutating func type(_ text: String, reload: () -> PageAddressList?) {
+            input = text
+            typed = text
+            guard held != nil else { return load(reload()) }
+            suggestions.query(text)
+        }
+
+        mutating func keepsArrow(_ delta: Int) -> Bool {
+            guard isOpen else { return false }
+            return suggestions.keepsArrow(delta, query: typed)
+        }
+
+        mutating func point(at index: Int) -> Bool {
+            guard isOpen else { return false }
+            return suggestions.point(at: index)
+        }
+
+        mutating func clearHistory(reload: (() -> PageAddressList?)?) {
+            held = nil
+            if let reload { load(reload()) }
+        }
+
+        func pick(of suggestion: FieldSuggestions.Suggestion) -> PageAddressList.Pick? {
+            held?.pick(of: suggestion)
+        }
+
+        func submitAction(currentText: String? = nil) -> Submit {
+            if let pick { return .pick(pick) }
+            return .text(currentText ?? input)
+        }
+
+        mutating func close() {
+            isOpen = false
+            suggestions.close()
+            held = nil
+        }
+
+        private mutating func load(_ list: PageAddressList?) {
+            held = list
+            suggestions.setSections(list?.sections ?? [])
+            suggestions.query(typed)
+        }
+    }
+
     static let placeholder = "Enter URL or file path"
     private static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
@@ -9,23 +77,22 @@ final class AddressPicker: NSObject {
     var onSubmit: ((String) -> Bool)?
     var onPick: ((PageAddressList.Pick) -> Void)?
     var onDismiss: (() -> Void)?
+    var onFocusLost: (() -> Void)?
 
     let inputField = NSTextField()
     private let inputHeader = NSView()
     private let popover: ListPopover
-    private var suggestions = FieldSuggestions(highlightsFirstMatch: false)
+    private(set) var state = State()
     private var rowViews: [ListRow] = []
-    private var held: PageAddressList?
-    private var typed = ""
 
     var isOpen: Bool { popover.isOpen }
-    var pick: PageAddressList.Pick? { suggestions.pick.flatMap { held?.pick(of: $0) } }
+    var pick: PageAddressList.Pick? { state.pick }
     var cardFrame: NSRect? { popover.cardFrame }
     var cardView: NSView? { popover.cardView }
     var shownRowCount: Int { rowViews.count }
-    var shownSections: [FieldSuggestions.Section] { suggestions.shown }
+    var shownSections: [FieldSuggestions.Section] { state.shown }
 
-    init(anchor: NSView, boundsView: NSView, host: (() -> NSView?)? = nil) {
+    init(anchor: NSView, boundsView: NSView) {
         inputHeader.translatesAutoresizingMaskIntoConstraints = false
         inputField.font = ChromeType.font(.body)
         inputField.isBordered = false
@@ -46,7 +113,7 @@ final class AddressPicker: NSObject {
 
         popover = ListPopover(
             anchor: anchor, anchorToggles: true, boundsView: boundsView, maxWidth: ChromeMetrics.Modal.palette,
-            headerView: inputHeader, host: host)
+            headerView: inputHeader)
         super.init()
         inputField.delegate = self
         applyPlaceholder()
@@ -55,40 +122,38 @@ final class AddressPicker: NSObject {
             self, selector: #selector(pageHistoryCleared), name: .pageHistoryDidClear, object: nil)
     }
 
-    // The pre-filled address is not a query, so every section shows until a key is typed.
     func open(address: String = "") {
-        typed = ""
         inputField.stringValue = address
-        reloadSource(opening: true)
+        state.open(address: address, list: source?())
+        refreshPopover(opening: true)
+        guard popover.isOpen else { return }
         focusInput(selectAll: !address.isEmpty)
     }
 
     func type(_ text: String) {
-        typed = text
         if inputField.stringValue != text { inputField.stringValue = text }
-        guard held != nil else { return reloadSource(opening: false) }
-        suggestions.query(text)
+        state.type(text, reload: { source?() })
         refreshPopover(opening: false)
     }
 
     func keepsArrow(_ delta: Int) -> Bool {
-        guard isOpen, suggestions.keepsArrow(delta, query: typed) else { return false }
+        guard isOpen, state.keepsArrow(delta) else { return false }
         applyHighlight()
         return true
     }
 
     func submitCurrent() {
-        if let pick {
+        switch state.submitAction(currentText: inputField.currentEditor()?.string ?? inputField.stringValue) {
+        case .pick(let pick):
             choose(pick)
-            return
+        case .text(let text):
+            guard onSubmit?(text) == true else {
+                NSSound.beep()
+                return
+            }
+            close()
+            onDismiss?()
         }
-        let text = inputField.currentEditor()?.string ?? inputField.stringValue
-        guard onSubmit?(text) == true else {
-            NSSound.beep()
-            return
-        }
-        close()
-        onDismiss?()
     }
 
     func cancel() {
@@ -98,8 +163,7 @@ final class AddressPicker: NSObject {
     }
 
     func close() {
-        suggestions.close()
-        held = nil
+        state.close()
         rowViews = []
         popover.close()
     }
@@ -116,8 +180,8 @@ final class AddressPicker: NSObject {
     }
 
     @objc private func pageHistoryCleared() {
-        held = nil
-        if isOpen { reloadSource(opening: false) }
+        state.clearHistory(reload: isOpen ? { self.source?() } : nil)
+        if isOpen { refreshPopover(opening: false) }
     }
 
     private func focusInput(selectAll: Bool) {
@@ -143,18 +207,9 @@ final class AddressPicker: NSObject {
     }
 
     private func handleDismiss() {
-        suggestions.close()
-        held = nil
+        state.close()
         rowViews = []
         onDismiss?()
-    }
-
-    private func reloadSource(opening: Bool) {
-        let fresh = source?()
-        held = fresh
-        suggestions.setSections(fresh?.sections ?? [])
-        suggestions.query(typed)
-        refreshPopover(opening: opening)
     }
 
     private func refreshPopover(opening: Bool) {
@@ -169,26 +224,26 @@ final class AddressPicker: NSObject {
     }
 
     private func applyHighlight() {
-        let highlighted = suggestions.highlighted
+        let highlighted = state.highlighted
         if let highlighted, rowViews.indices.contains(highlighted) { popover.reveal(rowViews[highlighted]) }
         for (index, row) in rowViews.enumerated() { row.isHighlighted = index == highlighted }
     }
 
     private func highlightPointed(_ index: Int) {
-        guard suggestions.point(at: index) else { return }
+        guard state.point(at: index) else { return }
         for (position, row) in rowViews.enumerated() { row.isHighlighted = position == index }
     }
 
     private func buildRows() -> [ListPopover.Row] {
         rowViews = []
         var rows: [ListPopover.Row] = []
-        for section in suggestions.shown {
+        for section in state.shown {
             if !rows.isEmpty { rows.append(.sectionDivider()) }
             if let caption = section.caption { rows.append(.header(caption)) }
             for suggestion in section.suggestions {
                 let index = rowViews.count
                 let row = ListRow(suggestion.row) { [weak self] in
-                    guard let self, let pick = held?.pick(of: suggestion) else { return }
+                    guard let self, let pick = state.pick(of: suggestion) else { return }
                     choose(pick)
                 }
                 row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }
@@ -203,6 +258,13 @@ final class AddressPicker: NSObject {
 extension AddressPicker: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         type(inputField.currentEditor()?.string ?? inputField.stringValue)
+    }
+
+    // Focus moved away (for example Focus Next Pane or Palette): close without snapping focus back to the old page.
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard isOpen else { return }
+        close()
+        onFocusLost?()
     }
 
     // An IME composition owns Return, Esc and arrows, as in Find.

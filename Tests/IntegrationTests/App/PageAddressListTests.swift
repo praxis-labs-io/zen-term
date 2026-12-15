@@ -150,6 +150,74 @@ struct PageAddressListTests {
                     address: HeaderAddress.site(try #require(URL(string: fullURL)))),
                 controls: [.back, .reload, .close], onControl: { _ in })
             var ended = 0
+            var submitted: [String] = []
+            header.onAddressSubmit = { text in
+                submitted.append(text)
+                return true
+            }
+            header.onAddressEnd = { ended += 1 }
+            header.addressList = { sample }
+            contentView.addSubview(header)
+            NSLayoutConstraint.activate([
+                header.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
+                header.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
+                header.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+            ])
+            contentView.layoutSubtreeIfNeeded()
+
+            header.editAddress()
+            let picker = try #require(header.activeAddressPicker)
+            let initialCard = try #require(picker.cardView)
+            let initialFrame = try #require(picker.cardFrame)
+            #expect(picker.isOpen)
+            #expect(initialFrame.width == ChromeMetrics.Modal.palette)
+            #expect(initialFrame.minX == 10 + (880 - ChromeMetrics.Modal.palette) / 2)
+            #expect(picker.inputField.stringValue == fullURL)
+            let editor = try #require(picker.inputField.currentEditor())
+            #expect(window.firstResponder === editor)
+            #expect(editor.selectedRange == NSRange(location: 0, length: (fullURL as NSString).length))
+
+            picker.type("https://brand-new.test")
+            #expect(picker.isOpen)
+            #expect(picker.shownRowCount == 0)
+            #expect(picker.cardView === initialCard, "filtering updates rows in place")
+            #expect(picker.cardFrame?.height == ChromeMetrics.Height.lg)
+            #expect(window.firstResponder === picker.inputField.currentEditor(), "zero-match collapse kept focus")
+
+            picker.type("settings")
+            #expect(picker.shownRowCount == 1)
+            #expect(picker.cardView === initialCard)
+            #expect(window.firstResponder === picker.inputField.currentEditor(), "re-expanding kept focus")
+
+            let handled = picker.control(
+                picker.inputField, textView: try #require(picker.inputField.currentEditor() as? NSTextView),
+                doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+            #expect(handled)
+            #expect(!picker.isOpen)
+            #expect(ended == 1)
+
+            header.editAddress()
+            picker.type("https://brand-new.test")
+            picker.submitCurrent()
+            #expect(submitted == ["https://brand-new.test"])
+            #expect(!picker.isOpen)
+            #expect(ended == 2)
+        }
+    }
+
+    @Test func losingEditorFocus_closesAddressPickerWithoutRestoringPageFocus() async throws {
+        let fullURL = "https://www.example.com/docs/start"
+        let sample = list()
+        try await withBareWindow(size: NSSize(width: 900, height: 600)) { window in
+            let contentView = try #require(window.contentView)
+            let otherField = NSTextField(frame: NSRect(x: 10, y: 10, width: 200, height: 24))
+            contentView.addSubview(otherField)
+            let header = PaneHeader(
+                content: .init(
+                    process: .web, name: "Getting Started",
+                    address: HeaderAddress.site(try #require(URL(string: fullURL)))),
+                controls: [.back, .reload, .close], onControl: { _ in })
+            var ended = 0
             header.onAddressSubmit = { _ in true }
             header.onAddressEnd = { ended += 1 }
             header.addressList = { sample }
@@ -164,55 +232,42 @@ struct PageAddressListTests {
             header.editAddress()
             let picker = try #require(header.activeAddressPicker)
             #expect(picker.isOpen)
-            #expect(picker.inputField.stringValue == fullURL)
-            let editor = try #require(picker.inputField.currentEditor())
-            #expect(window.firstResponder === editor)
-            #expect(editor.selectedRange == NSRange(location: 0, length: (fullURL as NSString).length))
 
-            picker.type("zzzz")
-            #expect(picker.isOpen)
-            #expect(picker.shownRowCount == 0)
-            #expect(window.firstResponder === picker.inputField.currentEditor(), "zero-match collapse kept focus")
+            window.makeFirstResponder(otherField)
 
-            picker.type("settings")
-            #expect(picker.shownRowCount == 1)
-            #expect(window.firstResponder === picker.inputField.currentEditor(), "re-expanding kept focus")
-
-            let handled = picker.control(
-                picker.inputField, textView: try #require(picker.inputField.currentEditor() as? NSTextView),
-                doCommandBy: #selector(NSResponder.cancelOperation(_:)))
-            #expect(handled)
-            #expect(!picker.isOpen)
-            #expect(ended == 1)
+            #expect(!picker.isOpen, "moving focus away closes the picker")
+            #expect(ended == 0, "moving focus away must not snap focus back to the old page")
+            #expect(window.firstResponder === otherField.currentEditor())
         }
     }
 
-    @Test func openingBlankWebPane_opensPickerWithEmptyInputAndPlaceholder() async throws {
-        try await withBareWindow(size: NSSize(width: 320, height: 600)) { window in
+    @Test func openingBlankWebPaneCommand_opensPickerWithEmptyInputAndPlaceholder() async throws {
+        try await withBareWindow(size: NSSize(width: 700, height: 600)) { window in
             let contentView = try #require(window.contentView)
-            let header = PaneHeader(
-                content: .init(process: .web, name: "", address: HeaderAddress.of(nil, file: nil, workspace: nil)),
-                controls: [.back, .reload, .close], onControl: { _ in })
-            header.onAddressSubmit = { _ in true }
-            header.addressList = {
-                PageAddressList(history: [], openPages: [], recent: [], workspace: nil, machine: nil)
-            }
-            contentView.addSubview(header)
-            NSLayoutConstraint.activate([
-                header.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
-                header.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
-                header.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-            ])
+            let tab = TabController(initialCWD: nil, makeSurface: { RecordingSurface() })
+            defer { tab.shutdown(by: .agent) }
+            tab.view.frame = contentView.bounds
+            tab.view.autoresizingMask = [.width, .height]
+            contentView.addSubview(tab.view)
+            tab.start()
+            contentView.layoutSubtreeIfNeeded()
 
-            header.editAddress()
-            let picker = try #require(header.activeAddressPicker)
+            tab.openWebPane("", toward: .right)
+            contentView.layoutSubtreeIfNeeded()
+
+            let webHeader = try #require(Self.headers(in: tab.view).first { $0.holdsAddress })
+            let picker = try #require(webHeader.activeAddressPicker)
             #expect(picker.isOpen)
             #expect(picker.inputField.stringValue == "")
             #expect(picker.inputField.placeholderAttributedString?.string == AddressPicker.placeholder)
             #expect(window.firstResponder === picker.inputField.currentEditor())
-            #expect(picker.cardFrame?.width == 300)
+            #expect(picker.cardFrame?.width == webHeader.bounds.width)
             picker.close()
         }
+    }
+
+    private static func headers(in view: NSView) -> [PaneHeader] {
+        (view as? PaneHeader).map { [$0] } ?? view.subviews.flatMap(headers(in:))
     }
 
 }
