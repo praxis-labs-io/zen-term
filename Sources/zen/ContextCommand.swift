@@ -46,10 +46,9 @@ struct ContextCommand: AsyncParsableCommand {
         return try await verbs.server.call { server in
             let panes = try await ServerPanes.read(server, caller: verbs.server.caller, shown: verbs.shown)
             let pane = panes.listing(try panes.pane(nil))
-            return AgentContext(
-                pane: pane.argument, paneIsZenPane: AgentContext.isZenPane(token: pane.token, environment: environment),
-                machine: server.machineName, name: pane.name,
-                parent: pane.parent.map(String.init) ?? pane.parentAddress)
+            return AgentContext(pane: pane, machine: server.machineName) { address in
+                (try? panes.pane(.name(address)))?.address == address
+            }
         }
     }
 }

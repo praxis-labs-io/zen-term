@@ -115,7 +115,7 @@ final class ServerCloseTests: XCTestCase {
             Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"],
             "its helpers, not one run to outlive it, and the tabs they empty")
         XCTAssertEqual(
-            close.refusal?.message, "Closing pane 31 would close the window and stop npm run dev, review and Scratch.")
+            close.refusal?.message, "Closing pane t1 would close the window and stop npm run dev, review and Scratch.")
         XCTAssertThrowsError(try close.check(in: layout, force: false))
         XCTAssertNoThrow(try close.check(in: layout, force: true))
     }
@@ -133,7 +133,7 @@ final class ServerCloseTests: XCTestCase {
 
         XCTAssertThrowsError(try ServerClose.pane(try layout.pane(33), in: layout)) { error in
             XCTAssertEqual(
-                error as? ZenFailure, .app("Pane 33 is a drawer, which pane.close leaves open. (bad_request)"))
+                error as? ZenFailure, .app("Pane t3 is a drawer, which pane.close leaves open. (bad_request)"))
         }
     }
 
@@ -174,7 +174,7 @@ final class ServerCloseTests: XCTestCase {
         let close = try ServerClose.pane(try layout.pane(31), in: layout)
 
         XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "air/t9"])
-        XCTAssertEqual(close.refusal?.message, "Closing pane 31 would stop review.")
+        XCTAssertEqual(close.refusal?.message, "Closing pane t1 would stop review.")
         XCTAssertThrowsError(try close.check(in: layout, force: false))
         let effects = try await run(close, in: layout, unreachable: ["air/t9"])
         let tab = await effects.document.workspaces.first?.tabs.first
@@ -355,7 +355,7 @@ final class ServerCloseTests: XCTestCase {
 
         XCTAssertEqual(Set(close.ending.map(\.address)), ["t4", "t7"])
         XCTAssertEqual(close.keyed?.key, .tab(secondTab))
-        XCTAssertEqual(close.refusal?.message, "Closing pane 34 would stop scratch.")
+        XCTAssertEqual(close.refusal?.message, "Closing pane t4 would stop scratch.")
     }
 
     func test_aClosedTab_leavesTheDocumentByItsKey_whenItsPaneHasNoLiveTerminal() async throws {
@@ -379,7 +379,7 @@ final class ServerCloseTests: XCTestCase {
         let workspace = ServerClose.workspace(try alone.workspace("app"), in: alone)
 
         XCTAssertEqual(tab.refusal?.message, "Closing tab \(secondTab.uuidString) would close the window.")
-        XCTAssertEqual(pane.refusal?.message, "Closing pane 34 would close the window.")
+        XCTAssertEqual(pane.refusal?.message, "Closing pane t4 would close the window.")
         XCTAssertEqual(workspace.refusal?.message, "Closing workspace app would close the window.")
         XCTAssertNil(ServerClose.tab(try alone.tab(secondTab.uuidString), in: alone).refusal)
         let other = LayoutDocument.Workspace(

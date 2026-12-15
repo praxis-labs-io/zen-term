@@ -47,12 +47,12 @@ struct Zen: ParsableCommand {
             case .app(let client):
                 let view = try client.send(.view, expecting: ViewResult.self)
                 list = ServerListing.list(await Self.terminals(of: view.server), view: view)
-                caller = client.caller?.pane.map(String.init)
+                caller = client.caller?.pane.flatMap { view.pane(token: $0)?.argument }
             case .server(let server):
                 let layout = try await server.call { try await ServerLayout.read($0, caller: server.caller) }
                 for line in ServerListing.unlisted(layout) { Zen.printError("zen: \(line)") }
                 list = ServerListing.list(layout, view: nil)
-                caller = ServerListing.caller(layout)
+                caller = layout.callerTerminal?.address
             }
             print(pretty ? ListTree.text(list, caller: caller) : try JSONOutput.text(list))
         }

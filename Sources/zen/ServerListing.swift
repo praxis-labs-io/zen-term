@@ -27,10 +27,6 @@ enum ServerListing {
             + unread.map { "\($0)'s layout can't be read, so its workspaces aren't listed." }
     }
 
-    static func caller(_ layout: ServerLayout) -> String? {
-        layout.callerTerminal.map { PaneListing.pane(of: $0, startedOn: layout.core).argument }
-    }
-
     private static func workspace(of shown: ViewResult.Workspace, in layout: ServerLayout) -> ListResult.Workspace {
         ListResult.Workspace(
             title: shown.title, folder: shown.folder, machine: shown.machine, configured: shown.configured,

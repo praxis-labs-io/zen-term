@@ -1,4 +1,5 @@
 import ArgumentParser
+import ControlProtocol
 
 // What an agent's session start hook tells it: the pane it runs in, its machine, and as a helper, how to reach its
 // parent.
@@ -13,22 +14,22 @@ struct AgentContext: Equatable {
     }
 
     let pane: String
-    let paneIsZenPane: Bool
     let machine: String?
     let helper: Helper?
 
     // A parent address goes into a command the agent runs, so one that isn't a plain address is left out.
-    init(pane: String, paneIsZenPane: Bool, machine: String?, name: String?, parent: String?) {
-        self.pane = pane
-        self.paneIsZenPane = paneIsZenPane
+    init(pane: ListResult.Pane, machine: String?, parentAddressResolves: (String) -> Bool) {
+        self.pane = pane.argument
         self.machine = machine.map(Self.quotable)
-        helper = parent.flatMap { parent in
-            Self.isAddress(parent) ? Helper(name: name.map(Self.quotable), parent: parent) : nil
+        let address = pane.parentAddress.flatMap { address in
+            pane.parent == nil || parentAddressResolves(address) ? address : nil
+        }
+        helper = (address ?? pane.parent.map(String.init)).flatMap { parent in
+            Self.isAddress(parent) ? Helper(name: pane.name.map(Self.quotable), parent: parent) : nil
         }
     }
 
     func text(for agent: Agent?) -> String {
-        let named = paneIsZenPane ? "ZenTerm pane \(pane) (`$ZEN_PANE`)" : "ZenTerm pane \(pane)"
         let machine = machine.map { ", on the machine `\($0)`" } ?? ""
         let skill =
             switch agent {
@@ -37,7 +38,7 @@ struct AgentContext: Equatable {
             default: "the `zen` skill"
             }
         return """
-            This session runs in \(named), the user's terminal\(machine). The `zen` CLI controls it.\(helperLines(agent))
+            This session runs in ZenTerm pane \(pane), the user's terminal\(machine). The `zen` CLI controls it.\(helperLines(agent))
 
             Your first action after the user's first prompt: load \(skill), then run `zen list --pretty` to see what \
             is already running before you start anything.
@@ -66,11 +67,6 @@ struct AgentContext: Equatable {
             message. A send that prints `{"queued":true}` arrives on its own once the user sends or clears their \
             text\(typing); don't send it again.
             """
-    }
-
-    static func isZenPane(token: Int?, environment: [String: String]) -> Bool {
-        guard let token, let zenPane = environment["ZEN_PANE"] else { return false }
-        return String(token) == zenPane
     }
 
     private static func quotable(_ text: String) -> String {

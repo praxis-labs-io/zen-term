@@ -136,7 +136,7 @@ final class ListTreeTests: XCTestCase {
             """)
     }
 
-    func test_withNoApp_theWorkspacesStartTheTree_andACallerByAddressIsMarkedYou() {
+    func test_withNoApp_theWorkspacesStartTheTree_andAddressComesBeforeToken() {
         let list = ListResult(windows: [
             .init(
                 id: nil, key: nil,
@@ -148,7 +148,7 @@ final class ListTreeTests: XCTestCase {
                                 id: "6F1C", title: "zsh", active: nil,
                                 panes: [
                                     .init(
-                                        token: nil, address: "t4", drawer: nil, title: "", cwd: nil, busy: false,
+                                        token: 9, address: "t4", drawer: nil, title: "", cwd: nil, busy: false,
                                         agent: nil)
                                 ])
                         ])

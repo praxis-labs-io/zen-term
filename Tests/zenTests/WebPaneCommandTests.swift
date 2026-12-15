@@ -56,13 +56,25 @@ final class WebPaneCommandTests: XCTestCase {
         }
         let others = Self.page(40, name: "preview", parent: 7)
 
-        XCTAssertNil(WebPane.find(.name("preview"), in: Self.view([others, terminal(3)]), caller: 3))
-        XCTAssertNil(WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: 3))
-        XCTAssertNil(WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: nil))
+        XCTAssertNil(try WebPane.find(.name("preview"), in: Self.view([others, terminal(3)]), caller: 3))
+        XCTAssertNil(try WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: 3))
+        XCTAssertNil(try WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: nil))
         let own = Self.page(41, name: "preview", parent: 3)
-        XCTAssertEqual(WebPane.find(.name("preview"), in: Self.view([terminal(5), own]), caller: 3)?.token, 41)
-        XCTAssertEqual(WebPane.find(.name("preview"), in: Self.view([terminal(3), own]), caller: 3)?.token, 41)
-        XCTAssertEqual(WebPane.find(.name("preview"), in: Self.view([own, terminal(3)]), caller: 3)?.token, 41)
+        XCTAssertEqual(try WebPane.find(.name("preview"), in: Self.view([terminal(5), own]), caller: 3)?.token, 41)
+        XCTAssertEqual(try WebPane.find(.name("preview"), in: Self.view([terminal(3), own]), caller: 3)?.token, 41)
+        XCTAssertEqual(try WebPane.find(.name("preview"), in: Self.view([own, terminal(3)]), caller: 3)?.token, 41)
+    }
+
+    func test_aWebPaneNameThatMatchesATerminalAddressIsAmbiguous() {
+        let terminal = ListResult.Pane(
+            token: 9, address: "t7", drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
+        let view = Self.view([Self.page(40, name: "t7", parent: 3), terminal])
+
+        XCTAssertThrowsError(try WebPane.find(.name("t7"), in: view, caller: 3)) { error in
+            XCTAssertEqual(
+                error as? ZenFailure, .app("t7 is the name of pane 40 and the address of pane 9. (ambiguous)"))
+        }
+        XCTAssertEqual(try WebPane.find(.token(40), in: view, caller: 3)?.token, 40)
     }
 
     func test_aMissingFileIsRefusedRatherThanSearchedFor() {
@@ -81,15 +93,15 @@ final class WebPaneCommandTests: XCTestCase {
     func test_aNameReachesTheCallersPageBeforeAnotherPanes() {
         let view = Self.view([Self.page(40, name: "app", parent: 7), Self.page(41, name: "app", parent: 3)])
 
-        XCTAssertEqual(WebPane.find(.name("app"), in: view, caller: 3)?.token, 41)
-        XCTAssertEqual(WebPane.find(.name("app"), in: view, caller: nil)?.token, 40)
-        XCTAssertEqual(WebPane.find(.token(41), in: view, caller: nil)?.token, 41)
+        XCTAssertEqual(try WebPane.find(.name("app"), in: view, caller: 3)?.token, 41)
+        XCTAssertEqual(try WebPane.find(.name("app"), in: view, caller: nil)?.token, 40)
+        XCTAssertEqual(try WebPane.find(.token(41), in: view, caller: nil)?.token, 41)
     }
 
     func test_aTerminalPaneIsNoWebPane() {
         let terminal = ListResult.Pane(token: 9, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: "app")
 
-        XCTAssertNil(WebPane.find(.name("app"), in: Self.view([terminal]), caller: nil))
+        XCTAssertNil(try WebPane.find(.name("app"), in: Self.view([terminal]), caller: nil))
     }
 
     func test_openSendsANewTabWithoutSplit_andTakesOneOfSplitOrTab() throws {
