@@ -191,7 +191,7 @@ zen pane close app                             # once you have what you need
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
   `url`, `title` and HTTP `status` as JSON. When the load fails they exit 1
   and still print the pane, so close it. A 404 or 500 page loads, so they
-  exit 0: read `status` to tell.
+  exit 0: read `status` to tell. A missing file is a failed load.
 - A page that renders after it loads, such as a dev server's app, needs
   `--wait-for "<text>"` on `open` or `navigate`: they answer once its text
   shows, or exit 1 after 15 seconds.

@@ -576,7 +576,8 @@ public final class PageSurface: NSObject, ServedPage {
                     self.failedBeforeCommit = true
                     self.failure = PageFailure(
                         url: self.pendingURL, code: nil,
-                        message: "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)")
+                        message: "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)",
+                        missing: self.missing(after: error))
                     self.delegate?.pageDidChange(self)
                     self.resumeWaiters()
                     self.keepServedInHistory()
@@ -651,6 +652,26 @@ public final class PageSurface: NSObject, ServedPage {
             let offset = coordinates.count == 2 ? CGPoint(x: coordinates[0], y: coordinates[1]) : nil
             self.reload(preservingScroll: offset)
         }
+    }
+
+    private func missing(after refusal: Error) -> PageFailure.Missing? {
+        switch refusal as? PageFolderRefusal {
+        case .missing?: .folder
+        case .unreachable?: tunnel.map { .machine($0.machine) }
+        case nil: nil
+        }
+    }
+
+    // The folder server answers 404 for a file its folder no longer holds, and that page loads.
+    private var missingServedFile: PageFailure? {
+        guard loadedStatus == 404, let file = pageURL.flatMap(servedFile(at:)) else { return nil }
+        return PageFailure(url: file, code: nil, message: "No file at \(file.path).", missing: .file)
+    }
+
+    /// Loads the failed file again once its folder, missing or out of reach when the page asked, is served.
+    public func servedFolderReturned(_ folder: URL) {
+        guard !hasEnded, fileLoad == nil, let missing = failure?.missing, missing != .file else { return }
+        retryFailedLoad()
     }
 
     /// Loads the file the page shows at `folder`'s new `base`, since the page's URL went with the old one.
@@ -1287,6 +1308,11 @@ extension PageSurface: WKNavigationDelegate {
         coverTimeout = nil
         endRaces()
         recordStatus(of: webView)
+        if let missing = missingServedFile {
+            failedBeforeCommit = false
+            failure = missing
+            delegate?.pageDidChange(self)
+        }
         keepServedInHistory()
         show(favicon: faviconSite.flatMap { favicons?.cached(for: $0) })
     }
@@ -1298,7 +1324,7 @@ extension PageSurface: WKNavigationDelegate {
             self.folderReloadScrollCheck = nil
             webView.evaluateJavaScript("globalThis.zenFinishReloadScroll?.()", in: nil, in: .defaultClient) { _ in }
         }
-        failure = nil
+        failure = missingServedFile
         if cover != nil, webView.window?.isVisible == true {
             finishedBehindCover = true
             coverTimeout = Task { [weak self] in

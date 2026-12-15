@@ -76,6 +76,24 @@ final class ServedPageTests {
         #expect(folders.servedFolders.isEmpty)
     }
 
+    @Test func aMissingFileShowsFileNotFound_andThePageLoadsWhenTheFileAppears() async throws {
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        let report = site.appending(path: "report.html")
+        page.load(report)
+
+        _ = await page.settled(within: 10)
+        #expect(page.failure?.missing == .file)
+        #expect(page.failure?.url == report)
+        await waitUntil("the folder to be watched", timeout: TestServerRoot.answerTimeout) {
+            !folders.watchedFolders.isEmpty
+        }
+
+        try "<p>arrived</p>".write(to: report, atomically: true, encoding: .utf8)
+        await waitUntil("the file to load", timeout: TestServerRoot.answerTimeout) { page.failure == nil }
+        #expect(await page.waitForText("arrived", within: 5))
+    }
+
     private func loadTallPage(_ page: PageSurface) async throws -> URL {
         page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         let tall = site.appending(path: "tall.html")
