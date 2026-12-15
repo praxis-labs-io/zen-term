@@ -149,6 +149,14 @@ final class PageFolders: PageFolderServer {
 
     var servedFolders: Set<Folder> { Set(served.keys) }
 
+    func folder(serving url: URL) -> (folder: URL, base: URL)? {
+        let shown = url.absoluteString
+        for (asked, canonical) in canonicalByPath where asked.machine == nil {
+            if let base = served[canonical], shown.hasPrefix(base.absoluteString) { return (asked.path, base) }
+        }
+        return nil
+    }
+
     private func isHeld(_ folder: Folder) -> Bool {
         holders.values.contains { holder in
             holder.page != nil && holder.folders.contains { canonicalByPath[$0] == folder }

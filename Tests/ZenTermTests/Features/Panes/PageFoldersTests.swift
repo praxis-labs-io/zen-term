@@ -180,6 +180,23 @@ struct PageFoldersTests {
         #expect(asked == 1)
     }
 
+    @Test func aServedURLNamesItsFolderOnThisMacUntilNoPageHoldsIt() async throws {
+        let server = Server()
+        let folders = folders(server)
+        folders.watchFolder = nil
+        let page = Page()
+        let base = try await folders.serve(site, on: nil, for: page)
+        _ = try await folders.serve(site, on: "air", for: Page())
+
+        let found = try #require(folders.folder(serving: base.appending(path: "sub/index.html")))
+        #expect(found.folder == site && found.base == base)
+        #expect(folders.folder(serving: try #require(URL(string: "http://127.0.0.1:4001/air/site/x.html"))) == nil)
+        #expect(folders.folder(serving: try #require(URL(string: "http://127.0.0.1:9/other/"))) == nil)
+
+        folders.keep([], for: page)
+        #expect(folders.folder(serving: base) == nil)
+    }
+
     @Test func withoutAServerAServeThrowsAndHoldsNothingServed() async {
         let folders = PageFolders()
 

@@ -109,6 +109,38 @@ final class ServedPageTests {
         #expect(await page.waitForText("arrived", within: 5))
     }
 
+    @Test func aPageLoadedAtAFoldersServedAddressComesBackServedAfterTheAddressIsGone() async throws {
+        folders.watchFolder = nil
+        let file = site.appending(path: "index.html")
+        let opened = PageSurface(folders: folders)
+        defer { opened.end() }
+        opened.load(file)
+        try #require(await opened.settled(within: 10).error == nil)
+        let served = try #require(opened.url)
+
+        let visitor = PageSurface(folders: folders)
+        defer { visitor.end() }
+        visitor.load(served)
+        try #require(await visitor.settled(within: 10).error == nil)
+        #expect(visitor.savedAddress == file)
+        let state = visitor.sessionState
+        let address = try #require(visitor.savedAddress)
+        let savedFolders = visitor.servedFolders
+
+        opened.end()
+        visitor.end()
+        await waitUntil("the old served address to go", timeout: TestServerRoot.answerTimeout) {
+            (try? await URLSession.shared.data(from: served)) == nil
+        }
+
+        let restored = PageSurface(folders: folders)
+        defer { restored.end() }
+        restored.restore(state, else: address, serving: savedFolders)
+        #expect(await restored.settled(within: 10).error == nil)
+        #expect(restored.source == file)
+        #expect(await restored.waitForText("fetched", within: 5))
+    }
+
     private func loadTallPage(_ page: PageSurface) async throws -> URL {
         page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         let tall = site.appending(path: "tall.html")
