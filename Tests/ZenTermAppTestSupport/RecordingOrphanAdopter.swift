@@ -1,5 +1,6 @@
 #if DEBUG
     import Foundation
+    import TerminalKit
 
     @testable import ZenTerm
 
@@ -52,9 +53,9 @@
             return true
         }
 
-        func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
+        func adoptScratch(_ terminal: LiveTerminal, forTab key: UUID) -> Bool {
             guard tabs.contains(key) else { return false }
-            adoptedScratch.append(address)
+            adoptedScratch.append(terminal.address)
             return true
         }
     }

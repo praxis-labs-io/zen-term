@@ -132,8 +132,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.onSurfaceRegistered = { [weak self] surface, tab in
             self?.attentionCoordinator.register(surface, tab: tab)
         }
-        controller.onSurfaceReleased = { [weak self] surface in
+        controller.onSurfaceReleased = { [weak self] surface, pane in
             self?.attentionCoordinator.release([surface])
+            pane.map { self?.controlCoordinator.paneTokensReleased([$0]) }
         }
         controller.onProgramLaunched = { [weak self] surface, command in
             self?.attentionCoordinator.programLaunched(surface, command)
@@ -1509,7 +1510,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func closeStakes(workspace id: WorkspaceID) -> CloseStakes? { controlCoordinator.closeStakes(workspace: id) }
 
-    func focusedPane(of tab: TabID) -> PaneHandle? { controlCoordinator.focusedPane(of: tab) }
+    func focusedPane(of tab: TabID) -> PaneHandle? { TabPlace(window: self, id: tab).focusedPane }
 
     func splitPane(_ token: Int, in tab: TabID, axis: SplitAxis, command: PaneProgram?, cwd: URL?)
         -> PaneSplitResult?
@@ -1561,8 +1562,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var configuredFolders: [(UUID, URL)] { controlCoordinator.configuredFolders }
 
-    func adoptScratch(_ address: String, forTab key: UUID) -> Bool {
-        controlCoordinator.adoptScratch(address, forTab: key)
+    func adoptScratch(_ terminal: LiveTerminal, forTab key: UUID) -> Bool {
+        TabPlace.adoptScratch(terminal, key: key, in: self)
     }
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
@@ -2119,16 +2120,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func keyReachedFocus(_ event: NSEvent) { attentionCoordinator.keyReachedFocus() }
 
-    func focus(_ surface: SurfaceID, in tab: TabID) {
-        reveal(tab)
-        if let c = controller(tab), c.isFloatPane(surface), let view = c.surface(surface) {
-            forms.cancelConfirm(navigating: true)
-            guard !isConfirmOpen else { return }
-            return floats.showPane(view, id: surface, tab: tab)
-        }
-        if floats.isOpen { closeFloatForTabChange() }
-        controller(tab)?.focus(surface: surface)
-    }
+    func focus(_ surface: SurfaceID, in tab: TabID) { TabPlace(window: self, id: tab).focus(surface) }
 
     func openWorkspaceForTesting(_ ws: Workspace, origin: WorktreeOrigin? = nil) {
         workspacesCoordinator.openWorkspace(ws, origin: origin)

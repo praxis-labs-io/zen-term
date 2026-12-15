@@ -1,5 +1,7 @@
 import AppKit
+import Testing
 import XCTest
+import ZenTermTestSupport
 
 @testable import ServerKit
 @testable import TerminalKit
@@ -11,6 +13,7 @@ private final class UnservedSurface: NSObject, TerminalSurface, TerminalSurfaceD
     var isFocused = false
     private(set) var isStarted = false
     private(set) var exited = false
+    private(set) var failedToStart = false
     var hasTakenInput = false
     func start(_ config: TerminalSurfaceConfig) { isStarted = true }
     func focus() {}
@@ -22,6 +25,7 @@ private final class UnservedSurface: NSObject, TerminalSurface, TerminalSurfaceD
     func scroll(_ command: TerminalScroll) {}
     func text(lastLines count: Int) -> String? { nil }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) { exited = true }
+    func surfaceDidFailToStart(_ s: TerminalSurface) { failedToStart = true }
 }
 
 @MainActor
@@ -283,5 +287,27 @@ final class TerminalServerRequestTests: XCTestCase {
             reported: ServerMachineFacts(home: nil, shell: nil, integration: "/a/ghostty"))
         XCTAssertEqual(fromApp.integration, "/a/ghostty")
         XCTAssertEqual(fromApp.home, NSHomeDirectory())
+    }
+}
+
+@Suite(.leakChecked)
+@MainActor
+struct TerminalServerStartPolicyTests {
+    @Test func aServerOnlyLaunchRefusesADirectSurface() async {
+        let server = TerminalServer(executable: URL(fileURLWithPath: "/usr/bin/false"), session: nil)
+        let surface = UnservedSurface()
+        surface.delegate = surface
+        let config = TerminalSurfaceConfig(command: "/bin/sh")
+
+        server.start(surface, config, labels: [:], requiresServer: true)
+
+        #expect(surface.failedToStart)
+        #expect(!surface.isStarted)
+        let address = await server.launchedAddress(of: surface)
+        #expect(address == nil)
+
+        let ordinary = UnservedSurface()
+        server.start(ordinary, config, labels: [:])
+        #expect(ordinary.isStarted)
     }
 }

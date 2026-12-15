@@ -109,10 +109,23 @@ final class ControlRequestTests: XCTestCase {
             ControlCommand.allCases.map(\.rawValue),
             [
                 "view", "workspace.open", "workspace.switch", "workspace.rename", "workspace.close",
-                "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.focus", "pane.close", "pane.place",
+                "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.drawer", "pane.scratch",
+                "pane.focus", "pane.close", "pane.place",
                 "pane.snapshot", "pane.resize", "page.open", "page.navigate", "page.read", "page.eval",
                 "page.console", "page.wait", "worktree.open", "worktree.close", "action", "ssh.askpass",
             ])
+    }
+
+    func test_auxiliaryPaneRequestsRoundTrip() throws {
+        let drawer = ControlRequest(
+            id: 7, cmd: .paneDrawer,
+            args: ControlArgs(tab: "w1.t3", focus: true, edge: .bottom, cwd: "/tmp", command: "echo ready"))
+        let scratch = ControlRequest(id: 8, cmd: .paneScratch, args: ControlArgs(workspace: "Work"))
+        for request in [drawer, scratch] {
+            XCTAssertEqual(try ControlRequest.decode(ControlWire.line(request)).get(), request)
+        }
+        XCTAssertEqual(
+            rejection(#"{"v":1,"id":9,"cmd":"pane.drawer","args":{"edge":"down"}}"#)?.error.code, .badRequest)
     }
 
     func test_aReadThatAsksForLinksRoundTrips() throws {

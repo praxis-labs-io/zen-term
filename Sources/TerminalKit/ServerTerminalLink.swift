@@ -42,7 +42,21 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     private var followsCursor = false
     private var shownOwner: SizeSetter?? = .some(nil)
 
-    @MainActor var address: String?
+    @MainActor private var addressWaiters: [CheckedContinuation<Void, Never>] = []
+    @MainActor var address: String? {
+        didSet { if address != nil { finishWaitingForAddress() } }
+    }
+
+    @MainActor func waitForAddress() async {
+        if address != nil { return }
+        await withCheckedContinuation { addressWaiters.append($0) }
+    }
+
+    @MainActor func finishWaitingForAddress() {
+        let waiting = addressWaiters
+        addressWaiters = []
+        for waiter in waiting { waiter.resume() }
+    }
     // A detached link's surface closing leaves its terminal running.
     @MainActor var isDetached = false
     // Nil until the pane closes; a run that lands after the close ends as that closer asked.

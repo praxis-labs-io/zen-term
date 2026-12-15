@@ -49,6 +49,45 @@ final class TabControllerSurfaceStartTests {
         #expect(spawned.allSatisfy { $0.startCount == 0 }, "nothing may start a surface behind the tab's back")
     }
 
+    @Test(arguments: [DrawerEdge.bottom, .right])
+    func auxiliaryDrawerStartsHiddenAndFocusRevealsTheSameSurface(_ edge: DrawerEdge) throws {
+        let controller = makeController()
+        controller.start()
+        let folder = URL(fileURLWithPath: "/tmp/project", isDirectory: true)
+
+        controller.startDrawer(edge, command: "printf ZEN_932", cwd: folder)
+        let drawer = try #require(controller.drawerHandle(edge))
+        let id = try #require(drawer.surfaceID)
+        #expect(controller.isOnScreen(id) == false)
+        #expect(NavRegistry.shared.isLive(token: drawer.token))
+        #expect(starts.count == 2)
+
+        controller.startDrawer(edge, command: nil, cwd: nil)
+        controller.focus(surface: id)
+        #expect(controller.isOnScreen(id))
+        #expect(controller.focusedSurfaceID == id)
+        #expect(controller.drawerHandle(edge)?.token == drawer.token)
+        #expect(starts.count == 2)
+    }
+
+    @Test(arguments: [DrawerEdge.bottom, .right])
+    func auxiliaryDrawerFailureReleasesTheSlotAndToken(_ edge: DrawerEdge) throws {
+        let controller = makeController()
+        var failedToken: Int?
+        controller.start()
+
+        controller.startDrawer(edge, command: "echo failed", cwd: nil) { surface, _, config, _ in
+            failedToken = config.environment[NavSocketServer.paneTokenKey].flatMap(Int.init)
+            surface.delegate?.surfaceDidFailToStart(surface)
+        }
+
+        let token = try #require(failedToken)
+        #expect(controller.drawerHandle(edge) == nil)
+        #expect(!NavRegistry.shared.isLive(token: token))
+        controller.startDrawer(edge, command: nil, cwd: nil)
+        #expect(controller.drawerHandle(edge)?.token != token)
+    }
+
     @Test func panesAndDrawers_startOnTheWorkspacesMachine_inTheTabsFolder() {
         let folder = URL(fileURLWithPath: "/Users/drew/code/app", isDirectory: true)
         let air = ShellMachine.machine("air", MachineFacts(home: "/Users/drew", shell: ["/bin/zsh"], integration: nil))

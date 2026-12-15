@@ -7,8 +7,13 @@ import WorktreeKit
 enum ToolFloatLaunch {
     private static let lookupTimeout: TimeInterval = 30
 
-    static func config(_ spec: ToolFloat, cwd: URL?, on machine: ShellMachine) -> TerminalSurfaceConfig {
-        guard !spec.command.isEmpty else { return ShellLaunch.shell(cwd: cwd, on: machine) }
+    static func config(_ spec: ToolFloat, cwd: URL?, on machine: ShellMachine, token: Int? = nil)
+        -> TerminalSurfaceConfig
+    {
+        guard !spec.command.isEmpty else {
+            let env = token.map { PaneEnvironment.variables(base: [:], token: $0) } ?? [:]
+            return ShellLaunch.shell(cwd: cwd, env: env, on: machine)
+        }
         let argv = loginShell(running: { _ in spec.command }, on: machine)
         return TerminalSurfaceConfig(
             command: argv[0], args: Array(argv.dropFirst()),

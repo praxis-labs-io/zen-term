@@ -238,7 +238,7 @@ final class TabController: NSObject {
 
     func isFloatPane(_ surface: SurfaceID) -> Bool { paneFloats.contains(surface: surface) }
 
-    private func drawerHandle(_ edge: DrawerEdge) -> PaneHandle? {
+    func drawerHandle(_ edge: DrawerEdge) -> PaneHandle? {
         let drawer: (token: Int?, id: SurfaceID?, surface: TerminalSurface?)
         switch edge {
         case .bottom: drawer = (bottomDrawerToken, bottomDrawerSurfaceID, bottomDrawerSurface)
@@ -691,6 +691,13 @@ final class TabController: NSObject {
         }
     }
 
+    func startDrawer(_ edge: DrawerEdge, command: String?, cwd: URL?, start: SurfaceStart? = nil) {
+        switch edge {
+        case .bottom: _ = ensureBottomDrawerPanel(running: command, in: cwd, start: start)
+        case .right: _ = ensureRightDrawerPanel(running: command, in: cwd, start: start)
+        }
+    }
+
     func toggleBottomDrawer() {
         if isZoomed, zoomedPanel != .bottomDrawer { return zoomDrawer(.bottom) }
         exitZoomIfNeeded(animated: false)
@@ -707,9 +714,12 @@ final class TabController: NSObject {
         }
     }
 
-    private func ensureBottomDrawerPanel(restoring restored: LayoutDocument.Terminal? = nil) -> PanelHostView {
+    private func ensureBottomDrawerPanel(
+        restoring restored: LayoutDocument.Terminal? = nil, running program: String? = nil, in folder: URL? = nil,
+        start: SurfaceStart? = nil
+    ) -> PanelHostView {
         if let existing = bottomDrawerPanel { return existing }
-        let command = restored == nil ? bottomDrawerCommand : nil
+        let command = restored == nil ? program ?? bottomDrawerCommand.flatMap { $0 == "shell" ? nil : $0 } : nil
         let surface = makeSurface()
         surface.delegate = self
         let token = registerDrawerToken(.bottomDrawer, restoring: restored?.pane)
@@ -717,24 +727,24 @@ final class TabController: NSObject {
         let surfaceID = SurfaceIDs.mint()
         bottomDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
-        let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
-        announceLaunch(surfaceID, command)
+        let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? folder ?? sessionCWD
         bottomDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .bottom, surface: surface, id: surfaceID)
         bottomDrawerPanel = panel
+        (start ?? startSurface)(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
+        announceLaunch(surfaceID, command)
         return panel
     }
 
     private func announceLaunch(_ surface: SurfaceID, _ command: String?) {
-        guard let command, command != "shell" else { return }
+        guard let command else { return }
         onProgramLaunched?(surface, command)
     }
 
     private func drawerConfig(command: String?, token: Int, cwd: URL?) -> TerminalSurfaceConfig {
         let env = PaneEnvironment.variables(base: workspaceEnv, token: token)
         var config =
-            if let command, command != "shell" {
+            if let command {
                 ShellLaunch.program(command, cwd: cwd, env: env, on: machine())
             } else {
                 ShellLaunch.shell(cwd: cwd, env: env, on: machine())
@@ -795,9 +805,12 @@ final class TabController: NSObject {
         }
     }
 
-    private func ensureRightDrawerPanel(restoring restored: LayoutDocument.Terminal? = nil) -> PanelHostView {
+    private func ensureRightDrawerPanel(
+        restoring restored: LayoutDocument.Terminal? = nil, running program: String? = nil, in folder: URL? = nil,
+        start: SurfaceStart? = nil
+    ) -> PanelHostView {
         if let existing = rightDrawerPanel { return existing }
-        let command = restored == nil ? rightDrawerCommand : nil
+        let command = restored == nil ? program ?? rightDrawerCommand.flatMap { $0 == "shell" ? nil : $0 } : nil
         let surface = makeSurface()
         surface.delegate = self
         let token = registerDrawerToken(.rightDrawer, restoring: restored?.pane)
@@ -805,12 +818,12 @@ final class TabController: NSObject {
         let surfaceID = SurfaceIDs.mint()
         rightDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
-        let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? sessionCWD
-        startSurface(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
-        announceLaunch(surfaceID, command)
+        let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? folder ?? sessionCWD
         rightDrawerSurface = surface
         let panel = makeDrawerPanel(edge: .right, surface: surface, id: surfaceID)
         rightDrawerPanel = panel
+        (start ?? startSurface)(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
+        announceLaunch(surfaceID, command)
         return panel
     }
 

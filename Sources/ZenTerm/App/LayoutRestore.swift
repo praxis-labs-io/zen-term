@@ -98,7 +98,7 @@ nonisolated struct LayoutRestore {
 
     let windows: [Window]
     let orphans: [Orphan]
-    let scratchByTab: [UUID: String]
+    let scratchByTab: [UUID: LiveTerminal]
     // A tool float is no pane and only a tab's one Scratch is kept, so every other tool float's terminal is stray too.
     let strayScratch: [String]
     // Running drawer and float pane terminals of a tab that closed with its last pane.
@@ -197,8 +197,8 @@ nonisolated struct LayoutRestore {
     }
 
     // Each tab keeps its first Scratch. Every other tool float's terminal, and a Scratch with no tab or a second one, is stray.
-    static func tools(among terminals: [LiveTerminal]) -> (scratchByTab: [UUID: String], stray: [String]) {
-        var scratchByTab: [UUID: String] = [:]
+    static func tools(among terminals: [LiveTerminal]) -> (scratchByTab: [UUID: LiveTerminal], stray: [String]) {
+        var scratchByTab: [UUID: LiveTerminal] = [:]
         var stray: [String] = []
         for terminal in terminals where terminal.labels[ServerLabel.tool] != nil {
             guard terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool,
@@ -207,7 +207,7 @@ nonisolated struct LayoutRestore {
                 stray.append(terminal.address)
                 continue
             }
-            scratchByTab[tab] = terminal.address
+            scratchByTab[tab] = terminal
         }
         return (scratchByTab, stray)
     }

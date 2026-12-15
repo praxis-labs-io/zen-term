@@ -57,6 +57,40 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(try Zen.parseAsRoot(["pane", "get"]) as? PaneCommands.Get).pane)
     }
 
+    func test_auxiliaryPanesParseTheirTargetsAndCommands() throws {
+        let drawer = try XCTUnwrap(
+            Zen.parseAsRoot([
+                "pane", "drawer", "bottom", "--tab", "w1.t3", "--focus", "--cwd", "child",
+                "--", "echo", "two words", "--flag",
+            ]) as? PaneCommands.Drawer)
+        XCTAssertEqual(
+            drawer.options.args(edge: drawer.edge, folder: "/work"),
+            ControlArgs(
+                tab: "w1.t3", focus: true, edge: .bottom, cwd: "/work/child", command: "echo 'two words' --flag"))
+
+        let right = try XCTUnwrap(Zen.parseAsRoot(["pane", "drawer", "right"]) as? PaneCommands.Drawer)
+        XCTAssertEqual(right.options.args(edge: right.edge), ControlArgs(edge: .right))
+
+        let scratch = try XCTUnwrap(
+            Zen.parseAsRoot(["pane", "scratch", "--workspace", "./work", "--cwd", "~/src", "--", "make; pwd"])
+                as? PaneCommands.Scratch)
+        XCTAssertEqual(
+            scratch.options.args(folder: "/tmp"),
+            ControlArgs(workspace: "/tmp/work", cwd: "~/src", command: "make; pwd"))
+        XCTAssertEqual(
+            try XCTUnwrap(Zen.parseAsRoot(["pane", "scratch"]) as? PaneCommands.Scratch).options.args(), ControlArgs())
+    }
+
+    func test_auxiliaryPanesRejectUnknownOptionsAndConflictingTargets() {
+        for verb in [["drawer", "right"], ["scratch"]] {
+            for invalid in [["--typo"], ["--tab", "w1.t3", "--workspace", "Work"], ["echo", "hello"]] {
+                XCTAssertEqual(Zen.exitCode(parsing: ["pane"] + verb + invalid), 2)
+            }
+        }
+        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "drawer", "down"]), 2)
+        XCTAssertEqual(Zen.exitCode(parsing: ["pane", "drawer"]), 2)
+    }
+
     func test_snapshotSendsItsPane_andOutResolvedAgainstThisFolder() throws {
         let snapshot = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "snapshot", "demo", "--out", "shots/a.png"]) as? PaneCommands.Snapshot)

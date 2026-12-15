@@ -6,7 +6,6 @@ Sources/ZenTerm/App/WindowController.swift
 Sources/ZenTerm/App/WindowAttentionCoordinator.swift
 Sources/ZenTerm/App/WindowControlCoordinator.swift
 Sources/ZenTerm/App/WindowFormsCoordinator.swift
-Sources/ZenTerm/Features/ToolFloats/ToolFloatController.swift
 Sources/ZenTerm/Features/TerminalModes/ScrollModeController.swift
 Sources/TerminalKit/GhosttySurface.swift
 Sources/TerminalKit/GhosttyHostView.swift

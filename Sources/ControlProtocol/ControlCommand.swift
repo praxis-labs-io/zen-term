@@ -9,6 +9,8 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case tabRename = "tab.rename"
     case tabClose = "tab.close"
     case paneCanSplit = "pane.can_split"
+    case paneDrawer = "pane.drawer"
+    case paneScratch = "pane.scratch"
     case paneFocus = "pane.focus"
     case paneClose = "pane.close"
     case panePlace = "pane.place"
