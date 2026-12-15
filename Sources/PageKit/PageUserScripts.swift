@@ -1,27 +1,41 @@
 import WebKit
 
 // The scripts each document of a page runs. The Markdown renderer is over 100 KB of source WebKit takes on every
-// load, so only a load of a Markdown file carries it.
+// load, so only a load of a Markdown file carries it. Only a served page or a rendered Markdown file takes the theme,
+// so a dev server's or a site's page never sees a `--zen-*` variable.
 @MainActor
 final class PageUserScripts {
-    private let markdown: PageMarkdown?
-    private(set) var theme: [String: String] = [:]
-    private var carriesMarkdown = false
+    struct Carried: Equatable {
+        var markdown = false
+        var served = false
 
-    init(markdown: PageMarkdown?) {
+        // The script expression a document must meet to take the theme, nil for a page that never takes it.
+        var themeCondition: String? { served ? "true" : markdown ? PageMarkdown.rendersDocument : nil }
+    }
+
+    private let markdown: PageMarkdown?
+    private let baseStylesheet: String?
+    private(set) var theme: [String: String] = [:]
+    private var carried = Carried()
+
+    init(markdown: PageMarkdown?, baseStylesheet: String?) {
         self.markdown = markdown
+        self.baseStylesheet = baseStylesheet
     }
 
     func install(in scripts: WKUserContentController) {
         scripts.addUserScript(PageConsoleRelay.forwardsConsole)
         scripts.addUserScript(PagePaintRelay.reportsPaint)
-        if carriesMarkdown, let markdown { scripts.addUserScript(markdown.userScript(theme: theme)) }
+        if let condition = carried.themeCondition {
+            scripts.addUserScript(PageThemeScript.userScript(theme: theme, base: baseStylesheet, when: condition))
+        }
+        if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
     }
 
-    func carry(for url: URL?, in webView: WKWebView?) {
-        let carries = markdown != nil && url.map(PageMarkdown.names) == true
-        guard carries != carriesMarkdown, let webView else { return }
-        carriesMarkdown = carries
+    func carry(for url: URL?, served: Bool, in webView: WKWebView?) {
+        let next = Carried(markdown: markdown != nil && url.map(PageMarkdown.names) == true, served: served)
+        guard next != carried, let webView else { return }
+        carried = next
         reinstall(in: webView)
     }
 
@@ -29,10 +43,15 @@ final class PageUserScripts {
     func restyle(_ theme: [String: String], in webView: WKWebView?) {
         guard theme != self.theme else { return }
         self.theme = theme
-        guard markdown != nil, let webView else { return }
-        reinstall(in: webView)
+        guard let webView else { return }
+        if carried.themeCondition != nil { reinstall(in: webView) }
+        reapply(in: webView)
+    }
+
+    // A document Back or Forward brings from WebKit's page cache runs no user script, so it takes the theme here.
+    func reapply(in webView: WKWebView) {
         webView.callAsyncJavaScript(
-            PageMarkdown.appliesTheme, arguments: ["values": theme], in: nil, in: PageMarkdown.world)
+            PageThemeScript.applies, arguments: ["values": theme], in: nil, in: PageThemeScript.world)
     }
 
     private func reinstall(in webView: WKWebView) {

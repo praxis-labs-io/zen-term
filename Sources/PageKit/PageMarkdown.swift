@@ -1,8 +1,8 @@
 import WebKit
 
 /// Renders a Markdown file a web pane shows as plain text, in a content world of its own so the page's scripts never
-/// see the renderer. The host supplies the parser, the code highlighter, the renderer and its stylesheet, and the
-/// theme as CSS variables.
+/// see the renderer. The host supplies the parser, the code highlighter, the renderer and its stylesheet, which reads
+/// the theme's `--zen-*` variables.
 public struct PageMarkdown: Sendable {
     public let parser: String
     public let highlighter: String
@@ -10,7 +10,7 @@ public struct PageMarkdown: Sendable {
     public let stylesheet: String
 
     /// `parser` defines `markdownit`; `highlighter` defines `Prism`, which runs only when called; `renderer` reads
-    /// `zenMarkdownSetup` and defines `zenMarkdown.theme(values)`.
+    /// `zenMarkdownSetup`.
     public init(parser: String, highlighter: String, renderer: String, stylesheet: String) {
         self.parser = parser
         self.highlighter = highlighter
@@ -30,10 +30,8 @@ public struct PageMarkdown: Sendable {
             && ['text/plain', 'text/markdown', 'text/x-markdown'].includes(document.contentType)
         """
 
-    static let appliesTheme = "if (globalThis.zenMarkdown) zenMarkdown.theme(values);"
-
-    func userScript(theme: [String: String]) -> WKUserScript {
-        let setup: [String: Any] = ["stylesheet": stylesheet, "theme": theme]
+    var userScript: WKUserScript {
+        let setup: [String: Any] = ["stylesheet": stylesheet]
         let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }
         let source = """
             if (\(Self.rendersDocument)) {

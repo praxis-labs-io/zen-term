@@ -104,6 +104,11 @@ final class PageServedFolders {
         releaseStaleHolds()
     }
 
+    // A served page takes the theme, including one at another folder's address that it has yet to hold.
+    func serves(_ url: URL) -> Bool {
+        file(at: url) != nil || (page?.tunnel == nil && server?.folder(serving: url) != nil)
+    }
+
     func hold(folderServing url: URL) {
         adoptFolder(serving: url)
         releaseStaleHolds()

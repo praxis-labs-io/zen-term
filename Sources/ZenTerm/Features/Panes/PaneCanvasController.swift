@@ -11,7 +11,9 @@ final class PaneCanvasController: NSObject {
 
     private var tree: PaneTree { didSet { onLayoutChanged?() } }
     private lazy var registry = PaneSurfaceRegistry(makeSurface: makeSurface) { [weak self] in
-        PageSurface(folders: self?.pageFolders, markdown: MarkdownPage.renderer, favicons: self?.pageFavicons)
+        PageSurface(
+            folders: self?.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            favicons: self?.pageFavicons)
     }
     private let makeSurface: () -> TerminalSurface
     private var cwdByLeaf: [PaneID: URL] = [:]
@@ -286,7 +288,7 @@ final class PaneCanvasController: NSObject {
     }
 
     private func startPage(_ page: PageSurface, loading address: String, in id: PaneID, token: Int) {
-        page.markdownTheme = MarkdownPage.theme()
+        page.theme = PageTheme.variables()
         page.delegate = self
         page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
         if storedPagesByLeaf[id] != nil { coverWithLastImage(page, token: token) }
@@ -427,7 +429,7 @@ final class PaneCanvasController: NSObject {
             guard let self, let host else { return }
             self.refreshHeaderControls(of: id, host)
         }
-        host.onThemeChange = { [weak page] in page?.markdownTheme = MarkdownPage.theme() }
+        host.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
         refreshHeader(of: id)

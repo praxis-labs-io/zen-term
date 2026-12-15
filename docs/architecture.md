@@ -382,10 +382,18 @@ scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and r
 with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
 the app's resources and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
-knows takes the terminal's ANSI palette. The stylesheet reads every color, font, size and radius
-from `--zen-*` variables, which `MarkdownPage.theme` builds from `Theme.current` and the chrome's
-tokens. `PageSurface.markdownTheme` holds them: a page host's `reapplyTheme` sets it, which
-restyles the shown page in place and replaces the user script for later loads.
+knows takes the terminal's ANSI palette. Its stylesheet is the page base stylesheet plus the
+Markdown-only rules.
+
+**A served page takes the theme.** `PageTheme.variables` builds `--zen-*` CSS variables from
+`Theme.current` and the chrome's tokens, and `PageSurface.theme` holds them. A user script in the
+`theme` content world adopts them as a stylesheet on the root of a main-frame page whose URL maps
+to a file under a served folder, or that renders Markdown, so a dev server's or a site's page gets
+none. A page that declares `<meta name="zen-theme" content="base">` also adopts
+`Resources/page/base.css`, which reads only `--zen-*` variables and sits in a cascade layer so the
+page's own rules win. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
+sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
+Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 
 **A web pane on another machine reaches its loopback through a forward.** A page in a tab whose
 machine is another one gets a `MachinePageTunnel`, and `PageSurface` sends each http load to a

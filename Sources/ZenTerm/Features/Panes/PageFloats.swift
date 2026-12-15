@@ -12,6 +12,13 @@ final class PageFloats: NSObject {
     }
 
     private final class Overlay: SurfaceFloatOverlay {
+        var onThemeChange: (() -> Void)?
+
+        override func reapplyTheme() {
+            super.reapplyTheme()
+            onThemeChange?()
+        }
+
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             if let window, window !== newWindow {
                 let visibility = PageFloats.visibility(in: window)
@@ -82,8 +89,9 @@ final class PageFloats: NSObject {
     func contains(token: Int) -> Bool { entries.contains { $0.token == token } }
 
     func open(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
-        let page = PageSurface(folders: folders, markdown: MarkdownPage.renderer, favicons: favicons)
-        page.markdownTheme = MarkdownPage.theme()
+        let page = PageSurface(
+            folders: folders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base, favicons: favicons)
+        page.theme = PageTheme.variables()
         page.delegate = self
         page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
         let token = NavRegistry.shared.mintToken(restoring: nil)
@@ -91,6 +99,7 @@ final class PageFloats: NSObject {
         let overlay = Overlay(
             card: ToolFloat.paneCard, content: page.view, header: header(of: page, token: token, cwd: cwd)
         ) { [weak self] in self?.close(token: token) }
+        overlay.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         entries.append(Entry(token: token, page: page, record: record, overlay: overlay))
         host.addSubview(overlay)
         NSLayoutConstraint.activate([
