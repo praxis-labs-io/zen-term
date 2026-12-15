@@ -3,7 +3,10 @@ import WorktreeKit
 
 enum CloseWarning {
     enum Subject: Equatable {
-        case pane, drawer, float, tab, window
+        case pane(running: String?)
+        case drawer(running: String?)
+        case float(running: String?)
+        case tab, window
         case workspace(String)
         case lastPane(running: Bool)
         case lastTab(running: Bool)
@@ -22,9 +25,9 @@ enum CloseWarning {
 
         fileprivate var consequence: String {
             switch self {
-            case .pane: return "Closing this pane will stop the process running in it"
-            case .drawer: return "Closing this drawer will stop the process running in it"
-            case .float: return "Closing this float will stop the process running in it"
+            case .pane(let program): return Self.stopping(program, closing: "pane")
+            case .drawer(let program): return Self.stopping(program, closing: "drawer")
+            case .float(let program): return Self.stopping(program, closing: "float")
             case .tab: return "Closing this tab will stop everything running in it"
             case .window: return "Closing this window will stop everything running in it"
             case .workspace(let name): return "Closing \(name) will stop everything running in it"
@@ -39,9 +42,20 @@ enum CloseWarning {
                     + (running ? " and stop everything running in it" : "")
             }
         }
+
+        fileprivate var namesProgram: Bool {
+            switch self {
+            case .pane(let program), .drawer(let program), .float(let program): return program != nil
+            default: return false
+            }
+        }
+
+        private static func stopping(_ program: String?, closing container: String) -> String {
+            "Closing this \(container) will stop " + (program ?? "the process running in it")
+        }
     }
 
-    static func prompt(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
+    static func prompt(closing subject: Subject, naming names: [String] = [], closingOtherWindows others: Int = 0)
         -> ConfirmPrompt
     {
         ConfirmPrompt(
@@ -123,7 +137,10 @@ enum CloseWarning {
     static func message(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
         -> String
     {
-        let named = sentence(subject.consequence, naming: names)
+        let named =
+            subject.namesProgram && !names.isEmpty
+            ? subject.consequence + ". It also stops " + SpokenList.joined(unique(names)) + "."
+            : sentence(subject.consequence, naming: names)
         switch others {
         case 0: return named
         case 1: return named + " It also closes another window."
@@ -132,6 +149,11 @@ enum CloseWarning {
     }
 
     private static func sentence(_ consequence: String, naming names: [String]) -> String {
-        names.isEmpty ? consequence + "." : consequence + ", including " + SpokenList.joined(names) + "."
+        names.isEmpty ? consequence + "." : consequence + ", including " + SpokenList.joined(unique(names)) + "."
+    }
+
+    private static func unique(_ names: [String]) -> [String] {
+        var seen = Set<String>()
+        return names.filter { seen.insert($0).inserted }
     }
 }
