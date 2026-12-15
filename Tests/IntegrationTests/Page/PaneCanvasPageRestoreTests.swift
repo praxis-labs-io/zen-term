@@ -32,7 +32,7 @@ struct PaneCanvasPageRestoreTests {
 
         let original = Self.restorePage(first)
         defer { original.shutdown(by: .agent) }
-        let page = try #require(original.pageHandles.first).page
+        let page = try #require(original.pageHandles.first?.page)
         page.view.setFrameSize(NSSize(width: 600, height: 400))
         try #require(await page.settled(within: 10).error == nil)
         page.load(second)
@@ -51,7 +51,7 @@ struct PaneCanvasPageRestoreTests {
         let state = try #require(saved.page?.sessionState, "the layout stored no session state")
         let restored = Self.restorePage(first, sessionState: state)
         defer { restored.shutdown(by: .agent) }
-        let back = try #require(restored.pageHandles.first).page
+        let back = try #require(restored.pageHandles.first?.page)
         try #require(await back.settled(within: 10).error == nil)
         #expect(back.url == second, "the restored page lost the page it was on")
         #expect(back.canGoBack, "the restored page lost its back list")
@@ -64,7 +64,7 @@ struct PaneCanvasPageRestoreTests {
 
         let restored = Self.restorePage(file, sessionState: Data("stale".utf8))
         defer { restored.shutdown(by: .agent) }
-        let page = try #require(restored.pageHandles.first).page
+        let page = try #require(restored.pageHandles.first?.page)
         let load = await page.settled(within: 10)
         try #require(load.error == nil)
         #expect(load.url == file.absoluteString && load.title == "Fallback")

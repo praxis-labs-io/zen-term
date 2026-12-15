@@ -84,7 +84,7 @@ let package = Package(
         ),
         .target(
             name: "PaneKit",
-            dependencies: ["TerminalKit"],
+            dependencies: ["TerminalKit", "PageKit"],
             swiftSettings: swift6
         ),
         .target(
@@ -163,7 +163,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaneKitTests",
-            dependencies: ["PaneKit", "TerminalKit", "TestProcessDefaults"],
+            dependencies: ["PaneKit", "PageKit", "TerminalKit", "TestProcessDefaults"],
             swiftSettings: warningsAsErrors
         ),
         .target(

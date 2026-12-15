@@ -22,7 +22,9 @@ enum WebPane {
 
     // A name reaches the caller's own page, then its own terminal, then another session's terminal before its page, as
     // the app resolves it, so a web pane never takes a name a terminal answered to before.
-    static func find(_ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?) -> ListResult.Pane? {
+    static func find(_ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?) throws(ZenFailure)
+        -> ListResult.Pane?
+    {
         guard let address, let view else { return nil }
         let panes = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
         switch address {
@@ -34,7 +36,14 @@ enum WebPane {
                 named.first { caller != nil && $0.parent == caller && $0.kind == kind }
                 ?? named.first { caller != nil && $0.parent == caller }
                 ?? named.first { $0.kind != kind } ?? named.first
-            return found?.kind == kind ? found : nil
+            guard let found, found.kind == kind else { return nil }
+            if let addressed = view.pane(address: name) {
+                throw ServerLayout.failure(
+                    .ambiguous,
+                    PaneAmbiguity.message(
+                        name, named: found.argument, addressed: addressed.token.map(String.init) ?? name))
+            }
+            return found
         }
     }
 
@@ -79,12 +88,12 @@ enum WebPane {
 }
 
 extension ServerPaneVerbs {
-    func webPane(_ address: ControlAddress.Pane?) -> (app: ControlClient, page: ListResult.Pane)? {
-        guard let app, let page = WebPane.find(address, in: shown, caller: app.caller?.pane) else { return nil }
+    func webPane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> (app: ControlClient, page: ListResult.Pane)? {
+        guard let app, let page = try WebPane.find(address, in: shown, caller: app.caller?.pane) else { return nil }
         return (app, page)
     }
 
     func refuseWebPane(_ address: ControlAddress.Pane?, command: String) throws(ZenFailure) {
-        if let (_, page) = webPane(address) { throw WebPane.refusal(page, command: command) }
+        if let (_, page) = try? webPane(address) { throw WebPane.refusal(page, command: command) }
     }
 }

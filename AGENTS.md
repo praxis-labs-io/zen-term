@@ -152,6 +152,8 @@ view-level test covers that.
   public `TerminalKit` API can expose a ghostty type. The package graph does not stop another
   target from importing it; the `ghostty_below_seam` lint rule does. `ghostty_names_above_seam`
   keeps libghostty's `GHOSTTY_` and `ghostty_` names out of the chrome too.
+- `Sources/PageKit/` is the only source target that imports `WebKit`, and `webkit_below_seam`
+  holds it there: the chrome reaches a page through `PageSurface`.
 - Anything only one backend can do stays **below** the seam. The protocol grows only
   to hold what the chrome needs from _any_ terminal.
 

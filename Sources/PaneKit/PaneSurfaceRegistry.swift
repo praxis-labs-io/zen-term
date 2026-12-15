@@ -1,39 +1,73 @@
+import PageKit
 import TerminalKit
 
-/// Owns the live surface per leaf. Retained leaves keep their surface across any tree change.
+/// Owns the live content per leaf. Retained leaves keep their content across any tree change.
+@MainActor
 public final class PaneSurfaceRegistry {
-    private var surfaces: [PaneID: TerminalSurface] = [:]
+    private var contents: [PaneID: PaneContent] = [:]
+    private var pageAddresses: [PaneID: String] = [:]
     private let makeSurface: () -> TerminalSurface
+    private let makePage: () -> PageSurface
 
-    public init(makeSurface: @escaping () -> TerminalSurface) {
+    public init(makeSurface: @escaping () -> TerminalSurface, makePage: @escaping () -> PageSurface) {
         self.makeSurface = makeSurface
+        self.makePage = makePage
     }
 
-    public func surface(for id: PaneID) -> TerminalSurface? { surfaces[id] }
-    public var ids: Set<PaneID> { Set(surfaces.keys) }
-    public var allSurfaces: [TerminalSurface] { Array(surfaces.values) }
+    public func content(for id: PaneID) -> PaneContent? { contents[id] }
+    public func surface(for id: PaneID) -> TerminalSurface? { contents[id]?.terminal }
+    public func page(for id: PaneID) -> PageSurface? { contents[id]?.page }
+    public var ids: Set<PaneID> { Set(contents.keys) }
+    public var allSurfaces: [TerminalSurface] { contents.values.compactMap(\.terminal) }
 
-    public func terminateAll(by closer: TerminalCloser) {
-        for surface in surfaces.values { surface.terminate(by: closer) }
-        surfaces.removeAll()
+    public func leaf(showing surface: TerminalSurface) -> PaneID? {
+        contents.first { $0.value.terminal === surface }?.key
     }
 
-    /// Terminates removed leaves' surfaces, closed by `closer`, and returns new ones for the caller to configure and
-    /// start.
+    public func leaf(showing page: PageSurface) -> PaneID? {
+        contents.first { $0.value.page === page }?.key
+    }
+
+    /// What a leaf with no content yet opens as once `apply` creates it, nil for a leaf that has content.
+    public func opening(for id: PaneID) -> PaneContent.Opening? {
+        if let address = pageAddresses[id] { return .page(address: address) }
+        return contents[id] == nil ? .shell : nil
+    }
+
+    /// Sets what a leaf with no content yet opens as, until the next `apply`.
+    public func open(_ id: PaneID, as opening: PaneContent.Opening) {
+        switch opening {
+        case .shell: pageAddresses[id] = nil
+        case .page(let address): pageAddresses[id] = address
+        }
+    }
+
+    /// Ends every leaf's content: a terminal closed by `closer`, a page ended.
+    public func endAll(by closer: TerminalCloser) {
+        for content in contents.values { content.end(by: closer) }
+        contents.removeAll()
+        pageAddresses.removeAll()
+    }
+
+    /// Ends removed leaves' content, closed by `closer`, and returns new content, made from what each created leaf
+    /// opens as, for the caller to configure and start. An opening for a leaf the diff does not create is dropped.
     @discardableResult
     public func apply(_ diff: PaneDiff, endingRemovedBy closer: TerminalCloser) -> [(
-        id: PaneID, surface: TerminalSurface
+        id: PaneID, content: PaneContent, opening: PaneContent.Opening
     )] {
-        for id in diff.removed {
-            surfaces[id]?.terminate(by: closer)
-            surfaces[id] = nil
-        }
-        var created: [(id: PaneID, surface: TerminalSurface)] = []
+        for id in diff.removed { contents.removeValue(forKey: id)?.end(by: closer) }
+        var created: [(id: PaneID, content: PaneContent, opening: PaneContent.Opening)] = []
         for id in diff.created {
-            let surface = makeSurface()
-            surfaces[id] = surface
-            created.append((id, surface))
+            let opening = opening(for: id) ?? .shell
+            let content: PaneContent =
+                switch opening {
+                case .shell: .terminal(makeSurface())
+                case .page: .page(makePage())
+                }
+            contents[id] = content
+            created.append((id, content, opening))
         }
+        pageAddresses.removeAll()
         return created
     }
 }

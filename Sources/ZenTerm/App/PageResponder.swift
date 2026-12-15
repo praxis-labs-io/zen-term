@@ -6,7 +6,16 @@ import TabKit
 struct PagePlace {
     let window: WindowController
     let tab: TabID
-    let page: PageHandle
+    let pane: PaneHandle
+    let page: PageSurface
+
+    init?(window: WindowController, tab: TabID, pane: PaneHandle) {
+        guard let page = pane.page else { return nil }
+        self.window = window
+        self.tab = tab
+        self.pane = pane
+        self.page = page
+    }
 }
 
 // Answers the `page.*` commands, and `pane.focus` and `pane.close` when they address a web pane.
@@ -24,7 +33,7 @@ struct PageResponder {
 
     func locate(page token: Int) -> PagePlace? {
         for window in windows() {
-            if let (tab, page) = window.page(token: token) { return PagePlace(window: window, tab: tab, page: page) }
+            if let (tab, pane) = window.page(token: token) { return PagePlace(window: window, tab: tab, pane: pane) }
         }
         return nil
     }
@@ -38,11 +47,11 @@ struct PageResponder {
         case .name(let name)?:
             if let token = Int(name) { return locate(page: token) }
             let named = windows().flatMap { window in
-                window.pages().filter { $0.page.record.name == name }.map {
-                    PagePlace(window: window, tab: $0.tab, page: $0.page)
+                window.pages().filter { $0.page.record.name == name }.compactMap {
+                    PagePlace(window: window, tab: $0.tab, pane: $0.page)
                 }
             }
-            if let caller = request.caller?.pane, let own = named.first(where: { $0.page.record.parent == caller }) {
+            if let caller = request.caller?.pane, let own = named.first(where: { $0.pane.record.parent == caller }) {
                 return own
             }
             return windows().allSatisfy { $0.panes(named: name).isEmpty } ? named.first : nil
@@ -56,7 +65,7 @@ struct PageResponder {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
         }
         if request.args.waitFor != nil, let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
-        let page = place.page.page
+        let page = place.page
         switch (request.args.address, request.args.navigation) {
         case (let address?, nil):
             do {
@@ -77,9 +86,9 @@ struct PageResponder {
                     return reply(
                         .failure(
                             ControlError(
-                                .refused, "Web pane \(place.page.token) has no page to go \(direction) to.")))
+                                .refused, "Web pane \(place.pane.token) has no page to go \(direction) to.")))
                 }
-                answerSettled(place.page.token, waitingFor: request.args.waitFor, reply: reply)
+                answerSettled(place.pane.token, waitingFor: request.args.waitFor, reply: reply)
             }
             return
         case (nil, .reload?):
@@ -87,15 +96,15 @@ struct PageResponder {
         default:
             return reply(.failure(ControlError(.badRequest, "page.navigate takes an address or one navigation.")))
         }
-        answerSettled(place.page.token, waitingFor: request.args.waitFor, reply: reply)
+        answerSettled(place.pane.token, waitingFor: request.args.waitFor, reply: reply)
     }
 
     // A script in a page a person is signing in to could read what they type.
     static func floatRefusal(_ place: PagePlace) -> ControlError? {
-        guard place.page.isFloat else { return nil }
+        guard place.pane.location == .float else { return nil }
         return ControlError(
             .refused,
-            "Web pane \(place.page.token) is a float a person acts on, so zen does not read it, run script in it or "
+            "Web pane \(place.pane.token) is a float a person acts on, so zen does not read it, run script in it or "
                 + "capture it while it is open. A script could read what they type.")
     }
 
@@ -104,8 +113,8 @@ struct PageResponder {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
         }
         if let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
-        let token = place.page.token
-        let page = place.page.page
+        let token = place.pane.token
+        let page = place.page
         let waits = waits
         let wantsLinks = request.args.links == true
         Task { @MainActor in
@@ -160,8 +169,8 @@ struct PageResponder {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
         }
         if let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
-        let token = place.page.token
-        let page = place.page.page
+        let token = place.pane.token
+        let page = place.page
         let waits = waits
         Task { @MainActor in
             let load = await page.settled(within: waits.settle)
@@ -190,11 +199,11 @@ struct PageResponder {
             return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
         }
         let seconds = min(max(request.args.timeout ?? ControlWire.defaultPaneWait, 1), ControlWire.longestPaneWait)
-        let token = place.page.token
-        let opened = place.window.listing(of: place.page)
+        let token = place.pane.token
+        let opened = place.window.listing(of: place.pane, in: place.tab)
         let wait = Task { @MainActor in
-            let outcome = await place.page.page.visits.wait(containing: text, within: Double(seconds))
-            let pane = locate(page: token).map { $0.window.listing(of: $0.page) } ?? opened
+            let outcome = await place.page.visits.wait(containing: text, within: Double(seconds))
+            let pane = locate(page: token).map { $0.window.listing(of: $0.pane, in: $0.tab) } ?? opened
             switch outcome {
             case .reached(let url): reply(.success(WaitResult(reason: .url, url: url.absoluteString, pane: pane)))
             case .ended: reply(.success(WaitResult(reason: .closed, pane: pane)))
@@ -210,11 +219,11 @@ struct PageResponder {
         guard let place = page(request.args.pane, for: request) else {
             return .failure(ControlError(.notFound, "No web pane answers to that address."))
         }
-        let entries = place.page.page.console.entries(after: request.args.after ?? 0).map { entry in
+        let entries = place.page.console.entries(after: request.args.after ?? 0).map { entry in
             PageConsoleResult.Entry(
                 seq: entry.seq, kind: PageConsoleResult.Entry.Kind(entry.kind), text: entry.text, source: entry.source)
         }
-        return .success(PageConsoleResult(pane: place.page.token, entries: entries))
+        return .success(PageConsoleResult(pane: place.pane.token, entries: entries))
     }
 
     // None is left out, so a page that downloaded nothing answers as it did before downloads.
@@ -240,19 +249,20 @@ struct PageResponder {
 
     func focusPageIfAddressed(_ request: ControlRequest) -> ControlReply? {
         guard let place = page(request.args.pane, for: request), request.args.pane != nil else { return nil }
-        place.window.focusPage(place.page.token, in: place.tab)
+        place.window.focusPage(place.pane.token, in: place.tab)
         raise(place.window)
         return .success(NoPayload())
     }
 
     func closePageIfAddressed(_ request: ControlRequest) -> ControlReply? {
         guard let place = page(request.args.pane, for: request), request.args.pane != nil else { return nil }
-        if !place.page.isFloat, let stakes = place.window.closeStakes(closingTabOf: place.tab), stakes.needsForce,
+        if place.pane.location != .float, let stakes = place.window.closeStakes(closingTabOf: place.tab),
+            stakes.needsForce,
             request.args.force != true
         {
-            return .failure(stakes.refusal(closing: "pane \(place.page.token)"))
+            return .failure(stakes.refusal(closing: "pane \(place.pane.token)"))
         }
-        if request.args.dryRun != true { place.window.removePane(place.page.token, in: place.tab, by: .agent) }
+        if request.args.dryRun != true { place.window.removePane(place.pane.token, in: place.tab, by: .agent) }
         return .success(NoPayload())
     }
 
@@ -263,7 +273,7 @@ struct PageResponder {
         guard let place = locate(page: token) else {
             return reply(.failure(ControlError(.notFound, "Web pane \(token) closed before its page loaded.")))
         }
-        let page = place.page.page
+        let page = place.page
         let waits = waits
         Task { @MainActor in
             let bounds = try? sized?.get().bounds

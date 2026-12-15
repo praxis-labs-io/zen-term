@@ -38,7 +38,7 @@ struct PageFaviconLoadTests {
 
         try page.load("localhost:3000")
         _ = await page.settled(within: 10)
-        await page.faviconLookup?.value
+        await page.faviconFinder.lookup?.value
 
         #expect(page.url == URL(string: "http://localhost:3000/"))
         #expect(fetch.urls == [site.url("/icon.png")])

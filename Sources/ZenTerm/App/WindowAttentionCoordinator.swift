@@ -675,14 +675,14 @@ final class WindowAttentionCoordinator {
     }
 
     private func trackProcessExits() -> Bool {
-        let parented = panesBySurface().values.filter { $0.record.parent != nil }
-        let ids = Set(parented.map(\.surfaceID))
+        let parented = panesBySurface().filter { $0.value.record.parent != nil }
+        let ids = Set(parented.keys)
         processBusy.keep(only: ids)
         exitedProcesses.formIntersection(ids)
-        let fell = parented.filter {
-            agents.agents[$0.surfaceID] == nil && processBusy.fell($0.surfaceID, isBusy: $0.surface.isBusy)
+        let fell = parented.filter { id, pane in
+            agents.agents[id] == nil && processBusy.fell(id, isBusy: pane.surface?.isBusy == true)
         }
-        exitedProcesses.formUnion(fell.map(\.surfaceID))
+        exitedProcesses.formUnion(fell.keys)
         return !fell.isEmpty
     }
 
@@ -738,16 +738,16 @@ final class WindowAttentionCoordinator {
                 item: item, since: attention.agentSince(of: id), position: place.position, token: pane?.token,
                 parent: pane?.record.parent, isAgent: true)
         }
-        let processRows = panes.values.compactMap { pane -> AgentFamilies.Member? in
-            guard pane.record.parent != nil, agents.agents[pane.surfaceID] == nil,
-                pane.location == .float || !exitedProcesses.contains(pane.surfaceID),
-                let place = agentPlace(pane.surfaceID)
+        let processRows = panes.compactMap { id, pane -> AgentFamilies.Member? in
+            guard pane.record.parent != nil, agents.agents[id] == nil,
+                pane.location == .float || !exitedProcesses.contains(id),
+                let place = agentPlace(id), let surface = pane.surface
             else { return nil }
             let title =
-                pane.record.name ?? (pane.surface.title.isEmpty ? SidebarAgentItem.unnamedProcess : pane.surface.title)
+                pane.record.name ?? (surface.title.isEmpty ? SidebarAgentItem.unnamedProcess : surface.title)
             var item = SidebarAgentItem(
-                id: pane.surfaceID, state: .idle, summary: title, detail: place.name, message: nil)
-            item.process = ProcessIcon.running(in: pane.surface)
+                id: id, state: .idle, summary: title, detail: place.name, message: nil)
+            item.process = ProcessIcon.running(in: surface)
             item.place = place.listed
             item.offlineState = place.offlineState
             item.canClose = pane.drawer == nil
@@ -766,7 +766,7 @@ final class WindowAttentionCoordinator {
         for workspace in owner.workspaces {
             for tab in workspace.tabIDs {
                 for pane in workspace.controller(tab)?.paneHandles ?? [] {
-                    panes[pane.surfaceID] = pane
+                    pane.surfaceID.map { panes[$0] = pane }
                 }
             }
         }

@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import ServerKit
 import TabKit
 import TerminalKit
 import WorktreeKit
@@ -29,6 +30,7 @@ struct ControlResponder {
     }
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
+        if let error = ambiguousWebTarget(request) { return reply(.failure(error)) }
         switch request.cmd {
         case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
         case .workspaceOpen: openWorkspace(request, reply: reply)
@@ -64,6 +66,23 @@ struct ControlResponder {
         }
     }
 
+    func ambiguousWebTarget(_ request: ControlRequest) -> ControlError? {
+        switch request.cmd {
+        case .paneFocus, .paneClose, .paneSnapshot, .paneResize, .pageNavigate, .pageRead, .pageEval, .pageConsole,
+            .pageWait:
+            guard case .name(let name)? = request.args.pane else { return nil }
+            let machine = request.caller?.terminal.flatMap(TerminalAddress.machine(of:))
+            let address = machine.flatMap { machine in name.contains("/") ? nil : "\(machine)/\(name)" } ?? name
+            guard let addressed = locate(paneShowing: address), let named = pages.page(request.args.pane, for: request)
+            else { return nil }
+            return ControlError(
+                .ambiguous,
+                PaneAmbiguity.message(name, named: String(named.pane.token), addressed: String(addressed.pane.token)))
+        default:
+            return nil
+        }
+    }
+
     var pages: PageResponder { PageResponder(windows: windows, raise: { [self] in raise($0) }, waits: pageWaits) }
 
     func locate(pane token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
@@ -75,7 +94,7 @@ struct ControlResponder {
 
     func locate(paneShowing address: String) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {
-            if let (tab, pane) = window.pane(where: { terminalAddress($0.surface) == address }) {
+            if let (tab, pane) = window.pane(where: { $0.surface.flatMap(terminalAddress) == address }) {
                 return (window, tab, pane)
             }
         }

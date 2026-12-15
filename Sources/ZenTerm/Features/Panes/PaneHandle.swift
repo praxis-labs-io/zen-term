@@ -1,6 +1,10 @@
 import Foundation
+import PageKit
+import PaneKit
 import TerminalKit
 
+// A pane as the control socket finds it: its token, what it shows and where, and the name and parent `zen` gave it.
+// Only a terminal has a surface id and a folder.
 struct PaneHandle {
     enum Location: Equatable {
         case tree
@@ -9,11 +13,14 @@ struct PaneHandle {
     }
 
     let token: Int
-    let surfaceID: SurfaceID
-    let surface: TerminalSurface
+    let content: PaneContent
     let location: Location
-    let cwd: URL?
+    var surfaceID: SurfaceID?
+    var cwd: URL?
     var record = PaneRecord()
+
+    var surface: TerminalSurface? { content.terminal }
+    var page: PageSurface? { content.page }
 
     var drawer: DrawerEdge? {
         guard case .drawer(let edge) = location else { return nil }
@@ -21,4 +28,10 @@ struct PaneHandle {
     }
 
     func closes(with closing: Set<Int>) -> Bool { record.closes(with: closing) }
+}
+
+// A web pane a tab opens with: what it loads, and the name and parent `zen` gave it.
+struct PageLaunch {
+    let address: String
+    let record: PaneRecord
 }

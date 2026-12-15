@@ -1,8 +1,9 @@
 import Foundation
-import PageKit
 import Testing
 import WebKit
 import ZenTermTestSupport
+
+@testable import PageKit
 
 @Suite(.leakChecked)
 @MainActor
@@ -47,7 +48,7 @@ struct PageTunnelTests {
             page.tunnel = tunnel
             defer { page.end() }
 
-            let policy = await page.webView(WKWebView(), decidePolicyFor: SourcelessAction(remote))
+            let policy = await page.navigationEvents.webView(WKWebView(), decidePolicyFor: SourcelessAction(remote))
             #expect(policy == .cancel)
             _ = await page.settled(within: 5)
             #expect(tunnel.opened == [remote])

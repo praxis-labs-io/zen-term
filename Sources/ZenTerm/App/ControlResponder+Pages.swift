@@ -130,7 +130,7 @@ extension ControlResponder {
         _ request: ControlRequest
     ) -> Result<(window: WindowController, tab: TabID, token: Int, cwd: URL?, heldIn: String?), ControlError> {
         if let place = pages.page(request.args.pane, for: request) {
-            return .success((place.window, place.tab, place.page.token, nil, nil))
+            return .success((place.window, place.tab, place.pane.token, nil, nil))
         }
         return pane(request.args.pane, for: request).map { place in
             let heldIn = place.pane.location == .tree ? nil : place.pane.drawer != nil ? "a drawer" : "a float"

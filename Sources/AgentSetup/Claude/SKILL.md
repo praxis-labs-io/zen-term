@@ -32,27 +32,28 @@ integration.
 
 - `zen context` prints where you run: your pane, your machine, and as a helper,
   your parent and how to report to it. Your session started with its text.
-- `$ZEN_PANE` is your pane's token in a pane this Mac's app opened. A pane
-  another Mac started has none: use your pane's address from `zen context`. A
-  command with no target acts on your pane, its tab and its workspace.
-- `zen pane get` prints your pane as JSON. `name` and `parent` are there when
-  another pane started you with `zen pane run`: you are its helper.
-- `zen list --pretty` prints every window, workspace, tab, pane and drawer as a
-  tree, with each pane's name, and marks your pane `you`. `zen list` prints the
-  tree as JSON, without the `you` mark.
+- `$HC_TERMINAL_ID` is the terminal ID on the server where your shell runs.
+  `$ZEN_PANE`, when set, is the local integer nav token. An optional pane
+  target defaults to your pane.
+- Use the terminal address from `zen context`, `zen list --pretty` or
+  `zen pane get --pretty` to target a pane. `zen list --pretty` marks your
+  pane `you`. In JSON from `zen list` or `zen pane get`, use `address` before
+  `token`. For a helper's parent use `parent_address` before `parent`.
+  `zen pane get` also shows the helper's `name`.
 - Sizes are in points. `zen list` gives each tab its canvas `size`, and each
   pane on screen its `bounds` in that canvas, origin top left, or in the window
   for a drawer or float (`bounds_in`). `zen pane get` adds its tab's `canvas`.
 - `zen pane resize <pane> --width 0.25` sizes a pane to a quarter of its tab's
   canvas, and `--width 440pt` to 440 points (`--height` for down), as far as
   the panes beside it allow, and keeps focus where it is.
-- Addresses: a pane is its token (`31`), its terminal address (`t7`, or
-  `air/t7` for a pane on the machine `air`) or its name (`tests`). A tab is
-  `w1.t3`, a workspace is its folder (starting with `/`, `~` or `.`) or its
-  title. `zen list` prints each pane's `token` and `address`.
-- Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
-  argument or with `--pane`: `zen pane read dev` and `zen pane read --pane dev`
-  are the same.
+- A terminal address is `t7` here or `air/t7` as this machine reaches it on
+  `air`. Pane targets also accept a name (`tests`) or a numeric token (`31`).
+  Use the token for a web pane or any pane without an address.
+- A tab is `w1.t3`. A workspace is its folder (starting with `/`, `~` or `.`)
+  or its title.
+- Use `--pane` to pass a pane target. Verbs such as `read` also accept a
+  positional target. `zen pane read dev` and `zen pane read --pane dev` are
+  the same.
 
 ## Run a command in a pane
 
@@ -396,7 +397,7 @@ git on this machine itself, so it needs no app either, except `--open` and
 ```sh
 zen pane send --pane 31 --enter "npm test"   # paste it, then press Return
 zen pane send --pane 31 --enter - < message.md
-zen pane split --dir down                    # prints the new pane's token
+zen pane split --dir down                    # prints the new pane's address
 zen pane interrupt tests                     # Escape to an agent, SIGINT otherwise
 zen tab new
 zen workspace open ~/code/app

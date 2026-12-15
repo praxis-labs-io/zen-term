@@ -114,7 +114,7 @@ final class OfflineMachineGateTests {
     @Test func closingAFloatsPane_isCloseFloat_andAnyOtherPane_isClose() {
         let surface = RecordingSurface()
         let pane = { (location: PaneHandle.Location) in
-            PaneHandle(token: 1, surfaceID: SurfaceID(raw: 1), surface: surface, location: location, cwd: nil)
+            PaneHandle(token: 1, content: .terminal(surface), location: location, surfaceID: SurfaceID(raw: 1))
         }
 
         #expect(OfflineMachineGate.Action.closing(pane(.float)) == .closeFloat)

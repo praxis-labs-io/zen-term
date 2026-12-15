@@ -223,7 +223,7 @@ struct PaneCommands: ParsableCommand {
 
     struct Split: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Open a pane beside one, leaving focus where it is, and print its token as JSON.",
+            abstract: "Open a pane beside one, leaving focus where it is, and print its address as JSON.",
             discussion: PaneTarget.thisPaneByDefault
                 + " With ZenTerm closed, its shell runs, and its pane opens when ZenTerm next opens.")
 
@@ -378,7 +378,7 @@ struct PaneCommands: ParsableCommand {
                 relayed.attempted
                 ? ServerPaneVerbs(server: MachineServer.resolve())
                 : try ServerPaneVerbs.showing(connection)
-            if let (app, page) = verbs.webPane(pane), let token = page.token {
+            if let (app, page) = try verbs.webPane(pane), let token = page.token {
                 let args = ControlArgs(force: force ? true : nil, pane: .token(token))
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
                 return
@@ -589,7 +589,7 @@ struct PaneCommands: ParsableCommand {
                 relayed.attempted
                 ? ServerPaneVerbs(server: MachineServer.resolve())
                 : try ServerPaneVerbs.showing(connection)
-            if let (app, page) = verbs.webPane(pane), let token = page.token {
+            if let (app, page) = try verbs.webPane(pane), let token = page.token {
                 if sinceTask {
                     throw ZenFailure.app(
                         "Pane \(page.argument) shows a web page, which takes no task. Read it without --since-task.")
@@ -630,11 +630,18 @@ struct PaneCommands: ParsableCommand {
 
         var pane: ControlAddress.Pane? { target.pane }
 
+        @Flag(help: "Print a summary line instead of JSON.")
+        var pretty = false
+
         func run() async throws {
             let verbs = try ServerPaneVerbs.showing(connection)
             let shown: ListResult.Pane
-            if let (_, page) = verbs.webPane(pane) { shown = page } else { shown = try await verbs.get(pane) }
-            print(try JSONOutput.text(shown.carrying(canvas: verbs.shown?.tab(holding: shown)?.size)))
+            if let (_, page) = try verbs.webPane(pane) { shown = page } else { shown = try await verbs.get(pane) }
+            if pretty {
+                print(ListTree.text(shown))
+            } else {
+                print(try JSONOutput.text(shown.carrying(canvas: verbs.shown?.tab(holding: shown)?.size)))
+            }
         }
     }
 }
