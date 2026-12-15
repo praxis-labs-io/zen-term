@@ -233,3 +233,7 @@
   ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--zen-ink-faint); }
   html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 }
+
+@layer zen-base {
+  html, body { overscroll-behavior: none; }
+}
