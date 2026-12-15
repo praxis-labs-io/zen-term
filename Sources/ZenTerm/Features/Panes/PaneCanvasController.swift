@@ -237,11 +237,15 @@ final class PaneCanvasController: NSObject {
         focusFrontmost()
     }
 
+    // Terminals take their tokens before pages, so a page claiming a live terminal's token never takes its reattach.
     private func reconcileAndRender(endingRemovedBy closer: TerminalCloser) {
         let diff = paneDiff(from: Array(registry.ids), to: tree.leafIDs)
         let removedPages = Set(diff.removed.filter { registry.page(for: $0) != nil })
+        let created = registry.apply(diff, endingRemovedBy: closer)
         var registered: [(SurfaceID, PaneID)] = []
-        for (id, content, opening) in registry.apply(diff, endingRemovedBy: closer) {
+        for (id, content, opening) in created.filter({ $0.content.page == nil })
+            + created.filter({ $0.content.page != nil })
+        {
             let token = registerNavToken(for: id)
             if case .page(let page) = content, case .page(let address) = opening {
                 startPage(page, loading: address, in: id, token: token)

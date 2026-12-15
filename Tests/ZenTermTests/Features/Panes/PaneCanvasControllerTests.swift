@@ -106,6 +106,19 @@ final class PaneCanvasControllerTests {
                 page: LayoutDocument.Page(url: url, token: token, sessionState: sessionState)))
     }
 
+    @Test func aTerminalKeepsItsSavedToken_whenAPageBeforeItClaimsTheSameOne() throws {
+        let token = 80_000 + Int.random(in: 0..<10_000)
+        let saved = LayoutDocument.Pane.split(
+            axis: .vertical, ratio: 0.5, a: Self.pageLeaf("about:blank", token: token),
+            b: .leaf(LayoutDocument.Terminal(cwd: "/tmp", terminal: "t1", pane: token)))
+        let restored = PaneCanvasController(
+            restoring: saved, makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
+        mount(restored)
+        defer { restored.shutdown(by: .agent) }
+
+        #expect(restored.paneHandles.first?.token == token, "the page took the token the terminal reattaches by")
+    }
+
     @Test func aRestoredWebPaneShowsItsPageWithItsTokenAndRecord_andAnotherWritersSplitKeepsIt() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("restored-page-\(UUID()).html")
         try Data("<p>spec</p>".utf8).write(to: file)
