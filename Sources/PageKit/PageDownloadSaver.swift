@@ -75,7 +75,7 @@ final class PageDownloadSaver {
     func adopt(_ download: WKDownload, policy: PageDownloadPolicy) {
         guard !hasEnded, let page else { return download.cancel(nil) }
         requests[ObjectIdentifier(download)] = (download.originalRequest?.url, policy)
-        download.delegate = page
+        download.delegate = page.navigationEvents
         keepPage()
     }
 

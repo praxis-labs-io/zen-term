@@ -79,6 +79,7 @@ public final class PageSurface: NSObject, ServedPage {
     let tunnelLoads = PageTunnelLoads()
     let races = PageScriptRaces()
     let sessionRestore = PageSessionRestore()
+    let navigationEvents = PageNavigationEvents()
     var pendingURL: URL?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
     var isNavigating = false
@@ -107,6 +108,7 @@ public final class PageSurface: NSObject, ServedPage {
         sessionRestore.page = self
         folderReload.page = self
         tunnelLoads.page = self
+        navigationEvents.page = self
         faviconFinder.page = self
         downloadSaver.page = self
         frame.onWindow = { [weak self] in
@@ -131,8 +133,8 @@ public final class PageSurface: NSObject, ServedPage {
             webView.isInspectable = true
         #endif
         webView.allowsBackForwardNavigationGestures = true
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
+        webView.navigationDelegate = navigationEvents
+        webView.uiDelegate = navigationEvents
         webView.onFocus = { [weak self] in
             guard let self else { return }
             self.delegate?.pageWantsFocus(self)
