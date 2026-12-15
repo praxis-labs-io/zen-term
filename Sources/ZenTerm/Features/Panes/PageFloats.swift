@@ -67,7 +67,7 @@ final class PageFloats: NSObject {
 
     init(
         host: NSView, folders: PageFolderServer?, workspace: URL?, favicons: PageFavicons?,
-        history: PageHistory, machine: @escaping () -> ShellMachine
+        history: PageHistory = .shared, machine: @escaping () -> ShellMachine
     ) {
         self.host = host
         self.folders = folders
