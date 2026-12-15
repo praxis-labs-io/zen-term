@@ -29,6 +29,7 @@ enum GhosttyConfigWriter {
             "window-padding-x = \(Int(gridInset))",
             "window-padding-y = \(Int(gridInset))",
             "macos-option-as-alt = \(behavior.optionAsAlt)",
+            "clipboard-read = ask",
         ]
         if let delta = cursorThicknessDelta(behavior) {
             lines.append("adjust-cursor-thickness = \(delta)")

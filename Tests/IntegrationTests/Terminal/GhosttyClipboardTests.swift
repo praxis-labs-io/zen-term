@@ -52,6 +52,20 @@ final class GhosttyClipboardTests: SurfaceHostSuite {
         #expect(reply == "<]5522;type=read:status=EPERM>", "\(reply)")
     }
 
+    @Test func aKittyClipboardListingNamesNoType() async throws {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("zen-osc5522-secret", forType: .string)
+        let listing = ["OK", "DATA:mime=Lg==", "DONE"].map { "\u{1b}]5522;type=read:status=\($0)\u{07}" }.joined()
+        let list = Data(".".utf8).base64EncodedString()
+
+        let reply = try await reply(to: "\\033]5522;type=read;\(list)\\007", bytes: listing.utf8.count)
+
+        #expect(
+            reply
+                == listing.replacingOccurrences(of: "\u{1b}", with: "<").replacingOccurrences(of: "\u{07}", with: ">"),
+            "\(reply)")
+    }
+
     @Test func anOSC52WriteSetsThePasteboard() async throws {
         NSPasteboard.general.clearContents()
         let copied = "zen-osc52-write"

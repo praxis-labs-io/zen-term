@@ -1384,8 +1384,9 @@ end. A folder, a larger file or a failed send is named in one toast. With no fil
 image presses Ctrl+V into a pane on this Mac, and goes as a file into a pane on another machine.
 Anything else pastes its text. A program never reads the clipboard: `GhosttyApp.confirmReadClipboard`
 denies every OSC 52 and Kitty read, which answers an OSC 52 read with empty text and a Kitty read
-with `EPERM`. `readClipboard` never answers a read as unavailable, since libghostty then sends an
-OSC 52 read no reply at all. A program's clipboard write still sets the clipboard.
+with `EPERM`. That needs `clipboard-read = ask`, since `deny` sends an OSC 52 read no reply. A
+Kitty read that only lists types skips the confirm, so `readClipboard` lists none. It never answers
+a read as unavailable, since libghostty then sends an OSC 52 read no reply at all. A program's clipboard write still sets the clipboard.
 
 Ctrl+V reaches `ClipboardPaste` through `KeyInterceptor`'s `onKeyToFocus`, which can take a key
 so the pane never sees it. On a pane on another machine it takes Ctrl+V when the clipboard holds
