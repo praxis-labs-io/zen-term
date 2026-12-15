@@ -373,6 +373,7 @@ none. A page that declares `<meta name="zen-theme" content="base">` also adopts
 `Resources/page/base.css`, which reads only `--zen-*` variables and sits in a cascade layer so the
 page's own rules win. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
 sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
+Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 
 **A web pane on another machine reaches its loopback through a forward.** A page in a tab whose
 machine is another one gets a `MachinePageTunnel`, and `PageSurface` sends each http load to a
