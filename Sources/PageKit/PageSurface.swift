@@ -401,6 +401,10 @@ public final class PageSurface: NSObject, ServedPage {
     private func clearFailure() {
         guard failure != nil else { return }
         failure = nil
+        if refusedFolder != nil {
+            refusedFolder = nil
+            releaseStaleFolderHolds()
+        }
         delegate?.pageDidChange(self)
     }
 
@@ -615,7 +619,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     /// Reloads the page when it shows a file in `folder` and restores its current scroll offset.
     public func servedFolderChanged(_ folder: URL) {
-        guard !hasEnded, fileLoad == nil, coverLoading == nil, let made,
+        guard !hasEnded, fileLoad == nil, coverLoading == nil, !coversCommittedPage, let made,
             let base = servedBases[folder], let shown = made.url,
             (tunnel?.remote(shown) ?? shown).absoluteString.hasPrefix(base.absoluteString)
         else { return }

@@ -47,7 +47,8 @@ final class PageFolders: PageFolderServer {
     func serve(_ path: URL, on machine: String?, for page: ServedPage) async throws -> URL {
         let folder = Folder(machine: machine, path: path)
         let id = ObjectIdentifier(page)
-        holders[id, default: Holder(page: page, folders: [])].folders.insert(folder)
+        if holders[id]?.page !== page { holders[id] = Holder(page: page, folders: []) }
+        holders[id]?.folders.insert(folder)
         let canonical: Folder
         if let known = canonicalByPath[folder] {
             canonical = known
@@ -71,7 +72,10 @@ final class PageFolders: PageFolderServer {
     private func awaitReturn(_ folder: Folder) {
         guard returning[folder] == nil, isHeld(folder) else { return }
         returning[folder] = Task { [weak self] in
-            let served = await self?.serveAgain(folder) == true
+            var served = false
+            while !served, !Task.isCancelled, self?.isHeld(folder) == true {
+                served = await self?.serveAgain(folder) == true
+            }
             guard let self, !Task.isCancelled else { return }
             self.returning[folder] = nil
             if served { self.notify(folder) { $0.servedFolderReturned($1) } }
