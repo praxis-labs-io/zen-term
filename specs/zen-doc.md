@@ -110,6 +110,7 @@ Space inside a group is always smaller than space between groups.
 ### Behavior
 
 - **No entrance motion.** The tracker redraws on every data write, so an entrance would replay each time.
+- **The page stops at its edges.** It does not bounce when scrolled past the top or bottom.
 - **The page shows no scroll bar.** A part that scrolls inside the page, such as a wide table, shows a thin one.
 - **The filter answers on pointer-down.** Its selection slides on `--zen-ease-out`. Left and Right move it.
 - **A row opens on click, Return or Space.** Its chevron turns, and its detail opens by row height.
