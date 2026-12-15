@@ -58,12 +58,16 @@ final class CloseCommandTests: WindowTestCase {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
-    private func pressClose(_ c: WindowController) throws {
+    private func pressButton(_ title: String, in c: WindowController) throws {
         let content = try XCTUnwrap(c.window.contentView)
         let button = try XCTUnwrap(
-            descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == "Close" })
+            descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == title })
         button.performClick(nil)
         drainMainQueue()
+    }
+
+    private func pressClose(_ c: WindowController) throws {
+        try pressButton("Close", in: c)
     }
 
     private func firstPane() throws -> RecordingSurface {
@@ -97,5 +101,35 @@ final class CloseCommandTests: WindowTestCase {
         XCTAssertNil(keys.route(event), "⌘W is claimed, not passed to the pane")
         XCTAssertEqual(closing.closer, .user)
         XCTAssertNil(kept.closer)
+    }
+
+    func test_closingAnIdleParentWithAChildWebPane_asksAndClosesOnConfirm() throws {
+        let c = onScreen()
+        c.newTabForTesting()
+        let tab = try XCTUnwrap(c.activeTabIDs.last)
+        let parent = try XCTUnwrap(c.firstPaneToken(of: tab))
+        let child = try XCTUnwrap(
+            c.openPage(
+                PageLaunch(address: "", record: PaneRecord(name: "preview", parent: parent)),
+                beside: parent, in: tab, toward: .right, cwd: root))
+        c.window.contentView?.layoutSubtreeIfNeeded()
+
+        c.handle(.closePane)
+
+        XCTAssertTrue(c.isConfirmOpen)
+        XCTAssertNotNil(c.page(token: child))
+
+        try pressButton("Cancel", in: c)
+        XCTAssertFalse(c.isConfirmOpen)
+        XCTAssertNotNil(c.pane(token: parent))
+        XCTAssertNotNil(c.page(token: child))
+
+        c.handle(.closePane)
+        XCTAssertTrue(c.isConfirmOpen)
+        try pressClose(c)
+        drainMainQueue()
+        XCTAssertFalse(c.isConfirmOpen)
+        XCTAssertNil(c.pane(token: parent))
+        XCTAssertNil(c.page(token: child))
     }
 }

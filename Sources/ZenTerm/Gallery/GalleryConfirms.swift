@@ -13,11 +13,26 @@ import WorktreeKit
                     [
                         ("Pane", CloseWarning.prompt(closing: .pane(running: nil), naming: [])),
                         ("Pane, program", CloseWarning.prompt(closing: .pane(running: "vim"), naming: [])),
+                        (
+                            "Pane, cascaded",
+                            CloseWarning.prompt(closing: .idlePane, alsoClosing: ["preview", "the right drawer"])
+                        ),
+                        (
+                            "Pane, program and cascaded",
+                            CloseWarning.prompt(closing: .pane(running: "vim"), alsoClosing: ["preview"])
+                        ),
                         ("Drawer", CloseWarning.prompt(closing: .drawer(running: nil), naming: [])),
                         ("Drawer, program", CloseWarning.prompt(closing: .drawer(running: "npm"), naming: [])),
+                        ("Drawer, cascaded", CloseWarning.prompt(closing: .idleDrawer, alsoClosing: ["preview"])),
                         ("Float, program", CloseWarning.prompt(closing: .float(running: "htop"), naming: [])),
                         ("Tab", CloseWarning.prompt(closing: .tab, naming: running)),
+                        ("Tab, cascaded", CloseWarning.prompt(closing: .tab(running: false), alsoClosing: ["preview"])),
                         ("Workspace", CloseWarning.prompt(closing: .workspace("zen-term"), naming: running)),
+                        (
+                            "Workspace, cascaded",
+                            CloseWarning.prompt(
+                                closing: .workspace("zen-term", running: false), alsoClosing: ["preview"])
+                        ),
                         ("Window", CloseWarning.prompt(closing: .window, naming: running, closingOtherWindows: 1)),
                         ("Last pane", CloseWarning.prompt(closing: .lastPane(running: false), naming: [])),
                         ("Last pane, running", CloseWarning.prompt(closing: .lastPane(running: true), naming: running)),

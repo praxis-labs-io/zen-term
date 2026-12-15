@@ -4,22 +4,60 @@ import WorktreeKit
 enum CloseWarning {
     enum Subject: Equatable {
         case pane(running: String?)
+        case idlePane
         case drawer(running: String?)
+        case idleDrawer
         case float(running: String?)
-        case tab, window
-        case workspace(String)
+        case idleFloat
+        case tab(running: Bool)
+        case window(running: Bool)
+        case workspace(String, running: Bool)
         case lastPane(running: Bool)
         case lastTab(running: Bool)
         case lastWorkspace(running: Bool)
 
+        static var tab: Self { .tab(running: true) }
+        static var window: Self { .window(running: true) }
+        static func workspace(_ name: String) -> Self { .workspace(name, running: true) }
+
+        static func closing(_ pane: PaneHandle?, isBusy: Bool, program: String?) -> Self {
+            switch pane?.location {
+            case .drawer: isBusy ? .drawer(running: program) : .idleDrawer
+            case .float: isBusy ? .float(running: program) : .idleFloat
+            case .tree, nil: isBusy ? .pane(running: program) : .idlePane
+            }
+        }
+
         var title: String {
             switch self {
-            case .pane: return "Close Pane"
-            case .drawer: return "Close Drawer"
-            case .float: return "Close Float"
+            case .pane, .idlePane: return "Close Pane"
+            case .drawer, .idleDrawer: return "Close Drawer"
+            case .float, .idleFloat: return "Close Float"
             case .tab: return "Close Tab"
             case .workspace: return "Close Workspace"
             case .window, .lastPane, .lastTab, .lastWorkspace: return "Close Window"
+            }
+        }
+
+        fileprivate var idleLabel: String? {
+            switch self {
+            case .idlePane: return "this pane"
+            case .idleDrawer: return "this drawer"
+            case .idleFloat: return "this float"
+            case .tab(running: false): return "this tab"
+            case .window(running: false): return "this window"
+            case .workspace(let name, running: false): return name
+            default: return nil
+            }
+        }
+
+        fileprivate var isRunning: Bool {
+            switch self {
+            case .pane, .drawer, .float: return true
+            case .idlePane, .idleDrawer, .idleFloat: return false
+            case .tab(let running), .window(let running), .workspace(_, let running),
+                .lastPane(let running), .lastTab(let running), .lastWorkspace(let running):
+                return running
             }
         }
 
@@ -28,9 +66,12 @@ enum CloseWarning {
             case .pane(let program): return Self.stopping(program, closing: "pane")
             case .drawer(let program): return Self.stopping(program, closing: "drawer")
             case .float(let program): return Self.stopping(program, closing: "float")
+            case .idlePane: return "Closing this pane will close its child panes"
+            case .idleDrawer: return "Closing this drawer will close its child panes"
+            case .idleFloat: return "Closing this float will close its child panes"
             case .tab: return "Closing this tab will stop everything running in it"
             case .window: return "Closing this window will stop everything running in it"
-            case .workspace(let name): return "Closing \(name) will stop everything running in it"
+            case .workspace(let name, _): return "Closing \(name) will stop everything running in it"
             case .lastPane(let running):
                 return "Closing this pane will close the window"
                     + (running ? " and stop everything running in it" : "")
@@ -55,12 +96,14 @@ enum CloseWarning {
         }
     }
 
-    static func prompt(closing subject: Subject, naming names: [String] = [], closingOtherWindows others: Int = 0)
-        -> ConfirmPrompt
-    {
+    static func prompt(
+        closing subject: Subject, naming names: [String] = [], alsoClosing closed: [String] = [],
+        closingOtherWindows others: Int = 0
+    ) -> ConfirmPrompt {
         ConfirmPrompt(
             title: subject.title,
-            body: .message(message(closing: subject, naming: names, closingOtherWindows: others)),
+            body: .message(
+                message(closing: subject, naming: names, alsoClosing: closed, closingOtherWindows: others)),
             confirmLabel: "Close", start: .onConfirm)
     }
 
@@ -118,13 +161,14 @@ enum CloseWarning {
     private static let keepsRunning = "Your other programs keep running in ZenTerm Server."
 
     static func paneName(_ pane: PaneHandle) -> String {
+        if let name = pane.record.name, !name.isEmpty { return name }
         if let drawer = pane.drawer { return drawerName(drawer) }
         let title =
             switch pane.content {
             case .terminal(let surface): surface.title
             case .page(let page): page.title
             }
-        return pane.record.name ?? (title.isEmpty ? "pane \(pane.token)" : title)
+        return title.isEmpty ? "pane \(pane.token)" : title
     }
 
     static func drawerName(_ edge: DrawerEdge) -> String {
@@ -134,17 +178,51 @@ enum CloseWarning {
         }
     }
 
-    static func message(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
-        -> String
-    {
-        let named =
-            subject.namesProgram && !names.isEmpty
-            ? subject.consequence + ". It also stops " + SpokenList.joined(unique(names)) + "."
-            : sentence(subject.consequence, naming: names)
+    static func message(
+        closing subject: Subject, naming names: [String], alsoClosing closed: [String] = [],
+        closingOtherWindows others: Int = 0
+    ) -> String {
+        let stops = unique(names)
+        let closedItems = unique(closed) + otherWindowItems(others)
+
+        if let idleLabel = subject.idleLabel {
+            if !stops.isEmpty {
+                let head = "Closing \(idleLabel) will stop \(SpokenList.joined(stops))."
+                return closedItems.isEmpty ? head : "\(head) It also closes \(SpokenList.joined(closedItems))."
+            }
+            if !closedItems.isEmpty {
+                return "Closing \(idleLabel) will also close \(SpokenList.joined(closedItems))."
+            }
+            return "Closing \(idleLabel) will close its child panes."
+        }
+
+        let head: String
+        let alsoStops: [String]
+        if subject.namesProgram || !subject.isRunning {
+            head = subject.consequence + "."
+            alsoStops = stops
+        } else {
+            head = sentence(subject.consequence, naming: stops)
+            alsoStops = []
+        }
+
+        switch (alsoStops.isEmpty, closedItems.isEmpty) {
+        case (true, true):
+            return head
+        case (false, true):
+            return "\(head) It also stops \(SpokenList.joined(alsoStops))."
+        case (true, false):
+            return "\(head) It also closes \(SpokenList.joined(closedItems))."
+        case (false, false):
+            return "\(head) It also stops \(SpokenList.joined(alsoStops)) and closes \(SpokenList.joined(closedItems))."
+        }
+    }
+
+    private static func otherWindowItems(_ others: Int) -> [String] {
         switch others {
-        case 0: return named
-        case 1: return named + " It also closes another window."
-        default: return named + " It also closes \(others) other windows."
+        case 0: return []
+        case 1: return ["another window"]
+        default: return ["\(others) other windows"]
         }
     }
 

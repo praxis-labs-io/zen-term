@@ -251,9 +251,9 @@ final class TabController: NSObject {
         focusDrawer(edge)
     }
 
-    var focusedDrawerIsBusy: Bool { focusedDrawer?.isBusy == true }
-    @MainActor var focusedDrawerProgram: String? {
-        focusedDrawer?.surface.flatMap(PaneCanvasController.runningProgram)
+    var focusedDrawerHandle: PaneHandle? {
+        guard case .drawer(let edge) = focusedPanel else { return nil }
+        return drawers[edge]?.handle(at: edge)
     }
 
     var overlayState: OverlayState {
@@ -631,11 +631,6 @@ final class TabController: NSObject {
     @discardableResult func closeFocused() -> Bool {
         exitZoomIfNeeded()
         return paneCanvas.closeFocused()
-    }
-
-    func closeFocusedDrawer() {
-        guard case .drawer(let edge) = focusedPanel else { return }
-        closeDrawer(edge, by: .user)
     }
     func focusActivePane() { paneCanvas.focusActivePane() }
 

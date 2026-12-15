@@ -370,9 +370,10 @@ so `PageSurface` checks the offset again when WebKit reports the navigation fini
 **Synthetic mouse events are not hit-tested in an off-screen window.** Drive the control's
 `mouseDown` / `mouseUp` with real `NSEvent`s and leave click routing to the runbook.
 
-**The close command never reaches `closePane`.** ⌘W runs `closeFocused()` with a pane focused and
-`closeFocusedDrawer()` with a drawer focused; `closePane(_:)` belongs to `surfaceDidExit`. A test driving
-the command proves nothing about a shell exiting on its own, and reads as though it does.
+**The close command never reaches `closePane`.** ⌘W closes a terminal pane or drawer through
+`removePane(_:in:by:)` (and falls back to `closeFocused()` when no terminal token is focused);
+`closePane(_:)` belongs to `surfaceDidExit`. A test driving the command proves nothing about a shell
+exiting on its own, and reads as though it does.
 
 **A double standing in for a responder path has to model the path not running.** `RecordingSurface.focus()`
 calls `makeFirstResponder`, which reaches `becomeFirstResponder`, and so the surface's own focus report,
