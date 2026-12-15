@@ -256,7 +256,7 @@ struct PageResponder {
 
     func closePageIfAddressed(_ request: ControlRequest) -> ControlReply? {
         guard let place = page(request.args.pane, for: request), request.args.pane != nil else { return nil }
-        if place.pane.location != .float, let stakes = place.window.closeStakes(closingTabOf: place.tab),
+        if place.pane.location == .tree, let stakes = place.window.closeStakes(closingTabOf: place.tab),
             stakes.needsForce,
             request.args.force != true
         {

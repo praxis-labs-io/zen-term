@@ -19,11 +19,12 @@ enum PaneSnapshot {
         ControlError(.refused, "Pane \(token) is not showing, so nothing draws it.")
     }
 
-    // A hidden tab draws nothing into the window, but WebKit draws a page with no window, so only a page captures there.
-    static func capture(of token: Int, isPage: Bool, in window: ViewResult.Window)
+    // A hidden tab or drawer draws nothing into the window, but WebKit draws a page with no window, so only a page
+    // captures there.
+    static func capture(of token: Int, isPage: Bool, isDetached: Bool, in window: ViewResult.Window)
         -> Result<SnapshotCapture, ControlError>
     {
-        if isInShownTab(token, of: window) { return .success(.window) }
+        if isInShownTab(token, of: window), !(isPage && isDetached) { return .success(.window) }
         let tab = window.workspaces.lazy.flatMap(\.tabs).first { $0.panes.contains { $0.token == token } }
         guard let tab else { return .failure(notShowing(token)) }
         if isPage { return .success(.page) }

@@ -269,7 +269,7 @@ read it top to bottom. Keep answers, short lists and status in chat.
 
 ```sh
 zen pane open ./status.html --split right --width 440pt --name status   # write the file, then show it
-zen pane open ./spec.md --split right --width 800pt --name spec         # a document that belongs in the repo
+zen pane open ./spec.md --drawer right --name spec                      # a spec or notes, in the right drawer
 zen pane navigate spec --reload                                         # reload a page that is not a file
 ```
 
@@ -292,6 +292,12 @@ zen pane navigate spec --reload                                         # reload
   repo. A `.md` or `.markdown` file renders in the theme, with its tables,
   task lists, code and the images beside it, and `zen pane read` returns the
   rendered text.
+- Open a spec or notes in the right drawer when that edge is free, so the user
+  hides and shows it with the drawer's shortcut. It is free when `zen list`
+  shows no right drawer in your tab, an idle shell there, or a page of yours,
+  which the new address replaces. Otherwise split. Never pass `--force`, which
+  ends the program the drawer runs, unless the user asked for that.
+- Keep a split for a preview the user watches as you change it.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
 - Show one page per piece of work and change it in place, instead of opening
@@ -317,12 +323,14 @@ targets, not rules.
 
 | The page holds | Target width | Where |
 | --- | --- | --- |
-| A spec, task list, notes or short comparison | about 440 pt, a sidebar | `--split right` |
+| A spec, task list or notes | the drawer's own | `--drawer right` when that edge is free, else `--split right` at about 440 pt |
+| A short comparison or status board | about 440 pt, a sidebar | `--split right` |
 | A long document, report or design writeup | about 800 pt, a page | `--split right` |
 | A web app or site preview | 1024 pt or more | `--split right`, or a tab |
 | A page you read once | none | a tab behind |
 
-- Size the page as it opens: `zen pane open spec.md --split right --width 440pt`.
+- Size the page as it opens: `zen pane open status.html --split right --width 440pt`.
+  A drawer keeps its own size, so `--drawer` takes no `--width` or `--height`.
   `--height` sizes a `--split down` page. The answer's `bounds` is the size it
   reached.
 - Leave your own pane about 600 pt, near 80 columns. `zen pane get` gives
@@ -414,7 +422,7 @@ zen tab new
 zen workspace open ~/code/app
 ```
 
-Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty.
+Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a web page refuses until that page closes.
 
 
 ## Worktrees

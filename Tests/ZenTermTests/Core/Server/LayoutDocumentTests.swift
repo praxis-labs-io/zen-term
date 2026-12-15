@@ -187,6 +187,23 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(Set(object.keys), ["cwd", "record"])
     }
 
+    func test_aDrawersPageKeepsItsSessionState_acrossADocumentWrittenWithoutThem() {
+        let page = LayoutDocument.Terminal(
+            cwd: "/repo",
+            page: LayoutDocument.Page(url: "http://localhost:3000/a", token: 12, sessionState: Data([1])))
+        let workspace = LayoutDocument.Workspace(
+            key: UUID(), folder: "/repo", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: UUID(), name: nil, panes: .leaf(terminal("/repo", "t1")), drawers: .init(right: page),
+                    floats: [])
+            ])
+        let stored = LayoutDocument(workspaces: [workspace])
+
+        XCTAssertNil(stored.withoutPageSessionStates.workspaces[0].tabs[0].drawers.right?.page?.sessionState)
+        XCTAssertEqual(stored.withoutPageSessionStates.takingPageSessionStates(from: stored), stored)
+    }
+
     func test_aDocumentHoldingAPage_isWrittenInASchemaAnAppBeforeWebPanesRefuses_andOneWithoutStaysReadable() throws {
         func written(_ document: LayoutDocument) throws -> Int? {
             let object = try JSONSerialization.jsonObject(with: document.encoded()) as? [String: Any]

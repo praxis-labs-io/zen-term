@@ -82,9 +82,9 @@ final class WindowControlCoordinator {
                 parent: parent, parentAddress: parentAddress, tabNamed: tabNamed ? true : nil)
         case .page(let page):
             return ListResult.Pane(
-                token: pane.token, drawer: nil, float: float, title: page.title, cwd: nil, busy: false, agent: nil,
-                name: pane.record.name, parent: parent, parentAddress: parentAddress, kind: "web",
-                url: page.url?.absoluteString)
+                token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: float, title: page.title,
+                cwd: nil, busy: false, agent: nil, name: pane.record.name, parent: parent,
+                parentAddress: parentAddress, kind: "web", url: page.url?.absoluteString)
         }
     }
 
@@ -272,7 +272,7 @@ final class WindowControlCoordinator {
         let tabCloses = { (key: ChildStakes.Tab) in
             tabs.contains(key)
                 || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
-                    + pages.filter { $0.key == key && $0.page.location != .float }.map(\.page.token)).allSatisfy {
+                    + pages.filter { $0.key == key && $0.page.location == .tree }.map(\.page.token)).allSatisfy {
                         closing.contains($0)
                     }
         }
@@ -375,7 +375,7 @@ final class WindowControlCoordinator {
             owner.floats.endScratch(in: tab, by: closer)
             return
         }
-        if c.isSinglePane, !c.isFloatPane(token: token) { return owner.removeTab(tab, by: closer) }
+        if c.isSinglePane, c.isTreePane(token: token) { return owner.removeTab(tab, by: closer) }
         c.close(pane: token, by: closer)
     }
 

@@ -46,7 +46,7 @@ struct PaneEnvironmentTests {
         tab.start()
         tab.view.layoutSubtreeIfNeeded()
 
-        tab.toggleBottomDrawer()
+        tab.toggleDrawer(.bottom)
 
         #expect(spawned.count == 2, "expected the pane and the drawer")
         for surface in spawned {

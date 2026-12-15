@@ -5,8 +5,7 @@ extension ControlResponder {
     func openAuxiliary(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         let edge: DrawerEdge?
         switch (request.cmd, request.args.edge) {
-        case (.paneDrawer, .bottom?): edge = .bottom
-        case (.paneDrawer, .right?): edge = .right
+        case (.paneDrawer, let drawer?): edge = DrawerEdge(drawer)
         case (.paneScratch, _): edge = nil
         default: return reply(.failure(ControlError(.badRequest, "pane.drawer needs a bottom or right edge.")))
         }

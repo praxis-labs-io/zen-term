@@ -46,7 +46,8 @@ reaches only the pane showing that terminal. `page.open` opens beside it or in i
 when the tab belongs to that terminal's machine. A remote float in a tab belonging to another
 machine has to use a tab on its own machine to open a page. `page.navigate`, `page.read`,
 `page.eval`, `page.console`, `page.wait`, `pane.snapshot` and `pane.close` reach only pages that pane opened
-on its machine. Any other command is `refused`, and another pane's page is `not_found`.
+on its machine. `page.open` with `drawer` replaces only a page that pane opened, and is `refused` where the
+drawer holds anything else, even with `force`. Any other command is `refused`, and another pane's page is `not_found`.
 
 A served folder listens on `127.0.0.1` only, where any process and any browser page on the Mac
 can connect. Its URL's first path segment is a random token, and a request without it answers
@@ -342,7 +343,8 @@ Without it, an empty drawer starts its configured command or a shell, and empty 
 A new pane starts hidden. `focus` shows it, focuses it and raises the window. A pane that already
 exists keeps its visibility unless `focus` is true. With no `command`, the reply gives that
 pane's address and token. With a `command`, the reply is `refused` and the existing pane stays
-as it was. The app must be running and the pane must have a server terminal.
+as it was. A drawer holding a web page is `refused` until that page closes. The app must be
+running and the pane must have a server terminal.
 
 ```json
 {"address":"t7","pane":31}
@@ -357,8 +359,8 @@ as it was. The app must be running and the pane must have a server terminal.
 `args`: `pane`, `force`, `dry_run`. `refused` without `force` when the pane is running something. From
 the pane's `parent`, the pane's own program and the children that close with it are not
 refused over; anything else the close would end still is. The last pane of a tab closes the
-tab, refused as `tab.close` would be. A drawer is not closed. With `dry_run`, it answers as the
-close would and closes nothing.
+tab, refused as `tab.close` would be. A drawer's terminal is not closed, and a drawer's web page is.
+With `dry_run`, it answers as the close would and closes nothing.
 
 ### `pane.place`
 
@@ -389,9 +391,10 @@ refused over its work. An agent that quits while its pane stays open closes noth
 `args`: `pane` (required), `path`.
 
 Writes a PNG of the pane as it shows, a terminal or a web pane, header and corners included, at the
-window's backing scale, and answers `capture: "window"`. A web pane in a tab that is not showing is
+window's backing scale, and answers `capture: "window"`. A web pane in a tab or drawer that is not showing is
 drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
-one showing a failed load is `failed` with the error.
+one showing a failed load is `failed` with the error, and so is one in a drawer that has not opened since
+the app launched, which has no size to draw at.
 It writes to `path`, which must be absolute, or else to a new file in
 `Caches/ZenTerm/snapshots`, which keeps the newest 64 automatic saves, readable only by the user.
 A terminal in a tab that is not showing is `refused`, naming the tab, and so is a pane covered by a
@@ -426,7 +429,8 @@ prints the answer.
 
 ### `page.open`
 
-`args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `name`, `focus`, `wait_for`, `width`, `height`.
+`args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `force`, `name`, `focus`, `wait_for`,
+`width`, `height`.
 
 Opens a web pane and loads `address` in it: a URL with a scheme, a file that exists, a host (a
 loopback host loads over http, any other over https), or else a web search for the text. A
@@ -439,6 +443,13 @@ it. `width` with `dir` `right`, or `height` with `dir` `down`, sizes the new pan
 answer then carries the `bounds` it reached; a size with any other `dir`, or with `new_tab`, is a `bad_request`,
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
 440pt` sends it.
+
+With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
+without taking focus. A page already there loads `address`, keeps its token, and takes the new `name` and `parent`. An
+idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
+true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. In a
+tab in Focus Mode on another pane, the drawer shows once Focus Mode ends, or at once with `focus`. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
+`bad_request`.
 
 With `float: true` it opens a web float over the tab of `pane` instead: a page a person acts on,
 such as a login, an OAuth consent or a config page. The float shows at once, with no `focus`, since
@@ -853,9 +864,10 @@ else to a new file in that machine's temporary folder, and prints that file as `
 
 ### Web pane verbs
 
-`zen pane open <address> [--split right|down | --tab | --float] [--pane] [--name] [--focus] [--wait-for <text>]
+`zen pane open <address> [--split right|down | --tab | --float | --drawer right|bottom [--force]] [--pane] [--name] [--focus] [--wait-for <text>]
 [--width <size> | --height <size>]` sends `page.open`, with `new_tab: true` unless `--split` names a
-direction or `--float` sends `float: true`, and prints the answer. `--width` needs `--split right` and
+direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and prints the answer. `--force` sends
+`force` and needs `--drawer`, which takes no `--split`, `--tab`, `--float`, `--width` or `--height`. `--width` needs `--split right` and
 `--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
 such as `0.3` or points such as `440pt`.
 `zen pane navigate <pane> (<address> | --back | --forward | --reload) [--wait-for <text>]` sends

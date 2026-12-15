@@ -1697,11 +1697,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .toggleBottomDrawer:
             if active?.drawerStartsTerminal(.bottom) == true, offline.refuses(activeWorkspace, .openDrawer) { break }
             Log.info("bottom drawer toggled", category: .drawers)
-            active?.toggleBottomDrawer()
+            active?.toggleDrawer(.bottom)
         case .toggleRightDrawer:
             if active?.drawerStartsTerminal(.right) == true, offline.refuses(activeWorkspace, .openDrawer) { break }
             Log.info("right drawer toggled", category: .drawers)
-            active?.toggleRightDrawer()
+            active?.toggleDrawer(.right)
         case .toggleZoom:
             Log.info("zoom toggled", category: .panes)
             search.end()
