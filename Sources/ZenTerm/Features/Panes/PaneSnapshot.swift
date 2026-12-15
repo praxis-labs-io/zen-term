@@ -100,11 +100,11 @@ enum PaneSnapshot {
         token: Int, page: PageSurface, settle: Double, path: String?, isAllowed: () -> ControlError?
     ) async throws -> SnapshotResult {
         await page.waitForCover()
-        _ = await page.settled(within: settle)
+        let load = await page.settled(within: settle)
         if let failure = page.failure {
             throw ControlError(.failed, "Web pane \(token) shows a failed load, not a page: \(failure.message)")
         }
-        guard let drawn = await page.drawnImage(beneathCover: true) else {
+        guard let drawn = await page.drawnImage(beneathCover: load.error == nil) else {
             throw ControlError(.failed, "Web pane \(token) has drawn no page yet, so there is nothing to capture.")
         }
         if let refusal = isAllowed() { throw refusal }
