@@ -17,6 +17,7 @@ final class AuxiliaryPaneSkillTests: XCTestCase {
             XCTAssertTrue(text.contains("zen pane drawer bottom"), agent.rawValue)
             XCTAssertTrue(text.contains("zen pane drawer right"), agent.rawValue)
             XCTAssertTrue(text.contains("zen pane scratch"), agent.rawValue)
+            XCTAssertTrue(text.contains("zen pane open ./spec.md --drawer right"), agent.rawValue)
         }
     }
 }
