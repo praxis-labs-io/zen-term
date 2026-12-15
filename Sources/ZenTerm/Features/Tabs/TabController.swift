@@ -272,7 +272,7 @@ final class TabController: NSObject {
     }
 
     var focusedDrawerIsBusy: Bool { focusedDrawerSurface?.isBusy == true }
-    var focusedDrawerProgram: String? { focusedDrawerSurface.flatMap(PaneCanvasController.runningProgram) }
+    @MainActor var focusedDrawerProgram: String? { focusedDrawerSurface.flatMap(PaneCanvasController.runningProgram) }
 
     var overlayState: OverlayState {
         OverlayState(
