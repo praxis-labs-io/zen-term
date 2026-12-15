@@ -68,13 +68,21 @@ final class PageServedFolders {
         bases = bases.filter { _, base in
             needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
-        if let server, page?.tunnel == nil {
-            for url in needed where !bases.values.contains(where: { url.absoluteString.hasPrefix($0.absoluteString) }) {
-                guard let (folder, base) = server.folder(serving: url) else { continue }
-                bases[folder] = base
-            }
-        }
+        for url in needed { adoptFolder(serving: url) }
         releaseStaleHolds()
+    }
+
+    func hold(folderServing url: URL) {
+        adoptFolder(serving: url)
+        releaseStaleHolds()
+    }
+
+    private func adoptFolder(serving url: URL) {
+        guard let server, page?.tunnel == nil,
+            !bases.values.contains(where: { url.absoluteString.hasPrefix($0.absoluteString) }),
+            let (folder, base) = server.folder(serving: url)
+        else { return }
+        bases[folder] = base
     }
 
     func releaseStaleHolds() {

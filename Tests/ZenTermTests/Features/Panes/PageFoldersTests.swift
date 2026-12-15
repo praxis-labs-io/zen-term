@@ -100,6 +100,7 @@ struct PageFoldersTests {
     @Test func aServedURLNamesItsFolderOnThisMacUntilNoPageHoldsIt() async throws {
         let server = Server()
         let folders = folders(server)
+        folders.watchFolder = nil
         let page = Page()
         let base = try await folders.serve(site, on: nil, for: page)
         _ = try await folders.serve(site, on: "air", for: Page())
