@@ -77,7 +77,7 @@ struct ControlResponder {
             else { return nil }
             return ControlError(
                 .ambiguous,
-                PaneAmbiguity.message(name, named: String(named.page.token), addressed: String(addressed.pane.token)))
+                PaneAmbiguity.message(name, named: String(named.pane.token), addressed: String(addressed.pane.token)))
         default:
             return nil
         }
@@ -94,7 +94,7 @@ struct ControlResponder {
 
     func locate(paneShowing address: String) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {
-            if let (tab, pane) = window.pane(where: { terminalAddress($0.surface) == address }) {
+            if let (tab, pane) = window.pane(where: { $0.surface.flatMap(terminalAddress) == address }) {
                 return (window, tab, pane)
             }
         }

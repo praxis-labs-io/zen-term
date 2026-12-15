@@ -48,8 +48,8 @@ final class WindowControlCoordinator {
             return ViewResult.Tab(
                 key: tab.key, id: ControlAddress.tab(window: owner.windowID, tab: id.raw), title: owner.title(of: id),
                 active: id == workspace.activeID,
-                panes: (tab.paneHandles.map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
-                    + tab.pageHandles.map(listing(of:))).map(geometry.placing),
+                panes: (tab.paneHandles + tab.pageHandles).map { listing(of: $0, tabNamed: tab.pinnedTitle != nil) }
+                    .map(geometry.placing),
                 environment: tab.workspaceEnv.isEmpty ? nil : tab.workspaceEnv, size: geometry.size)
         }
         return ViewResult.Workspace(
@@ -63,20 +63,27 @@ final class WindowControlCoordinator {
         listing(of: pane, tabNamed: owner.controller(tab)?.pinnedTitle != nil)
     }
 
+    // A web pane has no folder, program or agent, and its tab's name says nothing about it.
     private func listing(of pane: PaneHandle, tabNamed: Bool) -> ListResult.Pane {
-        let agent = owner.attentionCoordinator.agentListing(for: pane.surfaceID)
         let parent = pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
-        return ListResult.Pane(
-            token: pane.token, address: owner.terminalServer?.address(of: pane.surface),
-            drawer: pane.drawer.map(ListResult.drawer), float: pane.location == .float ? true : nil,
-            title: pane.surface.title,
-            cwd: pane.cwd?.path, busy: pane.surface.isBusy,
-            process: ListResult.process(of: pane.surface), agent: agent, name: pane.record.name,
-            parent: parent,
-            parentAddress: parent.flatMap(familyPane(token:)).flatMap {
-                owner.terminalServer?.address(of: $0.pane.surface)
-            },
-            tabNamed: tabNamed ? true : nil)
+        let parentAddress = parent.flatMap(familyPane(token:))?.pane.surface.flatMap {
+            owner.terminalServer?.address(of: $0)
+        }
+        let float: Bool? = pane.location == .float ? true : nil
+        switch pane.content {
+        case .terminal(let surface):
+            return ListResult.Pane(
+                token: pane.token, address: owner.terminalServer?.address(of: surface),
+                drawer: pane.drawer.map(ListResult.drawer), float: float, title: surface.title, cwd: pane.cwd?.path,
+                busy: surface.isBusy, process: ListResult.process(of: surface),
+                agent: pane.surfaceID.flatMap(owner.attentionCoordinator.agentListing(for:)), name: pane.record.name,
+                parent: parent, parentAddress: parentAddress, tabNamed: tabNamed ? true : nil)
+        case .page(let page):
+            return ListResult.Pane(
+                token: pane.token, drawer: nil, float: float, title: page.title, cwd: nil, busy: false, agent: nil,
+                name: pane.record.name, parent: parent, parentAddress: parentAddress, kind: "web",
+                url: page.url?.absoluteString)
+        }
     }
 
     func pane(token: Int) -> (tab: TabID, pane: PaneHandle)? { pane { $0.token == token } }
@@ -114,7 +121,7 @@ final class WindowControlCoordinator {
         var seen: Set<Int> = []
         var next: Int? = token
         while let current = next, seen.insert(current).inserted, let found = familyPane(token: current) {
-            if found.window.runsAgent(found.pane.surfaceID) { return true }
+            if found.window.runsAgent(found.pane) { return true }
             next = found.pane.record.parent
         }
         return false
@@ -127,23 +134,12 @@ final class WindowControlCoordinator {
         return nil
     }
 
-    func page(token: Int) -> (tab: TabID, page: PageHandle)? {
+    func page(token: Int) -> (tab: TabID, page: PaneHandle)? {
         pages().first { $0.page.token == token }
     }
 
-    func pages() -> [(tab: TabID, page: PageHandle)] {
+    func pages() -> [(tab: TabID, page: PaneHandle)] {
         tabs.flatMap { tab in tab.tab.pageHandles.map { (tab.id, $0) } }
-    }
-
-    func listing(of page: PageHandle) -> ListResult.Pane {
-        let parent = page.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
-        return ListResult.Pane(
-            token: page.token, drawer: nil, float: page.isFloat ? true : nil, title: page.page.title, cwd: nil,
-            busy: false, agent: nil, name: page.record.name, parent: parent,
-            parentAddress: parent.flatMap(familyPane(token:)).flatMap {
-                owner.terminalServer?.address(of: $0.pane.surface)
-            },
-            kind: "web", url: page.page.url?.absoluteString)
     }
 
     func focusedPane(of tab: TabID) -> PaneHandle? {
@@ -182,7 +178,7 @@ final class WindowControlCoordinator {
         guard let workspace = workspace(of: id), let tab = owner.controller(id) else { return nil }
         let children = childStakes(closing: [id], sparingWorkOf: spared)
         let closesWindow = workspace.tabIDs.count == 1 && owner.holdsOneWorkspace || children.closesWindow
-        let busy = tab.paneHandles.filter { $0.surface.isBusy && $0.token != spared }
+        let busy = tab.paneHandles.filter { $0.surface?.isBusy == true && $0.token != spared }
         let running = spared == nil ? isRunning(tab: id) : !busy.isEmpty || owner.floats.hasBusyInScope(id)
         return CloseStakes(
             closesWindow: closesWindow, closesOtherWindows: children.otherWindows.count,
@@ -202,7 +198,7 @@ final class WindowControlCoordinator {
             closesWindow: closesWindow, closesOtherWindows: children.otherWindows.count,
             isRunning: isRunning(workspace: workspace) || children.isRunning,
             panes: tabs.flatMap { tab in
-                tab.paneHandles.filter(\.surface.isBusy).map {
+                tab.paneHandles.filter { $0.surface?.isBusy == true }.map {
                     listing(of: $0, tabNamed: tab.pinnedTitle != nil)
                 }
             }
@@ -219,7 +215,7 @@ final class WindowControlCoordinator {
         guard let c = owner.controller(tab) else { return nil }
         let spared = closedByItsParent ? pane.token : nil
         if c.isSinglePane, pane.location == .tree { return closeStakes(tab: tab, sparingWorkOf: spared) }
-        let busy = !closedByItsParent && pane.surface.isBusy
+        let busy = !closedByItsParent && pane.surface?.isBusy == true
         let children = childStakes(closing: [], panes: [pane.token], sparingWorkOf: spared)
         return CloseStakes(
             closesWindow: children.closesWindow, closesOtherWindows: children.otherWindows.count,
@@ -276,7 +272,7 @@ final class WindowControlCoordinator {
         let tabCloses = { (key: ChildStakes.Tab) in
             tabs.contains(key)
                 || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
-                    + pages.filter { $0.key == key && !$0.page.isFloat }.map(\.page.token)).allSatisfy {
+                    + pages.filter { $0.key == key && $0.page.location != .float }.map(\.page.token)).allSatisfy {
                         closing.contains($0)
                     }
         }
@@ -323,7 +319,9 @@ final class WindowControlCoordinator {
                 window.floats.runningTitles(scope: nil).map { (window: window, title: $0) }
             }
         return ChildStakes(
-            running: children.filter { $0.pane.surface.isBusy && (spared == nil || !lineage.contains($0.pane.token)) },
+            running: children.filter {
+                $0.pane.surface?.isBusy == true && (spared == nil || !lineage.contains($0.pane.token))
+            },
             floats: floats, closesWindow: empties(owner), otherWindows: otherWindows)
     }
 
@@ -383,7 +381,9 @@ final class WindowControlCoordinator {
         return CloseStakes(
             closesWindow: closesWindow, isRunning: tabs.contains(where: isRunning(tab:)) || children.isRunning,
             panes: tabs.flatMap { tab in
-                (owner.controller(tab)?.paneHandles ?? []).filter(\.surface.isBusy).map { listing(of: $0, in: tab) }
+                (owner.controller(tab)?.paneHandles ?? []).filter { $0.surface?.isBusy == true }.map {
+                    listing(of: $0, in: tab)
+                }
             } + children.listings,
             floats: tabs.flatMap { owner.floats.runningTitles(scope: $0) } + children.floatTitles
                 + (closesWindow ? owner.floats.runningTitles(scope: nil) : []))
@@ -419,7 +419,7 @@ final class WindowControlCoordinator {
     func hiddenRunningNames(inTab id: TabID) -> [String] {
         let drawers = (owner.controller(id)?.hiddenRunningDrawers ?? []).map(CloseWarning.drawerName)
         let floatPanes = (owner.controller(id)?.paneHandles ?? []).filter {
-            $0.location == .float && $0.surface.isBusy && $0.surfaceID != owner.floats.shownPaneSurface
+            $0.location == .float && $0.surface?.isBusy == true && $0.surfaceID != owner.floats.shownPaneSurface
         }
         return drawers + floatPanes.map(CloseWarning.paneName) + owner.floats.hiddenRunningTitles(scope: id)
     }

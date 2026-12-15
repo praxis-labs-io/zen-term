@@ -57,7 +57,7 @@ extension ControlResponder {
                 return reply(.failure(ControlError(.refused, "No window here can show terminal \(address).")))
             }
             if request.args.focus == true {
-                found.window.focus(found.pane.surfaceID, in: found.tab)
+                found.pane.surfaceID.map { found.window.focus($0, in: found.tab) }
                 raise(found.window)
             }
             reply(.success(PaneResult(pane: found.pane.token)))
@@ -68,7 +68,7 @@ extension ControlResponder {
 
     func focusPane(_ request: ControlRequest) -> ControlReply {
         pane(request.args.pane, for: request).map { place in
-            place.window.focus(place.pane.surfaceID, in: place.tab)
+            place.pane.surfaceID.map { place.window.focus($0, in: place.tab) }
             raise(place.window)
             return NoPayload()
         }

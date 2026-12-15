@@ -15,7 +15,7 @@ extension ControlResponder {
         if let place = pages.page(request.args.pane, for: request) {
             if let refusal = PageResponder.floatRefusal(place) { return reply(.failure(refusal)) }
             address = nil
-            target = (place.page.token, place.page.page.view, place.window, place.tab)
+            target = (place.pane.token, place.page.view, place.window, place.tab)
         } else {
             guard request.caller?.terminal == nil else {
                 return reply(.failure(ControlError(.notFound, "The web pane is closed.")))
@@ -23,12 +23,17 @@ extension ControlResponder {
             switch pane(request.args.pane, for: request) {
             case .failure(let error): return reply(.failure(error))
             case .success(let place):
-                address = terminalAddress(place.pane.surface)
-                target = (place.pane.token, place.pane.surface.view, place.window, place.tab)
+                let view =
+                    switch place.pane.content {
+                    case .terminal(let surface): surface.view
+                    case .page(let page): page.view
+                    }
+                address = place.pane.surface.flatMap(terminalAddress)
+                target = (place.pane.token, view, place.window, place.tab)
             }
         }
         guard let floatRevision = PageFloats.snapshotRevision(in: target.window.window),
-            !target.window.pages().contains(where: { $0.tab == target.tab && $0.page.isFloat })
+            !target.window.pages().contains(where: { $0.tab == target.tab && $0.page.location == .float })
         else {
             return reply(
                 .failure(

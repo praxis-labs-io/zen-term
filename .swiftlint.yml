@@ -38,6 +38,14 @@ custom_rules:
     match_kinds: [keyword, identifier]
     message: "Only TerminalKit imports GhosttyKit: the package graph does not stop another target, so this rule does."
     severity: error
+  webkit_below_seam:
+    name: "WebKit above the seam"
+    included: "(Sources|Tests)/.*\\.swift"
+    excluded: "(Sources/PageKit|Tests/PageKitTests|Tests/IntegrationTests/Page)/.*"
+    regex: "\\bimport\\s+WebKit\\b"
+    match_kinds: [keyword, identifier]
+    message: "Only PageKit imports WebKit: the package graph does not stop another target, so this rule does."
+    severity: error
   ghostty_names_above_seam:
     name: "libghostty name above the seam"
     included: "Sources/ZenTerm/.*\\.swift"

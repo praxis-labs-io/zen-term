@@ -20,7 +20,7 @@ extension ControlResponder {
         let relayed = ControlRequest(id: request.id, cmd: request.cmd, args: request.args, caller: caller, v: request.v)
         let target = request.args.pane.flatMap { _ in pages.page(request.args.pane, for: relayed) }
         let owner = target.flatMap { place in
-            place.page.page.tunnel.map { MachineNames.name($0.machine) } == machine ? place.page.record.parent : nil
+            place.page.tunnel.map { MachineNames.name($0.machine) } == machine ? place.pane.record.parent : nil
         }
         if let refusal = RelayedCallerScope.refusal(
             of: request.cmd, pane: request.args.pane, targetParent: owner,
@@ -31,7 +31,7 @@ extension ControlResponder {
         if let error = ambiguousWebTarget(relayed) { return .failure(error) }
         var args = request.args
         args.workspace = nil
-        args.pane = target.map { .token($0.page.token) }
+        args.pane = target.map { .token($0.pane.token) }
         return .success(ControlRequest(id: request.id, cmd: request.cmd, args: args, caller: caller, v: request.v))
     }
 }

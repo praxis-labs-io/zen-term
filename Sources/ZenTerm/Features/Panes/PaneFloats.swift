@@ -55,7 +55,7 @@ final class PaneFloats: NSObject {
     var handles: [PaneHandle] {
         entries.map {
             PaneHandle(
-                token: $0.token, surfaceID: $0.surfaceID, surface: $0.surface, location: .float,
+                token: $0.token, content: .terminal($0.surface), location: .float, surfaceID: $0.surfaceID,
                 cwd: $0.surface.currentDirectory ?? $0.cwd, record: $0.record)
         }
     }

@@ -75,8 +75,8 @@ final class PageFloats: NSObject {
         super.init()
     }
 
-    var handles: [PageHandle] {
-        entries.map { PageHandle(token: $0.token, page: $0.page, record: $0.record, isFloat: true) }
+    var handles: [PaneHandle] {
+        entries.map { PaneHandle(token: $0.token, content: .page($0.page), location: .float, record: $0.record) }
     }
 
     func contains(token: Int) -> Bool { entries.contains { $0.token == token } }

@@ -40,7 +40,7 @@ extension ControlResponder {
         window.layOutUnmounted(tab)
         switch tab.resize(token: token, axis: axis, to: size) {
         case .success(let frame):
-            let address = window.pane(token: token).flatMap { terminalAddress($0.pane.surface) }
+            let address = window.pane(token: token)?.pane.surface.flatMap(terminalAddress)
             return .success(PaneBoundsResult(pane: token, address: address, bounds: PaneGeometry.bounds(of: frame)))
         case .failure(.drawer):
             return .failure(ControlError(.badRequest, "Pane \(token) is a drawer, which pane.resize does not size."))
@@ -57,7 +57,7 @@ extension ControlResponder {
 
     private func resizing(_ request: ControlRequest) -> Result<(WindowController, TabID, Int), ControlError> {
         if request.args.pane != nil, let place = pages.page(request.args.pane, for: request) {
-            return .success((place.window, place.tab, place.page.token))
+            return .success((place.window, place.tab, place.pane.token))
         }
         return pane(request.args.pane, for: request).map { ($0.window, $0.tab, $0.pane.token) }
     }

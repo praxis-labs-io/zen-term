@@ -105,7 +105,12 @@ enum CloseWarning {
 
     static func paneName(_ pane: PaneHandle) -> String {
         if let drawer = pane.drawer { return drawerName(drawer) }
-        return pane.record.name ?? (pane.surface.title.isEmpty ? "pane \(pane.token)" : pane.surface.title)
+        let title =
+            switch pane.content {
+            case .terminal(let surface): surface.title
+            case .page(let page): page.title
+            }
+        return pane.record.name ?? (title.isEmpty ? "pane \(pane.token)" : title)
     }
 
     static func drawerName(_ edge: DrawerEdge) -> String {
