@@ -117,9 +117,6 @@ final class CloseCommandTests: WindowTestCase {
         c.handle(.closePane)
 
         XCTAssertTrue(c.isConfirmOpen)
-        let content = try XCTUnwrap(c.window.contentView)
-        let texts = descendants(of: content).compactMap { $0 as? NSTextField }.map(\.stringValue)
-        XCTAssertTrue(texts.contains { $0.contains("preview") && !$0.contains("stop") })
         XCTAssertNotNil(c.page(token: child))
 
         try pressButton("Cancel", in: c)

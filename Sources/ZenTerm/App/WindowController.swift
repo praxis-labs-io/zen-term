@@ -1863,13 +1863,19 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if active.isDrawerFocused {
             let drawer = active.focusedDrawerHandle
             return confirmClosing(drawer, in: tab, lastPane: false, refusing: .closing(drawer)) { [weak self] in
-                self?.activeController?.closeFocusedDrawer()
+                guard let self, let token = drawer?.token else { return }
+                self.removePane(token, in: tab, by: .user)
             }
         }
         let pane = focusedPane(of: tab)
         confirmClosing(pane, in: tab, lastPane: active.isSinglePane, refusing: .closing(pane)) { [weak self] in
-            guard let self, let active = self.activeController else { return }
-            if active.closeFocused() == false { self.activeWorkspace.activeID.map { self.closeTab($0, by: .user) } }
+            guard let self else { return }
+            if let token = pane?.token {
+                self.controller(tab)?.exitZoomIfNeeded()
+                self.removePane(token, in: tab, by: .user)
+            } else if let active = self.activeController, active.closeFocused() == false {
+                self.closeTab(tab, by: .user)
+            }
         }
     }
 

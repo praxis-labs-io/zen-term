@@ -632,11 +632,6 @@ final class TabController: NSObject {
         exitZoomIfNeeded()
         return paneCanvas.closeFocused()
     }
-
-    func closeFocusedDrawer() {
-        guard case .drawer(let edge) = focusedPanel else { return }
-        closeDrawer(edge, by: .user)
-    }
     func focusActivePane() { paneCanvas.focusActivePane() }
 
     func takeRecipe(_ tab: Workspace.Tab?, at index: Int?) {

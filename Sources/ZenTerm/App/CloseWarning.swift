@@ -183,8 +183,7 @@ enum CloseWarning {
         closingOtherWindows others: Int = 0
     ) -> String {
         let stops = unique(names)
-        let stopSet = Set(stops)
-        let closedItems = unique(closed).filter { !stopSet.contains($0) } + otherWindowItems(others)
+        let closedItems = unique(closed) + otherWindowItems(others)
 
         if let idleLabel = subject.idleLabel {
             if !stops.isEmpty {

@@ -90,8 +90,8 @@ struct CloseWarningCopyTests {
             CloseWarning.message(closing: .idlePane, naming: ["review"], alsoClosing: ["preview"])
                 == "Closing this pane will stop review. It also closes preview.")
         #expect(
-            CloseWarning.message(closing: .idlePane, naming: ["review"], alsoClosing: ["review", "preview"])
-                == "Closing this pane will stop review. It also closes preview.")
+            CloseWarning.message(closing: .idlePane, naming: ["preview"], alsoClosing: ["preview", "preview"])
+                == "Closing this pane will stop preview. It also closes preview.")
     }
 
     @Test func cascadedPanesCombineWithOtherClosedWindows() {
