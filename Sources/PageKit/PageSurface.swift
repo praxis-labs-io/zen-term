@@ -244,6 +244,7 @@ public final class PageSurface: NSObject, ServedPage {
                 self.loadServedURL(served, in: self.webView, downloadPolicy: downloadPolicy)
             }
         } else {
+            if tunnel == nil { servedFolderSet.hold(folderServing: url) }
             loadRequest(request, in: webView, downloadPolicy: downloadPolicy)
         }
     }
