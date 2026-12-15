@@ -3,11 +3,17 @@ import ControlProtocol
 import Foundation
 import ServerKit
 
+extension Notification.Name {
+    static let pageHistoryDidClear = Notification.Name("ZenTerm.pageHistoryDidClear")
+}
+
 // The pages every web pane has shown, newest first, kept in one file per build flavor since two builds would overwrite
 // each other's.
 @MainActor
 final class PageHistory {
     static let limit = 200
+    // A single-page app can set its next page's title before its URL, and a page can change its title every second.
+    static let titleSettles: TimeInterval = 1
 
     static var persistent: PageHistory {
         PageHistory(
@@ -16,20 +22,31 @@ final class PageHistory {
 
     static var shared = PageHistory(file: nil)
 
-    static let clearedToast = ToastContent(
-        variant: .positive, title: "Page History Cleared", message: "The address field lists no recent pages.")
+    static func clearedToast(stored: Bool) -> ToastContent {
+        stored
+            ? ToastContent(
+                variant: .positive, title: "Page History Cleared", message: "The address field lists no recent pages.")
+            : ToastContent(
+                variant: .warning, title: "Page History Not Cleared",
+                message: "The history file did not save.\nRecent pages return when ZenTerm reopens.")
+    }
 
     private(set) var pages: [RecentPage] = []
     private let file: URL?
+    private let clock: MainClock
     private let shown = NSMapTable<AnyObject, NSString>.weakToStrongObjects()
+    private var titles: [String: MainClock.Cancel] = [:]
     private var reading: Task<Void, Never>?
     private var saving: Task<Void, Never>?
     private var needsSave = false
     private var keepsStored = true
+    // False while the file holds something older than `pages`, since the last write failed.
+    private(set) var isStored = true
 
     // With no file, the history ends with the app.
-    init(file: URL?) {
+    init(file: URL?, clock: MainClock = TimerClock()) {
         self.file = file
+        self.clock = clock
         guard let file else { return }
         reading = Task {
             let stored = await Self.read(file)
@@ -41,14 +58,21 @@ final class PageHistory {
 
     // A viewer still on the page it showed last refreshes its title, so a reload moves nothing to the top.
     func record(_ page: RecentPage, shownBy viewer: AnyObject) {
-        let isVisit = shown.object(forKey: viewer) as String? != page.id
+        let last = shown.object(forKey: viewer) as String?
+        last.map { titles.removeValue(forKey: $0)?() }
         shown.setObject(page.id as NSString, forKey: viewer)
-        if isVisit {
+        if last != page.id {
             pages = Self.merged([page] + pages)
-        } else {
-            guard let place = pages.firstIndex(where: { $0.id == page.id }), pages[place] != page else { return }
-            pages[place] = page
+            save()
+        } else if pages.contains(where: { $0.id == page.id && $0 != page }) {
+            titles[page.id] = clock.schedule(after: Self.titleSettles) { [weak self] in self?.refresh(page) }
         }
+    }
+
+    private func refresh(_ page: RecentPage) {
+        titles[page.id] = nil
+        guard let place = pages.firstIndex(where: { $0.id == page.id }) else { return }
+        pages[place] = page
         save()
     }
 
@@ -56,6 +80,7 @@ final class PageHistory {
         pages = []
         keepsStored = false
         save()
+        NotificationCenter.default.post(name: .pageHistoryDidClear, object: self)
     }
 
     var isSaved: Bool { reading == nil && saving == nil }
@@ -78,7 +103,7 @@ final class PageHistory {
         saving = Task {
             while needsSave {
                 needsSave = false
-                await Self.write(pages, to: file)
+                isStored = await Self.write(pages, to: file)
             }
             saving = nil
         }
@@ -94,13 +119,15 @@ final class PageHistory {
         }
     }
 
-    @concurrent private static func write(_ pages: [RecentPage], to file: URL) async {
+    @concurrent private static func write(_ pages: [RecentPage], to file: URL) async -> Bool {
         do {
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(pages).write(to: file, options: .atomic)
+            return true
         } catch {
             Log.warning("PageHistory: could not write \(file.path): \(error)", category: .config)
+            return false
         }
     }
 }

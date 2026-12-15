@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import ZenTermAppTestSupport
 import ZenTermTestSupport
 
 @testable import ZenTerm
@@ -34,15 +35,44 @@ struct PageHistoryTests {
         #expect(addresses(history) == ["https://a.com/", "https://c.com/", "https://b.com/"])
     }
 
-    @Test func aPageThatStaysShowing_takesItsNewTitle_andKeepsItsPlace() throws {
-        let history = PageHistory(file: nil)
+    @Test func aPageThatStaysShowing_takesItsSettledTitle_andKeepsItsPlace() throws {
+        let clock = ManualClock()
+        let history = PageHistory(file: nil, clock: clock)
         let (left, right) = (NSObject(), NSObject())
         history.record(try page("https://a.com/", "Loading"), shownBy: left)
         history.record(try page("https://b.com/", "B"), shownBy: right)
 
+        history.record(try page("https://a.com/", "Draft"), shownBy: left)
         history.record(try page("https://a.com/", "Inbox"), shownBy: left)
+        #expect(history.pages.map(\.title) == ["B", "Loading"])
+        clock.advance(by: PageHistory.titleSettles)
 
         #expect(history.pages.map(\.title) == ["B", "Inbox"])
+    }
+
+    @Test func aTitleSetJustBeforeTheNextPage_staysOffTheOneItLeft() throws {
+        let clock = ManualClock()
+        let history = PageHistory(file: nil, clock: clock)
+        let pane = NSObject()
+        history.record(try page("https://a.com/inbox", "Inbox"), shownBy: pane)
+
+        history.record(try page("https://a.com/inbox", "Settings"), shownBy: pane)
+        history.record(try page("https://a.com/settings", "Settings"), shownBy: pane)
+        clock.advance(by: PageHistory.titleSettles)
+
+        #expect(history.pages.map(\.title) == ["Settings", "Inbox"])
+    }
+
+    @Test func aClearTheFileDidNotTakeSaysSo() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder)
+        let history = PageHistory(file: file)
+
+        history.clear()
+        await history.finishSaving()
+
+        #expect(!history.isStored)
+        #expect(PageHistory.clearedToast(stored: history.isStored).title == "Page History Not Cleared")
     }
 
     @Test func theOldestPagesPastTheLimitGo() throws {

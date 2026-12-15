@@ -41,9 +41,10 @@ final class WindowWorkspacesCoordinator {
     }
 
     // A machine is asked for its home when its server has none; a switch or modal made while it answers keeps the screen.
-    // `then` runs once the workspace shows, and not when that switch or modal kept the screen.
+    // `filling` adds to the workspace before it shows.
     func openWorkspace(
-        on id: String?, named name: String? = nil, config: Workspace?, then: ((WorkspaceID) -> Void)? = nil
+        on id: String?, named name: String? = nil, config: Workspace?,
+        filling: ((WorkspaceController) -> Void)? = nil
     ) {
         owner.closeModal()
         if let refusal = refusal(on: id) { return owner.showToast(refusal) }
@@ -51,12 +52,12 @@ final class WindowWorkspacesCoordinator {
         MachineWorkspaces.folder(of: config, on: id, among: owner.listMachines?() ?? []) { [weak self] folder in
             guard let self else { return }
             if let refusal = refusal(on: id) { return owner.showToast(refusal) }
-            let opened = appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id).id
+            let opened = appendWorkspace(named: name ?? config?.title, at: folder, config: config, on: id)
+            filling?(opened)
             let moved = (owner.activeWorkspace.id, owner.activeWorkspace.activeID) != askedFrom
             let covered = owner.modal != nil || owner.forms.pendingModal.kind != nil || owner.forms.isConfirmOpen
             guard !moved, !covered else { return }
-            owner.activate(opened, transition: .instant)
-            then?(opened)
+            owner.activate(opened.id, transition: .instant)
         }
     }
 

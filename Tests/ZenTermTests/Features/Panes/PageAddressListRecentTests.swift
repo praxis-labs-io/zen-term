@@ -1,5 +1,6 @@
 import Foundation
 import PageKit
+import TerminalKit
 import Testing
 import ZenTermTestSupport
 
@@ -49,7 +50,8 @@ struct PageAddressListRecentTests {
     }
 
     @Test func anotherMachinesPageNamesIt_andIsNotThePaneOfThisMacsSameAddress() throws {
-        MachineNames.remember("air", for: machine)
+        MachineNames.remember([Machine(id: machine, name: "air", state: .connected)])
+        defer { MachineNames.remember([]) }
         let history = [PageHistoryEntry(offset: 0, url: try url("http://localhost:3000/"), title: "App")]
         let pages = [
             try recent("http://localhost:3000/", "App", on: machine),
@@ -61,7 +63,10 @@ struct PageAddressListRecentTests {
         #expect(rows?.map(\.row.note) == ["air"])
     }
 
-    @Test func aMachineThisMacNoLongerKnowsListsNoPages() throws {
+    @Test func aRemovedMachineListsNoPages() throws {
+        MachineNames.remember([Machine(id: machine, name: "air", state: .connected)])
+        MachineNames.remember([])
+
         #expect(list([try recent("https://a.com/", "A", on: machine)]).sections.isEmpty)
     }
 
@@ -79,8 +84,21 @@ struct PageAddressListRecentTests {
         #expect(suggestions.matches.map(\.row.title) == ["Mail"])
     }
 
+    @Test func recentShowsItsNewestTwenty_andTypingReachesTheRest() throws {
+        let pages = try (1...30).map { try recent("https://a.com/\($0)", "Page \($0)") }
+        var suggestions = FieldSuggestions(highlightsFirstMatch: false)
+        suggestions.setSections(list(pages).sections)
+
+        suggestions.query("")
+        #expect(suggestions.matches.map(\.row.title) == (1...20).map { "Page \($0)" })
+
+        suggestions.query("page 30")
+        #expect(suggestions.matches.map(\.row.title) == ["Page 30"])
+    }
+
     @Test func aPickOnThePanesMachineLoadsThere_andAnotherMachinesOpensThroughIt() throws {
-        MachineNames.remember("air", for: machine)
+        MachineNames.remember([Machine(id: machine, name: "air", state: .connected)])
+        defer { MachineNames.remember([]) }
         let here = try recent("http://localhost:3000/", "Here")
         let there = try recent("http://localhost:3000/", "There", on: machine)
         let rows = list([here, there])

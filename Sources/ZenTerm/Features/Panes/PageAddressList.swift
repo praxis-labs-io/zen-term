@@ -23,11 +23,12 @@ struct PageAddressList: Equatable {
     }
 
     static let currentMark = "Current"
+    static let recentShown = 20
 
     private(set) var sections: [FieldSuggestions.Section] = []
     private var picks: [Pick] = []
 
-    // `machine` is the one the pane loads through. A page on a machine this Mac no longer knows could not open.
+    // `machine` is the one the pane loads through. A page on a machine this Mac no longer lists could not open.
     init(
         history: [PageHistoryEntry], openPages: [OpenPage], recent: [RecentPage], workspace: URL?, machine: String?
     ) {
@@ -52,9 +53,9 @@ struct PageAddressList: Equatable {
                 + openPages.compactMap { page in
                     (page.file ?? page.url).map { RecentPage.id(of: $0, on: page.machine) }
                 })
-        addSection("Recent") {
+        addSection("Recent", showing: Self.recentShown) {
             recent.compactMap { page in
-                let machineName = page.machine.flatMap { MachineNames.known($0) }
+                let machineName = page.machine.flatMap { MachineNames.listed($0) }
                 guard !listed.contains(page.id), page.machine == nil || machineName != nil else { return nil }
                 let site = PageFavicons.site(of: page.address, showing: page.file, on: page.machine)
                 let content = PaneCanvasController.pageHeaderContent(
@@ -70,7 +71,9 @@ struct PageAddressList: Equatable {
         picks.indices.contains(suggestion.id) ? picks[suggestion.id] : nil
     }
 
-    private mutating func addSection(_ caption: String, rows: () -> [(PaneHeader.Content, String?, Pick)]) {
+    private mutating func addSection(
+        _ caption: String, showing limit: Int = .max, rows: () -> [(PaneHeader.Content, String?, Pick)]
+    ) {
         let suggestions = rows().map { content, mark, pick in
             picks.append(pick)
             let address = content.address?.shown ?? ""
@@ -83,7 +86,7 @@ struct PageAddressList: Equatable {
                 searchAliases: [address])
         }
         guard !suggestions.isEmpty else { return }
-        sections.append(FieldSuggestions.Section(caption: caption, suggestions: suggestions))
+        sections.append(FieldSuggestions.Section(caption: caption, suggestions: suggestions, shownLimit: limit))
     }
 
     // A page's sign-ins and forwards belong to one machine, so another machine's page opens in a pane of its own.

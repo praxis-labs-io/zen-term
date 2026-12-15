@@ -353,8 +353,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if case .clearPageHistory = chord {
-            PageHistory.shared.clear()
-            announce(PageHistory.clearedToast)
+            let history = PageHistory.shared
+            history.clear()
+            Task {
+                await history.finishSaving()
+                announce(PageHistory.clearedToast(stored: history.isStored))
+            }
             return
         }
         if case .keepAwake = chord, keepAwake.hold != nil { return }
@@ -1165,9 +1169,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if endsProgramsAtQuit { return quitEndingPrograms(keptBy: kept) }
         guard let key = controlTarget() else {
             let written = finishLayout()
-            worktreeRemovals.whenIdle {
-                self.drainSessionSweeps {
-                    written.notify(queue: .main) { self.replyToQuit(mayEndSession: kept == nil) }
+            keepPages {
+                self.worktreeRemovals.whenIdle {
+                    self.drainSessionSweeps {
+                        written.notify(queue: .main) { self.replyToQuit(mayEndSession: kept == nil) }
+                    }
                 }
             }
             return .terminateLater

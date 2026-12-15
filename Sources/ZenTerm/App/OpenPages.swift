@@ -1,4 +1,5 @@
 import AppKit
+import TabKit
 
 // The web panes open across the app's windows, as a web pane's address list offers them.
 @MainActor
@@ -38,20 +39,21 @@ enum OpenPages {
         let others = window.controlCoordinator.familyWindows.filter { $0 !== window }
         for holder in [window] + others {
             guard let workspace = holder.workspaces.first(where: { $0.machineID == recent.machine }) else { continue }
-            open(recent, in: workspace.id, of: holder)
+            guard !window.offline.refuses(workspace, .openTab) else { return }
+            openTab(of: recent, in: workspace, of: holder).map { holder.focusPage($0.pane, in: $0.tab) }
             if !holder.window.isKeyWindow { holder.window.makeKeyAndOrderFront(nil) }
             return
         }
-        window.workspacesCoordinator.openWorkspace(on: recent.machine, config: nil) { [weak window] opened in
+        window.workspacesCoordinator.openWorkspace(on: recent.machine, config: nil) { [weak window] workspace in
             guard let window else { return }
-            open(recent, in: opened, of: window)
+            openTab(of: recent, in: workspace, of: window).map { workspace.select($0.tab) }
         }
     }
 
-    private static func open(_ recent: RecentPage, in workspace: WorkspaceID, of window: WindowController) {
-        let folder = window.workspaces.first { $0.id == workspace }?.folder
-        let opened = window.openPageTab(
-            in: workspace, address: recent.address.absoluteString, cwd: folder, record: PaneRecord())
-        opened.map { window.focusPage($0.pane, in: $0.tab) }
+    private static func openTab(
+        of recent: RecentPage, in workspace: WorkspaceController, of window: WindowController
+    ) -> (tab: TabID, pane: Int)? {
+        window.openPageTab(
+            in: workspace.id, address: recent.address.absoluteString, cwd: workspace.folder, record: PaneRecord())
     }
 }
