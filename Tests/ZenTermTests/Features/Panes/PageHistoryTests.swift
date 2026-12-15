@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 import ZenTermTestSupport
 
@@ -136,6 +136,7 @@ struct PageHistoryTests {
     }
 
     @Test func theClearCommandEmptiesTheAppsHistory() throws {
+        _ = NSApplication.shared
         let saved = PageHistory.shared
         defer { PageHistory.shared = saved }
         PageHistory.shared = PageHistory(file: nil)
