@@ -7,8 +7,8 @@ struct WaitCommand: AsyncParsableCommand {
         commandName: "wait",
         abstract:
             "Wait until a pane's agent stops, its program exits, text appears, or it sends this pane something, "
-            + "and print why as JSON. --children waits on the helpers this pane started instead, and --url on a "
-            + "web pane's page.",
+            + "and print why as JSON. --children waits on the helpers this pane started instead, and --url waits "
+            + "for a web pane's page URL.",
         discussion:
             "Exits 0 when the program exited 0, the text appeared, the agent stopped or the page reached the URL, 4 "
             + "when the program exited with another code or none, or the web pane closed first, 5 on timeout and 6 "
@@ -60,17 +60,42 @@ struct WaitCommand: AsyncParsableCommand {
     }
 
     func run() async throws {
-        if let url { return try WaitAnswer.print(WaitAnswer.capping(try await waitForURL(url), asked: timeout)) }
-        let verbs = try ServerPaneVerbs.showing(connection)
-        try verbs.refuseWebPane(pane, command: "zen wait")
-        let seconds = WaitAnswer.seconds(timeout)
         let answer =
-            if let children {
-                try await verbs.wait(onChildren: children, seconds: seconds)
+            if let url {
+                try await waitForURL(url)
             } else {
-                try await verbs.wait(on: pane, output: output, seconds: seconds)
+                try await waitForPane()
             }
         try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
+    }
+
+    private func waitForPane() async throws(ZenFailure) -> WaitResult {
+        let seconds = WaitAnswer.seconds(timeout)
+        if output == nil, children == nil {
+            let relayed = try await PageRoute.relayed(
+                .pageWait, ControlArgs(pane: pane, timeout: seconds), connection,
+                expecting: WaitResult.self, within: time_t(seconds + 2 * ControlWire.answerMargin))
+            if let answer = relayed.page { return answer }
+            let verbs =
+                relayed.attempted
+                ? ServerPaneVerbs(server: MachineServer.resolve())
+                : try ServerPaneVerbs.showing(connection)
+            if let (app, page) = try verbs.webPane(pane), let token = page.token {
+                return try waitForMessage(token: token, timeout: seconds, through: app)
+            }
+            return try await verbs.wait(on: pane, output: nil, seconds: seconds)
+        }
+        let verbs = try ServerPaneVerbs.showing(connection)
+        try verbs.refuseWebPane(pane, command: "zen wait --output")
+        if let children { return try await verbs.wait(onChildren: children, seconds: seconds) }
+        return try await verbs.wait(on: pane, output: output, seconds: seconds)
+    }
+
+    func waitForMessage(token: Int, timeout seconds: Int, through app: ControlClient) throws(ZenFailure) -> WaitResult {
+        var client = app
+        client.replyTimeout = time_t(seconds + 2 * ControlWire.answerMargin)
+        return try client.send(
+            .pageWait, ControlArgs(pane: .token(token), timeout: seconds), expecting: WaitResult.self)
     }
 
     // A web pane lives only in the app, so the app holds the wait, past the seconds it waits by its own margin.
