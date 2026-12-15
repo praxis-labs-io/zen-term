@@ -8,19 +8,27 @@ public struct PageMarkdown: Sendable {
     public let highlighter: String
     public let renderer: String
     public let stylesheet: String
+    /// Reads Mermaid's source, called once per document that holds a `mermaid` block.
+    public let mermaid: @Sendable () async -> String?
 
     /// `parser` defines `markdownit`; `highlighter` defines `Prism`, which runs only when called; `renderer` reads
-    /// `zenMarkdownSetup`.
-    public init(parser: String, highlighter: String, renderer: String, stylesheet: String) {
+    /// `zenMarkdownSetup`; `mermaid` answers the source that defines `mermaid`, or nil when it cannot be read.
+    public init(
+        parser: String, highlighter: String, renderer: String, stylesheet: String,
+        mermaid: @escaping @Sendable () async -> String?
+    ) {
         self.parser = parser
         self.highlighter = highlighter
         self.renderer = renderer
         self.stylesheet = stylesheet
+        self.mermaid = mermaid
     }
 
     static let world = WKContentWorld.world(name: "markdown")
 
     static let marker = "zenMarkdownSetup"
+
+    static let redraws = "globalThis.zenMarkdown?.redraw()"
 
     static func names(_ url: URL) -> Bool { ["md", "markdown"].contains(url.pathExtension.lowercased()) }
 

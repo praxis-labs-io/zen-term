@@ -238,6 +238,9 @@ zen pane navigate spec --reload                                         # reload
   repo. A `.md` or `.markdown` file renders in the theme, with its tables,
   task lists, code and the images beside it, and `zen pane read` returns the
   rendered text.
+- In Markdown, draw a flow, a state machine or a sequence as a fenced `mermaid`
+  block. It renders as a diagram in the theme, and `zen pane console` lists a
+  block Mermaid cannot parse.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
 - Show one page per piece of work and change it in place, instead of opening

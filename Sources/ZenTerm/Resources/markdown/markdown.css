@@ -11,6 +11,22 @@
     overflow-x: auto;
 }
 
+.markdown .diagram {
+    margin: 0 0 var(--zen-space-12);
+    overflow-x: auto;
+}
+
+.markdown .diagram[aria-busy] {
+    visibility: hidden;
+}
+
+.markdown .diagram > .error {
+    font-family: var(--zen-font-mono);
+    font-size: var(--zen-size-small);
+    color: var(--zen-ansi-1);
+    white-space: pre-wrap;
+}
+
 .markdown li.task {
     list-style: none;
 }

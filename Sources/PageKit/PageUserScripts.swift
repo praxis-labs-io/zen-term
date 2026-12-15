@@ -32,6 +32,13 @@ final class PageUserScripts {
         if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
     }
 
+    func answerRenderer(of page: PageSurface, in scripts: WKUserContentController) {
+        guard let markdown else { return }
+        let relay = PageMarkdownRelay(mermaid: markdown.mermaid)
+        relay.page = page
+        scripts.addScriptMessageHandler(relay, contentWorld: PageMarkdown.world, name: PageMarkdownRelay.name)
+    }
+
     func carry(for url: URL?, served: Bool, in webView: WKWebView?) {
         let next = Carried(markdown: markdown != nil && url.map(PageMarkdown.names) == true, served: served)
         guard next != carried, let webView else { return }
@@ -52,6 +59,7 @@ final class PageUserScripts {
     func reapply(in webView: WKWebView) {
         webView.callAsyncJavaScript(
             PageThemeScript.applies, arguments: ["values": theme], in: nil, in: PageThemeScript.world)
+        if carried.markdown { webView.evaluateJavaScript(PageMarkdown.redraws, in: nil, in: PageMarkdown.world) }
     }
 
     private func reinstall(in webView: WKWebView) {

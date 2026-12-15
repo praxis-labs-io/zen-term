@@ -25,6 +25,12 @@ final class PageFolderReload {
                 if (restoredEarly) resolve();
             };
             globalThis.zenFinishReloadScroll = () => {
+                if (document.querySelector('.diagram[aria-busy]')) {
+                    document.addEventListener('zenDiagramsDrawn', globalThis.zenFinishReloadScroll, {
+                        once: true, signal: listeners.signal,
+                    });
+                    return;
+                }
                 if (!atOffset()) restore();
                 finish();
             };

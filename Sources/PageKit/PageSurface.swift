@@ -124,6 +124,7 @@ public final class PageSurface: NSObject, ServedPage {
         let configuration = PageWebView.configuration(for: tunnel?.machine)
         let scripts = configuration.userContentController
         userScripts.install(in: scripts)
+        userScripts.answerRenderer(of: self, in: scripts)
         let relay = PageConsoleRelay()
         scripts.add(relay, contentWorld: .page, name: PageConsoleRelay.name)
         let paint = PagePaintRelay()
