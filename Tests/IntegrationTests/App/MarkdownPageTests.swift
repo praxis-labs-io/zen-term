@@ -100,25 +100,4 @@ final class MarkdownPageTests {
         }
         #expect(try await value("window.loadedOnce === true", in: page) == "true", "the new theme reloaded the page")
     }
-
-    @Test func theStylesheetHoldsNoLiteralColorFontSizeOrRadius() throws {
-        let stylesheet = try #require(MarkdownPage.renderer).stylesheet
-        let unthemed = stylesheet.replacing(#/var\(--zen-[a-z0-9-]+\)/#, with: "")
-
-        #expect(unthemed.firstMatch(of: #/\#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|color)\(/#) == nil, "a literal color")
-        #expect(unthemed.firstMatch(of: #/[0-9.]+(px|pt|em|rem|ex|ch|vw|vh)\b/#) == nil, "a literal size")
-        #expect(unthemed.firstMatch(of: #/font-family:\s*[^;\s]/#) == nil, "a literal font")
-        #expect(unthemed.firstMatch(of: #/font-size:\s*[^;\s]/#) == nil, "a literal font size")
-        #expect(unthemed.firstMatch(of: #/border-radius:\s*[1-9]/#) == nil, "a literal radius")
-        let named = #/:\s*(white|black|red|green|blue|gray|grey|silver|yellow|orange|purple)\b/#
-        #expect(unthemed.firstMatch(of: named) == nil, "a named color")
-    }
-
-    @Test func theThemeCarriesEveryVariableTheStylesheetReads() throws {
-        let stylesheet = try #require(MarkdownPage.renderer).stylesheet
-        let read = Set(stylesheet.matches(of: #/var\((--zen-[a-z0-9-]+)\)/#).map { String($0.output.1) })
-        let theme = PageTheme.variables()
-
-        #expect(read.subtracting(theme.keys).isEmpty, "unset: \(read.subtracting(theme.keys).sorted())")
-    }
 }

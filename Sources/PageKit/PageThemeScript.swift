@@ -10,7 +10,7 @@ enum PageThemeScript {
 
     static let applies = "if (globalThis.zenTheme) zenTheme.apply(values);"
 
-    /// `when` is a script expression the document must meet to take the theme, as a Markdown path must hold text.
+    // `when` is a script expression the document must meet to take the theme, as a Markdown path must hold text.
     static func userScript(theme: [String: String], base: String?, when condition: String = "true") -> WKUserScript {
         let setup: [String: Any] = ["theme": theme, "base": base ?? ""]
         let json = (try? JSONSerialization.data(withJSONObject: setup)).flatMap { String(data: $0, encoding: .utf8) }

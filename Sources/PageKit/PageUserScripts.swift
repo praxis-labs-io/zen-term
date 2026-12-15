@@ -5,10 +5,12 @@ import WebKit
 // so a dev server's or a site's page never sees a `--zen-*` variable.
 @MainActor
 final class PageUserScripts {
-    private struct Carried: Equatable {
+    struct Carried: Equatable {
         var markdown = false
         var served = false
-        var theme: Bool { markdown || served }
+
+        // The script expression a document must meet to take the theme, nil for a page that never takes it.
+        var themeCondition: String? { served ? "true" : markdown ? PageMarkdown.rendersDocument : nil }
     }
 
     private let markdown: PageMarkdown?
@@ -24,16 +26,14 @@ final class PageUserScripts {
     func install(in scripts: WKUserContentController) {
         scripts.addUserScript(PageConsoleRelay.forwardsConsole)
         scripts.addUserScript(PagePaintRelay.reportsPaint)
-        if carried.theme {
-            let condition = carried.served ? "true" : PageMarkdown.rendersDocument
+        if let condition = carried.themeCondition {
             scripts.addUserScript(PageThemeScript.userScript(theme: theme, base: baseStylesheet, when: condition))
         }
         if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
     }
 
     func carry(for url: URL?, served: Bool, in webView: WKWebView?) {
-        let markdown = markdown != nil && url.map(PageMarkdown.names) == true
-        let next = Carried(markdown: markdown, served: served)
+        let next = Carried(markdown: markdown != nil && url.map(PageMarkdown.names) == true, served: served)
         guard next != carried, let webView else { return }
         carried = next
         reinstall(in: webView)
@@ -44,7 +44,7 @@ final class PageUserScripts {
         guard theme != self.theme else { return }
         self.theme = theme
         guard let webView else { return }
-        if carried.theme { reinstall(in: webView) }
+        if carried.themeCondition != nil { reinstall(in: webView) }
         reapply(in: webView)
     }
 
