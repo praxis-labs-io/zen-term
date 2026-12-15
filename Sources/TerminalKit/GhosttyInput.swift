@@ -1,6 +1,6 @@
 internal import GhosttyKit
 
-// The libghostty calls that can write a person's input to a surface's program. Each marks the surface first.
+// The libghostty calls that write to a surface's program. Each that carries a person's input marks the surface first.
 enum GhosttyInput {
     private static let actionsThatWriteNothing = [
         "set_font_size:", "search:", "navigate_search:", "end_search", "scroll_", "jump_to_prompt:", "select_all",
@@ -33,11 +33,11 @@ enum GhosttyInput {
         return ghostty_surface_mouse_button(surface, state, button, mods)
     }
 
+    // Marks nothing: only a program's own clipboard request reaches it, and its answer holds no clipboard contents.
     static func completeClipboardRequest(
         _ surface: ghostty_surface_t, _ complete: UnsafePointer<ghostty_clipboard_complete_s>,
         _ state: UnsafeMutableRawPointer?
     ) {
-        mark(surface)
         ghostty_surface_complete_clipboard_request(surface, complete, state)
     }
 

@@ -102,6 +102,7 @@ final class GhosttyClipboardTests: SurfaceHostSuite {
             surface.text(lastLines: 100)?.contains(":END") == true
         }
         let screen = surface.text(lastLines: 100) ?? ""
+        #expect(!surface.hasTakenInput, "a program's own clipboard read is not a person's input")
         guard let start = screen.range(of: "GOT:"),
             let end = screen.range(of: ":END", range: start.upperBound..<screen.endIndex)
         else { return "no reply: \(screen)" }
