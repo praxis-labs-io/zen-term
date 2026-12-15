@@ -179,7 +179,7 @@ final class PageForwardsCanvasTests {
 
     @Test func aFileOnAnotherMachineIsServedThereAndLoadsThroughAForward() async throws {
         let recorder = PageForwardsTests.Recorder()
-        recorder.refuses = true
+        recorder.localPort = 1
         let transport = PageForwards.shared.transport
         PageForwards.shared.transport = recorder.transport
         defer { PageForwards.shared.transport = transport }
@@ -194,11 +194,12 @@ final class PageForwardsCanvasTests {
         canvas.start()
         defer { canvas.shutdown(by: .agent) }
         let page = try #require(canvas.pageHandles.first?.page)
-        _ = await page.settled(within: 1)
+        _ = await page.settled(within: 2)
 
         #expect(folders.served.map(\.folder.path) == ["/srv/site"])
         #expect(folders.served.map(\.machine) == ["rohan"])
         #expect(recorder.forwarded == ["rohan 127.0.0.1:4555"])
+        #expect(page.failure?.url == URL(fileURLWithPath: "/srv/site/report.html"))
     }
 
     @Test func aWebPaneOnThisMacLoadsItsLoopbackDirectly() throws {
