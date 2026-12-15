@@ -5,7 +5,8 @@ import TabKit
 import TerminalKit
 
 extension TabPlace {
-    var focusedPane: PaneHandle? {
+    // Takes window directly because Swift 6.4 release builds falsely flag a temporary TabPlace as a dead weak store.
+    static func focusedPane(of id: TabID, in window: WindowController) -> PaneHandle? {
         guard let tab = window.controller(id) else { return nil }
         if let scratch = window.floats.scratch(in: id), scratch.surface === window.floats.shownSurface {
             return scratch
@@ -59,7 +60,7 @@ extension TabPlace {
             tab.startDrawer(edge, command: args.command, cwd: folder, start: start)
             opened = tab.drawerHandle(edge)
         } else {
-            startScratch(in: tab, command: args.command, cwd: folder, on: machine)
+            Self.startScratch(in: tab, of: id, in: window, command: args.command, cwd: folder, on: machine)
             opened = window.floats.scratch(in: id)
         }
         guard let opened else { return .failure(ControlError(.refused, "The pane could not start.")) }
@@ -74,15 +75,17 @@ extension TabPlace {
             window.floats.scratch(in: id)?.surface === window.floats.shownSurface
             && window.floats.shownSurface != nil
         window.floats.endScratch(in: id, by: .agent)
-        TabPlace(window: window, id: id).startScratch(
-            in: tab, command: nil, cwd: URL(fileURLWithPath: terminal.cwd), on: tab.machine(), reattaching: terminal)
+        Self.startScratch(
+            in: tab, of: id, in: window, command: nil, cwd: URL(fileURLWithPath: terminal.cwd), on: tab.machine(),
+            reattaching: terminal)
         if shown, let surface = window.floats.scratch(in: id)?.surfaceID { window.floats.reveal(surface) }
         return true
     }
 
-    private func startScratch(
-        in tab: TabController, command: String?, cwd: URL?, on machine: ShellMachine,
-        reattaching terminal: LiveTerminal? = nil
+    // Takes window directly because Swift 6.4 release builds falsely flag a temporary TabPlace as a dead weak store.
+    private static func startScratch(
+        in tab: TabController, of id: TabID, in window: WindowController, command: String?, cwd: URL?,
+        on machine: ShellMachine, reattaching terminal: LiveTerminal? = nil
     ) {
         guard let workspace = window.workspace(of: id) else { return }
         let folder = cwd ?? tab.sessionCWD

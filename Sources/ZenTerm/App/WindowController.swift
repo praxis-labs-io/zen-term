@@ -1511,7 +1511,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func closeStakes(workspace id: WorkspaceID) -> CloseStakes? { controlCoordinator.closeStakes(workspace: id) }
 
-    func focusedPane(of tab: TabID) -> PaneHandle? { TabPlace(window: self, id: tab).focusedPane }
+    func focusedPane(of tab: TabID) -> PaneHandle? { TabPlace.focusedPane(of: tab, in: self) }
 
     func splitPane(_ token: Int, in tab: TabID, axis: SplitAxis, command: PaneProgram?, cwd: URL?)
         -> PaneSplitResult?
