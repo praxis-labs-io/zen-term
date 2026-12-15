@@ -29,4 +29,12 @@ struct MachineWorkspacesTests {
 
         #expect(MachineWorkspaces.refusal(on: "id-air", among: renamed, newerLayout: []) == nil)
     }
+
+    @Test func aWorkspaceOnThisMac_opensAtTheHomeFolder_andIsNeverRefused() {
+        var opened: URL?
+        MachineWorkspaces.folder(of: nil, on: nil, among: []) { opened = $0 }
+
+        #expect(opened == ShellLaunch.defaultCWD)
+        #expect(MachineWorkspaces.refusal(on: nil, among: [], newerLayout: []) == nil)
+    }
 }
