@@ -41,7 +41,10 @@ final class WindowWorkspacesCoordinator {
     }
 
     // A machine is asked for its home when its server has none; a switch or modal made while it answers keeps the screen.
-    func openWorkspace(on id: String?, named name: String? = nil, config: Workspace?) {
+    // `then` runs once the workspace shows, and not when that switch or modal kept the screen.
+    func openWorkspace(
+        on id: String?, named name: String? = nil, config: Workspace?, then: ((WorkspaceID) -> Void)? = nil
+    ) {
         owner.closeModal()
         if let refusal = refusal(on: id) { return owner.showToast(refusal) }
         let askedFrom = (owner.activeWorkspace.id, owner.activeWorkspace.activeID)
@@ -53,6 +56,7 @@ final class WindowWorkspacesCoordinator {
             let covered = owner.modal != nil || owner.forms.pendingModal.kind != nil || owner.forms.isConfirmOpen
             guard !moved, !covered else { return }
             owner.activate(opened, transition: .instant)
+            then?(opened)
         }
     }
 

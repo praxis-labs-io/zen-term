@@ -28,6 +28,7 @@ final class PaneCanvasController: NSObject {
     // A restored web pane's leaf before its page exists: the history and scroll it comes back to.
     private var storedPagesByLeaf: [PaneID: LayoutDocument.Page] = [:]
     var pageImages = PageImageStore.shared
+    var pageHistory = PageHistory.shared
     var pageFolders: PageFolderServer? = PageFolders.shared
     var pageFavicons: PageFavicons? = PaneCanvasController.chipFavicons
     static let chipFavicons = PageFavicons(side: IconBadge.Size.regular.imageSide)
@@ -99,6 +100,7 @@ final class PaneCanvasController: NSObject {
     var onRequestToast: ((ToastContent) -> Void)?
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
+    var onOpenRecentPage: ((RecentPage) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)?
 
     private func clearZoomIfLeafGone() {
@@ -414,7 +416,8 @@ final class PaneCanvasController: NSObject {
         header.onAddressBegin = { [weak self] in self?.markFocused(id) }
         header.listAddresses(
             of: page, workspace: workspaceFolder, openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
-            focus: { [weak self] in self?.onFocusOpenPage?($0) })
+            recent: pageHistory, focus: { [weak self] in self?.onFocusOpenPage?($0) },
+            open: { [weak self] in self?.onOpenRecentPage?($0) })
         header.onAddressEnd = { [weak page] in page?.focus() }
         page.view.wantsLayer = true
         page.view.layer?.cornerRadius = ChromeMetrics.Radius.control
@@ -1112,6 +1115,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
 extension PaneCanvasController: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
+        RecentPage(showing: page).map { pageHistory.record($0, shownBy: page) }
         guard let id = registry.leaf(showing: page) else { return }
         refreshHeader(of: id)
         if id == tree.focusedLeaf { onTitleChanged?() }

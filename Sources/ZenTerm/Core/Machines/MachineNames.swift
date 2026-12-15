@@ -10,5 +10,7 @@ enum MachineNames {
         for machine in machines { byID[machine.id] = machine.name }
     }
 
-    static func name(_ id: String) -> String { byID[id] ?? id }
+    static func known(_ id: String) -> String? { byID[id] }
+
+    static func name(_ id: String) -> String { known(id) ?? id }
 }

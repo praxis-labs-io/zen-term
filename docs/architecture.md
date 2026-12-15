@@ -334,6 +334,14 @@ its folder answers 404 for the file, or when its folder is missing or its machin
 (`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
 page loads once it is served, as the folder's watch reloads a 404 once the file appears.
 
+**The address field lists what every web pane has shown.** `PageHistory.shared` holds the newest 200
+pages as `RecentPage`s: the file or URL a page loads from again, never a served URL, and the id of its
+machine. A pane records the page it shows once the load ends, and a reload or a new title leaves its
+place. The history reads and writes `page-history.<flavor>.json` beside the control socket, off the main
+thread, only in the app that holds its flavor's socket. `PageAddressList` leaves out a page the pane's
+own history or an open pane already lists. Picking one loads it in the pane, or in a new tab of a
+workspace on its machine when the pane's machine is another, since a pane's sign-ins and forwards belong to one.
+
 **A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
 site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else
 `/favicon.ico`. `PageFavicons` fetches and decodes off the main thread and keeps one answer per

@@ -49,6 +49,9 @@ enum MainMenu {
         editMenu.addItem(.separator())
         editMenu.addItem(
             withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(.separator())
+        editMenu.addItem(
+            withTitle: "Clear Page History", action: #selector(AppDelegate.clearPageHistory(_:)), keyEquivalent: "")
 
         #if DEBUG
             let debugItem = NSMenuItem()

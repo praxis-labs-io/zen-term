@@ -259,6 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NavRegistry.shared.recordsIssuedTokens = socket.holdsFlavorPath || control.holdsFlavorPath
         ownsServerTerminals = socket.holdsFlavorPath || control.holdsFlavorPath
         PageImageStore.shared = control.holdsFlavorPath ? .persistent : PageImageStore(folder: nil)
+        if control.holdsFlavorPath { PageHistory.shared = .persistent }
         if control.holdsFlavorPath { registerControlSocket() }
 
         menuBar = MenuBarPresence(
@@ -349,6 +350,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             updateController.checkForUpdates()
+            return
+        }
+        if case .clearPageHistory = chord {
+            PageHistory.shared.clear()
+            announce(PageHistory.clearedToast)
             return
         }
         if case .keepAwake = chord, keepAwake.hold != nil { return }
@@ -888,6 +894,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyController()?.exportDiagnostics()
     }
 
+    @objc func clearPageHistory(_ sender: Any?) { route(.clearPageHistory, in: keyTarget()) }
+
     @objc func reportAnIssue(_ sender: Any?) {
         keyController()?.forms.openReportIssue()
     }
@@ -992,7 +1000,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `windowWillClose` does not fire on termination, so quit has to tear each window down itself.
     private func tearDownAllWindows(then completion: @escaping () -> Void) {
         isQuitting = true
-        keepPageImages { self.tearDownKeptWindows(then: completion) }
+        keepPages { self.tearDownKeptWindows(then: completion) }
     }
 
     private func tearDownKeptWindows(then completion: @escaping () -> Void) {

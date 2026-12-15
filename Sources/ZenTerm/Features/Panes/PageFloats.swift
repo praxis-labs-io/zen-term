@@ -52,6 +52,7 @@ final class PageFloats: NSObject {
     private let host: NSView
     private let folders: PageFolderServer?
     private let favicons: PageFavicons?
+    private let history: PageHistory
     private let machine: () -> ShellMachine
     private let workspace: URL?
 
@@ -62,15 +63,17 @@ final class PageFloats: NSObject {
     var onRequestToast: ((ToastContent) -> Void)?
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
+    var onOpenRecentPage: ((RecentPage) -> Void)?
 
     init(
         host: NSView, folders: PageFolderServer?, workspace: URL?, favicons: PageFavicons?,
-        machine: @escaping () -> ShellMachine
+        history: PageHistory, machine: @escaping () -> ShellMachine
     ) {
         self.host = host
         self.folders = folders
         self.workspace = workspace
         self.favicons = favicons
+        self.history = history
         self.machine = machine
         super.init()
     }
@@ -163,7 +166,8 @@ final class PageFloats: NSObject {
         header.onAddressEnd = { [weak page] in page?.focus() }
         header.listAddresses(
             of: page, workspace: workspace, openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
-            focus: { [weak self] in self?.onFocusOpenPage?($0) })
+            recent: history, focus: { [weak self] in self?.onFocusOpenPage?($0) },
+            open: { [weak self] in self?.onOpenRecentPage?($0) })
         return header
     }
 }
@@ -171,6 +175,7 @@ final class PageFloats: NSObject {
 extension PageFloats: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
+        RecentPage(showing: page).map { history.record($0, shownBy: page) }
         entries.first { $0.page === page }?.overlay.header?.content = PaneCanvasController.pageHeaderContent(
             page, workspace: workspace)
     }
