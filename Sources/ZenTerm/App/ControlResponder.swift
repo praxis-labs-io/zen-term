@@ -75,7 +75,7 @@ struct ControlResponder {
 
     func locate(paneShowing address: String) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {
-            if let (tab, pane) = window.pane(where: { terminalAddress($0.surface) == address }) {
+            if let (tab, pane) = window.pane(where: { $0.surface.flatMap(terminalAddress) == address }) {
                 return (window, tab, pane)
             }
         }

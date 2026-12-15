@@ -82,7 +82,7 @@ final class TabGeometryTests {
     @Test func focusingAHiddenPageRevealsIt() throws {
         let pane = try #require(tab.paneHandles.first?.token)
         let page = try #require(tab.openPage("", beside: pane, toward: .right, cwd: nil, record: .init()))
-        let pageView = try #require(tab.pageHandles.first { $0.token == page }?.page.view)
+        let pageView = try #require(tab.pageHandles.first { $0.token == page }?.page?.view)
         tab.toggleZoom()
         mounted.settle()
         #expect(tab.isZoomed)

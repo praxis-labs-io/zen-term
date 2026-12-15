@@ -138,7 +138,7 @@ final class PaneCanvasControllerTests {
             address: address, detach: { _ in })
 
         #expect(restored.pageHandles.first?.page === page.page, "another writer's split replaced the page")
-        #expect(restored.pageHandles.first?.page.url == file, "another writer's URL replaced the one shown here")
+        #expect(restored.pageHandles.first?.page?.url == file, "another writer's URL replaced the one shown here")
 
         restored.apply(Self.leaf("t1"), address: address, detach: { _ in })
 
@@ -160,7 +160,7 @@ final class PaneCanvasControllerTests {
         defer { restored.shutdown(by: .agent) }
         let terminal = try #require(restored.surface(for: restored.orderedLeafIDs[0]))
         addresses[ObjectIdentifier(terminal)] = "t1"
-        let page = try #require(restored.pageHandles.first).page
+        let page = try #require(restored.pageHandles.first?.page)
 
         await waitUntil("the page to show its last image") { page.isCovered }
         #expect(!page.hasWebView, "a page in a tab that is not showing made its web view")
@@ -218,7 +218,7 @@ final class PaneCanvasControllerTests {
         canvas.pageFolders = nil
         mount(canvas)
         defer { canvas.shutdown(by: .agent) }
-        let page = try #require(canvas.pageHandles.first).page
+        let page = try #require(canvas.pageHandles.first?.page)
         #expect(page.markdownTheme == MarkdownPage.theme(), "a new web pane took no Markdown theme")
         var terminal = Theme.zenInk
         terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
@@ -242,7 +242,7 @@ final class PaneCanvasControllerTests {
         defer { restored.shutdown(by: .agent) }
 
         #expect(restored.pageHandles.count == 1, "the blank page came back as a shell")
-        #expect(restored.pageHandles.first?.page.url == nil)
+        #expect(restored.pageHandles.first?.page?.url == nil)
     }
 
     @Test func aSplitTakesItsTerminalsLabelsOnReattach() throws {
@@ -255,17 +255,17 @@ final class PaneCanvasControllerTests {
         let token = try #require(labeled.split(token: first, axis: .vertical, command: program, cwd: nil))
         labeled.canvasView.layoutSubtreeIfNeeded()
 
-        let pane = try #require(labeled.paneHandles.first { $0.token == token })
+        let surface = try #require(labeled.paneHandles.first { $0.token == token }?.surface)
         var loads = 0
         labeled.onSurfaceEvent = { _, event in if case .recordLoaded = event { loads += 1 } }
-        let missing = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        let missing = surface.delegate?.surface(surface, reattachedWithLabels: [ServerLabel.name: "lead"])
         #expect(missing == [:])
         #expect(loads == 1, "the Agents list never heard the loaded record")
         labeled.updateRecord(token: token) { $0.labelsPending = true }
         var layoutChanges = 0
         labeled.onLayoutChanged = { layoutChanges += 1 }
-        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
-        _ = pane.surface.delegate?.surface(pane.surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        _ = surface.delegate?.surface(surface, reattachedWithLabels: [ServerLabel.name: "lead"])
+        _ = surface.delegate?.surface(surface, reattachedWithLabels: [ServerLabel.name: "lead"])
         #expect(layoutChanges == 1, "the layout recorder never heard a migrated record leave, or heard it twice")
         #expect(labeled.paneHandles.first { $0.token == token }?.record == PaneRecord(name: "lead"))
     }

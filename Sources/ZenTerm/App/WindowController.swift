@@ -1451,7 +1451,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func firstPaneToken(of tab: TabID) -> Int? { controller(tab)?.paneHandles.first?.token }
 
-    func runsAgent(_ pane: PaneHandle) -> Bool { runsAgent(pane.surfaceID) }
+    func runsAgent(_ pane: PaneHandle) -> Bool { pane.surfaceID.map(runsAgent) == true }
 
     func runsAgent(_ surface: SurfaceID) -> Bool { attentionCoordinator.runsAgent(surface) }
 
@@ -1474,9 +1474,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return controller(tab)?.pageHandles.first.map { (tab, $0.token) }
     }
 
-    func page(token: Int) -> (tab: TabID, page: PageHandle)? { controlCoordinator.page(token: token) }
+    func page(token: Int) -> (tab: TabID, page: PaneHandle)? { controlCoordinator.page(token: token) }
 
-    func pages() -> [(tab: TabID, page: PageHandle)] { controlCoordinator.pages() }
+    func pages() -> [(tab: TabID, page: PaneHandle)] { controlCoordinator.pages() }
 
     func openPage(
         _ address: String, beside token: Int, in tab: TabID, toward side: Direction, cwd: URL?, record: PaneRecord
@@ -1502,8 +1502,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if floats.isOpen { closeFloatForTabChange() }
         controller(tab)?.focusPane(token: token)
     }
-
-    func listing(of page: PageHandle) -> ListResult.Pane { controlCoordinator.listing(of: page) }
 
     func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> CloseStakes? {
         controlCoordinator.closeStakes(tab: id, sparingWorkOf: spared)
@@ -1903,7 +1901,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let needsConfirm =
             closesWindow
             || !children.otherWindows.isEmpty
-            || pane?.surface.isBusy == true
+            || pane?.surface?.isBusy == true
             || children.isRunning
             || (lastPane && controlCoordinator.isRunning(tab: tab))
         guard needsConfirm else { return close() }
@@ -2104,8 +2102,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     static let remoteBranchProbeInterval: TimeInterval = 10
 
     func reveal(surfaceWhere matches: (TerminalSurface) -> Bool) -> Bool {
-        if let place = pane(where: { matches($0.surface) }) {
-            focus(place.pane.surfaceID, in: place.tab)
+        if let place = pane(where: { $0.surface.map(matches) == true }), let id = place.pane.surfaceID {
+            focus(id, in: place.tab)
             return true
         }
         let float = floats.allSurfaces.first(where: matches).flatMap { floats.idBySurface[ObjectIdentifier($0)] }

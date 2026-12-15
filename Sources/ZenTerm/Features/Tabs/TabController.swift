@@ -246,7 +246,7 @@ final class TabController: NSObject {
         }
         guard let token = drawer.token, let surfaceID = drawer.id, let surface = drawer.surface else { return nil }
         return PaneHandle(
-            token: token, surfaceID: surfaceID, surface: surface, location: .drawer(edge),
+            token: token, content: .terminal(surface), location: .drawer(edge), surfaceID: surfaceID,
             cwd: surface.currentDirectory)
     }
 
@@ -459,12 +459,12 @@ final class TabController: NSObject {
     ) {
         pinnedTitle = tab.name
         let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
-        let moving = paneFloats.handles.filter { address($0.surface).map(inTree.contains) == true }
-        let movedTokens = Dictionary(moving.compactMap { float in address(float.surface).map { ($0, float.token) } }) {
-            first, _ in first
+        let moving = paneFloats.handles.compactMap { float in
+            float.surface.flatMap(address).flatMap { inTree.contains($0) ? (float, $0) : nil }
         }
-        if !moving.isEmpty { detach(moving.map(\.surface)) }
-        for float in moving { paneFloats.close(token: float.token, by: .agent) }
+        let movedTokens = Dictionary(moving.map { ($0.1, $0.0.token) }) { first, _ in first }
+        if !moving.isEmpty { detach(moving.compactMap(\.0.surface)) }
+        for (float, _) in moving { paneFloats.close(token: float.token, by: .agent) }
         let attached = Set(paneCanvas.allSurfaces.compactMap(address))
         let panes = tab.panes.mapTerminals { terminal in
             guard terminal.terminal.map(attached.contains) != true else { return terminal }
@@ -511,7 +511,8 @@ final class TabController: NSObject {
                 bottom: terminal(bottomDrawerSurface), right: terminal(rightDrawerSurface)),
             floats: paneFloats.handles.map {
                 LayoutDocument.Float(
-                    pane: LayoutDocument.Terminal(cwd: $0.cwd?.path, terminal: address($0.surface), record: $0.record))
+                    pane: LayoutDocument.Terminal(
+                        cwd: $0.cwd?.path, terminal: $0.surface.flatMap(address), record: $0.record))
             },
             recipe: recipeTab.map { LayoutDocument.Recipe(tab: $0, mainPane: paneCanvas.mainPaneIndex) })
     }
@@ -538,10 +539,10 @@ final class TabController: NSObject {
     }
 
     func treePane(showing address: String, of addressOf: (TerminalSurface) -> String?) -> PaneHandle? {
-        paneCanvas.paneHandles.first { addressOf($0.surface) == address }
+        paneCanvas.paneHandles.first { $0.surface.flatMap(addressOf) == address }
     }
 
-    var pageHandles: [PageHandle] { paneCanvas.pageHandles + pageFloats.handles }
+    var pageHandles: [PaneHandle] { paneCanvas.pageHandles + pageFloats.handles }
 
     func closePageFloat() -> Bool { pageFloats.closeTopmost() }
 
@@ -1225,10 +1226,11 @@ final class TabController: NSObject {
                 let isDrawn =
                     switch pane.location {
                     case .tree: false
-                    case .drawer: isOnScreen(pane.surfaceID)
+                    case .drawer: pane.surfaceID.map(isOnScreen) == true
                     case .float: pane.surfaceID == shownFloat
                     }
-                guard isDrawn, let chrome = PaneGeometry.chrome(of: pane.surface.view), chrome.isDescendant(of: root)
+                guard isDrawn, let chrome = pane.surface.flatMap({ PaneGeometry.chrome(of: $0.view) }),
+                    chrome.isDescendant(of: root)
                 else {
                     continue
                 }

@@ -100,7 +100,8 @@ installs the executable beside `zenterm-server` on Linux.
 `TerminalKit` uses `internal import GhosttyKit`, so no public `TerminalKit` API can expose a
 ghostty type. The package graph does not stop another target from importing `GhosttyKit`; the
 `ghostty_below_seam` lint rule does. `ghostty_names_above_seam` keeps libghostty's `GHOSTTY_`
-variables and `ghostty_` calls out of `Sources/ZenTerm`.
+variables and `ghostty_` calls out of `Sources/ZenTerm`. `webkit_below_seam` keeps `WebKit`
+imports in `PageKit` the same way.
 `GhosttySurface` is internal, so `TerminalSurfaceFactory.make()` is the one place the chrome asks for a terminal, and `SeamTests` proves the protocol is implementable with
 no backend (`SpySurface`).
 
@@ -301,8 +302,9 @@ for `retryStart`.
 
 **A leaf can be a web pane.** `PageKit` holds `PageSurface`, a `WKWebView` with its history, and
 `PageAddress`, which reads typed text as a URL, an existing file, a host (loopback over http) or a
-search. `PaneCanvasController` keeps web pane leaves in `pageByLeaf`, beside the terminal registry,
-so a terminal-only call site reads no surface for them. A web pane has a nav token and a
+search. `PaneSurfaceRegistry` holds each leaf's `PaneContent`, a terminal surface or a page, made
+from what the leaf opens as (`PaneContent.Opening`), so each call site that reads a leaf says what a
+page means there. `PaneHandle` carries the same content to the control socket. A web pane has a nav token and a
 `PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back, forward and
 reload, and its path slot is the address, editable on click. The control socket reaches it through
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
@@ -327,8 +329,8 @@ forward. A page showing a file has no site, so it fetches nothing.
 
 **A web float is a page a person acts on.** `PageFloats`, which each `TabController` owns, shows
 one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab,
-and it never passes through `ToolFloatController`, which holds only terminals. Its `PageHandle` is
-`isFloat`, so `PageResponder` refuses to read it, run script in it or capture it, a snapshot of
+and it never passes through `ToolFloatController`, which holds only terminals. Its `PaneHandle` is
+a float, so `PageResponder` refuses to read it, run script in it or capture it, a snapshot of
 any pane of its tab is refused since the capture would show the float, and the layout keeps none. `PageSurface.visits` keeps the main-frame URLs a page goes to, from its `url`, so
 `page.wait` answers a callback the person reached before the agent asked.
 
