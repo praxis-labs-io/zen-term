@@ -1,0 +1,80 @@
+/* A dark theme captured from the app, standing in for the variables ZEN-1270 injects. */
+:root{
+  --zen-accent: #6ee6b8;
+  --zen-ansi-0: #161b26;
+  --zen-ansi-1: #f2707a;
+  --zen-ansi-10: #97f0cf;
+  --zen-ansi-11: #f7d594;
+  --zen-ansi-12: #93b4ff;
+  --zen-ansi-13: #c9a8ff;
+  --zen-ansi-14: #82d9ec;
+  --zen-ansi-15: #f1f5fb;
+  --zen-ansi-2: #6ee6b8;
+  --zen-ansi-3: #ebc17a;
+  --zen-ansi-4: #6e9bff;
+  --zen-ansi-5: #b58cff;
+  --zen-ansi-6: #5cc8e0;
+  --zen-ansi-7: #c3ccda;
+  --zen-ansi-8: #4a5468;
+  --zen-ansi-9: #ff8c94;
+  --zen-background: #0a0d14;
+  --zen-border: rgb(220 227 238 / 0.115);
+  --zen-border-width: 1.0px;
+  --zen-color-scheme: dark;
+  --zen-divider: rgb(220 227 238 / 0.173);
+  --zen-fill-active: rgb(220 227 238 / 0.138);
+  --zen-fill-hover: rgb(220 227 238 / 0.104);
+  --zen-fill-rest: rgb(220 227 238 / 0.069);
+  --zen-font-mono: "JetBrainsMono Nerd Font Mono", ui-monospace, monospace;
+  --zen-font-text: -apple-system, system-ui, sans-serif;
+  --zen-hairline: rgb(220 227 238 / 0.092);
+  --zen-ink-faint: rgb(220 227 238 / 0.41);
+  --zen-ink-muted: rgb(220 227 238 / 0.53);
+  --zen-ink-normal: rgb(220 227 238 / 1.0);
+  --zen-ink-subtle: rgb(220 227 238 / 0.725);
+  --zen-on-accent: #0a0d14;
+  --zen-radius-control: 8.0px;
+  --zen-radius-surface: 12.0px;
+  --zen-selection: rgb(110 230 184 / 0.173);
+  --zen-size-body: 13.0px;
+  --zen-size-caption: 11.0px;
+  --zen-size-code: 14.0px;
+  --zen-size-display: 22.0px;
+  --zen-size-small: 12.0px;
+  --zen-size-title: 15.0px;
+  --zen-space-10: 10.0px;
+  --zen-space-12: 12.0px;
+  --zen-space-16: 16.0px;
+  --zen-space-2: 2.0px;
+  --zen-space-20: 20.0px;
+  --zen-space-24: 24.0px;
+  --zen-space-32: 32.0px;
+  --zen-space-4: 4.0px;
+  --zen-space-6: 6.0px;
+  --zen-space-8: 8.0px;
+  --zen-terminal-background: #0a0d14;
+  --zen-terminal-foreground: #dce3ee;
+  --zen-weight-medium: 500;
+  --zen-weight-regular: 400;
+  --zen-weight-semibold: 600;
+}
+/* Proposed additions to MarkdownPage.theme: the state roles the chrome already has. */
+:root {
+  --zen-positive: var(--zen-ansi-2);
+  --zen-warning: var(--zen-ansi-3);
+  --zen-destructive: var(--zen-ansi-1);
+  --zen-info: var(--zen-ansi-4);
+  --zen-working: var(--zen-ansi-3);
+  --zen-done: var(--zen-ansi-4);
+  --zen-blocked: var(--zen-ansi-1);
+  --zen-raised-float: rgb(220 227 238 / 0.045);
+  --zen-tint-alpha: 17%;
+}
+
+/* Proposed: the chrome's Motion tokens, so pages move like the app. */
+:root {
+  --zen-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --zen-duration-press: 100ms;
+  --zen-duration-ease: 150ms;
+  --zen-duration-slide: 220ms;
+}
