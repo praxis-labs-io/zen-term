@@ -444,7 +444,7 @@ relative file is read against the caller's `cwd`. An address that is empty, hold
 such as a line break, or is an http or https URL with no host answers `bad_request` with the reason,
 and `page.navigate` refuses it the same way. With a `dir` it splits `pane` toward `dir`;
 with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in `pane`'s
-workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. With `outlive_parent: true`, the web pane stays open when its parent closes while keeping `parent` while the parent is live. `focus` shows
+workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. With `outlive_parent: true`, the web pane does not close when its parent closes, while keeping `parent` while the parent is live. A drawer page still closes when its tab closes, including when its parent was the tab's last pane. `focus` shows
 it. `width` with `dir` `right`, or `height` with `dir` `down`, sizes the new pane as `pane.resize` does, and the
 answer then carries the `bounds` it reached; a size with any other `dir`, or with `new_tab`, is a `bad_request`,
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
@@ -897,7 +897,7 @@ else to a new file in that machine's temporary folder, and prints that file as `
 `zen pane open <address> [--split right|down | --tab | --float | --drawer right|bottom [--force]] [--pane] [--name] [--focus] [--wait-for <text>]
 [--width <size> | --height <size>] [--outlive-parent]` sends `page.open`, with `new_tab: true` unless `--split` names a
 direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and prints the answer. `--outlive-parent` sends
-`outlive_parent: true`, keeping the web pane open after its parent closes; `--float` takes no `--outlive-parent`. `--force` sends
+`outlive_parent: true`, so the web pane does not close with its parent; a drawer page still closes with its tab. `--float` takes no `--outlive-parent`. `--force` sends
 `force` and needs `--drawer`, which takes no `--split`, `--tab`, `--float`, `--width` or `--height`. `--width` needs `--split right` and
 `--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
 such as `0.3` or points such as `440pt`.
