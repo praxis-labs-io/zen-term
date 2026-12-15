@@ -317,7 +317,7 @@ search. `PaneSurfaceRegistry` holds each leaf's `PaneContent`, a terminal surfac
 from what the leaf opens as (`PaneContent.Opening`), so each call site that reads a leaf says what a
 page means there. `PaneHandle` carries the same content to the control socket. A web pane has a nav token and a
 `PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back and
-reload, and its path slot is the address, editable on click. The control socket reaches it through
+reload, and clicking its read-only address pill opens the pane-width address picker. The control socket reaches it through
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
 `PageBridgeRelay` injects `window.zen.send(value)` on main frames under served folders or loopback
@@ -1004,7 +1004,7 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField` or a web pane's address, the sidebar
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a web pane's header, the sidebar
   row menu, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
   below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click

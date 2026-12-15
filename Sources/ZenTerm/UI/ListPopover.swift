@@ -49,12 +49,27 @@ final class ListPopover {
         }
     }
 
+    private struct RowsHost {
+        let stack: NSStackView
+        let scroll: FadingScrollView
+        let divider: Divider?
+        let headerOnlyBottom: NSLayoutConstraint?
+        let dividerTop: NSLayoutConstraint?
+        let scrollTop: NSLayoutConstraint?
+        let scrollBottom: NSLayoutConstraint
+    }
+
     private unowned let anchor: NSView
     /// Swallows a click on the anchor: a toggle's own click would reopen the list it just closed.
     private let anchorToggles: Bool
     private let fitsRowsUpTo: CGFloat?
     private let growsToRoom: Bool
+    private weak var boundsView: NSView?
+    private let maxWidth: CGFloat?
+    private let headerView: NSView?
+    private let customHost: (() -> NSView?)?
     private var card: PopoverCard?
+    private var rowsHost: RowsHost?
     private var shownRows: (rows: [Row], contentHeight: CGFloat)?
     private weak var scroll: FadingScrollView?
     private var resizeObserver: NSObjectProtocol?
@@ -75,11 +90,19 @@ final class ListPopover {
     /// Overlay scrollers draw over content, so without this lane the bar covers the content's trailing edge.
     private static let scrollerGutter: CGFloat = ChromeMetrics.Spacing.s16
 
-    init(anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false) {
+    init(
+        anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false,
+        boundsView: NSView? = nil, maxWidth: CGFloat? = nil, headerView: NSView? = nil,
+        host: (() -> NSView?)? = nil
+    ) {
         self.anchor = anchor
         self.anchorToggles = anchorToggles
         self.fitsRowsUpTo = fitsRowsUpTo
         self.growsToRoom = growsToRoom
+        self.boundsView = boundsView
+        self.maxWidth = maxWidth
+        self.headerView = headerView
+        self.customHost = host
     }
 
     isolated deinit {
@@ -89,21 +112,43 @@ final class ListPopover {
     }
 
     var isOpen: Bool { card != nil }
+    var cardFrame: NSRect? { card?.frame }
+    var cardView: NSView? { card }
+
+    static func boundedHorizontal(
+        boundsRect: NSRect, maxWidth: CGFloat, containerWidth: CGFloat
+    ) -> (x: CGFloat, width: CGFloat) {
+        let width = min(maxWidth, boundsRect.width)
+        let idealX = boundsRect.minX + (boundsRect.width - width) / 2
+        let x = max(0, min(idealX, max(0, containerWidth - width)))
+        return (x, width)
+    }
 
     func open(rows: [Row]) {
-        guard let (window, contentView) = openingContext() else { return }
-        present(rowsCard(rows), in: window, on: contentView)
+        guard card == nil, let contentView = resolvedHostView() else { return }
+        present(rowsCard(rows), in: anchor.window, on: contentView)
     }
 
     func open(content: NSView) {
-        guard let (window, contentView) = openingContext() else { return }
-        present(contentCard(content, in: contentView), in: window, on: contentView)
+        guard card == nil, let contentView = resolvedHostView() else { return }
+        present(contentCard(content, in: contentView), in: anchor.window, on: contentView)
     }
 
-    /// Skips the entrance motion, or every keystroke of a filter would flash the card.
+    /// Updates rows in place so a pinned header keeps first responder while filtering.
     func replace(rows: [Row]) {
-        guard let contentView = unmountForReplace() else { return }
-        mount(rowsCard(rows), on: contentView)
+        guard let card else { return }
+        guard let rowsHost else {
+            guard let contentView = unmountForReplace() else { return }
+            mount(rowsCard(rows), on: contentView)
+            return
+        }
+        let contentHeight = populate(rows, in: rowsHost.stack)
+        shownRows = (rows, contentHeight)
+        applyRowsVisibility(empty: rows.isEmpty, host: rowsHost)
+        rowsHost.scroll.contentView.scroll(to: .zero)
+        rowsHost.scroll.reflectScrolledClipView(rowsHost.scroll.contentView)
+        card.frame.size = anchoredSize(rows: rows, contentHeight: contentHeight)
+        reposition()
     }
 
     func replace(content: NSView) {
@@ -111,22 +156,32 @@ final class ListPopover {
         mount(contentCard(content, in: contentView), on: contentView)
     }
 
+    func reapplyTheme() {
+        card?.reapplyTheme()
+        rowsHost?.divider?.reapplyTheme()
+    }
+
     private func unmountForReplace() -> NSView? {
-        guard let old = card, let contentView = anchor.window?.contentView else { return nil }
+        guard let old = card, let contentView = resolvedHostView() else { return nil }
         old.removeFromSuperview()
+        rowsHost = nil
         return contentView
     }
 
     private func rowsCard(_ rows: [Row]) -> PopoverCard {
-        let (stack, contentHeight) = rowStack(rows)
-        let (built, _) = assembleCard(around: stack)
-        built.frame.size = anchoredSize(rows: rows, contentHeight: contentHeight)
+        let stack = makeRowStack()
+        let contentHeight = populate(rows, in: stack)
+        let (built, host) = assembleRowsCard(around: stack)
+        rowsHost = host
         shownRows = (rows, contentHeight)
+        applyRowsVisibility(empty: rows.isEmpty, host: host)
+        built.frame.size = anchoredSize(rows: rows, contentHeight: contentHeight)
         return built
     }
 
     private func contentCard(_ content: NSView, in contentView: NSView) -> PopoverCard {
-        let (built, trailing) = assembleCard(around: content)
+        let (built, trailing) = assembleContentCard(around: content)
+        rowsHost = nil
         shownRows = nil
         let (size, scrolls) = naturalSize(of: content, in: contentView)
         built.frame.size = size
@@ -139,6 +194,7 @@ final class ListPopover {
     func close() {
         guard let card else { return }
         self.card = nil
+        rowsHost = nil
         shownRows = nil
         stopDismissing()
         card.isClosing = true
@@ -153,11 +209,20 @@ final class ListPopover {
     }
 
     func reposition() {
-        guard let card, let contentView = anchor.window?.contentView else { return }
+        guard let card, let contentView = resolvedHostView() else { return }
         card.layoutSubtreeIfNeeded()
         let size = card.frame.size
-        let origin = anchor.convert(anchor.bounds, to: contentView)
-        let x = max(Self.margin, min(origin.minX, contentView.bounds.width - size.width - Self.margin))
+        let placementView = boundsView ?? anchor
+        let origin = placementView.convert(placementView.bounds, to: contentView)
+        let x: CGFloat
+        if boundsView != nil, let maxWidth {
+            x =
+                Self.boundedHorizontal(
+                    boundsRect: origin, maxWidth: maxWidth, containerWidth: contentView.bounds.width
+                ).x
+        } else {
+            x = max(Self.margin, min(origin.minX, contentView.bounds.width - size.width - Self.margin))
+        }
         let below = origin.minY - size.height - Self.gap
         let above = origin.maxY + Self.gap
         let maxY = max(Self.margin, contentView.bounds.height - size.height - Self.margin)
@@ -167,14 +232,13 @@ final class ListPopover {
         card.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    private func openingContext() -> (NSWindow, NSView)? {
-        guard card == nil, let window = anchor.window, let contentView = window.contentView else { return nil }
-        return (window, contentView)
+    private func resolvedHostView() -> NSView? {
+        customHost?() ?? anchor.window?.contentView
     }
 
-    private func present(_ built: PopoverCard, in window: NSWindow, on contentView: NSView) {
+    private func present(_ built: PopoverCard, in window: NSWindow?, on contentView: NSView) {
         mount(built, on: contentView)
-        startDismissing(in: window)
+        if let window { startDismissing(in: window) }
         Motion.springScaleFade(built, appearing: true)
     }
 
@@ -232,21 +296,45 @@ final class ListPopover {
     }
 
     private func anchoredSize(rows: [Row], contentHeight: CGFloat) -> NSSize {
-        let floor = max(anchor.bounds.width, Self.minWidth)
-        var width = floor
-        if let cap = fitsRowsUpTo {
-            let widestRow = rows.map(\.view.fittingSize.width).max() ?? 0
-            width = min(max(widestRow + Self.inset * 2, floor), max(cap, floor))
+        let width: CGFloat
+        if let boundsView, let maxWidth {
+            let boundsWidth =
+                resolvedHostView().map { boundsView.convert(boundsView.bounds, to: $0).width }
+                ?? boundsView.bounds.width
+            width = min(maxWidth, boundsWidth)
+        } else {
+            let floor = max(anchor.bounds.width, Self.minWidth)
+            var measured = floor
+            if let cap = fitsRowsUpTo {
+                let widestRow = rows.map(\.view.fittingSize.width).max() ?? 0
+                measured = min(max(widestRow + Self.inset * 2, floor), max(cap, floor))
+            }
+            width = measured
         }
         let room = roomBesideAnchor()
         let cap = growsToRoom ? room : min(room, Self.maxHeight)
-        return NSSize(width: width, height: min(contentHeight + Self.inset * 2, cap))
+        let headerHeight = measuredHeaderHeight()
+        let totalHeight: CGFloat
+        if headerView != nil {
+            totalHeight =
+                rows.isEmpty ? headerHeight : headerHeight + ChromeMetrics.Border.width + contentHeight + Self.inset * 2
+        } else {
+            totalHeight = contentHeight + Self.inset * 2
+        }
+        return NSSize(width: width, height: min(totalHeight, cap))
+    }
+
+    private func measuredHeaderHeight() -> CGFloat {
+        guard let headerView else { return 0 }
+        headerView.layoutSubtreeIfNeeded()
+        return headerView.fittingSize.height
     }
 
     // The taller of the spaces below and above the anchor, the two places `reposition` puts the card.
     private func roomBesideAnchor() -> CGFloat {
-        guard let contentView = anchor.window?.contentView else { return Self.minRoom }
-        let origin = anchor.convert(anchor.bounds, to: contentView)
+        guard let contentView = resolvedHostView() else { return Self.minRoom }
+        let placementView = boundsView ?? anchor
+        let origin = placementView.convert(placementView.bounds, to: contentView)
         let below = origin.minY - Self.gap - Self.margin
         let above = contentView.bounds.height - origin.maxY - Self.gap - Self.margin
         return max(below, above, Self.minRoom)
@@ -263,14 +351,18 @@ final class ListPopover {
         return (NSSize(width: width, height: height), scrolls)
     }
 
-    /// Each row joins the stack before its width constraint, which throws without a common ancestor.
-    private func rowStack(_ rows: [Row]) -> (NSStackView, CGFloat) {
+    private func makeRowStack() -> NSStackView {
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = Self.rowSpacing
         stack.translatesAutoresizingMaskIntoConstraints = false
+        return stack
+    }
 
+    /// Each row joins the stack before its width constraint, which throws without a common ancestor.
+    private func populate(_ rows: [Row], in stack: NSStackView) -> CGFloat {
+        for existing in stack.arrangedSubviews { existing.removeFromSuperview() }
         var contentHeight: CGFloat = 0
         for row in rows {
             if contentHeight > 0 { contentHeight += stack.spacing }
@@ -279,16 +371,30 @@ final class ListPopover {
             row.view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             contentHeight += row.height
         }
-        return (stack, contentHeight)
+        return contentHeight
     }
 
-    private func assembleCard(around content: NSView) -> (card: PopoverCard, trailing: NSLayoutConstraint) {
-        content.translatesAutoresizingMaskIntoConstraints = false
-        let doc = FlippedView()
-        doc.translatesAutoresizingMaskIntoConstraints = false
-        doc.addSubview(content)
+    private func applyRowsVisibility(empty: Bool, host: RowsHost) {
+        guard let divider = host.divider, let headerOnlyBottom = host.headerOnlyBottom,
+            let dividerTop = host.dividerTop, let scrollTop = host.scrollTop
+        else { return }
+        divider.isHidden = empty
+        host.scroll.isHidden = empty
+        if empty {
+            host.scrollBottom.isActive = false
+            scrollTop.isActive = false
+            dividerTop.isActive = false
+            headerOnlyBottom.isActive = true
+        } else {
+            headerOnlyBottom.isActive = false
+            dividerTop.isActive = true
+            scrollTop.isActive = true
+            host.scrollBottom.isActive = true
+        }
+    }
 
-        let scroll = FadingScrollView(document: doc)
+    private func assembleRowsCard(around stack: NSStackView) -> (card: PopoverCard, host: RowsHost) {
+        let (scroll, doc, _) = makeScroll(around: stack)
         self.scroll = scroll
 
         let card = PopoverCard()
@@ -296,7 +402,58 @@ final class ListPopover {
         card.translatesAutoresizingMaskIntoConstraints = true
         card.addSubview(scroll)
 
-        let trailing = content.trailingAnchor.constraint(equalTo: doc.trailingAnchor, constant: -Self.inset)
+        let scrollBottom = scroll.bottomAnchor.constraint(equalTo: card.bottomAnchor)
+        var constraints: [NSLayoutConstraint] = [
+            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ]
+
+        let host: RowsHost
+        if let headerView {
+            headerView.removeFromSuperview()
+            headerView.translatesAutoresizingMaskIntoConstraints = false
+            let divider = Divider()
+            card.addSubview(headerView)
+            card.addSubview(divider)
+
+            let headerOnlyBottom = headerView.bottomAnchor.constraint(equalTo: card.bottomAnchor)
+            let dividerTop = divider.topAnchor.constraint(equalTo: headerView.bottomAnchor)
+            let scrollTop = scroll.topAnchor.constraint(equalTo: divider.bottomAnchor)
+            constraints += [
+                headerView.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+                headerView.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                headerView.topAnchor.constraint(equalTo: card.topAnchor),
+                divider.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+                divider.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                dividerTop,
+                scrollTop,
+                scrollBottom,
+            ]
+            host = RowsHost(
+                stack: stack, scroll: scroll, divider: divider, headerOnlyBottom: headerOnlyBottom,
+                dividerTop: dividerTop, scrollTop: scrollTop, scrollBottom: scrollBottom)
+        } else {
+            constraints += [scroll.topAnchor.constraint(equalTo: card.topAnchor), scrollBottom]
+            host = RowsHost(
+                stack: stack, scroll: scroll, divider: nil, headerOnlyBottom: nil,
+                dividerTop: nil, scrollTop: nil, scrollBottom: scrollBottom)
+        }
+        NSLayoutConstraint.activate(constraints)
+        return (card, host)
+    }
+
+    private func assembleContentCard(around content: NSView) -> (card: PopoverCard, trailing: NSLayoutConstraint) {
+        let (scroll, doc, trailing) = makeScroll(around: content)
+        self.scroll = scroll
+
+        let card = PopoverCard()
+        CardChrome.apply(to: card, tier: .overlay)
+        card.translatesAutoresizingMaskIntoConstraints = true
+        card.addSubview(scroll)
+
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),
@@ -305,18 +462,34 @@ final class ListPopover {
             doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
             doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ])
+        return (card, trailing)
+    }
+
+    private func makeScroll(around content: NSView) -> (
+        scroll: FadingScrollView, doc: FlippedView, trailing: NSLayoutConstraint
+    ) {
+        content.translatesAutoresizingMaskIntoConstraints = false
+        let doc = FlippedView()
+        doc.translatesAutoresizingMaskIntoConstraints = false
+        doc.addSubview(content)
+        let scroll = FadingScrollView(document: doc)
+        let trailing = content.trailingAnchor.constraint(equalTo: doc.trailingAnchor, constant: -Self.inset)
+        NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: doc.topAnchor, constant: Self.inset),
             content.leadingAnchor.constraint(equalTo: doc.leadingAnchor, constant: Self.inset),
             trailing,
             content.bottomAnchor.constraint(equalTo: doc.bottomAnchor, constant: -Self.inset),
         ])
-        return (card, trailing)
+        return (scroll, doc, trailing)
     }
 }
 
 /// A closing card still fades on screen, and a click landing on it must not choose a row of a list that is gone.
-private final class PopoverCard: ShadowCardView {
+private final class PopoverCard: ShadowCardView, ThemeReapplying {
     var isClosing = false
+
+    func reapplyTheme() { CardChrome.reapplyTheme(to: self, tier: .overlay) }
 
     override func hitTest(_ point: NSPoint) -> NSView? { isClosing ? nil : super.hitTest(point) }
 }

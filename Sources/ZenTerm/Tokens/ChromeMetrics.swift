@@ -43,6 +43,7 @@ enum ChromeMetrics {
         static let list: CGFloat = 220
         static let paneTitleMin: CGFloat = 48
         static let paneTitleMax: CGFloat = 160
+        static let paneAddressMin: CGFloat = 120
     }
 
     enum PaneState {
@@ -52,6 +53,7 @@ enum ChromeMetrics {
     enum Modal {
         static let compact: CGFloat = 380
         static let standard: CGFloat = 460
+        static let palette: CGFloat = 560
         static let wide: CGFloat = 640
         static let settingsHeight: CGFloat = 440
     }

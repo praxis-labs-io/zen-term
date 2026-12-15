@@ -139,4 +139,80 @@ struct PageAddressListTests {
         #expect(!page.hasWebView, "the pick loaded a page")
     }
 
+    @Test func openingAddressPickerInWindow_selectsFullAddress_andPreservesFirstResponderWhileFiltering() async throws {
+        let fullURL = "https://www.example.com/docs/start"
+        let sample = list()
+        try await withBareWindow(size: NSSize(width: 900, height: 600)) { window in
+            let contentView = try #require(window.contentView)
+            let header = PaneHeader(
+                content: .init(
+                    process: .web, name: "Getting Started",
+                    address: HeaderAddress.site(try #require(URL(string: fullURL)))),
+                controls: [.back, .reload, .close], onControl: { _ in })
+            var ended = 0
+            header.onAddressSubmit = { _ in true }
+            header.onAddressEnd = { ended += 1 }
+            header.addressList = { sample }
+            contentView.addSubview(header)
+            NSLayoutConstraint.activate([
+                header.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
+                header.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
+                header.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+            ])
+            contentView.layoutSubtreeIfNeeded()
+
+            header.editAddress()
+            let picker = try #require(header.activeAddressPicker)
+            #expect(picker.isOpen)
+            #expect(picker.inputField.stringValue == fullURL)
+            let editor = try #require(picker.inputField.currentEditor())
+            #expect(window.firstResponder === editor)
+            #expect(editor.selectedRange == NSRange(location: 0, length: (fullURL as NSString).length))
+
+            picker.type("zzzz")
+            #expect(picker.isOpen)
+            #expect(picker.shownRowCount == 0)
+            #expect(window.firstResponder === picker.inputField.currentEditor(), "zero-match collapse kept focus")
+
+            picker.type("settings")
+            #expect(picker.shownRowCount == 1)
+            #expect(window.firstResponder === picker.inputField.currentEditor(), "re-expanding kept focus")
+
+            let handled = picker.control(
+                picker.inputField, textView: try #require(picker.inputField.currentEditor() as? NSTextView),
+                doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+            #expect(handled)
+            #expect(!picker.isOpen)
+            #expect(ended == 1)
+        }
+    }
+
+    @Test func openingBlankWebPane_opensPickerWithEmptyInputAndPlaceholder() async throws {
+        try await withBareWindow(size: NSSize(width: 320, height: 600)) { window in
+            let contentView = try #require(window.contentView)
+            let header = PaneHeader(
+                content: .init(process: .web, name: "", address: HeaderAddress.of(nil, file: nil, workspace: nil)),
+                controls: [.back, .reload, .close], onControl: { _ in })
+            header.onAddressSubmit = { _ in true }
+            header.addressList = {
+                PageAddressList(history: [], openPages: [], recent: [], workspace: nil, machine: nil)
+            }
+            contentView.addSubview(header)
+            NSLayoutConstraint.activate([
+                header.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
+                header.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10),
+                header.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
+            ])
+
+            header.editAddress()
+            let picker = try #require(header.activeAddressPicker)
+            #expect(picker.isOpen)
+            #expect(picker.inputField.stringValue == "")
+            #expect(picker.inputField.placeholderAttributedString?.string == AddressPicker.placeholder)
+            #expect(window.firstResponder === picker.inputField.currentEditor())
+            #expect(picker.cardFrame?.width == 300)
+            picker.close()
+        }
+    }
+
 }

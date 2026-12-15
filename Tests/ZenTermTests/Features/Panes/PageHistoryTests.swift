@@ -78,17 +78,18 @@ struct PageHistoryTests {
 
     @Test func clearingReadsTheListAgain_evenWhileNoRowMatches() {
         var reads = 0
-        let suggestions = AddressSuggestions(anchor: NSView())
-        suggestions.source = {
+        let anchor = NSView()
+        let picker = AddressPicker(anchor: anchor, boundsView: anchor)
+        picker.source = {
             reads += 1
             return PageAddressList(history: [], openPages: [], recent: [], workspace: nil, machine: nil)
         }
-        suggestions.open()
-        suggestions.type("a")
+        picker.open()
+        picker.type("a")
         #expect(reads == 1)
 
         PageHistory(file: nil).clear()
-        suggestions.type("ab")
+        picker.type("ab")
 
         #expect(reads == 2)
     }

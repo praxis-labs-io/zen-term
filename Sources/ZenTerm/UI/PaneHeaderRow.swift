@@ -4,7 +4,6 @@ import AppKit
 struct PaneHeaderRow: Equatable {
     var collapsesControls: Bool
     var showsTitle: Bool
-    // A web title's width: its floor, then the address's narrowest form, then the title up to its cap, then the field's folders and empty space.
     var titleWidth: CGFloat?
 
     struct Widths {
@@ -14,7 +13,7 @@ struct PaneHeaderRow: Equatable {
         var address: CGFloat?
         var controls: CGFloat
         var collapsedControls: CGFloat
-        // The field's claim ahead of the title's growth past its floor: its narrowest form at rest, the whole row while editing.
+        // A file's narrowest form claims room ahead of the title growing past its floor.
         var addressAhead: CGFloat?
     }
 
@@ -27,27 +26,28 @@ struct PaneHeaderRow: Equatable {
                 collapsesControls: collapses(widths.row, needing: lead + nameFloor + gap + widths.controls),
                 showsTitle: true)
         }
+        let claim = ChromeMetrics.ControlWidth.paneAddressMin
+        let collapsed = collapses(widths.row, needing: lead + claim + gap + widths.controls)
         guard let title = widths.title else {
-            return PaneHeaderRow(
-                collapsesControls: collapses(
-                    widths.row, needing: lead + min(address, widths.controls) + gap + widths.controls),
-                showsTitle: false)
+            return PaneHeaderRow(collapsesControls: collapsed, showsTitle: false)
         }
         let floor = titleFloor(title)
-        let claim = min(address, widths.controls)
-        let collapsed = collapses(widths.row, needing: lead + floor + gap + claim + gap + widths.controls)
-        let controls = collapsed ? widths.collapsedControls : widths.controls
-        let room = widths.row - lead - gap - controls
         guard widths.row > 0 else {
             return PaneHeaderRow(collapsesControls: false, showsTitle: true, titleWidth: floor)
         }
-        guard room - gap - claim >= floor else { return PaneHeaderRow(collapsesControls: collapsed, showsTitle: false) }
+        guard !collapsed else {
+            return PaneHeaderRow(collapsesControls: true, showsTitle: false)
+        }
+        let room = widths.row - lead - gap - widths.controls
+        guard room - gap - claim >= floor else {
+            return PaneHeaderRow(collapsesControls: false, showsTitle: false)
+        }
         let cap = min(title, ChromeMetrics.ControlWidth.paneTitleMax)
-        let width = min(cap, max(floor, room - gap - (widths.addressAhead ?? address)))
-        return PaneHeaderRow(collapsesControls: collapsed, showsTitle: true, titleWidth: width)
+        let ahead = max(widths.addressAhead ?? address, claim)
+        let width = min(cap, max(floor, room - gap - ahead))
+        return PaneHeaderRow(collapsesControls: false, showsTitle: true, titleWidth: width)
     }
 
-    // A shown title keeps this much ahead of the address, which then truncates down to the controls' width.
     private static func titleFloor(_ title: CGFloat) -> CGFloat { min(title, ChromeMetrics.ControlWidth.paneTitleMin) }
 
     private static func collapses(_ row: CGFloat, needing needed: CGFloat) -> Bool { row > 0 && row < needed }
