@@ -17,6 +17,7 @@ final class PageUserScripts {
     private let baseStylesheet: String?
     private(set) var theme: [String: String] = [:]
     private var carried = Carried()
+    var carriesMarkdown: Bool { carried.markdown }
 
     init(markdown: PageMarkdown?, baseStylesheet: String?) {
         self.markdown = markdown
@@ -30,6 +31,13 @@ final class PageUserScripts {
             scripts.addUserScript(PageThemeScript.userScript(theme: theme, base: baseStylesheet, when: condition))
         }
         if carried.markdown, let markdown { scripts.addUserScript(markdown.userScript) }
+    }
+
+    func answerRenderer(of page: PageSurface, in scripts: WKUserContentController) {
+        guard let markdown else { return }
+        let relay = PageMarkdownRelay(mermaid: markdown.mermaid)
+        relay.page = page
+        scripts.addScriptMessageHandler(relay, contentWorld: PageMarkdown.world, name: PageMarkdownRelay.name)
     }
 
     func carry(for url: URL?, served: Bool, in webView: WKWebView?) {
@@ -52,6 +60,7 @@ final class PageUserScripts {
     func reapply(in webView: WKWebView) {
         webView.callAsyncJavaScript(
             PageThemeScript.applies, arguments: ["values": theme], in: nil, in: PageThemeScript.world)
+        webView.evaluateJavaScript(PageMarkdown.redraws, in: nil, in: PageMarkdown.world)
     }
 
     private func reinstall(in webView: WKWebView) {

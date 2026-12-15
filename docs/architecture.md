@@ -397,6 +397,15 @@ the app's resources and reach `PageSurface` as a `PageMarkdown`. Fenced code wit
 knows takes the terminal's ANSI palette. Its stylesheet is the page base stylesheet plus the
 Markdown-only rules.
 
+**A `mermaid` block draws as a diagram.** Mermaid is over 5 MB, so the renderer asks for it only when
+the text holds such a block. It posts to `PageMarkdownRelay`, a handler in the `markdown` content
+world, and the app evaluates Mermaid in that world. The renderer builds Mermaid's colors from the
+page's `--zen-*` variables. After `PageUserScripts` applies a theme it calls `zenMarkdown.redraw()`,
+which draws again when those values changed. A block Mermaid cannot draw keeps its source, shows the
+error, and reaches `PageConsole` through the same handler. `PageSurface.settled` waits for
+`zenMarkdown.drawn()`, so a read after a load sees the diagrams, and `PageFolderReload` restores the
+scroll offset after it, since drawing changes the page's height.
+
 **A served page takes the theme.** `PageTheme.variables` builds `--zen-*` CSS variables from
 `Theme.current` and the chrome's tokens, and `PageSurface.theme` holds them. A user script in the
 `theme` content world adopts them as a stylesheet on the root of a main-frame page whose URL maps

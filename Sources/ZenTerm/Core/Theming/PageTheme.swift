@@ -6,7 +6,7 @@ import TerminalKit
 enum PageTheme {
     static let base: String? = resource("base", "css", in: "page")
 
-    static func resource(_ name: String, _ type: String, in folder: String) -> String? {
+    nonisolated static func resource(_ name: String, _ type: String, in folder: String) -> String? {
         guard
             let url = ZenTermResources.bundle.url(
                 forResource: name, withExtension: type, subdirectory: "Resources/\(folder)")

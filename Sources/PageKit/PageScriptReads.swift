@@ -66,6 +66,21 @@ struct PageScriptReads {
         }
     }
 
+    // False only at the deadline: a load that replaced the document ended its drawing.
+    func diagramsDrawn(within limit: Duration) async -> Bool {
+        do {
+            return try await races.race(within: limit) { complete in
+                webView.callAsyncJavaScript(
+                    PageMarkdown.awaitsDiagrams, arguments: [:], in: nil, in: PageMarkdown.world
+                ) {
+                    complete($0.map { _ in true })
+                }
+            } ?? false
+        } catch {
+            return true
+        }
+    }
+
     func text(within seconds: Double) async throws -> String {
         let value: String? = try await races.race(within: .seconds(seconds)) { complete in
             webView.evaluateJavaScript("document.body ? document.body.innerText : ''", in: nil, in: .page) {

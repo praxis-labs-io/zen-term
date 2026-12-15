@@ -127,6 +127,7 @@ public final class PageSurface: NSObject, ServedPage {
         let configuration = PageWebView.configuration(for: tunnel?.machine, agentID: agentID)
         let scripts = configuration.userContentController
         userScripts.install(in: scripts)
+        userScripts.answerRenderer(of: self, in: scripts)
         let relay = PageConsoleRelay()
         scripts.add(relay, contentWorld: .page, name: PageConsoleRelay.name)
         let paint = PagePaintRelay()
@@ -501,9 +502,10 @@ public final class PageSurface: NSObject, ServedPage {
         return (image, CGFloat(image.width) / shown.size.width)
     }
 
-    /// Waits for the page in flight to finish, at most `seconds`, then reads its title, at most 2 seconds more.
+    /// Waits for the page in flight to finish and a Markdown file's diagrams to draw, at most `seconds`, then reads its title, at most 2 seconds more.
     public func settled(within seconds: Double) async -> PageLoad {
         let reads = reads
+        let deadline = ContinuousClock.now + .seconds(seconds)
         if isNavigating || reads.webView.isLoading {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 let id = UUID()
@@ -514,9 +516,14 @@ public final class PageSurface: NSObject, ServedPage {
                 }
             }
         }
-        let stillLoading =
+        var stillLoading =
             isNavigating || reads.webView.isLoading
             ? "The page was still loading after \(Int(seconds)) seconds." : nil
+        if failure == nil, stillLoading == nil, userScripts.carriesMarkdown,
+            await !reads.diagramsDrawn(within: ContinuousClock.now.duration(to: deadline))
+        {
+            stillLoading = "The page's diagrams were still drawing after \(Int(seconds)) seconds."
+        }
         let shown = failure != nil ? nil : await reads.title()
         let error = failure?.message ?? stillLoading
         let title = failure == nil ? shown.flatMap { $0.isEmpty ? nil : $0 } ?? self.title : self.title

@@ -296,6 +296,9 @@ zen pane navigate spec --reload                                         # reload
   repo. A `.md` or `.markdown` file renders in the theme, with its tables,
   task lists, code and the images beside it, and `zen pane read` returns the
   rendered text.
+- In Markdown, draw a flow, a state machine or a sequence as a fenced `mermaid`
+  block. It renders as a diagram in the theme, and `zen pane console` lists a
+  block Mermaid cannot parse.
 - Open a spec or notes in the right drawer when that edge is free, so the user
   hides and shows it with the drawer's shortcut. It is free when `zen list`
   shows no right drawer in your tab, an idle shell there, or a page of yours,

@@ -1,6 +1,7 @@
 import WebKit
 
-// Reloads a page whose served file changed, keeping its scroll offset, set again once the reloaded document commits.
+// Reloads a page whose served file changed, keeping its scroll offset, set again once the reloaded document commits
+// and once its diagrams, which change the page's height, are drawn.
 @MainActor
 final class PageFolderReload {
     private var pending: (navigation: WKNavigation, url: URL, offset: CGPoint)?
@@ -102,6 +103,11 @@ final class PageFolderReload {
     func finished(_ navigation: WKNavigation?, in webView: WKWebView) {
         guard let check, check === navigation else { return }
         self.check = nil
-        webView.evaluateJavaScript("globalThis.zenFinishReloadScroll?.()", in: nil, in: .defaultClient) { _ in }
+        webView.callAsyncJavaScript(
+            PageMarkdown.awaitsDiagrams, arguments: [:], in: nil, in: PageMarkdown.world
+        ) { [weak webView] drawn in
+            guard case .success = drawn else { return }
+            webView?.evaluateJavaScript("globalThis.zenFinishReloadScroll?.()", in: nil, in: .defaultClient) { _ in }
+        }
     }
 }
