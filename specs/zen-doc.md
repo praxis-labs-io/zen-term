@@ -12,7 +12,7 @@ passes.
 ## Decisions
 
 - **A page about the work takes the theme. The work itself never does.** A tracker, a status board, a chart of the
-  work, a flow and a spec are reports, so they use the kit. A website, a landing page, a product prototype or a dev
+  work, a flow and a spec are reports, so they take the theme. A website, a landing page, a product prototype or a dev
   server is the work, so it keeps its own brand. A design comparison is a report around the work: the frame takes the
   kit, and each option renders in its own styles inside an iframe.
 - **Theming is opt-in.** A served page gets the `--zen-*` variables only when it declares
