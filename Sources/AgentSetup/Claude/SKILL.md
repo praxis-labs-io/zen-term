@@ -229,8 +229,9 @@ zen pane close app                             # once you have what you need
   exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
   newer ones, so check it after each change to a page you are building.
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
-  `zen wait` without `--url` refuse it. `zen pane get` and `zen list` show it
-  as `web`, with its `url`.
+  `zen wait --output` refuse it. `zen wait <page>` waits for a message from
+  `window.zen.send(value)` and exits 6 with its JSON `value`, or pass `--url`
+  for a URL. `zen pane get` and `zen list` show it as `web`, with its `url`.
 - `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
   web, header and corners included, and prints its `path`, `width`, `height`
   and `scale`. Read the PNG to check how a page looks. A web pane in a tab
@@ -311,8 +312,17 @@ zen pane navigate spec --reload                                         # reload
   another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
   URL beside you the same way.
-- To ask for review, name the pane in your reply, say what to try, ask one
-  concrete question, and end your turn.
+- For a design choice or review with options, show the options side by side on
+  a local HTML page with a button per option that calls
+  `window.zen.send({ choice: 'a' })`, then run
+  `zen wait <page> --timeout 600` in the background. `window.zen.send(value)`
+  is injected on the main frame of served files and loopback hosts, returns a
+  Promise, and rejects if `value` is not JSON, exceeds 16 KiB, contains `<zen`
+  or `</zen`, or no free agent parent accepts it. `zen wait <page>` answers
+  with exit 6 and `value`. Without a `zen wait`, a click delivers
+  `<zen from="...">...</zen>` to your pane while your agent is free.
+- To ask for review without buttons, name the pane in your reply, say what to
+  try, ask one concrete question, and end your turn.
 
   > In `settings-review` on the right, collapse the sidebar once. Should the
   > label stay visible at this width or disappear with the sidebar?

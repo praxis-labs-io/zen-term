@@ -578,9 +578,9 @@ script travels in the request line, so the 64 KiB line limit caps its size.
 
 ### `page.wait`
 
-`args`: `pane` (required), `url` (required), `timeout`.
+`args`: `pane` (required), `url`, `timeout`.
 
-Answers once the page's main frame goes to a URL that contains `url`, such as a login's callback,
+With `url`, answers once the page's main frame goes to a URL that contains `url`, such as a login's callback,
 with the `pane.wait` answer's shape, as `pane.get` reports the pane:
 
 ```json
@@ -589,9 +589,26 @@ with the `pane.wait` answer's shape, as `pane.get` reports the pane:
 
 A URL the page went to before the wait began counts, so a person who finished first still
 answers. So do a URL a script pushes, a redirect, and one whose scheme the page cannot load, such
-as a native app's callback. It answers `closed` when the web pane closes first, and `timeout`
-after `timeout` seconds, 90 by default and 600 at most. The app holds its answer past
-`longestReplyWait`, up to 605 seconds.
+as a native app's callback.
+
+Without `url`, only the web pane's recorded open `parent` pane can wait (`refused` otherwise). It
+holds until the page calls `window.zen.send(value)`, answering `message` with that JSON `value`:
+
+```json
+{"reason":"message","value":{"choice":"a"},"pane":{"token":41,"kind":"web",…}}
+```
+
+Either wait answers `closed` when the web pane closes first, and `timeout` after `timeout` seconds,
+90 by default and 600 at most. The app holds its answer past `longestReplyWait`, up to 605 seconds.
+
+Served folders and loopback hosts (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`) get
+`window.zen.send(value)` on their main frame only; non-loopback sites and subframes get none and
+cannot post. `window.zen.send(value)` returns a Promise and rejects when `value` cannot serialize
+as JSON, exceeds 16 KiB in UTF-8, or contains `<zen` or `</zen` in any case. When no `page.wait` is
+held, the app looks up `PaneRecord.parent`, refuses when the parent is missing, closed, at a shell,
+or blocked waiting on the user, and otherwise sends `<zen from="<token> <name>">...</zen>` (or
+`<zen from="<token>">` when unnamed, with no `reply` attribute) to the parent via `terminal.send`
+with `caller` unset, `force: false`, `queue: false`, and `enter: true`.
 
 ### `page.console`
 
@@ -682,7 +699,8 @@ and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":
 "batteryStop":10}`, with `pane` the caller's own hold. `--for` takes hours, minutes and seconds in that
 order, like `90s`, `45m`, `2h` or `1h30m`, a week at most, and a number without a unit is a usage
 error. `zen wait <pane>` waits on a pane, taking
-`--output` and `--timeout`, or `--url` on a web pane, and prints the answer as JSON.
+`--output` and `--timeout`, or `--url` on a web pane (or no `--url` on a web pane to wait for a
+`window.zen.send` message), and prints the answer as JSON.
 With `ZEN_ASKPASS_TOKEN` set, exactly one argument and a parent named `ssh`, `zen` is ssh's askpass: it sends the
 argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's pid, prints
 the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm` it exits 1
@@ -898,11 +916,13 @@ caller's children first, then any pane's:
   in a <viewport> px viewport, so it scrolls sideways.`
 - `zen pane get` prints the pane from the `view`, with `canvas`, its tab's `size`.
 - `zen pane close` sends `pane.close` by its token, with `force`.
-- `zen pane send`, `keys` and `interrupt`, and `zen wait` without `--url`, exit 1 and send
+- `zen pane send`, `keys` and `interrupt`, and `zen wait <pane> --output`, exit 1 and send
   nothing.
+- `zen wait <pane>` without `--url` sends `page.wait` with no `url` and `--timeout`, and prints its
+  answer. It exits 6 on `message`, 4 on `closed`, and 5 on `timeout`.
 - `zen wait <pane> --url <text>` sends `page.wait` with `--timeout`, and prints its answer. It
-  exits 0 on `url`, 4 on `closed` and 5 on `timeout`. It waits for the app's answer 10 seconds past
-  `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
+  exits 0 on `url`, 4 on `closed` and 5 on `timeout`. Both waits wait for the app's answer 10 seconds
+  past `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 
 `zen list --pretty` prints `web` and the `url` on a web pane's line.
 
