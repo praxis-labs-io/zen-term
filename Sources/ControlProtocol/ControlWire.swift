@@ -8,6 +8,9 @@ public enum ControlWire {
     /// The longest line either end accepts, newline excluded.
     public static let maxLineLength = 64 * 1024
 
+    /// The largest UTF-8 JSON message a web page can send to its parent pane.
+    public static let maxPageMessageBytes = 16 * 1024
+
     /// The longest, in seconds, the app takes to answer a command that does not set its own deadline.
     public static let longestReplyWait = 300
 
