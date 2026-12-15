@@ -16,7 +16,8 @@ struct PaneCommands: ParsableCommand {
         commandName: "pane",
         abstract: "Run programs in, split, focus, close, type into, interrupt, read and inspect panes.",
         subcommands: [
-            Run.self, Split.self, Open.self, Navigate.self, Eval.self, Console.self, Focus.self, Resize.self,
+            Run.self, Split.self, Drawer.self, Scratch.self, Open.self, Navigate.self, Eval.self, Console.self,
+            Focus.self, Resize.self,
             Close.self, Send.self, Keys.self, Interrupt.self, Read.self, Get.self, Snapshot.self,
         ])
 
@@ -123,18 +124,7 @@ struct PaneCommands: ParsableCommand {
         // Passthrough capture keeps a `--` that separates the command from zen's options.
         var commandLine: String {
             let words = command.first == "--" ? Array(command.dropFirst()) : command
-            return words.count == 1 ? words[0] : words.map(Self.shellWord).joined(separator: " ")
-        }
-
-        private static let shellSafe = CharacterSet(charactersIn: "-_./=:,+@%")
-
-        // The app runs the line through the user's shell, so each argument is quoted to arrive whole.
-        private static func shellWord(_ word: String) -> String {
-            let plain = word.unicodeScalars.allSatisfy {
-                $0.isASCII && (shellSafe.contains($0) || $0.properties.isAlphabetic || ("0"..."9").contains($0))
-            }
-            guard word.isEmpty || !plain else { return word }
-            return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+            return ShellCommandLine.join(words)
         }
 
         // Passthrough capture takes a leading `--help` as the command, so it is asked for here.

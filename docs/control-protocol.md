@@ -331,9 +331,26 @@ small to split.
 {}
 ```
 
+### `pane.drawer` and `pane.scratch`
+
+`args`: `tab` or `workspace`, `cwd`, `command`, `focus`. `pane.drawer` also needs `edge`, either
+`bottom` or `right`. A workspace selects its active tab. With neither target, the command uses
+the caller's tab, or the current tab when the caller is outside a pane. The terminal starts on
+the target tab's machine, with its folder unless `cwd` names one. `command` is a shell line.
+Without it, an empty drawer starts its configured command or a shell, and empty Scratch starts a shell.
+
+A new pane starts hidden. `focus` shows it, focuses it and raises the window. A pane that already
+exists keeps its visibility unless `focus` is true. With no `command`, the reply gives that
+pane's address and token. With a `command`, the reply is `refused` and the existing pane stays
+as it was. The app must be running and the pane must have a server terminal.
+
+```json
+{"address":"t7","pane":31}
+```
+
 ### `pane.focus`
 
-`args`: `pane`. Shows its tab and focuses it, opening a drawer that is closed.
+`args`: `pane`. Shows its tab and focuses it, opening a hidden drawer or Scratch.
 
 ### `pane.close`
 
@@ -636,7 +653,7 @@ speaks is refused with exit 1, before its result is read, and the message names 
 versions.
 
 Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close`,
-`zen tab new|select|rename|close`, `zen pane run|split|open|navigate|eval|console|focus|close|send|keys|interrupt|read|get|snapshot` and
+`zen tab new|select|rename|close`, `zen pane run|split|drawer|scratch|open|navigate|eval|console|focus|close|send|keys|interrupt|read|get|snapshot` and
 `zen worktree list|create|remove`, with `--focus` and `--force` for those fields.
 `zen machine ls` prints this machine's server's `machine.list` answer as JSON: the machines it has
 added, each with its name, state and facts. Add Machine in the app adds and removes them.
@@ -692,6 +709,11 @@ Empty standard input is a usage error. Reads stop when standard input or a task 
 `zen wait` does. `zen pane send` without `--wait` prints `{"queued":true}` when the send was queued,
 and nothing when it arrived. `zen pane run --wait` also takes `--output`.
 `zen pane split` splits to the right unless `--dir down` says otherwise.
+`zen pane drawer <bottom|right>` and `zen pane scratch` take `--tab <id>` or `--workspace <id>`,
+`--cwd <dir>`, `--focus` and an optional command after `--`. A single command argument is a
+shell line. With multiple arguments, zen quotes each one as for `pane run`. Relative folders
+are read against the caller's folder. `~` and `~/` use the target machine's home. These commands
+use the app socket, even when the tab's terminal runs on another machine.
 `zen pane keys [<pane>] <key>... [--force]` takes the keys as the arguments after the pane, or as
 every argument with `--pane`, and a name that is not a key is a usage error.
 `zen pane run [--name [--replace]] [--task <text>|--task-file <path>] [--split right|down] [--float|--tab] [--pane] [--machine] [--cwd] [--focus] [--keep] [--outlive-parent] [--wait [--output]] <command>` takes `--float` and `--tab` as below, and both together is a usage error. It takes
@@ -706,7 +728,7 @@ as `--workspace`. `zen worktree create <branch>` takes `--base default|current|<
 opens a workspace on it only with `--open` or `--focus`.
 `zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch or a
 folder's name otherwise. The worktree verbs run in `zen` itself, as Worktree verbs says. `zen` sends
-folders as absolute paths, read against its own folder, and refuses a `--cwd` or
+folders as absolute paths, read against its own folder, and refuses a `pane run --cwd` or
 `workspace new` folder that does not exist. `zen pane run --machine` sends `--cwd` as a folder on
 that machine instead. A workspace argument is a folder when it
 starts with `/`, `~` or `.`, and a title otherwise. A refusal prints what it would stop,
@@ -754,10 +776,11 @@ this Mac, and without one exit 3 before anything is made.
 machine's ZenTerm Server whether or not the app runs, found as below. `zen hello` prints
 `{"app":"<version>","protocol":1}` once the server answers.
 
-- A pane resolves as a close's does below: its token by the `zen.pane` label, a name, or a
-  terminal address, `air/t7` included, which passes through. Each app mints its own tokens, so a
-  token names only a terminal whose `zen.started-by` label is this server's core id, or that has
-  no such label. Two such terminals with one token are `ambiguous`, naming both addresses. A pane whose terminal ended
+- A pane resolves by token, name or terminal address, including an address like `air/t7`.
+  For a drawer or Scratch started by this app's server, its token in the app's view resolves
+  to the address shown there. Otherwise, a token resolves
+  by the `zen.pane` label of a terminal whose `zen.started-by` label is this server's core id,
+  or that has no such label. Two such terminals with one token are `ambiguous`, naming both addresses. A pane whose terminal ended
   answers to its token or name while no live one has it, the newest when several did, the
   caller's own first. Outside a pane a verb needs its pane named: it is a `bad_request` without
   one. While the app answers, the verbs use the server its `view` names. A `--socket` app that
@@ -765,13 +788,13 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   server.
 - `zen pane get --pretty` prints one pane's line in the same format as `zen list --pretty`.
   `zen pane get` prints JSON in the shape `view` uses, with `address` before `token` when both
-  are present. `token` and `parent` are integers
-  read from the `zen.pane` label of the terminal and its parent, and `address` and
-  `parent_address` are their terminal addresses. A terminal with no `zen.pane` label, one on
-  another machine, or one another Mac's app started here has no `token`. An agent is named by the app's word, `claude` for the
+  are present. `token` comes from the app's view for those drawers and Scratch. Otherwise, `token` and `parent`
+  come from the `zen.pane` labels. This label lookup omits the token for terminals on another
+  machine or terminals another Mac's app started here. `address` and `parent_address` are their
+  terminal addresses. An agent is named by the app's word, `claude` for the
   `claude-code` it reports. While the app answers, `zen pane get` and `zen wait` use the server its
-  `view` names, and each pane the view shows keeps the app's facts, with `token`, `process`,
-  `name`, `parent` and `parent_address` from the server, as `zen list` does. Such a pane also
+  `view` names, and each pane the view shows keeps the app's facts, with `process`, `name`,
+  `parent` and `parent_address` from the server, as `zen list` does. Such a pane also
   carries `canvas`, its tab's `size`.
 - `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
   the last that many lines of the screen and the history above it. `--since-task` sends

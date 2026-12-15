@@ -234,7 +234,7 @@ final class ServerWaitAnswerTests: XCTestCase {
         let app = ListResult.Pane(
             token: 3125, address: "t44w", drawer: nil, title: "", cwd: "/", busy: false, agent: nil)
 
-        XCTAssertNil(ServerListing.pane(app, serving: PaneListing.pane(of: theirs, startedOn: "here")).token)
+        XCTAssertNil(ServerListing.pane(app, serving: theirs, in: panes([theirs]).live).token)
     }
 
     func test_twoPanesThisMacStartedWithOneNumber_areAmbiguous_andNameTheirAddresses() throws {

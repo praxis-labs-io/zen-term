@@ -29,6 +29,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private var activeFloat: (spec: ToolFloat?, surface: TerminalSurface, overlay: SurfaceFloatOverlay, tab: TabID?)?
 
     private var shownPane: SurfaceID?
+    private var scratchTokens: [ObjectIdentifier: (token: Int, keepsOnRestore: Bool)] = [:]
 
     private var liveFloats:
         [String: (surface: TerminalSurface, anchor: URL?, spec: ToolFloat, tab: TabID?, machine: ShellMachine)] = [:]
@@ -51,7 +52,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     var onProgramLaunched: ((SurfaceID, String) -> Void)?
 
-    var onSurfaceReleased: ((SurfaceID) -> Void)?
+    var onSurfaceReleased: ((SurfaceID, Int?) -> Void)?
     var onSurfaceExited: ((TerminalSurface) -> Void)?
 
     /// A float is seen when it is shown, not when it takes first responder: showing is the only moment it is looked at.
@@ -283,7 +284,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     private func show(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine) {
-        present(spec, surfaceForFloat(spec, cwd: cwd, anchor: anchor, on: machine), tab: scopedTab(for: spec))
+        let surface = surfaceForFloat(spec, cwd: cwd, anchor: anchor, on: machine)
+        if idBySurface[ObjectIdentifier(surface)] != nil { present(spec, surface, tab: scopedTab(for: spec)) }
     }
 
     private func present(_ spec: ToolFloat?, _ surface: TerminalSurface, tab: TabID?, pane: SurfaceID? = nil) {
@@ -292,17 +294,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             dismissing.removeFromSuperview()
             dismissingOverlay = nil
         }
-        let header = PaneHeader(
-            content: headerContent(spec, surface, pane: pane),
-            controls: spec?.headerControls ?? ToolFloat.paneHeaderControls,
-            onControl: { [weak self] control in
-                if control == .end { self?.onHeaderClose?() } else { self?.close() }
-            })
-        if pane != nil { header.showNotices(of: surface) }
-        let overlay = SurfaceFloatOverlay(card: card, content: surface.view, header: header) { [weak self] in
-            self?.close()
-        }
-        overlay.backgroundOverride = surface.backgroundOverride
+        let overlay = SurfaceFloatOverlay(
+            card: card, surface: surface, headerContent: headerContent(spec, surface, pane: pane),
+            controls: spec?.headerControls ?? ToolFloat.paneHeaderControls, showsNotices: pane != nil,
+            onEnd: { [weak self] in self?.onHeaderClose?() }, onDismiss: { [weak self] in self?.close() })
         presentOverlay(overlay)
         activeFloat = (spec, surface, overlay, tab)
         shownPane = pane
@@ -313,17 +308,10 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         onStateChanged?()
     }
 
-    // Scratch reads as a pane; a configured tool reads as its float.
     private func headerContent(_ spec: ToolFloat?, _ surface: TerminalSurface, pane: SurfaceID?) -> PaneHeader.Content {
-        let place = surface.currentDirectory
-        let running =
-            idBySurface[ObjectIdentifier(surface)].flatMap { program?($0, surface) }
-            ?? PaneIdentity.running(in: surface)
-        guard let spec, spec.id != ToolFloat.scratch.id else {
-            return pane.flatMap { paneHeaderContent?($0, surface) }
-                ?? PaneIdentity.header(named: nil, running: running, directory: place)
-        }
-        return spec.header(running: running, on: surface)
+        let running = idBySurface[ObjectIdentifier(surface)].flatMap { program?($0, surface) }
+        return ToolFloat.header(
+            spec, surface: surface, running: running, pane: pane.flatMap { paneHeaderContent?($0, surface) })
     }
 
     func refreshHeader() {
@@ -350,12 +338,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let key = registryKey(for: spec)
         if let live = reusable(spec, anchor: anchor, on: machine) { return live }
         discard(key, by: .agent)
-        let surface = spawn(
-            spec, cwd: cwd, tab: scopedTab(for: spec), on: machine, start: { self.startShell(spec.id, $0, $1, $2, $3) })
-        if spec.persist != .ephemeral {
-            liveFloats[key] = (surface, anchor, spec, scopedTab(for: spec), machine)
+        return spawn(spec, tab: scopedTab(for: spec), anchor: anchor, on: machine) { surface, id, token in
+            let launch = ToolFloatLaunch.config(spec, cwd: cwd, on: machine, token: token)
+            startShell(spec.id, surface, id, launch, spec.command.isEmpty || machine.name != nil)
+            if !spec.command.isEmpty { onProgramLaunched?(id, spec.command) }
         }
-        return surface
     }
 
     // A run that failed on another machine leaves its float showing the error with no terminal behind it.
@@ -377,42 +364,60 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
     }
 
-    // Like the fresh launch window, a Scratch opened before the restore landed gives way unless it took input.
-    func adoptScratch(
-        in tab: TabID, cwd: URL?, on machine: ShellMachine, backingScale: CGFloat, start: @escaping SurfaceStart
-    ) -> Bool {
-        let key = ToolFloat.registryKey(ToolFloat.scratch.id, in: tab)
-        let opened = liveFloats[key]?.surface
-        if opened?.hasTakenInput == true { return false }
-        let wasShown = opened != nil && activeFloat?.surface === opened
-        if wasShown { close() }
-        discard(key, by: .agent)
-        let size = SurfaceFloatOverlay.contentSize(of: .scratch, presentedBy: presentOverlay)
-        let surface = spawn(
-            .scratch, cwd: cwd, tab: tab, size: size.width > 0 && size.height > 0 ? size : nil,
-            backingScale: backingScale, on: machine,
-            start: { surface, id, launch, _ in start(surface, id, launch, [:]) })
-        liveFloats[key] = (surface, nil, .scratch, tab, machine)
-        onStateChanged?()
-        if wasShown { toggle(.scratch) }
-        return true
+    func scratch(in tab: TabID) -> PaneHandle? {
+        guard let surface = liveFloats[ToolFloat.registryKey(ToolFloat.scratch.id, in: tab)]?.surface,
+            let token = scratchTokens[ObjectIdentifier(surface)]?.token
+        else { return nil }
+        return PaneHandle(
+            token: token, content: .terminal(surface), location: .float,
+            surfaceID: idBySurface[ObjectIdentifier(surface)], cwd: surface.currentDirectory)
     }
 
-    // A tool float on this Mac starts directly; another machine's runs only through the server, as Scratch does.
+    func startScratch(
+        in tab: TabID, config: TerminalSurfaceConfig, on machine: ShellMachine, size: NSSize,
+        restoring token: Int? = nil, keepsOnRestore: Bool = false, command: String? = nil, start: SurfaceStart
+    ) {
+        _ = spawn(.scratch, tab: tab, on: machine, restoring: token, keepsOnRestore: keepsOnRestore) {
+            surface, id, pane in
+            var launch = config
+            if let pane { launch.environment = PaneEnvironment.variables(base: launch.environment, token: pane) }
+            if size.width > 0, size.height > 0 { surface.view.setFrameSize(size) }
+            start(surface, id, launch, [:])
+            if let command { onProgramLaunched?(id, command) }
+        }
+        onStateChanged?()
+    }
+
+    func canRestoreScratch(in tab: TabID) -> Bool {
+        guard let surface = scratch(in: tab)?.surface else { return true }
+        return !surface.hasTakenInput && scratchTokens[ObjectIdentifier(surface)]?.keepsOnRestore != true
+    }
+
+    func endScratch(in tab: TabID, by closer: TerminalCloser) {
+        let key = ToolFloat.registryKey(ToolFloat.scratch.id, in: tab)
+        if let live = liveFloats[key], activeFloat?.surface === live.surface { close() }
+        discard(key, by: closer)
+    }
+
     private func spawn(
-        _ spec: ToolFloat, cwd: URL?, tab: TabID?, size: NSSize? = nil, backingScale: CGFloat? = nil,
-        on machine: ShellMachine, start: @escaping (TerminalSurface, SurfaceID, TerminalSurfaceConfig, Bool) -> Void
+        _ spec: ToolFloat, tab: TabID?, anchor: URL? = nil, on machine: ShellMachine, restoring token: Int? = nil,
+        keepsOnRestore: Bool = false, start: (TerminalSurface, SurfaceID, Int?) -> Void
     ) -> TerminalSurface {
         let surface = makeSurface()
         surface.delegate = self
-        let surfaceID = SurfaceIDs.mint()
-        idBySurface[ObjectIdentifier(surface)] = surfaceID
-        onSurfaceRegistered?(surfaceID, tab)
-        if let size { surface.view.setFrameSize(size) }
-        var launch = ToolFloatLaunch.config(spec, cwd: cwd, on: machine)
-        launch.backingScale = backingScale
-        start(surface, surfaceID, launch, spec.command.isEmpty || machine.name != nil)
-        if !spec.command.isEmpty { onProgramLaunched?(surfaceID, spec.command) }
+        let id = SurfaceIDs.mint()
+        let object = ObjectIdentifier(surface)
+        idBySurface[object] = id
+        if spec.id == ToolFloat.scratch.id {
+            let token = NavRegistry.shared.mintToken(restoring: token)
+            NavRegistry.shared.register(token: token) { _ in }
+            scratchTokens[object] = (token, keepsOnRestore)
+        }
+        if spec.persist != .ephemeral {
+            liveFloats[ToolFloat.registryKey(spec.id, in: tab)] = (surface, anchor, spec, tab, machine)
+        }
+        onSurfaceRegistered?(id, tab)
+        start(surface, id, scratchTokens[object]?.token)
         return surface
     }
 
@@ -425,7 +430,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     /// Terminates `surface` and drops its `SurfaceID`, so attention for a gone float cannot outlive it.
     private func release(_ surface: TerminalSurface, by closer: TerminalCloser) {
-        if let id = idBySurface.removeValue(forKey: ObjectIdentifier(surface)) { onSurfaceReleased?(id) }
+        let object = ObjectIdentifier(surface)
+        guard let id = idBySurface.removeValue(forKey: object) else { return }
+        let token = scratchTokens.removeValue(forKey: object)?.token
+        token.map(NavRegistry.shared.unregister)
+        onSurfaceReleased?(id, token)
         surface.terminate(by: closer)
     }
 
@@ -520,7 +529,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func surface(_ s: TerminalSurface, didPostNotification n: TerminalNotification) {
-        guard let entry = entry(for: s), let id = idBySurface[ObjectIdentifier(s)] else { return }
+        guard let id = idBySurface[ObjectIdentifier(s)], let entry = float(of: id) else { return }
         onNotification?(id, n, entry.spec, entry.tab)
     }
 
@@ -565,12 +574,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         LinkPreviewPresenter.shared.update(url, near: active.overlay)
     }
 
-    private func entry(for s: TerminalSurface) -> (spec: ToolFloat, tab: TabID?)? {
-        if let active = activeFloat, let spec = active.spec, s === active.surface { return (spec, active.tab) }
-        guard let live = liveFloats.values.first(where: { $0.surface === s }) else { return nil }
-        return (live.spec, live.tab)
-    }
-
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         onSurfaceExited?(s)
         if let active = activeFloat, s === active.surface {
@@ -589,14 +592,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     }
 
     func surfaceDidFailToStart(_ s: TerminalSurface) {
-        let descriptor: String
-        if activeFloat?.surface === s {
-            descriptor = "This tool float"
-        } else if liveFloats.values.contains(where: { $0.surface === s }) {
-            descriptor = "A background tool float"
-        } else {
-            return
-        }
+        guard let id = idBySurface[ObjectIdentifier(s)], float(of: id) != nil else { return }
+        let descriptor = activeFloat?.surface === s ? "This tool float" : "A background tool float"
         onRequestToast?(TabController.surfaceFailedToast(descriptor: descriptor))
         surfaceDidExit(s, code: nil)
     }

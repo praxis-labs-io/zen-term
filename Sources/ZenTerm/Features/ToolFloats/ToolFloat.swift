@@ -118,3 +118,13 @@ extension ToolFloat {
             named: nil, running: tool, directory: command.isEmpty ? surface.currentDirectory : nil)
     }
 }
+
+extension ToolFloat {
+    static func header(
+        _ spec: ToolFloat?, surface: TerminalSurface, running: PaneIdentity.Running?, pane: PaneHeader.Content?
+    ) -> PaneHeader.Content {
+        let running = running ?? PaneIdentity.running(in: surface)
+        if let spec, spec.id != scratch.id { return spec.header(running: running, on: surface) }
+        return pane ?? PaneIdentity.header(named: nil, running: running, directory: surface.currentDirectory)
+    }
+}

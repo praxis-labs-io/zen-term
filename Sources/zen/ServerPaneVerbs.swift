@@ -131,7 +131,7 @@ struct ServerPaneVerbs {
     }
 
     private func pane(_ address: ControlAddress.Pane?, on connection: ServerConnection) async throws -> ServerTerminal {
-        try await ServerPanes.read(connection, caller: server.caller, reaching: address).pane(address)
+        try await ServerPanes.read(connection, caller: server.caller, shown: shown, reaching: address).pane(address)
     }
 
     func exitText(_ connection: ServerConnection) -> (String) async throws -> String {
