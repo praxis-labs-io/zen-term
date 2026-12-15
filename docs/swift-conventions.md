@@ -48,7 +48,7 @@ before AppKit's default. A test sending Esc to `performKeyEquivalent` directly s
 
 **A consumed `keyDown` leaves its `keyUp` behind.** `KeyInterceptor` matches only
 `[.keyDown, .flagsChanged]`, so a consumed chord's release still reaches `GhosttyHostView`. An input
-method, a composing key, and the soft-newline chord swallow presses the same way. The surface keeps a
+method and a composing key swallow presses the same way. The surface keeps a
 ledger of what it sent (`reportedKeys`, `reportedModifierKeys`) and forwards only paired releases.
 Record at the point of sending, never earlier.
 
