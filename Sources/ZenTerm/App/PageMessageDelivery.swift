@@ -15,7 +15,10 @@ enum PageMessageDelivery {
     }
 
     static func isBlocked(status: TerminalProgramStatus?, wait: AttentionStore.AgentWait?) -> Bool {
-        if case .blocked = status?.state { return true }
+        if let status {
+            if case .blocked = status.state { return true }
+            return false
+        }
         return wait == .ask
     }
 

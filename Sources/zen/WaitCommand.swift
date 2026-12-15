@@ -84,14 +84,22 @@ struct WaitCommand: AsyncParsableCommand {
                     guard pane != nil, connection.socket == nil, let relay = try await AppRelay.find() else {
                         return (false, nil)
                     }
+                    var firstSlice = true
                     let answer = try await Self.waitRelayed(timeout: seconds) { slice throws(ZenFailure) in
-                        switch try await PageRoute.relay(relay).answer(
-                            .pageWait, ControlArgs(pane: pane, timeout: slice), expecting: WaitResult.self,
-                            within: time_t(slice + 2 * ControlWire.answerMargin))
-                        {
-                        case .success(let result): return result
-                        case .failure(let error) where error.code == .notFound || error.code == .notShown: return nil
-                        case .failure(let error): throw ControlClient.failure(error)
+                        let isFirst = firstSlice
+                        firstSlice = false
+                        do throws(ZenFailure) {
+                            switch try await PageRoute.relay(relay).answer(
+                                .pageWait, ControlArgs(pane: pane, timeout: slice), expecting: WaitResult.self,
+                                within: time_t(slice + 2 * ControlWire.answerMargin))
+                            {
+                            case .success(let result): return result
+                            case .failure(let error) where error.code == .notFound || error.code == .notShown:
+                                return nil
+                            case .failure(let error): throw ControlClient.failure(error)
+                            }
+                        } catch let failure where isFirst && failure.exitCode == ZenFailure.noInstanceCode {
+                            return nil
                         }
                     }
                     return (true, answer)

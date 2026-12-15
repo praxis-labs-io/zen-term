@@ -100,7 +100,8 @@ struct PageMessageDeliveryTests {
 
     @Test func failedTurnIsNotBlockedWhileBlockedReportAndAskWaitAre() {
         #expect(!PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .failed), wait: nil))
-        #expect(!PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .idle), wait: nil))
+        #expect(!PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .failed), wait: .ask))
+        #expect(!PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .idle), wait: .ask))
         #expect(!PageMessageDelivery.isBlocked(status: nil, wait: .turnEnd))
         #expect(PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .blocked(.permission)), wait: nil))
         #expect(PageMessageDelivery.isBlocked(status: nil, wait: .ask))
@@ -152,19 +153,22 @@ struct PageMessageDeliveryTests {
         mounted.settle()
         let page = try #require(tab.drawerHandle(.right)?.page)
 
-        async let firstWait = page.messages.wait(within: 30)
+        let firstWait = Task { await page.messages.wait(within: 30) }
+        defer { firstWait.cancel() }
         while !page.messages.hasWaiters { await Task.yield() }
         _ = tab.openDrawerPage(
             PageLaunch(address: "", record: PaneRecord(name: "spec", parent: secondParent), agentID: "agent-a"),
             at: .right, cwd: nil)
-        #expect(await firstWait == .ended)
+        try #require(!page.messages.hasWaiters, "reopening under a new parent must end the former wait")
+        #expect(await firstWait.value == .ended)
         #expect(tab.drawerHandle(.right)?.page === page)
         #expect(tab.drawerHandle(.right)?.record.parent == secondParent)
 
-        async let secondWait = page.messages.wait(within: 30)
+        let secondWait = Task { await page.messages.wait(within: 30) }
+        defer { secondWait.cancel() }
         while !page.messages.hasWaiters { await Task.yield() }
-        #expect(page.messages.deliver(.string("for-second")))
-        #expect(await secondWait == .message(.string("for-second")))
+        try #require(page.messages.deliver(.string("for-second")))
+        #expect(await secondWait.value == .message(.string("for-second")))
     }
 
     @Test func messageWaitRequiresLivingParentAndMapsOutcomes() throws {
