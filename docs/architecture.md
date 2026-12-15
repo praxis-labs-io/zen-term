@@ -316,7 +316,7 @@ for `retryStart`.
 search. `PaneSurfaceRegistry` holds each leaf's `PaneContent`, a terminal surface or a page, made
 from what the leaf opens as (`PaneContent.Opening`), so each call site that reads a leaf says what a
 page means there. `PaneHandle` carries the same content to the control socket. A web pane has a nav token and a
-`PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back, forward and
+`PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back and
 reload, and its path slot is the address, editable on click. The control socket reaches it through
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
@@ -850,7 +850,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 
 - **Drawers are tiled.** Sizes are multiplier constraints at `.defaultHigh`. A drawer
   slides in at its final size while the canvas resizes, so the terminal reflows once.
-- **Focus Mode blocks split, resize, pane cycle and nav with a toast,** and the header disables the
+- **Focus Mode blocks split, resize, pane cycle and nav with a toast,** and the header hides the
   split buttons. Nav left is the exception: it reaches the docked sidebar, as `focus_sidebar` does, and
   keeps Focus Mode on, so returning lands on the zoomed panel. A drawer toggle brings that drawer into
   Focus Mode, opening it if closed, since a drawer behind the zoom looks closed; only the zoomed

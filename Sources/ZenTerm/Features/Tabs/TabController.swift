@@ -759,7 +759,7 @@ final class TabController: NSObject {
         page.delegate = self
         let token = registerDrawerToken(edge, restoring: stored?.token)
         let panel = PagePanel(
-            controls: [.back, .forward, .reload] + drawerControls(edge), workspace: openedCWD,
+            controls: [.back, .reload] + drawerControls(edge), workspace: openedCWD,
             folder: { [weak self] in self?.drawers[edge]?.pageFolder },
             openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
             recent: paneCanvas.pageHistory, focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },

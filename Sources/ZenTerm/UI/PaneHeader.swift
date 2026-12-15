@@ -14,7 +14,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         // A float's `end` stops its program, where ⌘W only hides it: that is `minimize`'s shortcut.
         case splitHorizontal, splitVertical, focusMode, minimize, close, end
         case hideBottomDrawer, hideRightDrawer, hideScratch
-        case back, forward, reload
+        case back, reload
 
         var symbol: String {
             switch self {
@@ -27,7 +27,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .hideRightDrawer: return DrawerEdge.right.symbol
             case .hideScratch: return ToolFloat.scratch.icon
             case .back: return "chevron.left"
-            case .forward: return "chevron.right"
             case .reload: return "arrow.clockwise"
             }
         }
@@ -41,7 +40,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
             case .hideScratch: return .toggleToolFloat(ToolFloat.scratch.id)
-            case .minimize, .end, .back, .forward, .reload: return nil
+            case .minimize, .end, .back, .reload: return nil
             }
         }
 
@@ -52,7 +51,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .hideBottomDrawer, .hideRightDrawer: return "Hide Drawer"
             case .hideScratch: return "Hide \(ToolFloat.scratch.title)"
             case .back: return "Back"
-            case .forward: return "Forward"
             case .reload: return "Reload"
             default: return chord.map { CommandCatalog.title(for: $0) } ?? ""
             }
@@ -61,7 +59,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         var shortcut: String? {
             switch self {
             case .minimize: return CommandCatalog.spec(for: .closePane).shortcut
-            case .end, .back, .forward, .reload: return nil
+            case .end, .back, .reload: return nil
             default: return chord.map { CommandCatalog.spec(for: $0).shortcut }
             }
         }
@@ -264,7 +262,15 @@ final class PaneHeader: ControlView, ThemeReapplying {
         didSet { buttons[.focusMode]?.isActive = isZoomed }
     }
 
-    func setEnabled(_ enabled: Bool, _ control: Control) { buttons[control]?.isEnabled = enabled }
+    func setEnabled(_ enabled: Bool, _ control: Control) {
+        guard let button = buttons[control] else { return }
+        button.isEnabled = enabled
+        let changed =
+            enabled ? unavailableControls.remove(control) != nil : unavailableControls.insert(control).inserted
+        guard changed else { return }
+        button.isHidden = isControlHidden(control)
+        needsUpdateConstraints = true
+    }
 
     // The header reads mostly in lowercase (`claude`, a path), so the name's x-height centers on the chip, not its line box.
     private static var nameFont: NSFont { ChromeType.font(.small, weight: .medium) }
@@ -303,6 +309,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         lessThanOrEqualToConstant: ChromeMetrics.ControlWidth.paneTitleMax)
     private let controlStack = NSStackView()
     private var buttons: [Control: IconButton] = [:]
+    private var unavailableControls: Set<Control> = []
     private let noticeTip = TooltipHost(label: "")
     private var isCollapsed = false
     private var titleFits = true
@@ -397,6 +404,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     func reapplyTheme() {
         addressBox.reapplyTheme()
         addressSuggestions.reapplyTheme()
+        for button in buttons.values where button.superview == nil { button.reapplyTheme() }
         applyText()
     }
 
@@ -495,18 +503,23 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     private static func staysCollapsed(_ control: Control) -> Bool { control == .close || control == .end }
 
+    private func isControlHidden(_ control: Control) -> Bool {
+        unavailableControls.contains(control) || (isCollapsed && !Self.staysCollapsed(control))
+    }
+
     // A path truncates before the name, a web address after it, and a web title too narrow to read hides.
     override func updateConstraints() {
         let wholeAddress = isEditingAddress ? pathField.stringValue : content.address?.shown
         addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
         let hasTitle = !isFinding && !shownName.isEmpty
+        let available = controls.filter { !unavailableControls.contains($0) }
         let row = PaneHeaderRow.fitting(
             .init(
                 row: bounds.width, chip: IconBadge.Size.small.side,
                 title: holdsAddress && !hasTitle ? nil : nameField.intrinsicContentSize.width,
                 address: holdsAddress && !addressBox.isHidden ? addressWant.constant : nil,
-                controls: Self.controlsWidth(controls.count),
-                collapsedControls: Self.controlsWidth(controls.filter { Self.staysCollapsed($0) }.count),
+                controls: Self.controlsWidth(available.count),
+                collapsedControls: Self.controlsWidth(available.filter { Self.staysCollapsed($0) }.count),
                 addressAhead: isEditingAddress
                     ? .infinity
                     : content.address.map { address in
@@ -515,7 +528,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
                     }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls
-            for (control, button) in buttons { button.isHidden = isCollapsed && !Self.staysCollapsed(control) }
+            for (control, button) in buttons { button.isHidden = isControlHidden(control) }
         }
         titleRoom.constant = row.titleWidth ?? 0
         if row.showsTitle != titleFits {
