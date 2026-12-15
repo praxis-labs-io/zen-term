@@ -15,6 +15,9 @@ final class ServedPageThemeTests {
 
         func serve(_ folder: URL, on machine: String?, for page: ServedPage) async throws -> URL { base }
         func keep(_ folders: Set<URL>, for page: ServedPage) {}
+        func folder(serving url: URL) -> (folder: URL, base: URL)? {
+            url.absoluteString.hasPrefix(base.absoluteString) ? (URL(filePath: "/served/"), base) : nil
+        }
     }
 
     private static let variablesPage = """
@@ -116,5 +119,18 @@ final class ServedPageThemeTests {
         #expect(
             try await page.evaluate("return \(variable)", within: 5) == "\"\"",
             "a site's HTML at a .md path took the theme")
+    }
+
+    @Test func aLinkToAnotherFoldersServedPageTakesTheTheme() async throws {
+        let page = page()
+        page.load(site.url("/dev.html"))
+        #expect(await page.settled(within: 5).error == nil)
+
+        _ = try await page.evaluate("location.href = '\(site.url("/served/variables.html"))'", within: 5)
+
+        let background = try #require(PageTheme.variables()["--zen-background"])
+        await waitUntil("the linked page to take the theme") {
+            try await self.style("body", "backgroundColor", in: page) == Self.rgb(background)
+        }
     }
 }

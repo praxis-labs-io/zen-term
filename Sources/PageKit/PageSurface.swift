@@ -303,7 +303,7 @@ public final class PageSurface: NSObject, ServedPage {
 
     func carryScripts(for loaded: URL?) {
         let shown = loaded.map { tunnel?.remote($0) ?? $0 }
-        userScripts.carry(for: loaded, served: shown.flatMap(servedFolderSet.file(at:)) != nil, in: made)
+        userScripts.carry(for: loaded, served: shown.map(servedFolderSet.serves) == true, in: made)
     }
 
     func loadServedURL(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
