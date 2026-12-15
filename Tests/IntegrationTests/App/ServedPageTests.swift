@@ -94,6 +94,21 @@ final class ServedPageTests {
         #expect(await page.waitForText("arrived", within: 5))
     }
 
+    @Test func aMissingFolderShowsFolderNotFound_andThePageLoadsWhenTheFolderAppears() async throws {
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        let later = root.scratch.appending(path: "later")
+        page.load(later.appending(path: "report.html"))
+
+        _ = await page.settled(within: 10)
+        #expect(page.failure?.missing == .folder)
+
+        try FileManager.default.createDirectory(at: later, withIntermediateDirectories: true)
+        try "<p>arrived</p>".write(to: later.appending(path: "report.html"), atomically: true, encoding: .utf8)
+        await waitUntil("the folder's page to load", timeout: TestServerRoot.answerTimeout) { page.failure == nil }
+        #expect(await page.waitForText("arrived", within: 5))
+    }
+
     private func loadTallPage(_ page: PageSurface) async throws -> URL {
         page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         let tall = site.appending(path: "tall.html")

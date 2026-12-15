@@ -15,7 +15,8 @@ nonisolated struct PageFailureCopy: Equatable {
             return
         case .folder?:
             title = "Folder Not Found"
-            let folder = url.map { Self.unbroken($0.deletingLastPathComponent().lastPathComponent) }
+            let folder = url.map { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
+                .map { Self.unbroken($0.lastPathComponent) }
             message = folder.map { "The \($0) folder was moved or deleted." } ?? "The folder was moved or deleted."
             return
         case .machine(let machine)?:

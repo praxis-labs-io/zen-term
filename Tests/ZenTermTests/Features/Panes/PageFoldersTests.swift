@@ -126,6 +126,27 @@ struct PageFoldersTests {
         #expect(try await folders.serve(site, on: nil, for: page) == URL(string: "http://127.0.0.1:4001/here/site/"))
     }
 
+    @Test func aRefusedFolderIsAskedForAgainForALaterPage_afterTheFirstWentAway() async throws {
+        let server = Server()
+        let folders = folders(server)
+        let serves = folders.serveFolder
+        var refusing = true
+        folders.serveFolder = { folder in
+            if refusing { throw TerminalServer.FolderRefusal.missing }
+            return try await serves!(folder)
+        }
+        var first: Page? = Page()
+        await #expect(throws: PageFolderRefusal.missing) { try await folders.serve(site, on: nil, for: first!) }
+        first = nil
+        await settle()
+
+        let later = Page()
+        await #expect(throws: PageFolderRefusal.missing) { try await folders.serve(site, on: nil, for: later) }
+        refusing = false
+        for _ in 0..<50 where later.returned.isEmpty { await Task.yield() }
+        #expect(later.returned == [site])
+    }
+
     @Test func aRefusedFolderNoPageHoldsIsNotAskedForAgain() async {
         let server = Server()
         let folders = folders(server)

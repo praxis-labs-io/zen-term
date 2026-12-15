@@ -75,8 +75,20 @@ final class PageFailureView: NSView, ThemeReapplying {
         titleLabel.stringValue = copy.title
         messageLabel.stringValue = copy.message
         badge.show(Self.badge(for: failure.missing), animated: false)
-        folder = failure.missing == .file && local ? failure.url?.deletingLastPathComponent() : nil
-        showInFinder.isHidden = folder == nil
+        folder = nil
+        showInFinder.isHidden = true
+        guard failure.missing == .file, local, let folder = failure.url?.deletingLastPathComponent() else { return }
+        Task { [weak self] in
+            guard await Self.exists(folder), let self, self.page?.failure == failure else { return }
+            self.folder = folder
+            self.showInFinder.isHidden = false
+        }
+    }
+
+    // A served folder deleted after it was served answers 404 too, and Finder has nothing to show for it.
+    @concurrent private static func exists(_ folder: URL) async -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     private static func badge(for missing: PageFailure.Missing?) -> ProcessIcon {

@@ -42,6 +42,12 @@ struct PageFailureCopyTests {
         #expect(shown(copy.message) == "The out folder was moved or deleted.")
     }
 
+    @Test func aMissingFolderOpenedItselfNamesItself() {
+        let folder = URL(fileURLWithPath: "/tmp/out", isDirectory: true)
+        let copy = PageFailureCopy(PageFailure(url: folder, code: nil, message: "not served", missing: .folder))
+        #expect(shown(copy.message) == "The out folder was moved or deleted.")
+    }
+
     @Test func aMacOutOfReachNamesTheMacNotTheFile() {
         let file = URL(fileURLWithPath: "/tmp/out/report.html")
         let copy = PageFailureCopy(

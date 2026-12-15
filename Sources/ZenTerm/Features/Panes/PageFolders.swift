@@ -71,9 +71,10 @@ final class PageFolders: PageFolderServer {
     private func awaitReturn(_ folder: Folder) {
         guard returning[folder] == nil, isHeld(folder) else { return }
         returning[folder] = Task { [weak self] in
-            guard await self?.serveAgain(folder) == true, let self else { return }
+            let served = await self?.serveAgain(folder) == true
+            guard let self, !Task.isCancelled else { return }
             self.returning[folder] = nil
-            self.notify(folder) { $0.servedFolderReturned($1) }
+            if served { self.notify(folder) { $0.servedFolderReturned($1) } }
         }
     }
 

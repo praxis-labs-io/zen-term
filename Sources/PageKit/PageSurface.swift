@@ -119,6 +119,8 @@ public final class PageSurface: NSObject, ServedPage {
     // Each folder this page loaded a file from, and the URL that serves it.
     private var servedBases: [URL: URL] = [:]
     private var fileLoad: (id: UUID, folders: Set<URL>)?
+    // A folder refused as missing or out of reach stays held while its failure shows, so its server says when it is back.
+    private var refusedFolder: URL?
     private var pendingURL: URL?
     private var tunnelOpening: Task<Void, Never>?
     // Set from the call that starts a load, since WebKit reports `isLoading` only once the load begins.
@@ -572,6 +574,7 @@ public final class PageSurface: NSObject, ServedPage {
                     guard self.fileLoad?.id == load else { return self.releaseStaleFolderHolds() }
                     guard folder == required else { continue }
                     self.fileLoad = nil
+                    self.refusedFolder = folder
                     self.uncover()
                     self.failedBeforeCommit = true
                     self.failure = PageFailure(
@@ -593,7 +596,9 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func releaseStaleFolderHolds() {
-        folders?.keep(Set(servedBases.keys).union(fileLoad?.folders ?? []), for: self)
+        let awaited = failure?.missing.flatMap { $0 == .file ? nil : refusedFolder }
+        let held = Set(servedBases.keys).union(fileLoad?.folders ?? []).union([awaited].compactMap { $0 })
+        folders?.keep(held, for: self)
     }
 
     // A folder stays served while the page shows or can go back or forward to one of its files.
