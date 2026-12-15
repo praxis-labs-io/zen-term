@@ -912,7 +912,7 @@ final class WindowAttentionCoordinator {
         guard let workspace = owner.workspace(of: id) else { return "" }
         guard workspace === owner.activeWorkspace else {
             guard workspace.activeID == id,
-                let number = owner.order.position(of: workspace.id).map({ $0 + 1 }), number <= 9
+                let number = owner.workspacesCoordinator.position(of: workspace.id).map({ $0 + 1 }), number <= 9
             else { return "" }
             return CommandCatalog.spec(for: .selectWorkspace(number)).shortcut
         }

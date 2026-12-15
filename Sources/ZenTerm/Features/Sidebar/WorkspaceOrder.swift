@@ -8,6 +8,13 @@ struct WorkspaceOrder {
         case workspace(WorkspaceID)
         case worktree(WorkspaceID)
         case ghost(Workspace)
+
+        var workspaceID: WorkspaceID? {
+            switch self {
+            case .workspace(let id), .worktree(let id): return id
+            case .ghost: return nil
+            }
+        }
     }
 
     private enum GroupKey: Hashable {
@@ -79,20 +86,55 @@ struct WorkspaceOrder {
         }
     }
 
-    func position(of id: WorkspaceID) -> Int? { navigableWorkspaces.firstIndex(of: id) }
-
-    func stop(after current: WorkspaceID, _ delta: Int) -> WorkspaceID? {
-        let line = navigableWorkspaces
-        guard delta != 0, line.count > 1, let start = line.firstIndex(of: current) else { return nil }
-        return line[(start + (delta > 0 ? 1 : -1) + line.count) % line.count]
+    func foldKey(for section: Section, listed: TerminalKit.Machine?) -> String? {
+        guard sections.count > 1, !section.entries.isEmpty else { return nil }
+        return section.machine == nil ? SidebarFolds.thisMac : listed?.id
     }
 
-    var navigableWorkspaces: [WorkspaceID] {
-        entries.compactMap {
-            switch $0 {
-            case .workspace(let id), .worktree(let id): return id
-            case .ghost: return nil
+    func foldedMachines(machines: [TerminalKit.Machine], folds: SidebarFolds) -> Set<String?> {
+        guard sections.count > 1 else { return [] }
+        let byID = Dictionary(machines.map { ($0.id, $0) }) { first, _ in first }
+        var folded: Set<String?> = []
+        for section in sections {
+            let listed = section.machine.flatMap { byID[$0] }
+            guard let key = foldKey(for: section, listed: listed), folds.isFolded(key, state: listed?.state) else {
+                continue
             }
+            folded.insert(section.machine)
         }
+        return folded
+    }
+
+    func position(of id: WorkspaceID, skipping folded: Set<String?> = []) -> Int? {
+        navigableWorkspaces(skipping: folded).firstIndex(of: id)
+    }
+
+    func stop(after current: WorkspaceID, _ delta: Int, skipping folded: Set<String?> = []) -> WorkspaceID? {
+        let all = navigableWorkspaces
+        guard delta != 0, all.count > 1, let start = all.firstIndex(of: current) else { return nil }
+        let visible = Set(navigableWorkspaces(skipping: folded))
+        let step = delta > 0 ? 1 : -1
+        for offset in 1..<all.count {
+            let candidate = all[(start + step * offset + all.count) % all.count]
+            if visible.contains(candidate) { return candidate }
+        }
+        return nil
+    }
+
+    func landing(afterClosing closing: WorkspaceID, skipping folded: Set<String?> = []) -> WorkspaceID? {
+        let all = navigableWorkspaces
+        guard let index = all.firstIndex(of: closing) else { return nil }
+        let after = all[(index + 1)...]
+        let before = all[..<index]
+        let visible = Set(navigableWorkspaces(skipping: folded))
+        if let next = after.first(where: visible.contains) { return next }
+        if let previous = before.last(where: visible.contains) { return previous }
+        return after.first ?? before.last
+    }
+
+    var navigableWorkspaces: [WorkspaceID] { navigableWorkspaces(skipping: []) }
+
+    func navigableWorkspaces(skipping folded: Set<String?>) -> [WorkspaceID] {
+        sections.filter { !folded.contains($0.machine) }.flatMap(\.entries).compactMap(\.workspaceID)
     }
 }

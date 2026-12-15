@@ -44,6 +44,17 @@ final class CommandPaletteOverlay: PaletteOverlay {
         super.reapplyKeymap()
     }
 
+    func refreshCommands() {
+        let next = resolveCommands()
+        guard next.map({ Self.identity(of: $0) }) != commands.map({ Self.identity(of: $0) }) else { return }
+        let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
+        let heldIndex = selected
+        commands = next
+        applyFilter(query: currentQuery)
+        refreshRows()
+        reselect(byIdentity: held, near: heldIndex)
+    }
+
     override func numberOfRows() -> Int { rows.count }
 
     override func makeRow(at index: Int) -> PaletteRowView {
@@ -61,9 +72,12 @@ final class CommandPaletteOverlay: PaletteOverlay {
     override func rowIdentity(at index: Int) -> AnyHashable? {
         switch rows[index] {
         case .header(let title): return ["header", title]
-        case .command(let command):
-            return ["command", command.title, command.shortcut, command.category.title, command.icon.mark]
+        case .command(let command): return Self.identity(of: command)
         }
+    }
+
+    private static func identity(of command: PaletteCommand) -> [String] {
+        ["command", command.title, command.shortcut, command.category.title, command.icon.mark]
     }
 
     override func isSelectable(at index: Int) -> Bool {

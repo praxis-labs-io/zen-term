@@ -14,7 +14,7 @@ struct SidebarEntry {
     let name: String
     let pinnedName: String?
     let folder: URL?
-    let number: Int?
+    var number: Int?
     let isActive: Bool
     let isConfigured: Bool
     let isWorktreeRemoved: Bool

@@ -367,4 +367,106 @@ final class SidebarMachineSectionsTests {
         #expect(!sidebar.lead.itemsForTesting.map(\.id).contains(ghost))
         #expect(sidebar.lead.itemsForTesting.map(\.id).contains(.workspace(WorkspaceID(raw: 2))))
     }
+
+    @Test(arguments: [
+        TerminalKit.Machine.State.connected, .connecting, .unreachable, .needsLogin, .needsUpdate,
+    ])
+    func anEmptyListedMachine_hidesItsChevron_andRestoresChevronAndRememberedFoldWhenAWorkspaceOpens(
+        _ state: TerminalKit.Machine.State
+    ) throws {
+        folds.setFolded(true, "id-air")
+        let machine = air(state)
+        render([Self.workspace(1, on: nil)], machines: [machine])
+
+        try #require(sections.count == 2)
+        #expect(sections[1].chevronForTesting.isHidden)
+        #expect(!sections[1].isFolded)
+        #expect(folds.isFolded("id-air"))
+
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [machine])
+
+        #expect(!sections[1].chevronForTesting.isHidden)
+        #expect(sections[1].isFolded)
+    }
+
+    @Test func anEmptyThisMacSection_hidesItsChevron_andRestoresRememberedFoldWhenAWorkspaceOpens() throws {
+        folds.setFolded(true, SidebarFolds.thisMac)
+        render([Self.workspace(2, on: "air")], machines: [air])
+
+        try #require(sections.map(\.machine) == [nil, "id-air"])
+        #expect(sections[0].chevronForTesting.isHidden)
+        #expect(!sections[0].isFolded)
+        #expect(!sections[1].chevronForTesting.isHidden)
+
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air])
+
+        #expect(!sections[0].chevronForTesting.isHidden)
+        #expect(sections[0].isFolded)
+    }
+
+    @Test func anEmptyNewerLayoutMachine_hidesItsChevron_andKeepsItsUpdateNoticeVisible() throws {
+        folds.setFolded(true, "id-air")
+        render([Self.workspace(1, on: nil)], machines: [air], newerLayout: ["id-air"])
+
+        try #require(sections.count == 2)
+        #expect(sections[1].chevronForTesting.isHidden)
+        #expect(!sections[1].isFolded)
+        #expect(sections[1].noticeForTesting == "Update ZenTerm to show air's workspaces")
+
+        render([Self.workspace(1, on: nil)], machines: [air(.unreachable)], newerLayout: ["id-air"])
+
+        #expect(sections[1].chevronForTesting.isHidden)
+        #expect(!sections[1].isFolded)
+        #expect(sections[1].noticeForTesting == "Update ZenTerm to show air's workspaces")
+
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: "air")], machines: [air], newerLayout: ["id-air"])
+        #expect(!sections[1].chevronForTesting.isHidden)
+        #expect(sections[1].isFolded)
+
+        render([Self.workspace(1, on: nil)], machines: [air], newerLayout: ["id-air"])
+        #expect(sections[1].chevronForTesting.isHidden)
+        #expect(!sections[1].isFolded)
+        #expect(sections[1].noticeForTesting == "Update ZenTerm to show air's workspaces")
+    }
+
+    @Test func rowTooltips_skipFoldedSections_omitPinnedActiveInFoldedSection_andUpdateOnFoldToggle() throws {
+        let mini = TerminalKit.Machine(id: "id-mini", name: "mini", state: .connected)
+        let workspaces = [
+            Self.workspace(1, on: nil), Self.workspace(2, on: "air"), Self.workspace(3, on: "air"),
+            Self.workspace(4, on: "mini"),
+        ]
+        render(workspaces, machines: [air, mini], active: workspaces[1])
+        try #require(sections.count == 3)
+
+        #expect(sidebar.view.rowsForTesting.map { $0.tooltip?.shortcutForTesting } == ["⌘⌃1", "⌘⌃2", "⌘⌃3", "⌘⌃4"])
+
+        sections[1].chevronForTesting.onClick()
+
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 1", "repo 2", "repo 4"])
+        #expect(sidebar.view.rowsForTesting.map { $0.tooltip?.shortcutForTesting } == ["⌘⌃1", nil, "⌘⌃2"])
+        #expect(
+            sidebar.lead.itemsForTesting.map(\.id)
+                == [1, 2, 3, 4].map { SidebarRowID.workspace(WorkspaceID(raw: $0)) })
+
+        sections[1].chevronForTesting.onClick()
+
+        #expect(sidebar.view.rowsForTesting.map { $0.tooltip?.shortcutForTesting } == ["⌘⌃1", "⌘⌃2", "⌘⌃3", "⌘⌃4"])
+
+        sections[0].chevronForTesting.onClick()
+
+        #expect(sidebar.view.rowsForTesting.map(\.titleForTesting) == ["repo 2", "repo 3", "repo 4"])
+        #expect(sidebar.view.rowsForTesting.map { $0.tooltip?.shortcutForTesting } == ["⌘⌃1", "⌘⌃2", "⌘⌃3"])
+    }
+
+    @Test func backToOneMachine_ignoresRememberedThisMacFold_inRowTooltips() {
+        render(
+            [Self.workspace(1, on: nil), Self.workspace(2, on: nil), Self.workspace(3, on: "air")], machines: [air])
+        folds.setFolded(true, SidebarFolds.thisMac)
+
+        render([Self.workspace(1, on: nil), Self.workspace(2, on: nil)], machines: [])
+
+        #expect(sections.map(\.isFolded) == [false])
+        #expect(sections.map(\.chevronForTesting.isHidden) == [true])
+        #expect(sidebar.view.rowsForTesting.map { $0.tooltip?.shortcutForTesting } == ["⌘⌃1", "⌘⌃2"])
+    }
 }
