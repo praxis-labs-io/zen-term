@@ -2,12 +2,12 @@
 
 Agents write HTML pages into web panes: ticket trackers, charts, flows, design options, specs. Each page today brings
 its own CSS and palette. The three trackers open on 14 Dec carried 3 to 9 KB of hand-written CSS and 11 to 28
-hardcoded colors each, and two of the three broke on a light theme. zen-doc gives an agent a kit and data-only
-shells, so a page an agent writes about its work matches the chrome, follows the theme, and costs a JSON edit to
-update.
+hardcoded colors each, and two of the three broke on a light theme. zen-doc makes the tracker a file the app renders,
+as it renders Markdown, and gives every other agent page a kit built on the theme.
 
-The working prototype is in `specs/zen-doc/`. Open `specs/zen-doc/tracker.html` in a web pane. `kit/theme.css`
-stands in for the variables ZEN-1270 injects.
+The working prototype is in `specs/zen-doc/`. Open `specs/zen-doc/tracker.html` in a web pane: it renders
+`tracker/data.json` the way the app will render a tracker file. `kit/theme.css` stands in for the variables the app
+passes.
 
 ## Decisions
 
@@ -18,21 +18,28 @@ stands in for the variables ZEN-1270 injects.
 - **Theming is opt-in.** A served page gets the `--zen-*` variables only when it declares
   `<meta name="zen-theme" content="...">`, as ZEN-1270 specifies. A page that doesn't declare it gets nothing, so a
   dev server or a design can never pick up the theme.
-- **The kit ships in the app's resources.** `zen-kit.css` and `zen-kit.js` are served at a reserved path on every
-  served folder. One copy, versioned with the app, instead of one per vendored skill.
-- **The kit reads only `--zen-*` variables.** No literal color, font, size, radius or duration. The kit's own classes
-  start with `zd-` (shared) or `zv-` (tracker).
-- **A shell takes data only.** A shell is a short `index.html` that names the shell, and a `data.json` beside it.
-  An agent edits only the JSON. A served page reloads when a file it fetched changes, so each update is one write.
-- **A page with no shell builds from kit classes and variables.** The kit's console lint warns on any literal color
-  or font, and the zen skill already tells an agent to read `zen pane console` after each change.
+- **The tracker is a file the app renders.** A file named `*.tracker.json` opened in a web pane renders as a
+  tracker, as a `.md` file renders as Markdown: the app owns the renderer and its stylesheet, and the agent writes only
+  data. The suffix shows in the pane header and needs no sniffing of the JSON. A write to the file updates the pane.
+  Trackers were 6 of the 9 agent pages surveyed, and one data model carried both ZenTerm's and Craftwork's plans.
+- **The renderer is web, not AppKit.** It runs in the web pane, in a content world of its own, like the Markdown
+  renderer, and takes the theme the same way. A layout change ships in the app's resources, not in Swift. AppKit is
+  the next step only if the web tracker can't match the chrome's row behavior.
+- **Every other agent page uses the kit.** Dashboards, charts, design comparisons and one-off views vary too much for
+  a fixed format. The kit ships in the app's resources and is served at a reserved path on every served folder: one
+  copy, versioned with the app, instead of one per vendored skill. The skill gives examples, not shells.
+- **The kit reads only `--zen-*` variables.** No literal color, font, size, radius or duration. Each component's
+  classes carry its own prefix, unique across the kit, so two components never style each other's parts.
+- **The kit's console lint warns on any literal color or font** in a page's own styles. The zen skill already tells
+  an agent to read `zen pane console` after each change.
 - **Specs stay Markdown.** A spec is `specs/<epic>.md`, which renders in the theme. Diagrams are mermaid blocks
   (ZEN-1271). The skill steers an agent away from writing a spec as HTML.
 
-## Variables the kit needs
+## Variables the renderers need
 
 `MarkdownPage.theme` gives ink, fills, structural alphas, accent, the ANSI colors, fonts, type sizes, weights,
-spacing, radii and the border width. The kit also needs these, derived from the chrome's own tokens:
+spacing, radii and the border width, to the Markdown renderer and, with ZEN-1270, to served pages. The tracker and
+the kit also need these, derived from the chrome's own tokens:
 
 | Variable | From |
 | --- | --- |
@@ -44,12 +51,14 @@ spacing, radii and the border width. The kit also needs these, derived from the 
 
 The prototype stubs them in `kit/theme.css`.
 
-## Tracker shell
+## Tracker
 
 The tracker renders an agent's plan for an epic: waves of tickets, the helpers working them, what blocks what, and
 what needs the person.
 
 ### Data
+
+The file is one JSON object.
 
 | Field | Holds |
 | --- | --- |
@@ -97,40 +106,46 @@ Space inside a group is always smaller than space between groups.
 
 ### Behavior
 
-- **No entrance motion.** The page reloads on every data write, so an entrance would replay each time.
+- **No entrance motion.** The tracker redraws on every data write, so an entrance would replay each time.
 - **The filter answers on pointer-down.** Its selection slides on `--zen-ease-out`. Left and Right move it.
 - **A row opens on click, Return or Space.** Its chevron turns, and its detail opens by row height.
-- **State survives a reload.** The filter, the open rows and the folded sections are kept in `sessionStorage` per page.
+- **State survives a write.** The filter, the open rows and the folded sections stay as they were when the file
+  changes.
+- **A file that doesn't parse** shows the parser's error and its line in the pane and in `zen pane console`, with
+  the last good render kept below it.
+- **`zen pane read`** returns the rendered tracker as text, so an agent can check what it wrote.
 - **Reduced motion** drops the slide and the height change. **Reduced transparency** makes the header solid.
 
 ## Enforcement
 
 | Layer | Stops |
 | --- | --- |
+| The app renders trackers | Drift on the most common page: an agent can't style a tracker at all |
 | Opt-in theme meta | A dev server, site or design picking up the theme |
-| Shells that take data only | Drift on the common pages |
-| The kit's console lint | Literal colors and fonts on a page with no shell |
+| The kit's console lint | Literal colors and fonts on a kit page |
 | The skill's scope rule | An agent theming the work itself |
-| Skill evals | The skill text drifting: "design a landing page for my bakery" writes no `zen-theme` meta; "track the Web Panes epic" uses the tracker shell |
+| Skill evals | The skill text drifting: "design a landing page for my bakery" writes no `zen-theme` meta; "track the Web Panes epic" writes a `.tracker.json` |
 
 ## Tickets
 
-1. **Give served pages the kit's variables.** Extends ZEN-1270. zen-term, S.
-   - A themed page reads every variable in the table above, from the chrome's tokens, light and dark.
+1. **Give the renderers the state and motion variables.** zen-term, S.
+   - The Markdown renderer's theme, and a served page's under ZEN-1270, carry every variable in the table above,
+     from the chrome's tokens, light and dark.
    - A theme change sets them again with no reload.
-2. **Ship the kit in the app's resources.** zen-term, M. Blocked by 1.
-   - A served page that declares `<meta name="zen-theme" content="doc">` and links the kit renders its `zd-`
-     components in the theme, from the reserved path, on this Mac and on another machine.
+2. **A web pane renders a `.tracker.json` file as a tracker.** zen-term, M. Blocked by 1.
+   - `zen pane open plan.tracker.json` shows the tracker in the theme, with the layout, spacing and behavior above,
+     on this Mac and from another machine.
+   - A write to the file redraws it with the filter, open rows and folds kept.
+   - A file that doesn't parse shows the error and its line, lists it in `zen pane console`, and keeps the last good
+     render.
+   - `zen pane read` returns the rendered text. The header shows the file's chip.
+3. **Ship the kit for served pages.** zen-term, M. Blocked by 1 and ZEN-1270.
+   - A served page that declares `<meta name="zen-theme" content="doc">` and links the kit renders its components in
+     the theme, from the reserved path.
    - The lint warns in `zen pane console` on a literal color or font in the page's own styles, and never on the kit's.
-   - The Markdown stylesheet builds on the kit's base, so the two never drift.
-3. **The tracker shell and `zen doc new`.** zen-term and zen-server, M. Blocked by 2.
-   - `zen doc new tracker <folder>` writes the shell's `index.html` and a `data.json` an agent fills in.
-   - The tracker renders the data model above. A write to `data.json` reloads it with the filter, open rows and folds
-     kept.
-   - The shell refuses `data.json` that doesn't parse with a message in the page and the console.
-4. **The zen-doc skill.** All four `Sources/AgentSetup/*/SKILL.md`. S. Blocked by 3.
-   - It names the report-or-work rule first, the shells, the variables, and the console check.
-   - Evals: a design request writes no `zen-theme` meta; a tracker request uses the shell; a page with no shell has
-     no literal colors.
-5. **The dashboard and comparison shells.** zen-term, M. Blocked by 3.
-   - Built to the tracker's layout rules. Designs come first, on the canvas.
+   - The Markdown stylesheet and the tracker build on the kit's base, so they never drift.
+4. **The zen-doc skill.** All four `Sources/AgentSetup/*/SKILL.md`. S. Blocked by 2 and 3.
+   - It names the report-or-work rule first, then the tracker file, the kit for everything else, and the console
+     check.
+   - Evals: a design request writes no `zen-theme` meta; a tracker request writes a `.tracker.json`; a kit page has no
+     literal colors.
