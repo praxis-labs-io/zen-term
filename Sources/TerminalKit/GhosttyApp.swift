@@ -58,8 +58,8 @@ final class GhosttyApp {
             read_clipboard_cb: { ud, loc, state, mimes, mimesLen, list in
                 GhosttyApp.readClipboard(ud, loc, state, mimes, mimesLen, list)
             },
-            confirm_read_clipboard_cb: { ud, confirm, state, _ in
-                GhosttyApp.confirmReadClipboard(ud, confirm, state)
+            confirm_read_clipboard_cb: { ud, confirm, state, request in
+                GhosttyApp.confirmReadClipboard(ud, confirm, state, request)
             },
             write_clipboard_cb: { ud, _, content, len, _ in GhosttyApp.writeClipboard(ud, content, len) },
             close_surface_cb: { ud, alive in GhosttyApp.closeSurface(ud, alive) }
@@ -231,6 +231,7 @@ final class GhosttyApp {
 
     private static let plainTextMime = "text/plain"
 
+    // Never answers UNAVAILABLE: libghostty drops that result for an OSC 52 read, which leaves the program waiting.
     private static func readClipboard(
         _ userdata: UnsafeMutableRawPointer?,
         _ location: ghostty_clipboard_e,
@@ -247,7 +248,6 @@ final class GhosttyApp {
             mimes?[index].map { String(cString: $0) } == plainTextMime
         }
         let text = wantsText ? pasteboardText : nil
-        guard text != nil || list else { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
         completeClipboardRequest(ptr, state, text: text, listsText: list && pasteboardText != nil)
         return GHOSTTY_CLIPBOARD_READ_STARTED
     }
@@ -276,22 +276,25 @@ final class GhosttyApp {
         }
     }
 
-    // Auto-confirms every request, OSC 52 and Kitty reads and writes alike; an unanswered one hangs the program.
+    // Denies every program read, OSC 52 and Kitty alike, so a remote host never sees the clipboard. Denying answers it.
     private static func confirmReadClipboard(
         _ userdata: UnsafeMutableRawPointer?,
         _ confirm: UnsafePointer<ghostty_clipboard_confirm_s>?,
-        _ state: UnsafeMutableRawPointer?
+        _ state: UnsafeMutableRawPointer?,
+        _ request: ghostty_clipboard_request_e
     ) {
         guard let surface = GhosttySurfaceHandle.surface(from: userdata), let ptr = surface.surfacePtr else { return }
-        guard let request = confirm?.pointee else {
+        guard let confirmation = confirm?.pointee,
+            request != GHOSTTY_CLIPBOARD_REQUEST_OSC_52_READ, request != GHOSTTY_CLIPBOARD_REQUEST_KITTY_READ
+        else {
             ghostty_surface_deny_clipboard_request(ptr, state)
             return
         }
         var complete = ghostty_clipboard_complete_s(
-            contents: request.contents,
-            contents_len: request.contents_len,
-            available: request.available,
-            available_len: request.available_len,
+            contents: confirmation.contents,
+            contents_len: confirmation.contents_len,
+            available: confirmation.available,
+            available_len: confirmation.available_len,
             confirmed: true,
             remember: false)
         GhosttyInput.completeClipboardRequest(ptr, &complete, state)
