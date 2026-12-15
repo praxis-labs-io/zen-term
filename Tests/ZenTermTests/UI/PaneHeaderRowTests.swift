@@ -9,20 +9,17 @@ struct PaneHeaderRowTests {
     private let tiledControls: CGFloat = 130
     private let drawerControls: CGFloat = 108
     private let floatControls: CGFloat = 64
-    private let close: CGFloat = 20
 
     private func webRow(
         _ row: CGFloat, title: CGFloat?, address: CGFloat, controls: CGFloat = 130, chip: CGFloat = 16
     ) -> PaneHeaderRow {
         PaneHeaderRow.fitting(
-            .init(row: row, chip: chip, title: title, address: address, controls: controls, collapsedControls: close))
+            .init(row: row, chip: chip, title: title, address: address, controls: controls))
     }
 
     private func fileRow(_ row: CGFloat, title: CGFloat, controls: CGFloat = 130) -> PaneHeaderRow {
         PaneHeaderRow.fitting(
-            .init(
-                row: row, chip: 16, title: title, address: 450, controls: controls, collapsedControls: close,
-                addressAhead: 200))
+            .init(row: row, chip: 16, title: title, address: 450, controls: controls, addressAhead: 200))
     }
 
     @Test func metricsTokens_haveExpectedValues_andPaletteReadsModalPalette() {
@@ -124,7 +121,7 @@ struct PaneHeaderRowTests {
         for width in stride(from: CGFloat(100), through: 900, by: 1) {
             let row = webRow(width, title: 300, address: 450)
             guard row.showsTitle, let title = row.titleWidth else { continue }
-            let rowControls = row.collapsesControls ? close : tiledControls
+            let rowControls = row.collapsesControls ? ChromeMetrics.Height.xs : tiledControls
             let field = width - 16 - 8 - title - 8 - 8 - rowControls
             #expect(
                 title == ChromeMetrics.ControlWidth.paneTitleMax || field <= 450,
@@ -164,24 +161,24 @@ struct PaneHeaderRowTests {
 
     @Test func aTerminalRow_keepsItsTitle_andDropsControlsOnTheNameAlone() {
         let row = PaneHeaderRow.fitting(
-            .init(row: 300, chip: 20, title: 100, address: nil, controls: tiledControls, collapsedControls: close))
+            .init(row: 300, chip: 20, title: 100, address: nil, controls: tiledControls))
 
         #expect(row == PaneHeaderRow(collapsesControls: false, showsTitle: true))
     }
 
     @Test func fewerAvailableControls_reclaimWidthInRowFitting() {
         let full = PaneHeaderRow.fitting(
-            .init(row: 450, chip: 16, title: 300, address: 220, controls: tiledControls, collapsedControls: close))
+            .init(row: 450, chip: 16, title: 300, address: 220, controls: tiledControls))
         let reduced = PaneHeaderRow.fitting(
-            .init(row: 450, chip: 16, title: 300, address: 220, controls: 86, collapsedControls: close))
+            .init(row: 450, chip: 16, title: 300, address: 220, controls: 86))
 
         #expect(!full.collapsesControls && !reduced.collapsesControls)
         #expect((reduced.titleWidth ?? 0) > (full.titleWidth ?? 0))
 
         let narrowFull = PaneHeaderRow.fitting(
-            .init(row: 260, chip: 16, title: 300, address: 145, controls: tiledControls, collapsedControls: close))
+            .init(row: 260, chip: 16, title: 300, address: 145, controls: tiledControls))
         let narrowReduced = PaneHeaderRow.fitting(
-            .init(row: 260, chip: 16, title: 300, address: 145, controls: 86, collapsedControls: close))
+            .init(row: 260, chip: 16, title: 300, address: 145, controls: 86))
 
         #expect(narrowFull.collapsesControls)
         #expect(!narrowReduced.collapsesControls)

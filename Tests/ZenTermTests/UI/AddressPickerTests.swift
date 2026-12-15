@@ -137,6 +137,18 @@ struct AddressPickerTests {
         #expect(expanded == header + ChromeMetrics.Border.width + 120 + ChromeMetrics.Spacing.s6 * 2)
     }
 
+    @Test func verticalOrigin_keepsLockedSideAcrossFiltering() {
+        let lowHeader = NSRect(x: 10, y: 80, width: 400, height: 20)
+        let opened = ListPopover.verticalOrigin(
+            anchorRect: lowHeader, cardHeight: 200, containerHeight: 600, forceAbove: true)
+        let filteredEmpty = ListPopover.verticalOrigin(
+            anchorRect: lowHeader, cardHeight: ChromeMetrics.Height.lg, containerHeight: 600, forceAbove: true)
+
+        #expect(opened.above)
+        #expect(filteredEmpty.above)
+        #expect(filteredEmpty.y == opened.y)
+    }
+
     @Test func addressPill_supportsKeyboardActivationAndAccessibilityPress() throws {
         let field = PaneAddressField(text: NSTextField(labelWithString: "example.com"), font: ChromeType.font(.small))
         #expect(!field.acceptsFirstResponder)

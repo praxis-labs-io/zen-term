@@ -13,6 +13,7 @@ final class AddressPicker: NSObject {
         private(set) var suggestions = FieldSuggestions(highlightsFirstMatch: false)
         private var held: PageAddressList?
 
+        var sections: [FieldSuggestions.Section] { held?.sections ?? [] }
         var shown: [FieldSuggestions.Section] { suggestions.shown }
         var matches: [FieldSuggestions.Suggestion] { suggestions.matches }
         var highlighted: Int? { suggestions.highlighted }
@@ -26,21 +27,21 @@ final class AddressPicker: NSObject {
             load(list)
         }
 
-        mutating func type(_ text: String, reload: () -> PageAddressList?) {
+        @discardableResult
+        mutating func type(_ text: String, reload: () -> PageAddressList?) -> Bool {
             input = text
             typed = text
-            guard held != nil else { return load(reload()) }
+            guard held != nil else {
+                load(reload())
+                return true
+            }
             suggestions.query(text)
+            return false
         }
 
         mutating func keepsArrow(_ delta: Int) -> Bool {
             guard isOpen else { return false }
             return suggestions.keepsArrow(delta, query: typed)
-        }
-
-        mutating func point(at index: Int) -> Bool {
-            guard isOpen else { return false }
-            return suggestions.point(at: index)
         }
 
         mutating func clearHistory(reload: (() -> PageAddressList?)?) {
@@ -71,7 +72,6 @@ final class AddressPicker: NSObject {
     }
 
     static let placeholder = "Enter URL or file path"
-    private static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
     var source: (() -> PageAddressList)?
     var onSubmit: ((String) -> Bool)?
@@ -81,16 +81,15 @@ final class AddressPicker: NSObject {
 
     let inputField = NSTextField()
     private let inputHeader = NSView()
-    private let popover: ListPopover
+    private let list: SuggestionList
     private(set) var state = State()
-    private var rowViews: [ListRow] = []
 
-    var isOpen: Bool { popover.isOpen }
-    var pick: PageAddressList.Pick? { state.pick }
-    var cardFrame: NSRect? { popover.cardFrame }
-    var cardView: NSView? { popover.cardView }
-    var shownRowCount: Int { rowViews.count }
-    var shownSections: [FieldSuggestions.Section] { state.shown }
+    var isOpen: Bool { list.isOpen }
+    var pick: PageAddressList.Pick? { list.pick.flatMap { state.pick(of: $0) } }
+    var cardFrame: NSRect? { list.cardFrame }
+    var cardView: NSView? { list.cardView }
+    var shownRowCount: Int { list.rowCount }
+    var shownSections: [FieldSuggestions.Section] { list.suggestions.shown }
 
     init(anchor: NSView, boundsView: NSView) {
         inputHeader.translatesAutoresizingMaskIntoConstraints = false
@@ -111,49 +110,57 @@ final class AddressPicker: NSObject {
             inputField.centerYAnchor.constraint(equalTo: inputHeader.centerYAnchor),
         ])
 
-        popover = ListPopover(
-            anchor: anchor, anchorToggles: true, boundsView: boundsView, maxWidth: ChromeMetrics.Modal.palette,
-            headerView: inputHeader)
+        list = SuggestionList(
+            anchor: anchor, anchorToggles: true, highlightsFirstMatch: false, allowsEmpty: true,
+            boundsView: boundsView, maxWidth: ChromeMetrics.Modal.palette, headerView: inputHeader)
         super.init()
         inputField.delegate = self
         applyPlaceholder()
-        popover.onSelfClose = { [weak self] in self?.handleDismiss() }
+        list.onPick = { [weak self] suggestion in
+            guard let self, let pick = state.pick(of: suggestion) else { return }
+            choose(pick)
+        }
+        list.onSelfClose = { [weak self] in self?.handleDismiss() }
         NotificationCenter.default.addObserver(
             self, selector: #selector(pageHistoryCleared), name: .pageHistoryDidClear, object: nil)
+    }
+
+    func holdsResponder(_ view: NSView) -> Bool {
+        isOpen && (view === inputField || view === inputField.currentEditor())
     }
 
     func open(address: String = "") {
         inputField.stringValue = address
         state.open(address: address, list: source?())
-        refreshPopover(opening: true)
-        guard popover.isOpen else { return }
+        list.setSections(state.sections)
+        list.query("")
+        guard list.isOpen else { return }
         focusInput(selectAll: !address.isEmpty)
     }
 
     func type(_ text: String) {
         if inputField.stringValue != text { inputField.stringValue = text }
-        state.type(text, reload: { source?() })
-        refreshPopover(opening: false)
+        if state.type(text, reload: { source?() }) { list.setSections(state.sections) }
+        list.query(text, openIfClosed: false)
     }
 
     func keepsArrow(_ delta: Int) -> Bool {
-        guard isOpen, state.keepsArrow(delta) else { return false }
-        applyHighlight()
-        return true
+        guard isOpen else { return false }
+        return list.keepsArrow(delta, query: state.typed)
     }
 
     func submitCurrent() {
-        switch state.submitAction(currentText: inputField.currentEditor()?.string ?? inputField.stringValue) {
-        case .pick(let pick):
+        if let pick {
             choose(pick)
-        case .text(let text):
-            guard onSubmit?(text) == true else {
-                NSSound.beep()
-                return
-            }
-            close()
-            onDismiss?()
+            return
         }
+        let text = inputField.currentEditor()?.string ?? inputField.stringValue
+        guard onSubmit?(text) == true else {
+            NSSound.beep()
+            return
+        }
+        close()
+        onDismiss?()
     }
 
     func cancel() {
@@ -164,24 +171,23 @@ final class AddressPicker: NSObject {
 
     func close() {
         state.close()
-        rowViews = []
-        popover.close()
+        list.close()
     }
 
-    func refit() { popover.refit() }
+    func refit() { list.refit() }
 
     func reapplyTheme() {
         inputField.textColor = Theme.current.chrome.ink(.normal)
         inputField.applyThemedEditor()
         applyPlaceholder()
-        guard isOpen else { return }
-        popover.reapplyTheme()
-        refreshPopover(opening: false)
+        list.reapplyTheme()
     }
 
     @objc private func pageHistoryCleared() {
         state.clearHistory(reload: isOpen ? { self.source?() } : nil)
-        if isOpen { refreshPopover(opening: false) }
+        guard isOpen else { return }
+        list.setSections(state.sections)
+        list.query(state.typed, openIfClosed: false)
     }
 
     private func focusInput(selectAll: Bool) {
@@ -208,50 +214,7 @@ final class AddressPicker: NSObject {
 
     private func handleDismiss() {
         state.close()
-        rowViews = []
         onDismiss?()
-    }
-
-    private func refreshPopover(opening: Bool) {
-        let rows = buildRows()
-        if !popover.isOpen {
-            guard opening else { return }
-            popover.open(rows: rows)
-        } else {
-            popover.replace(rows: rows)
-        }
-        applyHighlight()
-    }
-
-    private func applyHighlight() {
-        let highlighted = state.highlighted
-        if let highlighted, rowViews.indices.contains(highlighted) { popover.reveal(rowViews[highlighted]) }
-        for (index, row) in rowViews.enumerated() { row.isHighlighted = index == highlighted }
-    }
-
-    private func highlightPointed(_ index: Int) {
-        guard state.point(at: index) else { return }
-        for (position, row) in rowViews.enumerated() { row.isHighlighted = position == index }
-    }
-
-    private func buildRows() -> [ListPopover.Row] {
-        rowViews = []
-        var rows: [ListPopover.Row] = []
-        for section in state.shown {
-            if !rows.isEmpty { rows.append(.sectionDivider()) }
-            if let caption = section.caption { rows.append(.header(caption)) }
-            for suggestion in section.suggestions {
-                let index = rowViews.count
-                let row = ListRow(suggestion.row) { [weak self] in
-                    guard let self, let pick = state.pick(of: suggestion) else { return }
-                    choose(pick)
-                }
-                row.onPointerEnter = { [weak self] in self?.highlightPointed(index) }
-                rowViews.append(row)
-                rows.append(ListPopover.Row(view: row, height: Self.rowHeight))
-            }
-        }
-        return rows
     }
 }
 

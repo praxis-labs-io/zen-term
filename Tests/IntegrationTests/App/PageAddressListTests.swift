@@ -168,10 +168,7 @@ struct PageAddressListTests {
             header.editAddress()
             let picker = try #require(header.activeAddressPicker)
             let initialCard = try #require(picker.cardView)
-            let initialFrame = try #require(picker.cardFrame)
             #expect(picker.isOpen)
-            #expect(initialFrame.width == ChromeMetrics.Modal.palette)
-            #expect(initialFrame.minX == 10 + (880 - ChromeMetrics.Modal.palette) / 2)
             #expect(picker.inputField.stringValue == fullURL)
             let editor = try #require(picker.inputField.currentEditor())
             #expect(window.firstResponder === editor)
@@ -181,7 +178,6 @@ struct PageAddressListTests {
             #expect(picker.isOpen)
             #expect(picker.shownRowCount == 0)
             #expect(picker.cardView === initialCard, "filtering updates rows in place")
-            #expect(picker.cardFrame?.height == ChromeMetrics.Height.lg)
             #expect(window.firstResponder === picker.inputField.currentEditor(), "zero-match collapse kept focus")
 
             picker.type("settings")
@@ -261,8 +257,14 @@ struct PageAddressListTests {
             #expect(picker.inputField.stringValue == "")
             #expect(picker.inputField.placeholderAttributedString?.string == AddressPicker.placeholder)
             #expect(window.firstResponder === picker.inputField.currentEditor())
-            #expect(picker.cardFrame?.width == webHeader.bounds.width)
-            picker.close()
+
+            let webToken = try #require(tab.pageHandles.first?.token)
+            let terminal = try #require(tab.paneHandles.first { $0.surface != nil }?.surface as? RecordingSurface)
+            tab.close(pane: webToken, by: .agent)
+            contentView.layoutSubtreeIfNeeded()
+
+            #expect(!picker.isOpen)
+            #expect(window.firstResponder === terminal.view, "closing the web pane refocuses the surviving terminal")
         }
     }
 

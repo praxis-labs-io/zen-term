@@ -70,6 +70,7 @@ final class ListPopover {
     private var card: PopoverCard?
     private var rowsHost: RowsHost?
     private var shownRows: (rows: [Row], contentHeight: CGFloat)?
+    private var lockedAbove: Bool?
     private weak var scroll: FadingScrollView?
     private var resizeObserver: NSObjectProtocol?
     private var dismissObservers: [NSObjectProtocol] = []
@@ -134,6 +135,17 @@ final class ListPopover {
         return min(total, maxHeight)
     }
 
+    static func verticalOrigin(
+        anchorRect: NSRect, cardHeight: CGFloat, containerHeight: CGFloat, forceAbove: Bool?
+    ) -> (y: CGFloat, above: Bool) {
+        let below = anchorRect.minY - cardHeight - Self.gap
+        let above = anchorRect.maxY + Self.gap
+        let maxY = max(Self.margin, containerHeight - cardHeight - Self.margin)
+        let useAbove = forceAbove ?? (below < Self.margin)
+        let rawY = useAbove ? above : below
+        return (max(Self.margin, min(rawY, maxY)), useAbove)
+    }
+
     func open(rows: [Row]) {
         guard let (window, contentView) = openingContext() else { return }
         present(rowsCard(rows), in: window, on: contentView)
@@ -185,6 +197,7 @@ final class ListPopover {
         rowsHost = host
         shownRows = (rows, contentHeight)
         applyRowsVisibility(empty: rows.isEmpty, host: host)
+        lockedAbove = chooseLockedSide(rowsEmpty: rows.isEmpty, contentHeight: contentHeight)
         built.frame.size = anchoredSize(rows: rows, contentHeight: contentHeight)
         return built
     }
@@ -193,6 +206,7 @@ final class ListPopover {
         let (built, trailing) = assembleContentCard(around: content)
         rowsHost = nil
         shownRows = nil
+        lockedAbove = nil
         let (size, scrolls) = naturalSize(of: content, in: contentView)
         built.frame.size = size
         if scrolls { trailing.constant -= Self.scrollerGutter }
@@ -206,6 +220,7 @@ final class ListPopover {
         self.card = nil
         rowsHost = nil
         shownRows = nil
+        lockedAbove = nil
         stopDismissing()
         card.isClosing = true
         Motion.springScaleFade(card, appearing: false) { [weak card] in card?.removeFromSuperview() }
@@ -233,12 +248,9 @@ final class ListPopover {
         } else {
             x = max(Self.margin, min(origin.minX, contentView.bounds.width - size.width - Self.margin))
         }
-        let below = origin.minY - size.height - Self.gap
-        let above = origin.maxY + Self.gap
-        let maxY = max(Self.margin, contentView.bounds.height - size.height - Self.margin)
-        var y = below
-        if y < Self.margin { y = above }
-        y = max(Self.margin, min(y, maxY))
+        let (y, _) = Self.verticalOrigin(
+            anchorRect: origin, cardHeight: size.height, containerHeight: contentView.bounds.height,
+            forceAbove: lockedAbove)
         card.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
     }
 
@@ -335,13 +347,33 @@ final class ListPopover {
         return headerView.fittingSize.height
     }
 
-    // The taller of the spaces below and above the anchor, the two places `reposition` puts the card.
+    // Locks a pinned-header card to one side of its anchor so filtering never moves the input across the header.
+    private func chooseLockedSide(rowsEmpty: Bool, contentHeight: CGFloat) -> Bool? {
+        guard let headerHeight = measuredHeaderHeight(), let contentView = anchor.window?.contentView else {
+            return nil
+        }
+        let placementView = boundsView ?? anchor
+        let origin = placementView.convert(placementView.bounds, to: contentView)
+        let below = origin.minY - Self.gap - Self.margin
+        let above = contentView.bounds.height - origin.maxY - Self.gap - Self.margin
+        let minBelow = headerHeight + ChromeMetrics.Border.width + ChromeMetrics.Height.control + Self.inset * 2
+        if below >= minBelow || below >= above { return false }
+        let wanted = Self.cardHeight(
+            headerHeight: headerHeight, rowsEmpty: rowsEmpty, contentHeight: contentHeight, maxHeight: Self.maxHeight)
+        return below < wanted && above > below
+    }
+
+    // The taller of the spaces below and above the anchor, or the locked side's room for a pinned-header card.
     private func roomBesideAnchor() -> CGFloat {
         guard let contentView = anchor.window?.contentView else { return Self.minRoom }
         let placementView = boundsView ?? anchor
         let origin = placementView.convert(placementView.bounds, to: contentView)
         let below = origin.minY - Self.gap - Self.margin
         let above = contentView.bounds.height - origin.maxY - Self.gap - Self.margin
+        if let lockedAbove {
+            let side = lockedAbove ? above : below
+            return max(side, measuredHeaderHeight() ?? Self.minRoom)
+        }
         return max(below, above, Self.minRoom)
     }
 

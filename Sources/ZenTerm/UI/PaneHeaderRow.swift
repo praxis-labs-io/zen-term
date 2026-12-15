@@ -12,7 +12,6 @@ struct PaneHeaderRow: Equatable {
         var title: CGFloat?
         var address: CGFloat?
         var controls: CGFloat
-        var collapsedControls: CGFloat
         // A file's narrowest form claims room ahead of the title growing past its floor.
         var addressAhead: CGFloat?
     }

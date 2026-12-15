@@ -158,6 +158,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var isAddressPickerOpen: Bool { addressPicker?.isOpen == true }
     var activeAddressPicker: AddressPicker? { addressPicker }
 
+    func holdsResponder(_ view: NSView) -> Bool {
+        addressPicker?.holdsResponder(view) == true
+    }
+
     private func ensureAddressPicker() -> AddressPicker {
         if let addressPicker { return addressPicker }
         let picker = AddressPicker(anchor: addressBox, boundsView: self)
@@ -519,7 +523,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 title: holdsAddress && !hasTitle ? nil : nameField.intrinsicContentSize.width,
                 address: holdsAddress && !addressBox.isHidden ? addressWant.constant : nil,
                 controls: Self.controlsWidth(available.count),
-                collapsedControls: Self.controlsWidth(available.filter { Self.staysCollapsed($0) }.count),
                 addressAhead: content.address.map { address in
                     addressBox.width(
                         showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown))
