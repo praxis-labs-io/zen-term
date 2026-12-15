@@ -131,13 +131,34 @@ extension ControlResponder {
         _ address: String, at edge: DrawerEdge, cwd: URL?, record: PaneRecord, for request: ControlRequest
     ) -> Result<(WindowController, TabID, Int), ControlError> {
         openOverTab(address, cwd: cwd, for: request) { place, controller, address, folder in
-            if request.args.force != true, let held = controller.drawerHandle(edge), held.page == nil,
+            let held = controller.drawerHandle(edge)
+            if let held, let refusal = Self.replacementRefusal(of: held, at: edge, for: request.caller) {
+                return .failure(refusal)
+            }
+            if request.args.force != true, let held, held.page == nil,
                 let stakes = place.window.closeStakes(pane: held, in: place.id), stakes.needsForce
             {
                 return .failure(stakes.refusal(closing: CloseWarning.drawerName(edge)))
             }
             return .success(controller.openDrawerPage(address, at: edge, cwd: folder, record: record))
         }
+    }
+
+    // Closing the caller's own pane would close the page it opened, and a relayed caller reaches only pages it opened.
+    static func replacementRefusal(
+        of held: PaneHandle, at edge: DrawerEdge, for caller: ControlCaller?
+    ) -> ControlError? {
+        let name = CloseWarning.drawerName(edge)
+        if held.page == nil, held.token == caller?.pane {
+            return ControlError(
+                .refused, "This pane is \(name), so a page there would end it. Open the page in the other drawer.")
+        }
+        if caller?.terminal != nil, held.page == nil || held.record.parent != caller?.pane {
+            return ControlError(
+                .refused,
+                "From another machine, a page replaces only a page its pane opened, and \(name) holds another pane.")
+        }
+        return nil
     }
 
     // A float or drawer page opens in its caller's tab, or the tab `pane` names.

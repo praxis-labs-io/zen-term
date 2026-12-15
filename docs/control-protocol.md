@@ -46,7 +46,8 @@ reaches only the pane showing that terminal. `page.open` opens beside it or in i
 when the tab belongs to that terminal's machine. A remote float in a tab belonging to another
 machine has to use a tab on its own machine to open a page. `page.navigate`, `page.read`,
 `page.eval`, `page.console`, `page.wait`, `pane.snapshot` and `pane.close` reach only pages that pane opened
-on its machine. Any other command is `refused`, and another pane's page is `not_found`.
+on its machine. `page.open` with `drawer` replaces only a page that pane opened, and is `refused` where the
+drawer holds anything else, even with `force`. Any other command is `refused`, and another pane's page is `not_found`.
 
 A served folder listens on `127.0.0.1` only, where any process and any browser page on the Mac
 can connect. Its URL's first path segment is a random token, and a request without it answers
@@ -390,7 +391,7 @@ refused over its work. An agent that quits while its pane stays open closes noth
 `args`: `pane` (required), `path`.
 
 Writes a PNG of the pane as it shows, a terminal or a web pane, header and corners included, at the
-window's backing scale, and answers `capture: "window"`. A web pane in a tab that is not showing is
+window's backing scale, and answers `capture: "window"`. A web pane in a tab or drawer that is not showing is
 drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
 one showing a failed load is `failed` with the error.
 It writes to `path`, which must be absolute, or else to a new file in
@@ -445,7 +446,8 @@ and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
 without taking focus. A page already there loads `address`, keeps its token, and takes the new `name` and `parent`. An
 idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
-true. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
+true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. In a
+tab in Focus Mode on another pane, the drawer shows once Focus Mode ends, or at once with `focus`. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
 `bad_request`.
 
 With `float: true` it opens a web float over the tab of `pane` instead: a page a person acts on,

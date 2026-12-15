@@ -245,6 +245,7 @@ final class TabController: NSObject {
     }
 
     private func reveal(_ edge: DrawerEdge) {
+        if zoomedPanel == .drawer(edge) { return focusDrawer(edge) }
         exitZoomIfNeeded()
         if !openDrawers.contains(edge) { toggleDrawer(edge) }
         focusDrawer(edge)

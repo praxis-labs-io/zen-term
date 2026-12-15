@@ -132,6 +132,34 @@ final class DrawerPageTests {
         #expect(tab.isDrawerFocused)
     }
 
+    @Test func focusingThePageInFocusMode_keepsFocusMode() {
+        let token = open()
+        tab.focusPane(token: token)
+        tab.toggleZoom()
+
+        tab.focusPane(token: token)
+
+        #expect(tab.isZoomed)
+        #expect(tab.isDrawerFocused)
+    }
+
+    @Test func aDrawerGivesWayToNoPageItsOwnPaneOpens_andToARelayedCallerOnlyForAPageItOpened() throws {
+        func refusal(_ held: PaneHandle, _ caller: ControlCaller) -> ControlErrorCode? {
+            ControlResponder.replacementRefusal(of: held, at: .right, for: caller)?.code
+        }
+        tab.toggleDrawer(.right)
+        let shell = try #require(tab.drawerHandle(.right))
+        #expect(refusal(shell, ControlCaller(pane: shell.token, cwd: nil)) == .refused)
+        #expect(refusal(shell, ControlCaller(pane: 5, cwd: nil)) == nil)
+        #expect(refusal(shell, ControlCaller(pane: 5, cwd: nil, terminal: "air/t7")) == .refused)
+
+        _ = tab.openDrawerPage("", at: .right, cwd: nil, record: PaneRecord(parent: 5))
+        let page = try #require(tab.drawerHandle(.right))
+        #expect(refusal(page, ControlCaller(pane: 6, cwd: nil)) == nil)
+        #expect(refusal(page, ControlCaller(pane: 5, cwd: nil, terminal: "air/t7")) == nil)
+        #expect(refusal(page, ControlCaller(pane: 6, cwd: nil, terminal: "air/t7")) == .refused)
+    }
+
     @Test func aDrawersPageTakesNoResize() {
         let token = open()
 

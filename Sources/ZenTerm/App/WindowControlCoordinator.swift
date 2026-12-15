@@ -272,7 +272,7 @@ final class WindowControlCoordinator {
         let tabCloses = { (key: ChildStakes.Tab) in
             tabs.contains(key)
                 || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
-                    + pages.filter { $0.key == key && $0.page.location != .float }.map(\.page.token)).allSatisfy {
+                    + pages.filter { $0.key == key && $0.page.location == .tree }.map(\.page.token)).allSatisfy {
                         closing.contains($0)
                     }
         }
