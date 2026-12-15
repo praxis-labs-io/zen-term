@@ -513,11 +513,13 @@ public final class PageSurface: NSObject, ServedPage {
                 }
             }
         }
-        let stillLoading =
+        var stillLoading =
             isNavigating || reads.webView.isLoading
             ? "The page was still loading after \(Int(seconds)) seconds." : nil
-        if failure == nil, stillLoading == nil, userScripts.carriesMarkdown {
-            await reads.diagramsDrawn(within: ContinuousClock.now.duration(to: deadline))
+        if failure == nil, stillLoading == nil, userScripts.carriesMarkdown,
+            await !reads.diagramsDrawn(within: ContinuousClock.now.duration(to: deadline))
+        {
+            stillLoading = "The page's diagrams were still drawing after \(Int(seconds)) seconds."
         }
         let shown = failure != nil ? nil : await reads.title()
         let error = failure?.message ?? stillLoading

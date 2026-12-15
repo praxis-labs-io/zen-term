@@ -66,13 +66,18 @@ struct PageScriptReads {
         }
     }
 
-    func diagramsDrawn(within limit: Duration) async {
-        _ = try? await races.race(within: limit) { complete in
-            webView.callAsyncJavaScript(
-                PageMarkdown.awaitsDiagrams, arguments: [:], in: nil, in: PageMarkdown.world
-            ) {
-                complete($0.map { _ in true })
-            }
+    // False only at the deadline: a load that replaced the document ended its drawing.
+    func diagramsDrawn(within limit: Duration) async -> Bool {
+        do {
+            return try await races.race(within: limit) { complete in
+                webView.callAsyncJavaScript(
+                    PageMarkdown.awaitsDiagrams, arguments: [:], in: nil, in: PageMarkdown.world
+                ) {
+                    complete($0.map { _ in true })
+                }
+            } ?? false
+        } catch {
+            return true
         }
     }
 
