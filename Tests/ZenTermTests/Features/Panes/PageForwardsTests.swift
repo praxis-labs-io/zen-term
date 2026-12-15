@@ -175,7 +175,6 @@ final class PageForwardsCanvasTests {
             return URL(string: "http://127.0.0.1:4555/token/")!
         }
         func keep(_ folders: Set<URL>, for page: ServedPage) {}
-        func folder(serving url: URL) -> (folder: URL, base: URL)? { nil }
     }
 
     @Test func aFileOnAnotherMachineIsServedThereAndLoadsThroughAForward() async throws {
