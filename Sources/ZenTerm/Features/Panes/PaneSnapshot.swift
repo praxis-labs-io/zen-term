@@ -105,7 +105,9 @@ enum PaneSnapshot {
             throw ControlError(.failed, "Web pane \(token) shows a failed load, not a page: \(failure.message)")
         }
         guard let drawn = await page.drawnImage(beneathCover: load.error == nil) else {
-            throw ControlError(.failed, "Web pane \(token) has drawn no page yet, so there is nothing to capture.")
+            let reason = load.error.map { " \($0)" } ?? ""
+            throw ControlError(
+                .failed, "Web pane \(token) has drawn no page yet, so there is nothing to capture.\(reason)")
         }
         if let refusal = isAllowed() { throw refusal }
         let destination = try await write(drawn.image, token: token, to: path)
