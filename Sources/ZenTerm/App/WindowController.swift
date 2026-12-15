@@ -433,7 +433,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 || NSEvent.pressedMouseButtons != 0 || sidebar.lead.isPopoverOpen
         }
         sidebar.onLeadListOpened = { [weak self] in self?.syncWindowFocus() }
-        sidebar.onFoldsChanged = { [weak self] in self?.attentionCoordinator.refreshCards() }
+        sidebar.onFoldsChanged = { [weak self] in self?.workspacesCoordinator.foldsChanged() }
         onActivateRow = { [weak self] in self?.activateFromSidebar($0) }
         onNewWorktree = { [weak self] in self?.forms.createWorktreeFromSidebar($0) }
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
@@ -2132,6 +2132,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func machinesChanged() {
         renderTabBar()
         attentionCoordinator.renderAgents()
+        (modal?.overlay as? CommandPaletteOverlay)?.reapplyKeymap()
         MachineRecipes.take(
             into: workspaces, among: listMachines?() ?? [], load: MachineRecipes.loading(through: terminalServer))
     }

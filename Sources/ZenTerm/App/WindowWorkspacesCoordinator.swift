@@ -41,6 +41,11 @@ final class WindowWorkspacesCoordinator {
         order.landing(afterClosing: id, skipping: foldedMachines(in: order))
     }
 
+    func foldsChanged() {
+        owner.attentionCoordinator.refreshCards()
+        (owner.modal?.overlay as? CommandPaletteOverlay)?.reapplyKeymap()
+    }
+
     func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {
         appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id
     }

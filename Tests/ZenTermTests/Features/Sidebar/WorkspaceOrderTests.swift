@@ -131,6 +131,26 @@ final class WorkspaceOrderTests: XCTestCase {
         XCTAssertEqual(order.sections.map(\.machineName), [nil, "laptop", "pro"])
     }
 
+    func test_foldKey_requiresMultipleSections_nonEmptyEntries_andListedRemoteMachine() {
+        let solo = WorkspaceOrder([repo(1, on: nil, at: "/a")])
+        XCTAssertNil(solo.foldKey(for: solo.sections[0], listed: nil))
+
+        let air = TerminalKit.Machine(id: "air", name: "air", state: .connected)
+        let empty = TerminalKit.Machine(id: "empty", name: "empty", state: .unreachable)
+        let order = WorkspaceOrder(
+            [repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b"), repo(3, on: "unlisted", at: "/c")],
+            machines: [air, empty])
+
+        XCTAssertEqual(order.foldKey(for: order.sections[0], listed: nil), SidebarFolds.thisMac)
+        XCTAssertEqual(order.foldKey(for: order.sections[1], listed: air), "air")
+        XCTAssertNil(order.foldKey(for: order.sections[2], listed: empty))
+        XCTAssertNil(order.foldKey(for: order.sections[3], listed: nil))
+
+        let emptyThisMac = WorkspaceOrder([repo(2, on: "air", at: "/b")], machines: [air])
+        XCTAssertNil(emptyThisMac.foldKey(for: emptyThisMac.sections[0], listed: nil))
+        XCTAssertEqual(emptyThisMac.foldKey(for: emptyThisMac.sections[1], listed: air), "air")
+    }
+
     func test_foldedMachines_ignoresRememberedThisMacFold_whenOnlyOneMachineExists() throws {
         let folds = SidebarFolds(defaults: try TemporaryDefaults.make())
         folds.setFolded(true, SidebarFolds.thisMac)
