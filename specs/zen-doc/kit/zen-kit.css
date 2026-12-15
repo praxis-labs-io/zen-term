@@ -225,3 +225,11 @@
   .zv-top > .zv-title + .zv-counts { margin-top: var(--zen-space-16); }
   .zv-top > .zv-counts + .zv-status { margin-top: var(--zen-space-12); }
 }
+
+@layer zen-base {
+  ::-webkit-scrollbar { width: var(--zen-space-8); height: var(--zen-space-8); }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: var(--zen-space-2) solid transparent; border-radius: 999px; background: var(--zen-divider) content-box; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--zen-ink-faint); }
+  html::-webkit-scrollbar { display: none; }
+}
