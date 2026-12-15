@@ -7,15 +7,15 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct PaneSnapshotCaptureTests {
-    private static func pane(_ token: Int) -> ListResult.Pane {
+    private nonisolated static func pane(_ token: Int) -> ListResult.Pane {
         ListResult.Pane(token: token, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
     }
 
-    private static func tab(_ id: String, _ title: String, active: Bool, panes: [Int]) -> ViewResult.Tab {
+    private nonisolated static func tab(_ id: String, _ title: String, active: Bool, panes: [Int]) -> ViewResult.Tab {
         ViewResult.Tab(key: UUID(), id: id, title: title, active: active, panes: panes.map(pane))
     }
 
-    private static func workspace(active: Bool, tabs: [ViewResult.Tab]) -> ViewResult.Workspace {
+    private nonisolated static func workspace(active: Bool, tabs: [ViewResult.Tab]) -> ViewResult.Workspace {
         ViewResult.Workspace(
             key: UUID(), title: "app", folder: "/work/app", machine: nil, configured: false, worktree: nil,
             active: active, tabs: tabs)
