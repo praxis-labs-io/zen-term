@@ -353,8 +353,12 @@ files change and a burst of writes has settled, and tells each page holding the 
 reloads when it shows one of its files. The watch reads only the files pages have requested from the
 folder, so its cost follows what the pages load, not the folder's size.
 A watch that fails while a page holds its folder, as when
-the server restarted, serves the folder again, and each page holding it loads its file at the new
-URL, since a new server run serves it at another port and token. The server polls rather than watching through each
+the server restarted, serves the folder again, since a new server run serves it at another port and
+token. `PageServedHistory` then puts the new address in WebKit's saved history and restores that, so
+each page showing one of the folder's files loads it there and Back and Forward reach the rest. The
+file shown loads at its new address before the restore, because WebKit ends the web process when a
+restored state gives the document shown another origin. A page showing something else stays as it is until Back or
+Forward reaches one of the old addresses. The server polls rather than watching through each
 platform's own file events, so it needs no dependency and works the same on every machine.
 
 **A Markdown file renders in place.** ZenTerm Server sends a `.md` or `.markdown` file as plain text, and the

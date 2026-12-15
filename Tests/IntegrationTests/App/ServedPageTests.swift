@@ -108,6 +108,78 @@ final class ServedPageTests {
         #expect(await restored.waitForText("fetched", within: 5))
     }
 
+    @Test func backAndForwardReachTheSameFilesAfterTheServerRestarts() async throws {
+        folders.watchFolder = nil
+        let elsewhere = try await LoopbackSite(["/": .init(status: 200, html: "<title>Elsewhere</title>")])
+        defer { elsewhere.stop() }
+        let names = ["first.html", "second.html", "third.html"]
+        for name in names {
+            try "<title>\(name)</title><body style=\"height: 5000px\">".write(
+                to: site.appending(path: name), atomically: true, encoding: .utf8)
+        }
+        let files = names.map { site.appending(path: $0) }
+        let page = PageSurface(folders: folders)
+        let away = PageSurface(folders: folders)
+        defer {
+            page.end()
+            away.end()
+        }
+        page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        for file in files {
+            page.load(file)
+            try #require(await page.settled(within: 10).error == nil)
+        }
+        page.goBack()
+        try #require(await page.settled(within: 5).title == names[1])
+        for address in [files[0], elsewhere.url("/"), files[0]] {
+            away.load(address)
+            try #require(await away.settled(within: 10).error == nil)
+        }
+        away.goBack()
+        try #require(await away.settled(within: 5).title == "Elsewhere")
+        _ = try await away.evaluate("window.untouched = true; sessionStorage.setItem('kept', 'yes')", within: 5)
+        let entries = page.history.map(\.id)
+        let former = try #require(page.servedFolders.first)
+
+        try #require(await root.hc(["server", "stop"]) == 0)
+        let base = try await root.terminalServer().serveFolder(site)
+        try #require(base != former.value)
+        page.servedFolderMoved(former.key, to: base)
+        away.servedFolderMoved(former.key, to: base)
+        #expect(await page.settled(within: 10).title == names[1])
+        #expect(page.history.map(\.id) == entries)
+        #expect(page.history.map(\.file) == files.reversed())
+        page.goBack()
+        await expect(page, shows: files[0], at: base)
+        page.goForward()
+        await expect(page, shows: files[1], at: base)
+        page.goForward()
+        await expect(page, shows: files[2], at: base)
+        page.goToHistoryEntry(try #require(entries.last))
+        await expect(page, shows: files[0], at: base)
+
+        #expect(try await away.evaluate("return window.untouched", within: 5) == "true")
+        #expect(away.history.map(\.file) == [files[0], nil, files[0]])
+        away.goForward()
+        await expect(away, shows: files[0], at: base)
+        #expect(away.history.map(\.offset) == [0, -1, -2])
+        away.goBack()
+        #expect(await away.settled(within: 5).title == "Elsewhere")
+        #expect(try await away.evaluate("return sessionStorage.getItem('kept')", within: 5) == #""yes""#)
+        away.goBack()
+        await expect(away, shows: files[0], at: base)
+        #expect(away.history.map(\.offset) == [2, 1, 0])
+    }
+
+    private func expect(_ page: PageSurface, shows file: URL, at base: URL) async {
+        let load = await page.settled(within: 10)
+        #expect(load.error == nil)
+        #expect(load.status == 200)
+        #expect(load.title == file.lastPathComponent)
+        #expect(page.source == file)
+        #expect(page.url == base.appending(path: file.lastPathComponent))
+    }
+
     private func loadTallPage(_ page: PageSurface) async throws -> URL {
         page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         let tall = site.appending(path: "tall.html")

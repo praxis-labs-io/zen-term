@@ -32,7 +32,9 @@ final class PageSessionRestore {
     func applyDeferred(in webView: WKWebView) -> Bool {
         guard let (state, url, served, refused) = deferred else { return false }
         deferred = nil
-        apply(state, else: url, served: served, refused: refused, in: webView)
+        apply(
+            state.map { page?.servedHistory.current($0) ?? $0 }, else: url,
+            served: served.map { page?.servedFolderSet.moved($0)?.url ?? $0 }, refused: refused, in: webView)
         return true
     }
 
