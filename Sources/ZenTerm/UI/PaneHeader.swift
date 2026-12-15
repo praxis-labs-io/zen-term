@@ -361,6 +361,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
 
         chip.translatesAutoresizingMaskIntoConstraints = false
+        addressBox.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(addressFrameDidChange), name: NSView.frameDidChangeNotification,
+            object: addressBox)
         addressBox.onResize = { [weak self] in
             guard let self, self.content.address != nil else { return }
             self.applyText()
@@ -492,6 +496,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     @objc private func frameDidChange() {
         needsUpdateConstraints = true
+        if addressPicker?.isOpen == true { addressPicker?.refit() }
+    }
+
+    @objc private func addressFrameDidChange() {
         if addressPicker?.isOpen == true { addressPicker?.refit() }
     }
 

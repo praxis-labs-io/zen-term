@@ -114,11 +114,13 @@ final class ListPopover {
     var cardView: NSView? { card }
 
     static func boundedHorizontal(
-        boundsRect: NSRect, maxWidth: CGFloat, containerWidth: CGFloat
+        anchorRect: NSRect, boundsRect: NSRect, maxWidth: CGFloat, containerWidth: CGFloat
     ) -> (x: CGFloat, width: CGFloat) {
         let width = min(maxWidth, boundsRect.width)
-        let idealX = boundsRect.minX + (boundsRect.width - width) / 2
-        let x = max(0, min(idealX, max(0, containerWidth - width)))
+        let idealX = anchorRect.midX - width / 2
+        let minX = max(0, boundsRect.minX)
+        let maxX = max(minX, min(boundsRect.maxX, containerWidth) - width)
+        let x = max(minX, min(idealX, maxX))
         return (x, width)
     }
 
@@ -241,9 +243,11 @@ final class ListPopover {
         let origin = placementView.convert(placementView.bounds, to: contentView)
         let x: CGFloat
         if boundsView != nil, let maxWidth {
+            let anchorRect = anchor.convert(anchor.bounds, to: contentView)
             x =
                 Self.boundedHorizontal(
-                    boundsRect: origin, maxWidth: maxWidth, containerWidth: contentView.bounds.width
+                    anchorRect: anchorRect, boundsRect: origin, maxWidth: maxWidth,
+                    containerWidth: contentView.bounds.width
                 ).x
         } else {
             x = max(Self.margin, min(origin.minX, contentView.bounds.width - size.width - Self.margin))

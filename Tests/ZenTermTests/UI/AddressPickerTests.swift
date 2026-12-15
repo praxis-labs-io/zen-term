@@ -101,26 +101,37 @@ struct AddressPickerTests {
         #expect(state.shown.map(\.caption) == ["This Pane"])
     }
 
-    @Test func boundedHorizontal_capsAtModalPalette_centersInWiderPanes_andFlushesInNarrowerPanes() {
+    @Test func boundedHorizontal_capsAtModalPalette_centersOnAnchorWithinBounds_andFlushesInNarrowerPanes() {
         let wide = ListPopover.boundedHorizontal(
+            anchorRect: NSRect(x: 150, y: 560, width: 620, height: 20),
             boundsRect: NSRect(x: 10, y: 560, width: 880, height: 20),
             maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
         #expect(wide.width == ChromeMetrics.Modal.palette)
-        #expect(wide.x == 10 + (880 - ChromeMetrics.Modal.palette) / 2)
+        #expect(wide.x == 460 - ChromeMetrics.Modal.palette / 2)
 
-        let rightPane = ListPopover.boundedHorizontal(
+        let clampedRight = ListPopover.boundedHorizontal(
+            anchorRect: NSRect(x: 200, y: 560, width: 380, height: 20),
+            boundsRect: NSRect(x: 10, y: 560, width: 620, height: 20),
+            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
+        #expect(clampedRight.width == ChromeMetrics.Modal.palette)
+        #expect(clampedRight.x == 630 - ChromeMetrics.Modal.palette)
+
+        let clampedLeft = ListPopover.boundedHorizontal(
+            anchorRect: NSRect(x: 720, y: 560, width: 140, height: 20),
             boundsRect: NSRect(x: 710, y: 560, width: 680, height: 20),
             maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1400)
-        #expect(rightPane.width == ChromeMetrics.Modal.palette)
-        #expect(rightPane.x == 770)
+        #expect(clampedLeft.width == ChromeMetrics.Modal.palette)
+        #expect(clampedLeft.x == 710)
 
         let narrow = ListPopover.boundedHorizontal(
+            anchorRect: NSRect(x: 100, y: 560, width: 160, height: 20),
             boundsRect: NSRect(x: 40, y: 560, width: 300, height: 20),
             maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
         #expect(narrow.width == 300)
         #expect(narrow.x == 40)
 
         let drawer = ListPopover.boundedHorizontal(
+            anchorRect: NSRect(x: 620, y: 560, width: 280, height: 20),
             boundsRect: NSRect(x: 574, y: 560, width: 416, height: 20),
             maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
         #expect(drawer.width == 416)
