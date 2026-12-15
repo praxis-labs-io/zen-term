@@ -6,4 +6,5 @@ enum SurfaceEvent {
     case search(SearchController.Event)
     case recordLoaded
     case openRemoteFile(RemoteFileLink)
+    case heldLink(HeldLink)
 }

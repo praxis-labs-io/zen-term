@@ -1540,6 +1540,9 @@ extension TabController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
         relay(s, .openRemoteFile(link))
     }
+    func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
+        relay(s, .heldLink(link))
+    }
     func surface(_ s: TerminalSurface, scrollPositionDidChange position: TerminalScrollPosition) {
         relay(s, .scrollPosition(position))
     }

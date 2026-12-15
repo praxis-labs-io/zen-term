@@ -10,7 +10,9 @@ import ZenTermTestSupport
 final class GhosttyOpenURLTests: SurfaceHostSuite {
     private final class LinkRecorder: TerminalSurfaceDelegate {
         private(set) var links: [RemoteFileLink] = []
+        private(set) var held: [HeldLink] = []
         func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) { links.append(link) }
+        func surface(_ s: TerminalSurface, heldLink link: HeldLink) { held.append(link) }
     }
 
     private final class QuietHost: ExternalTerminalIO {
@@ -22,31 +24,45 @@ final class GhosttyOpenURLTests: SurfaceHostSuite {
         func surfaceTerminated(by closer: TerminalCloser) {}
     }
 
-    private func open(_ link: String, in surface: GhosttySurface) -> Bool {
+    private func open(
+        _ link: String, in surface: GhosttySurface,
+        kind: ghostty_action_open_url_kind_e = GHOSTTY_ACTION_OPEN_URL_KIND_UNKNOWN
+    ) -> Bool {
         link.withCString { ptr in
             var action = ghostty_action_s()
             action.tag = GHOSTTY_ACTION_OPEN_URL
-            action.action.open_url = ghostty_action_open_url_s(
-                kind: GHOSTTY_ACTION_OPEN_URL_KIND_UNKNOWN, url: ptr, len: UInt(link.utf8.count))
+            action.action.open_url = ghostty_action_open_url_s(kind: kind, url: ptr, len: UInt(link.utf8.count))
             return surface.handle(action)
         }
     }
 
-    @Test func aPathOpenedInAPaneOnAnotherMachineGoesToTheDelegateNamingThatMachine() throws {
+    @Test func aFoundLinkInAPaneOnAnotherMachineGoesToTheDelegateAndAProgramsLinkIsHeld() throws {
         let host = QuietHost()
         let recorder = LinkRecorder()
         let surface = mount(GhosttySurface())
         surface.delegate = recorder
         _ = surface.startExternal(TerminalSurfaceConfig(machine: "air"), host: host)
         try requireStarted(surface)
+        let osc8 = GHOSTTY_ACTION_OPEN_URL_KIND_OSC8
 
         #expect(open("/Users/drew/a.md", in: surface))
         #expect(open("file:///Users/drew/b.md", in: surface))
+        #expect(open("/Users/drew/Tool.app", in: surface))
+        #expect(open("/Users/drew/c.md", in: surface, kind: osc8))
+        #expect(open("/Users/drew/Tool.app", in: surface, kind: osc8))
+        #expect(open("x-custom://do", in: surface, kind: osc8))
 
         #expect(
             recorder.links == [
                 RemoteFileLink(path: "/Users/drew/a.md", machine: "air"),
                 RemoteFileLink(path: "/Users/drew/b.md", machine: "air"),
+                RemoteFileLink(path: "/Users/drew/Tool.app", machine: "air"),
+            ])
+        #expect(
+            recorder.held == [
+                .remoteFileNeedsConfirmation(RemoteFileLink(path: "/Users/drew/c.md", machine: "air")),
+                .refused(target: "/Users/drew/Tool.app", reason: .runsCode),
+                .needsConfirmation(try #require(URL(string: "x-custom://do"))),
             ])
         withExtendedLifetime(host) {}
     }
