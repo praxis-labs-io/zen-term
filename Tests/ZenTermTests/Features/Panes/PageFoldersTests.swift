@@ -1,5 +1,6 @@
 import Foundation
 import PageKit
+import TerminalKit
 import Testing
 import ZenTermTestSupport
 
@@ -36,8 +37,10 @@ struct PageFoldersTests {
     private final class Page: ServedPage {
         var changed: [URL] = []
         var moved: [URL] = []
+        var returned: [URL] = []
         func servedFolderChanged(_ folder: URL) { changed.append(folder) }
         func servedFolderMoved(_ folder: URL, to base: URL) { moved.append(base) }
+        func servedFolderReturned(_ folder: URL) { returned.append(folder) }
     }
 
     private func folders(_ server: Server) -> PageFolders {
@@ -95,6 +98,86 @@ struct PageFoldersTests {
 
         #expect(server.stopped == [siteHere])
         #expect(folders.servedFolders == [otherHere])
+    }
+
+    @Test(arguments: [
+        (TerminalServer.FolderRefusal.missing, PageFolderRefusal.missing), (.unreachable, .unreachable),
+    ])
+    func aRefusedFolderIsAskedForAgain_andItsPageHearsWhenItIsServed(
+        thrown: TerminalServer.FolderRefusal, refusal: PageFolderRefusal
+    ) async throws {
+        let server = Server()
+        let folders = folders(server)
+        let serves = folders.serveFolder
+        var refusals = 3
+        folders.serveFolder = { folder in
+            guard refusals == 0 else {
+                refusals -= 1
+                throw thrown
+            }
+            return try await serves!(folder)
+        }
+        let page = Page()
+
+        await #expect(throws: refusal) { try await folders.serve(site, on: nil, for: page) }
+        for _ in 0..<50 where page.returned.isEmpty { await Task.yield() }
+        #expect(page.returned == [site])
+        #expect(folders.servedFolders == [siteHere])
+        #expect(try await folders.serve(site, on: nil, for: page) == URL(string: "http://127.0.0.1:4001/here/site/"))
+    }
+
+    @Test func aRefusedFolderIsAskedForAgainForALaterPage_afterTheFirstWentAway() async throws {
+        let server = Server()
+        let folders = folders(server)
+        let serves = folders.serveFolder
+        var refusing = true
+        folders.serveFolder = { folder in
+            if refusing { throw TerminalServer.FolderRefusal.missing }
+            return try await serves!(folder)
+        }
+        var first: Page? = Page()
+        await #expect(throws: PageFolderRefusal.missing) { try await folders.serve(site, on: nil, for: first!) }
+        first = nil
+        await settle()
+
+        let later = Page()
+        await #expect(throws: PageFolderRefusal.missing) { try await folders.serve(site, on: nil, for: later) }
+        refusing = false
+        for _ in 0..<50 where later.returned.isEmpty { await Task.yield() }
+        #expect(later.returned == [site])
+    }
+
+    @Test func aRefusedFolderNoPageHoldsIsNotAskedForAgain() async {
+        let server = Server()
+        let folders = folders(server)
+        var asked = 0
+        folders.serveFolder = { _ in
+            asked += 1
+            throw TerminalServer.FolderRefusal.missing
+        }
+        let page = Page()
+
+        await #expect(throws: PageFolderRefusal.missing) { try await folders.serve(site, on: nil, for: page) }
+        folders.keep([], for: page)
+        await settle()
+        let after = asked
+        await settle()
+        #expect(asked == after)
+        #expect(page.returned.isEmpty)
+    }
+
+    @Test func anotherRefusalIsNotAskedForAgain() async {
+        let folders = PageFolders()
+        folders.serveAgainDelays = [.zero]
+        var asked = 0
+        folders.serveFolder = { _ in
+            asked += 1
+            throw PageFolders.NoServer()
+        }
+
+        await #expect(throws: PageFolders.NoServer.self) { try await folders.serve(site, on: nil, for: Page()) }
+        await settle()
+        #expect(asked == 1)
     }
 
     @Test func aServedURLNamesItsFolderOnThisMacUntilNoPageHoldsIt() async throws {

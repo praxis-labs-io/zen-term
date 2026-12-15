@@ -11,8 +11,11 @@ import WorktreeKit
                 section(
                     "Confirm cards: closing",
                     [
-                        ("Pane", CloseWarning.prompt(closing: .pane, naming: [])),
-                        ("Drawer", CloseWarning.prompt(closing: .drawer, naming: [])),
+                        ("Pane", CloseWarning.prompt(closing: .pane(running: nil), naming: [])),
+                        ("Pane, program", CloseWarning.prompt(closing: .pane(running: "vim"), naming: [])),
+                        ("Drawer", CloseWarning.prompt(closing: .drawer(running: nil), naming: [])),
+                        ("Drawer, program", CloseWarning.prompt(closing: .drawer(running: "npm"), naming: [])),
+                        ("Float, program", CloseWarning.prompt(closing: .float(running: "htop"), naming: [])),
                         ("Tab", CloseWarning.prompt(closing: .tab, naming: running)),
                         ("Workspace", CloseWarning.prompt(closing: .workspace("zen-term"), naming: running)),
                         ("Window", CloseWarning.prompt(closing: .window, naming: running, closingOtherWindows: 1)),

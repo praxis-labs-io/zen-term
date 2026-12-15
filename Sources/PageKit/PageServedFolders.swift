@@ -6,6 +6,8 @@ final class PageServedFolders {
     // Each folder this page loaded a file from, and the URL that serves it.
     private(set) var bases: [URL: URL] = [:]
     private var pending: (id: UUID, folders: Set<URL>)?
+    // A folder refused as missing or out of reach stays held while its failure shows, so its server says when it is back.
+    private var refused: URL?
     private let server: PageFolderServer?
     weak var page: PageSurface?
 
@@ -92,11 +94,22 @@ final class PageServedFolders {
 
     func releaseStaleHolds() {
         guard let page else { return }
-        server?.keep(Set(bases.keys).union(pending?.folders ?? []), for: page)
+        server?.keep(Set(bases.keys).union(pending?.folders ?? []).union([refused].compactMap { $0 }), for: page)
+    }
+
+    /// Holds `folder`, which the server refused, until `releaseRefused()`.
+    func holdRefused(_ folder: URL) { refused = folder }
+
+    /// Lets go of a refused folder once its failure no longer shows.
+    func releaseRefused() {
+        guard refused != nil else { return }
+        refused = nil
+        releaseStaleHolds()
     }
 
     func end() {
         pending = nil
+        refused = nil
         bases.removeAll()
         guard let page else { return }
         server?.keep([], for: page)

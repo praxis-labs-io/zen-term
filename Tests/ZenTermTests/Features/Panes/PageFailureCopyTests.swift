@@ -28,6 +28,34 @@ struct PageFailureCopyTests {
         #expect(shown(copy.message) == "ZenTerm couldn't show report.html.")
     }
 
+    @Test func aMissingFileNamesTheFile() {
+        let file = URL(fileURLWithPath: "/tmp/site/report.html")
+        let copy = PageFailureCopy(PageFailure(url: file, code: nil, message: "No file", missing: .file))
+        #expect(copy.title == "File Not Found")
+        #expect(shown(copy.message) == "report.html was moved or deleted.")
+    }
+
+    @Test func aMissingFolderNamesTheFolder() {
+        let file = URL(fileURLWithPath: "/tmp/out/report.html")
+        let copy = PageFailureCopy(PageFailure(url: file, code: nil, message: "not served", missing: .folder))
+        #expect(copy.title == "Folder Not Found")
+        #expect(shown(copy.message) == "The out folder was moved or deleted.")
+    }
+
+    @Test func aMissingFolderOpenedItselfNamesItself() {
+        let folder = URL(fileURLWithPath: "/tmp/out", isDirectory: true)
+        let copy = PageFailureCopy(PageFailure(url: folder, code: nil, message: "not served", missing: .folder))
+        #expect(shown(copy.message) == "The out folder was moved or deleted.")
+    }
+
+    @Test func aMacOutOfReachNamesTheMacNotTheFile() {
+        let file = URL(fileURLWithPath: "/tmp/out/report.html")
+        let copy = PageFailureCopy(
+            PageFailure(url: file, code: nil, message: "unreachable", missing: .machine("omakase-mini")))
+        #expect(copy.title == "Can't Reach omakase-mini")
+        #expect(shown(copy.message) == "The page loads when omakase-mini reconnects.")
+    }
+
     @Test func aFailureOfZenTermsOwnKeepsItsMessage() {
         let copy = PageFailureCopy(PageFailure(url: nil, code: nil, message: "The machine has no ssh login."))
         #expect(copy.message == "The machine has no ssh login.")
@@ -45,7 +73,7 @@ struct PageFailureCopyTests {
         let offset = shown(message).distance(from: shown(message).startIndex, to: start)
         let withStop = (name + ".") as NSString
         let fits = withStop.size(withAttributes: [.font: ChromeType.font(.small)]).width.rounded(.up)
-        for width in stride(from: fits, through: ChromeMetrics.Modal.compact, by: 2) {
+        for width in stride(from: fits, through: ChromeMetrics.PaneState.messageWidth, by: 2) {
             let breaks = lineStarts(of: message, wrappedAt: width).map { visibleOffset(of: $0, in: message) }
             #expect(
                 breaks.allSatisfy { $0 <= offset || $0 >= offset + name.count },
