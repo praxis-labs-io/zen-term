@@ -12,35 +12,36 @@ final class AgentContextTests: XCTestCase {
         + "or a page you are building, in a web pane beside you: `zen pane open <file or URL> --split right`. "
         + "Keep ordinary replies in chat."
 
-    func test_aPaneOnThisMac_namesItsTokenAsZenPane_andItsMachine() {
-        let context = AgentContext(pane: "31", paneIsZenPane: true, machine: "studio", name: "lead", parent: nil)
+    func test_aPaneOnThisMac_prefersItsAddressAndNamesItsMachine() {
+        let context = resolvedContext(pane: pane(token: 31, address: "t7"), machine: "studio")
 
         XCTAssertEqual(
             context.text(for: .claude),
-            "This session runs in ZenTerm pane 31 (`$ZEN_PANE`), the user's terminal, on the machine `studio`. "
+            "This session runs in ZenTerm pane t7, the user's terminal, on the machine `studio`. "
                 + "The `zen` CLI controls it.\n\n\(claudeFirstAction)")
     }
 
     func test_aHelperForClaude_isToldHowToReportToItsParent() {
-        let context = AgentContext(pane: "34", paneIsZenPane: true, machine: nil, name: "review", parent: "31")
+        let context = resolvedContext(
+            pane: pane(token: 34, name: "review", parent: 31, parentAddress: "t7"), machine: nil)
 
         let lines = context.text(for: .claude).split(separator: "\n", omittingEmptySubsequences: false)
         XCTAssertEqual(
             lines[0],
-            "This session runs in ZenTerm pane 34 (`$ZEN_PANE`), the user's terminal. The `zen` CLI controls it.")
+            "This session runs in ZenTerm pane 34, the user's terminal. The `zen` CLI controls it.")
         XCTAssertEqual(
             String(lines[1]),
-            #"You are helper `review`, started by pane 31. When done or stuck, report with "#
-                + #"`zen pane send --pane 31 --enter "<result>"`, then stop. Put a question about your task to "#
-                + #"pane 31 the same way, not AskUserQuestion, then end your turn: the answer arrives as your "#
+            #"You are helper `review`, started by pane t7. When done or stuck, report with "#
+                + #"`zen pane send --pane t7 --enter "<result>"`, then stop. Put a question about your task to "#
+                + #"pane t7 the same way, not AskUserQuestion, then end your turn: the answer arrives as your "#
                 + #"next message. A send that prints `{"queued":true}` arrives on its own once the user sends or "#
                 + #"clears their text, or, in Claude Code, stops typing for 60 seconds; don't send it again."#)
         XCTAssertFalse(context.text(for: .claude).contains("zen tab rename"))
     }
 
     func test_aHelperOnAnotherMac_namesItsTerminal_andItsParentAsThisMachineReachesIt() {
-        let context = AgentContext(
-            pane: "t2", paneIsZenPane: false, machine: "air", name: nil, parent: "c9768932/t1")
+        let context = resolvedContext(
+            pane: pane(address: "t2", parentAddress: "c9768932/t1"), machine: "air")
 
         let text = context.text(for: .pi)
         XCTAssertTrue(
@@ -53,7 +54,7 @@ final class AgentContextTests: XCTestCase {
     }
 
     func test_codexContextNamesTheSkillAndPreservesTheParentAddress() {
-        let context = AgentContext(pane: "t2", paneIsZenPane: false, machine: "air", name: nil, parent: "studio/t1")
+        let context = resolvedContext(pane: pane(address: "t2", parentAddress: "studio/t1"), machine: "air")
 
         let text = context.text(for: .codex)
         XCTAssertTrue(text.contains("load the `$zen` skill"))
@@ -62,29 +63,22 @@ final class AgentContextTests: XCTestCase {
     }
 
     func test_aParentThatIsNoPlainAddress_givesNoHelperLine_andNamesCannotBreakTheirQuotes() {
-        let context = AgentContext(
-            pane: "34", paneIsZenPane: true, machine: "a`b\nc", name: "x`y", parent: "31; rm -rf ~")
+        let context = resolvedContext(
+            pane: pane(token: 34, name: "x`y", parentAddress: "31; rm -rf ~"), machine: "a`b\nc")
 
         XCTAssertNil(context.helper)
         XCTAssertEqual(context.machine, "a'b c")
         XCTAssertEqual(
-            AgentContext(pane: "34", paneIsZenPane: true, machine: nil, name: "x`y", parent: "31").helper?.name,
+            resolvedContext(pane: pane(token: 34, name: "x`y", parent: 31), machine: nil).helper?.name,
             "x'y")
-    }
-
-    func test_onlyAPaneWhoseTokenIsZenPane_isCalledZenPane() {
-        XCTAssertTrue(AgentContext.isZenPane(token: 31, environment: ["ZEN_PANE": "31"]))
-        XCTAssertFalse(AgentContext.isZenPane(token: nil, environment: [:]), "a pane another Mac started has neither")
-        XCTAssertFalse(AgentContext.isZenPane(token: 31, environment: [:]))
-        XCTAssertFalse(AgentContext.isZenPane(token: 31, environment: ["ZEN_PANE": "32"]))
     }
 
     func test_antigravityHookReturnsOneSystemMessageForRootAndHelper() throws {
         let command = try XCTUnwrap(
             try Zen.parseAsRoot(["context", "--agent", "agy", "--hook-json"]) as? ContextCommand)
-        let root = AgentContext(pane: "31", paneIsZenPane: true, machine: "air", name: nil, parent: nil)
-        let helper = AgentContext(
-            pane: "32", paneIsZenPane: true, machine: "air", name: "review \"🧪\"", parent: "31")
+        let root = resolvedContext(pane: pane(token: 31, address: "t7"), machine: "air")
+        let helper = resolvedContext(
+            pane: pane(token: 32, address: "t8", name: "review \"🧪\"", parent: 31), machine: "air")
         for context in [root, helper] {
             let json = try JSONDecoder().decode(
                 [String: [[String: [String: String]]]].self, from: Data(try command.output(for: context).utf8))
@@ -108,5 +102,24 @@ final class AgentContextTests: XCTestCase {
         } catch {
             XCTAssertEqual(error.exitCode, 1)
         }
+    }
+
+    func test_aHelperUsesItsParentsTokenWhenItsAddressDoesNotResolveToTheParent() {
+        let pane = pane(token: 34, address: "t8", parent: 31, parentAddress: "t7")
+        let context = AgentContext(pane: pane, machine: nil) { _ in false }
+
+        XCTAssertTrue(context.text(for: .claude).contains(#"`zen pane send --pane 31 --enter "<result>"`"#))
+    }
+
+    private func resolvedContext(pane: ListResult.Pane, machine: String?) -> AgentContext {
+        AgentContext(pane: pane, machine: machine) { _ in true }
+    }
+
+    private func pane(
+        token: Int? = nil, address: String? = nil, name: String? = nil, parent: Int? = nil, parentAddress: String? = nil
+    ) -> ListResult.Pane {
+        .init(
+            token: token, address: address, drawer: nil, title: "", cwd: nil, busy: false, agent: nil,
+            name: name, parent: parent, parentAddress: parentAddress)
     }
 }

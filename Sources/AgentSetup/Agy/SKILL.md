@@ -5,7 +5,7 @@ description: Use the zen CLI to list and control ZenTerm panes, start helper age
 
 # zen
 
-Use this skill in a ZenTerm pane, where `HC_TERMINAL_ID` is set. The SessionStart hook gives you your pane and machine, and your parent if you are a helper. Run `zen list --pretty` before starting work to see the panes already running. Use `zen --help` and `zen help pane run` for the installed CLI's arguments.
+Use this skill in a ZenTerm pane. `$HC_TERMINAL_ID` is the terminal ID on the server where the shell runs. The SessionStart hook gives you your pane and machine, and your parent if you are a helper. Run `zen list --pretty` before starting work to see the panes already running. Use `zen --help` and `zen help pane run` for the installed CLI's arguments.
 
 ## Antigravity tools
 
@@ -15,7 +15,9 @@ Use this skill in a ZenTerm pane, where `HC_TERMINAL_ID` is set. The SessionStar
 
 ## Panes and helpers
 
-- `zen pane get` shows your pane and any helper name and parent. `zen list --pretty` marks your pane as `you`. Use a pane's name, token or address to target it.
+- Use the pane's terminal address, such as `t7` or `air/t7`, to target it. `zen context`, `zen list --pretty` and `zen pane get --pretty` show the address when present. Pane targets also accept names and numeric tokens.
+- `$ZEN_PANE`, when set, is the local integer nav token. Use the token for a web pane or any pane without an address. An optional pane target defaults to your pane.
+- In JSON from `zen list` or `zen pane get`, use `address` before `token`. For a helper's parent use `parent_address` before `parent`. `zen list --pretty` marks your pane as `you`. `zen pane run` and `zen pane split` return the new terminal's `address`.
 - Run builds, tests and watchers in a named pane, for example `zen pane run --name tests -- swift test`. Use `zen pane read --pane tests --lines 40` to read output. Use `zen wait tests` for completion or `zen pane run --name dev --wait --output "ready" -- npm run dev` for a readiness line. Read an existing pane before starting another copy.
 - Start an Antigravity helper with `zen pane run --name review --task "Review the patch. Report findings without editing." -- zen agy`. Give it a scope and a result to report. `zen wait review` reports a stop, exit or message. Read the result before closing your helper pane.
 - Use `--task-file <path>` in place of `--task` to give a helper its first message from a local UTF-8 file.

@@ -10,9 +10,11 @@ extension ControlResponder {
         if let path = request.args.path, !path.hasPrefix("/") {
             return reply(.failure(ControlError(.badRequest, "pane.snapshot needs an absolute path, not \(path).")))
         }
+        let address: String?
         let target: (token: Int, content: NSView, window: WindowController, tab: TabID)
         if let place = pages.page(request.args.pane, for: request) {
             if let refusal = PageResponder.floatRefusal(place) { return reply(.failure(refusal)) }
+            address = nil
             target = (place.pane.token, place.page.view, place.window, place.tab)
         } else {
             guard request.caller?.terminal == nil else {
@@ -26,6 +28,7 @@ extension ControlResponder {
                     case .terminal(let surface): surface.view
                     case .page(let page): page.view
                     }
+                address = place.pane.surface.flatMap(terminalAddress)
                 target = (place.pane.token, view, place.window, place.tab)
             }
         }
@@ -43,7 +46,7 @@ extension ControlResponder {
             do {
                 let relayed = request.caller?.terminal != nil
                 let result = try await PaneSnapshot.take(
-                    token: target.token, content: target.content, window: target.window.window,
+                    token: target.token, address: address, content: target.content, window: target.window.window,
                     path: relayed ? nil : request.args.path
                 ) {
                     PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
