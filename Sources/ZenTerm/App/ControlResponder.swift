@@ -30,6 +30,7 @@ struct ControlResponder {
     }
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
+        if let error = localPageRefusal(request) { return reply(.failure(error)) }
         if let error = ambiguousWebTarget(request) { return reply(.failure(error)) }
         switch request.cmd {
         case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
@@ -84,7 +85,9 @@ struct ControlResponder {
         }
     }
 
-    var pages: PageResponder { PageResponder(windows: windows, raise: { [self] in raise($0) }, waits: pageWaits) }
+    var pages: PageResponder {
+        PageResponder(windows: windows, raise: { [self] in raise($0) }, localScope: localPageScope, waits: pageWaits)
+    }
 
     func locate(pane token: Int) -> (window: WindowController, tab: TabID, pane: PaneHandle)? {
         for window in windows() {

@@ -47,10 +47,11 @@ nonisolated enum LayoutMerge {
             let localPage = local[token]
             let remotePage = remote[token]
             var terminal = terminal
-            if let localPage, localPage.url == page.url, localPage != before[token], let state = localPage.sessionState
+            if let localPage, localPage.matchesSession(of: page), localPage != before[token],
+                let state = localPage.sessionState
             {
                 terminal.page?.sessionState = state
-            } else if let remotePage, remotePage.url == page.url {
+            } else if let remotePage, remotePage.matchesSession(of: page) {
                 terminal.page?.sessionState = remotePage.sessionState
             }
             return terminal

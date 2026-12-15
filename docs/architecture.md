@@ -423,10 +423,18 @@ without looking at this Mac's disk, `PageFolders` keys each folder by its machin
 `folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
 served URL through its tunnel.
 
-**Web panes on the same machine share their sign-ins.** `PageSurface` uses WebKit's default
-store for this Mac. Remote pages use a persistent `WKWebsiteDataStore` identified by their
-machine's stable ID. A restore chooses the same store from the tab's machine. WebKit keeps
-each store's cookies and website data separate on this Mac.
+**Web panes have separate website stores by machine and agent.** `PageSurface` uses WebKit's
+default store for the person's pages on this Mac. The person's remote pages use a persistent
+`WKWebsiteDataStore` identified by their machine's stable ID. An agent's pages use a persistent
+store identified by the page's machine and the nearest live agent's terminal identity at open.
+This lets a sign-in in the agent's float carry to its split, tab and drawer pages. The layout
+keeps that identity, so a restored page reopens its store. A terminal run without ZenTerm Server
+uses its pane token with an app instance ID.
+
+`PageCallerScope` limits page commands and web pane snapshots and closes made by local
+agent callers. It checks that a page belongs to the caller's agent and that its recorded
+opener is the caller or a descendant. Local callers without a live agent in their pane or
+an ancestor retain access to all web panes.
 
 **zen on another machine reaches this Mac's app through both servers.** The app registers its
 control socket with its own server (`app.register`) at launch. A pane this app started on another
@@ -453,9 +461,9 @@ and mints the stored token when it is free. A page whose parent has no live term
 restore, as it would have when its parent closed. Another writer's tree matches a page leaf by
 its token, so the page keeps its history and the URL shown here. A drawer's page is stored in its
 edge and restores there, open or closed as it was. A page in another machine's
-workspace loads its URL on the Mac that shows it. A document holding a page is written in schema
-3, and one without in schema 2. An app that predates web panes would read a page leaf as a pane
-with no terminal and start a shell over it, so it reads schema 3 as newer and never writes it.
+workspace loads its URL on the Mac that shows it. A document with an agent-owned page uses schema
+4 so older clients cannot reopen the page in the person's website store or remove its ownership.
+A document with other pages uses schema 3. A document without pages uses schema 2.
 
 **A restored page keeps its history and scroll.** The page leaf also stores `sessionState`,
 `WKWebView.interactionState`, read whenever the layout is captured. It is opaque and tied to

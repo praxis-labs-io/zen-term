@@ -91,9 +91,10 @@ final class PageFloats: NSObject {
 
     func contains(token: Int) -> Bool { entries.contains { $0.token == token } }
 
-    func open(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
+    func open(_ launch: PageLaunch, cwd: URL?) -> Int {
         let page = PageSurface(
-            folders: folders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base, favicons: favicons)
+            folders: folders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base, favicons: favicons,
+            agentID: launch.agentID)
         page.theme = PageTheme.variables()
         page.delegate = self
         page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
@@ -103,7 +104,7 @@ final class PageFloats: NSObject {
             card: ToolFloat.paneCard, content: page.view, header: header(of: page, token: token, cwd: cwd)
         ) { [weak self] in self?.close(token: token) }
         overlay.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
-        entries.append(Entry(token: token, page: page, record: record, overlay: overlay))
+        entries.append(Entry(token: token, page: page, record: launch.record, overlay: overlay))
         host.addSubview(overlay)
         NSLayoutConstraint.activate([
             overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
@@ -111,7 +112,7 @@ final class PageFloats: NSObject {
             overlay.topAnchor.constraint(equalTo: host.topAnchor),
             overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ])
-        try? page.load(address, folder: cwd)
+        try? page.load(launch.address, folder: cwd)
         overlay.animateIn()
         onShown?()
         page.focus()

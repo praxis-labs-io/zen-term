@@ -30,11 +30,17 @@ extension ControlResponder {
         case .success(let size): sizing = size
         }
         let record = PaneRecord(name: request.args.name, parent: request.caller?.pane)
+        let agentID = request.caller?.pane.flatMap(pageAgent)
+        func launch(_ address: String) -> PageLaunch {
+            PageLaunch(address: address, record: record, agentID: agentID)
+        }
         let opened: Result<(WindowController, TabID, Int), ControlError>
         if request.args.float == true {
-            opened = openFloatPage(address, cwd: folder, record: record, for: request)
+            opened = openOverTab(address, cwd: folder, for: request) { _, controller, address, folder in
+                .success(controller.openFloatPage(launch(address), cwd: folder))
+            }
         } else if let drawer = args.drawer {
-            opened = openDrawerPage(address, at: DrawerEdge(drawer), cwd: folder, record: record, for: request)
+            opened = openDrawerPage(address, at: DrawerEdge(drawer), cwd: folder, launch: launch, for: request)
         } else if request.args.newTab == true || request.args.dir == nil {
             opened = tabAnchor(request).flatMap { context in
                 let workspace = context.window.runningWorkspaces().first { $0.id == context.workspace }
@@ -43,7 +49,7 @@ extension ControlResponder {
                 return Self.pageAddress(address, in: cwd, local: local).flatMap { address in
                     guard
                         let (tab, token) = context.window.openPageTab(
-                            in: context.workspace, address: address, cwd: cwd, record: record)
+                            in: context.workspace, page: launch(address), cwd: cwd)
                     else { return .failure(ControlError(.refused, "No tab could open here.")) }
                     return .success((context.window, tab, token))
                 }
@@ -67,8 +73,8 @@ extension ControlResponder {
                 return Self.pageAddress(address, in: cwd, local: local).flatMap { address in
                     guard
                         let token = anchor.window.openPage(
-                            address, beside: anchor.token, in: anchor.tab,
-                            toward: request.args.dir == .down ? .down : .right, cwd: cwd, record: record)
+                            launch(address), beside: anchor.token, in: anchor.tab,
+                            toward: request.args.dir == .down ? .down : .right, cwd: cwd)
                     else { return .failure(ControlError(.refused, "Pane \(anchor.token) has no room to split.")) }
                     return .success((anchor.window, anchor.tab, token))
                 }
@@ -118,21 +124,16 @@ extension ControlResponder {
             "page.open takes drawer without dir, new_tab, float, width or height: a drawer keeps its edge's size.")
     }
 
-    private func openFloatPage(
-        _ address: String, cwd: URL?, record: PaneRecord, for request: ControlRequest
-    ) -> Result<(WindowController, TabID, Int), ControlError> {
-        openOverTab(address, cwd: cwd, for: request) { _, controller, address, folder in
-            .success(controller.openFloatPage(address, cwd: folder, record: record))
-        }
-    }
-
     // A page takes an idle shell's edge, and one running a program only with `force`.
     private func openDrawerPage(
-        _ address: String, at edge: DrawerEdge, cwd: URL?, record: PaneRecord, for request: ControlRequest
+        _ address: String, at edge: DrawerEdge, cwd: URL?, launch: (String) -> PageLaunch, for request: ControlRequest
     ) -> Result<(WindowController, TabID, Int), ControlError> {
         openOverTab(address, cwd: cwd, for: request) { place, controller, address, folder in
             let held = controller.drawerHandle(edge)
             if let held, let refusal = Self.replacementRefusal(of: held, at: edge, for: request.caller) {
+                return .failure(refusal)
+            }
+            if let held, let refusal = localPageScope(for: request)?.refusal(of: .paneClose, targeting: held) {
                 return .failure(refusal)
             }
             if request.args.force != true, let held, held.page == nil,
@@ -140,7 +141,7 @@ extension ControlResponder {
             {
                 return .failure(stakes.refusal(closing: CloseWarning.drawerName(edge)))
             }
-            return .success(controller.openDrawerPage(address, at: edge, cwd: folder, record: record))
+            return .success(controller.openDrawerPage(launch(address), at: edge, cwd: folder))
         }
     }
 

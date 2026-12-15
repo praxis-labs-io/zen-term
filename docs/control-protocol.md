@@ -33,11 +33,17 @@ only until that login's run ends. A process that can read the login's environmen
 the token too, so it stops blind callers, not one that targets the login. The app never
 logs an askpass prompt or answer.
 
-Web panes on the same machine share their sign-ins and website storage. This Mac's panes use
-WebKit's default store. Each other machine has a persistent store that a restored pane reopens.
-A process of the user can act in those sessions with `page.eval`, as `pane.send` lets it type
-into a terminal. For a web float, `page.read`, `page.eval` and `pane.snapshot` refuse while it is
-open. `pane.snapshot` refuses every other pane of the tab the float covers, so no caller reads
+Pages the person opens on this Mac use WebKit's default store. Each other machine has a
+persistent store for pages the person opens there. An agent has its own persistent store per
+machine, shared by its split, tab, drawer and float pages. A restored pane reopens its store.
+
+A local caller with a live agent in its pane or an ancestor pane can use `page.navigate`,
+`page.read`, `page.eval`, `page.console`, `page.wait`, `pane.snapshot` and `pane.close` only on
+web panes its pane or a descendant opened in that agent's session. Other web panes return
+`not_found`. Local shell callers without an agent keep access to every web pane. These rules
+apply to the claimed caller pane, which processes of the same user can supply.
+
+For a web float, `page.read`, `page.eval` and `pane.snapshot` refuse while it is open. `pane.snapshot` refuses every other pane of the tab the float covers, so no caller reads
 what the person types into it.
 
 ZenTerm Server relays a request from a terminal on another machine with `caller.terminal`, the
@@ -445,8 +451,9 @@ and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open
 440pt` sends it.
 
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
-without taking focus. A page already there loads `address`, keeps its token, and takes the new `name` and `parent`. An
-idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
+without taking focus. An existing page in the caller's website store loads `address`, keeps its token, and takes the
+new `name` and `parent`. A local agent can replace only a page it can reach. A shell caller opening a drawer with
+an agent's page replaces it with a new page in the shell caller's store. An idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
 true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. In a
 tab in Focus Mode on another pane, the drawer shows once Focus Mode ends, or at once with `focus`. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
 `bad_request`.
@@ -458,7 +465,7 @@ outside it or its tab closes, and with its parent, and the layout keeps none. Wh
 `page.read`, `page.eval` and `pane.snapshot` on it are `refused`, and so is `pane.snapshot` on any
 other pane of its tab, since the float covers them: a caller could read what the person types.
 `page.navigate`, `page.console`, `page.wait` and `pane.close` work on it as on any web pane. Its
-sign-ins land in the store for the tab's machine. A float covers its tab at the float's size, so
+sign-ins land in the caller's website store for the tab's machine. A float covers its tab at the float's size, so
 `float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`. To wait for a float, use
 `page.wait` with its URL. Opening one with `wait_for` is a `bad_request`, and navigating one with
 `wait_for` is `refused`.

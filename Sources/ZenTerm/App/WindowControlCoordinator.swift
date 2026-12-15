@@ -123,14 +123,14 @@ final class WindowControlCoordinator {
         workspace(id: id).map(listing(of:))
     }
 
-    func hasAgent(atOrAbove token: Int) -> Bool {
+    func agentPane(atOrAbove token: Int) -> Int? {
         var seen: Set<Int> = []
         var next: Int? = token
         while let current = next, seen.insert(current).inserted, let found = familyPane(token: current) {
-            if found.window.runsAgent(found.pane) { return true }
+            if found.window.runsAgent(found.pane) { return current }
             next = found.pane.record.parent
         }
-        return false
+        return nil
     }
 
     private func familyPane(token: Int) -> (window: WindowController, pane: PaneHandle)? {
@@ -333,7 +333,7 @@ final class WindowControlCoordinator {
             guard let owner, !owner.didTearDown else { return }
             for window in owner.controlCoordinator.familyWindows {
                 for (tab, pane) in window.controlCoordinator.floatPanes()
-                where pane.record.parent.map({ !window.hasAgent(atOrAbove: $0) }) ?? false {
+                where pane.record.parent.map({ window.agentPane(atOrAbove: $0) == nil }) ?? false {
                     window.removePane(pane.token, in: tab, by: .agent)
                 }
             }

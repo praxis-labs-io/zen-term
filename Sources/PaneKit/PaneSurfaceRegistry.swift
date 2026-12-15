@@ -5,11 +5,11 @@ import TerminalKit
 @MainActor
 public final class PaneSurfaceRegistry {
     private var contents: [PaneID: PaneContent] = [:]
-    private var pageAddresses: [PaneID: String] = [:]
+    private var pageOpenings: [PaneID: PaneContent.Opening] = [:]
     private let makeSurface: () -> TerminalSurface
-    private let makePage: () -> PageSurface
+    private let makePage: (String?) -> PageSurface
 
-    public init(makeSurface: @escaping () -> TerminalSurface, makePage: @escaping () -> PageSurface) {
+    public init(makeSurface: @escaping () -> TerminalSurface, makePage: @escaping (String?) -> PageSurface) {
         self.makeSurface = makeSurface
         self.makePage = makePage
     }
@@ -30,15 +30,15 @@ public final class PaneSurfaceRegistry {
 
     /// What a leaf with no content yet opens as once `apply` creates it, nil for a leaf that has content.
     public func opening(for id: PaneID) -> PaneContent.Opening? {
-        if let address = pageAddresses[id] { return .page(address: address) }
+        if let opening = pageOpenings[id] { return opening }
         return contents[id] == nil ? .shell : nil
     }
 
     /// Sets what a leaf with no content yet opens as, until the next `apply`.
     public func open(_ id: PaneID, as opening: PaneContent.Opening) {
         switch opening {
-        case .shell: pageAddresses[id] = nil
-        case .page(let address): pageAddresses[id] = address
+        case .shell: pageOpenings[id] = nil
+        case .page: pageOpenings[id] = opening
         }
     }
 
@@ -46,7 +46,7 @@ public final class PaneSurfaceRegistry {
     public func endAll(by closer: TerminalCloser) {
         for content in contents.values { content.end(by: closer) }
         contents.removeAll()
-        pageAddresses.removeAll()
+        pageOpenings.removeAll()
     }
 
     /// Ends removed leaves' content, closed by `closer`, and returns new content, made from what each created leaf
@@ -62,12 +62,12 @@ public final class PaneSurfaceRegistry {
             let content: PaneContent =
                 switch opening {
                 case .shell: .terminal(makeSurface())
-                case .page: .page(makePage())
+                case .page(_, let agentID): .page(makePage(agentID))
                 }
             contents[id] = content
             created.append((id, content, opening))
         }
-        pageAddresses.removeAll()
+        pageOpenings.removeAll()
         return created
     }
 }

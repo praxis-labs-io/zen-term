@@ -91,14 +91,17 @@ public final class PageSurface: NSObject, ServedPage {
     private var loadWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var observations: [NSKeyValueObservation] = []
 
+    public let agentID: String?
+
     /// A page that saves its downloads in `downloadsFolder`, the user's Downloads folder unless given. `folders`
     /// serves the folder of a file the page loads; without one, a file loads as a file URL. With `markdown`, a
     /// Markdown file renders; without it, it shows as text. A served page that declares
     /// `<meta name="zen-theme" content="base">` takes `baseStylesheet`. With `favicons`, a site's page finds its favicon.
     public init(
         downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil,
-        baseStylesheet: String? = nil, favicons: PageFavicons? = nil
+        baseStylesheet: String? = nil, favicons: PageFavicons? = nil, agentID: String? = nil
     ) {
+        self.agentID = agentID
         self.downloadsFolder =
             downloadsFolder ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
         userScripts = PageUserScripts(markdown: markdown, baseStylesheet: baseStylesheet)
@@ -121,7 +124,7 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     private func makeWebView() -> PageWebView {
-        let configuration = PageWebView.configuration(for: tunnel?.machine)
+        let configuration = PageWebView.configuration(for: tunnel?.machine, agentID: agentID)
         let scripts = configuration.userContentController
         userScripts.install(in: scripts)
         let relay = PageConsoleRelay()

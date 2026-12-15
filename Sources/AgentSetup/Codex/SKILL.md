@@ -204,6 +204,11 @@ zen pane close app                             # once you have what you need
   included, and prints its `path`, `width`, `height` and `scale`. A web pane
   in a tab behind the one showing is drawn from its page alone, without the
   header, and answers `"capture":"page"`. A terminal there exits 1.
+- Pages you open on the same machine share sign-ins with your web floats.
+  The person's pages and other agents' pages have separate website sessions.
+- Navigate, read, evaluate script, read the console, wait for a URL, snapshot
+  or close only pages you opened or pages opened by a descendant in your
+  agent session. Other pages return `not_found`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 

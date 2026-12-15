@@ -488,7 +488,8 @@ final class TabController: NSObject {
     // no terminal to end, so it goes when that document drops its token.
     private func keepsDrawer(_ edge: DrawerEdge, for stored: LayoutDocument.Terminal?) -> Bool {
         guard let drawer = drawers[edge] else { return true }
-        return drawer.page == nil ? stored?.page == nil : drawer.token == stored?.page?.token
+        guard let page = drawer.page else { return stored?.page == nil }
+        return drawer.token == stored?.page?.token && page.agentID == stored?.page?.agentID
     }
 
     func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
@@ -545,8 +546,8 @@ final class TabController: NSObject {
 
     func closePageFloat() -> Bool { pageFloats.closeTopmost() }
 
-    func openFloatPage(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
-        pageFloats.open(address, cwd: cwd ?? sessionCWD, record: record)
+    func openFloatPage(_ page: PageLaunch, cwd: URL?) -> Int {
+        pageFloats.open(page, cwd: cwd ?? sessionCWD)
     }
 
     private func makePageFloats() -> PageFloats {
@@ -567,8 +568,8 @@ final class TabController: NSObject {
         return floats
     }
 
-    func openPage(_ address: String, beside token: Int, toward side: Direction, cwd: URL?, record: PaneRecord) -> Int? {
-        paneCanvas.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
+    func openPage(_ page: PageLaunch, beside token: Int, toward side: Direction, cwd: URL?) -> Int? {
+        paneCanvas.openPage(page, beside: token, toward: side, cwd: cwd)
     }
 
     func focusPane(token: Int) {
@@ -581,7 +582,8 @@ final class TabController: NSObject {
     func openWebPane(_ address: String, toward side: Direction) {
         if isZoomed { return toastZoomBlocked("open a web pane") }
         guard let anchor = paneCanvas.focusedPaneToken,
-            let token = paneCanvas.openPage(address, beside: anchor, toward: side, cwd: nil, record: PaneRecord())
+            let token = paneCanvas.openPage(
+                .init(address: address), beside: anchor, toward: side, cwd: nil)
         else { return NSSound.beep() }
         paneCanvas.focus(token: token)
         if address.isEmpty { editAddress(ofPage: token) }
@@ -665,8 +667,8 @@ final class TabController: NSObject {
             var record = PaneRecord()
             stored.record?.apply(to: &record)
             startDrawerPage(
-                edge, loading: page.url, in: stored.cwd.map { URL(fileURLWithPath: $0) }, record: record,
-                restoring: page)
+                edge, opening: PageLaunch(address: page.url, record: record, agentID: page.agentID),
+                in: stored.cwd.map { URL(fileURLWithPath: $0) }, restoring: page)
         } else {
             startDrawerShell(edge, restoring: stored)
         }
@@ -724,18 +726,18 @@ final class TabController: NSObject {
     }
 
     // Opens the edge without taking focus. A page there loads the address, and a shell there ends first.
-    func openDrawerPage(_ address: String, at edge: DrawerEdge, cwd: URL?, record: PaneRecord) -> Int {
+    func openDrawerPage(_ launch: PageLaunch, at edge: DrawerEdge, cwd: URL?) -> Int {
         let wasOpen = openDrawers.contains(edge)
         let folder = cwd ?? sessionCWD
         let token: Int
-        if let drawer = drawers[edge], let page = drawer.page {
+        if let drawer = drawers[edge], let page = drawer.page, page.agentID == launch.agentID {
             token = drawer.token
             drawers[edge]?.pageFolder = folder
-            drawers[edge]?.record = record
-            try? page.load(address, folder: folder)
+            drawers[edge]?.record = launch.record
+            try? page.load(launch.address, folder: folder)
         } else {
             if drawers[edge] != nil { closeDrawer(edge, by: .agent) }
-            token = startDrawerPage(edge, loading: address, in: folder, record: record)
+            token = startDrawerPage(edge, opening: launch, in: folder)
         }
         setDrawer(edge, open: true)
         if wasOpen || isZoomed { relayoutPanels() } else { slideDrawer(edge, opening: true) }
@@ -745,12 +747,12 @@ final class TabController: NSObject {
 
     @discardableResult
     private func startDrawerPage(
-        _ edge: DrawerEdge, loading address: String, in folder: URL?, record: PaneRecord,
+        _ edge: DrawerEdge, opening launch: PageLaunch, in folder: URL?,
         restoring stored: LayoutDocument.Page? = nil
     ) -> Int {
         let page = PageSurface(
             folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
-            favicons: paneCanvas.pageFavicons)
+            favicons: paneCanvas.pageFavicons, agentID: launch.agentID)
         page.delegate = self
         let token = registerDrawerToken(edge, restoring: stored?.token)
         let panel = PagePanel(
@@ -764,9 +766,11 @@ final class TabController: NSObject {
             onFocusRequest: { [weak self] in self?.focusDrawer(edge) }
         ).host(for: page)
         panel.translatesAutoresizingMaskIntoConstraints = false
-        drawers[edge] = Drawer(content: .page(page), panel: panel, token: token, pageFolder: folder, record: record)
+        drawers[edge] = Drawer(
+            content: .page(page), panel: panel, token: token, pageFolder: folder, record: launch.record)
         page.start(
-            loading: address, in: folder, restoring: stored, token: token, on: machine(), images: paneCanvas.pageImages)
+            loading: launch.address, in: folder, restoring: stored, token: token, on: machine(),
+            images: paneCanvas.pageImages)
         return token
     }
 

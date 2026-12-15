@@ -54,6 +54,7 @@ enum OpenPages {
         of recent: RecentPage, in workspace: WorkspaceController, of window: WindowController
     ) -> (tab: TabID, pane: Int)? {
         window.openPageTab(
-            in: workspace.id, address: recent.address.absoluteString, cwd: workspace.folder, record: PaneRecord())
+            in: workspace.id, page: .init(address: recent.address.absoluteString),
+            cwd: workspace.folder)
     }
 }

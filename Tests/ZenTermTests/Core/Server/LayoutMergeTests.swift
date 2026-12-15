@@ -127,6 +127,25 @@ struct LayoutMergeTests {
         #expect(remoteScroll.flatMap(\.tabs) == [Self.split(mine.tabs[0])])
     }
 
+    @Test func pageHistoryStaysWithItsOwnersStore() {
+        var pageTab = Self.tab("/a")
+        let original = LayoutDocument.Page(url: "https://example.com", token: 5, sessionState: Data([1]))
+        pageTab.panes = .leaf(.init(cwd: "/a", page: original))
+        let base = Self.workspace("/a", tabs: [pageTab])
+        var scrolled = base
+        var revised = original
+        revised.sessionState = Data([2])
+        scrolled.tabs[0].panes = .leaf(.init(cwd: "/a", page: revised))
+        var replaced = base
+        let agentPage = LayoutDocument.Page(url: original.url, token: original.token, agentID: "server/t3")
+        replaced.tabs[0].panes = .leaf(.init(cwd: "/a", page: agentPage))
+
+        #expect(Self.merged(base: [base], mine: [replaced], stored: [scrolled]) == [replaced])
+        let applied = LayoutDocument(workspaces: [replaced]).takingPageSessionStates(
+            from: LayoutDocument(workspaces: [scrolled]))
+        #expect(applied.workspaces == [replaced])
+    }
+
     @Test func tabsFollowTheWorkspaceRules_forAnAdditionARemovalAndAMove() {
         let first = Self.tab("/a/1")
         let second = Self.tab("/a/2")
