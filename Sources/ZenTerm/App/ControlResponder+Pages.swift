@@ -15,6 +15,13 @@ extension ControlResponder {
             return reply(
                 .failure(ControlError(.badRequest, "A web float waits for its URL with page.wait.")))
         }
+        if args.float == true, args.outliveParent == true {
+            return reply(
+                .failure(
+                    ControlError(
+                        .badRequest,
+                        "page.open takes float without outlive_parent: a web float closes with its tab and parent.")))
+        }
         if args.float == true, args.dir != nil || args.newTab == true || args.width != nil || args.height != nil {
             return reply(
                 .failure(
@@ -29,7 +36,7 @@ extension ControlResponder {
         case .failure(let error): return reply(.failure(error))
         case .success(let size): sizing = size
         }
-        let record = PaneRecord(name: request.args.name, parent: request.caller?.pane)
+        let record = Self.pageRecord(for: request)
         let agentID = request.caller?.pane.flatMap(pageAgent)
         func launch(_ address: String) -> PageLaunch {
             PageLaunch(address: address, record: record, agentID: agentID)
@@ -90,6 +97,11 @@ extension ControlResponder {
             let sized = sizing.map { sizePane(token, in: tab, of: window, axis: $0.axis, to: $0.size) }
             pages.answerSettled(token, waitingFor: request.args.waitFor, sized: sized, reply: reply)
         }
+    }
+
+    static func pageRecord(for request: ControlRequest) -> PaneRecord {
+        PaneRecord(
+            name: request.args.name, parent: request.caller?.pane, outlivesParent: request.args.outliveParent == true)
     }
 
     private static func pageAddress(_ address: String, in folder: URL?, local: Bool) -> Result<String, ControlError> {

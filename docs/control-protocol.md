@@ -436,7 +436,7 @@ prints the answer.
 ### `page.open`
 
 `args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `force`, `name`, `focus`, `wait_for`,
-`width`, `height`.
+`width`, `height`, `outlive_parent`.
 
 Opens a web pane and loads `address` in it: a URL with a scheme, a file that exists, a host (a
 loopback host loads over http, any other over https), or else a web search for the text. A
@@ -444,7 +444,7 @@ relative file is read against the caller's `cwd`. An address that is empty, hold
 such as a line break, or is an http or https URL with no host answers `bad_request` with the reason,
 and `page.navigate` refuses it the same way. With a `dir` it splits `pane` toward `dir`;
 with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in `pane`'s
-workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. `focus` shows
+workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. With `outlive_parent: true`, the web pane does not close when its parent closes, while keeping `parent` while the parent is live. A drawer page still closes when its tab closes, including when its parent was the tab's last pane. `focus` shows
 it. `width` with `dir` `right`, or `height` with `dir` `down`, sizes the new pane as `pane.resize` does, and the
 answer then carries the `bounds` it reached; a size with any other `dir`, or with `new_tab`, is a `bad_request`,
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
@@ -452,7 +452,7 @@ and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open
 
 With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of `pane`, and the drawer opens
 without taking focus. An existing page in the caller's website store loads `address`, keeps its token, and takes the
-new `name` and `parent`. A local agent can replace only a page it can reach. A shell caller opening a drawer with
+new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. A shell caller opening a drawer with
 an agent's page replaces it with a new page in the shell caller's store. An idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
 true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. In a
 tab in Focus Mode on another pane, the drawer shows once Focus Mode ends, or at once with `focus`. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
@@ -466,7 +466,7 @@ outside it or its tab closes, and with its parent, and the layout keeps none. Wh
 other pane of its tab, since the float covers them: a caller could read what the person types.
 `page.navigate`, `page.console`, `page.wait` and `pane.close` work on it as on any web pane. Its
 sign-ins land in the caller's website store for the tab's machine. A float covers its tab at the float's size, so
-`float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`. To wait for a float, use
+`float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`. `float` with `outlive_parent` is a `bad_request`, since a web float closes with its tab and parent. To wait for a float, use
 `page.wait` with a URL, or without `url` to wait for a message from `window.zen.send(value)`.
 Opening one with `wait_for` is a `bad_request`, and navigating one with `wait_for` is `refused`.
 
@@ -895,8 +895,9 @@ else to a new file in that machine's temporary folder, and prints that file as `
 ### Web pane verbs
 
 `zen pane open <address> [--split right|down | --tab | --float | --drawer right|bottom [--force]] [--pane] [--name] [--focus] [--wait-for <text>]
-[--width <size> | --height <size>]` sends `page.open`, with `new_tab: true` unless `--split` names a
-direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and prints the answer. `--force` sends
+[--width <size> | --height <size>] [--outlive-parent]` sends `page.open`, with `new_tab: true` unless `--split` names a
+direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and prints the answer. `--outlive-parent` sends
+`outlive_parent: true`, so the web pane does not close with its parent; a drawer page still closes with its tab. `--float` takes no `--outlive-parent`. `--force` sends
 `force` and needs `--drawer`, which takes no `--split`, `--tab`, `--float`, `--width` or `--height`. `--width` needs `--split right` and
 `--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
 such as `0.3` or points such as `440pt`.

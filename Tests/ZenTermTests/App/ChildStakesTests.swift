@@ -123,6 +123,23 @@ struct ChildStakesTests {
         #expect(stakes.cascadedTokens.isEmpty)
     }
 
+    @Test func outlivesParentExcludesDrawerAndOtherTabWebChildrenFromCascade() {
+        let stakes = FamilyStakes.compute(
+            windows: [.init(id: 1, tabs: [TabID(1), TabID(2), TabID(3)])], owner: 1,
+            panes: [
+                Self.pane(tab: 1, token: 1),
+                Self.pane(tab: 1, token: 2),
+                Self.pane(tab: 1, token: 3, location: .drawer(.right), parent: 1, outlivesParent: true),
+                Self.pane(tab: 2, token: 4, parent: 1, outlivesParent: true),
+                Self.pane(tab: 3, token: 5, parent: 1),
+            ],
+            closingTabs: [], closingPanes: [1])
+
+        #expect(stakes.runningTokens.isEmpty)
+        #expect(stakes.cascadedTokens == [5])
+        #expect(stakes.cascadedTabs == [FamilyStakes.Tab(window: 1, tab: TabID(3))])
+    }
+
     @Test func hiddenFloatRulesExcludeIdleAndIncludeBusyOrShown() {
         let hiddenIdle = FamilyStakes.compute(
             windows: [.init(id: 1, tabs: [TabID(1), TabID(2)])], owner: 1,

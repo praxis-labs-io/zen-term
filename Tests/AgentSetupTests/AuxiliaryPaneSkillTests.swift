@@ -21,6 +21,8 @@ final class AuxiliaryPaneSkillTests: XCTestCase {
             XCTAssertTrue(text.contains("--drawer right"), agent.rawValue)
             XCTAssertTrue(text.contains("--float"), agent.rawValue)
             XCTAssertTrue(text.contains("--split right"), agent.rawValue)
+            XCTAssertTrue(text.contains("--outlive-parent"), agent.rawValue)
+            XCTAssertTrue(text.contains("`--float` does not take `--outlive-parent`"), agent.rawValue)
             XCTAssertTrue(text.contains(#"<meta name="zen-theme" content="base">"#), agent.rawValue)
             XCTAssertFalse(text.contains("\u{2014}"), agent.rawValue)
         }

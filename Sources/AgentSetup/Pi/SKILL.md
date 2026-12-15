@@ -244,6 +244,10 @@ zen pane close app                             # once you have what you need
   agent session. Other pages return `not_found`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
+- A web pane you open closes when your pane closes. Pass `--outlive-parent`
+  when a page should stay open after your pane closes, such as a tracker, doc
+  or report the user keeps. A drawer page still closes when its tab closes.
+  `--float` does not take `--outlive-parent`.
 
 ## Hand the user a page to act on
 

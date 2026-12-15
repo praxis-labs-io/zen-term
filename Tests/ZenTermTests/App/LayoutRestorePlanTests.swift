@@ -307,13 +307,20 @@ final class LayoutRestorePlanTests: XCTestCase {
                             b: .leaf(page("outlives", parent: 9, outlivesParent: true)))))))
         pages.recipe = Doc.Recipe(tab: 0, mainPane: 4)
         let alone = tab(.leaf(page("alone", parent: 9)))
-        let saved = workspace(app, tabs: [pages, alone])
+        let survivingTab = tab(.leaf(page("kept-tab", parent: 9, outlivesParent: true)))
+        var withDrawers = tab(.leaf(at("t1")))
+        withDrawers.drawers = Doc.Drawers(
+            bottom: page("closed-drawer", parent: 9),
+            right: page("kept-drawer", parent: 9, outlivesParent: true))
+        let saved = workspace(app, tabs: [pages, alone, survivingTab, withDrawers])
         let live = [LiveTerminal(address: "t1", cwd: "/", labels: [ServerLabel.pane: "3"])]
 
         let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
 
         let tabs = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs)
-        XCTAssertEqual(tabs.map(\.key), [pages.key], "a tab outlived its only web pane, whose parent ended")
+        XCTAssertEqual(
+            tabs.map(\.key), [pages.key, survivingTab.key, withDrawers.key],
+            "a tab outlived its only web pane, whose parent ended, or an outlive-parent tab did not survive")
         let restored = try XCTUnwrap(tabs.first)
         XCTAssertEqual(
             restored.panes.terminals.map(\.record?.name), [nil, "child", "free", "outlives"],
@@ -323,6 +330,12 @@ final class LayoutRestorePlanTests: XCTestCase {
             ["child", "free", "outlives"].map { "http://localhost:3000/\($0)" })
         XCTAssertEqual(restored.panes.terminals.compactMap(\.page?.token), [40, 40, 40])
         XCTAssertEqual(restored.recipe, Doc.Recipe(tab: 0, mainPane: 3), "the main pane's position was not remapped")
+        let keptTab = try XCTUnwrap(tabs.first { $0.key == survivingTab.key })
+        XCTAssertEqual(keptTab.panes.terminals.first?.record?.outlivesParent, true)
+        let drawerTab = try XCTUnwrap(tabs.first { $0.key == withDrawers.key })
+        XCTAssertNil(drawerTab.drawers.bottom)
+        XCTAssertEqual(drawerTab.drawers.right?.record?.name, "kept-drawer")
+        XCTAssertEqual(drawerTab.drawers.right?.record?.outlivesParent, true)
     }
 
     func test_aLayoutWhoseEveryPaneEndedForGoodRestoresNoWindow() throws {

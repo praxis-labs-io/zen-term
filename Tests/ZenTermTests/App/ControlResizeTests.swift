@@ -55,4 +55,40 @@ final class ControlResizeTests: XCTestCase {
         XCTAssertNotEqual(
             answer(ControlArgs(force: true, address: "localhost", drawer: .right), cmd: .pageOpen)?.code, .badRequest)
     }
+
+    func test_aFloatPageRefusesOutliveParent_andOtherPlacementsAllowIt() {
+        XCTAssertEqual(
+            answer(ControlArgs(address: "localhost", float: true, outliveParent: true), cmd: .pageOpen)?.code,
+            .badRequest)
+        for args in [
+            ControlArgs(address: "localhost", newTab: true, outliveParent: true),
+            ControlArgs(dir: .right, address: "localhost", outliveParent: true),
+            ControlArgs(address: "localhost", drawer: .right, outliveParent: true),
+        ] {
+            XCTAssertNotEqual(answer(args, cmd: .pageOpen)?.code, .badRequest, "\(args)")
+        }
+    }
+
+    func test_pageRecordAppliesOutliveParentWhileKeepingNameAndParent() {
+        let caller = ControlCaller(pane: 42)
+        let outliving = ControlRequest(
+            id: 1, cmd: .pageOpen, args: ControlArgs(name: "spec", address: "localhost", outliveParent: true),
+            caller: caller)
+        XCTAssertEqual(
+            ControlResponder.pageRecord(for: outliving),
+            PaneRecord(name: "spec", parent: 42, outlivesParent: true))
+
+        let plain = ControlRequest(
+            id: 2, cmd: .pageOpen, args: ControlArgs(name: "spec", address: "localhost"), caller: caller)
+        XCTAssertEqual(
+            ControlResponder.pageRecord(for: plain),
+            PaneRecord(name: "spec", parent: 42, outlivesParent: false))
+
+        let explicitFalse = ControlRequest(
+            id: 3, cmd: .pageOpen, args: ControlArgs(name: "spec", address: "localhost", outliveParent: false),
+            caller: caller)
+        XCTAssertEqual(
+            ControlResponder.pageRecord(for: explicitFalse),
+            PaneRecord(name: "spec", parent: 42, outlivesParent: false))
+    }
 }
