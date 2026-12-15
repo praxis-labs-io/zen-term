@@ -315,10 +315,13 @@ reload, and its path slot is the address, editable on click. The control socket 
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
 plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
 applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
-and `PageFailureView` covers the page with the chrome's words for it and Reload, while `page.open`
+and `PageFailureView` covers the page with the chrome's words for it, while `page.open`
 and `page.navigate` answer with WebKit's message. While it covers the page, `PageSurface` reports the
 failed address and none of the page's title, status or favicon (`PageShown`), and Back from a load
-that failed before it committed uncovers the page beneath.
+that failed before it committed uncovers the page beneath. A page opened from a file also fails when
+its folder answers 404 for the file, or when its folder is missing or its machine out of reach
+(`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
+page loads once it is served, as the folder's watch reloads a 404 once the file appears.
 
 **A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
 site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else

@@ -16,7 +16,7 @@ public final class PageSurface: NSObject, ServedPage {
         showing.title ?? servedFile?.lastPathComponent ?? url?.host() ?? url?.lastPathComponent ?? ""
     }
     // The page beneath any failure, which Back uncovers and which keeps its folders, favicon and saved address.
-    private var pageURL: URL? {
+    var pageURL: URL? {
         (downloadSaver.keptPageURL ?? made?.url).map { tunnel?.remote($0) ?? $0 } ?? pendingURL
     }
     private var showing: PageShown {
@@ -43,7 +43,7 @@ public final class PageSurface: NSObject, ServedPage {
     public var favicon: NSImage? { failure == nil ? faviconFinder.icon : nil }
     // A load that failed before it committed leaves the last committed page beneath the failure.
     private var failedBeforeCommit = false
-    private var coversCommittedPage: Bool {
+    var coversCommittedPage: Bool {
         failure != nil && failedBeforeCommit && made?.backForwardList.currentItem != nil
     }
     /// What the page has logged, kept across its loads.
@@ -226,6 +226,7 @@ public final class PageSurface: NSObject, ServedPage {
     func clearFailure() {
         guard failure != nil else { return }
         failure = nil
+        servedFolderSet.releaseRefused()
         delegate?.pageDidChange(self)
     }
 
@@ -312,9 +313,11 @@ public final class PageSurface: NSObject, ServedPage {
     func failedToServe(_ folder: URL, _ error: Error) {
         uncover()
         failedBeforeCommit = true
+        let missing = missing(after: error)
         failure = PageFailure(
             url: pendingURL, code: nil,
-            message: "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)")
+            message: "ZenTerm Server could not serve \(folder.path): \(error.localizedDescription)", missing: missing)
+        if missing != nil { servedFolderSet.holdRefused(folder) }
         delegate?.pageDidChange(self)
         resumeWaiters()
         keepServedInHistory()
@@ -326,6 +329,33 @@ public final class PageSurface: NSObject, ServedPage {
         let list = made.backForwardList
         let local = (list.backList + list.forwardList).map(\.url) + downloadSaver.pendingURLs
         servedFolderSet.keep(needed: [pageURL].compactMap { $0 } + local.map { tunnel?.remote($0) ?? $0 })
+    }
+
+    private func missing(after refusal: Error) -> PageFailure.Missing? {
+        switch refusal as? PageFolderRefusal {
+        case .missing?: .folder
+        case .unreachable?: tunnel.map { .machine($0.machine) }
+        case nil: nil
+        }
+    }
+
+    // The folder server answers 404 for a file its folder no longer holds, and that page loads.
+    var missingServedFile: PageFailure? {
+        guard records.status == 404, let file = pageURL.flatMap(servedFolderSet.file(at:)) else { return nil }
+        return PageFailure(url: file, code: nil, message: "No file at \(file.path).", missing: .file)
+    }
+
+    func showMissingServedFile() {
+        guard let missing = missingServedFile else { return }
+        failedBeforeCommit = false
+        failure = missing
+        delegate?.pageDidChange(self)
+    }
+
+    /// Loads the failed file again once its folder, missing or out of reach when the page asked, is served.
+    public func servedFolderReturned(_ folder: URL) {
+        guard !hasEnded, !servedFolderSet.isServing, let missing = failure?.missing, missing != .file else { return }
+        retryFailedLoad()
     }
 
     /// Reloads the page when it shows a file in `folder` and restores its current scroll offset.
