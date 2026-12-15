@@ -88,9 +88,11 @@ of `green`, `red`, `running`, `merged`, `approved`. `label` replaces the state w
 - **Needs You.** A tinted block with numbered items, in the `done` role, the color of an agent waiting on the person.
 - **A wave.** A heading with its state word and a done count, a one-line goal, then its tickets as rows in one rounded
   group.
-- **A ticket row.** Two lines at rest. The title, then the ID, the state word in its role's color, the PR with its CI
-  state, the helper's dot and name, High priority, and the repo. A blocked or waiting ticket's state reads "Waits on
-  ZEN-1323". The note, details, priority with size and kind, the helper's pane, and Unblocks open behind a chevron.
+- **A ticket row.** Two lines at rest. The title, then the ID and one status on the left, with High priority and the
+  PR number at the right edge. The dot takes the status's color. The status is the first that applies: CI Failed,
+  Helper Blocked, the ticket's `label`, "Waits on ZEN-1323", the PR's CI state while the ticket is in flight or in
+  review, else the state word. A queued, ready or done ticket shows none. The note, details, priority with size and
+  kind, the helper and its pane, the repo, and Unblocks open behind a chevron.
 - **Gates, locked decisions and closed work** come after the waves. Decisions and closed work fold.
 
 ### Spacing

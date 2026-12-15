@@ -19,7 +19,7 @@ const shells = {
     const ROLE = { queued: 'idle', ready: 'idle', waiting: 'idle', working: 'working', review: 'review', ship: 'review', blocked: 'blocked', design: 'design', done: 'done', canceled: 'canceled' };
     const WORD = { queued: 'Queued', ready: 'Ready', waiting: 'Waiting', working: 'In Flight', review: 'PR Open', ship: 'Ready to Ship', blocked: 'Blocked', design: 'Needs Design', done: 'Done', canceled: 'Canceled' };
     const ROLEVAR = { idle: 'ink-muted', working: 'working', review: 'done', blocked: 'blocked', design: 'info', done: 'positive', canceled: 'ink-faint' };
-    const CI = { green: 'positive', merged: 'positive', approved: 'positive', red: 'destructive', running: 'working' };
+    const CI = { running: 'CI Running', green: 'CI Passed', approved: 'Approved', merged: 'Merged' };
     const md = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>');
     const items = d.waves.flatMap((w) => w.items);
     const closed = d.closed || {};
@@ -49,18 +49,23 @@ const shells = {
     const row = (i) => {
       const role = ROLE[i.state];
       const waits = i.blockedBy?.length && ['waiting', 'blocked'].includes(i.state);
-      const word = i.label || (waits ? `Waits on ${i.blockedBy.join(', ')}` : WORD[i.state]);
-      const meta = [
-        `<code>${esc(i.id)}</code>`,
-        !['queued', 'ready', 'done'].includes(i.state) || i.label ? `<span class="zv-state" style="--role: var(--zen-${ROLEVAR[role]})">${esc(word)}</span>` : '',
-        i.pr ? `<a class="zv-pr" href="${esc(i.pr.url || '#')}" style="--role: var(--zen-${CI[i.pr.ci] || 'ink-muted'})">#${esc(i.pr.n)}${i.pr.ci ? `<b>${esc(i.pr.ci[0].toUpperCase() + i.pr.ci.slice(1))}</b>` : ''}</a>` : '',
-        i.helper ? `<span class="zv-agent"><i class="zd-dot" data-state="${esc(i.helper.state === 'done' ? 'done-turn' : i.helper.state)}"></i>${esc(i.helper.name)}</span>` : '',
-        i.priority?.toLowerCase() === 'high' ? '<b>High</b>' : '',
-        i.repo ? `<span>${esc(i.repo)}</span>` : '',
+      const ci = i.pr?.ci;
+      const [word, tint] =
+        ci === 'red' ? ['CI Failed', 'destructive']
+        : i.helper?.state === 'blocked' ? ['Helper Blocked', 'blocked']
+        : i.label ? [i.label, ROLEVAR[role]]
+        : waits ? [`Waits on ${i.blockedBy.join(', ')}`, ROLEVAR[role]]
+        : ['working', 'review'].includes(i.state) && CI[ci] ? [CI[ci], ROLEVAR[role]]
+        : [['queued', 'ready', 'done'].includes(i.state) ? '' : WORD[i.state], ROLEVAR[role]];
+      const aside = [
+        i.priority?.toLowerCase() === 'high' && '<b>High</b>',
+        i.pr && `#${i.pr.n}` !== i.id && `<a class="zv-pr" href="${esc(i.pr.url || '#')}">#${esc(i.pr.n)}</a>`,
       ].filter(Boolean).join('');
+      const meta = `<code>${esc(i.id)}</code>${word ? `<span class="zv-state" style="--role: var(--zen-${tint})">${esc(word)}</span>` : ''}${aside ? `<span class="zv-aside">${aside}</span>` : ''}`;
       const facts = [
         [i.priority, i.size, i.kind].filter(Boolean).join(' · '),
-        i.helper && [i.helper.pane && `pane ${i.helper.pane}`, i.helper.word].filter(Boolean).join(' · '),
+        i.helper && [`Helper ${i.helper.name}`, i.helper.pane && `pane ${i.helper.pane}`, i.helper.word].filter(Boolean).join(' · '),
+        i.repo,
         !waits && i.blockedBy?.length && `Waits on ${i.blockedBy.join(', ')}`,
         i.blocks?.length && `Unblocks ${i.blocks.join(', ')}`,
       ].filter(Boolean);
@@ -72,7 +77,7 @@ const shells = {
       return `
         <li class="zv-row ${body ? 'zv-expands' : ''}" data-id="${esc(i.id)}" data-state="${i.state}" data-tags="${tagsOf(i)}" aria-expanded="false">
           <div class="zv-hit" ${body ? 'role="button" tabindex="0"' : ''}>
-            <i class="zd-dot" data-state="${role}" title="${WORD[i.state]}"></i>
+            <i class="zd-dot" style="--role: var(--zen-${tint})" title="${esc(word || WORD[i.state])}"></i>
             <span class="zv-name" title="${esc(i.title)}">${esc(i.title)}</span>
             <span class="zv-side"><span class="zv-chev">›</span></span>
             <div class="zv-meta">${meta}</div>

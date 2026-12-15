@@ -153,11 +153,9 @@
   .zv-meta { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--zen-space-2) var(--zen-space-8); font-size: var(--zen-size-caption); color: var(--zen-ink-faint); letter-spacing: 0.01em; }
   .zv-meta code { font-size: var(--zen-size-caption); color: var(--zen-ink-muted); }
   .zv-meta .zv-state { color: var(--role); font-weight: var(--zen-weight-medium); }
-  .zv-meta .zv-agent { display: inline-flex; align-items: center; gap: var(--zen-space-4); color: var(--zen-ink-muted); }
-  .zv-meta .zd-dot { width: 6px; height: 6px; }
+  .zv-meta .zv-aside { margin-left: auto; display: inline-flex; gap: var(--zen-space-8); font-variant-numeric: tabular-nums; }
   .zv-meta b { font-weight: var(--zen-weight-medium); color: var(--zen-ink-subtle); }
   .zv-pr { font-family: var(--zen-font-mono); font-size: var(--zen-size-caption); color: var(--zen-ink-muted); text-decoration: none; display: inline-flex; gap: var(--zen-space-4); align-items: baseline; }
-  .zv-pr b { font-family: var(--zen-font-text); color: var(--role); font-weight: var(--zen-weight-medium); }
 
   .zv-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--zen-duration-slide) var(--zen-ease-out); }
   .zv-row[aria-expanded="true"] .zv-more { grid-template-rows: 1fr; }
