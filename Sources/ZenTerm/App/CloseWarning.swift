@@ -43,12 +43,19 @@ enum CloseWarning {
             }
         }
 
+        fileprivate var namesProgram: Bool {
+            switch self {
+            case .pane(let program), .drawer(let program), .float(let program): return program != nil
+            default: return false
+            }
+        }
+
         private static func stopping(_ program: String?, closing container: String) -> String {
             "Closing this \(container) will stop " + (program ?? "the process running in it")
         }
     }
 
-    static func prompt(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
+    static func prompt(closing subject: Subject, naming names: [String] = [], closingOtherWindows others: Int = 0)
         -> ConfirmPrompt
     {
         ConfirmPrompt(
@@ -130,7 +137,10 @@ enum CloseWarning {
     static func message(closing subject: Subject, naming names: [String], closingOtherWindows others: Int = 0)
         -> String
     {
-        let named = sentence(subject.consequence, naming: names)
+        let named =
+            subject.namesProgram && !names.isEmpty
+            ? subject.consequence + ". It also stops " + SpokenList.joined(unique(names)) + "."
+            : sentence(subject.consequence, naming: names)
         switch others {
         case 0: return named
         case 1: return named + " It also closes another window."
@@ -139,6 +149,11 @@ enum CloseWarning {
     }
 
     private static func sentence(_ consequence: String, naming names: [String]) -> String {
-        names.isEmpty ? consequence + "." : consequence + ", including " + SpokenList.joined(names) + "."
+        names.isEmpty ? consequence + "." : consequence + ", including " + SpokenList.joined(unique(names)) + "."
+    }
+
+    private static func unique(_ names: [String]) -> [String] {
+        var seen = Set<String>()
+        return names.filter { seen.insert($0).inserted }
     }
 }
