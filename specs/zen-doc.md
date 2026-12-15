@@ -9,6 +9,9 @@ The working prototype is in `specs/zen-doc/`. Open `specs/zen-doc/tracker.html` 
 `tracker/data.json` the way the app will render a tracker file. `kit/theme.css` stands in for the variables the app
 passes.
 
+The prototype reads `updated`, `summary` and each wave's `state` from its JSON. It has no derived values beyond the
+counts, no checks on the data and no live helper states.
+
 ## Decisions
 
 - **A page about the work takes the theme. The work itself never does.** A tracker, a status board, a chart of the
@@ -62,10 +65,10 @@ The file is one JSON object.
 
 | Field | Holds |
 | --- | --- |
-| `title`, `updated`, `summary` | The header. `summary` is one line under the progress bar. |
+| `title`, `summary?` | The header. `summary` is one line under the progress bar, derived when absent. |
 | `refs[]` | `{label, value}` pairs in the eyebrow: the Linear project, `origin/main`'s commit. |
 | `needsYou` | `{title?, items[], after?}`. What the person has to do, first on the page. |
-| `waves[]` | `{title, state?, role?, meta?, goal?, items[]}`. A wave whose tickets are all done folds. |
+| `waves[]` | `{title, state?, role?, meta?, goal?, items[]}`. `state` is derived when absent. A wave whose tickets are all done folds. |
 | `waves[].items[]` | A ticket, below. |
 | `decisions[]` | `{id?, text}`. Locked decisions, folded. |
 | `gates` | `{title?, items[]}` of `{id, label, state?}`. Success gates, as dots. |
@@ -76,6 +79,40 @@ word?}`, `priority`, `size`, `kind`, `repo`, `blockedBy[]`, `blocks[]`, `needsYo
 one of `queued`, `ready`, `waiting`, `working`, `review`, `ship`, `blocked`, `design`, `done`, `canceled`. `ci` is one
 of `green`, `red`, `running`, `merged`, `approved`. `label` replaces the state word, as in "Stopped by You". Text in
 `note`, `details` and `goal` takes backticks for code.
+
+### Derived values
+
+An agent writes a fact once. The app works out the rest on every draw.
+
+| Value | From |
+| --- | --- |
+| The counts, the bar and the filters | The tickets' states and `closed` |
+| The updated time | The file's modification time. The file has no field for it. |
+| `summary`, when absent | The PRs open, the PRs with failed CI and the helpers working, leaving out zeros |
+| A wave's `state`, when absent | Done when every ticket is done or canceled. In Progress when one is in flight. Blocked when none is in flight and one is blocked. Otherwise none. |
+
+A written `summary` or wave `state` replaces the derived one.
+
+### Checks
+
+Each draw checks the file and lists what it finds in `zen pane console` as warnings that name the ticket. The tracker
+still renders.
+
+- A `state`, `ci` or helper `state` outside its list. A ticket with an unknown `state` shows Unknown State in the
+  warning role and counts as Queued, so it never drops out of the counts.
+- Two tickets with one ID.
+- A ticket waiting on one the file marks done.
+- A ticket whose PR is merged but whose `state` is not `done`.
+
+A `blockedBy` ID that is not in the file is not a warning, because a ticket can wait on one in another epic.
+
+### Live helper states
+
+A ticket names its helper. The app looks the name up among the helpers of the pane that opened the tracker, because a
+helper's name is unique only there. While the helper runs, its state in the Agents list replaces the one in the file
+and the row changes with no write. When no helper matches, the file's state stands.
+
+A PR's CI state and merge come from the file. Reading them live needs GitHub access, which is ticket 6.
 
 ### Layout
 
@@ -146,6 +183,8 @@ Space inside a group is always smaller than space between groups.
    - A file that doesn't parse shows the error and its line, lists it in `zen pane console`, and keeps the last good
      render.
    - `zen pane read` returns the rendered text. The header shows the file's chip.
+   - A file with no `summary` or wave `state` shows the derived ones, and the updated time is the file's.
+   - Each check above prints one warning naming the ticket, and the tracker still renders.
 3. **Ship the kit for served pages.** zen-term, M. Blocked by 1 and ZEN-1270.
    - A served page that declares `<meta name="zen-theme" content="doc">` and links the kit renders its components in
      the theme, from the reserved path.
@@ -156,3 +195,8 @@ Space inside a group is always smaller than space between groups.
      check.
    - Evals: a design request writes no `zen-theme` meta; a tracker request writes a `.tracker.json`; a kit page has no
      literal colors.
+5. **A tracker row follows its helper's live state.** zen-term, S. Blocked by 2.
+   - A helper that blocks, stops or exits changes its row with no write to the file.
+   - A name that matches no helper of the opening pane leaves the file's state in place.
+6. **A tracker row follows its PR's live CI and merge.** Later, not sized. Blocked by 2.
+   - Decide first how the app reads GitHub: the `gh` login on the machine, or a sign-in of its own.
