@@ -28,8 +28,7 @@ public enum ServerLabel {
     public static let record: Set<String> = [name, parent, outlivesParent]
     /// Marks a tool float's terminal with the tool's id.
     public static let tool = "zen.tool"
-    /// Scratch's tool id. Scratch is no pane and the layout never holds it, so a relaunch finds its terminal by this
-    /// label and its tab.
+    /// Scratch's tool id. The layout never holds Scratch, so a relaunch finds its terminal by this label and its tab.
     public static let scratchTool = "scratch"
 
     /// The labels placing a pane in `tab` of `workspace`.

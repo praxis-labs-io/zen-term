@@ -41,16 +41,17 @@ enum ServerListing {
     private static func pane(of shown: ListResult.Pane, in layout: ServerLayout) -> ListResult.Pane {
         guard let address = shown.address, let terminal = layout.terminals.first(where: { $0.address == address })
         else { return shown }
-        return pane(
-            shown,
-            serving: served(terminal, in: layout))
+        return pane(shown, serving: terminal, in: layout)
     }
 
     // The app's pane, with the process, name and parent its terminal answers.
-    // The server's token stands, so a number the listing shows resolves to the pane it is listed on.
-    static func pane(_ shown: ListResult.Pane, serving served: ListResult.Pane) -> ListResult.Pane {
-        shown.overlaying(
-            token: served.token, process: served.process, name: served.name, parent: served.parent,
+    static func pane(_ shown: ListResult.Pane, serving terminal: ServerTerminal, in layout: ServerLayout)
+        -> ListResult.Pane
+    {
+        let served = served(terminal, in: layout)
+        let token = PaneListing.auxiliaryToken(of: shown, serving: terminal, core: layout.core) ?? served.token
+        return shown.overlaying(
+            token: token, process: served.process, name: served.name, parent: served.parent,
             parentAddress: served.parentAddress)
     }
 
