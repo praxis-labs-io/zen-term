@@ -18,6 +18,11 @@ final class AuxiliaryPaneSkillTests: XCTestCase {
             XCTAssertTrue(text.contains("zen pane drawer right"), agent.rawValue)
             XCTAssertTrue(text.contains("zen pane scratch"), agent.rawValue)
             XCTAssertTrue(text.contains("zen pane open ./spec.md --drawer right"), agent.rawValue)
+            XCTAssertTrue(text.contains("--drawer right"), agent.rawValue)
+            XCTAssertTrue(text.contains("--float"), agent.rawValue)
+            XCTAssertTrue(text.contains("--split right"), agent.rawValue)
+            XCTAssertTrue(text.contains(#"<meta name="zen-theme" content="base">"#), agent.rawValue)
+            XCTAssertFalse(text.contains("\u{2014}"), agent.rawValue)
         }
     }
 }

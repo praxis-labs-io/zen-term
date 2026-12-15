@@ -43,9 +43,9 @@ struct AgentContext: Equatable {
             Your first action after the user's first prompt: load \(skill), then run `zen list --pretty` to see what \
             is already running before you start anything.
 
-            Show work that reads better formatted than as chat text, such as a spec, a diagram, worked examples \
-            or a page you are building, in a web pane beside you: `zen pane open <file or URL> --split right`. \
-            Keep ordinary replies in chat.
+            Show work that reads better formatted than as chat text in a web pane: \
+            `zen pane open <file or URL> --drawer right` when free for specs, trackers and notes, or \
+            `--split right` for live previews and examples. Keep ordinary replies in chat.
             """
     }
 
