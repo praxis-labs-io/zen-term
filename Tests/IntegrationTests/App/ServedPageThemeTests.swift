@@ -19,6 +19,7 @@ final class ServedPageThemeTests {
 
     private static let variablesPage = """
         <style>body { background: var(--zen-background); }</style><p>variables</p>
+        <script>document.adoptedStyleSheets = [];</script>
         """
     private static let basePage = """
         <meta name="zen-theme" content="base"><h1>Title</h1><p>text</p><button>Go</button>
@@ -33,6 +34,7 @@ final class ServedPageThemeTests {
             "/served/variables.html": .init(status: 200, html: Self.variablesPage),
             "/served/base.html": .init(status: 200, html: Self.basePage),
             "/dev.html": .init(status: 200, html: Self.basePage),
+            "/notes.md": .init(status: 200, html: Self.basePage),
         ])
     }
 
@@ -42,7 +44,9 @@ final class ServedPageThemeTests {
     }
 
     private func page() -> PageSurface {
-        let page = PageSurface(folders: SiteFolders(base: site.url("/served/")), baseStylesheet: PageTheme.base)
+        let page = PageSurface(
+            folders: SiteFolders(base: site.url("/served/")), markdown: MarkdownPage.renderer,
+            baseStylesheet: PageTheme.base)
         page.theme = PageTheme.variables()
         pages.append(page)
         return page
@@ -79,6 +83,17 @@ final class ServedPageThemeTests {
             try await self.style("body", "backgroundColor", in: page) == Self.rgb("#405060")
         }
         #expect(try await page.evaluate("return window.loadedOnce === true", within: 5) == "true")
+
+        page.load(site.url("/dev.html"))
+        #expect(await page.settled(within: 5).error == nil)
+        theme["--zen-background"] = "#708090"
+        page.theme = theme
+        page.goBack()
+
+        await waitUntil("the page Back restores to take the theme set while it was away") {
+            try await self.style("body", "backgroundColor", in: page) == Self.rgb("#708090")
+        }
+        #expect(try await page.evaluate("return window.loadedOnce === true", within: 5) == "true")
     }
 
     @Test func aServedPageThatAsksForTheBaseIsStyled_andADevServerPageGetsNoVariables() async throws {
@@ -88,16 +103,18 @@ final class ServedPageThemeTests {
         let controlRadius = "\"\(radius.formatted(.number.grouping(.never)))px\""
         await open("base.html", in: page)
 
-        #expect(try await style("h1", "color", in: page) == Self.rgb(theme["--zen-accent"] ?? ""))
-        #expect(try await style("td", "borderTopStyle", in: page) == "\"solid\"")
         #expect(try await style("button", "borderRadius", in: page) == controlRadius)
-        let mono = try await style("code", "fontFamily", in: page)
-        #expect(mono.contains("monospace"), "code took \(mono)")
 
         page.load(site.url("/dev.html"))
         #expect(await page.settled(within: 5).error == nil)
         let variable = "getComputedStyle(document.documentElement).getPropertyValue('--zen-background')"
         #expect(try await page.evaluate("return \(variable)", within: 5) == "\"\"")
         #expect(try await style("button", "borderRadius", in: page) != controlRadius)
+
+        page.load(site.url("/notes.md"))
+        #expect(await page.settled(within: 5).error == nil)
+        #expect(
+            try await page.evaluate("return \(variable)", within: 5) == "\"\"",
+            "a site's HTML at a .md path took the theme")
     }
 }

@@ -84,6 +84,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         page.races.endAll()
         page.records.committed(in: webView)
         page.keepServedInHistory()
+        page.userScripts.reapply(in: webView)
         if page.faviconFinder.show(page.faviconFinder.cached(for: page.faviconSite)) {
             page.delegate?.pageDidChange(page)
         }
