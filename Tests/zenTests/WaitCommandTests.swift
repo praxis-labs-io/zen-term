@@ -149,4 +149,35 @@ final class WaitCommandTests: XCTestCase {
             })
         XCTAssertEqual(pickedLocalAfterRelayMiss, localAnswer)
     }
+
+    func test_waitRelayedSlicesLongTimeoutsAndStopsEarlyOnMessageOrClose() async throws {
+        let page = ListResult.Pane(
+            token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "options", parent: 31,
+            kind: WebPane.kind, url: "http://127.0.0.1:4555/tok/index.html")
+
+        var slices: [Int] = []
+        let timedOut = try await WaitCommand.waitRelayed(timeout: 100, sliceLimit: 30) { slice in
+            slices.append(slice)
+            return WaitResult(reason: .timeout, pane: page)
+        }
+        XCTAssertEqual(slices, [30, 30, 30, 10])
+        XCTAssertEqual(timedOut, WaitResult(reason: .timeout, pane: page))
+
+        slices = []
+        let delivered = WaitResult(reason: .message, value: .string("ok"), pane: page)
+        let answered = try await WaitCommand.waitRelayed(timeout: 100, sliceLimit: 30) { slice in
+            slices.append(slice)
+            return slices.count == 2 ? delivered : WaitResult(reason: .timeout, pane: page)
+        }
+        XCTAssertEqual(slices, [30, 30])
+        XCTAssertEqual(answered, delivered)
+
+        slices = []
+        let missed = try await WaitCommand.waitRelayed(timeout: 100, sliceLimit: 30) { slice in
+            slices.append(slice)
+            return nil
+        }
+        XCTAssertEqual(slices, [30])
+        XCTAssertNil(missed)
+    }
 }

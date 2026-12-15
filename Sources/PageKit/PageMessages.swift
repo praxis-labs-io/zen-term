@@ -24,6 +24,9 @@ public final class PageMessages {
     private let sleep: @Sendable (Double) async -> Void
     private var hasEnded = false
 
+    /// Whether a caller is currently waiting for a message from this page.
+    public var hasWaiters: Bool { !waiters.isEmpty }
+
     public init(sleep: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
         self.sleep = sleep
     }
@@ -45,12 +48,17 @@ public final class PageMessages {
         return false
     }
 
-    /// Answers every wait with `ended`, and every later one at once.
-    public func end() {
-        hasEnded = true
+    /// Answers every held wait with `ended`, leaving later waits open for a new owner.
+    public func endPending() {
         let ids = waiterOrder
         waiterOrder.removeAll()
         for id in ids { finish(id, with: .ended) }
+    }
+
+    /// Answers every wait with `ended`, and every later one at once.
+    public func end() {
+        hasEnded = true
+        endPending()
     }
 
     /// Waits up to `seconds` for a message from the page.

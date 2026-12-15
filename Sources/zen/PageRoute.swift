@@ -30,19 +30,13 @@ enum PageRoute {
     // relay, or the app knows no such page.
     static func relayed<Payload: ControlPayload>(
         _ cmd: ControlCommand, _ args: ControlArgs, _ connection: ConnectionOptions, expecting: Payload.Type,
-        sending: Bool = true, within seconds: time_t? = nil
+        sending: Bool = true
     ) async throws(ZenFailure) -> (attempted: Bool, page: Payload?) {
         guard args.pane != nil, connection.socket == nil, let relay = try await AppRelay.find()
         else { return (false, nil) }
         if !sending { return (true, nil) }
         do throws(ZenFailure) {
-            let reply: Result<Payload, ControlError> =
-                if let seconds {
-                    try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self, within: seconds)
-                } else {
-                    try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self)
-                }
-            switch reply {
+            switch try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self) {
             case .success(let answer): return (true, answer)
             case .failure(let error) where error.code == .notFound || error.code == .notShown: return (true, nil)
             case .failure(let error): throw ControlClient.failure(error)

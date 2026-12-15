@@ -69,6 +69,9 @@ struct WaitCommand: AsyncParsableCommand {
         try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
     }
 
+    // zen-server caps each `app.call` at 120 seconds, so relayed waits run in shorter slices up to the total timeout.
+    static let relayedWaitSlice = 30
+
     private func waitForPane() async throws(ZenFailure) -> WaitResult {
         let seconds = WaitAnswer.seconds(timeout)
         if output == nil, children == nil {
@@ -78,9 +81,20 @@ struct WaitCommand: AsyncParsableCommand {
                 socketNamed: connection.socket != nil,
                 verbs: verbs,
                 relay: { () async throws(ZenFailure) in
-                    try await PageRoute.relayed(
-                        .pageWait, ControlArgs(pane: pane, timeout: seconds), connection,
-                        expecting: WaitResult.self, within: time_t(seconds + 2 * ControlWire.answerMargin))
+                    guard pane != nil, connection.socket == nil, let relay = try await AppRelay.find() else {
+                        return (false, nil)
+                    }
+                    let answer = try await Self.waitRelayed(timeout: seconds) { slice throws(ZenFailure) in
+                        switch try await PageRoute.relay(relay).answer(
+                            .pageWait, ControlArgs(pane: pane, timeout: slice), expecting: WaitResult.self,
+                            within: time_t(slice + 2 * ControlWire.answerMargin))
+                        {
+                        case .success(let result): return result
+                        case .failure(let error) where error.code == .notFound || error.code == .notShown: return nil
+                        case .failure(let error): throw ControlClient.failure(error)
+                        }
+                    }
+                    return (true, answer)
                 },
                 waitPage: { app, token throws(ZenFailure) in
                     try waitForMessage(token: token, timeout: seconds, through: app)
@@ -93,6 +107,20 @@ struct WaitCommand: AsyncParsableCommand {
         try verbs.refuseWebPane(pane, command: "zen wait --output")
         if let children { return try await verbs.wait(onChildren: children, seconds: seconds) }
         return try await verbs.wait(on: pane, output: output, seconds: seconds)
+    }
+
+    static func waitRelayed(
+        timeout total: Int, sliceLimit: Int = relayedWaitSlice,
+        call: (Int) async throws(ZenFailure) -> WaitResult?
+    ) async throws(ZenFailure) -> WaitResult? {
+        var remaining = total
+        while remaining > 0 {
+            let slice = min(remaining, sliceLimit)
+            guard let answer = try await call(slice) else { return nil }
+            remaining -= slice
+            if answer.reason != .timeout || remaining <= 0 { return answer }
+        }
+        return nil
     }
 
     static func resolvePaneWait(
@@ -126,6 +154,20 @@ struct WaitCommand: AsyncParsableCommand {
     private func waitForURL(_ url: String) async throws(ZenFailure) -> WaitResult {
         let seconds = WaitAnswer.seconds(timeout)
         let route = try await PageRoute.pick(connection, command: "zen wait --url")
+        if case .relay = route {
+            let sliced = try await Self.waitRelayed(timeout: seconds) { slice throws(ZenFailure) in
+                switch try await route.answer(
+                    .pageWait, ControlArgs(pane: pane, url: url, timeout: slice), expecting: WaitResult.self,
+                    within: time_t(slice + 2 * ControlWire.answerMargin))
+                {
+                case .success(let result): return result
+                case .failure(let error) where error.code == .notFound:
+                    throw .app("\(error.message) --url waits on a web pane. A terminal pane takes --output.")
+                case .failure(let error): throw ControlClient.failure(error)
+                }
+            }
+            if let sliced { return sliced }
+        }
         let answer = try await route.answer(
             .pageWait, ControlArgs(pane: pane, url: url, timeout: seconds), expecting: WaitResult.self,
             within: time_t(seconds + 2 * ControlWire.answerMargin))

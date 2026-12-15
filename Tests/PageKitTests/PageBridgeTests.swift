@@ -76,44 +76,67 @@ struct PageBridgeTests {
     }
 
     @Test func messageWaitDeliversOncePerSendAndEndsOnCloseOrCancel() async {
-        let messages = PageMessages()
+        let registered = AsyncStream<Void>.makeStream()
+        var registeredIterator = registered.stream.makeAsyncIterator()
+        let messages = PageMessages(sleep: { _ in
+            registered.continuation.yield()
+            let hold = AsyncStream<Void>.makeStream()
+            await withTaskCancellationHandler {
+                for await _ in hold.stream {}
+            } onCancel: {
+                hold.continuation.finish()
+            }
+        })
         #expect(!messages.deliver(.bool(true)))
 
         async let first = messages.wait(within: 5)
-        await Task.yield()
+        _ = await registeredIterator.next()
         #expect(messages.deliver(.object(["option": .string("left")])))
         #expect(await first == .message(.object(["option": .string("left")])))
         #expect(!messages.deliver(.bool(false)))
 
         let cancelled = Task { await messages.wait(within: 5) }
-        await Task.yield()
+        _ = await registeredIterator.next()
         cancelled.cancel()
         #expect(!messages.deliver(.string("dropped")))
         #expect(await cancelled.value == .cancelled)
 
         let staleCancelled = Task { await messages.wait(within: 5) }
-        await Task.yield()
+        _ = await registeredIterator.next()
         let liveWait = Task { await messages.wait(within: 5) }
-        await Task.yield()
+        _ = await registeredIterator.next()
         staleCancelled.cancel()
         #expect(messages.deliver(.string("to-live")))
         #expect(await staleCancelled.value == .cancelled)
         #expect(await liveWait.value == .message(.string("to-live")))
 
+        async let replaced = messages.wait(within: 5)
+        _ = await registeredIterator.next()
+        messages.endPending()
+        #expect(await replaced == .ended)
+
+        async let afterReplace = messages.wait(within: 5)
+        _ = await registeredIterator.next()
+        #expect(messages.deliver(.string("new-parent")))
+        #expect(await afterReplace == .message(.string("new-parent")))
+
         async let closing = messages.wait(within: 5)
-        await Task.yield()
+        _ = await registeredIterator.next()
         messages.end()
         #expect(await closing == .ended)
         #expect(await messages.wait(within: 5) == .ended)
 
-        let gate = AsyncStream<Void>.makeStream()
+        let timeoutRegistered = AsyncStream<Void>.makeStream()
+        let timeoutRelease = AsyncStream<Void>.makeStream()
+        var timeoutIterator = timeoutRegistered.stream.makeAsyncIterator()
         let timed = PageMessages(sleep: { _ in
-            for await _ in gate.stream { break }
+            timeoutRegistered.continuation.yield()
+            for await _ in timeoutRelease.stream { break }
         })
         async let expiring = timed.wait(within: 30)
-        await Task.yield()
-        gate.continuation.yield()
-        gate.continuation.finish()
+        _ = await timeoutIterator.next()
+        timeoutRelease.continuation.yield()
+        timeoutRelease.continuation.finish()
         #expect(await expiring == .timedOut)
     }
 

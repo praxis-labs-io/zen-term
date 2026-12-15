@@ -599,16 +599,21 @@ holds until the page calls `window.zen.send(value)`, answering `message` with th
 ```
 
 Either wait answers `closed` when the web pane closes first, and `timeout` after `timeout` seconds,
-90 by default and 600 at most. The app holds its answer past `longestReplyWait`, up to 605 seconds.
+90 by default and 600 at most. Reopening a drawer page under a new `parent` ends any message waits
+held by the former parent with `closed`. The app holds its answer past `longestReplyWait`, up to
+605 seconds; relayed waits from another machine run in 30-second slices to stay under `app.call`'s
+120-second cap.
 
 Served folders and loopback hosts (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`) get
 `window.zen.send(value)` on their main frame only; non-loopback sites and subframes get none and
 cannot post. `window.zen.send(value)` returns a Promise and rejects when `value` cannot serialize
 as JSON, exceeds 16 KiB in UTF-8, or contains `<zen` or `</zen` in any case. When no `page.wait` is
 held, the app looks up `PaneRecord.parent`, refuses when the parent is missing, closed, at a shell,
-or blocked waiting on the user, and otherwise sends `<zen from="<token> <name>">...</zen>` (or
-`<zen from="<token>">` when unnamed, with no `reply` attribute) to the parent via `terminal.send`
-with `caller` unset, `force: false`, `queue: false`, and `enter: true`.
+has no server terminal (direct local panes must use `zen wait`), or is blocked waiting on the user.
+Before sending, it verifies the parent's live foreground process on ZenTerm Server and queues
+`<zen from="<token> <name>">...</zen>` (or `<zen from="<token>">` when unnamed, with no `reply`
+attribute) via `terminal.send` with `caller` unset, `force: false`, `queue: true`, the agent's
+`set_aside` key when it has one, and `enter: true`.
 
 ### `page.console`
 

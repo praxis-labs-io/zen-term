@@ -739,6 +739,7 @@ final class TabController: NSObject {
         let token: Int
         if let drawer = drawers[edge], let page = drawer.page, page.agentID == launch.agentID {
             token = drawer.token
+            if drawer.record.parent != launch.record.parent { page.messages.endPending() }
             drawers[edge]?.pageFolder = folder
             drawers[edge]?.record = launch.record
             try? page.load(launch.address, folder: folder)

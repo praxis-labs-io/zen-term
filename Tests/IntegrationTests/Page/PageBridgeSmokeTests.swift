@@ -45,7 +45,7 @@ struct PageBridgeSmokeTests {
         #expect(try await page.evaluate("return typeof window.zen?.send", within: 2) == #""function""#)
 
         async let waited = page.messages.wait(within: 5)
-        await Task.yield()
+        while !page.messages.hasWaiters { await Task.yield() }
         let waitedSend = try await page.evaluate(
             #"await window.zen.send({ choice: 'left' }); return 'ok'"#, within: 2)
         #expect(waitedSend == #""ok""#)

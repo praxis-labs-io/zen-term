@@ -15,7 +15,7 @@ struct PageMessageDeliveryTests {
     @Test func missingOrClosedOrShellParentRejectsWithoutSending() async {
         let surface = RecordingSurface()
         var sentCount = 0
-        let send: (PageMessageDelivery.ParentTarget, String) async throws -> Void = { _, _ in
+        let send: (PageMessageDelivery.ParentTarget, String, String?) async throws -> Void = { _, _, _ in
             sentCount += 1
         }
 
@@ -32,20 +32,20 @@ struct PageMessageDeliveryTests {
         #expect(closedParent != nil)
 
         let shellTarget = PageMessageDelivery.ParentTarget(
-            surface: surface, runsAgent: false, isBlocked: false, server: nil, address: "t7")
+            surface: surface, runsAgent: false, agentName: nil, isBlocked: false, server: nil, address: "t7")
         let atShell = await PageMessageDelivery.deliver(
             #"{"a":1}"#, page: (token: 41, name: "opt", parent: 31), findParent: { _ in shellTarget }, send: send)
         #expect(atShell != nil)
 
         surface.foreground = ForegroundProgram(pid: 99, name: "zsh", argv: ["-zsh"], atShell: true)
         let exitedToShell = PageMessageDelivery.ParentTarget(
-            surface: surface, runsAgent: true, isBlocked: false, server: nil, address: "t7")
+            surface: surface, runsAgent: true, agentName: "claude", isBlocked: false, server: nil, address: "t7")
         let foregroundShell = await PageMessageDelivery.deliver(
             #"{"a":1}"#, page: (token: 41, name: "opt", parent: 31), findParent: { _ in exitedToShell }, send: send)
         #expect(foregroundShell != nil)
 
         let blockedTarget = PageMessageDelivery.ParentTarget(
-            surface: surface, runsAgent: true, isBlocked: true, server: nil, address: "t7")
+            surface: surface, runsAgent: true, agentName: "claude", isBlocked: true, server: nil, address: "t7")
         surface.foreground = ForegroundProgram(pid: 99, name: "claude", argv: ["claude"], atShell: false)
         let blocked = await PageMessageDelivery.deliver(
             #"{"a":1}"#, page: (token: 41, name: "opt", parent: 31), findParent: { _ in blockedTarget }, send: send)
@@ -53,10 +53,10 @@ struct PageMessageDeliveryTests {
         #expect(sentCount == 0)
     }
 
-    @Test func runningAgentParentReceivesWrappedEnvelopeOnce() async {
+    @Test func runningAgentParentReceivesWrappedEnvelopeAndSetAsideOnce() async {
         let surface = RecordingSurface()
         surface.foreground = ForegroundProgram(pid: 99, name: "claude", argv: ["claude"], atShell: false)
-        var captured: [(address: String?, envelope: String)] = []
+        var captured: [(address: String?, envelope: String, setAside: String?)] = []
         var lookedUpParents: [Int] = []
 
         let namedError = await PageMessageDelivery.deliver(
@@ -65,10 +65,11 @@ struct PageMessageDeliveryTests {
             findParent: { token in
                 lookedUpParents.append(token)
                 return PageMessageDelivery.ParentTarget(
-                    surface: surface, runsAgent: true, isBlocked: false, server: nil, address: "air/t7")
+                    surface: surface, runsAgent: true, agentName: "claude", isBlocked: false, server: nil,
+                    address: "air/t7")
             },
-            send: { target, envelope in
-                captured.append((target.address, envelope))
+            send: { target, envelope, setAside in
+                captured.append((target.address, envelope, setAside))
             })
 
         #expect(namedError == nil)
@@ -76,6 +77,7 @@ struct PageMessageDeliveryTests {
         #expect(captured.count == 1)
         #expect(captured.first?.address == "air/t7")
         #expect(captured.first?.envelope == #"<zen from="41 opt&lt;/zen&gt;">{"choice":"left"}</zen>"#)
+        #expect(captured.first?.setAside == "ctrl+s")
 
         let unnamedError = await PageMessageDelivery.deliver(
             #"{"ok":true}"#,
@@ -83,40 +85,86 @@ struct PageMessageDeliveryTests {
             findParent: { token in
                 lookedUpParents.append(token)
                 return PageMessageDelivery.ParentTarget(
-                    surface: surface, runsAgent: true, isBlocked: false, server: nil, address: "t1")
+                    surface: surface, runsAgent: true, agentName: "codex", isBlocked: false, server: nil, address: "t1")
             },
-            send: { target, envelope in
-                captured.append((target.address, envelope))
+            send: { target, envelope, setAside in
+                captured.append((target.address, envelope, setAside))
             })
 
         #expect(unnamedError == nil)
         #expect(lookedUpParents == [31, 32])
         #expect(captured.count == 2)
         #expect(captured.last?.envelope == #"<zen from="42">{"ok":true}</zen>"#)
+        #expect(captured.last?.setAside == nil)
     }
 
-    @Test func serverBlockedRefusalOrErrorRejectsMessage() async {
+    @Test func failedTurnIsNotBlockedWhileBlockedReportAndAskWaitAre() {
+        #expect(!PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .failed), wait: nil))
+        #expect(!PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .idle), wait: nil))
+        #expect(!PageMessageDelivery.isBlocked(status: nil, wait: .turnEnd))
+        #expect(PageMessageDelivery.isBlocked(status: TerminalProgramStatus(state: .blocked(.permission)), wait: nil))
+        #expect(PageMessageDelivery.isBlocked(status: nil, wait: .ask))
+    }
+
+    @Test func serverBlockedAtShellOrErrorRejectsMessage() async {
         let surface = RecordingSurface()
         let target = PageMessageDelivery.ParentTarget(
-            surface: surface, runsAgent: true, isBlocked: false, server: nil, address: "t7")
+            surface: surface, runsAgent: true, agentName: "claude", isBlocked: false, server: nil, address: "t7")
 
         let blocked = await PageMessageDelivery.deliver(
             #"{"ok":true}"#,
             page: (token: 41, name: "opt", parent: 31),
             findParent: { _ in target },
-            send: { _, _ in
+            send: { _, _, _ in
                 throw TerminalServer.SendRefusal.blocked
             })
         #expect(blocked == "The parent agent is waiting on the user.")
+
+        let atShell = await PageMessageDelivery.deliver(
+            #"{"ok":true}"#,
+            page: (token: 41, name: "opt", parent: 31),
+            findParent: { _ in target },
+            send: { _, _, _ in
+                throw TerminalServer.SendRefusal.atShell
+            })
+        #expect(atShell == "The parent pane is at a shell, not running an agent.")
 
         let disconnected = await PageMessageDelivery.deliver(
             #"{"ok":true}"#,
             page: (token: 41, name: "opt", parent: 31),
             findParent: { _ in target },
-            send: { _, _ in
+            send: { _, _, _ in
                 throw StubError.disconnected
             })
         #expect(disconnected != nil)
+    }
+
+    @Test func reopeningADrawerUnderANewParentEndsTheFormerParentsMessageWait() async throws {
+        let mounted = MountedTab()
+        defer { mounted.shutdown() }
+        let tab = mounted.tab
+        let firstParent = try #require(tab.paneHandles.first?.token)
+        let secondParent = firstParent + 1
+
+        _ = tab.openDrawerPage(
+            PageLaunch(address: "", record: PaneRecord(name: "spec", parent: firstParent), agentID: "agent-a"),
+            at: .right, cwd: nil)
+        mounted.settle()
+        let page = try #require(tab.drawerHandle(.right)?.page)
+
+        async let firstWait = page.messages.wait(within: 30)
+        while !page.messages.hasWaiters { await Task.yield() }
+        _ = tab.openDrawerPage(
+            PageLaunch(address: "", record: PaneRecord(name: "spec", parent: secondParent), agentID: "agent-a"),
+            at: .right, cwd: nil)
+        #expect(await firstWait == .ended)
+        #expect(tab.drawerHandle(.right)?.page === page)
+        #expect(tab.drawerHandle(.right)?.record.parent == secondParent)
+
+        async let secondWait = page.messages.wait(within: 30)
+        while !page.messages.hasWaiters { await Task.yield() }
+        #expect(page.messages.deliver(.string("for-second")))
+        #expect(await secondWait == .message(.string("for-second")))
     }
 
     @Test func messageWaitRequiresLivingParentAndMapsOutcomes() throws {
