@@ -77,6 +77,7 @@ public final class PageSurface: NSObject, ServedPage {
     let records = PageHistoryRecords()
     let folderReload = PageFolderReload()
     let tunnelLoads = PageTunnelLoads()
+    let servedHistory = PageServedHistory()
     let races = PageScriptRaces()
     let sessionRestore = PageSessionRestore()
     let navigationEvents = PageNavigationEvents()
@@ -107,6 +108,7 @@ public final class PageSurface: NSObject, ServedPage {
         servedFolderSet.page = self
         sessionRestore.page = self
         folderReload.page = self
+        servedHistory.page = self
         tunnelLoads.page = self
         navigationEvents.page = self
         faviconFinder.page = self
@@ -267,8 +269,7 @@ public final class PageSurface: NSObject, ServedPage {
     /// launch. A page with no web view yet reports the state it was given.
     public var sessionState: Data? {
         guard tunnel == nil else { return nil }
-        if let held = sessionRestore.held { return held }
-        return made?.interactionState as? Data
+        return (sessionRestore.held ?? made?.interactionState as? Data).map(servedHistory.current)
     }
 
     /// Restores the page and serves any folders its saved history holds.
@@ -361,12 +362,11 @@ public final class PageSurface: NSObject, ServedPage {
     /// Reloads the page when it shows a file in `folder` and restores its current scroll offset.
     public func servedFolderChanged(_ folder: URL) { folderReload.folderChanged(folder) }
 
-    /// Loads the file the page shows at `folder`'s new `base`, since the page's URL went with the old one.
+    /// Loads the file the page shows at `folder`'s new `base`, with its history, since its URLs went with the old one.
+    /// A page showing something else stays, and its history moves once Back or Forward reaches one of those URLs.
     public func servedFolderMoved(_ folder: URL, to base: URL) {
-        guard !hasEnded, let served = servedFolderSet.move(folder, to: base, showing: pageURL) else { return }
-        clearFailure()
-        isNavigating = true
-        loadServedURL(served, in: webView, downloadPolicy: .confirm)
+        guard !hasEnded, servedFolderSet.move(folder, to: base, showing: pageURL), let pageURL else { return }
+        servedHistory.loadShown(pageURL)
     }
 
     /// The back and forward list with the page showing, newest first. Empty before the first load commits. A failure
@@ -386,10 +386,7 @@ public final class PageSurface: NSObject, ServedPage {
         }
         guard let item = (list.backList + list.forwardList).first(where: { records.knownID(of: $0) == id })
         else { return }
-        tunnelLoads.cancel()
-        awaited = made.go(to: item)
-        isNavigating = awaited != nil
-        clearFailure()
+        follow(made.go(to: item))
     }
 
     @discardableResult
@@ -398,17 +395,17 @@ public final class PageSurface: NSObject, ServedPage {
             clearFailure()
             return true
         }
-        guard let navigation = webView.goBack() else { return false }
-        tunnelLoads.cancel()
-        awaited = navigation
-        isNavigating = true
-        clearFailure()
-        return true
+        return follow(webView.goBack())
     }
 
     @discardableResult
     public func goForward() -> Bool {
-        guard let navigation = webView.goForward() else { return false }
+        follow(webView.goForward())
+    }
+
+    @discardableResult
+    private func follow(_ navigation: WKNavigation?) -> Bool {
+        guard let navigation else { return false }
         tunnelLoads.cancel()
         awaited = navigation
         isNavigating = true

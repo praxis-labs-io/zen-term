@@ -34,6 +34,16 @@ final class PageHistoryRecords {
         contentTypes.setObject(contentType.map { $0 as NSString }, forKey: entry)
     }
 
+    /// Gives each entry of `new` what the entry at its place in `old` had, when the two are the same history.
+    func carry(from old: [WKBackForwardListItem], to new: [WKBackForwardListItem]) {
+        guard old.count == new.count else { return }
+        for (old, new) in zip(old, new) {
+            statuses.setObject(statuses.object(forKey: old), forKey: new)
+            contentTypes.setObject(contentTypes.object(forKey: old), forKey: new)
+            ids.setObject(ids.object(forKey: old), forKey: new)
+        }
+    }
+
     func knownID(of item: WKBackForwardListItem) -> UUID? {
         ids.object(forKey: item) as UUID?
     }
