@@ -2,8 +2,11 @@ import Foundation
 
 /// A link a program printed (OSC 8) that the surface did not open, because its target needs the person's say.
 public enum HeldLink: Equatable, Sendable {
-    /// A scheme other than `http`, `https`, `mailto` or `file`, which opens in whatever app registered it.
+    /// A scheme other than `http`, `https` or `mailto`, or a file on this Mac that runs no code. Opens in the app
+    /// registered for it.
     case needsConfirmation(URL)
+    /// A file on another machine that runs no code. Opens as `wantsToOpenRemoteFile` opens it.
+    case remoteFileNeedsConfirmation(RemoteFileLink)
     /// Never opened. `target` is the link as `TerminalLinkText.revealed` shows it.
     case refused(target: String, reason: Refusal)
 

@@ -1,23 +1,39 @@
 import AppKit
 import TerminalKit
 
-// What a window shows for a program's link that did not open on its own: a confirm naming the app it opens in, or a
-// toast saying why it never opens.
-@MainActor
+// What a window shows for a program's link that did not open on its own: a confirm naming what opens it, or a toast
+// saying why it never opens.
 enum HeldLinkPrompt {
-    static func present(_ link: HeldLink, in window: WindowController) {
+    static func present(_ link: HeldLink, in window: WindowController, remoteFiles: RemoteFileOpener?) {
         switch link {
         case .needsConfirmation(let url):
-            guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else {
-                return window.showToast(noApp(for: url))
+            DispatchQueue.global(qos: .userInitiated).async { [weak window] in
+                let app = NSWorkspace.shared.urlForApplication(toOpen: url)
+                DispatchQueue.main.async {
+                    guard let window else { return }
+                    confirm(url, with: app, in: window)
+                }
             }
-            guard !window.didTearDown, window.modal == nil, !window.isConfirmOpen else { return }
-            window.forms.presentConfirm(confirmation(for: url, appName: appName(app))) {
-                NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        case .remoteFileNeedsConfirmation(let file):
+            guard canConfirm(in: window) else { return }
+            window.forms.presentConfirm(confirmation(for: file)) { [weak window, weak remoteFiles] in
+                remoteFiles?.open(file) { window?.showToast($0) }
             }
         case .refused(let target, let reason):
             window.showToast(refusal(of: target, because: reason))
         }
+    }
+
+    private static func confirm(_ url: URL, with app: URL?, in window: WindowController) {
+        guard let app else { return window.showToast(noApp(for: url)) }
+        guard canConfirm(in: window) else { return }
+        window.forms.presentConfirm(confirmation(for: url, appName: appName(app))) {
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    private static func canConfirm(in window: WindowController) -> Bool {
+        !window.didTearDown && window.modal == nil && !window.isConfirmOpen
     }
 
     static func confirmation(for url: URL, appName: String) -> ConfirmPrompt {
@@ -25,6 +41,14 @@ enum HeldLinkPrompt {
             title: "Open Link",
             body: .message("Opening this link hands \(shown(url)) to \(appName)."),
             confirmLabel: "Open in \(appName)", confirmVariant: .primary)
+    }
+
+    static func confirmation(for file: RemoteFileLink) -> ConfirmPrompt {
+        let path = TerminalLinkText.revealed(file.path)
+        return ConfirmPrompt(
+            title: "Open Link",
+            body: .message("Opening this link copies \(path) from \(file.machine) and opens the copy."),
+            confirmLabel: "Open Copy", confirmVariant: .primary)
     }
 
     static func noApp(for url: URL) -> ToastContent {
@@ -49,7 +73,7 @@ enum HeldLinkPrompt {
     }
 
     private static func shown(_ url: URL) -> String {
-        TerminalLinkText.revealed(url.absoluteString)
+        TerminalLinkText.revealed(url.isFileURL ? url.path : url.absoluteString)
     }
 
     private static func appName(_ app: URL) -> String {

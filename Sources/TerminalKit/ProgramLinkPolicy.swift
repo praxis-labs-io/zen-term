@@ -2,7 +2,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 // What a program's link (OSC 8) may open on its own. The program chooses the text it prints over the link, so the
-// person clicking cannot see the target: only schemes that run nothing open without asking.
+// person clicking cannot see the target: only web and mail links open without asking.
 enum ProgramLinkPolicy {
     enum Verdict: Equatable {
         case open(URL)
@@ -33,8 +33,7 @@ enum ProgramLinkPolicy {
             guard let host = url.host, !host.isEmpty else { return malformed }
             return .open(url)
         case "mailto":
-            let address = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path ?? ""
-            return address.isEmpty ? malformed : .open(url)
+            return hasRecipient(url) ? .open(url) : malformed
         case "file":
             guard url.query == nil, url.fragment == nil, isThisMac(url.host) else { return malformed }
             return .inspect(url)
@@ -58,7 +57,14 @@ enum ProgramLinkPolicy {
         guard !launches(ext), !runsCode(UTType(filenameExtension: ext)) else {
             return .held(.refused(target: shown, reason: .runsCode))
         }
-        return .openRemote(remote)
+        return .held(.remoteFileNeedsConfirmation(remote))
+    }
+
+    // RFC 6068 lets the address sit in the path or in a `to` field.
+    private static func hasRecipient(_ url: URL) -> Bool {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let to = parts.queryItems?.first { $0.name.lowercased() == "to" }?.value ?? ""
+        return !parts.path.isEmpty || !to.isEmpty
     }
 
     private static func isThisMac(_ host: String?) -> Bool {
@@ -93,7 +99,7 @@ enum ProgramLinkPolicy {
         let runsCode =
             launches(ext) || runsCode(type) || (isDirectory && type?.conforms(to: .bundle) == true)
             || (!isDirectory && values.isExecutable == true && (named == nil || named?.isDynamic == true))
-        return runsCode ? .held(.refused(target: shown, reason: .runsCode)) : .open(resolved.url)
+        return .held(runsCode ? .refused(target: shown, reason: .runsCode) : .needsConfirmation(resolved.url))
     }
 
     private static let fileKeys: Set<URLResourceKey> = [

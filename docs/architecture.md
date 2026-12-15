@@ -259,14 +259,14 @@ fixtures live in `ZenTermAppTestSupport`.
   and direction-changing characters written out as `\u{XXXX}`.
 - **A program's link is checked before it opens.** libghostty marks an OSC 8 link `OSC8` and a
   link it found in the text `UNKNOWN`. `ClickedLink` opens a found link as clicked. A program's
-  link opens on its own only for `http` and `https` with a host, `mailto` with an address, and
-  a file or folder on this Mac that runs no code. `ProgramLinkPolicy` judges a file after `..`,
-  symlinks and one Finder alias resolve, off the main thread. Any other scheme waits on a
-  confirm naming the app that opens it (`HeldLinkPrompt`). An app or other bundle, a script, a
-  launching file such as `.command` or `.fileloc`, an executable file with no known type, a
-  missing file, hidden characters, or a link that names nothing are refused with a toast. In a
-  pane on another machine, a program's file link must name that machine, its name must not
-  launch or script, and it goes to `RemoteFileOpener`.
+  link opens on its own only for `http` and `https` with a host and `mailto` with an address.
+  `ProgramLinkPolicy` judges a file after `..`, symlinks and one Finder alias resolve, off the
+  main thread. Any other scheme, and a file that runs no code, waits on a confirm naming what
+  opens it (`HeldLinkPrompt`). An app or other bundle, a script, a launching file such as
+  `.command` or `.fileloc`, an executable file with no known type, a missing file, hidden
+  characters, or a link that names nothing are refused with a toast. In a pane on another
+  machine, a program's file link must name that machine, its name must not launch or script,
+  and the confirm hands it to `RemoteFileOpener`.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is

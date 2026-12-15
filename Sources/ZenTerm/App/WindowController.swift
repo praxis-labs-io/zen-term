@@ -619,7 +619,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .recordLoaded:
             attentionCoordinator.renderAgents()
         case .openRemoteFile(let link): remoteFileOpener?.open(link) { [weak self] in self?.showToast($0) }
-        case .heldLink(let link): HeldLinkPrompt.present(link, in: self)
+        case .heldLink(let link): HeldLinkPrompt.present(link, in: self, remoteFiles: remoteFileOpener)
         }
     }
 

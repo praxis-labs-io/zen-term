@@ -30,13 +30,15 @@ struct ClickedLinkTests {
         #expect(!ClickedLink.isProgramLink(GHOSTTY_ACTION_OPEN_URL_KIND_HTML))
     }
 
-    @Test(arguments: ["https://example.com/a?b=1", "http://example.com", "mailto:drew@example.com"])
+    @Test(arguments: [
+        "https://example.com/a?b=1", "http://example.com", "mailto:drew@example.com", "mailto:?to=drew@example.com",
+    ])
     func webAndMailLinksOpenFromEitherKind(_ link: String) throws {
         #expect(verdict(link, Self.program) == .open(try url(link)))
         #expect(verdict(link, Self.found) == .open(try url(link)))
     }
 
-    @Test(arguments: ["https:relative", "http://", "mailto:"])
+    @Test(arguments: ["https:relative", "http://", "mailto:", "mailto:?subject=hi"])
     func aProgramsWebOrMailLinkThatNamesNothingIsRefused(_ link: String) {
         #expect(verdict(link, Self.program) == .held(.refused(target: link, reason: .malformed)))
     }
@@ -61,14 +63,15 @@ struct ClickedLinkTests {
                 == .held(.refused(target: "file://elsewhere/etc/hosts", reason: .malformed)))
     }
 
-    @Test func aProgramsLinkToAPlainFileOpensItAndAFoundOneOpensUnchecked() throws {
+    @Test func aProgramsLinkToAPlainFileWaitsForConfirmationAndAFoundOneOpensUnchecked() throws {
         try withFolder { folder in
             let file = folder.appendingPathComponent("notes.md")
             try Data("x".utf8).write(to: file)
 
-            #expect(settled(file.absoluteString, Self.program) == .open(file.resolvingSymlinksInPath()))
+            let held = ProgramLinkPolicy.Verdict.held(.needsConfirmation(file.resolvingSymlinksInPath()))
+            #expect(settled(file.absoluteString, Self.program) == held)
             #expect(verdict(file.absoluteString, Self.found) == .open(file))
-            #expect(settled(file.path, Self.program) == .open(file.resolvingSymlinksInPath()))
+            #expect(settled(file.path, Self.program) == held)
         }
     }
 
@@ -117,25 +120,27 @@ struct ClickedLinkTests {
         }
     }
 
-    @Test func aProgramsRemoteFileLinkToAnAppIsRefusedAndAnyOtherGoesToItsMachine() {
+    @Test func aProgramsRemoteFileLinkToAnAppIsRefusedAndAnyOtherWaitsForConfirmation() {
         #expect(
             verdict("file:///Users/drew/Tool.app", Self.program, machine: "air")
                 == .held(.refused(target: "/Users/drew/Tool.app", reason: .runsCode)))
         #expect(
             verdict("/Users/drew/a.md", Self.program, machine: "air")
-                == .openRemote(RemoteFileLink(path: "/Users/drew/a.md", machine: "air")))
+                == .held(.remoteFileNeedsConfirmation(RemoteFileLink(path: "/Users/drew/a.md", machine: "air"))))
         #expect(
             verdict("/Users/drew/Tool.app", Self.found, machine: "air")
                 == .openRemote(RemoteFileLink(path: "/Users/drew/Tool.app", machine: "air")))
     }
 
-    @Test func aProgramsLinkToADocumentWithTheExecutableBitOpensIt() throws {
+    @Test func aProgramsLinkToADocumentWithTheExecutableBitIsNotRefused() throws {
         try withFolder { folder in
             let notes = folder.appendingPathComponent("notes.md")
             try Data("x".utf8).write(to: notes)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path)
 
-            #expect(settled(notes.absoluteString, Self.program) == .open(notes.resolvingSymlinksInPath()))
+            #expect(
+                settled(notes.absoluteString, Self.program)
+                    == .held(.needsConfirmation(notes.resolvingSymlinksInPath())))
         }
     }
 
@@ -183,7 +188,7 @@ struct ClickedLinkTests {
                 == .held(.refused(target: "file://elsewhere/Users/drew/a.md", reason: .malformed)))
         #expect(
             verdict("file://air.local/Users/drew/a.md", Self.program, machine: "air")
-                == .openRemote(RemoteFileLink(path: "/Users/drew/a.md", machine: "air")))
+                == .held(.remoteFileNeedsConfirmation(RemoteFileLink(path: "/Users/drew/a.md", machine: "air"))))
         #expect(
             verdict("/Users/drew/build.py", Self.program, machine: "air")
                 == .held(.refused(target: "/Users/drew/build.py", reason: .runsCode)))

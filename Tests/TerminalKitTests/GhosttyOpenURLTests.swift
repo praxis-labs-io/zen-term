@@ -36,7 +36,7 @@ final class GhosttyOpenURLTests: SurfaceHostSuite {
         }
     }
 
-    @Test func aLinkInAPaneOnAnotherMachineGoesToTheDelegateUnlessItIsAProgramsLinkThatIsHeld() throws {
+    @Test func aFoundLinkInAPaneOnAnotherMachineGoesToTheDelegateAndAProgramsLinkIsHeld() throws {
         let host = QuietHost()
         let recorder = LinkRecorder()
         let surface = mount(GhosttySurface())
@@ -57,10 +57,10 @@ final class GhosttyOpenURLTests: SurfaceHostSuite {
                 RemoteFileLink(path: "/Users/drew/a.md", machine: "air"),
                 RemoteFileLink(path: "/Users/drew/b.md", machine: "air"),
                 RemoteFileLink(path: "/Users/drew/Tool.app", machine: "air"),
-                RemoteFileLink(path: "/Users/drew/c.md", machine: "air"),
             ])
         #expect(
             recorder.held == [
+                .remoteFileNeedsConfirmation(RemoteFileLink(path: "/Users/drew/c.md", machine: "air")),
                 .refused(target: "/Users/drew/Tool.app", reason: .runsCode),
                 .needsConfirmation(try #require(URL(string: "x-custom://do"))),
             ])
