@@ -28,8 +28,11 @@ const shells = {
       ['done', (closed.done || 0) + n(['done'])], ['working', n(['working', 'review', 'ship'])],
       ['blocked', n(['blocked'])], ['design', n(['design'])], ['idle', n(['queued', 'ready', 'waiting'])],
     ].filter(([, c]) => c);
-    const total = legend.reduce((a, [, c]) => a + c, 0);
     const done = legend.find(([s]) => s === 'done')?.[1] || 0;
+    const counts = [
+      ['done', 'Done', done], ['working', 'In Flight', n(['working', 'review', 'ship'])],
+      [n(['blocked']) ? 'blocked' : 'idle', 'Waiting', n(['blocked', 'waiting'])], ['design', 'Design', n(['design'])], ['idle', 'Queued', n(['queued', 'ready'])],
+    ];
     const tagsOf = (i) => [
       (i.needsYou || ['ship', 'review'].includes(i.state)) && 'you',
       ['working', 'review', 'ship'].includes(i.state) && 'flight',
@@ -39,7 +42,7 @@ const shells = {
     const filters = [
       ['all', 'All', items.length], ['you', 'Needs You', items.filter((i) => tagsOf(i).includes('you')).length],
       ['flight', 'In Flight', items.filter((i) => tagsOf(i).includes('flight')).length],
-      ['blocked', 'Blocked', items.filter((i) => tagsOf(i).includes('blocked')).length],
+      ['blocked', 'Waiting', items.filter((i) => tagsOf(i).includes('blocked')).length],
       ['design', 'Design', items.filter((i) => tagsOf(i).includes('design')).length],
     ].filter(([, , c], idx) => idx === 0 || c);
 
@@ -159,7 +162,8 @@ const shells = {
       <header class="zv-top">
         <div class="zv-eyebrow">${(d.refs || []).map((r) => `<span>${esc(r.label)} <code>${esc(r.value)}</code></span>`).join('')}${d.updated ? `<span class="zv-stamp">${esc(d.updated)}</span>` : ''}</div>
         <h1 class="zv-title">${esc(d.title)}</h1>
-        <div class="zv-status"><span><b>${done}</b> of ${total}</span><div class="zd-progress">${legend.map(([s, c]) => `<span data-state="${s}" style="flex:${c}"></span>`).join('')}</div>${d.summary ? '' : ''}</div>
+        <dl class="zv-counts">${counts.map(([st, label, c]) => `<div data-state="${st}"${c ? '' : ' data-zero'}><dt>${label}</dt><dd>${c}</dd></div>`).join('')}</dl>
+        <div class="zv-status"><div class="zd-progress">${legend.map(([s, c]) => `<span data-state="${s}" style="flex:${c}"></span>`).join('')}</div>${d.summary ? '' : ''}</div>
         ${d.summary ? `<div class="zv-status">${esc(d.summary)}</div>` : ''}
         <div class="zv-seg" role="group" aria-label="Filter"><span class="zv-seg-pill"></span>${filters.map(([f, l, c]) => `<button data-filter="${f}" aria-pressed="false">${l}<i>${c}</i></button>`).join('')}</div>
       </header>

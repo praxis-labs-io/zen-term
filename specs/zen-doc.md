@@ -79,9 +79,12 @@ of `green`, `red`, `running`, `merged`, `approved`. `label` replaces the state w
 
 ### Layout
 
-- **Header.** The refs and the updated time, the title, a progress bar with the done count, the summary, and a
-  segmented filter: All, Needs You, In Flight, Blocked, Design, each with its count. The header sticks as a
+- **Header.** The refs and the updated time, the title, the counts, a progress bar, the summary, and a
+  segmented filter: All, Needs You, In Flight, Waiting, Design, each with its count. The header sticks as a
   translucent layer. A fade at its lower edge shows once the page scrolls.
+- **Counts.** Done, In Flight, Waiting, Design and Queued, each a number in its state's color over a label. Waiting
+  holds blocked and waiting tickets, as its filter does, and is red only when one is blocked. A zero is faint. Done
+  includes closed work.
 - **Needs You.** A tinted block with numbered items, in the `done` role, the color of an agent waiting on the person.
 - **A wave.** A heading with its state word and a done count, a one-line goal, then its tickets as rows in one rounded
   group.
@@ -102,7 +105,7 @@ Space inside a group is always smaller than space between groups.
 | A wave's heading and its goal | `space-4` |
 | A goal and its rows | `space-10` |
 | A heading and its rows, with no goal | `space-8` |
-| Title and progress, progress and summary, summary and filter | `space-12`, `space-4`, `space-16` |
+| Title and counts, counts and progress, progress and summary, summary and filter | `space-16`, `space-12`, `space-4`, `space-16` |
 
 ### Behavior
 

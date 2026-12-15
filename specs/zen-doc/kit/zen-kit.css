@@ -214,3 +214,14 @@
   .zv-needs ol { margin-top: var(--zen-space-10); gap: var(--zen-space-8); }
   .zv-needs p { margin-top: var(--zen-space-10); }
 }
+
+@layer zen-kit {
+  .zv-counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--zen-space-8); margin: 0; }
+  .zv-counts > div { display: flex; flex-direction: column-reverse; gap: var(--zen-space-2); min-width: 0; }
+  .zv-counts dd { margin: 0; font-size: var(--zen-size-display); line-height: 1.1; letter-spacing: -0.015em; font-weight: var(--zen-weight-semibold); font-variant-numeric: tabular-nums; color: var(--role); }
+  .zv-counts dt { color: var(--zen-ink-muted); font-size: var(--zen-size-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zv-counts [data-state="idle"] dd { color: var(--zen-ink-normal); }
+  .zv-counts [data-zero] dd { color: var(--zen-ink-faint); }
+  .zv-top > .zv-title + .zv-counts { margin-top: var(--zen-space-16); }
+  .zv-top > .zv-counts + .zv-status { margin-top: var(--zen-space-12); }
+}
