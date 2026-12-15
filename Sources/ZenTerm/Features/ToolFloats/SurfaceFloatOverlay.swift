@@ -177,15 +177,16 @@ extension SurfaceFloatOverlay {
             onDismiss: onDismiss)
     }
 
-    // Lays a card out rather than computing it: the card's edges round to the backing scale, which moves a row.
-    static func contentSize(of card: ToolFloat, presentedBy present: (SurfaceFloatOverlay) -> Void) -> NSSize {
-        let placeholder = NSView()
-        let header = PaneHeader(
-            content: PaneHeader.Content(process: .shell, name: "", path: nil), controls: [], onControl: { _ in })
-        let overlay = SurfaceFloatOverlay(card: card, content: placeholder, header: header) {}
-        present(overlay)
-        overlay.superview?.layoutSubtreeIfNeeded()
-        defer { overlay.removeFromSuperview() }
-        return placeholder.frame.size
+    convenience init(
+        card: ToolFloat, surface: TerminalSurface, headerContent: PaneHeader.Content, controls: [PaneHeader.Control],
+        showsNotices: Bool, onEnd: @escaping () -> Void, onDismiss: @escaping () -> Void
+    ) {
+        let header = PaneHeader(content: headerContent, controls: controls) { control in
+            if control == .end { onEnd() } else { onDismiss() }
+        }
+        if showsNotices { header.showNotices(of: surface) }
+        self.init(card: card, content: surface.view, header: header, onDismiss: onDismiss)
+        backgroundOverride = surface.backgroundOverride
     }
+
 }

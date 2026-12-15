@@ -82,18 +82,18 @@ public final class TerminalServer {
     }
 
     /// Runs `config`'s command in a new terminal labeled `labels` and shows it in `surface`. Starts `config` directly
-    /// when it names no command or the server cannot run it. A surface terminated later ends its terminal.
-    /// `onStart` runs after a terminal starts.
+    /// when it names no command or the server cannot run it, unless `requiresServer` is true.
+    /// `onStart` runs after a terminal starts. A surface terminated later ends its terminal.
     public func start(
         _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String],
-        onStart: (() -> Void)? = nil
+        requiresServer: Bool = false, onStart: (() -> Void)? = nil
     ) {
-        start(surface, config, labels: labels, relaunching: false, onStart: onStart)
+        start(surface, config, labels: labels, relaunching: false, requiresServer: requiresServer, onStart: onStart)
     }
 
     private func start(
         _ surface: TerminalSurface, _ config: TerminalSurfaceConfig, labels: [String: String], relaunching: Bool,
-        onStart: (() -> Void)?
+        requiresServer: Bool = false, onStart: (() -> Void)?
     ) {
         let pane = Self.pane(labels)
         guard let ghostty = surface as? GhosttySurface, !isDetaching, let command = config.command else {
@@ -103,14 +103,21 @@ public final class TerminalServer {
                     isDetaching ? "the app is detaching" : served ? "it names no command" : "its surface is not served"
                 settle(config.machine == nil ? .direct : .failed, pane: pane, detail: detail)
             }
-            return Self.startDirect(surface, config, onStart: onStart)
+            if requiresServer {
+                surface.delegate?.surfaceDidFailToStart(surface)
+            } else {
+                Self.startDirect(surface, config, onStart: onStart)
+            }
+            return
         }
         let link = ServerTerminalLink(
             surface: ghostty, server: self, pane: pane, token: labels[ServerLabel.pane],
             awaitsRelaunchOutcome: relaunching, inputCutoff: inputCutoff)
         links[ObjectIdentifier(surface)] = link
         if let machine = config.machine {
-            return start(link, on: machine, running: command, for: config, labels: labels, onStart: onStart)
+            return start(
+                link, on: machine, running: command, for: config, labels: labels,
+                requiresServer: requiresServer, onStart: onStart)
         }
         unsettled += 1
         Task {
@@ -126,6 +133,12 @@ public final class TerminalServer {
                     terminal.address, size: (terminal.columns, terminal.rows), in: link, config: config,
                     isReattach: false, fresh: nil, rerun: nil, onStart: onStart)
             } catch {
+                if requiresServer {
+                    Log.error("\(pane): server terminal did not start: \(error)", category: .surface)
+                    failLaunch(link)
+                    if let sentRun { await endStrandedRun(of: sentRun, for: link, ghostty) }
+                    return
+                }
                 directStarts += 1
                 lastDirectStartReason = error.localizedDescription
                 Log.error(
@@ -318,6 +331,12 @@ public final class TerminalServer {
         links[ObjectIdentifier(surface)]?.address
     }
 
+    /// Waits for a surface's pending server launch, then returns its address if the terminal started.
+    public func launchedAddress(of surface: TerminalSurface) async -> String? {
+        await links[ObjectIdentifier(surface)]?.waitForAddress()
+        return address(of: surface)
+    }
+
     /// Document `name` on machine `on`, or on this machine when nil, with its version.
     public func loadDocument(named name: String, on machine: String? = nil) async throws -> StoredDocument {
         try await connection.connect()
@@ -372,6 +391,7 @@ public final class TerminalServer {
     public func detachAll() {
         isDetaching = true
         for link in links.values {
+            link.finishWaitingForAddress()
             link.isDetached = link.surface.map { $0.closer == nil } ?? false
             link.end()?.detach()
         }
@@ -383,6 +403,7 @@ public final class TerminalServer {
     public func detach(_ surfaces: [TerminalSurface]) {
         for surface in surfaces {
             guard let link = links.removeValue(forKey: ObjectIdentifier(surface)) else { continue }
+            link.finishWaitingForAddress()
             link.isDetached = true
             link.end()?.detach()
         }
@@ -444,7 +465,7 @@ public final class TerminalServer {
     // the run then carries the laid-out size, and the first prompt never draws at the server's default grid.
     private func start(
         _ link: ServerTerminalLink, on machine: String, running command: String, for config: TerminalSurfaceConfig,
-        labels: [String: String], onStart: (() -> Void)?
+        labels: [String: String], requiresServer: Bool, onStart: (() -> Void)?
     ) {
         guard let surface = link.surface else {
             settle(link, .failed, detail: "its pane closed before it ran")
@@ -476,7 +497,7 @@ public final class TerminalServer {
                 Log.error("\(link.pane): no terminal started on \(name): \(error)", category: .surface)
                 if let request { await endStrandedRun(of: request, for: link, surface) }
                 settle(link, .failed, detail: "no terminal started on \(name)")
-                await unstarted(link, on: name, error)
+                if requiresServer { failLaunch(link) } else { await unstarted(link, on: name, error) }
                 return settled()
             }
             defer { settled() }
@@ -495,6 +516,13 @@ public final class TerminalServer {
                 terminal.address, to: link, recorded: (terminal.columns, terminal.rows), isReattach: false, fresh: nil,
                 rerun: nil)
         }
+    }
+
+    private func failLaunch(_ link: ServerTerminalLink) {
+        guard links[link.key] === link, let surface = link.surface else { return }
+        link.end()
+        forget(link)
+        surface.delegate?.surfaceDidFailToStart(surface)
     }
 
     // A closed pane would hide why, so the pane stays open with the error, as a program that ended early leaves its text.
@@ -543,7 +571,7 @@ public final class TerminalServer {
             let running = try? await connection.terminals(labels: request.labels)
         else { return }
         for terminal in running where !isShowing(terminal.address) {
-            Log.info("ending \(terminal.address), which started after its pane ran directly", category: .surface)
+            Log.info("ending \(terminal.address), which started after its pane could not attach", category: .surface)
             end(terminal.address, by: closer(of: link, surface))
         }
     }
@@ -1084,6 +1112,7 @@ public final class TerminalServer {
     }
 
     private func forget(_ link: ServerTerminalLink) {
+        link.finishWaitingForAddress()
         if links[link.key] === link { links[link.key] = nil }
     }
 

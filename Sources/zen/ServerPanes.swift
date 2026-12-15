@@ -35,6 +35,12 @@ struct ServerPanes {
         guard address != nil || live.caller != nil else {
             throw ServerLayout.failure(.badRequest, "Name a pane: outside a pane, zen has no pane of its own.")
         }
+        if case .token(let token) = address, let pane = shown?.pane(token: token),
+            let terminal = pane.address.flatMap(terminal(at:)),
+            PaneListing.auxiliaryToken(of: pane, serving: terminal, core: live.core) == token
+        {
+            return terminal
+        }
         if case .name(let name) = address, let awayParent, awayParent.address == name { return awayParent }
         do {
             return try live.pane(address)
@@ -52,9 +58,8 @@ struct ServerPanes {
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {
-        let served = ServerListing.served(terminal, in: live)
-        guard let app = shown?.pane(address: terminal.address) else { return served }
-        return ServerListing.pane(app, serving: served)
+        guard let app = shown?.pane(address: terminal.address) else { return ServerListing.served(terminal, in: live) }
+        return ServerListing.pane(app, serving: terminal, in: live)
     }
 
     func terminal(at address: String) -> ServerTerminal? {

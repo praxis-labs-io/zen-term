@@ -1,4 +1,5 @@
 import Foundation
+import ServerKit
 import TabKit
 import TerminalKit
 import Testing
@@ -22,12 +23,50 @@ final class ScratchAdoptionTests {
         },
         startShell: { _, _, _, _, _ in })
 
+    isolated deinit { floats.shutdown(by: .agent) }
+
     private func adopt() -> Bool {
-        floats.adoptScratch(in: tab, cwd: nil, on: .thisMac, backingScale: 2, start: { _, _, _, _ in })
+        guard floats.canRestoreScratch(in: tab) else { return false }
+        let wasShown = floats.isOpen
+        floats.endScratch(in: tab, by: .agent)
+        floats.startScratch(
+            in: tab, config: ShellLaunch.shell(cwd: nil), on: .thisMac, size: .zero, start: { _, _, _, _ in })
+        if wasShown, let surface = floats.scratch(in: tab)?.surfaceID { floats.reveal(surface) }
+        return true
     }
 
     private var held: TerminalSurface? {
         floats.surfaceID(ToolFloat.scratch.id).flatMap(floats.surface)
+    }
+
+    @Test func auxiliaryScratchKeepsItsTokenAndLaunchInTheTargetTab() throws {
+        let background = TabID(2)
+        let folder = URL(fileURLWithPath: "/tmp/project", isDirectory: true)
+        let launch = ShellLaunch.program("printf ZEN_932", cwd: folder)
+        var recorded: TerminalSurfaceConfig?
+
+        floats.startScratch(
+            in: background, config: launch, on: .thisMac, size: .zero, keepsOnRestore: true,
+            start: { _, _, config, _ in recorded = config })
+
+        let pane = try #require(floats.scratch(in: background))
+        let id = try #require(pane.surfaceID)
+        #expect(recorded?.workingDirectory == folder)
+        #expect(recorded?.args == launch.args)
+        #expect(recorded?.environment[NavSocketServer.paneTokenKey] == String(pane.token))
+        #expect(NavRegistry.shared.isLive(token: pane.token))
+        #expect(floats.scratch(in: tab) == nil)
+        #expect(floats.shownSurface == nil)
+        #expect(!floats.canRestoreScratch(in: background))
+
+        floats.reveal(id)
+        #expect(floats.shownSurface === pane.surface)
+        #expect(floats.scratch(in: background)?.token == pane.token)
+        #expect(spawned.count == 1)
+
+        floats.endScratch(in: background, by: .agent)
+        #expect(floats.scratch(in: background) == nil)
+        #expect(!NavRegistry.shared.isLive(token: pane.token))
     }
 
     @Test func aTabWithNoScratch_adoptsTheRestoredOne() {

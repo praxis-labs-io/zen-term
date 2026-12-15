@@ -34,6 +34,13 @@ enum PaneListing {
         return terminal.labels[ServerLabel.pane].flatMap(Int.init)
     }
 
+    static func auxiliaryToken(of shown: ListResult.Pane, serving terminal: ServerTerminal, core: String?) -> Int? {
+        guard shown.drawer != nil || terminal.labels[ServerLabel.tool] == ServerLabel.scratchTool,
+            terminal.labels[ServerLabel.startedBy].map({ $0 == core }) ?? true
+        else { return nil }
+        return shown.token
+    }
+
     private static func process(_ foreground: TerminalForeground) -> ListResult.Process? {
         ListResult.Process.named(pid: foreground.pid, name: foreground.name, argv: foreground.argv)
     }
