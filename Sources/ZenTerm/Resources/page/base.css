@@ -1,0 +1,192 @@
+@layer zen-base {
+    :root {
+        color-scheme: var(--zen-color-scheme);
+        background: var(--zen-background);
+        color: var(--zen-ink-normal);
+        font-family: var(--zen-font-text);
+        font-size: var(--zen-size-body);
+        font-weight: var(--zen-weight-regular);
+    }
+
+    body {
+        margin: 0;
+        padding: var(--zen-space-20) var(--zen-space-24);
+    }
+
+    ::selection {
+        background: var(--zen-selection);
+    }
+
+    p,
+    ul,
+    ol,
+    table,
+    pre,
+    blockquote {
+        margin: 0 0 var(--zen-space-12);
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        margin: var(--zen-space-24) 0 var(--zen-space-8);
+        font-weight: var(--zen-weight-semibold);
+        color: var(--zen-accent);
+    }
+
+    h1 {
+        font-size: var(--zen-size-display);
+        padding-bottom: var(--zen-space-6);
+        border-bottom: var(--zen-border-width) solid var(--zen-divider);
+    }
+
+    h2 {
+        font-size: var(--zen-size-title);
+        padding-bottom: var(--zen-space-4);
+        border-bottom: var(--zen-border-width) solid var(--zen-hairline);
+    }
+
+    h3,
+    h4 {
+        font-size: var(--zen-size-body);
+    }
+
+    h5,
+    h6 {
+        font-size: var(--zen-size-small);
+    }
+
+    a {
+        color: var(--zen-accent);
+    }
+
+    strong,
+    b {
+        font-weight: var(--zen-weight-semibold);
+    }
+
+    small {
+        font-size: var(--zen-size-small);
+        color: var(--zen-ink-muted);
+    }
+
+    ul,
+    ol {
+        padding-left: var(--zen-space-24);
+    }
+
+    li + li,
+    li > ul,
+    li > ol {
+        margin-top: var(--zen-space-4);
+    }
+
+    li > ul,
+    li > ol {
+        margin-bottom: 0;
+    }
+
+    blockquote {
+        padding: 0 var(--zen-space-12);
+        border-left: var(--zen-border-width) solid var(--zen-divider);
+        color: var(--zen-ink-subtle);
+    }
+
+    hr {
+        margin: var(--zen-space-16) 0;
+        border: none;
+        border-top: var(--zen-border-width) solid var(--zen-divider);
+    }
+
+    code,
+    kbd,
+    samp {
+        font-family: var(--zen-font-mono);
+        font-size: var(--zen-size-small);
+        padding: var(--zen-space-2) var(--zen-space-4);
+        background: var(--zen-fill-rest);
+    }
+
+    pre {
+        padding: var(--zen-space-12);
+        border-radius: var(--zen-radius-control);
+        background: var(--zen-terminal-background);
+        color: var(--zen-terminal-foreground);
+        border: var(--zen-border-width) solid var(--zen-border);
+        overflow-x: auto;
+    }
+
+    pre code {
+        font-size: var(--zen-size-code);
+        padding: 0;
+        border-radius: 0;
+        background: none;
+    }
+
+    table {
+        border-collapse: collapse;
+    }
+
+    th,
+    td {
+        padding: var(--zen-space-4) var(--zen-space-10);
+        border: var(--zen-border-width) solid var(--zen-border);
+        text-align: left;
+    }
+
+    th {
+        font-weight: var(--zen-weight-semibold);
+        background: var(--zen-fill-rest);
+    }
+
+    img {
+        max-width: 100%;
+    }
+
+    del {
+        color: var(--zen-ink-muted);
+    }
+
+    button,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+    select,
+    textarea {
+        font: inherit;
+        color: var(--zen-ink-normal);
+        background: var(--zen-fill-rest);
+        border: var(--zen-border-width) solid var(--zen-border);
+        border-radius: var(--zen-radius-control);
+        padding: var(--zen-space-4) var(--zen-space-10);
+    }
+
+    button {
+        color: var(--zen-ink-subtle);
+    }
+
+    button:hover {
+        color: var(--zen-ink-normal);
+        background: var(--zen-fill-hover);
+    }
+
+    button:active {
+        background: var(--zen-fill-active);
+    }
+
+    button:disabled {
+        color: var(--zen-ink-faint);
+        background: var(--zen-fill-rest);
+    }
+
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="range"] {
+        accent-color: var(--zen-accent);
+    }
+
+    ::placeholder {
+        color: var(--zen-ink-muted);
+    }
+}

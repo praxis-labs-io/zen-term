@@ -47,13 +47,13 @@ final class MarkdownPageTests {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private func open(_ name: String = "notes.md", theme: [String: String] = MarkdownPage.theme()) async throws
+    private func open(_ name: String = "notes.md", theme: [String: String] = PageTheme.variables()) async throws
         -> PageSurface
     {
         let renderer: PageMarkdown = try #require(MarkdownPage.renderer, "the app ships no renderer")
         let page = PageSurface(markdown: renderer)
         pages.append(page)
-        page.markdownTheme = theme
+        page.theme = theme
         page.load(folder.appending(path: name))
         let load = await page.settled(within: 10)
         #expect(load.error == nil, "\(load)")
@@ -85,7 +85,7 @@ final class MarkdownPageTests {
     }
 
     @Test func aNewThemeRecolorsAnOpenPageWithoutAReload() async throws {
-        var theme = MarkdownPage.theme()
+        var theme = PageTheme.variables()
         theme["--zen-background"] = "#102030"
         let page = try await open(theme: theme)
         _ = try await page.evaluate("window.loadedOnce = true", within: 5)
@@ -93,7 +93,7 @@ final class MarkdownPageTests {
         #expect(try await value(background, in: page) == "\"rgb(16, 32, 48)\"")
 
         theme["--zen-background"] = "#405060"
-        page.markdownTheme = theme
+        page.theme = theme
 
         await waitUntil("the page to take the new background") {
             try await self.value(background, in: page) == "\"rgb(64, 80, 96)\""
@@ -117,7 +117,7 @@ final class MarkdownPageTests {
     @Test func theThemeCarriesEveryVariableTheStylesheetReads() throws {
         let stylesheet = try #require(MarkdownPage.renderer).stylesheet
         let read = Set(stylesheet.matches(of: #/var\((--zen-[a-z0-9-]+)\)/#).map { String($0.output.1) })
-        let theme = MarkdownPage.theme()
+        let theme = PageTheme.variables()
 
         #expect(read.subtracting(theme.keys).isEmpty, "unset: \(read.subtracting(theme.keys).sorted())")
     }

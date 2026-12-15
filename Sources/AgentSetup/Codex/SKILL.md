@@ -217,6 +217,18 @@ zen pane navigate spec --reload                                         # reload
 - Write a view the user scans, such as a status board, a comparison or a
   dashboard, as a styled HTML page in a temporary folder. Lay it out for
   scanning, with tables, color for state and the conclusion first.
+- Style a page you write to a file in the theme, so it matches ZenTerm. Put
+  `<meta name="zen-theme" content="base">` in its `<head>` for themed body
+  text, headings, tables, code and buttons with no stylesheet of your own.
+  For your own styles, read the theme's CSS variables: `--zen-background`,
+  `--zen-ink-normal`, `--zen-ink-subtle`, `--zen-ink-muted`, `--zen-ink-faint`,
+  `--zen-fill-rest`, `--zen-fill-hover`, `--zen-fill-active`, `--zen-border`,
+  `--zen-divider`, `--zen-hairline`, `--zen-accent`, `--zen-on-accent`,
+  `--zen-ansi-0` to `--zen-ansi-15`, `--zen-font-text`, `--zen-font-mono`,
+  `--zen-size-display`, `--zen-size-title`, `--zen-size-body`,
+  `--zen-size-small`, `--zen-space-4` to `--zen-space-32` and
+  `--zen-radius-control`. Never hardcode a color. The variables follow a
+  theme change with no reload. A page on a dev server or a site gets none.
 - Write a document that belongs in a repo, such as a spec, as Markdown in the
   repo. A `.md` or `.markdown` file renders in the theme, with its tables,
   task lists, code and the images beside it, and `zen pane read` returns the

@@ -225,7 +225,7 @@ final class PaneCanvasControllerTests {
         #expect(leaf.page != nil, "the page is on the wrong side")
     }
 
-    @Test func aThemeChangeReachesAWebPanesMarkdownTheme() throws {
+    @Test func aThemeChangeReachesAWebPanesTheme() throws {
         let canvas = PaneCanvasController(
             restoring: Self.pageLeaf("about:blank", token: 90_000 + Int.random(in: 0..<10_000)),
             makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
@@ -233,7 +233,7 @@ final class PaneCanvasControllerTests {
         mount(canvas)
         defer { canvas.shutdown(by: .agent) }
         let page = try #require(canvas.pageHandles.first?.page)
-        #expect(page.markdownTheme == MarkdownPage.theme(), "a new web pane took no Markdown theme")
+        #expect(page.theme == PageTheme.variables(), "a new web pane took no theme")
         var terminal = Theme.zenInk
         terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
         terminal.foreground = TerminalColor(red: 20, green: 20, blue: 30)
@@ -241,8 +241,8 @@ final class PaneCanvasControllerTests {
 
         canvas.canvasView.reapplyThemeTree()
 
-        #expect(page.markdownTheme["--zen-background"] == Theme.current.chrome.background.hex)
-        #expect(page.markdownTheme == MarkdownPage.theme(), "the theme change never reached the web pane")
+        #expect(page.theme["--zen-background"] == Theme.current.chrome.background.hex)
+        #expect(page.theme == PageTheme.variables(), "the theme change never reached the web pane")
     }
 
     @Test func aBlankPageIsStoredAsAPage_andRestoresBlank() throws {

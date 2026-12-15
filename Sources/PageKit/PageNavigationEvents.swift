@@ -28,7 +28,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         if navigationAction.shouldPerformDownload { return policy == .block ? .cancel : .download }
         if mainFrame {
             page.downloadSaver.navigationPolicy = policy
-            page.userScripts.carry(for: url, in: page.made)
+            page.carryScripts(for: url)
         }
         guard let tunnel = page.tunnel, mainFrame, let url, PageAddress.isLoopback(url), !byApp else { return .allow }
         let source = Self.sourceURL(of: navigationAction) ?? (sourceFrame?.isMainFrame == true ? webView.url : nil)
@@ -55,7 +55,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         guard let page else { return .cancel }
         if navigationResponse.isForMainFrame {
             page.records.received(navigationResponse.response)
-            page.userScripts.carry(for: navigationResponse.response.url, in: page.made)
+            page.carryScripts(for: navigationResponse.response.url)
         }
         return page.downloadSaver.policy(for: navigationResponse)
     }

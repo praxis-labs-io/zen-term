@@ -54,9 +54,9 @@ public final class PageSurface: NSObject, ServedPage {
     /// The files the page has downloaded into `downloadsFolder`.
     public var downloads: PageDownloads { downloadSaver.downloads }
     public let downloadsFolder: URL
-    /// The CSS variables a rendered Markdown file takes its colors, fonts and sizes from. Setting it restyles the page
-    /// shown, without a reload.
-    public var markdownTheme: [String: String] {
+    /// The `--zen-*` CSS variables a page under a served folder, or a rendered Markdown file, takes its colors, fonts
+    /// and sizes from. Setting it restyles the page shown, without a reload.
+    public var theme: [String: String] {
         get { userScripts.theme }
         set { userScripts.restyle(newValue, in: made) }
     }
@@ -92,14 +92,15 @@ public final class PageSurface: NSObject, ServedPage {
 
     /// A page that saves its downloads in `downloadsFolder`, the user's Downloads folder unless given. `folders`
     /// serves the folder of a file the page loads; without one, a file loads as a file URL. With `markdown`, a
-    /// Markdown file renders; without it, it shows as text. With `favicons`, a site's page finds its favicon.
+    /// Markdown file renders; without it, it shows as text. A served page that declares
+    /// `<meta name="zen-theme" content="base">` takes `baseStylesheet`. With `favicons`, a site's page finds its favicon.
     public init(
         downloadsFolder: URL? = nil, folders: PageFolderServer? = nil, markdown: PageMarkdown? = nil,
-        favicons: PageFavicons? = nil
+        baseStylesheet: String? = nil, favicons: PageFavicons? = nil
     ) {
         self.downloadsFolder =
             downloadsFolder ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Downloads")
-        userScripts = PageUserScripts(markdown: markdown)
+        userScripts = PageUserScripts(markdown: markdown, baseStylesheet: baseStylesheet)
         servedFolderSet = PageServedFolders(server: folders)
         faviconFinder = PageFaviconFinder(favicons)
         downloadSaver = PageDownloadSaver(into: self.downloadsFolder)
@@ -298,6 +299,11 @@ public final class PageSurface: NSObject, ServedPage {
     private func file(showing shown: URL) -> URL? { shown.isFileURL ? shown : servedFolderSet.file(at: shown) }
 
     private var servedFile: URL? { url.flatMap(servedFolderSet.file(at:)) }
+
+    func carryScripts(for loaded: URL?) {
+        let shown = loaded.map { tunnel?.remote($0) ?? $0 }
+        userScripts.carry(for: loaded, served: shown.flatMap(servedFolderSet.file(at:)) != nil, in: made)
+    }
 
     func loadServedURL(_ url: URL, in webView: WKWebView, downloadPolicy: PageDownloadPolicy) {
         if let tunnel {
