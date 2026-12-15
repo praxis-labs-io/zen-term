@@ -1,5 +1,6 @@
 import AppKit
 import ControlProtocol
+import PageKit
 import TabKit
 
 extension ControlResponder {
@@ -11,11 +12,11 @@ extension ControlResponder {
             return reply(.failure(ControlError(.badRequest, "pane.snapshot needs an absolute path, not \(path).")))
         }
         let address: String?
-        let target: (token: Int, content: NSView, window: WindowController, tab: TabID)
+        let target: (token: Int, content: NSView, page: PageSurface?, window: WindowController, tab: TabID)
         if let place = pages.page(request.args.pane, for: request) {
             if let refusal = PageResponder.floatRefusal(place) { return reply(.failure(refusal)) }
             address = nil
-            target = (place.pane.token, place.page.view, place.window, place.tab)
+            target = (place.pane.token, place.page.view, place.page, place.window, place.tab)
         } else {
             guard request.caller?.terminal == nil else {
                 return reply(.failure(ControlError(.notFound, "The web pane is closed.")))
@@ -23,24 +24,42 @@ extension ControlResponder {
             switch pane(request.args.pane, for: request) {
             case .failure(let error): return reply(.failure(error))
             case .success(let place):
-                let view =
+                let content: (view: NSView, page: PageSurface?) =
                     switch place.pane.content {
-                    case .terminal(let surface): surface.view
-                    case .page(let page): page.view
+                    case .terminal(let surface): (surface.view, nil)
+                    case .page(let page): (page.view, page)
                     }
                 address = place.pane.surface.flatMap(terminalAddress)
-                target = (place.pane.token, view, place.window, place.tab)
+                target = (place.pane.token, content.view, content.page, place.window, place.tab)
             }
         }
-        guard let floatRevision = PageFloats.snapshotRevision(in: target.window.window),
-            !target.window.pages().contains(where: { $0.tab == target.tab && $0.page.location == .float })
-        else {
-            return reply(
-                .failure(
-                    ControlError(
-                        .refused,
-                        "Pane \(target.token) is under a web float a person acts on, so zen does not capture it "
-                            + "while the float is open.")))
+        let isUnderFloat = {
+            target.window.pages().contains(where: { $0.tab == target.tab && $0.page.location == .float })
+        }
+        let capture = PaneSnapshot.capture(of: target.token, isPage: target.page != nil, in: target.window.listing())
+        if case .failure(let error) = capture { return reply(.failure(error)) }
+        if case .success(.page) = capture, let page = target.page {
+            guard !isUnderFloat() else { return reply(.failure(Self.underFloat(target.token))) }
+            Task { @MainActor in
+                do {
+                    let relayed = request.caller?.terminal != nil
+                    let result = try await PaneSnapshot.takePage(
+                        token: target.token, page: page, settle: pages.waits.settle,
+                        path: relayed ? nil : request.args.path
+                    ) { isUnderFloat() ? Self.underFloat(target.token) : nil }
+                    reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
+                } catch let error as ControlError {
+                    reply(.failure(error))
+                } catch {
+                    reply(
+                        .failure(
+                            ControlError(.failed, "The page could not be captured: \(error.localizedDescription)")))
+                }
+            }
+            return
+        }
+        guard let floatRevision = PageFloats.snapshotRevision(in: target.window.window), !isUnderFloat() else {
+            return reply(.failure(Self.underFloat(target.token)))
         }
         Task { @MainActor in
             do {
@@ -50,7 +69,7 @@ extension ControlResponder {
                     path: relayed ? nil : request.args.path
                 ) {
                     PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
-                        && PageFloats.snapshotRevision(in: target.window.window) == floatRevision
+                        && PageFloats.snapshotRevision(in: target.window.window) == floatRevision && !isUnderFloat()
                 }
                 reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
             } catch let error as ControlError {
@@ -60,5 +79,11 @@ extension ControlResponder {
                     .failure(ControlError(.failed, "The window could not be captured: \(error.localizedDescription)")))
             }
         }
+    }
+
+    private static func underFloat(_ token: Int) -> ControlError {
+        ControlError(
+            .refused,
+            "Pane \(token) is under a web float a person acts on, so zen does not capture it while the float is open.")
     }
 }

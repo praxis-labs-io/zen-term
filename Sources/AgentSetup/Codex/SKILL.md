@@ -182,6 +182,7 @@ zen pane open "swift structured concurrency"   # words that name no page search 
 zen pane read app --lines 80                   # the page's text
 zen pane navigate app localhost:3000/settings  # load another page in it
 zen pane navigate app --reload                 # or --back, --forward
+zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
 zen pane close app                             # once you have what you need
 ```
 
@@ -199,6 +200,10 @@ zen pane close app                             # once you have what you need
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
   `zen wait` refuse it. `zen pane get` and `zen list` show it as `web`, with
   its `url`.
+- `zen pane snapshot` saves a PNG of a pane that is showing, header
+  included, and prints its `path`, `width`, `height` and `scale`. A web pane
+  in a tab behind the one showing is drawn from its page alone, without the
+  header, and answers `"capture":"page"`. A terminal there exits 1.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 

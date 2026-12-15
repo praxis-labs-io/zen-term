@@ -264,8 +264,9 @@ struct PaneCommands: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
             discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
-                + "width divided by scale is the pane's width in points. A pane that is not showing, such as one "
-                + "in another tab, answers an error and writes no file.")
+                + "width divided by scale is the image's width in points. A web pane in a tab that is not "
+                + "showing is drawn from its page, without the header, and answers capture \"page\". A terminal "
+                + "in such a tab answers an error naming the tab and writes no file.")
 
         @OptionGroup var connection: ConnectionOptions
 
