@@ -213,21 +213,49 @@ zen pane close app                             # once you have what you need
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 
-## Show work that reads better formatted
+## Hand the user a page to act on
 
-Show a spec, a diagram, worked examples, a comparison or a page you are
-building in a web pane beside you, when the user would scan it rather than
-read it top to bottom. Keep answers, short lists and status in chat.
+Open a short-lived page that blocks your work, such as a login, an OAuth
+consent, a settings page or a brief single confirmation, as a float over your
+tab. It shows at once.
 
 ```sh
-zen pane open ./status.html --split right --width 440pt --name status   # write the file, then show it
-zen pane open ./spec.md --drawer right --name spec                      # a spec or notes, in the right drawer
-zen pane navigate spec --reload                                         # reload a page that is not a file
+zen pane open https://example.com/login --float --name login
+zen wait login --url /callback --timeout 600     # answers once the page goes there
+zen pane open ./confirm.html --float --name confirm
+zen wait confirm --timeout 600                   # answers on window.zen.send(value) from a local float
 ```
 
-- Write a view the user scans, such as a status board, a comparison or a
-  dashboard, as a styled HTML page in a temporary folder. Lay it out for
-  scanning, with tables, color for state and the conclusion first.
+- Tell the user what to do in it. The float closes when they close it or
+  click outside it.
+- `zen wait <page> --url <text>` answers once the page goes to a URL that
+  contains the text, with that `url`, even if the user got there before the
+  wait began. Without `--url`, `zen wait <page>` waits for a message from
+  `window.zen.send(value)` on a local file or loopback page and exits 6 with
+  its JSON `value`; start that wait before asking the user to click, since
+  messages sent earlier are not replayed. Either wait exits 4 when the float
+  closes first, and 5 on timeout. Pass `--timeout 600`, as with any wait.
+- While the float is open, `zen pane read`, `eval` and `snapshot` refuse it,
+  since a script could read what the user types, and `snapshot` refuses the
+  other panes of its tab, which it covers. `navigate` and `close` work.
+- A page you open next on the same machine and site is signed in.
+
+## Show work that reads better formatted
+
+Show a spec, a tracker, a diagram, worked examples, a comparison or a page you
+are building in a web pane when the user would scan it rather than read it top
+to bottom. Keep answers, short lists and status in chat.
+
+```sh
+zen pane open ./spec.md --drawer right --name spec                      # a spec, tracker or notes, in the right drawer
+zen pane open ./preview.html --split right --width 440pt --name preview # a live preview or review beside you
+zen pane navigate preview --reload                                      # reload a page that is not a file
+```
+
+- Favor themed HTML (`<meta name="zen-theme" content="base">`) for generated
+  user-consumable views, such as trackers, dashboards, status boards,
+  comparisons and interactive reviews. Write them in a temporary folder, laid
+  out for scanning with tables, color for state and the conclusion first.
 - Style a page you write to a file in the theme, so it matches ZenTerm. Put
   `<meta name="zen-theme" content="base">` in its `<head>` for themed body
   text, headings, tables, code and buttons with no stylesheet of your own.
@@ -240,25 +268,34 @@ zen pane navigate spec --reload                                         # reload
   `--zen-size-small`, `--zen-space-4` to `--zen-space-32` and
   `--zen-radius-control`. Never hardcode a color. The variables follow a
   theme change with no reload. A page on a dev server or a site gets none.
-- Write a document that belongs in a repo, such as a spec, as Markdown in the
-  repo. A `.md` or `.markdown` file renders in the theme, with its tables,
-  task lists, code and the images beside it, and `zen pane read` returns the
-  rendered text.
+- Use Markdown for local documents that belong in or already exist as Markdown,
+  such as repo specs, READMEs and docs. A `.md` or `.markdown` file renders in
+  the theme, with its tables, task lists, code and the images beside it, and
+  `zen pane read` returns the rendered text.
 - In Markdown, draw a flow, a state machine or a sequence as a fenced `mermaid`
   block. It renders as a diagram in the theme, and `zen pane console` lists a
   block Mermaid cannot parse.
-- Open a spec or notes in the right drawer when that edge is free, so the user
-  hides and shows it with the drawer's shortcut. It is free when `zen list`
-  shows no right drawer in your tab, an idle shell there, or a page of yours,
-  which the new address replaces. Otherwise split. Never pass `--force`, which
-  ends the program the drawer runs, unless the user asked for that.
-- Keep a split for a preview the user watches as you change it.
+- Pick a placement that fits the page when the user has not named one:
+  - `--drawer right` when that edge is free (fall back to `--split right`, or
+    a new tab if your pane cannot split) for specs, trackers, status boards and
+    long-lived documents, so the user hides and shows them with the drawer's
+    shortcut. The edge is free
+    when `zen list` shows no right drawer in your tab, an idle shell there, or
+    a page of yours, which the new address replaces. Never pass `--force`,
+    which ends the program the drawer runs, unless the user asked for that.
+  - `--float` for short-lived pages blocking your work, such as logins, OAuth
+    consent, settings pages and brief single confirmations.
+  - `--split right` (or `--split down` for wide, short views) for live
+    previews, design iterations, worked examples and multi-option reviews
+    watched beside the terminal.
+  - New tab (default, no flag) for full web renders, dense postmortems and
+    long-form plans.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
 - Show one page per piece of work and change it in place, instead of opening
   another. A page opened from a file reloads when you write it.
 - Once a dev server you started for the user prints its ready line, open its
-  URL beside you the same way.
+  URL with `--split right` (or in a new tab if it needs full width).
 - For a design choice or review with options, show the options side by side on
   a local HTML page with a button per option that calls
   `window.zen.send({ choice: 'a' })`, then run
@@ -278,6 +315,32 @@ zen pane navigate spec --reload                                         # reload
   For a preview on another machine, use a URL the user can reach if you have
   one. Otherwise name the machine and say how to open the preview there.
   Never switch tabs or take focus to work around it.
+
+## Size a page
+
+The user's request comes first: when they name a size, a side or a place,
+use it. Otherwise treat these as rough defaults, not rules.
+
+| The page holds | Target width | Where |
+| --- | --- | --- |
+| A spec, tracker, status board or long-lived document | the drawer's own | `--drawer right` when free, else `--split right` at about 440 pt |
+| A login, OAuth consent, settings page or brief single confirmation | the float's own | `--float` |
+| A live preview, design iteration, worked example or multi-option review | 440 to 800 pt, or 1024 pt for a web app | `--split right`, or `--split down` for wide, short views |
+| A full web render, dense postmortem, long-form plan or page you read once | full tab | new tab (default, no flag) |
+
+- Size the page as it opens: `zen pane open preview.html --split right --width 440pt`.
+  A drawer and a float keep their own sizes, so `--drawer` and `--float` take
+  no `--width` or `--height`. `--height` sizes a `--split down` page. The
+  answer's `bounds` is the size it reached.
+- Leave your own pane about 600 pt, near 80 columns. `zen pane get` gives
+  the tab's `canvas`. When the target and that don't both fit, open a preview
+  in a new tab and say where it is, and give a document a narrower split.
+- A preview narrower than 768 CSS px shows most sites' phone or tablet
+  layout. Check what the page got with `zen pane eval <page> 'return innerWidth'`.
+- `--split down` gives the full width at half the height. Use it for a page
+  that is wide and short, such as a table or a log.
+- Size a page once, when you open it. Never resize a page the user has
+  resized.
 
 ## Waiting
 
@@ -388,7 +451,8 @@ zen awake status         # what holds that Mac awake, as JSON
 ## Rules
 
 - Nothing you open takes the screen unless you pass `--focus`. Pass it only
-  when the user asked to see the thing.
+  when the user asked to see the thing. A `--float` page is the exception: the
+  user has to act on it, so it shows at once.
 - A close or remove refuses when it would stop running work or lose files, and
   prints what it would end. Pass `--force` only when the user asked for that.
   A helper you started closes without it.
