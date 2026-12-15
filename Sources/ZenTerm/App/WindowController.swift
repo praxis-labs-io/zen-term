@@ -1861,14 +1861,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let active = activeController, let tab = activeWorkspace.activeID else { return }
         if active.closePageFloat() { return }
         if active.isDrawerFocused {
-            guard !offline.refuses(activeWorkspace, .close) else { return }
-            guard active.focusedDrawerIsBusy else { return active.closeFocusedDrawer() }
-            let close = offline.rechecking(activeWorkspace, .close) { [weak self] in
+            let drawer = active.focusedDrawerHandle
+            return confirmClosing(drawer, in: tab, lastPane: false, refusing: .closing(drawer)) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }
-            forms.presentConfirm(
-                CloseWarning.prompt(closing: .drawer(running: active.focusedDrawerProgram)), onConfirm: close)
-            return
         }
         let pane = focusedPane(of: tab)
         confirmClosing(pane, in: tab, lastPane: active.isSinglePane, refusing: .closing(pane)) { [weak self] in
@@ -1896,48 +1892,20 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let workspace = workspace(of: tab), !offline.refuses(workspace, action) else { return }
         let close = offline.rechecking(workspace, action, unchecked)
         let children =
-            lastPane
-            ? controlCoordinator.childStakes(closing: [tab])
-            : controlCoordinator.childStakes(closing: [], panes: Set([pane?.token].compactMap { $0 }))
-        let closesWindow =
-            lastPane && workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
-        let needsConfirm =
-            closesWindow
-            || !children.otherWindows.isEmpty
-            || pane?.surface?.isBusy == true
-            || children.isRunning
-            || (lastPane && controlCoordinator.isRunning(tab: tab))
-        guard needsConfirm else { return close() }
-
-        let program = pane?.surface.flatMap(PaneCanvasController.runningProgram)
-        let subject: CloseWarning.Subject =
-            closesWindow ? .lastPane(running: windowIsRunning) : (lastPane ? .tab : .pane(running: program))
-        let named = (closesWindow ? windowIsRunning : lastPane) ? [program].compactMap { $0 } : []
-        let hidden = lastPane ? controlCoordinator.hiddenRunningNames(inTab: tab) : []
-        let names = named + children.names(closingWindow: closesWindow ? self : nil, or: hidden)
-        forms.presentConfirm(
-            CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            scope: .tab(tab), onConfirm: close)
+            pane.map { controlCoordinator.childStakes(closing: [], panes: [$0.token]) }
+            ?? (lastPane ? controlCoordinator.childStakes(closing: [tab]) : .empty)
+        guard let prompt = children.panePrompt(closing: pane, in: tab, lastPane: lastPane, window: self) else {
+            return close()
+        }
+        forms.presentConfirm(prompt, scope: .tab(tab), onConfirm: close)
     }
 
     private func requestCloseTab(_ id: TabID) {
         guard let workspace = workspace(of: id), !offline.refuses(workspace, .close) else { return }
         let children = controlCoordinator.childStakes(closing: [id])
-        let closesWindow = workspace.tabIDs.count == 1 && holdsOneWorkspace || children.closesWindow
-        guard
-            closesWindow || controlCoordinator.isRunning(tab: id) || children.isRunning
-                || !children.otherWindows.isEmpty
-        else {
-            closeTab(id, by: .user)
-            return
-        }
-        let subject: CloseWarning.Subject =
-            closesWindow ? .lastTab(running: windowIsRunning) : .tab
-        let names = children.names(
-            closingWindow: closesWindow ? self : nil, or: controlCoordinator.hiddenRunningNames(inTab: id))
+        guard let prompt = children.tabPrompt(closing: id, window: self) else { return closeTab(id, by: .user) }
         forms.presentConfirm(
-            CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            scope: .tab(id),
+            prompt, scope: .tab(id),
             onConfirm: offline.rechecking(workspace, .close) { [weak self] in self?.closeTab(id, by: .user) })
     }
 
@@ -1949,24 +1917,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func requestCloseWorkspace(_ workspace: WorkspaceController) {
         guard !offline.refuses(workspace, .close) else { return }
         let children = controlCoordinator.childStakes(closing: Set(workspace.tabIDs))
-        let closesWindow = holdsOneWorkspace || children.closesWindow
-        guard
-            closesWindow || controlCoordinator.isRunning(workspace: workspace) || children.isRunning
-                || !children.otherWindows.isEmpty
-        else {
-            closeTabs(of: workspace) { closeTab($0, by: .user) }
-            return
+        guard let prompt = children.workspacePrompt(closing: workspace, window: self) else {
+            return closeTabs(of: workspace) { closeTab($0, by: .user) }
         }
-        let subject: CloseWarning.Subject =
-            closesWindow ? .lastWorkspace(running: windowIsRunning) : .workspace(workspace.name)
-        let names = children.names(
-            closingWindow: closesWindow ? self : nil, or: controlCoordinator.runningTabNames(in: workspace))
         let close = offline.rechecking(workspace, .close) { [weak self] in
             self?.closeTabs(of: workspace) { self?.closeTab($0, by: .user) }
         }
-        forms.presentConfirm(
-            CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
-            onConfirm: close)
+        forms.presentConfirm(prompt, onConfirm: close)
     }
 
     var holdsOneWorkspace: Bool { workspaces.count == 1 }

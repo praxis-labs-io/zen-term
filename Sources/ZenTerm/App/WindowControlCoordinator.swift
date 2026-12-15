@@ -101,7 +101,7 @@ final class WindowControlCoordinator {
         return nil
     }
 
-    private func panes(in id: TabID, of tab: TabController?) -> [PaneHandle] {
+    func panes(in id: TabID, of tab: TabController?) -> [PaneHandle] {
         (tab?.paneHandles ?? []) + [owner.floats.scratch(in: id)].compactMap { $0 }
     }
 
@@ -233,97 +233,21 @@ final class WindowControlCoordinator {
     func childStakes(closing tabs: Set<TabID>, panes: Set<Int> = [], sparingWorkOf spared: Int? = nil)
         -> ChildStakes
     {
-        let closing = Set(tabs.map { ChildStakes.Tab(window: ObjectIdentifier(owner), tab: $0) })
-        return familyStakes(closing: closing, panes: panes, sparingWorkOf: spared)
+        let closing = Set(tabs.map { FamilyStakes.Tab(window: owner.windowID, tab: $0) })
+        return ChildStakes.compute(
+            windows: familyWindows, owner: owner, closing: closing, panes: panes, sparingWorkOf: spared)
     }
 
     // Every window's tabs at the path close together, and each window counts only the children it holds.
     private func removalStakes(atPath path: URL) -> ChildStakes {
         let closing = familyWindows.flatMap { window in
             window.controlCoordinator.tabsClosing(atPath: path).map {
-                ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0)
+                FamilyStakes.Tab(window: window.windowID, tab: $0)
             }
         }
-        return familyStakes(closing: Set(closing), panes: [], sparingWorkOf: nil).held(by: owner)
-    }
-
-    // Children close after their parent, wherever they are in any window, so the warning has to count them first.
-    // A child that is its tab's last pane takes the tab, with its drawers and floats, so those count too.
-    private func familyStakes(closing tabs: Set<ChildStakes.Tab>, panes: Set<Int>, sparingWorkOf spared: Int?)
-        -> ChildStakes
-    {
-        let windows = familyWindows
-        let every = windows.flatMap { window in
-            window.workspaces.flatMap { workspace in
-                workspace.tabIDs.flatMap { id in
-                    window.controlCoordinator.panes(in: id, of: workspace.controller(id)).map {
-                        ChildStakes.Pane(window: window, tab: id, pane: $0)
-                    }
-                }
-            }
-        }
-        let pages = windows.flatMap { window in
-            window.pages().map { (key: ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0.tab), page: $0.page) }
-        }
-        var closing = panes.union(every.filter { tabs.contains($0.key) }.map(\.pane.token))
-        var children: [ChildStakes.Pane] = []
-        var lineage: Set<Int> = spared.map { [$0] } ?? []
-        var cascadedTabs: [ChildStakes.Tab] = []
-        let tabCloses = { (key: ChildStakes.Tab) in
-            tabs.contains(key)
-                || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
-                    + pages.filter { $0.key == key && $0.page.location == .tree }.map(\.page.token)).allSatisfy {
-                        closing.contains($0)
-                    }
-        }
-        var grew = true
-        while grew {
-            grew = false
-            for entry in every where !closing.contains(entry.pane.token) && entry.pane.closes(with: closing) {
-                closing.insert(entry.pane.token)
-                children.append(entry)
-                if entry.pane.closes(with: lineage) { lineage.insert(entry.pane.token) }
-                grew = true
-            }
-            for entry in pages where !closing.contains(entry.page.token) && entry.page.record.closes(with: closing) {
-                closing.insert(entry.page.token)
-                grew = true
-            }
-            for key in Set(every.map(\.key) + pages.map(\.key))
-            where !tabs.contains(key) && !cascadedTabs.contains(key) && tabCloses(key) {
-                cascadedTabs.append(key)
-                for owned in every where owned.key == key && owned.pane.location != .tree {
-                    closing.insert(owned.pane.token)
-                    children.append(owned)
-                }
-                grew = true
-            }
-        }
-        guard !children.isEmpty || !cascadedTabs.isEmpty else {
-            return ChildStakes(running: [], floats: [], closesWindow: false, otherWindows: [])
-        }
-        let empties = { (window: WindowController) in
-            !window.workspaces.isEmpty
-                && window.workspaces.allSatisfy {
-                    $0.tabIDs.allSatisfy { tabCloses(ChildStakes.Tab(window: ObjectIdentifier(window), tab: $0)) }
-                }
-        }
-        let otherWindows = windows.filter { $0 !== owner && empties($0) }
-        let floats =
-            cascadedTabs.flatMap { key in
-                windows.first { ObjectIdentifier($0) == key.window }.map { window in
-                    let scratch = window.floats.scratch(in: key.tab)?.surface
-                    return window.floats.runningTitles(scope: key.tab) { $0 !== scratch }.map { (window, $0) }
-                } ?? []
-            }
-            + otherWindows.flatMap { window in
-                window.floats.runningTitles(scope: nil).map { (window: window, title: $0) }
-            }
-        return ChildStakes(
-            running: children.filter {
-                $0.pane.surface?.isBusy == true && (spared == nil || !lineage.contains($0.pane.token))
-            },
-            floats: floats, closesWindow: empties(owner), otherWindows: otherWindows)
+        return ChildStakes.compute(
+            windows: familyWindows, owner: owner, closing: Set(closing), panes: [], sparingWorkOf: nil
+        ).held(by: owner)
     }
 
     // Async: an agent exit arrives inside its surface callback, which closing a pane would re-enter.
@@ -402,9 +326,12 @@ final class WindowControlCoordinator {
                 keepsPrograms: busy.contains(where: server.serves))
         }
         let children = childStakes(closing: Set(owner.allTabIDs))
-        guard windowIsRunning || children.isRunning || !children.otherWindows.isEmpty else { return nil }
+        guard windowIsRunning || children.isRunning || children.hasCascaded || !children.otherWindows.isEmpty
+        else { return nil }
         return CloseWarning.prompt(
-            closing: .window, naming: runningNamesInWindow() + children.names(outside: owner),
+            closing: .window(running: windowIsRunning),
+            naming: runningNamesInWindow() + children.names(outside: owner),
+            alsoClosing: children.cascadedNames,
             closingOtherWindows: children.otherWindows.count)
     }
 
