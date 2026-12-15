@@ -222,12 +222,18 @@ final class ControlResponseTests: XCTestCase {
         let result = SnapshotResult(pane: 55, address: "t7", path: "/tmp/55-1.png", width: 1100, height: 2200, scale: 2)
         XCTAssertEqual(
             text(try ControlWire.line(result)),
-            "{\"address\":\"t7\",\"height\":2200,\"pane\":55,\"path\":\"/tmp/55-1.png\",\"scale\":2,\"width\":1100}\n")
+            "{\"address\":\"t7\",\"capture\":\"window\",\"height\":2200,\"pane\":55,\"path\":\"/tmp/55-1.png\","
+                + "\"scale\":2,\"width\":1100}\n")
         XCTAssertEqual(try JSONDecoder().decode(SnapshotResult.self, from: ControlWire.line(result)), result)
         let tokenOnly = Data(#"{"height":2200,"pane":55,"path":"/tmp/55-1.png","scale":2,"width":1100}"#.utf8)
         let decoded = try JSONDecoder().decode(SnapshotResult.self, from: tokenOnly)
         XCTAssertEqual(decoded.pane, 55)
         XCTAssertNil(decoded.address)
+        XCTAssertEqual(decoded.capture, .window)
+        let page = SnapshotResult(pane: 55, path: "/tmp/55-1.png", capture: .page, width: 800, height: 600, scale: 2)
+        XCTAssertTrue(text(try ControlWire.line(page)).contains("\"capture\":\"page\""))
+        XCTAssertEqual(try JSONDecoder().decode(SnapshotResult.self, from: ControlWire.line(page)), page)
+        XCTAssertEqual(page.written(to: "/tmp/b.png").capture, .page)
     }
 
     func test_aReadsLinksCarryTextAndURL_andAReadWithoutThemOmitsTheField() throws {

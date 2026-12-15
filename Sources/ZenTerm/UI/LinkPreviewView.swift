@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 
 final class LinkPreviewView: HoverCardView {
     static let maxTextWidth: CGFloat = 480
@@ -6,7 +7,7 @@ final class LinkPreviewView: HoverCardView {
     private let text: NSTextField
 
     init(url: String) {
-        text = Self.makeLabel(url)
+        text = Self.makeLabel(TerminalLinkText.revealed(url))
         super.init(frame: .zero)
         text.lineBreakMode = .byTruncatingMiddle
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

@@ -389,15 +389,19 @@ refused over its work. An agent that quits while its pane stays open closes noth
 `args`: `pane` (required), `path`.
 
 Writes a PNG of the pane as it shows, a terminal or a web pane, header and corners included, at the
-window's backing scale. It writes to `path`, which must be absolute, or else to a new file in
+window's backing scale, and answers `capture: "window"`. A web pane in a tab that is not showing is
+drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
+one showing a failed load is `failed` with the error.
+It writes to `path`, which must be absolute, or else to a new file in
 `Caches/ZenTerm/snapshots`, which keeps the newest 64 automatic saves, readable only by the user.
-A hidden pane or one covered by a float is `refused` and writes nothing.
+A terminal in a tab that is not showing is `refused`, naming the tab, and so is a pane covered by a
+float. A refused snapshot writes nothing.
 
 ```json
-{"address":"t7","pane":55,"path":"/Users/me/Library/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}
+{"address":"t7","capture":"window","pane":55,"path":"/Users/me/Library/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}
 ```
 
-`address` is present for a server terminal. `scale` is the window's backing scale, so `width / scale` is the pane's width in points.
+`address` is present for a server terminal. `scale` is the pixels per point, so `width / scale` is the image's width in points.
 
 A relayed caller can't read this Mac's file, so its answer also carries `png`, the file's bytes in
 base64, and its `path` is ignored.
