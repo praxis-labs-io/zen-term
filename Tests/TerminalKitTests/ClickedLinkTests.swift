@@ -129,6 +129,66 @@ struct ClickedLinkTests {
                 == .openRemote(RemoteFileLink(path: "/Users/drew/Tool.app", machine: "air")))
     }
 
+    @Test func aProgramsLinkToADocumentWithTheExecutableBitOpensIt() throws {
+        try withFolder { folder in
+            let notes = folder.appendingPathComponent("notes.md")
+            try Data("x".utf8).write(to: notes)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: notes.path)
+
+            #expect(settled(notes.absoluteString, Self.program) == .open(notes.resolvingSymlinksInPath()))
+        }
+    }
+
+    @Test(arguments: ["build.py", "start.sh", "home.fileloc", "Thing.prefPane/", "Plugin.bundle/"])
+    func aProgramsLinkToAScriptALocationFileOrABundleIsRefused(_ name: String) throws {
+        try withFolder { folder in
+            let item = folder.appendingPathComponent(name)
+            if name.hasSuffix("/") {
+                try FileManager.default.createDirectory(at: item, withIntermediateDirectories: true)
+            } else {
+                try Data("x".utf8).write(to: item)
+            }
+
+            expectRefusedAsCode(item, shown: item)
+        }
+    }
+
+    @Test func aProgramsLinkToAFinderAliasIsJudgedByWhatItPointsTo() throws {
+        try withFolder { folder in
+            let app = folder.appendingPathComponent("Calculator.app", isDirectory: true)
+            try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+            let alias = folder.appendingPathComponent("readme")
+            try URL.writeBookmarkData(try app.bookmarkData(options: .suitableForBookmarkFile), to: alias)
+
+            expectRefusedAsCode(alias, shown: app)
+        }
+    }
+
+    @Test func aProgramsLinkWhoseDecodedPathHoldsHiddenCharactersIsRefused() throws {
+        try withFolder { folder in
+            let file = folder.appendingPathComponent("a\u{202E}dm.txt")
+            try Data("x".utf8).write(to: file)
+            let shown = TerminalLinkText.revealed(file.resolvingSymlinksInPath().path)
+
+            #expect(!TerminalLinkText.hasHiddenCharacters(file.absoluteString))
+            #expect(
+                settled(file.absoluteString, Self.program)
+                    == .held(.refused(target: shown, reason: .hiddenCharacters)))
+        }
+    }
+
+    @Test func aProgramsFileLinkInAPaneOnAnotherMachineMustNameThatMachine() {
+        #expect(
+            verdict("file://elsewhere/Users/drew/a.md", Self.program, machine: "air")
+                == .held(.refused(target: "file://elsewhere/Users/drew/a.md", reason: .malformed)))
+        #expect(
+            verdict("file://air.local/Users/drew/a.md", Self.program, machine: "air")
+                == .openRemote(RemoteFileLink(path: "/Users/drew/a.md", machine: "air")))
+        #expect(
+            verdict("/Users/drew/build.py", Self.program, machine: "air")
+                == .held(.refused(target: "/Users/drew/build.py", reason: .runsCode)))
+    }
+
     private func expectRefusedAsCode(
         _ file: URL, shown: URL, sourceLocation: SourceLocation = #_sourceLocation
     ) {

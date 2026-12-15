@@ -18,10 +18,7 @@ enum ProgramLinkPolicy {
         }
         switch target {
         case .remoteFile(let remote):
-            guard !runsCode(extension: (remote.path as NSString).pathExtension) else {
-                return .held(.refused(target: TerminalLinkText.revealed(remote.path), reason: .runsCode))
-            }
-            return .openRemote(remote)
+            return verdict(for: remote, link: link)
         case .file(let url):
             return .inspect(url)
         case .url(let url):
@@ -46,41 +43,89 @@ enum ProgramLinkPolicy {
         }
     }
 
+    // The path is left for that machine, so only the type its name gives is known here.
+    private static func verdict(for remote: RemoteFileLink, link: String) -> Verdict {
+        let shown = TerminalLinkText.revealed(remote.path)
+        if let url = URL(string: link), url.scheme != nil {
+            guard url.query == nil, url.fragment == nil, names(remote.machine, url.host) else {
+                return .held(.refused(target: TerminalLinkText.revealed(link), reason: .malformed))
+            }
+        }
+        if TerminalLinkText.hasHiddenCharacters(remote.path) {
+            return .held(.refused(target: shown, reason: .hiddenCharacters))
+        }
+        let ext = (remote.path as NSString).pathExtension
+        guard !launches(ext), !runsCode(UTType(filenameExtension: ext)) else {
+            return .held(.refused(target: shown, reason: .runsCode))
+        }
+        return .openRemote(remote)
+    }
+
     private static func isThisMac(_ host: String?) -> Bool {
         guard let host, !host.isEmpty else { return true }
         return host.caseInsensitiveCompare("localhost") == .orderedSame
     }
 
-    // Judges what the link resolves to, so `..` or a symlink with a harmless name cannot hide an app behind it.
-    static func inspect(_ url: URL) -> Verdict {
-        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
-        let shown = TerminalLinkText.revealed(resolved.path)
-        let values: URLResourceValues
-        do {
-            values = try resolved.resourceValues(forKeys: [
-                .contentTypeKey, .isDirectoryKey, .isExecutableKey, .isRegularFileKey,
-            ])
-        } catch {
-            return .held(.refused(target: shown, reason: .missing))
-        }
-        let isDirectory = values.isDirectory == true
-        guard isDirectory || values.isRegularFile == true else {
-            return .held(.refused(target: shown, reason: .malformed))
-        }
-        let runsCode =
-            runsCode(extension: resolved.pathExtension)
-            || values.contentType?.conforms(to: .application) == true
-            || (!isDirectory && values.isExecutable == true)
-        return runsCode ? .held(.refused(target: shown, reason: .runsCode)) : .open(resolved)
+    private static func names(_ machine: String, _ host: String?) -> Bool {
+        guard let host, !isThisMac(host) else { return true }
+        let label = host.split(separator: ".", maxSplits: 1).first.map(String.init) ?? host
+        return [host, label].contains { $0.caseInsensitiveCompare(machine) == .orderedSame }
     }
 
-    // Launch Services picks a handler by extension, and these handlers run what they open, executable bit or not.
-    private static func runsCode(extension ext: String) -> Bool {
+    // Judges what the link resolves to, so `..`, a symlink or a Finder alias with a harmless name cannot hide an app.
+    static func inspect(_ url: URL) -> Verdict {
+        guard let resolved = resolve(url) else {
+            let shown = TerminalLinkText.revealed(url.standardizedFileURL.resolvingSymlinksInPath().path)
+            return .held(.refused(target: shown, reason: .missing))
+        }
+        let shown = TerminalLinkText.revealed(resolved.url.path)
+        let values = resolved.values
+        let isDirectory = values.isDirectory == true
+        guard isDirectory || values.isRegularFile == true, values.isAliasFile != true else {
+            return .held(.refused(target: shown, reason: .malformed))
+        }
+        if TerminalLinkText.hasHiddenCharacters(resolved.url.path) {
+            return .held(.refused(target: shown, reason: .hiddenCharacters))
+        }
+        let ext = resolved.url.pathExtension
+        let named = UTType(filenameExtension: ext)
+        let type = (try? resolved.url.resourceValues(forKeys: [.contentTypeKey]))?.contentType ?? named
+        let runsCode =
+            launches(ext) || runsCode(type) || (isDirectory && type?.conforms(to: .bundle) == true)
+            || (!isDirectory && values.isExecutable == true && (named == nil || named?.isDynamic == true))
+        return runsCode ? .held(.refused(target: shown, reason: .runsCode)) : .open(resolved.url)
+    }
+
+    private static let fileKeys: Set<URLResourceKey> = [
+        .isDirectoryKey, .isExecutableKey, .isRegularFileKey, .isAliasFileKey,
+    ]
+
+    // One alias is followed, without mounting a volume; an alias to another alias stays an alias and is refused.
+    private static func resolve(_ url: URL) -> (url: URL, values: URLResourceValues)? {
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard let values = try? resolved.resourceValues(forKeys: fileKeys) else { return nil }
+        guard values.isAliasFile == true else { return (resolved, values) }
+        guard
+            let target = try? URL(resolvingAliasFileAt: resolved, options: [.withoutUI, .withoutMounting])
+                .standardizedFileURL.resolvingSymlinksInPath(),
+            let targetValues = try? target.resourceValues(forKeys: fileKeys)
+        else { return nil }
+        return (target, targetValues)
+    }
+
+    // An app runs, and a script's handler may run it: Python Launcher runs a `.py`, Terminal a `.command`.
+    private static func runsCode(_ type: UTType?) -> Bool {
+        guard let type else { return false }
+        return type.conforms(to: .application) || type.conforms(to: .script)
+    }
+
+    // Launch Services picks a handler by extension, and these handlers run or follow what they open.
+    private static func launches(_ ext: String) -> Bool {
         launchingExtensions.contains(ext.lowercased())
     }
 
     private static let launchingExtensions: Set<String> = [
-        "action", "app", "applescript", "class", "command", "desktop", "inetloc", "jar", "mobileconfig", "mpkg",
-        "pkg", "scpt", "terminal", "tool", "url", "webloc", "workflow",
+        "action", "afploc", "app", "applescript", "class", "command", "desktop", "fileloc", "ftploc", "inetloc", "jar",
+        "mobileconfig", "mpkg", "pkg", "scpt", "terminal", "tool", "url", "webloc", "workflow",
     ]
 }

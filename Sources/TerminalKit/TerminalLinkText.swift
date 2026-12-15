@@ -20,11 +20,12 @@ public enum TerminalLinkText {
         link.unicodeScalars.contains(where: isHidden)
     }
 
-    // C0 and C1 controls, bidi marks, overrides and isolates, zero-width characters, line separators, BOM.
+    // Controls, format characters (bidi marks, zero-width joiners, soft hyphen), line and paragraph separators, and
+    // what Unicode says a renderer may draw as nothing: variation selectors, tag characters, Hangul fillers.
     private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.value {
-        case 0x00...0x1F, 0x7F...0x9F, 0x061C, 0x200B...0x200F, 0x2028...0x202E, 0x2060...0x2069, 0xFEFF: true
-        default: false
+        switch scalar.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator: true
+        default: scalar.properties.isDefaultIgnorableCodePoint
         }
     }
 }

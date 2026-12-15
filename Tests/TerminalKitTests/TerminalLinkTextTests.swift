@@ -21,6 +21,11 @@ struct TerminalLinkTextTests {
         ("a\nb\r", "a\\u{A}b\\u{D}"),
         ("a\u{2028}b", "a\\u{2028}b"),
         ("a\u{85}b", "a\\u{85}b"),
+        ("a\u{AD}b", "a\\u{AD}b"),
+        ("a\u{34F}b", "a\\u{34F}b"),
+        ("a\u{3164}b", "a\\u{3164}b"),
+        ("a\u{FE0F}b", "a\\u{FE0F}b"),
+        ("a\u{E0041}b", "a\\u{E0041}b"),
     ])
     func eachHiddenCharacterIsWrittenOut(_ link: String, _ shown: String) {
         #expect(TerminalLinkText.revealed(link) == shown)
