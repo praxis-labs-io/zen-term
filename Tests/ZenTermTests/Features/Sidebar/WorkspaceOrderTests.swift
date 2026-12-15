@@ -2,6 +2,7 @@ import TabKit
 import TerminalKit
 import WorktreeKit
 import XCTest
+import ZenTermTestSupport
 
 @testable import ZenTerm
 
@@ -128,5 +129,121 @@ final class WorkspaceOrderTests: XCTestCase {
 
         XCTAssertEqual(order.sections.map(\.machine), [nil, "id-air", gone])
         XCTAssertEqual(order.sections.map(\.machineName), [nil, "laptop", "pro"])
+    }
+
+    func test_foldedMachines_ignoresRememberedThisMacFold_whenOnlyOneMachineExists() throws {
+        let folds = SidebarFolds(defaults: try TemporaryDefaults.make())
+        folds.setFolded(true, SidebarFolds.thisMac)
+        let order = WorkspaceOrder([repo(1, on: nil, at: "/a"), repo(2, on: nil, at: "/b")])
+
+        let folded = order.foldedMachines(machines: [], folds: folds)
+
+        XCTAssertTrue(folded.isEmpty)
+        XCTAssertEqual(order.navigableWorkspaces(skipping: folded), [id(1), id(2)])
+    }
+
+    func test_foldedMachines_skipsEmptyAndUnlistedSections_andHonorsOfflineAndThisMac() throws {
+        let folds = SidebarFolds(defaults: try TemporaryDefaults.make())
+        folds.setFolded(true, SidebarFolds.thisMac)
+        folds.setFolded(true, "empty")
+        folds.setFolded(true, "unlisted")
+        folds.setFolded(false, "pro", state: .unreachable)
+        let machines = [
+            TerminalKit.Machine(id: "empty", name: "empty", state: .connected),
+            TerminalKit.Machine(id: "mini", name: "mini", state: .unreachable),
+            TerminalKit.Machine(id: "pro", name: "pro", state: .unreachable),
+            TerminalKit.Machine(id: "lab", name: "lab", state: .connecting),
+        ]
+        let order = WorkspaceOrder(
+            [
+                repo(1, on: nil, at: "/a"),
+                repo(2, on: "mini", at: "/b"),
+                repo(3, on: "pro", at: "/c"),
+                repo(4, on: "lab", at: "/d"),
+                repo(5, on: "unlisted", at: "/e"),
+            ],
+            machines: machines)
+
+        XCTAssertEqual(order.foldedMachines(machines: machines, folds: folds), [nil, "mini"])
+
+        let emptyThisMac = WorkspaceOrder([repo(2, on: "mini", at: "/b")], machines: machines)
+        XCTAssertEqual(emptyThisMac.foldedMachines(machines: machines, folds: folds), ["mini"])
+    }
+
+    func test_navigableWorkspacesAndPosition_skipFoldedMachines_andOmitFoldedIDs() {
+        let order = WorkspaceOrder(
+            [
+                repo(1, on: nil, at: "/a"), repo(2, on: nil, at: "/b"),
+                repo(3, on: "air", at: "/c"), repo(4, on: "air", at: "/d"),
+                repo(5, on: "mini", at: "/e"),
+            ],
+            machines: listed("air", "mini"))
+
+        XCTAssertEqual(order.navigableWorkspaces, [id(1), id(2), id(3), id(4), id(5)])
+        XCTAssertEqual(order.navigableWorkspaces(skipping: ["air"]), [id(1), id(2), id(5)])
+        XCTAssertEqual(order.position(of: id(1), skipping: ["air"]), 0)
+        XCTAssertEqual(order.position(of: id(2), skipping: ["air"]), 1)
+        XCTAssertNil(order.position(of: id(3), skipping: ["air"]))
+        XCTAssertNil(order.position(of: id(4), skipping: ["air"]))
+        XCTAssertEqual(order.position(of: id(5), skipping: ["air"]), 2)
+
+        XCTAssertEqual(order.navigableWorkspaces(skipping: [nil]), [id(3), id(4), id(5)])
+        XCTAssertNil(order.position(of: id(1), skipping: [nil]))
+        XCTAssertEqual(order.position(of: id(3), skipping: [nil]), 0)
+    }
+
+    func test_stop_skipsFoldedMachines_stepsOutOfFoldedActive_andStaysPutWhenNoOtherUnfoldedExists() {
+        let order = WorkspaceOrder(
+            [
+                repo(1, on: nil, at: "/a"),
+                repo(2, on: "air", at: "/b"), repo(3, on: "air", at: "/c"),
+                repo(4, on: "mini", at: "/d"),
+            ],
+            machines: listed("air", "mini"))
+
+        XCTAssertEqual(order.stop(after: id(1), 1, skipping: ["air"]), id(4))
+        XCTAssertEqual(order.stop(after: id(1), -1, skipping: ["air"]), id(4))
+        XCTAssertEqual(order.stop(after: id(4), 1, skipping: ["air"]), id(1))
+        XCTAssertEqual(order.stop(after: id(4), -1, skipping: ["air"]), id(1))
+        XCTAssertEqual(order.stop(after: id(2), 1, skipping: ["air"]), id(4))
+        XCTAssertEqual(order.stop(after: id(2), -1, skipping: ["air"]), id(1))
+        XCTAssertEqual(order.stop(after: id(3), 1, skipping: ["air"]), id(4))
+        XCTAssertEqual(order.stop(after: id(3), -1, skipping: ["air"]), id(1))
+
+        XCTAssertEqual(order.stop(after: id(1), 1, skipping: [nil]), id(2))
+        XCTAssertEqual(order.stop(after: id(1), -1, skipping: [nil]), id(4))
+
+        XCTAssertNil(order.stop(after: id(1), 1, skipping: ["air", "mini"]))
+        XCTAssertNil(order.stop(after: id(1), -1, skipping: ["air", "mini"]))
+        XCTAssertEqual(order.stop(after: id(2), 1, skipping: ["air", "mini"]), id(1))
+        XCTAssertEqual(order.stop(after: id(2), -1, skipping: ["air", "mini"]), id(1))
+
+        XCTAssertNil(order.stop(after: id(1), 1, skipping: [nil, "air", "mini"]))
+        XCTAssertNil(order.stop(after: id(2), -1, skipping: [nil, "air", "mini"]))
+    }
+
+    func test_landingAfterClosing_prefersAdjacentUnfolded_andFallsBackToFullOrderWhenNoneRemain() {
+        let order = WorkspaceOrder(
+            [
+                repo(1, on: nil, at: "/a"), repo(2, on: nil, at: "/b"),
+                repo(3, on: "air", at: "/c"), repo(4, on: "air", at: "/d"),
+                repo(5, on: "mini", at: "/e"),
+            ],
+            machines: listed("air", "mini"))
+
+        XCTAssertEqual(order.landing(afterClosing: id(2), skipping: ["air"]), id(5))
+        XCTAssertEqual(order.landing(afterClosing: id(2), skipping: ["air", "mini"]), id(1))
+        XCTAssertEqual(order.landing(afterClosing: id(3), skipping: ["air"]), id(5))
+        XCTAssertEqual(order.landing(afterClosing: id(3), skipping: ["air", "mini"]), id(2))
+        XCTAssertEqual(order.landing(afterClosing: id(5), skipping: [nil, "air"]), id(4))
+        XCTAssertEqual(order.landing(afterClosing: id(3), skipping: [nil, "air", "mini"]), id(4))
+        XCTAssertEqual(order.landing(afterClosing: id(5), skipping: [nil, "air", "mini"]), id(4))
+
+        let soloUnfolded = WorkspaceOrder(
+            [repo(1, on: nil, at: "/a"), repo(2, on: "air", at: "/b"), repo(3, on: "air", at: "/c")],
+            machines: listed("air"))
+        XCTAssertEqual(soloUnfolded.landing(afterClosing: id(1), skipping: ["air"]), id(2))
+
+        XCTAssertNil(WorkspaceOrder([workspace(1)]).landing(afterClosing: id(1)))
     }
 }

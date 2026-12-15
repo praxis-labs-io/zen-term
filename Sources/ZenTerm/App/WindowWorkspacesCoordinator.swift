@@ -11,6 +11,36 @@ final class WindowWorkspacesCoordinator {
         self.owner = owner
     }
 
+    func foldedMachines(in order: WorkspaceOrder) -> Set<String?> {
+        order.foldedMachines(machines: owner.listMachines?() ?? [], folds: owner.sidebar.folds)
+    }
+
+    func navigableWorkspaces() -> [WorkspaceID] {
+        let current = owner.order
+        return current.navigableWorkspaces(skipping: foldedMachines(in: current))
+    }
+
+    func position(of id: WorkspaceID) -> Int? {
+        let current = owner.order
+        return current.position(of: id, skipping: foldedMachines(in: current))
+    }
+
+    func cycleWorkspace(_ delta: Int) {
+        let current = owner.order
+        guard let next = current.stop(after: owner.activeWorkspace.id, delta, skipping: foldedMachines(in: current))
+        else { return }
+        owner.activate(next)
+    }
+
+    func selectWorkspace(_ n: Int) {
+        let stops = navigableWorkspaces()
+        if stops.indices.contains(n - 1) { owner.activate(stops[n - 1]) }
+    }
+
+    func landing(afterClosing id: WorkspaceID, in order: WorkspaceOrder) -> WorkspaceID? {
+        order.landing(afterClosing: id, skipping: foldedMachines(in: order))
+    }
+
     func openConfiguredWorkspace(_ ws: Workspace, origin: WorktreeOrigin? = nil) -> WorkspaceID {
         appendWorkspace(named: ws.title, at: ws.path, config: ws, origin: origin).id
     }

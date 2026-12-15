@@ -433,6 +433,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 || NSEvent.pressedMouseButtons != 0 || sidebar.lead.isPopoverOpen
         }
         sidebar.onLeadListOpened = { [weak self] in self?.syncWindowFocus() }
+        sidebar.onFoldsChanged = { [weak self] in self?.attentionCoordinator.refreshCards() }
         onActivateRow = { [weak self] in self?.activateFromSidebar($0) }
         onNewWorktree = { [weak self] in self?.forms.createWorktreeFromSidebar($0) }
         onCloseWorkspace = { [weak self] in self?.requestCloseWorkspace(id: $0) }
@@ -1168,13 +1169,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     var order: WorkspaceOrder {
-        WorkspaceOrder(
-            workspaces, machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
-    }
-
-    private func cycleWorkspace(_ delta: Int) {
-        guard let next = order.stop(after: activeWorkspace.id, delta) else { return }
-        activate(next)
+        WorkspaceOrder(workspaces, machines: listMachines?() ?? [], newerLayout: newerLayoutMachines?() ?? [])
     }
 
     private func moveActiveTab(_ delta: Int) {
@@ -1288,7 +1283,12 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func closeWorkspace(_ workspace: WorkspaceController, by closer: TerminalCloser) {
         Log.info("workspace closed", category: .workspace)
-        guard let place = order.navigableWorkspaces.firstIndex(of: workspace.id) else { return }
+        let current = order
+        guard current.navigableWorkspaces.contains(workspace.id) else { return }
+        let landing =
+            workspace === activeWorkspace
+            ? workspacesCoordinator.landing(afterClosing: workspace.id, in: current) : nil
+        let transition = landing.map(slide(to:)) ?? .instant
         workspaces.removeAll { $0 === workspace }
         workspace.recipeReadEnded()
         worktreeRemovedToasts[workspace.id].map(toasts.dismiss)
@@ -1296,19 +1296,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             floats.shutdown(by: closer)
             return window.close()
         }
-        guard workspace === activeWorkspace else {
-            attentionCoordinator.renderAttention()
-            return
-        }
-        land(at: place)
-    }
-
-    private func land(at place: Int) {
-        let remaining = order.navigableWorkspaces
-        let landing = remaining.isEmpty ? workspaces.first?.id : remaining[min(place, remaining.count - 1)]
-        guard let next = workspaces.first(where: { $0.id == landing }) else { return }
+        guard workspace === activeWorkspace else { return attentionCoordinator.renderAttention() }
+        guard let next = workspaces.first(where: { $0.id == (landing ?? workspaces.first?.id) }) else { return }
         activeWorkspace = next
-        mount(.slide(from: place < remaining.count ? .fromBottom : .fromTop))
+        mount(transition)
         if let tab = next.activeID { attentionCoordinator.visit(tab) }
         attentionCoordinator.renderAttention()
     }
@@ -1373,7 +1364,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func paletteCommands() -> [PaletteCommand] {
         CommandCatalog.commands(
-            tabCount: activeTabIDs.count, workspaceCount: workspaces.count,
+            tabCount: activeTabIDs.count, workspaceCount: workspacesCoordinator.navigableWorkspaces().count,
             keepAwakeIsOn: keepAwake?.isOn ?? false, agentsWorking: (keepAwake?.activeCount ?? 0) > 0,
             machines: machineActions?() == nil ? nil : listMachines?())
     }
@@ -1754,11 +1745,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .openSettings: forms.openSettings()
         case .reportIssue: forms.openReportIssue()
         case .newTool: forms.openNewToolForm()
-        case .selectWorkspace(let n):
-            let stops = order.navigableWorkspaces
-            if stops.indices.contains(n - 1) { activate(stops[n - 1]) }
-        case .prevWorkspace: cycleWorkspace(-1)
-        case .nextWorkspace: cycleWorkspace(1)
+        case .selectWorkspace(let n): workspacesCoordinator.selectWorkspace(n)
+        case .prevWorkspace: workspacesCoordinator.cycleWorkspace(-1)
+        case .nextWorkspace: workspacesCoordinator.cycleWorkspace(1)
         case .nextWaitingAgent: attentionCoordinator.jumpToNextWaitingAgent()
         case .toggleAgentPicker: forms.toggleAgentPicker()
         case .closeWorkspace:

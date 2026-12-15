@@ -577,8 +577,11 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   workspace at its parent's folder, or under a ghost row built from that origin when the
   parent is closed. A group is a folder on one machine. Its first member mints its `seat` and later members on that machine inherit it,
   so the group holds its place as members close and reopen. A workspace with no config
-  entry is never in a group. `navigableWorkspaces` skips ghosts; the sidebar's numbers, ⌘⌃1…9,
-  ⌘⌃[ ] and a close's landing read it.
+  entry is never in a group. `navigableWorkspaces` skips ghosts, and with folded machines skipped
+  drives the sidebar's numbers, ⌘⌃1…9, ⌘⌃[ ], the Command Palette's Select Workspace entries,
+  attention card shortcuts and a close's landing (falling back to full order only when no unfolded
+  workspace remains). `slide(to:)`, `CollapsedSidebarLead`, `RunningWorkspace.listed` and `zen list`
+  read the full list regardless of fold state.
 - **`activate(_:)` is the single path a switch goes through**: a row click, the workspace
   chords, ⌘P, ⌘⌃T, and revealing a background tab. An open workspace slides in on the y axis,
   from below when it sits lower in the sidebar; a new
@@ -900,9 +903,11 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **With one machine the sidebar is one Workspaces section. Once a second machine exists, each
   machine gets a `SidebarMachineSection`**, captioned with its name. This Mac's caption is its host
   name up to the first dot, the name zen-server gives its core. A chevron folds a section, on the spring, to its caption and the active workspace's row, or the
-  caption alone when the active workspace is elsewhere. The hidden rows leave the arrow walk but keep their numbers. `SidebarFolds` remembers folds on this
-  Mac by machine id, so every window follows and a renamed machine stays folded. A machine the
-  server has not listed has no id and no chevron. Each section has its own add button. Another
+  caption alone when the active workspace is elsewhere. Folded rows leave the arrow walk and
+  numbered workspace shortcuts, and an active row pinned inside a folded section carries no shortcut.
+  `SidebarFolds` remembers folds on this Mac by machine id, so every window follows and a renamed
+  machine stays folded. A machine the server has not listed, or any section with no workspaces, has
+  no chevron and is never folded; opening a workspace restores its chevron and remembered fold. Each section has its own add button. Another
   machine's shows while that machine is connected and its layout is one this app writes, and opens
   a workspace on it in its home folder. A machine that is not connected shows its state in that slot
   instead (`SidebarSectionItem.trailing`): a `Spinner` while connecting, else an `IconButton` that runs

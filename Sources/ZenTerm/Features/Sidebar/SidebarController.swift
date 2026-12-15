@@ -58,6 +58,7 @@ final class SidebarController {
     private var slideID = 0
     private var revealID = 0
     private var isSliding = false
+    private var order = WorkspaceOrder([])
     private var entries: [SidebarEntry] = []
     private var heads: [SidebarSectionItem] = []
     private var foldObserver: NSObjectProtocol?
@@ -68,8 +69,9 @@ final class SidebarController {
     private var groupsAgentsByMachine = true
     private var branchProbes: [URL: GitRepoStatus.RefreshToken] = [:]
     private let probeBranch: (URL, @escaping () -> Void) -> GitRepoStatus.RefreshToken
-    private let folds: SidebarFolds
+    let folds: SidebarFolds
     private let agentFolds: SidebarFolds
+    var onFoldsChanged: () -> Void = {}
     var onLeave: () -> Void = {}
     var onFocusChanged: () -> Void = {}
     var onJump: (SurfaceID) -> Void = { _ in }
@@ -145,6 +147,7 @@ final class SidebarController {
                 guard let self, changed === self.folds || changed === self.agentFolds else { return }
                 self.renderRows()
                 self.renderAgents(self.agents)
+                if changed === self.folds { self.onFoldsChanged() }
             }
         }
         lead.onListOpened = { [weak self] in self?.onLeadListOpened() }
@@ -467,16 +470,16 @@ final class SidebarController {
         #endif
         if heads.map(\.title) != named { renderAgents(agents) }
         let byID = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        let numbers = Dictionary(uniqueKeysWithValues: order.navigableWorkspaces.enumerated().map { ($1, $0 + 1) })
         let offline = Set(machines.filter(\.state.isOffline).map(\.id))
         let next = order.sections.flatMap { section in
             section.entries.compactMap { entry in
-                var row = self.entry(entry, on: section.machine, byID, numbers, active)
+                var row = self.entry(entry, on: section.machine, byID, active)
                 row?.isOffline = section.machine.map(offline.contains) == true
                 return row
             }
         }
         let foldersChanged = next.compactMap(\.folder) != entries.compactMap(\.folder)
+        self.order = order
         entries = next
         renderRows()
         if foldersChanged { refreshBranches() }
@@ -484,7 +487,7 @@ final class SidebarController {
 
     private func entry(
         _ entry: WorkspaceOrder.Entry, on machine: String?, _ byID: [WorkspaceID: WorkspaceController],
-        _ numbers: [WorkspaceID: Int], _ active: WorkspaceController?
+        _ active: WorkspaceController?
     ) -> SidebarEntry? {
         switch entry {
         case .workspace(let id), .worktree(let id):
@@ -492,8 +495,7 @@ final class SidebarController {
             let kind = workspace.origin.map(SidebarEntry.Kind.worktree) ?? .workspace
             return SidebarEntry(
                 row: .workspace(id), kind: kind, name: workspace.name, pinnedName: workspace.pinnedName,
-                folder: workspace.folder,
-                number: numbers[id], isActive: workspace === active,
+                folder: workspace.folder, number: nil, isActive: workspace === active,
                 isConfigured: workspace.isConfigured, isWorktreeRemoved: workspace.isWorktreeRemoved,
                 machine: machine)
         case .ghost(let parent):
@@ -580,8 +582,7 @@ final class SidebarController {
     // The cache is shared with other windows, the picker and Settings, so change is judged against these rows.
     private func landBranchProbe(_ folder: URL) {
         branchProbes[folder] = nil
-        let rows = entries.map { $0.rowItem() }
-        if rows != renderedRows { renderRows() }
+        if rowItems(skipping: foldedMachines) != renderedRows { renderRows() }
     }
 
     // Sections show once a second machine exists. With one, the sidebar is the Workspaces section alone.
@@ -592,7 +593,7 @@ final class SidebarController {
         let byID = Dictionary(machines.map { ($0.id, $0) }) { first, _ in first }
         return order.sections.map { section in
             let listed = section.machine.flatMap { byID[$0] }
-            let foldKey = section.machine.map { _ in listed?.id } ?? SidebarFolds.thisMac
+            let foldKey = order.foldKey(for: section, listed: listed)
             let name = section.machineName ?? SidebarSectionItem.thisMacName
             return SidebarSectionItem(
                 machine: section.machine, title: name, foldKey: foldKey,
@@ -606,14 +607,33 @@ final class SidebarController {
         }
     }
 
+    private var foldedMachines: Set<String?> {
+        var folded: Set<String?> = []
+        for head in heads {
+            if let key = head.foldKey, folds.isFolded(key, state: head.state) { folded.insert(head.machine) }
+        }
+        return folded
+    }
+
+    private func rowItems(skipping folded: Set<String?>) -> [SidebarRowItem] {
+        let numbers = Dictionary(
+            uniqueKeysWithValues: order.navigableWorkspaces(skipping: folded).enumerated().map { ($1, $0 + 1) })
+        return entries.map { entry in
+            var numbered = entry
+            if case .workspace(let id) = entry.row { numbered.number = numbers[id] } else { numbered.number = nil }
+            return numbered.rowItem()
+        }
+    }
+
     private func renderRows() {
-        renderedRows = entries.map { $0.rowItem() }
+        let folded = foldedMachines
+        renderedRows = rowItems(skipping: folded)
         let rowsByMachine = Dictionary(grouping: zip(entries, renderedRows)) { $0.0.machine }
         view.render(
             heads.map { head in
                 SidebarSectionItem(
                     machine: head.machine, title: head.title, foldKey: head.foldKey,
-                    isFolded: head.foldKey.map { folds.isFolded($0, state: head.state) } ?? false,
+                    isFolded: folded.contains(head.machine),
                     state: head.state, addsWorkspace: head.addsWorkspace, notice: head.notice, action: head.action,
                     rows: rowsByMachine[head.machine]?.map(\.1) ?? fakeRows(on: head.machine))
             })
