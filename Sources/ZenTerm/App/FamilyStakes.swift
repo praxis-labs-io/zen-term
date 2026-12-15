@@ -33,9 +33,8 @@ struct FamilyStakes: Equatable {
         windows: [Window], owner: Int, panes: [Pane], closingTabs: Set<Tab>, closingPanes: Set<Int>,
         sparingWorkOf spared: Int? = nil
     ) -> FamilyStakes {
-        var closing = closingPanes.union(panes.filter { closingTabs.contains($0.key) }.map(\.token))
-        var descendants: [Pane] = []
-        var tabOwned: [Pane] = []
+        let initialClosing = closingPanes.union(panes.filter { closingTabs.contains($0.key) }.map(\.token))
+        var closing = initialClosing
         var lineage: Set<Int> = spared.map { [$0] } ?? []
         var cascadedTabs: [Tab] = []
         let allTabs = windows.flatMap { window in window.tabs.map { Tab(window: window.id, tab: $0) } }
@@ -51,21 +50,25 @@ struct FamilyStakes: Equatable {
             grew = false
             for entry in panes where !closing.contains(entry.token) && entry.record.closes(with: closing) {
                 closing.insert(entry.token)
-                descendants.append(entry)
-                if entry.record.closes(with: lineage) { lineage.insert(entry.token) }
                 grew = true
             }
             for key in allTabs where !closingTabs.contains(key) && !cascadedTabs.contains(key) && tabCloses(key) {
                 cascadedTabs.append(key)
                 for owned in panes where owned.key == key && owned.location != .tree && !closing.contains(owned.token) {
                     closing.insert(owned.token)
-                    tabOwned.append(owned)
                 }
+                grew = true
+            }
+            for entry in panes
+            where closing.contains(entry.token) && !lineage.contains(entry.token) && entry.record.closes(with: lineage)
+            {
+                lineage.insert(entry.token)
                 grew = true
             }
         }
 
-        guard !descendants.isEmpty || !tabOwned.isEmpty || !cascadedTabs.isEmpty else {
+        let added = panes.filter { closing.contains($0.token) && !initialClosing.contains($0.token) }
+        guard !added.isEmpty || !cascadedTabs.isEmpty else {
             return FamilyStakes(
                 runningTokens: [], cascadedTokens: [], cascadedTabs: [], closesOwnerWindow: false,
                 otherEmptiedWindows: [])
@@ -75,10 +78,8 @@ struct FamilyStakes: Equatable {
             !window.tabs.isEmpty && window.tabs.allSatisfy { tabCloses(Tab(window: window.id, tab: $0)) }
         }
 
-        let running = (descendants + tabOwned).filter {
-            $0.isBusy && (spared == nil || !lineage.contains($0.token))
-        }.map(\.token)
-        let cascaded = descendants.filter { $0.isVisible && !$0.isBusy }.map(\.token)
+        let running = added.filter { $0.isBusy && (spared == nil || !lineage.contains($0.token)) }.map(\.token)
+        let cascaded = added.filter { $0.record.closes(with: closing) && $0.isVisible && !$0.isBusy }.map(\.token)
         let closesOwner = windows.first { $0.id == owner }.map(empties) ?? false
         let otherEmptied = windows.filter { $0.id != owner && empties($0) }.map(\.id)
 

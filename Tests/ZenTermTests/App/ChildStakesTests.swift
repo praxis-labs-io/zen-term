@@ -92,6 +92,22 @@ struct ChildStakesTests {
         #expect(stakes.cascadedTokens == [3, 4])
     }
 
+    @Test func grandchildDrawerInClosingTabIsStillCascadedRegardlessOfPaneOrder() {
+        let stakes = FamilyStakes.compute(
+            windows: [.init(id: 1, tabs: [TabID(1), TabID(2)])], owner: 1,
+            panes: [
+                Self.pane(tab: 1, token: 1),
+                Self.pane(tab: 1, token: 4, location: .drawer(.right), parent: 3),
+                Self.pane(tab: 2, token: 3, parent: 2),
+                Self.pane(tab: 2, token: 2, parent: 1),
+                Self.pane(tab: 2, token: 5),
+            ],
+            closingTabs: [], closingPanes: [1])
+
+        #expect(stakes.runningTokens.isEmpty)
+        #expect(stakes.cascadedTokens == [4, 3, 2])
+    }
+
     @Test func outlivesParentStopsCascadeForChildAndGrandchild() {
         let stakes = FamilyStakes.compute(
             windows: [.init(id: 1, tabs: [TabID(1), TabID(2)])], owner: 1,

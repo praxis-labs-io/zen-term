@@ -58,7 +58,7 @@ struct ChildStakes {
                 ? .tab(running: tabIsRunning)
                 : .closing(pane, isBusy: paneIsBusy, program: program))
         let named = (closesWindow ? window.windowIsRunning : lastPane) ? [program].compactMap { $0 } : []
-        let hidden = lastPane ? window.controlCoordinator.hiddenRunningNames(inTab: tab) : []
+        let hidden = lastPane && pane == nil ? window.controlCoordinator.hiddenRunningNames(inTab: tab) : []
         let names = named + names(closingWindow: closesWindow ? window : nil, or: hidden)
         return CloseWarning.prompt(
             closing: subject, naming: names, alsoClosing: cascadedNames, closingOtherWindows: otherWindows.count)
