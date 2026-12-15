@@ -1400,8 +1400,13 @@ escaped, so its paste types nothing and says so. A pane on another machine gets 
 there first through `terminal.put`, at most 8 MB, and the paths there are pasted once the sends
 end. A folder, a larger file or a failed send is named in one toast. With no file and no text, an
 image presses Ctrl+V into a pane on this Mac, and goes as a file into a pane on another machine.
-Anything else pastes its text. `GhosttyApp.readClipboard` answers a program's text read with
-`TerminalPaste.text`, the same paths or text.
+Anything else pastes its text. A program never reads the clipboard. No ZenTerm key reaches
+ghostty's own paste, so every read `GhosttyApp.readClipboard` sees is a program's, and it reads
+nothing off the pasteboard. It answers each one with no contents and no types, never as
+unavailable, since libghostty then sends an OSC 52 read no reply. `confirmReadClipboard` denies the
+read, which answers an OSC 52 read with empty text and a Kitty read with `EPERM`. That needs
+`clipboard-read = ask`, since `deny` also sends an OSC 52 read no reply. A Kitty read that only
+lists types skips the confirm and gets an empty list. A program's clipboard write still sets the clipboard.
 
 Ctrl+V reaches `ClipboardPaste` through `KeyInterceptor`'s `onKeyToFocus`, which can take a key
 so the pane never sees it. On a pane on another machine it takes Ctrl+V when the clipboard holds
