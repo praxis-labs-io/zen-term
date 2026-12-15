@@ -983,6 +983,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
         onSurfaceEvent?(s, .openRemoteFile(link))
     }
+    func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
+        onSurfaceEvent?(s, .heldLink(link))
+    }
     func surface(_ s: TerminalSurface, reattachedWithLabels labels: [String: String]) -> [String: String] {
         guard let id = leafID(of: s) else { return [:] }
         let saved = recordByLeaf[id].flatMap { LayoutDocument.Record($0) }

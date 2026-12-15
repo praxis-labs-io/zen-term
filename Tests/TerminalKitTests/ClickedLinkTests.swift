@@ -1,0 +1,148 @@
+import Foundation
+import GhosttyKit
+import Testing
+import ZenTermTestSupport
+
+@testable import TerminalKit
+
+@Suite(.leakChecked)
+struct ClickedLinkTests {
+    private static let program = GHOSTTY_ACTION_OPEN_URL_KIND_OSC8
+    private static let found = GHOSTTY_ACTION_OPEN_URL_KIND_UNKNOWN
+
+    private func verdict(
+        _ link: String, _ kind: ghostty_action_open_url_kind_e, machine: String? = nil
+    ) -> ProgramLinkPolicy.Verdict {
+        ClickedLink(link, kind: kind, machine: machine, folder: nil).verdict
+    }
+
+    private func settled(_ link: String, _ kind: ghostty_action_open_url_kind_e) -> ProgramLinkPolicy.Verdict {
+        guard case .inspect(let url) = verdict(link, kind) else { return verdict(link, kind) }
+        return ProgramLinkPolicy.inspect(url)
+    }
+
+    private func url(_ string: String) throws -> URL { try #require(URL(string: string)) }
+
+    @Test func onlyAnOSC8LinkIsTheProgramsChoice() {
+        #expect(ClickedLink.isProgramLink(GHOSTTY_ACTION_OPEN_URL_KIND_OSC8))
+        #expect(!ClickedLink.isProgramLink(GHOSTTY_ACTION_OPEN_URL_KIND_UNKNOWN))
+        #expect(!ClickedLink.isProgramLink(GHOSTTY_ACTION_OPEN_URL_KIND_TEXT))
+        #expect(!ClickedLink.isProgramLink(GHOSTTY_ACTION_OPEN_URL_KIND_HTML))
+    }
+
+    @Test(arguments: ["https://example.com/a?b=1", "http://example.com", "mailto:drew@example.com"])
+    func webAndMailLinksOpenFromEitherKind(_ link: String) throws {
+        #expect(verdict(link, Self.program) == .open(try url(link)))
+        #expect(verdict(link, Self.found) == .open(try url(link)))
+    }
+
+    @Test(arguments: ["https:relative", "http://", "mailto:"])
+    func aProgramsWebOrMailLinkThatNamesNothingIsRefused(_ link: String) {
+        #expect(verdict(link, Self.program) == .held(.refused(target: link, reason: .malformed)))
+    }
+
+    @Test(arguments: ["vscode://file/tmp/a.txt", "x-man-page://ls", "ssh://host"])
+    func aProgramsCustomSchemeWaitsForConfirmationAndAFoundOneOpens(_ link: String) throws {
+        #expect(verdict(link, Self.program) == .held(.needsConfirmation(try url(link))))
+        #expect(verdict(link, Self.found) == .open(try url(link)))
+    }
+
+    @Test func aProgramsLinkWithHiddenCharactersIsRefusedShowingThem() {
+        let link = "https://example.com/\u{202E}gpj.exe"
+
+        #expect(
+            verdict(link, Self.program)
+                == .held(.refused(target: "https://example.com/\\u{202E}gpj.exe", reason: .hiddenCharacters)))
+    }
+
+    @Test func aProgramsFileLinkToAnotherHostIsRefused() {
+        #expect(
+            verdict("file://elsewhere/etc/hosts", Self.program)
+                == .held(.refused(target: "file://elsewhere/etc/hosts", reason: .malformed)))
+    }
+
+    @Test func aProgramsLinkToAPlainFileOpensItAndAFoundOneOpensUnchecked() throws {
+        try withFolder { folder in
+            let file = folder.appendingPathComponent("notes.md")
+            try Data("x".utf8).write(to: file)
+
+            #expect(settled(file.absoluteString, Self.program) == .open(file.resolvingSymlinksInPath()))
+            #expect(verdict(file.absoluteString, Self.found) == .open(file))
+            #expect(settled(file.path, Self.program) == .open(file.resolvingSymlinksInPath()))
+        }
+    }
+
+    @Test func aProgramsLinkToAMissingFileIsRefused() throws {
+        try withFolder { folder in
+            let file = folder.appendingPathComponent("gone.md").resolvingSymlinksInPath()
+
+            #expect(
+                settled(file.absoluteString, Self.program)
+                    == .held(.refused(target: file.path, reason: .missing)))
+        }
+    }
+
+    @Test func aProgramsLinkToAnExecutableFileIsRefusedAndAFoundOneOpensAsBefore() throws {
+        try withFolder { folder in
+            let tool = folder.appendingPathComponent("run")
+            try Data("#!/bin/sh\n".utf8).write(to: tool)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+
+            expectRefusedAsCode(tool, shown: tool)
+            #expect(verdict(tool.absoluteString, Self.found) == .open(tool))
+        }
+    }
+
+    @Test func aProgramsLinkToAnAppBundleOrALaunchingFileIsRefused() throws {
+        try withFolder { folder in
+            let app = folder.appendingPathComponent("Calculator.app", isDirectory: true)
+            try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+            let command = folder.appendingPathComponent("setup.command")
+            try Data("echo hi\n".utf8).write(to: command)
+
+            expectRefusedAsCode(app, shown: app)
+            expectRefusedAsCode(command, shown: command)
+        }
+    }
+
+    @Test func aProgramsLinkThroughASymlinkIsJudgedByWhatItPointsTo() throws {
+        try withFolder { folder in
+            let tool = folder.appendingPathComponent("run")
+            try Data("#!/bin/sh\n".utf8).write(to: tool)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+            let alias = folder.appendingPathComponent("readme.txt")
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: tool)
+
+            expectRefusedAsCode(alias, shown: tool)
+        }
+    }
+
+    @Test func aProgramsRemoteFileLinkToAnAppIsRefusedAndAnyOtherGoesToItsMachine() {
+        #expect(
+            verdict("file:///Users/drew/Tool.app", Self.program, machine: "air")
+                == .held(.refused(target: "/Users/drew/Tool.app", reason: .runsCode)))
+        #expect(
+            verdict("/Users/drew/a.md", Self.program, machine: "air")
+                == .openRemote(RemoteFileLink(path: "/Users/drew/a.md", machine: "air")))
+        #expect(
+            verdict("/Users/drew/Tool.app", Self.found, machine: "air")
+                == .openRemote(RemoteFileLink(path: "/Users/drew/Tool.app", machine: "air")))
+    }
+
+    private func expectRefusedAsCode(
+        _ file: URL, shown: URL, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        #expect(
+            settled(file.absoluteString, Self.program)
+                == .held(.refused(target: shown.resolvingSymlinksInPath().path, reason: .runsCode)),
+            sourceLocation: sourceLocation)
+    }
+
+    private func withFolder(_ body: (URL) throws -> Void) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "ClickedLinkTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try body(folder)
+    }
+}

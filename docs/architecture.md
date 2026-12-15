@@ -255,7 +255,17 @@ fixtures live in `ZenTermAppTestSupport`.
   arrives as one block and skips the unsafe-paste prompt, and control bytes become spaces.
   To submit, call `submit()`, which writes Return outside the paste: a `"\r"` paste lands
   inside the brackets, where zsh inserts it as text.
-- **Links open on ⌘-click only**; ⌘-hover shows `LinkPreviewView`.
+- **Links open on ⌘-click only**; ⌘-hover shows `LinkPreviewView`, with control, zero-width
+  and direction-changing characters written out as `\u{XXXX}`.
+- **A program's link is checked before it opens.** libghostty marks an OSC 8 link `OSC8` and a
+  link it found in the text `UNKNOWN`. `ClickedLink` opens a found link as clicked. A program's
+  link opens on its own only for `http` and `https` with a host, `mailto` with an address, and
+  a file or folder on this Mac that runs no code. `ProgramLinkPolicy` judges a file after `..`
+  and symlinks resolve, off the main thread. Any other scheme waits on a confirm naming the app
+  that opens it (`HeldLinkPrompt`). An app, a launching file such as `.command`, an executable
+  file, a missing file, hidden characters, or a link that names nothing are refused with a
+  toast. In a pane on another machine, a program's file link with a launching extension is
+  refused and any other goes to `RemoteFileOpener`.
 - **No per-pane user variable.** `OSC 1337 SetUserVar` is unimplemented upstream. Pane
   signals ride the nav socket (`$ZEN_SOCK`, `$ZEN_PANE`).
 - **Scrolling is whole-cell.** No config or shader changes it, and momentum phase is
@@ -1596,7 +1606,7 @@ reports none.
   workspace there with no reported home starts in the folder a `pwd` with no folder prints
   there, else `/`.
 - **A file link in a pane on another machine opens a copy from that machine.** libghostty
-  resolves a path against this Mac's files, so `GhosttySurface` opens only a link with a scheme
+  resolves a path against this Mac's files, so `ClickedLink` opens only a link with a scheme
   other than `file` itself, and hands a path or `file://` link in a pane with a machine to the
   chrome as a `RemoteFileLink`, left as clicked: a relative one joins the pane's `foreground`
   folder. `RemoteFileOpener` fetches a regular file with one `sh` script through `machine.exec`,
