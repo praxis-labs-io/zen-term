@@ -365,10 +365,6 @@ final class GhosttyHostView: NSView {
     // Rebuilds the event only when mods change: AppKit keys CJK composition off event identity.
     override func keyDown(with event: NSEvent) {
         guard let surfacePtr else { return }
-        if markedText.length == 0, event.isSoftNewline {
-            GhosttyInput.text(surfacePtr, "\n", 1)
-            return
-        }
 
         let translated = NSEvent.eventModifierFlags(
             mods: ghostty_surface_key_translation_mods(surfacePtr, event.ghosttyMods))

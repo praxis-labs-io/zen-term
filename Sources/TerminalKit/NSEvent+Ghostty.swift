@@ -2,13 +2,6 @@ import AppKit
 internal import GhosttyKit
 
 extension NSEvent {
-    // Shift exclusively, so other Shift+Enter chords still reach libghostty's key encoder.
-    var isSoftNewline: Bool {
-        guard keyCode == 36 else { return false }
-        let active = modifierFlags.intersection([.shift, .control, .option, .command])
-        return active == .shift
-    }
-
     var ghosttyMods: ghostty_input_mods_e { Self.ghosttyMods(modifierFlags) }
 
     static func ghosttyMods(_ flags: NSEvent.ModifierFlags) -> ghostty_input_mods_e {
