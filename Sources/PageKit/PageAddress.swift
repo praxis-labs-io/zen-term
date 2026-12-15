@@ -81,6 +81,18 @@ public enum PageAddress {
         return isLoopback(host)
     }
 
+    // WebKit reports a navigation in this form, so the app's own load matches what the delegate sees.
+    static func webKitForm(of url: URL) -> URL {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        else { return url }
+        parts.scheme = scheme
+        parts.percentEncodedHost = parts.percentEncodedHost?.lowercased()
+        if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
+        if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+        return parts.url ?? url
+    }
+
     private static func existingFile(_ typed: String, folder: URL?) -> URL? {
         guard !typed.contains("://") else { return nil }
         let expanded = (typed as NSString).expandingTildeInPath
