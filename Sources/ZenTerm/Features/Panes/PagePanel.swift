@@ -45,7 +45,7 @@ struct PagePanel {
         page.view.layer?.cornerCurve = .continuous
         page.view.layer?.masksToBounds = true
         let host = PanelHostView(content: page.view, header: header, onFocusRequest: onFocusRequest)
-        host.onThemeChange = { [weak page] in page?.markdownTheme = MarkdownPage.theme() }
+        host.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
         Self.refresh(header, showing: page, workspace: workspace)
         return host
     }
@@ -63,7 +63,7 @@ extension PageSurface {
         loading address: String, in folder: URL?, restoring stored: LayoutDocument.Page?, token: Int,
         on machine: ShellMachine, images: PageImageStore
     ) {
-        markdownTheme = MarkdownPage.theme()
+        theme = PageTheme.variables()
         tunnel = machine.name.map { PageForwards.shared.tunnel(on: $0) }
         if stored != nil { prepareCover { await images.image(for: token) } }
         if !restore(address, folder: folder, from: stored) { try? load(address, folder: folder) }

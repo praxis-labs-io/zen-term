@@ -371,8 +371,12 @@ files change and a burst of writes has settled, and tells each page holding the 
 reloads when it shows one of its files. The watch reads only the files pages have requested from the
 folder, so its cost follows what the pages load, not the folder's size.
 A watch that fails while a page holds its folder, as when
-the server restarted, serves the folder again, and each page holding it loads its file at the new
-URL, since a new server run serves it at another port and token. The server polls rather than watching through each
+the server restarted, serves the folder again, since a new server run serves it at another port and
+token. `PageServedHistory` then puts the new address in WebKit's saved history and restores that, so
+each page showing one of the folder's files loads it there and Back and Forward reach the rest. The
+file shown loads at its new address before the restore, because WebKit ends the web process when a
+restored state gives the document shown another origin. A page showing something else stays as it is until Back or
+Forward reaches one of the old addresses. The server polls rather than watching through each
 platform's own file events, so it needs no dependency and works the same on every machine.
 
 **A Markdown file renders in place.** ZenTerm Server sends a `.md` or `.markdown` file as plain text, and the
@@ -382,10 +386,18 @@ scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and r
 with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
 response's, names a `.md` or `.markdown` file, so no other page carries it. The parser, the Prism code highlighter, the renderer and its stylesheet ship in
 the app's resources and reach `PageSurface` as a `PageMarkdown`. Fenced code with a language Prism
-knows takes the terminal's ANSI palette. The stylesheet reads every color, font, size and radius
-from `--zen-*` variables, which `MarkdownPage.theme` builds from `Theme.current` and the chrome's
-tokens. `PageSurface.markdownTheme` holds them: a page host's `reapplyTheme` sets it, which
-restyles the shown page in place and replaces the user script for later loads.
+knows takes the terminal's ANSI palette. Its stylesheet is the page base stylesheet plus the
+Markdown-only rules.
+
+**A served page takes the theme.** `PageTheme.variables` builds `--zen-*` CSS variables from
+`Theme.current` and the chrome's tokens, and `PageSurface.theme` holds them. A user script in the
+`theme` content world adopts them as a stylesheet on the root of a main-frame page whose URL maps
+to a file under a served folder, or that renders Markdown, so a dev server's or a site's page gets
+none. A page that declares `<meta name="zen-theme" content="base">` also adopts
+`Resources/page/base.css`, which reads only `--zen-*` variables and sits in a cascade layer so the
+page's own rules win. A page host's `reapplyTheme`, a pane's `PanelHostView` or a float's overlay,
+sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
+Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 
 **A web pane on another machine reaches its loopback through a forward.** A page in a tab whose
 machine is another one gets a `MachinePageTunnel`, and `PageSurface` sends each http load to a
@@ -1405,8 +1417,13 @@ escaped, so its paste types nothing and says so. A pane on another machine gets 
 there first through `terminal.put`, at most 8 MB, and the paths there are pasted once the sends
 end. A folder, a larger file or a failed send is named in one toast. With no file and no text, an
 image presses Ctrl+V into a pane on this Mac, and goes as a file into a pane on another machine.
-Anything else pastes its text. `GhosttyApp.readClipboard` answers a program's text read with
-`TerminalPaste.text`, the same paths or text.
+Anything else pastes its text. A program never reads the clipboard. No ZenTerm key reaches
+ghostty's own paste, so every read `GhosttyApp.readClipboard` sees is a program's, and it reads
+nothing off the pasteboard. It answers each one with no contents and no types, never as
+unavailable, since libghostty then sends an OSC 52 read no reply. `confirmReadClipboard` denies the
+read, which answers an OSC 52 read with empty text and a Kitty read with `EPERM`. That needs
+`clipboard-read = ask`, since `deny` also sends an OSC 52 read no reply. A Kitty read that only
+lists types skips the confirm and gets an empty list. A program's clipboard write still sets the clipboard.
 
 Ctrl+V reaches `ClipboardPaste` through `KeyInterceptor`'s `onKeyToFocus`, which can take a key
 so the pane never sees it. On a pane on another machine it takes Ctrl+V when the clipboard holds

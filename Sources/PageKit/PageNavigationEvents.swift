@@ -23,12 +23,17 @@ extension PageNavigationEvents: WKNavigationDelegate {
         guard let page else { return .cancel }
         let mainFrame = navigationAction.targetFrame?.isMainFrame != false
         let url = navigationAction.request.url
+        if mainFrame, navigationAction.navigationType == .backForward, let url,
+            page.servedHistory.redirect(url, in: webView)
+        {
+            return .cancel
+        }
         let sourceFrame = Self.sourceFrame(of: navigationAction)
         let (policy, byApp) = page.downloadSaver.policy(for: navigationAction, from: sourceFrame, mainFrame: mainFrame)
         if navigationAction.shouldPerformDownload { return policy == .block ? .cancel : .download }
         if mainFrame {
             page.downloadSaver.navigationPolicy = policy
-            page.userScripts.carry(for: url, in: page.made)
+            page.carryScripts(for: url)
         }
         guard let tunnel = page.tunnel, mainFrame, let url, PageAddress.isLoopback(url), !byApp else { return .allow }
         let source = Self.sourceURL(of: navigationAction) ?? (sourceFrame?.isMainFrame == true ? webView.url : nil)
@@ -55,7 +60,7 @@ extension PageNavigationEvents: WKNavigationDelegate {
         guard let page else { return .cancel }
         if navigationResponse.isForMainFrame {
             page.records.received(navigationResponse.response)
-            page.userScripts.carry(for: navigationResponse.response.url, in: page.made)
+            page.carryScripts(for: navigationResponse.response.url)
         }
         return page.downloadSaver.policy(for: navigationResponse)
     }
@@ -83,15 +88,19 @@ extension PageNavigationEvents: WKNavigationDelegate {
         page.cover.committed()
         page.races.endAll()
         page.records.committed(in: webView)
+        page.servedHistory.committed(navigation, in: webView)
         page.showMissingServedFile()
         page.keepServedInHistory()
+        page.userScripts.reapply(in: webView)
         if page.faviconFinder.show(page.faviconFinder.cached(for: page.faviconSite)) {
             page.delegate?.pageDidChange(page)
         }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
-        guard let page, !page.servedFolderSet.isServing, !page.tunnelLoads.isOpening else { return }
+        guard let page, !page.servedFolderSet.isServing, !page.tunnelLoads.isOpening,
+            !page.servedHistory.replaced(navigation)
+        else { return }
         if page.isNavigating, let navigation, let awaited = page.awaited, navigation !== awaited { return }
         page.folderReload.finished(navigation, in: webView)
         page.failure = page.missingServedFile

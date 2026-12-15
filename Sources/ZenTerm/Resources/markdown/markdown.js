@@ -1,4 +1,4 @@
-// Renders the Markdown file the page shows as plain text, in the app's own content world, and styles it from the theme.
+// Renders the Markdown file the page shows as plain text, in the app's own content world, with a stylesheet that reads the theme.
 (() => {
     const setup = globalThis.zenMarkdownSetup;
 
@@ -31,18 +31,9 @@
     const md = markdownit({ linkify: true, highlight }).use(taskLists);
     const stylesheet = document.createElement('style');
     stylesheet.textContent = setup.stylesheet;
-    const variables = document.createElement('style');
-    document.head.append(stylesheet, variables);
+    document.head.append(stylesheet);
     const article = document.createElement('article');
     article.className = 'markdown';
     article.innerHTML = md.render(source);
     document.body.replaceChildren(article);
-
-    globalThis.zenMarkdown = {
-        theme(values) {
-            const declarations = Object.entries(values).map(([name, value]) => `${name}: ${value};`);
-            variables.textContent = `:root { ${declarations.join(' ')} }`;
-        },
-    };
-    globalThis.zenMarkdown.theme(setup.theme);
 })();

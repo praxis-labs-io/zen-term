@@ -11,7 +11,9 @@ final class PaneCanvasController: NSObject {
 
     private var tree: PaneTree { didSet { onLayoutChanged?() } }
     private lazy var registry = PaneSurfaceRegistry(makeSurface: makeSurface) { [weak self] in
-        PageSurface(folders: self?.pageFolders, markdown: MarkdownPage.renderer, favicons: self?.pageFavicons)
+        PageSurface(
+            folders: self?.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            favicons: self?.pageFavicons)
     }
     private let makeSurface: () -> TerminalSurface
     private var cwdByLeaf: [PaneID: URL] = [:]

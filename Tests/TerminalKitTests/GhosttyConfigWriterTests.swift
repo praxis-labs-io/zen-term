@@ -52,6 +52,11 @@ final class GhosttyConfigWriterTests: XCTestCase {
         XCTAssertFalse(features.contains { $0.hasPrefix("ssh-") }, "enabled: \(features)")
     }
 
+    // `deny` drops an OSC 52 read unanswered, and `allow` hands it the clipboard; `ask` reaches the denying callback.
+    func test_generatedConfigRoutesClipboardReadsToTheConfirmCallback() {
+        XCTAssertTrue(GhosttyConfigWriter.configText(for: theme).contains("clipboard-read = ask\n"))
+    }
+
     func test_writeConfigProducesLoadableFile() throws {
         let path = try XCTUnwrap(GhosttyConfigWriter.writeConfig(for: theme))
         let written = try String(contentsOfFile: path, encoding: .utf8)

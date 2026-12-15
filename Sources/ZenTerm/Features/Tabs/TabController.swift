@@ -745,7 +745,8 @@ final class TabController: NSObject {
         restoring stored: LayoutDocument.Page? = nil
     ) -> Int {
         let page = PageSurface(
-            folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, favicons: paneCanvas.pageFavicons)
+            folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            favicons: paneCanvas.pageFavicons)
         page.delegate = self
         let token = registerDrawerToken(edge, restoring: stored?.token)
         let panel = PagePanel(

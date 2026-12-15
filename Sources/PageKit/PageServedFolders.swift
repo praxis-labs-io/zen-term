@@ -5,6 +5,8 @@ import Foundation
 final class PageServedFolders {
     // Each folder this page loaded a file from, and the URL that serves it.
     private(set) var bases: [URL: URL] = [:]
+    // Each address a folder was served at before its server restarted, which the page's history can still hold.
+    private var formerBases: [URL: URL] = [:]
     private var pending: (id: UUID, folders: Set<URL>)?
     // A folder refused as missing or out of reach stays held while its failure shows, so its server says when it is back.
     private var refused: URL?
@@ -22,7 +24,25 @@ final class PageServedFolders {
 
     /// The file `shown` serves from one of the folders, else nil.
     func file(at shown: URL) -> URL? {
-        bases.lazy.compactMap { folder, base in Self.file(at: shown, under: base, in: folder) }.first
+        let shown = moved(shown)?.url ?? shown
+        return bases.lazy.compactMap { folder, base in Self.file(at: shown, under: base, in: folder) }.first
+    }
+
+    /// Where `url` is served now, with its folder's former and current base, when a server restart moved it. Else nil.
+    func moved(_ url: URL) -> (url: URL, former: URL, base: URL)? {
+        let text = url.absoluteString
+        for (former, folder) in formerBases where text.hasPrefix(former.absoluteString) {
+            guard let base = bases[folder],
+                let now = URL(string: base.absoluteString + text.dropFirst(former.absoluteString.count))
+            else { continue }
+            return (now, former, base)
+        }
+        return nil
+    }
+
+    /// Each former base still in the page's history, with the one that replaced it.
+    var movedBases: [String: String] {
+        formerBases.reduce(into: [:]) { $0[$1.key.absoluteString] = bases[$1.value]?.absoluteString }
     }
 
     /// Serves the folder of `file`, then answers with the URL that serves it.
@@ -56,22 +76,37 @@ final class PageServedFolders {
         }
     }
 
-    /// Moves `folder` to `base`, answering with the URL now serving the file `shown` showed from it, else nil.
-    func move(_ folder: URL, to base: URL, showing shown: URL?) -> URL? {
-        guard let old = bases[folder], old != base else { return nil }
+    /// Moves `folder` to `base`, answering whether `shown` is a file served from it that no load is replacing.
+    func move(_ folder: URL, to base: URL, showing shown: URL?) -> Bool {
+        guard let old = bases[folder], old != base else { return false }
+        setBase(base, of: folder)
+        guard pending == nil, let shown else { return false }
+        return moved(shown)?.base == base
+    }
+
+    private func setBase(_ base: URL, of folder: URL) {
+        if let old = bases[folder], old != base { formerBases[old] = folder }
+        formerBases[base] = nil
         bases[folder] = base
-        guard pending == nil, let shown, let file = Self.file(at: shown, under: old, in: folder) else { return nil }
-        return Self.servedURL(of: file, in: folder, at: base)
     }
 
     // A folder stays served while the page shows or can go back or forward to one of its files. A page that went to
     // a folder's served URL without asking for it holds that folder too, so a later launch serves it again.
-    func keep(needed: [URL]) {
+    func keep(needed held: [URL]) {
+        let needed = held.map { moved($0)?.url ?? $0 }
+        formerBases = formerBases.filter { former, _ in
+            held.contains { $0.absoluteString.hasPrefix(former.absoluteString) }
+        }
         bases = bases.filter { _, base in
             needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
         for url in needed { adoptFolder(serving: url) }
         releaseStaleHolds()
+    }
+
+    // A served page takes the theme, including one at another folder's address that it has yet to hold.
+    func serves(_ url: URL) -> Bool {
+        file(at: url) != nil || (page?.tunnel == nil && server?.folder(serving: url) != nil)
     }
 
     func hold(folderServing url: URL) {
@@ -106,6 +141,7 @@ final class PageServedFolders {
         pending = nil
         refused = nil
         bases.removeAll()
+        formerBases.removeAll()
         guard let page else { return }
         server?.keep([], for: page)
     }
@@ -134,8 +170,8 @@ final class PageServedFolders {
                 }
             }
             self.pending = nil
-            self.bases = self.bases.filter { !requested.contains($0.key) }
-            self.bases.merge(bases) { _, new in new }
+            for folder in requested where bases[folder] == nil { self.bases[folder] = nil }
+            for (folder, base) in bases { self.setBase(base, of: folder) }
             self.releaseStaleHolds()
             loads(bases)
         }
