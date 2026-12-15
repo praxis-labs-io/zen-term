@@ -120,8 +120,9 @@ struct ServerLayout {
                 throw Self.failure(
                     .ambiguous,
                     PaneAmbiguity.message(
-                        name, named: PaneListing.pane(of: found, startedOn: core).argument,
-                        addressed: PaneListing.pane(of: addressed, startedOn: core).argument))
+                        name, named: PaneListing.token(of: found, startedOn: core).map(String.init) ?? found.address,
+                        addressed: PaneListing.token(of: addressed, startedOn: core).map(String.init)
+                            ?? addressed.address))
             }
             return found
         case nil:

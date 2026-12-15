@@ -157,8 +157,8 @@ public struct ListResult: ControlPayload, Equatable {
             self.canvas = canvas
         }
 
-        /// What zen takes as this pane's argument: its token, else its address.
-        public var argument: String { token.map(String.init) ?? address ?? "" }
+        /// The terminal address zen uses to name this pane, or its token when it has no address.
+        public var argument: String { address ?? token.map(String.init) ?? "" }
 
         /// The pane with the facts its terminal answers in place of its own.
         public func overlaying(token: Int?, process: Process?, name: String?, parent: Int?, parentAddress: String?)

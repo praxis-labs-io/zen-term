@@ -9,6 +9,10 @@ enum ListTree {
         list.windows.flatMap { lines(window: $0, caller: caller) }.joined(separator: "\n")
     }
 
+    static func text(_ pane: ListResult.Pane) -> String {
+        line(pane: pane, depth: 0, caller: nil)
+    }
+
     // With no app the one window has no id, so its workspaces start the tree.
     private static func lines(window: ListResult.Window, caller: String?) -> [String] {
         let workspaces = window.workspaces.flatMap { lines(workspace: $0, caller: caller) }
@@ -30,13 +34,13 @@ enum ListTree {
 
     private static func lines(tab: ListResult.Tab, caller: String?) -> [String] {
         [line(2, [tab.id, tab.title, tab.active == true ? "active" : nil])]
-            + tab.panes.map { line(pane: $0, caller: caller) }
+            + tab.panes.map { line(pane: $0, depth: 3, caller: caller) }
     }
 
-    private static func line(pane: ListResult.Pane, caller: String?) -> String {
+    private static func line(pane: ListResult.Pane, depth: Int, caller: String?) -> String {
         let agent = pane.agent.map { "\($0.name ?? "agent") \($0.state.rawValue)" }
         return line(
-            3,
+            depth,
             [
                 pane.argument, pane.argument == caller ? "you" : nil,
                 pane.drawer.map { "\($0.rawValue) drawer" },

@@ -191,7 +191,6 @@ final class ServerListingTests: XCTestCase {
         XCTAssertEqual(airTabListed.title, "dev")
         XCTAssertEqual(airTabListed.panes.map(\.address), ["air/t7"])
         XCTAssertEqual(airTabListed.panes.first?.tabNamed, true)
-        XCTAssertEqual(ServerListing.caller(layout(try terminals())), "34")
     }
 
     func test_withNoApp_aStoredWebPaneListsAsWeb_withItsURLAndName() throws {

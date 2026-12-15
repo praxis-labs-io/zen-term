@@ -66,9 +66,13 @@ Every pane, drawer and float pane shell on this Mac gets:
 | Var                | Value                                                |
 | ------------------ | ---------------------------------------------------- |
 | `ZEN_CONTROL_SOCK` | Absolute path to this instance's control socket.    |
-| `ZEN_PANE`         | This pane's token (also the nav protocol's token).   |
+| `ZEN_PANE`         | This pane's local integer token for the nav protocol. |
 
-Tool floats get neither: a float pane is one of its tab's panes, which a tool float is not. A pane on another machine gets neither, and no `ZEN_SOCK`, because each names this Mac's app. The socket path names the build, so a shell that outlives its instance
+A terminal the server runs also gets `$HC_TERMINAL_ID`, the terminal ID on the server
+where its shell runs.
+
+Tool floats get neither `ZEN_` variable. A pane on another machine also gets neither, and no
+`ZEN_SOCK`, because each names this Mac's app. The socket path names the build, so a shell that outlives its instance
 reaches a relaunch of the same build on the same `$ZEN_CONTROL_SOCK`. A pane that
 reattaches to its program after the relaunch keeps its token, so that program's `$ZEN_PANE` still names it. Any other shell from
 before holds a token no pane has.
@@ -150,9 +154,13 @@ answers within 5 minutes, except `ssh.askpass`, within 10 minutes 5 seconds.
 
 ## Addressing
 
+Use the terminal address for a pane when it has one. Pane targets accept terminal addresses,
+names and numeric tokens. A web pane or a pane with no terminal address uses its token.
+The terminal address survives an app relaunch when the server keeps the terminal.
+
 | Thing  | Address                           | Notes                                         |
 | ------ | --------------------------------- | --------------------------------------------- |
-| Pane   | its `$ZEN_PANE` token, e.g. `31`, its name, e.g. `"review"`, or its terminal address, e.g. `"air/t7"` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `zen pane run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. A string no open pane has as its name reaches the pane showing the zen-server terminal at that address, e.g. `"t7"` or `"air/t7"`. A string that names one pane and is the terminal address of another is `ambiguous`. |
+| Pane   | its terminal address, e.g. `"air/t7"`, its name, e.g. `"review"`, or its numeric token, e.g. `31` | A token is unique across the app and never reused, even by a relaunch of the same build. A pane that reattaches to its program after a relaunch keeps its token, name and parent; any other token from before is `not_found`. Drawers have tokens. A name is the one `zen pane run` gave it, unique among the open panes one parent started, and is sent as a string; a string of digits is read as a token. A name reaches `caller.pane`'s own pane of that name first, else the one open pane with it anywhere; more than one there is `ambiguous`. When `caller.pane`'s own pane of that name has exited, the name is `not_found`. A string no open pane has as its name reaches the pane showing the zen-server terminal at that address, e.g. `"t7"` or `"air/t7"`. A string that names one pane and is the terminal address of another is `ambiguous`. |
 | Tab    | `w<window>.t<tab>`, e.g. `w1.t14` | Tab ids are minted per window, so the window is part of it. |
 | Workspace | its folder as an absolute path, or its title | Matched across every window. A folder names a workspace on this Mac, never one on an added machine. A folder that exists also matches the folder the disk resolves it to, so a symlink to it does, and so does another spelling of its case on a volume that ignores case. An exact spelling wins over those, and an open workspace's folder is tried before the workspaces file's. The title is its current name, so after a rename the old one is `not_found`, except to `workspace.open`, which still reaches a renamed configured workspace through its entry's folder. More than one match is `ambiguous`. |
 | Window | `w<window>`                       |                                               |
@@ -188,9 +196,11 @@ and `session`, absent for the default one. With `pane`, a token or a terminal ad
 answers only the window, workspace and tab that hold that pane, with that pane alone, and
 `not_found` when no window shows it.
 
-`zen list` prints the view, with `token`, `process`, `name`, `parent` and `parent_address` from the
-pane's terminal in that server's `terminal.list`, by address. A pane the server does not list,
-or a server `zen` can't read, keeps the app's:
+`zen list --pretty` starts each pane's line with its terminal address or, when absent, its
+token. The JSON from `zen list` starts each pane with `address` when present and keeps its
+`token`. It takes `token`, `process`, `name`, `parent` and `parent_address` from the pane's
+terminal in that server's `terminal.list`, by address. A pane the server does not list,
+or a server `zen` can't read, keeps the app's fields.
 
 ```json
 {"windows":[{"id":"w1","key":true,"workspaces":[{
@@ -198,14 +208,14 @@ or a server `zen` can't read, keeps the app's:
   "configured":true,"active":true,
   "worktree":{"name":"feat-x","parent":"/Users/me/src/zen-term"},
   "tabs":[{"id":"w1.t3","title":"zen-term","active":true,"size":{"width":2072,"height":880},"panes":[
-    {"token":31,"title":"claude","cwd":"/Users/me/.zenterm/worktrees/zen-term/feat-x","busy":true,
+    {"address":"t7","token":31,"title":"claude","cwd":"/Users/me/.zenterm/worktrees/zen-term/feat-x","busy":true,
      "bounds":{"x":0,"y":0,"width":2072,"height":880},
      "process":{"pid":81234,"program":"claude"},
      "agent":{"name":"claude","state":"waiting","status":"blocked","kind":"permission",
               "msg":"Claude needs your permission to use Bash","title":"Fix the build"}},
-    {"token":32,"drawer":"bottom","title":"","busy":false,
+    {"address":"t8","token":32,"drawer":"bottom","title":"","busy":false,
      "bounds":{"x":16,"y":938,"width":2072,"height":290},"bounds_in":"window"},
-    {"token":34,"title":"claude","busy":true,"name":"review","parent":31,"first_task":{"sent":true}}]}]}]}]}
+    {"address":"t9","token":34,"title":"claude","busy":true,"name":"review","parent_address":"t7","parent":31,"first_task":{"sent":true}}]}]}]}]}
 ```
 
 - `key`: the window is the key window. With no app, `zen list` prints one window with no `id`
@@ -367,10 +377,10 @@ window's backing scale. It writes to `path`, which must be absolute, or else to 
 A hidden pane or one covered by a float is `refused` and writes nothing.
 
 ```json
-{"pane":55,"path":"/Users/me/Library/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}
+{"address":"t7","pane":55,"path":"/Users/me/Library/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}
 ```
 
-`scale` is the window's backing scale, so `width / scale` is the pane's width in points.
+`address` is present for a server terminal. `scale` is the window's backing scale, so `width / scale` is the pane's width in points.
 
 A relayed caller can't read this Mac's file, so its answer also carries `png`, the file's bytes in
 base64, and its `path` is ignored.
@@ -381,8 +391,8 @@ base64, and its `path` is ignored.
 at most 1, and a string such as `"440pt"` is points above 0.
 
 Sets the ratio of the split nearest above the pane on that axis, so the pane spans that size as
-nearly as the split's minimum sizes allow, and answers with the pane's token and its new
-`bounds`, as `view` gives them.
+nearly as the split's minimum sizes allow. The reply has the pane's token, its terminal
+address when present, and its new `bounds`, as `view` gives them.
 Focus stays where it is. Both or neither of `width` and `height`, or a size out of range, is a
 `bad_request`, and so is a drawer or a float pane. A tab in Focus Mode is `refused`, and a pane
 with no split on that axis `failed`. A hidden tab is laid out to the canvas first, as `view`
@@ -390,7 +400,7 @@ does. `zen pane resize <pane> --width 0.25` or `--width 440pt` sends it, needs t
 prints the answer.
 
 ```json
-{"pane":55,"bounds":{"x":1554,"y":0,"width":518,"height":1180}}
+{"address":"t7","pane":55,"bounds":{"x":1554,"y":0,"width":518,"height":1180}}
 ```
 
 ### `page.open`
@@ -639,10 +649,11 @@ the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm`
 without asking, which ssh reads as no; with `none`, a notice, it exits 0. Any failure exits 1,
 or 3 without an instance, and prints neither prompt nor answer.
 `zen context [--agent claude|codex|pi|agy]` prints, as text, what an agent in this pane is told when its
-session starts: its pane (the token, or the terminal address in a pane no app here numbered), its
-machine's name from the server's hello, and for a helper, its parent and the `zen pane send`
-command that reaches it. A parent on a Mac that added this machine is named by the address this
-machine's server gives it, `<that Mac's name>/t1`, or `<that server's id>/t1` when that name was
+session starts. It gives the pane's terminal address, or its token when it has no address,
+and its machine's name from the server's hello. For a helper it gives the parent's address
+and the `zen pane send` command that reaches it, with the parent's token if the address is missing
+or matches another terminal's name. A parent on a Mac that added this machine is named by the address
+this machine's server gives it, `<that Mac's name>/t1`, or `<that server's id>/t1` when that name was
 taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reach, and only
 those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
@@ -748,7 +759,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   one. While the app answers, the verbs use the server its `view` names. A `--socket` app that
   answers but fails `view` fails the verb, and a socket nothing answers runs it on this shell's
   server.
-- `zen pane get` prints the pane in the shape `view` uses. `token` and `parent` are integers
+- `zen pane get --pretty` prints one pane's line in the same format as `zen list --pretty`.
+  `zen pane get` prints JSON in the shape `view` uses, with `address` before `token` when both
+  are present. `token` and `parent` are integers
   read from the `zen.pane` label of the terminal and its parent, and `address` and
   `parent_address` are their terminal addresses. A terminal with no `zen.pane` label, one on
   another machine, or one another Mac's app started here has no `token`. An agent is named by the app's word, `claude` for the
@@ -951,7 +964,7 @@ attaches.
   without `--pane` it is a `bad_request`. While the app answers it first asks `pane.can_split`. It
   starts in `zen`'s folder beside the caller's pane, else in the folder the pane last reported, and
   an inherited folder that no longer exists starts where its worktree came from. It prints
-  `{"pane":32}`.
+  `{"address":"t8","pane":32}`.
 - `zen tab new` labels `zen.place` `tab`, with a new `zen.tab` key and the workspace's
   `zen.workspace`. The workspace is `--workspace`, else the caller's, else the key window's active
   one. While the app answers, `--workspace` goes to `workspace.open` first, so a configured
@@ -959,7 +972,7 @@ attaches.
   `zen workspace new` made that no app has opened yet, and a name that matches more than one of
   them is `ambiguous`. Outside a pane `--workspace` is needed. It starts in `--cwd`, else in `zen`'s folder
   when the caller is in that workspace, else in the home folder. It prints
-  `{"tab":"w1.t14","pane":31}`, and with no app the tab's key as `tab`.
+  `{"address":"t7","pane":31,"tab":"w1.t14"}`, and with no app the tab's key as `tab`.
 - `zen workspace new` labels `zen.place` `workspace`, with new `zen.workspace` and `zen.tab` keys
   and `--title`, trimmed, as `zen.title`. The adopting app opens an unconfigured workspace, in the
   caller's window or else the key window, at the terminal's folder, its argument or the home folder,

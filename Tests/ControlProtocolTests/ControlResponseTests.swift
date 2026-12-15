@@ -219,11 +219,15 @@ final class ControlResponseTests: XCTestCase {
     }
 
     func test_aSnapshotResultCarriesItsWireKeys() throws {
-        let result = SnapshotResult(pane: 55, path: "/tmp/55-1.png", width: 1100, height: 2200, scale: 2)
+        let result = SnapshotResult(pane: 55, address: "t7", path: "/tmp/55-1.png", width: 1100, height: 2200, scale: 2)
         XCTAssertEqual(
             text(try ControlWire.line(result)),
-            "{\"height\":2200,\"pane\":55,\"path\":\"/tmp/55-1.png\",\"scale\":2,\"width\":1100}\n")
+            "{\"address\":\"t7\",\"height\":2200,\"pane\":55,\"path\":\"/tmp/55-1.png\",\"scale\":2,\"width\":1100}\n")
         XCTAssertEqual(try JSONDecoder().decode(SnapshotResult.self, from: ControlWire.line(result)), result)
+        let tokenOnly = Data(#"{"height":2200,"pane":55,"path":"/tmp/55-1.png","scale":2,"width":1100}"#.utf8)
+        let decoded = try JSONDecoder().decode(SnapshotResult.self, from: tokenOnly)
+        XCTAssertEqual(decoded.pane, 55)
+        XCTAssertNil(decoded.address)
     }
 
     func test_aReadsLinksCarryTextAndURL_andAReadWithoutThemOmitsTheField() throws {

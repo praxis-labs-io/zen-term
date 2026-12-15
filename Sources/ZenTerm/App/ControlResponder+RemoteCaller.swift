@@ -28,6 +28,7 @@ extension ControlResponder {
         {
             return .failure(refusal)
         }
+        if let error = ambiguousWebTarget(relayed) { return .failure(error) }
         var args = request.args
         args.workspace = nil
         args.pane = target.map { .token($0.page.token) }

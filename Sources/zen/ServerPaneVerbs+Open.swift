@@ -6,8 +6,7 @@ extension ServerPaneVerbs {
     // Where an opened pane landed, as `zen list` shows it once it is placed, and whether `--focus` found no app.
     struct Opened {
         let token: Int?
-        // The terminal's address, kept for one on another machine, whose token only an app here knows.
-        let address: String?
+        let address: String
         let tab: String
         let window: String?
         let workspace: ListResult.Workspace?
@@ -16,7 +15,7 @@ extension ServerPaneVerbs {
         struct Printed: Encodable {
             let tab: String?
             let pane: Int?
-            let address: String?
+            let address: String
         }
 
         func printed(withTab: Bool) -> Printed {
@@ -113,7 +112,6 @@ extension ServerPaneVerbs {
     private func listed(
         _ address: String, _ plan: PaneOpenPlan, token: Int?, focus: Bool, on connection: ServerConnection
     ) async throws -> Opened {
-        let printed = plan.request.on != nil || token == nil ? address : nil
         let view = freshlyShown()
         let layout = try await ServerLayout.read(connection, caller: server.caller, documents: view == nil)
         for window in ServerListing.list(layout, view: view).windows {
@@ -122,12 +120,12 @@ extension ServerPaneVerbs {
                     continue
                 }
                 return Opened(
-                    token: token, address: printed, tab: tab.id, window: window.id, workspace: workspace,
+                    token: token, address: address, tab: tab.id, window: window.id, workspace: workspace,
                     unshown: focus && app == nil)
             }
         }
         return Opened(
-            token: token, address: printed, tab: plan.tab, window: nil, workspace: nil, unshown: focus && app == nil)
+            token: token, address: address, tab: plan.tab, window: nil, workspace: nil, unshown: focus && app == nil)
     }
 
     // The app's view names the workspace while it answers, opening a configured one that is closed. With no app, the layout documents name it, else the labels of a

@@ -58,7 +58,7 @@ enum PaneSnapshot {
     }
 
     static func take(
-        token: Int, content: NSView, window: NSWindow, path: String?, isInShownTab: () -> Bool
+        token: Int, address: String?, content: NSView, window: NSWindow, path: String?, isInShownTab: () -> Bool
     ) async throws -> SnapshotResult {
         guard isInShownTab(), let chrome = PaneGeometry.chrome(of: content), isShowing(chrome, in: window) else {
             throw notShowing(token)
@@ -76,7 +76,8 @@ enum PaneSnapshot {
         }
         let destination = try await write(cropped, token: token, to: path)
         return SnapshotResult(
-            pane: token, path: destination.path, width: cropped.width, height: cropped.height, scale: Double(scale))
+            pane: token, address: address, path: destination.path, width: cropped.width, height: cropped.height,
+            scale: Double(scale))
     }
 
     private static func capture(_ window: NSWindow) async throws -> (CGImage, CGFloat) {
@@ -105,8 +106,8 @@ enum PaneSnapshot {
         do {
             let png = try Data(contentsOf: URL(fileURLWithPath: result.path))
             return SnapshotResult(
-                pane: result.pane, path: result.path, width: result.width, height: result.height, scale: result.scale,
-                png: png)
+                pane: result.pane, address: result.address, path: result.path, width: result.width,
+                height: result.height, scale: result.scale, png: png)
         } catch {
             throw ControlError(.failed, "The snapshot could not be read back: \(error.localizedDescription)")
         }
