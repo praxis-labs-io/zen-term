@@ -330,10 +330,12 @@ final class LayoutRestorePlanTests: XCTestCase {
             ["child", "free", "outlives"].map { "http://localhost:3000/\($0)" })
         XCTAssertEqual(restored.panes.terminals.compactMap(\.page?.token), [40, 40, 40])
         XCTAssertEqual(restored.recipe, Doc.Recipe(tab: 0, mainPane: 3), "the main pane's position was not remapped")
-        XCTAssertEqual(tabs[1].panes.terminals.first?.record?.outlivesParent, true)
-        XCTAssertNil(tabs[2].drawers.bottom)
-        XCTAssertEqual(tabs[2].drawers.right?.record?.name, "kept-drawer")
-        XCTAssertEqual(tabs[2].drawers.right?.record?.outlivesParent, true)
+        let keptTab = try XCTUnwrap(tabs.first { $0.key == survivingTab.key })
+        XCTAssertEqual(keptTab.panes.terminals.first?.record?.outlivesParent, true)
+        let drawerTab = try XCTUnwrap(tabs.first { $0.key == withDrawers.key })
+        XCTAssertNil(drawerTab.drawers.bottom)
+        XCTAssertEqual(drawerTab.drawers.right?.record?.name, "kept-drawer")
+        XCTAssertEqual(drawerTab.drawers.right?.record?.outlivesParent, true)
     }
 
     func test_aLayoutWhoseEveryPaneEndedForGoodRestoresNoWindow() throws {

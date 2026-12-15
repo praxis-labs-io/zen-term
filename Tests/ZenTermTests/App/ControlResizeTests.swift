@@ -68,4 +68,27 @@ final class ControlResizeTests: XCTestCase {
             XCTAssertNotEqual(answer(args, cmd: .pageOpen)?.code, .badRequest, "\(args)")
         }
     }
+
+    func test_pageRecordAppliesOutliveParentWhileKeepingNameAndParent() {
+        let caller = ControlCaller(pane: 42)
+        let outliving = ControlRequest(
+            id: 1, cmd: .pageOpen, args: ControlArgs(name: "spec", address: "localhost", outliveParent: true),
+            caller: caller)
+        XCTAssertEqual(
+            ControlResponder.pageRecord(for: outliving),
+            PaneRecord(name: "spec", parent: 42, outlivesParent: true))
+
+        let plain = ControlRequest(
+            id: 2, cmd: .pageOpen, args: ControlArgs(name: "spec", address: "localhost"), caller: caller)
+        XCTAssertEqual(
+            ControlResponder.pageRecord(for: plain),
+            PaneRecord(name: "spec", parent: 42, outlivesParent: false))
+
+        let explicitFalse = ControlRequest(
+            id: 3, cmd: .pageOpen, args: ControlArgs(name: "spec", address: "localhost", outliveParent: false),
+            caller: caller)
+        XCTAssertEqual(
+            ControlResponder.pageRecord(for: explicitFalse),
+            PaneRecord(name: "spec", parent: 42, outlivesParent: false))
+    }
 }
