@@ -1,27 +1,28 @@
 import ControlProtocol
+import Foundation
 
 struct PageCallerScope {
     struct Ownership {
-        let agentPane: Int?
+        let agentID: String?
         let opener: Int?
     }
 
     let caller: Int
-    let agentPane: Int
+    let agentID: String
     let parentOf: (Int) -> Int?
 
-    init?(caller: ControlCaller?, agentAtOrAbove: (Int) -> Int?, parentOf: @escaping (Int) -> Int?) {
-        guard caller?.terminal == nil, let token = caller?.pane, let agentPane = agentAtOrAbove(token) else {
+    init?(caller: ControlCaller?, agentAtOrAbove: (Int) -> String?, parentOf: @escaping (Int) -> Int?) {
+        guard caller?.terminal == nil, let token = caller?.pane, let agentID = agentAtOrAbove(token) else {
             return nil
         }
         self.caller = token
-        self.agentPane = agentPane
+        self.agentID = agentID
         self.parentOf = parentOf
     }
 
     func refusal(of command: ControlCommand, owner: Ownership?) -> ControlError? {
         guard RelayedCallerScope.pageCommands.contains(command), let owner else { return nil }
-        if owner.agentPane == agentPane {
+        if owner.agentID == agentID {
             var seen: Set<Int> = []
             var opener = owner.opener
             while let token = opener, seen.insert(token).inserted {
@@ -36,13 +37,21 @@ struct PageCallerScope {
     func refusal(of command: ControlCommand, targeting pane: PaneHandle) -> ControlError? {
         refusal(
             of: command,
-            owner: pane.page.map { Ownership(agentPane: $0.agentPane, opener: pane.record.parent) })
+            owner: pane.page.map { Ownership(agentID: $0.agentID, opener: pane.record.parent) })
     }
 }
 
 extension ControlResponder {
-    func pageAgent(atOrAbove token: Int) -> Int? {
-        locate(pane: token)?.window.agentPane(atOrAbove: token)
+    private static let directAgentNamespace = UUID()
+
+    func pageAgent(atOrAbove token: Int) -> String? {
+        guard let root = locate(pane: token)?.window.agentPane(atOrAbove: token),
+            let agent = locate(pane: root)
+        else { return nil }
+        if let address = agent.pane.surface.flatMap({ agent.window.terminalServer?.persistentAddress(of: $0) }) {
+            return "server:\(address)"
+        }
+        return "app:\(Self.directAgentNamespace):\(root)"
     }
 
     func localPageScope(for request: ControlRequest) -> PageCallerScope? {

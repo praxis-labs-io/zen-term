@@ -42,7 +42,7 @@ final class PaneSurfaceRegistryTests: XCTestCase {
 
     private func makeRegistry() -> PaneSurfaceRegistry {
         PaneSurfaceRegistry(
-            makeSurface: { FakeSurface() }, makePage: { [folders] in PageSurface(folders: folders, agentPane: $0) })
+            makeSurface: { FakeSurface() }, makePage: { [folders] in PageSurface(folders: folders, agentID: $0) })
     }
 
     func test_retainedLeafKeepsSameSurfaceInstance_acrossSplitAndClose() {

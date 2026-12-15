@@ -190,23 +190,26 @@ final class LayoutDocumentTests: XCTestCase {
     func test_agentPageOwnershipSurvivesLayoutRoundTrip() throws {
         let page = LayoutDocument.Terminal(
             cwd: "/repo", record: PaneRecord(parent: 14),
-            page: LayoutDocument.Page(url: "https://example.com", token: 18, agentPane: 9))
+            page: LayoutDocument.Page(url: "https://example.com", token: 18, agentID: "server/t9"))
         let tab = LayoutDocument.Tab(
             key: UUID(), name: nil, panes: .leaf(page), drawers: .init(right: page), floats: [])
         let workspace = LayoutDocument.Workspace(
             key: UUID(), folder: "/repo", configured: false, name: nil, pinnedName: nil, worktree: nil,
             tabs: [tab])
-        let restored = try LayoutDocument.decode(LayoutDocument(workspaces: [workspace]).encoded()).workspaces[0].tabs[
-            0]
+        let data = try LayoutDocument(workspaces: [workspace]).encoded()
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let restored = try LayoutDocument.decode(data).workspaces[0].tabs[0]
 
-        XCTAssertEqual(restored.panes.terminals.first?.page?.agentPane, 9)
+        XCTAssertEqual(object["schema"] as? Int, 4)
+
+        XCTAssertEqual(restored.panes.terminals.first?.page?.agentID, "server/t9")
         XCTAssertEqual(restored.panes.terminals.first?.record?.parent, 14)
-        XCTAssertEqual(restored.drawers.right?.page?.agentPane, 9)
+        XCTAssertEqual(restored.drawers.right?.page?.agentID, "server/t9")
         XCTAssertEqual(restored.drawers.right?.record?.parent, 14)
 
         let legacy = try JSONDecoder().decode(
             LayoutDocument.Page.self, from: json(#"{"url":"https://example.com","token":18}"#))
-        XCTAssertNil(legacy.agentPane)
+        XCTAssertNil(legacy.agentID)
     }
 
     func test_aDrawersPageKeepsItsSessionState_acrossADocumentWrittenWithoutThem() {
@@ -251,9 +254,7 @@ final class LayoutDocumentTests: XCTestCase {
 
         for document in holdingPages {
             let schema = try XCTUnwrap(written(document))
-            XCTAssertGreaterThan(
-                schema, LayoutDocument.pagelessSchema,
-                "an app that predates web panes reads this page as a pane with no terminal and starts a shell over it")
+            XCTAssertEqual(schema, 3)
             XCTAssertEqual(try LayoutDocument.decode(document.encoded()), document)
         }
         XCTAssertEqual(

@@ -4,9 +4,9 @@ import WebKit
 final class PageWebView: WKWebView {
     var onFocus: (() -> Void)?
 
-    static func configuration(for machine: String?, agentPane: Int?) -> WKWebViewConfiguration {
+    static func configuration(for machine: String?, agentID: String?) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
-        if let id = PageStore.identifier(machine: machine, agentPane: agentPane) {
+        if let id = PageStore.identifier(machine: machine, agentID: agentID) {
             configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: id)
         } else {
             configuration.websiteDataStore = .default()

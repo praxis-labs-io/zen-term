@@ -489,7 +489,7 @@ final class TabController: NSObject {
     private func keepsDrawer(_ edge: DrawerEdge, for stored: LayoutDocument.Terminal?) -> Bool {
         guard let drawer = drawers[edge] else { return true }
         guard let page = drawer.page else { return stored?.page == nil }
-        return drawer.token == stored?.page?.token && page.agentPane == stored?.page?.agentPane
+        return drawer.token == stored?.page?.token && page.agentID == stored?.page?.agentID
     }
 
     func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
@@ -667,7 +667,7 @@ final class TabController: NSObject {
             var record = PaneRecord()
             stored.record?.apply(to: &record)
             startDrawerPage(
-                edge, opening: PageLaunch(address: page.url, record: record, agentPane: page.agentPane),
+                edge, opening: PageLaunch(address: page.url, record: record, agentID: page.agentID),
                 in: stored.cwd.map { URL(fileURLWithPath: $0) }, restoring: page)
         } else {
             startDrawerShell(edge, restoring: stored)
@@ -730,7 +730,7 @@ final class TabController: NSObject {
         let wasOpen = openDrawers.contains(edge)
         let folder = cwd ?? sessionCWD
         let token: Int
-        if let drawer = drawers[edge], let page = drawer.page, page.agentPane == launch.agentPane {
+        if let drawer = drawers[edge], let page = drawer.page, page.agentID == launch.agentID {
             token = drawer.token
             drawers[edge]?.pageFolder = folder
             drawers[edge]?.record = launch.record
@@ -752,7 +752,7 @@ final class TabController: NSObject {
     ) -> Int {
         let page = PageSurface(
             folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
-            favicons: paneCanvas.pageFavicons, agentPane: launch.agentPane)
+            favicons: paneCanvas.pageFavicons, agentID: launch.agentID)
         page.delegate = self
         let token = registerDrawerToken(edge, restoring: stored?.token)
         let panel = PagePanel(

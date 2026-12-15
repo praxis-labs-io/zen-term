@@ -42,6 +42,10 @@ extension LayoutDocument.Record {
     }
 }
 
+nonisolated extension LayoutDocument.Page {
+    func matchesSession(of page: Self) -> Bool { url == page.url && agentID == page.agentID }
+}
+
 nonisolated extension LayoutDocument.Tab {
     var withoutPageSessionStates: Self {
         mapTerminals { terminal in
@@ -94,7 +98,7 @@ nonisolated extension LayoutDocument {
                     guard let page = terminal.page else { return terminal }
                     let saved = page.token.flatMap { pages[$0] }
                     var terminal = terminal
-                    terminal.page?.sessionState = saved?.url == page.url ? saved?.sessionState : nil
+                    terminal.page?.sessionState = saved?.matchesSession(of: page) == true ? saved?.sessionState : nil
                     return terminal
                 }
             }

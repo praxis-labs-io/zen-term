@@ -2,11 +2,11 @@ import CryptoKit
 import Foundation
 
 enum PageStore {
-    static func identifier(machine: String?, agentPane: Int?) -> UUID? {
+    static func identifier(machine: String?, agentID: String?) -> UUID? {
         let key: String
-        if let agentPane {
+        if let agentID {
             let host = machine.map { "remote:\($0)" } ?? "local"
-            key = "zen.agent-page-store:\(agentPane):\(host)"
+            key = "zen.agent-page-store:\(agentID.utf8.count):\(agentID):\(host)"
         } else if let machine {
             key = "zen.page-store:\(machine)"
         } else {

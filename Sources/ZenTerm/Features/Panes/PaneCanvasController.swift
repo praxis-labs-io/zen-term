@@ -10,10 +10,10 @@ final class PaneCanvasController: NSObject {
     let canvasView = NSView()
 
     private var tree: PaneTree { didSet { onLayoutChanged?() } }
-    private lazy var registry = PaneSurfaceRegistry(makeSurface: makeSurface) { [weak self] agentPane in
+    private lazy var registry = PaneSurfaceRegistry(makeSurface: makeSurface) { [weak self] agentID in
         PageSurface(
             folders: self?.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
-            favicons: self?.pageFavicons, agentPane: agentPane)
+            favicons: self?.pageFavicons, agentID: agentID)
     }
     private let makeSurface: () -> TerminalSurface
     private var cwdByLeaf: [PaneID: URL] = [:]
@@ -200,7 +200,7 @@ final class PaneCanvasController: NSObject {
             cwdByLeaf[firstLeaf] = initialCWD
         }
         if layout == nil, let initialPage {
-            registry.open(firstLeaf, as: .page(address: initialPage.address, agentPane: initialPage.agentPane))
+            registry.open(firstLeaf, as: .page(address: initialPage.address, agentID: initialPage.agentID))
             recordByLeaf[firstLeaf] = initialPage.record
         }
         let leaves = tree.leafIDs
@@ -603,10 +603,10 @@ final class PaneCanvasController: NSObject {
 
     private func storedPage(of id: PaneID) -> LayoutDocument.Page? {
         if let page = registry.page(for: id) { return page.stored(token: tokenByLeaf[id]) }
-        guard case .page(let address, let agentPane)? = registry.opening(for: id) else { return nil }
+        guard case .page(let address, let agentID)? = registry.opening(for: id) else { return nil }
         return LayoutDocument.Page(
             url: address, token: tokenByLeaf[id], sessionState: storedPagesByLeaf[id]?.sessionState,
-            servedFolders: storedPagesByLeaf[id]?.servedFolders, agentPane: agentPane)
+            servedFolders: storedPagesByLeaf[id]?.servedFolders, agentID: agentID)
     }
 
     // Another writer's tree: a pane whose address stays keeps its surface, and one that left detaches before it goes.
@@ -640,7 +640,7 @@ final class PaneCanvasController: NSObject {
         layout.mapTerminals {
             LayoutDocument.Terminal(
                 cwd: nil, terminal: $0.terminal,
-                page: $0.page.map { LayoutDocument.Page(url: "", token: $0.token, agentPane: $0.agentPane) })
+                page: $0.page.map { LayoutDocument.Page(url: "", token: $0.token, agentID: $0.agentID) })
         }
     }
 
@@ -652,7 +652,7 @@ final class PaneCanvasController: NSObject {
         case .leaf(let terminal):
             if let id = terminal.terminal.flatMap({ kept.removeValue(forKey: $0) }) { return .leaf(id) }
             if let page = terminal.page, let token = page.token, let id = keptPages[token],
-                registry.page(for: id)?.agentPane == page.agentPane
+                registry.page(for: id)?.agentID == page.agentID
             {
                 keptPages[token] = nil
                 return .leaf(id)
@@ -661,7 +661,7 @@ final class PaneCanvasController: NSObject {
             cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
             restoredTokenByLeaf[id] = terminal.page?.token ?? terminal.pane
             if let page = terminal.page {
-                registry.open(id, as: .page(address: page.url, agentPane: page.agentPane))
+                registry.open(id, as: .page(address: page.url, agentID: page.agentID))
                 storedPagesByLeaf[id] = page
                 terminal.record.map { $0.apply(to: &recordByLeaf[id, default: PaneRecord()]) }
             }
@@ -709,7 +709,7 @@ final class PaneCanvasController: NSObject {
         cwdByLeaf[newLeaf] = removedWorktree()?.relocating(inherited) ?? inherited
         if let command { startupCommandByLeaf[newLeaf] = command }
         if let page {
-            registry.open(newLeaf, as: .page(address: page.address, agentPane: page.agentPane))
+            registry.open(newLeaf, as: .page(address: page.address, agentID: page.agentID))
             recordByLeaf[newLeaf] = page.record
         }
         restoredTokenByLeaf[newLeaf] = restoring

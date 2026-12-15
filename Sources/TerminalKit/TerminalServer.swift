@@ -331,6 +331,14 @@ public final class TerminalServer {
         links[ObjectIdentifier(surface)]?.address
     }
 
+    /// Identifies a served terminal by its server's persistent ID and terminal address.
+    public func persistentAddress(of surface: TerminalSurface) -> String? {
+        guard let address = address(of: surface), let server = serverID(of: TerminalAddress.machine(of: address)),
+            let terminal = address.split(separator: "/", maxSplits: 1).last
+        else { return nil }
+        return "\(server)/\(terminal)"
+    }
+
     /// Waits for a surface's pending server launch, then returns its address if the terminal started.
     public func launchedAddress(of surface: TerminalSurface) async -> String? {
         await links[ObjectIdentifier(surface)]?.waitForAddress()

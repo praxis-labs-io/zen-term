@@ -94,7 +94,7 @@ final class PageFloats: NSObject {
     func open(_ launch: PageLaunch, cwd: URL?) -> Int {
         let page = PageSurface(
             folders: folders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base, favicons: favicons,
-            agentPane: launch.agentPane)
+            agentID: launch.agentID)
         page.theme = PageTheme.variables()
         page.delegate = self
         page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }

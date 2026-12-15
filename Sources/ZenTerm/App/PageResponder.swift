@@ -29,6 +29,7 @@ struct PageResponder {
 
     let windows: () -> [WindowController]
     let raise: (WindowController) -> Void
+    let localScope: (ControlRequest) -> PageCallerScope?
     var waits = Waits()
 
     func locate(page token: Int) -> PagePlace? {
@@ -51,10 +52,16 @@ struct PageResponder {
                     PagePlace(window: window, tab: $0.tab, pane: $0.page)
                 }
             }
-            if let caller = request.caller?.pane, let own = named.first(where: { $0.pane.record.parent == caller }) {
+            let eligible: [PagePlace]
+            if RelayedCallerScope.pageCommands.contains(request.cmd), let scope = localScope(request) {
+                eligible = named.filter { scope.refusal(of: request.cmd, targeting: $0.pane) == nil }
+            } else {
+                eligible = named
+            }
+            if let caller = request.caller?.pane, let own = eligible.first(where: { $0.pane.record.parent == caller }) {
                 return own
             }
-            return windows().allSatisfy { $0.panes(named: name).isEmpty } ? named.first : nil
+            return windows().allSatisfy { $0.panes(named: name).isEmpty } ? eligible.first ?? named.first : nil
         case nil:
             return request.caller?.pane.flatMap(locate(page:))
         }

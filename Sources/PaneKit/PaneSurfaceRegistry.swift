@@ -7,9 +7,9 @@ public final class PaneSurfaceRegistry {
     private var contents: [PaneID: PaneContent] = [:]
     private var pageOpenings: [PaneID: PaneContent.Opening] = [:]
     private let makeSurface: () -> TerminalSurface
-    private let makePage: (Int?) -> PageSurface
+    private let makePage: (String?) -> PageSurface
 
-    public init(makeSurface: @escaping () -> TerminalSurface, makePage: @escaping (Int?) -> PageSurface) {
+    public init(makeSurface: @escaping () -> TerminalSurface, makePage: @escaping (String?) -> PageSurface) {
         self.makeSurface = makeSurface
         self.makePage = makePage
     }
@@ -62,7 +62,7 @@ public final class PaneSurfaceRegistry {
             let content: PaneContent =
                 switch opening {
                 case .shell: .terminal(makeSurface())
-                case .page(_, let agentPane): .page(makePage(agentPane))
+                case .page(_, let agentID): .page(makePage(agentID))
                 }
             contents[id] = content
             created.append((id, content, opening))

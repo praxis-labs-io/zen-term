@@ -30,9 +30,9 @@ extension ControlResponder {
         case .success(let size): sizing = size
         }
         let record = PaneRecord(name: request.args.name, parent: request.caller?.pane)
-        let agentPane = request.caller?.pane.flatMap(pageAgent)
+        let agentID = request.caller?.pane.flatMap(pageAgent)
         func launch(_ address: String) -> PageLaunch {
-            PageLaunch(address: address, record: record, agentPane: agentPane)
+            PageLaunch(address: address, record: record, agentID: agentID)
         }
         let opened: Result<(WindowController, TabID, Int), ControlError>
         if request.args.float == true {

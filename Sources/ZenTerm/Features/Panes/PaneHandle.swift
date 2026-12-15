@@ -34,5 +34,5 @@ struct PaneHandle {
 struct PageLaunch {
     let address: String
     var record = PaneRecord()
-    var agentPane: Int?
+    var agentID: String?
 }
