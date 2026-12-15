@@ -158,7 +158,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func requestCloseFloat() {
         if let pane = floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
-        guard let surface = floats.activeFloatSurface, surface.isBusy else { return floats.endActive() }
+        guard let surface = floats.shownSurface, surface.isBusy else { return floats.endActive() }
         let program = PaneCanvasController.runningProgram(in: surface)
         forms.presentConfirm(CloseWarning.prompt(closing: .float(running: program))) { [weak self] in
             self?.floats.endActive()
