@@ -315,10 +315,13 @@ reload, and its path slot is the address, editable on click. The control socket 
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
 plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
 applies to it, and only a packaged app shows the policy. A load that fails records a `PageFailure`,
-and `PageFailureView` covers the page with the chrome's words for it and Reload, while `page.open`
+and `PageFailureView` covers the page with the chrome's words for it, while `page.open`
 and `page.navigate` answer with WebKit's message. While it covers the page, `PageSurface` reports the
 failed address and none of the page's title, status or favicon (`PageShown`), and Back from a load
-that failed before it committed uncovers the page beneath.
+that failed before it committed uncovers the page beneath. A page opened from a file also fails when
+its folder answers 404 for the file, or when its folder is missing or its machine out of reach
+(`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
+page loads once it is served, as the folder's watch reloads a 404 once the file appears.
 
 **A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
 site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else
@@ -340,7 +343,9 @@ its `fetch` of a file beside it fails and its module scripts never run. `PageSur
 `127.0.0.1` with a random token as its first path segment, and loads the file under it. The page
 keeps a folder while its current page or its back and forward lists hold one of the folder's
 URLs, and `source` maps a served URL back to the file, so the header and the layout keep the
-path. The layout records the folders that served the page and its history entries. A restore
+path. A page that goes to a served URL of a folder this Mac serves for another page, as when an agent opens the
+address `zen pane open` printed, holds that folder too, so it records the file and not an address a later server
+run no longer serves. The layout records the folders that served the page and its history entries. A restore
 serves those folders before applying WebKit's saved history. If a folder returns a different
 origin, restore loads the saved page at its new address. `PageFolders` is the app's one holder: it counts
 holds per page across every window and sends `folder.stop` when none is left, and a quit, which

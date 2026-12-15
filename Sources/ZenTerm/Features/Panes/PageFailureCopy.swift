@@ -8,6 +8,24 @@ nonisolated struct PageFailureCopy: Equatable {
 
     init(_ failure: PageFailure) {
         let url = failure.url
+        switch failure.missing {
+        case .file?:
+            title = "File Not Found"
+            message = "\(Self.unbroken(url?.lastPathComponent ?? "The file")) was moved or deleted."
+            return
+        case .folder?:
+            title = "Folder Not Found"
+            let folder = url.map { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
+                .map { Self.unbroken($0.lastPathComponent) }
+            message = folder.map { "The \($0) folder was moved or deleted." } ?? "The folder was moved or deleted."
+            return
+        case .machine(let machine)?:
+            title = "Can't Reach \(machine)"
+            message = "The page loads when \(Self.unbroken(machine)) reconnects."
+            return
+        case nil:
+            break
+        }
         if let url, url.isFileURL {
             title = "Page Didn't Load"
             message = "ZenTerm couldn't show \(Self.unbroken(url.lastPathComponent))."

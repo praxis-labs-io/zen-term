@@ -481,7 +481,8 @@ The answer waits until the load settles, about 15 seconds at most:
 
 `status` is the HTTP status of the main document the pane shows, for a page restored from its
 history too. It is absent for a page not loaded over http, such as a `data:` URL. A status such
-as 404 is not an `error`: the page loaded, and the caller reads `status` to tell.
+as 404 is not an `error`: the page loaded, and the caller reads `status` to tell. A file a page
+opened from a file asks for and its folder no longer holds is an `error`, `No file at <path>.`
 
 `error` says why a load failed, with `pane` still set so the caller can close it. `url` is then
 the address that failed, and a load that never got a response leaves `status` out.

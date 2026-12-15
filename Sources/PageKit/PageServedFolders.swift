@@ -6,6 +6,8 @@ final class PageServedFolders {
     // Each folder this page loaded a file from, and the URL that serves it.
     private(set) var bases: [URL: URL] = [:]
     private var pending: (id: UUID, folders: Set<URL>)?
+    // A folder refused as missing or out of reach stays held while its failure shows, so its server says when it is back.
+    private var refused: URL?
     private let server: PageFolderServer?
     weak var page: PageSurface?
 
@@ -62,21 +64,47 @@ final class PageServedFolders {
         return Self.servedURL(of: file, in: folder, at: base)
     }
 
-    // A folder stays served while the page shows or can go back or forward to one of its files.
+    // A folder stays served while the page shows or can go back or forward to one of its files. A page that went to
+    // a folder's served URL without asking for it holds that folder too, so a later launch serves it again.
     func keep(needed: [URL]) {
         bases = bases.filter { _, base in
             needed.contains { $0.absoluteString.hasPrefix(base.absoluteString) }
         }
+        for url in needed { adoptFolder(serving: url) }
         releaseStaleHolds()
+    }
+
+    func hold(folderServing url: URL) {
+        adoptFolder(serving: url)
+        releaseStaleHolds()
+    }
+
+    private func adoptFolder(serving url: URL) {
+        guard let server, page?.tunnel == nil,
+            !bases.values.contains(where: { url.absoluteString.hasPrefix($0.absoluteString) }),
+            let (folder, base) = server.folder(serving: url)
+        else { return }
+        bases[folder] = base
     }
 
     func releaseStaleHolds() {
         guard let page else { return }
-        server?.keep(Set(bases.keys).union(pending?.folders ?? []), for: page)
+        server?.keep(Set(bases.keys).union(pending?.folders ?? []).union([refused].compactMap { $0 }), for: page)
+    }
+
+    /// Holds `folder`, which the server refused, until `releaseRefused()`.
+    func holdRefused(_ folder: URL) { refused = folder }
+
+    /// Lets go of a refused folder once its failure no longer shows.
+    func releaseRefused() {
+        guard refused != nil else { return }
+        refused = nil
+        releaseStaleHolds()
     }
 
     func end() {
         pending = nil
+        refused = nil
         bases.removeAll()
         guard let page else { return }
         server?.keep([], for: page)

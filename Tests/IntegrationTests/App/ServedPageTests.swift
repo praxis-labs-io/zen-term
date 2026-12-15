@@ -76,6 +76,71 @@ final class ServedPageTests {
         #expect(folders.servedFolders.isEmpty)
     }
 
+    @Test func aMissingFileShowsFileNotFound_andThePageLoadsWhenTheFileAppears() async throws {
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        let report = site.appending(path: "report.html")
+        page.load(report)
+
+        _ = await page.settled(within: 10)
+        #expect(page.failure?.missing == .file)
+        #expect(page.failure?.url == report)
+        await waitUntil("the folder to be watched", timeout: TestServerRoot.answerTimeout) {
+            !folders.watchedFolders.isEmpty
+        }
+
+        try "<p>arrived</p>".write(to: report, atomically: true, encoding: .utf8)
+        await waitUntil("the file to load", timeout: TestServerRoot.answerTimeout) { page.failure == nil }
+        #expect(await page.waitForText("arrived", within: 5))
+    }
+
+    @Test func aMissingFolderShowsFolderNotFound_andThePageLoadsWhenTheFolderAppears() async throws {
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        let later = root.scratch.appending(path: "later")
+        page.load(later.appending(path: "report.html"))
+
+        _ = await page.settled(within: 10)
+        #expect(page.failure?.missing == .folder)
+
+        try FileManager.default.createDirectory(at: later, withIntermediateDirectories: true)
+        try "<p>arrived</p>".write(to: later.appending(path: "report.html"), atomically: true, encoding: .utf8)
+        await waitUntil("the folder's page to load", timeout: TestServerRoot.answerTimeout) { page.failure == nil }
+        #expect(await page.waitForText("arrived", within: 5))
+    }
+
+    @Test func aPageLoadedAtAFoldersServedAddressComesBackServedAfterTheAddressIsGone() async throws {
+        folders.watchFolder = nil
+        let file = site.appending(path: "index.html")
+        let opened = PageSurface(folders: folders)
+        defer { opened.end() }
+        opened.load(file)
+        try #require(await opened.settled(within: 10).error == nil)
+        let served = try #require(opened.url)
+
+        let visitor = PageSurface(folders: folders)
+        defer { visitor.end() }
+        visitor.load(served)
+        try #require(await visitor.settled(within: 10).error == nil)
+        #expect(visitor.savedAddress == file)
+        let state = visitor.sessionState
+        let address = try #require(visitor.savedAddress)
+        let savedFolders = visitor.servedFolders
+
+        opened.end()
+        visitor.end()
+        await waitUntil("the old served address to go", timeout: TestServerRoot.answerTimeout) {
+            (try? await URLSession.shared.data(from: served)) == nil
+        }
+
+        let restored = PageSurface(folders: folders)
+        defer { restored.end() }
+        restored.restore(state, else: address, serving: savedFolders)
+        #expect(await restored.settled(within: 10).error == nil)
+        #expect(restored.source == file)
+        #expect(await restored.waitForText("fetched", within: 5))
+    }
+
     private func loadTallPage(_ page: PageSurface) async throws -> URL {
         page.view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         let tall = site.appending(path: "tall.html")

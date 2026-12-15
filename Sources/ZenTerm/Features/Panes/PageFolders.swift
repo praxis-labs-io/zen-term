@@ -1,6 +1,7 @@
 import AppLog
 import Foundation
 import PageKit
+import TerminalKit
 
 // One per app, so web panes in every window share a folder's server and its origin.
 @MainActor
@@ -38,6 +39,7 @@ final class PageFolders: PageFolderServer {
     private var serving: [Folder: Task<URL, Error>] = [:]
     private var watches: [Folder: Task<Void, Never>] = [:]
     private var stopping: [Folder: Task<Void, Never>] = [:]
+    private var returning: [Folder: Task<Void, Never>] = [:]
     private var stopWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     // A folder joins once its first stamp answers, since a change before that has nothing to differ from.
     private(set) var watchedFolders: Set<Folder> = []
@@ -45,7 +47,8 @@ final class PageFolders: PageFolderServer {
     func serve(_ path: URL, on machine: String?, for page: ServedPage) async throws -> URL {
         let folder = Folder(machine: machine, path: path)
         let id = ObjectIdentifier(page)
-        holders[id, default: Holder(page: page, folders: [])].folders.insert(folder)
+        if holders[id]?.page !== page { holders[id] = Holder(page: page, folders: []) }
+        holders[id]?.folders.insert(folder)
         let canonical: Folder
         if let known = canonicalByPath[folder] {
             canonical = known
@@ -57,7 +60,34 @@ final class PageFolders: PageFolderServer {
         if let stop = stopping[canonical] { await stop.value }
         guard holders[id]?.folders.contains(folder) == true else { throw CancellationError() }
         if let base = served[canonical] { return base }
-        return try await requestFolder(canonical)
+        do {
+            return try await requestFolder(canonical)
+        } catch let refusal as PageFolderRefusal {
+            awaitReturn(canonical)
+            throw refusal
+        }
+    }
+
+    // A missing or unreachable folder is asked for again while held, so its page loads once it is back.
+    private func awaitReturn(_ folder: Folder) {
+        guard returning[folder] == nil, isHeld(folder) else { return }
+        returning[folder] = Task { [weak self] in
+            var served = false
+            while !served, !Task.isCancelled, self?.isHeld(folder) == true {
+                served = await self?.serveAgain(folder) == true
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.returning[folder] = nil
+            if served { self.notify(folder) { $0.servedFolderReturned($1) } }
+        }
+    }
+
+    private static func refusal(for error: Error) -> Error {
+        switch error as? TerminalServer.FolderRefusal {
+        case .missing?: PageFolderRefusal.missing
+        case .unreachable?: PageFolderRefusal.unreachable
+        case nil: error
+        }
     }
 
     @concurrent private static func canonicalFolder(_ folder: Folder) async -> Folder {
@@ -75,7 +105,12 @@ final class PageFolders: PageFolderServer {
         guard let serveFolder else { throw NoServer() }
         let request = Task {
             defer { serving[folder] = nil }
-            let base = try await serveFolder(folder)
+            let base: URL
+            do {
+                base = try await serveFolder(folder)
+            } catch {
+                throw Self.refusal(for: error)
+            }
             if stopping[folder] == nil {
                 if isHeld(folder) {
                     let previous = served.updateValue(base, forKey: folder)
@@ -101,6 +136,9 @@ final class PageFolders: PageFolderServer {
         holders[id] = folders.isEmpty ? nil : Holder(page: page, folders: folders)
         let requested = Set(holders.values.filter { $0.page != nil }.flatMap(\.folders))
         canonicalByPath = canonicalByPath.filter { requested.contains($0.key) }
+        for folder in Array(returning.keys) where !isHeld(folder) {
+            returning.removeValue(forKey: folder)?.cancel()
+        }
         for folder in Set(served.keys).union(serving.keys) where !isHeld(folder) {
             served[folder] = nil
             watches.removeValue(forKey: folder)?.cancel()
@@ -110,6 +148,14 @@ final class PageFolders: PageFolderServer {
     }
 
     var servedFolders: Set<Folder> { Set(served.keys) }
+
+    func folder(serving url: URL) -> (folder: URL, base: URL)? {
+        let shown = url.absoluteString
+        for (asked, canonical) in canonicalByPath where asked.machine == nil {
+            if let base = served[canonical], shown.hasPrefix(base.absoluteString) { return (asked.path, base) }
+        }
+        return nil
+    }
 
     private func isHeld(_ folder: Folder) -> Bool {
         holders.values.contains { holder in

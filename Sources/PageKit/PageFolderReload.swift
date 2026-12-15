@@ -46,7 +46,8 @@ final class PageFolderReload {
         """
 
     func folderChanged(_ folder: URL) {
-        guard let page, !page.hasEnded, !page.servedFolderSet.isServing, let made = page.readyWebView,
+        guard let page, !page.hasEnded, !page.servedFolderSet.isServing, !page.coversCommittedPage,
+            let made = page.readyWebView,
             let base = page.servedFolders[folder], let shown = made.url,
             (page.tunnel?.remote(shown) ?? shown).absoluteString.hasPrefix(base.absoluteString)
         else { return }
