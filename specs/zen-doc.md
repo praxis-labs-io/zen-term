@@ -6,7 +6,7 @@ hardcoded colors each, and two of the three broke on a light theme. zen-doc make
 as it renders Markdown, and gives every other agent page a kit built on the theme.
 
 The working prototype is in `specs/zen-doc/`. Open `specs/zen-doc/tracker.html` in a web pane: it renders
-`tracker/data.json` the way the app will render a tracker file. `kit/theme.css` stands in for the variables the app
+`tracker/data.json` the way the app will render a tracker file. `specs/zen-doc/wrapup.html` does the same for a wrap-up. `kit/theme.css` stands in for the variables the app
 passes.
 
 The prototype reads `updated`, `summary` and each wave's `state` from its JSON. It has no derived values beyond the
@@ -25,6 +25,9 @@ counts, no checks on the data and no live helper states.
   tracker, as a `.md` file renders as Markdown: the app owns the renderer and its stylesheet, and the agent writes only
   data. The suffix shows in the pane header and needs no sniffing of the JSON. A write to the file updates the pane.
   Trackers were 6 of the 9 agent pages surveyed, and one data model carried both ZenTerm's and Craftwork's plans.
+- **The wrap-up is a file the app renders too.** `*.wrapup.json` is the summary and postmortem of a finished batch of
+  work. It has its own file and layout, because a tracker shows state now and a wrap-up compares the result with the
+  plan.
 - **The renderer is web, not AppKit.** It runs in the web pane, in a content world of its own, like the Markdown
   renderer, and takes the theme the same way. A layout change ships in the app's resources, not in Swift. AppKit is
   the next step only if the web tracker can't match the chrome's row behavior.
@@ -160,6 +163,43 @@ Space inside a group is always smaller than space between groups.
 - **`zen pane read`** returns the rendered tracker as text, so an agent can check what it wrote.
 - **Reduced motion** drops the slide and the height change. **Reduced transparency** makes the header solid.
 
+## Wrap-up
+
+The wrap-up answers, in order: was the work done, what does the person do next, did it meet its goals, where did the
+time go, and what is left. Each section fits a glance, and its detail opens on click.
+
+### Data
+
+The file is one JSON object.
+
+| Field | Holds |
+| --- | --- |
+| `title`, `eyebrow`, `stamp?`, `verdict` | The header. `verdict` is two sentences at most: the result against the plan, and the one finding worth remembering. |
+| `counts[]` | `{label, value, state?}`: Done, Deferred, Dropped, Loose Ends. |
+| `next[]` | What the person has to do, most urgent first. |
+| `goals[]` | `{name, was, now, goal, verdict}`. `verdict` is `met`, `partly` or `missed`. |
+| `timeline` | `{prs[], label[]?, foot?}`. A PR is `{id, title, open, green, merged}`, with GitHub's ISO times. `label` names the PRs worth marking. |
+| `lessons[]` | `{title, cost, what, change}`. `change` is what to do next time. |
+| `open[]` | `{title, kind, why, id?, state?}`. Everything deferred or dropped, and each loose end. |
+| `shipped[]` | `{title, prs[]}`, grouped by result, not by ticket. |
+
+### Where time went
+
+A bar per PR, from open to merged, splits into time in CI and time green and waiting to merge. The app adds up both
+from the timestamps. In the batch the prototype shows, PRs waited 7 h 43 min and spent 3 h 19 min in CI. The median
+wait was 16 minutes before the person said to merge at will, and under 1 minute after.
+
+The totals add PRs that overlap, so the chart says "All PRs together". They are not time the session could get back.
+
+### Rules the skill gives
+
+- A goal comes from the ticket's done-when line, with its number. A goal with no number is left out, not estimated.
+- Every number is read from GitHub, Linear or git when the wrap-up is written, not from the session's chat or tracker.
+- A number counts this batch only. A total that other work moved is measured at the batch's own commits.
+- Everything not done has a reason. A problem met on the way with no ticket is a loose end.
+- A goal met in part says `partly`, even when its ticket is Done.
+- A merge the person's running build does not have is in `next`.
+
 ## Enforcement
 
 | Layer | Stops |
@@ -200,3 +240,9 @@ Space inside a group is always smaller than space between groups.
    - A name that matches no helper of the opening pane leaves the file's state in place.
 6. **A tracker row follows its PR's live CI and merge.** Later, not sized. Blocked by 2.
    - Decide first how the app reads GitHub: the `gh` login on the machine, or a sign-in of its own.
+7. **A web pane renders a `.wrapup.json` file as a wrap-up.** zen-term, M. Blocked by 2.
+   - `zen pane open batch.wrapup.json` shows the sections above in the theme, with the detail closed.
+   - The timeline's totals come from the timestamps, in this Mac's time zone, for a batch of an hour or of a week.
+   - Hovering a bar, or focusing it with the keyboard, shows its PR and both times.
+   - The skill gives the rules above. Eval: "summarize this batch with a postmortem" writes a `.wrapup.json` with a
+     reason on every item not done.

@@ -210,6 +210,79 @@ const shells = {
     return `${header(d)}<div class="zd-stats">${stats}</div>${callout(d.callout)}${d.charts.map(chart).join('')}${(d.tables || []).map(table).join('')}`;
   },
 
+  wrapup(d) {
+    const md = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    const section = (title, count, body) => `<section class="zv-section"><div class="zv-head"><h2>${title}</h2><span class="zv-count">${count}</span></div>${body}</section>`;
+    const line = (x) => `<li><details class="zr-line"><summary>${x.dot ? `<i class="zd-dot" style="--role: var(--zen-${x.dot})"></i>` : ''}<span class="zr-name">${esc(x.title)}</span><span class="zr-end" ${x.tint ? `style="color: var(--zen-${x.tint})"` : ''}>${esc(x.end)}</span><span class="zv-chev">›</span></summary><div class="zr-body">${x.body}</div></details></li>`;
+    const met = d.goals.filter((g) => g.verdict === 'met').length;
+    const TINT = { met: 'positive', partly: 'warning', missed: 'destructive' };
+    const WORD = { met: 'Met', partly: 'Partly met', missed: 'Missed' };
+    const goals = d.goals.map((g) => `<li><span class="zr-label">${esc(g.name)}</span>
+      <span class="zr-value"><b>${esc(g.now)}</b><small>was ${esc(g.was)}</small></span>
+      <span class="zr-goal"><i class="zd-dot" style="--role: var(--zen-${TINT[g.verdict]})" title="${WORD[g.verdict]}"></i>${esc(g.goal)}</span></li>`).join('');
+
+    const t = d.timeline;
+    const minute = (iso) => Date.parse(iso) / 60000;
+    const prs = t.prs.map((p) => { const merged = minute(p.merged); return { ...p, open: minute(p.open), green: Math.min(minute(p.green), merged), merged }; });
+    const from = Math.min(...prs.map((p) => p.open)), to = Math.max(...prs.map((p) => p.merged));
+    const total = (a, b) => prs.reduce((sum, p) => sum + p[b] - p[a], 0);
+    const pct = (m) => `${((m - from) / (to - from)) * 100}%`;
+    const span = (m) => { const r = Math.round(m); return r >= 60 ? `${Math.floor(r / 60)} h ${r % 60} min` : `${r} min`; };
+    const times = (p) => `${span(p.green - p.open)} in CI, ${span(p.merged - p.green)} waiting`;
+    const every = [1, 2, 4, 8, 24, 48].find((h) => (to - from) / 60 / h <= 6) || 168;
+    const hours = [];
+    const tick = new Date(from * 60000);
+    tick.setMinutes(0, 0, 0);
+    tick.setHours(Math.ceil((tick.getHours() + 1) / every) * every);
+    for (; tick.getTime() / 60000 <= to; tick.setHours(tick.getHours() + every)) {
+      hours.push({ at: tick.getTime() / 60000, label: every >= 24 ? tick.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : `${tick.getHours()}:00` });
+    }
+    const legend = '<span><i class="zr-ci"></i>In CI</span><span><i class="zr-wait"></i>Green, waiting to merge</span>';
+    const chart = `<figure class="zr-chart"><figcaption>All PRs together: ${span(total('green', 'merged'))} waiting, ${span(total('open', 'green'))} in CI</figcaption><div class="zr-legend">${legend}</div>
+      <div class="zr-plot">${hours.map((h) => `<span class="zr-tick" style="left:${pct(h.at)}"><em>${h.label}</em></span>`).join('')}
+        ${prs.map((p) => `<div class="zr-lane" tabindex="0" aria-label="${esc(`${p.id}: ${times(p)}`)}" data-tip="${esc(`${p.id} · ${times(p)}`)}">
+          <span class="zr-bar" style="left:${pct(p.open)}; width:calc(${pct(from + p.merged - p.open)})"><i class="zr-ci" style="flex:${p.green - p.open}"></i>${p.merged - p.green >= 1 ? `<i class="zr-wait" style="flex:${p.merged - p.green}"></i>` : ''}</span>
+          ${t.label?.includes(p.id) ? `<em style="right:calc(100% - ${pct(p.open)} + var(--zen-space-6))">${esc(p.id)}</em>` : ''}</div>`).join('')}
+      </div><p class="zr-foot">${esc(t.foot)}</p></figure>`;
+
+    const lessons = d.lessons.map((l) => line({ title: l.title, end: l.cost, tint: 'warning', body: `<p>${md(l.what)}</p><p class="zr-change"><b>Next time</b>${md(l.change)}</p>` })).join('');
+    const open = d.open.map((o) => line({ title: o.title, dot: o.state || 'ink-faint', end: o.kind, body: `<p>${md(o.why)}</p>${o.id ? `<code>${esc(o.id)}</code>` : ''}` })).join('');
+    const byId = new Map(prs.map((p) => [p.id, p]));
+    const shipped = d.shipped.map((x) => line({ title: x.title, end: `${x.prs.length} PR${x.prs.length > 1 ? 's' : ''}`, body: x.prs.map((id) => `<p><code>${esc(id)}</code> ${esc(byId.get(id).title)}<small>${times(byId.get(id))}</small></p>`).join('') })).join('');
+
+    queueMicrotask(() => {
+      const root = document.querySelector('[data-zen-shell="wrapup"]');
+      const key = `zen-doc:${location.pathname}`;
+      const saved = JSON.parse(sessionStorage.getItem(key) || '[]');
+      const folds = [...root.querySelectorAll('details')];
+      folds.forEach((f, i) => {
+        f.open = saved.includes(i);
+        f.addEventListener('toggle', () => sessionStorage.setItem(key, JSON.stringify(folds.flatMap((x, n) => (x.open ? [n] : [])))));
+      });
+      const readout = root.querySelector('.zr-legend');
+      const show = (e) => { const lane = e.target.closest('.zr-lane'); if (lane) readout.textContent = lane.dataset.tip; };
+      const clear = () => { readout.innerHTML = legend; };
+      const plot = root.querySelector('.zr-plot');
+      plot.addEventListener('pointerover', show);
+      plot.addEventListener('pointerleave', clear);
+      plot.addEventListener('focusin', show);
+      plot.addEventListener('focusout', clear);
+    });
+
+    return `
+      <header class="zv-head-block">
+        <div class="zv-eyebrow"><span>${esc(d.eyebrow)}</span><span class="zv-stamp">${esc(d.stamp || '')}</span></div>
+        <h1 class="zv-title">${esc(d.title)}</h1>
+        <p class="zr-verdict">${md(d.verdict)}</p>
+        <dl class="zv-counts zr-counts">${d.counts.map((c) => `<div data-state="idle"><dt>${esc(c.label)}</dt><dd ${c.state ? `style="color: var(--zen-${c.state})"` : ''}>${esc(c.value)}</dd></div>`).join('')}</dl>
+      </header>
+      ${d.next?.length ? `<section class="zv-needs"><h2><i class="zd-dot" data-state="done-turn"></i>Do Next</h2><ol>${d.next.map((x) => `<li><span>${md(x)}</span></li>`).join('')}</ol></section>` : ''}
+      ${section('Goals', `${met} of ${d.goals.length} met`, `<ul class="zr-goals">${goals}</ul>`)}
+      ${section('Where Time Went', '', `${chart}<ul class="zv-group zr-joined">${lessons}</ul>`)}
+      ${section('Not Done', d.open.length, `<ul class="zv-group">${open}</ul>`)}
+      <details class="zv-section zv-fold"><summary><div class="zv-head"><h2>What Shipped</h2><span class="zv-count">${t.prs.length} PRs</span></div></summary><ul class="zv-group">${shipped}</ul></details>`;
+  },
+
   compare(d) {
     const option = (o) => `
       <article class="zd-option" ${o.pick ? 'data-pick' : ''}>
@@ -250,7 +323,7 @@ for (const root of document.querySelectorAll('[data-zen-shell]')) {
   const src = root.dataset.src || 'data.json';
   try {
     const data = await (await fetch(src, { cache: 'no-store' })).json();
-    root.classList.add(...(root.dataset.zenShell === 'tracker' ? ['zv'] : ['zd-page', 'zd-stack']));
+    root.classList.add(...(['tracker', 'wrapup'].includes(root.dataset.zenShell) ? ['zv'] : ['zd-page', 'zd-stack']));
     root.innerHTML = shell(data);
     if (data.title) document.title = data.title;
   } catch (error) {

@@ -1,0 +1,383 @@
+{
+  "eyebrow": "14 Dec, 11:23 to 21:05",
+  "stamp": "zen-term, zen-server",
+  "title": "Performance and Agent Ergonomics",
+  "verdict": "23 of 25 items merged, and five of six goals were met. Finished PRs waited longer to merge than they spent in CI.",
+  "counts": [
+    {
+      "label": "Done",
+      "value": 23,
+      "state": "positive"
+    },
+    {
+      "label": "Deferred",
+      "value": 1,
+      "state": "warning"
+    },
+    {
+      "label": "Dropped",
+      "value": 1
+    },
+    {
+      "label": "Loose Ends",
+      "value": 4,
+      "state": "warning"
+    }
+  ],
+  "next": [
+    "**Update your Dev app.** Build 2.0.0+78 lacks #857, #860 and #864.",
+    "**File or drop the four loose ends.** I found no ticket for any."
+  ],
+  "goals": [
+    {
+      "name": "WindowController lines",
+      "was": "4,453",
+      "now": "2,350",
+      "goal": "Goal 3,003 or fewer",
+      "verdict": "met"
+    },
+    {
+      "name": "Config writes on main thread",
+      "was": "13",
+      "now": "0",
+      "goal": "Goal 0",
+      "verdict": "met"
+    },
+    {
+      "name": "Process scans per close",
+      "was": "1 a pane",
+      "now": "1",
+      "goal": "Goal 1 in all",
+      "verdict": "met"
+    },
+    {
+      "name": "Files a test run leaves",
+      "was": "1 a suite",
+      "now": "0",
+      "goal": "Goal 0",
+      "verdict": "met"
+    },
+    {
+      "name": "Antigravity's wait",
+      "was": "500 ms",
+      "now": "1.5 s",
+      "goal": "Goal over 1.01 s",
+      "verdict": "met"
+    },
+    {
+      "name": "Pane address forms",
+      "was": "2",
+      "now": "2",
+      "goal": "Goal 1. Neovim needs both",
+      "verdict": "partly"
+    }
+  ],
+  "open": [
+    {
+      "kind": "Deferred",
+      "state": "warning",
+      "title": "Transcript review",
+      "id": "ZEN-922",
+      "why": "Needs about two weeks of sessions on a release with these fixes. The last release is v2.0.0, from 12 Dec."
+    },
+    {
+      "kind": "Dropped",
+      "title": "Debug-only UI state query",
+      "id": "ZEN-1355",
+      "why": "It would put a test hook in production code, which the repo's rules forbid."
+    },
+    {
+      "kind": "Loose End",
+      "state": "warning",
+      "title": "Pane name can match an address",
+      "why": "Found in review of zen-server #65. `zen` may act on the wrong pane."
+    },
+    {
+      "kind": "Loose End",
+      "state": "warning",
+      "title": "zen-server test times out locally",
+      "why": "`detached_programs_survive_a_normal_exit` also fails without the change, so the full local suite never finishes."
+    },
+    {
+      "kind": "Loose End",
+      "state": "warning",
+      "title": "6-second remote read, no cause",
+      "why": "It did not recur in 5 tries. The slowest took 555 ms."
+    },
+    {
+      "kind": "Loose End",
+      "state": "warning",
+      "title": "Config save not tried live",
+      "why": "The smoke test stopped at Cancel to protect your config. Unit tests cover the write."
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Finished PRs waited to merge",
+      "cost": "7 h 43 min",
+      "what": "The first 13 PRs waited a median of 16 min. The 11 merged after you said \"merge at will\" waited under 1 min. The longest were server #64 at 2 h 5 min and #850 at 1 h 15 min.",
+      "change": "Give merge approval before the first helper starts."
+    },
+    {
+      "title": "One fix was built twice",
+      "cost": "1 redo",
+      "what": "The dev-app script fix was deleted as optional after the smoke test, then filed as ZEN-1354 and rebuilt that evening.",
+      "change": "Before deleting a working fix, say what breaks without it."
+    },
+    {
+      "title": "A ticket contradicted the code",
+      "cost": "1 helper run",
+      "what": "ZEN-1350 wanted one address form everywhere. The helper found the Neovim contract and stopped with no commit.",
+      "change": "Check the done-when lines against the code before handing over a ticket."
+    },
+    {
+      "title": "No finished CI run on the last commit",
+      "cost": "1 gap",
+      "what": "Each merge cancelled the CI run of the one before, so the batch's last commit has no finished run on main.",
+      "change": "Call a batch done when main's CI passes on its last commit."
+    }
+  ],
+  "shipped": [
+    {
+      "title": "WindowController split in three",
+      "prs": [
+        "#831",
+        "#834",
+        "#836"
+      ]
+    },
+    {
+      "title": "Fewer stalls on the main thread",
+      "prs": [
+        "#832",
+        "#833",
+        "#835"
+      ]
+    },
+    {
+      "title": "Helpers get tasks and report once",
+      "prs": [
+        "#854",
+        "server #63",
+        "server #64"
+      ]
+    },
+    {
+      "title": "Briefs from files, clearer addresses",
+      "prs": [
+        "#851",
+        "#853",
+        "#857",
+        "server #65"
+      ]
+    },
+    {
+      "title": "Drawers and Scratch from zen",
+      "prs": [
+        "#864"
+      ]
+    },
+    {
+      "title": "Three flaky tests fixed",
+      "prs": [
+        "#830",
+        "#841",
+        "#843",
+        "server #62"
+      ]
+    },
+    {
+      "title": "Sturdier sockets, setup and scripts",
+      "prs": [
+        "#842",
+        "#844",
+        "#850",
+        "#852"
+      ]
+    },
+    {
+      "title": "Server pin and Linear rules",
+      "prs": [
+        "#840",
+        "#860"
+      ]
+    }
+  ],
+  "timeline": {
+    "prs": [
+      {
+        "id": "server #62",
+        "title": "test: pause the clock for folder watch burst settling (ZEN-1337)",
+        "open": "2026-12-14T16:23:57Z",
+        "green": "2026-12-14T16:38:17Z",
+        "merged": "2026-12-14T16:46:32Z"
+      },
+      {
+        "id": "#830",
+        "title": "ZEN-1285 Use TemporaryDefaults in tests so no plists leak to ~/Library/Preferences",
+        "open": "2026-12-14T17:01:03Z",
+        "green": "2026-12-14T17:08:46Z",
+        "merged": "2026-12-14T17:42:19Z"
+      },
+      {
+        "id": "#831",
+        "title": "ZEN-1339 Extract WindowFormsCoordinator from WindowController",
+        "open": "2026-12-14T17:03:28Z",
+        "green": "2026-12-14T17:09:53Z",
+        "merged": "2026-12-14T17:42:29Z"
+      },
+      {
+        "id": "#832",
+        "title": "ZEN-987 Coalesce pane-close process walks and arm quit deadline before worker dispatch",
+        "open": "2026-12-14T17:03:49Z",
+        "green": "2026-12-14T17:09:51Z",
+        "merged": "2026-12-14T17:42:45Z"
+      },
+      {
+        "id": "#833",
+        "title": "ZEN-990 Bound GitRepoStatus refresh probes and guard GitCommand.run off main",
+        "open": "2026-12-14T17:06:35Z",
+        "green": "2026-12-14T17:13:34Z",
+        "merged": "2026-12-14T17:42:54Z"
+      },
+      {
+        "id": "#834",
+        "title": "Extract WindowAttentionCoordinator from WindowController (ZEN-1340)",
+        "open": "2026-12-14T17:58:35Z",
+        "green": "2026-12-14T18:04:53Z",
+        "merged": "2026-12-14T18:31:26Z"
+      },
+      {
+        "id": "#835",
+        "title": "Write config and workspaces off the main thread (ZEN-988)",
+        "open": "2026-12-14T18:09:19Z",
+        "green": "2026-12-14T18:15:13Z",
+        "merged": "2026-12-14T18:31:35Z"
+      },
+      {
+        "id": "#836",
+        "title": "Extract WindowControlCoordinator from WindowController (ZEN-1341)",
+        "open": "2026-12-14T18:41:25Z",
+        "green": "2026-12-14T18:47:53Z",
+        "merged": "2026-12-14T18:56:01Z"
+      },
+      {
+        "id": "#840",
+        "title": "Document labels-only Linear workflow and retire durable projects",
+        "open": "2026-12-14T20:07:04Z",
+        "green": "2026-12-14T20:07:51Z",
+        "merged": "2026-12-14T20:29:24Z"
+      },
+      {
+        "id": "#841",
+        "title": "Move live WebKit web pane restore tests to IntegrationTests (ZEN-1344)",
+        "open": "2026-12-14T20:08:56Z",
+        "green": "2026-12-14T20:13:56Z",
+        "merged": "2026-12-14T20:29:35Z"
+      },
+      {
+        "id": "#842",
+        "title": "Scope zt-drive.sh to its calling worktree and surface launch errors (ZEN-1249)",
+        "open": "2026-12-14T20:09:21Z",
+        "green": "2026-12-14T20:14:10Z",
+        "merged": "2026-12-14T20:29:44Z"
+      },
+      {
+        "id": "#843",
+        "title": "Restore scroll after WebKit finishes file-triggered reload (ZEN-1307)",
+        "open": "2026-12-14T20:14:28Z",
+        "green": "2026-12-14T20:20:13Z",
+        "merged": "2026-12-14T20:29:53Z"
+      },
+      {
+        "id": "#844",
+        "title": "Share Unix socket line framing across control, nav, and CLI (ZEN-984)",
+        "open": "2026-12-14T20:16:27Z",
+        "green": "2026-12-14T20:22:17Z",
+        "merged": "2026-12-14T20:30:02Z"
+      },
+      {
+        "id": "#850",
+        "title": "Resolve relative argv[0] and wait for a visible window in zt-drive.sh (ZEN-1354)",
+        "open": "2026-12-14T22:01:33Z",
+        "green": "2026-12-14T22:05:46Z",
+        "merged": "2026-12-14T23:20:47Z"
+      },
+      {
+        "id": "server #63",
+        "title": "Suppress redundant stopped (done) note when a helper's send is queued (ZEN-1353)",
+        "open": "2026-12-14T23:04:58Z",
+        "green": "2026-12-14T23:24:05Z",
+        "merged": "2026-12-14T23:21:09Z"
+      },
+      {
+        "id": "#851",
+        "title": "ZEN-1348: Read pane task files and stdin on send",
+        "open": "2026-12-14T23:13:14Z",
+        "green": "2026-12-14T23:20:59Z",
+        "merged": "2026-12-14T23:21:29Z"
+      },
+      {
+        "id": "server #64",
+        "title": "fix: hold a block reported from rest a second before it applies (ZEN-1347)",
+        "open": "2026-12-14T23:13:23Z",
+        "green": "2026-12-14T23:28:44Z",
+        "merged": "2026-12-15T01:33:51Z"
+      },
+      {
+        "id": "#852",
+        "title": "ZEN-891: Retry agent setup checks after failures",
+        "open": "2026-12-14T23:13:25Z",
+        "green": "2026-12-14T23:19:50Z",
+        "merged": "2026-12-14T23:20:55Z"
+      },
+      {
+        "id": "#853",
+        "title": "ZEN-920: Reject unknown zen pane run options",
+        "open": "2026-12-14T23:34:18Z",
+        "green": "2026-12-14T23:39:18Z",
+        "merged": "2026-12-14T23:40:02Z"
+      },
+      {
+        "id": "#854",
+        "title": "ZEN-1349: Raise Antigravity skill wait to 1,500 ms and note local auto-reload",
+        "open": "2026-12-14T23:35:42Z",
+        "green": "2026-12-14T23:40:56Z",
+        "merged": "2026-12-14T23:41:27Z"
+      },
+      {
+        "id": "server #65",
+        "title": "fix: use server addresses in zen lifecycle notes (ZEN-1350)",
+        "open": "2026-12-15T00:48:12Z",
+        "green": "2026-12-15T01:01:50Z",
+        "merged": "2026-12-15T01:02:13Z"
+      },
+      {
+        "id": "#857",
+        "title": "ZEN-1350: Prefer terminal addresses in zen output",
+        "open": "2026-12-15T00:52:04Z",
+        "green": "2026-12-15T00:58:26Z",
+        "merged": "2026-12-15T00:58:44Z"
+      },
+      {
+        "id": "#860",
+        "title": "Pin zen-server 1aeba64 (ZEN-1347, ZEN-1350, ZEN-1353)",
+        "open": "2026-12-15T01:36:26Z",
+        "green": "2026-12-15T02:04:16Z",
+        "merged": "2026-12-15T02:05:04Z"
+      },
+      {
+        "id": "#864",
+        "title": "ZEN-932: Add drawer and Scratch automation",
+        "open": "2026-12-15T01:55:02Z",
+        "green": "2026-12-15T02:03:21Z",
+        "merged": "2026-12-15T02:03:50Z"
+      }
+    ],
+    "label": [
+      "server #64",
+      "#850"
+    ],
+    "foot": "Median wait: 16 min, then under 1 min after \"merge at will\""
+  }
+}
