@@ -6,8 +6,15 @@ import PaneKit
 import TerminalKit
 import WorktreeKit
 
-enum DrawerEdge {
+enum DrawerEdge: CaseIterable {
     case bottom, right
+
+    init(_ drawer: ListResult.Drawer) {
+        switch drawer {
+        case .bottom: self = .bottom
+        case .right: self = .right
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -53,40 +60,31 @@ final class TabController: NSObject {
     private static let minDrawerExtent: CGFloat = 160
     private static var maxDrawerFraction: CGFloat { GeneralConfig.current.maxDrawerFraction }
 
-    private var bottomDrawerSurface: TerminalSurface?
-    private var bottomDrawerPanel: PanelHostView?
-    private var isBottomOpen = false {
-        didSet {
-            onOverlayStateChanged?()
-            onLayoutChanged?()
-            if isBottomOpen, let id = bottomDrawerSurfaceID { onSurfaceShown?(id) }
-        }
-    }
-    private var bottomDrawerToken: Int?
-    private var bottomDrawerSurfaceID: SurfaceID?
+    private var drawers: [DrawerEdge: Drawer] = [:]
+    private var openDrawers: Set<DrawerEdge> = []
+    private var isBottomOpen: Bool { openDrawers.contains(.bottom) }
+    private var isRightOpen: Bool { openDrawers.contains(.right) }
+    private var bottomDrawerPanel: PanelHostView? { drawers[.bottom]?.panel }
+    private var rightDrawerPanel: PanelHostView? { drawers[.right]?.panel }
+    private var drawerSurfaces: [TerminalSurface] { DrawerEdge.allCases.compactMap { drawers[$0]?.surface } }
 
-    private var rightDrawerSurface: TerminalSurface?
-    private var rightDrawerPanel: PanelHostView?
-
-    private var isRightOpen = false {
-        didSet {
-            onOverlayStateChanged?()
-            onLayoutChanged?()
-            if isRightOpen, let id = rightDrawerSurfaceID { onSurfaceShown?(id) }
-        }
+    private func setDrawer(_ edge: DrawerEdge, open: Bool) {
+        if open { openDrawers.insert(edge) } else { openDrawers.remove(edge) }
+        onOverlayStateChanged?()
+        onLayoutChanged?()
+        if open, let id = drawers[edge]?.surfaceID { onSurfaceShown?(id) }
     }
-    private var rightDrawerToken: Int?
-    private var rightDrawerSurfaceID: SurfaceID?
 
     private let isToolFloatOpen: () -> Bool
 
     private enum PanelRef: Equatable {
-        case pane, bottomDrawer, rightDrawer
+        case pane
+        case drawer(DrawerEdge)
         var asZoomed: ZoomedPanel {
             switch self {
             case .pane: return .pane
-            case .bottomDrawer: return .bottomDrawer
-            case .rightDrawer: return .rightDrawer
+            case .drawer(.bottom): return .bottomDrawer
+            case .drawer(.right): return .rightDrawer
             }
         }
     }
@@ -95,26 +93,16 @@ final class TabController: NSObject {
     private var zoomedPanel: PanelRef? { didSet { onOverlayStateChanged?() } }
     var isZoomed: Bool { zoomedPanel != nil }
 
-    private var focusedDrawerSurface: TerminalSurface? {
-        switch focusedPanel {
-        case .pane: return nil
-        case .bottomDrawer: return bottomDrawerSurface
-        case .rightDrawer: return rightDrawerSurface
-        }
+    private var focusedDrawer: Drawer? {
+        guard case .drawer(let edge) = focusedPanel else { return nil }
+        return drawers[edge]
     }
 
     var onSurfaceEvent: ((TerminalSurface, SurfaceEvent) -> Void)?
 
     var focusedScrollTarget: (surface: TerminalSurface, panel: PanelHostView)? {
-        switch focusedPanel {
-        case .pane: return paneCanvas.focusedScrollTarget
-        case .bottomDrawer:
-            guard let surface = bottomDrawerSurface, let panel = bottomDrawerPanel else { return nil }
-            return (surface, panel)
-        case .rightDrawer:
-            guard let surface = rightDrawerSurface, let panel = rightDrawerPanel else { return nil }
-            return (surface, panel)
-        }
+        guard isDrawerFocused else { return paneCanvas.focusedScrollTarget }
+        return focusedDrawer.flatMap { drawer in drawer.surface.map { ($0, drawer.panel) } }
     }
 
     private var tileConstraints: [NSLayoutConstraint] = []
@@ -160,7 +148,7 @@ final class TabController: NSObject {
     // The folder the tab's name reads, which a focused drawer or web pane does not change: a page's folder only resolves its addresses.
     var paneFolder: URL? { paneCanvas.focusesPage ? nil : paneCanvas.focusedCWD }
     // Falls back to the pane, because nil reads downstream as "no repository".
-    var focusedCWD: URL? { focusedDrawerSurface?.currentDirectory ?? paneCanvas.focusedCWD }
+    var focusedCWD: URL? { focusedDrawer?.surface?.currentDirectory ?? paneCanvas.focusedCWD }
 
     var removedWorktree: () -> WorktreeOrigin? {
         get { paneCanvas.removedWorktree }
@@ -175,28 +163,20 @@ final class TabController: NSObject {
     var isSinglePane: Bool { paneCanvas.paneCount == 1 }
 
     var allSurfaces: [TerminalSurface] {
-        paneCanvas.allSurfaces + [bottomDrawerSurface, rightDrawerSurface].compactMap { $0 } + paneFloats.surfaces
+        paneCanvas.allSurfaces + drawerSurfaces + paneFloats.surfaces
     }
 
     var focusedPaneIsBusy: Bool { paneCanvas.focusedPaneIsBusy }
     // `paneCanvas.focusedLeaf` stays on the last pane while a drawer holds focus, so ask the focused panel.
     var focusedPaneIsVim: Bool {
-        switch focusedPanel {
-        case .pane: return paneCanvas.focusedPaneIsVim
-        case .bottomDrawer, .rightDrawer:
-            return drawerToken(focusedPanel).map(NavRegistry.shared.isVim) ?? false
-        }
+        guard isDrawerFocused else { return paneCanvas.focusedPaneIsVim }
+        return focusedDrawer.map { NavRegistry.shared.isVim(token: $0.token) } ?? false
     }
 
-    var hasBusyDrawer: Bool {
-        bottomDrawerSurface?.isBusy == true || rightDrawerSurface?.isBusy == true
-    }
+    var hasBusyDrawer: Bool { drawers.values.contains(where: \.isBusy) }
 
     var hiddenRunningDrawers: [DrawerEdge] {
-        var edges: [DrawerEdge] = []
-        if bottomDrawerSurface?.isBusy == true, !isBottomOpen { edges.append(.bottom) }
-        if rightDrawerSurface?.isBusy == true, !isRightOpen { edges.append(.right) }
-        return edges
+        DrawerEdge.allCases.filter { drawers[$0]?.isBusy == true && !openDrawers.contains($0) }
     }
 
     var isDrawerFocused: Bool { focusedPanel != .pane }
@@ -210,82 +190,85 @@ final class TabController: NSObject {
     }
 
     var focusedSurfaceID: SurfaceID? {
-        switch focusedPanel {
-        case .pane: return paneCanvas.focusedSurfaceID
-        case .bottomDrawer: return bottomDrawerSurfaceID
-        case .rightDrawer: return rightDrawerSurfaceID
-        }
+        isDrawerFocused ? focusedDrawer?.surfaceID : paneCanvas.focusedSurfaceID
     }
 
     func isOnScreen(_ surface: SurfaceID) -> Bool {
-        if surface == bottomDrawerSurfaceID { return isBottomOpen }
-        if surface == rightDrawerSurfaceID { return isRightOpen }
-        return paneCanvas.liveSurfaceIDs.contains(surface)
+        drawerEdge(of: surface).map(openDrawers.contains) ?? paneCanvas.liveSurfaceIDs.contains(surface)
     }
 
     var drawerSurfaceIDs: (bottom: SurfaceID?, right: SurfaceID?) {
-        (bottomDrawerSurfaceID, rightDrawerSurfaceID)
+        (drawers[.bottom]?.surfaceID, drawers[.right]?.surfaceID)
     }
 
     var surfaceIDs: [SurfaceID] {
-        paneCanvas.liveSurfaceIDs + [bottomDrawerSurfaceID, rightDrawerSurfaceID].compactMap { $0 }
-            + paneFloats.surfaceIDs
+        paneCanvas.liveSurfaceIDs + DrawerEdge.allCases.compactMap { drawers[$0]?.surfaceID } + paneFloats.surfaceIDs
     }
 
+    private var drawerHandles: [PaneHandle] { DrawerEdge.allCases.compactMap(drawerHandle) }
+
     var paneHandles: [PaneHandle] {
-        paneCanvas.paneHandles + [drawerHandle(.bottom), drawerHandle(.right)].compactMap { $0 } + paneFloats.handles
+        paneCanvas.paneHandles + drawerHandles.filter { $0.surface != nil } + paneFloats.handles
     }
 
     func isFloatPane(_ surface: SurfaceID) -> Bool { paneFloats.contains(surface: surface) }
 
-    func drawerHandle(_ edge: DrawerEdge) -> PaneHandle? {
-        let drawer: (token: Int?, id: SurfaceID?, surface: TerminalSurface?)
-        switch edge {
-        case .bottom: drawer = (bottomDrawerToken, bottomDrawerSurfaceID, bottomDrawerSurface)
-        case .right: drawer = (rightDrawerToken, rightDrawerSurfaceID, rightDrawerSurface)
-        }
-        guard let token = drawer.token, let surfaceID = drawer.id, let surface = drawer.surface else { return nil }
-        return PaneHandle(
-            token: token, content: .terminal(surface), location: .drawer(edge), surfaceID: surfaceID,
-            cwd: surface.currentDirectory)
+    func drawerHandle(_ edge: DrawerEdge) -> PaneHandle? { drawers[edge]?.handle(at: edge) }
+
+    private func drawerEdge(of id: SurfaceID) -> DrawerEdge? {
+        DrawerEdge.allCases.first { drawers[$0]?.surfaceID == id }
+    }
+
+    private func drawerEdge(token: Int) -> DrawerEdge? {
+        DrawerEdge.allCases.first { drawers[$0]?.token == token }
+    }
+
+    private func drawerEdge(showing surface: TerminalSurface) -> DrawerEdge? {
+        DrawerEdge.allCases.first { drawers[$0]?.surface === surface }
+    }
+
+    private func drawerEdge(showing page: PageSurface) -> DrawerEdge? {
+        DrawerEdge.allCases.first { drawers[$0]?.page === page }
     }
 
     func surface(_ id: SurfaceID) -> TerminalSurface? {
-        if id == bottomDrawerSurfaceID { return bottomDrawerSurface }
-        if id == rightDrawerSurfaceID { return rightDrawerSurface }
+        if let edge = drawerEdge(of: id) { return drawers[edge]?.surface }
         return paneFloats.surface(id) ?? paneCanvas.surface(id)
     }
 
     func focus(surface id: SurfaceID) {
         guard !paneFloats.contains(surface: id) else { return }
         guard id != focusedSurfaceID else { return restoreUnifiedFocus() }
+        if let edge = drawerEdge(of: id) { return reveal(edge) }
         exitZoomIfNeeded()
-        if id == bottomDrawerSurfaceID {
-            if !isBottomOpen { toggleBottomDrawer() }
-            focusDrawer(.bottom)
-        } else if id == rightDrawerSurfaceID {
-            if !isRightOpen { toggleRightDrawer() }
-            focusDrawer(.right)
-        } else {
-            paneCanvas.focus(surface: id)
-        }
+        paneCanvas.focus(surface: id)
     }
 
-    var focusedDrawerIsBusy: Bool { focusedDrawerSurface?.isBusy == true }
-    @MainActor var focusedDrawerProgram: String? { focusedDrawerSurface.flatMap(PaneCanvasController.runningProgram) }
+    private func reveal(_ edge: DrawerEdge) {
+        if zoomedPanel == .drawer(edge) { return focusDrawer(edge) }
+        exitZoomIfNeeded()
+        if !openDrawers.contains(edge) { toggleDrawer(edge) }
+        focusDrawer(edge)
+    }
+
+    var focusedDrawerIsBusy: Bool { focusedDrawer?.isBusy == true }
+    @MainActor var focusedDrawerProgram: String? {
+        focusedDrawer?.surface.flatMap(PaneCanvasController.runningProgram)
+    }
 
     var overlayState: OverlayState {
         OverlayState(
             isBottomOpen: isBottomOpen, isRightOpen: isRightOpen,
             zoomed: zoomedPanel.map(\.asZoomed),
-            bottomBusy: bottomDrawerSurface?.isBusy == true,
-            rightBusy: rightDrawerSurface?.isBusy == true)
+            bottomBusy: drawers[.bottom]?.isBusy == true,
+            rightBusy: drawers[.right]?.isBusy == true)
     }
     var onOverlayStateChanged: (() -> Void)?
 
     var onRequestToast: ((ToastContent) -> Void)?
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
+    var onOpenRecentPage: ((RecentPage) -> Void)?
     var onConfirmPageDownload: ((ConfirmPrompt, @escaping (Bool) -> Void) -> Void)? {
         didSet { paneCanvas.onConfirmPageDownload = onConfirmPageDownload }
     }
@@ -422,6 +405,7 @@ final class TabController: NSObject {
         paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
         paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
+        paneCanvas.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
         wireFloats()
     }
 
@@ -475,21 +459,37 @@ final class TabController: NSObject {
         }
         paneCanvas.apply(panes, address: address, detach: detach)
         if let recipe = tab.recipe { paneCanvas.mainPaneIndex = recipe.mainPane }
+        let stored: [(DrawerEdge, LayoutDocument.Terminal?)] = [
+            (.bottom, tab.drawers.bottom), (.right, tab.drawers.right),
+        ]
+        for (edge, stored) in stored where !keepsDrawer(edge, for: stored) {
+            drawers[edge]?.surface.map { detach([$0]) }
+            closeDrawer(edge, by: .agent)
+        }
         var shown = Set(allSurfaces.compactMap(address))
         func unshown(_ terminal: LayoutDocument.Terminal?) -> LayoutDocument.Terminal? {
             guard let terminal, let at = terminal.terminal, shown.insert(at).inserted else { return nil }
             return terminal
         }
-        if bottomDrawerSurface == nil, let bottom = unshown(tab.drawers.bottom) {
-            restoreDrawers(LayoutDocument.Drawers(bottom: adopting(bottom)), view: nil)
-        }
-        if rightDrawerSurface == nil, let right = unshown(tab.drawers.right) {
-            restoreDrawers(LayoutDocument.Drawers(right: adopting(right)), view: nil)
+        for (edge, stored) in stored where drawers[edge] == nil {
+            if stored?.page != nil {
+                restoreDrawer(edge, stored, open: false)
+            } else if let terminal = unshown(stored) {
+                restoreDrawer(edge, adopting(terminal), open: false)
+            }
         }
         for float in tab.floats {
             guard let pane = unshown(float.pane) else { continue }
             restoreFloats([LayoutDocument.Float(pane: adopting(pane))], in: floatArea)
         }
+    }
+
+    // A shell's own exit closes its drawer, so another writer's document ends one only to put a page there. A page has
+    // no terminal to end, so it goes when that document drops its token.
+    private func keepsDrawer(_ edge: DrawerEdge, for stored: LayoutDocument.Terminal?) -> Bool {
+        guard let drawer = drawers[edge] else { return true }
+        guard let page = drawer.page else { return stored?.page == nil }
+        return drawer.token == stored?.page?.token && page.agentID == stored?.page?.agentID
     }
 
     func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
@@ -503,13 +503,10 @@ final class TabController: NSObject {
     }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Tab {
-        func terminal(_ surface: TerminalSurface?) -> LayoutDocument.Terminal? {
-            surface.map { LayoutDocument.Terminal(cwd: $0.currentDirectory?.path, terminal: address($0)) }
-        }
-        return LayoutDocument.Tab(
+        LayoutDocument.Tab(
             key: key, name: pinnedTitle, panes: paneCanvas.layout(address: address),
             drawers: LayoutDocument.Drawers(
-                bottom: terminal(bottomDrawerSurface), right: terminal(rightDrawerSurface)),
+                bottom: drawers[.bottom]?.layout(address: address), right: drawers[.right]?.layout(address: address)),
             floats: paneFloats.handles.map {
                 LayoutDocument.Float(
                     pane: LayoutDocument.Terminal(
@@ -543,18 +540,20 @@ final class TabController: NSObject {
         paneCanvas.paneHandles.first { $0.surface.flatMap(addressOf) == address }
     }
 
-    var pageHandles: [PaneHandle] { paneCanvas.pageHandles + pageFloats.handles }
+    var pageHandles: [PaneHandle] {
+        paneCanvas.pageHandles + drawerHandles.filter { $0.page != nil } + pageFloats.handles
+    }
 
     func closePageFloat() -> Bool { pageFloats.closeTopmost() }
 
-    func openFloatPage(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
-        pageFloats.open(address, cwd: cwd ?? sessionCWD, record: record)
+    func openFloatPage(_ page: PageLaunch, cwd: URL?) -> Int {
+        pageFloats.open(page, cwd: cwd ?? sessionCWD)
     }
 
     private func makePageFloats() -> PageFloats {
         let floats = PageFloats(
             host: content, folders: paneCanvas.pageFolders, workspace: openedCWD, favicons: paneCanvas.pageFavicons,
-            machine: machine)
+            history: paneCanvas.pageHistory, machine: machine)
         floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
         floats.onTopClosed = { [weak self] in self?.restoreUnifiedFocus() }
         floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
@@ -565,15 +564,17 @@ final class TabController: NSObject {
         floats.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
         floats.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         floats.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
+        floats.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
         return floats
     }
 
-    func openPage(_ address: String, beside token: Int, toward side: Direction, cwd: URL?, record: PaneRecord) -> Int? {
-        paneCanvas.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
+    func openPage(_ page: PageLaunch, beside token: Int, toward side: Direction, cwd: URL?) -> Int? {
+        paneCanvas.openPage(page, beside: token, toward: side, cwd: cwd)
     }
 
     func focusPane(token: Int) {
         if pageFloats.contains(token: token) { return pageFloats.focus(token: token) }
+        if let edge = drawerEdge(token: token) { return reveal(edge) }
         if zoomedPanel != .pane || paneCanvas.focusedPaneToken != token { exitZoomIfNeeded(animated: false) }
         paneCanvas.focus(token: token)
     }
@@ -581,7 +582,8 @@ final class TabController: NSObject {
     func openWebPane(_ address: String, toward side: Direction) {
         if isZoomed { return toastZoomBlocked("open a web pane") }
         guard let anchor = paneCanvas.focusedPaneToken,
-            let token = paneCanvas.openPage(address, beside: anchor, toward: side, cwd: nil, record: PaneRecord())
+            let token = paneCanvas.openPage(
+                .init(address: address), beside: anchor, toward: side, cwd: nil)
         else { return NSSound.beep() }
         paneCanvas.focus(token: token)
         if address.isEmpty { editAddress(ofPage: token) }
@@ -592,15 +594,22 @@ final class TabController: NSObject {
     func close(pane token: Int, by closer: TerminalCloser) {
         if paneFloats.contains(token: token) { return paneFloats.close(token: token, by: closer) }
         if pageFloats.contains(token: token) { return pageFloats.close(token: token) }
+        if let edge = drawerEdge(token: token) { return closeDrawer(edge, by: closer) }
         paneCanvas.close(token: token, by: closer)
     }
 
     func updateRecord(pane token: Int, _ change: (inout PaneRecord) -> Void) {
         if paneFloats.contains(token: token) { return paneFloats.updateRecord(token: token, change) }
+        if let edge = drawerEdge(token: token), let drawer = drawers[edge], drawer.page != nil {
+            var record = drawer.record
+            change(&record)
+            drawers[edge]?.record = record
+            return
+        }
         paneCanvas.updateRecord(token: token, change)
     }
 
-    func isFloatPane(token: Int) -> Bool { paneFloats.contains(token: token) || pageFloats.contains(token: token) }
+    func isTreePane(token: Int) -> Bool { paneCanvas.contains(token: token) }
 
     // Starts hidden, sized to the card the window will show it in, so showing it does not reflow it.
     func openFloatPane(
@@ -618,11 +627,8 @@ final class TabController: NSObject {
     }
 
     func closeFocusedDrawer() {
-        switch focusedPanel {
-        case .pane: return
-        case .bottomDrawer: closeDrawer(.bottom, by: .user)
-        case .rightDrawer: closeDrawer(.right, by: .user)
-        }
+        guard case .drawer(let edge) = focusedPanel else { return }
+        closeDrawer(edge, by: .user)
     }
     func focusActivePane() { paneCanvas.focusActivePane() }
 
@@ -639,8 +645,8 @@ final class TabController: NSObject {
     }
 
     func applyRecipe(_ tab: Workspace.Tab, focus: Workspace.Region) {
-        if tab.right != nil, !isRightOpen { toggleRightDrawer() }
-        if tab.bottom != nil, !isBottomOpen { toggleBottomDrawer() }
+        if tab.right != nil, !isRightOpen { toggleDrawer(.right) }
+        if tab.bottom != nil, !isBottomOpen { toggleDrawer(.bottom) }
         switch focus {
         case .right where isRightOpen: focusDrawer(.right)
         case .bottom where isBottomOpen: focusDrawer(.bottom)
@@ -650,15 +656,23 @@ final class TabController: NSObject {
 
     // A drawer that never reported a folder opens in the tab's, as a new drawer does.
     func restoreDrawers(_ drawers: LayoutDocument.Drawers, view: LayoutViewMemory.Tab?) {
-        if let bottom = drawers.bottom {
-            _ = ensureBottomDrawerPanel(restoring: bottom)
-            isBottomOpen = view?.bottomDrawerOpen ?? false
-        }
-        if let right = drawers.right {
-            _ = ensureRightDrawerPanel(restoring: right)
-            isRightOpen = view?.rightDrawerOpen ?? false
-        }
+        restoreDrawer(.bottom, drawers.bottom, open: view?.bottomDrawerOpen ?? false)
+        restoreDrawer(.right, drawers.right, open: view?.rightDrawerOpen ?? false)
         relayoutPanels()
+    }
+
+    private func restoreDrawer(_ edge: DrawerEdge, _ stored: LayoutDocument.Terminal?, open: Bool) {
+        guard let stored else { return }
+        if let page = stored.page {
+            var record = PaneRecord()
+            stored.record?.apply(to: &record)
+            startDrawerPage(
+                edge, opening: PageLaunch(address: page.url, record: record, agentID: page.agentID),
+                in: stored.cwd.map { URL(fileURLWithPath: $0) }, restoring: page)
+        } else {
+            startDrawerShell(edge, restoring: stored)
+        }
+        setDrawer(edge, open: open)
     }
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Tab {
@@ -677,64 +691,106 @@ final class TabController: NSObject {
         paneFloats.shutdown(by: closer)
         pageFloats.shutdown()
         paneCanvas.shutdown(by: closer, keepingPageImages: keepingPageImages)
-        bottomDrawerSurface?.terminate(by: closer)
-        bottomDrawerSurface = nil
-        unregisterDrawerToken(.bottomDrawer)
-        rightDrawerSurface?.terminate(by: closer)
-        rightDrawerSurface = nil
-        unregisterDrawerToken(.rightDrawer)
+        for edge in DrawerEdge.allCases { endDrawer(edge, by: closer, keepingPageImage: keepingPageImages) }
     }
 
-    func drawerStartsTerminal(_ edge: DrawerEdge) -> Bool {
-        switch edge {
-        case .bottom: bottomDrawerPanel == nil
-        case .right: rightDrawerPanel == nil
-        }
-    }
+    func drawerStartsTerminal(_ edge: DrawerEdge) -> Bool { drawers[edge] == nil }
 
     func startDrawer(_ edge: DrawerEdge, command: String?, cwd: URL?, start: SurfaceStart? = nil) {
-        switch edge {
-        case .bottom: _ = ensureBottomDrawerPanel(running: command, in: cwd, start: start)
-        case .right: _ = ensureRightDrawerPanel(running: command, in: cwd, start: start)
-        }
+        guard drawers[edge] == nil else { return }
+        startDrawerShell(edge, running: command, in: cwd, start: start)
     }
 
-    func toggleBottomDrawer() {
-        if isZoomed, zoomedPanel != .bottomDrawer { return zoomDrawer(.bottom) }
+    func toggleDrawer(_ edge: DrawerEdge) {
+        if isZoomed, zoomedPanel != .drawer(edge) { return zoomDrawer(edge) }
         exitZoomIfNeeded(animated: false)
-        isBottomOpen.toggle()
+        let opening = !openDrawers.contains(edge)
+        setDrawer(edge, open: opening)
         syncPanelsShareScreen()
-        let animate = !Motion.isReduceMotionEnabled() && view.window != nil
-        if isBottomOpen {
-            _ = ensureBottomDrawerPanel()
-            if animate { animateBottomDrawer(opening: true) } else { relayoutPanels() }
-            focusDrawer(.bottom)
-        } else {
-            if animate { animateBottomDrawer(opening: false) } else { relayoutPanels() }
-            if focusedPanel == .bottomDrawer { restoreFocusAfterClosingDrawer(otherOpen: isRightOpen, other: .right) }
+        if opening, drawers[edge] == nil { startDrawerShell(edge) }
+        slideDrawer(edge, opening: opening)
+        if opening {
+            focusDrawer(edge)
+        } else if focusedPanel == .drawer(edge) {
+            let other: DrawerEdge = edge == .bottom ? .right : .bottom
+            if openDrawers.contains(other) { focusDrawer(other) } else { paneCanvas.focusActivePane() }
         }
     }
 
-    private func ensureBottomDrawerPanel(
-        restoring restored: LayoutDocument.Terminal? = nil, running program: String? = nil, in folder: URL? = nil,
-        start: SurfaceStart? = nil
-    ) -> PanelHostView {
-        if let existing = bottomDrawerPanel { return existing }
-        let command = restored == nil ? program ?? bottomDrawerCommand.flatMap { $0 == "shell" ? nil : $0 } : nil
+    private func slideDrawer(_ edge: DrawerEdge, opening: Bool) {
+        guard !Motion.isReduceMotionEnabled(), view.window != nil else { return relayoutPanels() }
+        switch edge {
+        case .bottom: animateBottomDrawer(opening: opening)
+        case .right: animateRightDrawer(opening: opening)
+        }
+    }
+
+    // Opens the edge without taking focus. A page there loads the address, and a shell there ends first.
+    func openDrawerPage(_ launch: PageLaunch, at edge: DrawerEdge, cwd: URL?) -> Int {
+        let wasOpen = openDrawers.contains(edge)
+        let folder = cwd ?? sessionCWD
+        let token: Int
+        if let drawer = drawers[edge], let page = drawer.page, page.agentID == launch.agentID {
+            token = drawer.token
+            drawers[edge]?.pageFolder = folder
+            drawers[edge]?.record = launch.record
+            try? page.load(launch.address, folder: folder)
+        } else {
+            if drawers[edge] != nil { closeDrawer(edge, by: .agent) }
+            token = startDrawerPage(edge, opening: launch, in: folder)
+        }
+        setDrawer(edge, open: true)
+        if wasOpen || isZoomed { relayoutPanels() } else { slideDrawer(edge, opening: true) }
+        syncPanelsShareScreen()
+        return token
+    }
+
+    @discardableResult
+    private func startDrawerPage(
+        _ edge: DrawerEdge, opening launch: PageLaunch, in folder: URL?,
+        restoring stored: LayoutDocument.Page? = nil
+    ) -> Int {
+        let page = PageSurface(
+            folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            favicons: paneCanvas.pageFavicons, agentID: launch.agentID)
+        page.delegate = self
+        let token = registerDrawerToken(edge, restoring: stored?.token)
+        let panel = PagePanel(
+            controls: [.back, .forward, .reload] + drawerControls(edge), workspace: openedCWD,
+            folder: { [weak self] in self?.drawers[edge]?.pageFolder },
+            openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
+            recent: paneCanvas.pageHistory, focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },
+            openRecentPage: { [weak self] in self?.onOpenRecentPage?($0) },
+            onControl: { [weak self] in self?.handle($0, at: edge) },
+            onAddressBegin: { [weak self] in self?.markDrawerFocused(edge) },
+            onFocusRequest: { [weak self] in self?.focusDrawer(edge) }
+        ).host(for: page)
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        drawers[edge] = Drawer(
+            content: .page(page), panel: panel, token: token, pageFolder: folder, record: launch.record)
+        page.start(
+            loading: launch.address, in: folder, restoring: stored, token: token, on: machine(),
+            images: paneCanvas.pageImages)
+        return token
+    }
+
+    private func startDrawerShell(
+        _ edge: DrawerEdge, restoring restored: LayoutDocument.Terminal? = nil, running program: String? = nil,
+        in folder: URL? = nil, start: SurfaceStart? = nil
+    ) {
+        let configured = edge == .bottom ? bottomDrawerCommand : rightDrawerCommand
+        let command = restored == nil ? program ?? configured.flatMap { $0 == "shell" ? nil : $0 } : nil
         let surface = makeSurface()
         surface.delegate = self
-        let token = registerDrawerToken(.bottomDrawer, restoring: restored?.pane)
-        bottomDrawerToken = token
+        let token = registerDrawerToken(edge, restoring: restored?.pane)
         let surfaceID = SurfaceIDs.mint()
-        bottomDrawerSurfaceID = surfaceID
         onSurfacesRegistered?([surfaceID])
         let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? folder ?? sessionCWD
-        bottomDrawerSurface = surface
-        let panel = makeDrawerPanel(edge: .bottom, surface: surface, id: surfaceID)
-        bottomDrawerPanel = panel
+        drawers[edge] = Drawer(
+            content: .terminal(surface), panel: makeDrawerPanel(edge: edge, surface: surface, id: surfaceID),
+            token: token, surfaceID: surfaceID)
         (start ?? startSurface)(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
         announceLaunch(surfaceID, command)
-        return panel
     }
 
     private func announceLaunch(_ surface: SurfaceID, _ command: String?) {
@@ -754,103 +810,49 @@ final class TabController: NSObject {
         return config
     }
 
-    private func drawerToken(_ panel: PanelRef) -> Int? {
-        switch panel {
-        case .bottomDrawer: return bottomDrawerToken
-        case .rightDrawer: return rightDrawerToken
-        case .pane: return nil
-        }
-    }
-
-    private func registerDrawerToken(_ panel: PanelRef, restoring: Int? = nil) -> Int {
+    private func registerDrawerToken(_ edge: DrawerEdge, restoring: Int? = nil) -> Int {
         let token = NavRegistry.shared.mintToken(restoring: restoring)
         NavRegistry.shared.register(token: token) { [weak self] dir in
-            guard let self, self.focusedPanel == panel, self.drawerToken(panel) == token else { return }
+            guard let self, self.focusedPanel == .drawer(edge), self.drawers[edge]?.token == token else { return }
             self.navigate(dir)
         }
         return token
     }
 
-    private func unregisterDrawerToken(_ panel: PanelRef) {
-        switch panel {
-        case .bottomDrawer:
-            bottomDrawerToken.map { onPaneTokensReleased?([$0]) }
-            bottomDrawerToken.map(NavRegistry.shared.unregister)
-            bottomDrawerToken = nil
-            bottomDrawerSurfaceID.map { onSurfacesReleased?([$0]) }
-            bottomDrawerSurfaceID = nil
-        case .rightDrawer:
-            rightDrawerToken.map { onPaneTokensReleased?([$0]) }
-            rightDrawerToken.map(NavRegistry.shared.unregister)
-            rightDrawerToken = nil
-            rightDrawerSurfaceID.map { onSurfacesReleased?([$0]) }
-            rightDrawerSurfaceID = nil
-        case .pane:
-            break
-        }
-    }
-
-    func toggleRightDrawer() {
-        if isZoomed, zoomedPanel != .rightDrawer { return zoomDrawer(.right) }
-        exitZoomIfNeeded(animated: false)
-        isRightOpen.toggle()
-        syncPanelsShareScreen()
-        let animate = !Motion.isReduceMotionEnabled() && view.window != nil
-        if isRightOpen {
-            _ = ensureRightDrawerPanel()
-            if animate { animateRightDrawer(opening: true) } else { relayoutPanels() }
-            focusDrawer(.right)
-        } else {
-            if animate { animateRightDrawer(opening: false) } else { relayoutPanels() }
-            if focusedPanel == .rightDrawer { restoreFocusAfterClosingDrawer(otherOpen: isBottomOpen, other: .bottom) }
-        }
-    }
-
-    private func ensureRightDrawerPanel(
-        restoring restored: LayoutDocument.Terminal? = nil, running program: String? = nil, in folder: URL? = nil,
-        start: SurfaceStart? = nil
-    ) -> PanelHostView {
-        if let existing = rightDrawerPanel { return existing }
-        let command = restored == nil ? program ?? rightDrawerCommand.flatMap { $0 == "shell" ? nil : $0 } : nil
-        let surface = makeSurface()
-        surface.delegate = self
-        let token = registerDrawerToken(.rightDrawer, restoring: restored?.pane)
-        rightDrawerToken = token
-        let surfaceID = SurfaceIDs.mint()
-        rightDrawerSurfaceID = surfaceID
-        onSurfacesRegistered?([surfaceID])
-        let cwd = restored?.cwd.map { URL(fileURLWithPath: $0) } ?? folder ?? sessionCWD
-        rightDrawerSurface = surface
-        let panel = makeDrawerPanel(edge: .right, surface: surface, id: surfaceID)
-        rightDrawerPanel = panel
-        (start ?? startSurface)(surface, surfaceID, drawerConfig(command: command, token: token, cwd: cwd), [:])
-        announceLaunch(surfaceID, command)
-        return panel
+    private func endDrawer(_ edge: DrawerEdge, by closer: TerminalCloser, keepingPageImage: Bool = false) {
+        guard let drawer = drawers.removeValue(forKey: edge) else { return }
+        drawer.content.end(by: closer)
+        if drawer.page != nil, !keepingPageImage { paneCanvas.discardImage(of: drawer.token) }
+        onPaneTokensReleased?([drawer.token])
+        NavRegistry.shared.unregister(token: drawer.token)
+        drawer.surfaceID.map { onSurfacesReleased?([$0]) }
     }
 
     func restoreUnifiedFocus() {
         if pageFloats.focusTopmost() { return }
-        switch focusedPanel {
-        case .pane: paneCanvas.focusActivePane()
-        case .bottomDrawer: focusDrawer(.bottom)
-        case .rightDrawer: focusDrawer(.right)
+        guard case .drawer(let edge) = focusedPanel else { return paneCanvas.focusActivePane() }
+        focusDrawer(edge)
+    }
+
+    private func drawerControls(_ edge: DrawerEdge) -> [PaneHeader.Control] {
+        [edge == .bottom ? .hideBottomDrawer : .hideRightDrawer, .focusMode, .close]
+    }
+
+    private func handle(_ control: PaneHeader.Control, at edge: DrawerEdge) {
+        switch control {
+        case .hideBottomDrawer, .hideRightDrawer:
+            guard openDrawers.contains(edge) else { return }
+        default:
+            focusDrawer(edge)
         }
+        control.chord.map { onHeaderControl?($0) }
     }
 
     private func makeDrawerPanel(edge: DrawerEdge, surface: TerminalSurface, id: SurfaceID) -> PanelHostView {
         let header = PaneHeader(
             content: drawerContent(surface, id: id),
-            controls: [edge == .bottom ? .hideBottomDrawer : .hideRightDrawer, .focusMode, .close],
-            onControl: { [weak self] control in
-                guard let self else { return }
-                switch control {
-                case .hideBottomDrawer, .hideRightDrawer:
-                    guard edge == .bottom ? isBottomOpen : isRightOpen else { return }
-                default:
-                    focusDrawer(edge)
-                }
-                control.chord.map { self.onHeaderControl?($0) }
-            })
+            controls: drawerControls(edge),
+            onControl: { [weak self] in self?.handle($0, at: edge) })
         header.showNotices(of: surface)
         let panel = PanelHostView(
             content: surface.view,
@@ -866,28 +868,32 @@ final class TabController: NSObject {
 
     func refreshHeaders() {
         paneCanvas.refreshHeaders()
-        refreshDrawerHeader(bottomDrawerPanel, bottomDrawerSurface, bottomDrawerSurfaceID)
-        refreshDrawerHeader(rightDrawerPanel, rightDrawerSurface, rightDrawerSurfaceID)
+        for edge in DrawerEdge.allCases { refreshDrawerHeader(edge) }
     }
 
-    private func refreshDrawerHeader(_ panel: PanelHostView?, _ surface: TerminalSurface?, _ id: SurfaceID?) {
-        guard let header = panel?.header, let surface, let id else { return }
-        header.content = drawerContent(surface, id: id)
+    private func refreshDrawerHeader(_ edge: DrawerEdge) {
+        guard let drawer = drawers[edge], let header = drawer.panel.header else { return }
+        switch drawer.content {
+        case .page(let page): PagePanel.refresh(header, showing: page, workspace: openedCWD)
+        case .terminal(let surface): drawer.surfaceID.map { header.content = drawerContent(surface, id: $0) }
+        }
     }
 
     private func focusDrawer(_ edge: DrawerEdge) {
-        let surface: TerminalSurface?
-        switch edge {
-        case .bottom:
-            focusedPanel = .bottomDrawer
-            surface = bottomDrawerSurface
-        case .right:
-            focusedPanel = .rightDrawer
-            surface = rightDrawerSurface
-        }
+        focusedPanel = .drawer(edge)
         isYieldedToFloat = false
         paneCanvas.setPanesFocused(false)
-        surface?.focus()
+        drawers[edge]?.focus()
+        syncDrawerFocus()
+        onFocusChanged?()
+    }
+
+    // The address field holds the keyboard, so the drawer takes focus without handing it to the page.
+    private func markDrawerFocused(_ edge: DrawerEdge) {
+        guard focusedPanel != .drawer(edge) else { return }
+        focusedPanel = .drawer(edge)
+        isYieldedToFloat = false
+        paneCanvas.setPanesFocused(false)
         syncDrawerFocus()
         onFocusChanged?()
     }
@@ -934,14 +940,10 @@ final class TabController: NSObject {
         let focused = isYieldedToFloat ? nil : focusedPanel
         let renders = focusedSurfaceRendersFocused && holdsKeyFocus
         let showsBorder = focusBorderIsVisible && panelsShareScreen
-        bottomDrawerPanel?.isFocused = showsBorder && focused == .bottomDrawer
-        rightDrawerPanel?.isFocused = showsBorder && focused == .rightDrawer
-        bottomDrawerSurface?.setFocused(renders && focused == .bottomDrawer)
-        rightDrawerSurface?.setFocused(renders && focused == .rightDrawer)
-    }
-
-    private func restoreFocusAfterClosingDrawer(otherOpen: Bool, other: DrawerEdge) {
-        if otherOpen { focusDrawer(other) } else { paneCanvas.focusActivePane() }
+        for (edge, drawer) in drawers {
+            drawer.panel.isFocused = showsBorder && focused == .drawer(edge)
+            drawer.surface?.setFocused(renders && focused == .drawer(edge))
+        }
     }
 
     private func paneGainedFocus() {
@@ -968,16 +970,10 @@ final class TabController: NSObject {
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
             paneCanvas.zoomFocusedLeaf(resizesCanvas: isBottomOpen || isRightOpen)
-        case .bottomDrawer:
-            guard isBottomOpen, let panel = bottomDrawerPanel else { return }
+        case .drawer(let edge):
+            guard openDrawers.contains(edge), let panel = drawers[edge]?.panel else { return }
             panel.isZoomed = true
-            zoomedPanel = .bottomDrawer
-            relayoutPanels()
-            popZoom(panel, growing: true)
-        case .rightDrawer:
-            guard isRightOpen, let panel = rightDrawerPanel else { return }
-            panel.isZoomed = true
-            zoomedPanel = .rightDrawer
+            zoomedPanel = .drawer(edge)
             relayoutPanels()
             popZoom(panel, growing: true)
         }
@@ -991,18 +987,11 @@ final class TabController: NSObject {
             relayoutPanels()
             view.layoutSubtreeIfNeeded()
             paneCanvas.unzoom(resizesCanvas: isBottomOpen || isRightOpen, animated: animated)
-        case .bottomDrawer:
-            bottomDrawerPanel?.isZoomed = false
-            rightDrawerPanel?.isZoomed = false
+        case .drawer(let edge):
+            for drawer in drawers.values { drawer.panel.isZoomed = false }
             zoomedPanel = nil
             relayoutPanels()
-            if animated, let panel = bottomDrawerPanel { popZoom(panel, growing: false) }
-        case .rightDrawer:
-            bottomDrawerPanel?.isZoomed = false
-            rightDrawerPanel?.isZoomed = false
-            zoomedPanel = nil
-            relayoutPanels()
-            if animated, let panel = rightDrawerPanel { popZoom(panel, growing: false) }
+            if animated, let panel = drawers[edge]?.panel { popZoom(panel, growing: false) }
         case nil: return
         }
     }
@@ -1023,22 +1012,14 @@ final class TabController: NSObject {
     // In Focus Mode a drawer open behind the zoom looks closed, so either one comes up zoomed, in one pop.
     private func zoomDrawer(_ edge: DrawerEdge) {
         let fromPane = zoomedPanel == .pane
-        let panel: PanelHostView
-        switch edge {
-        case .bottom:
-            isBottomOpen = true
-            panel = ensureBottomDrawerPanel()
-        case .right:
-            isRightOpen = true
-            panel = ensureRightDrawerPanel()
-        }
-        bottomDrawerPanel?.isZoomed = edge == .bottom
-        rightDrawerPanel?.isZoomed = edge == .right
-        zoomedPanel = edge == .bottom ? .bottomDrawer : .rightDrawer
+        setDrawer(edge, open: true)
+        if drawers[edge] == nil { startDrawerShell(edge) }
+        for (other, drawer) in drawers { drawer.panel.isZoomed = other == edge }
+        zoomedPanel = .drawer(edge)
         relayoutPanels()
         if fromPane { paneCanvas.unzoom(animated: false) }
         focusDrawer(edge)
-        popZoom(panel, growing: true)
+        if let panel = drawers[edge]?.panel { popZoom(panel, growing: true) }
     }
 
     private var zoomBlockToasts = ToastThrottle<String>()
@@ -1097,8 +1078,7 @@ final class TabController: NSObject {
     }
 
     // Pane leaf ids are non-negative, so drawer sentinels cannot collide with them.
-    private static let bottomDrawerID = PaneID(Int.min)
-    private static let rightDrawerID = PaneID(Int.min + 1)
+    private static func panelID(_ edge: DrawerEdge) -> PaneID { PaneID(edge == .bottom ? Int.min : Int.min + 1) }
 
     private var navReturn: [PaneID: [Direction: PaneID]] = [:]
 
@@ -1110,11 +1090,8 @@ final class TabController: NSObject {
             return
         }
         var frames = paneCanvas.leafFrames(in: content)
-        if isBottomOpen, let panel = bottomDrawerPanel {
-            frames[Self.bottomDrawerID] = flippedFrame(of: panel)
-        }
-        if isRightOpen, let panel = rightDrawerPanel {
-            frames[Self.rightDrawerID] = flippedFrame(of: panel)
+        for (edge, drawer) in drawers where openDrawers.contains(edge) {
+            frames[Self.panelID(edge)] = flippedFrame(of: drawer.panel)
         }
 
         let origin = currentPanelID
@@ -1139,8 +1116,7 @@ final class TabController: NSObject {
             return
         }
         var order = paneCanvas.orderedLeafIDs
-        if isBottomOpen { order.append(Self.bottomDrawerID) }
-        if isRightOpen { order.append(Self.rightDrawerID) }
+        order += DrawerEdge.allCases.filter(openDrawers.contains).map { Self.panelID($0) }
         guard order.count > 1, let i = order.firstIndex(of: currentPanelID) else { return }
         focusPanel(order[(i + delta + order.count) % order.count])
     }
@@ -1161,21 +1137,13 @@ final class TabController: NSObject {
     }
 
     private var currentPanelID: PaneID {
-        switch focusedPanel {
-        case .pane: return paneCanvas.focusedLeafID
-        case .bottomDrawer: return Self.bottomDrawerID
-        case .rightDrawer: return Self.rightDrawerID
-        }
+        guard case .drawer(let edge) = focusedPanel else { return paneCanvas.focusedLeafID }
+        return Self.panelID(edge)
     }
 
     private func focusPanel(_ id: PaneID) {
-        if id == Self.bottomDrawerID {
-            focusDrawer(.bottom)
-        } else if id == Self.rightDrawerID {
-            focusDrawer(.right)
-        } else {
-            paneCanvas.focusLeaf(id)
-        }
+        if let edge = DrawerEdge.allCases.first(where: { Self.panelID($0) == id }) { return focusDrawer(edge) }
+        paneCanvas.focusLeaf(id)
     }
 
     // PaneKit's `lies`, not center offset, which let the right drawer pass as "up" from the bottom one.
@@ -1194,7 +1162,7 @@ final class TabController: NSObject {
         switch focusedPanel {
         case .pane:
             paneCanvas.resize(direction)
-        case .bottomDrawer:
+        case .drawer(.bottom):
             let axis = content.bounds.height
             switch direction {
             case .up: bottomDrawerRatio = nudgedDrawerRatio(bottomDrawerRatio, by: Self.drawerResizeStep, along: axis)
@@ -1205,7 +1173,7 @@ final class TabController: NSObject {
                 return
             }
             relayoutPanels()
-        case .rightDrawer:
+        case .drawer(.right):
             let axis = content.bounds.width
             switch direction {
             case .left: rightDrawerRatio = nudgedDrawerRatio(rightDrawerRatio, by: Self.drawerResizeStep, along: axis)
@@ -1236,14 +1204,15 @@ final class TabController: NSObject {
             byToken = paneCanvas.paneFrames().mapValues { PaneGeometry.Placed(frame: $0, inWindow: false) }
         }
         if let root = root ?? view.window?.contentView {
-            for pane in paneHandles {
+            for pane in paneHandles + drawerHandles.filter({ $0.page != nil }) {
                 let isDrawn =
                     switch pane.location {
                     case .tree: false
-                    case .drawer: pane.surfaceID.map(isOnScreen) == true
+                    case .drawer(let edge): openDrawers.contains(edge)
                     case .float: pane.surfaceID == shownFloat
                     }
-                guard isDrawn, let chrome = pane.surface.flatMap({ PaneGeometry.chrome(of: $0.view) }),
+                guard isDrawn, let view = pane.surface?.view ?? pane.page?.view,
+                    let chrome = PaneGeometry.chrome(of: view),
                     chrome.isDescendant(of: root)
                 else {
                     continue
@@ -1259,7 +1228,7 @@ final class TabController: NSObject {
     }
 
     func resize(token: Int, axis: SplitAxis, to size: PaneExtent) -> Result<CGRect, ResizeRefusal> {
-        switch paneHandles.first(where: { $0.token == token })?.location {
+        switch (paneHandles + pageHandles).first(where: { $0.token == token })?.location {
         case .drawer?: return .failure(.drawer)
         case .float?: return .failure(.float)
         case .tree?, nil: break
@@ -1280,8 +1249,7 @@ final class TabController: NSObject {
     private func zoomedView(_ ref: PanelRef) -> NSView? {
         switch ref {
         case .pane: return canvas
-        case .bottomDrawer: return bottomDrawerPanel
-        case .rightDrawer: return rightDrawerPanel
+        case .drawer(let edge): return drawers[edge]?.panel
         }
     }
 
@@ -1296,14 +1264,13 @@ final class TabController: NSObject {
 
     func reapplyChromeLayout() {
         paneCanvas.reapplyChromeLayout()
-        bottomDrawerPanel?.reapplyChromeLayout()
-        rightDrawerPanel?.reapplyChromeLayout()
+        for drawer in drawers.values { drawer.panel.reapplyChromeLayout() }
         relayoutPanels()
         view.layoutSubtreeIfNeeded()
     }
 
     var panelHosts: [PanelHostView] {
-        paneCanvas.panelHosts + [bottomDrawerPanel, rightDrawerPanel].compactMap { $0 }
+        paneCanvas.panelHosts + drawers.values.map(\.panel)
     }
 
     private func beginDrawerSlide() {
@@ -1461,8 +1428,8 @@ final class TabController: NSObject {
         let rightVisible: Bool
         if let z = effectiveZoom {
             canvasVisible = z == .pane
-            bottomVisible = z == .bottomDrawer
-            rightVisible = z == .rightDrawer
+            bottomVisible = z == .drawer(.bottom)
+            rightVisible = z == .drawer(.right)
         } else {
             canvasVisible = true
             bottomVisible = isBottomOpen
@@ -1534,7 +1501,7 @@ final class TabController: NSObject {
 extension TabController: TerminalSurfaceDelegate {
     // Pane events already arrive through `PaneCanvasController`; forwarding them too would double them.
     private func relay(_ s: TerminalSurface, _ event: SurfaceEvent) {
-        guard s === bottomDrawerSurface || s === rightDrawerSurface else { return }
+        guard drawerEdge(showing: s) != nil else { return }
         onSurfaceEvent?(s, event)
     }
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
@@ -1562,7 +1529,7 @@ extension TabController: TerminalSurfaceDelegate {
         relay(s, .search(.wanted(needle: needle)))
     }
     func surfaceWantsFocus(_ s: TerminalSurface) {
-        if s === bottomDrawerSurface { focusDrawer(.bottom) } else if s === rightDrawerSurface { focusDrawer(.right) }
+        drawerEdge(showing: s).map(focusDrawer)
     }
     func surface(_ s: TerminalSurface, didPostNotification n: TerminalNotification) {
         guard let id = drawerSurfaceID(of: s) else { return }
@@ -1586,93 +1553,54 @@ extension TabController: TerminalSurfaceDelegate {
     }
 
     func surface(_ s: TerminalSurface, cwdDidChange url: URL) {
-        guard let id = drawerSurfaceID(of: s) else { return }
-        if s === bottomDrawerSurface { refreshDrawerHeader(bottomDrawerPanel, s, id) }
-        if s === rightDrawerSurface { refreshDrawerHeader(rightDrawerPanel, s, id) }
+        guard let edge = drawerEdge(showing: s) else { return }
+        refreshDrawerHeader(edge)
         onLayoutChanged?()
     }
 
     private func drawerSurfaceID(of s: TerminalSurface) -> SurfaceID? {
-        if s === bottomDrawerSurface { return bottomDrawerSurfaceID }
-        if s === rightDrawerSurface { return rightDrawerSurfaceID }
-        return nil
+        drawerEdge(showing: s).flatMap { drawers[$0]?.surfaceID }
+    }
+    private func drawerPanel(showing s: TerminalSurface) -> PanelHostView? {
+        drawerEdge(showing: s).flatMap { drawers[$0]?.panel }
     }
     func surface(_ s: TerminalSurface, linkStateDidChange state: TerminalLinkState) {
-        if s === bottomDrawerSurface {
-            bottomDrawerPanel?.header?.linkState = state
-        } else if s === rightDrawerSurface {
-            rightDrawerPanel?.header?.linkState = state
-        }
+        drawerPanel(showing: s)?.header?.linkState = state
     }
     func surface(_ s: TerminalSurface, sizeOwnerDidChange owner: TerminalSizeOwner?) {
-        if s === bottomDrawerSurface {
-            bottomDrawerPanel?.header?.sizeOwner = owner
-        } else if s === rightDrawerSurface {
-            rightDrawerPanel?.header?.sizeOwner = owner
-        }
+        drawerPanel(showing: s)?.header?.sizeOwner = owner
     }
     func surface(_ s: TerminalSurface, backgroundDidChange color: TerminalColor) {
-        if s === bottomDrawerSurface {
-            bottomDrawerPanel?.backgroundOverride = color
-        } else if s === rightDrawerSurface {
-            rightDrawerPanel?.backgroundOverride = color
-        }
+        drawerPanel(showing: s)?.backgroundOverride = color
     }
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {
-        if s === bottomDrawerSurface, let panel = bottomDrawerPanel {
-            LinkPreviewPresenter.shared.update(url, near: panel)
-        } else if s === rightDrawerSurface, let panel = rightDrawerPanel {
-            LinkPreviewPresenter.shared.update(url, near: panel)
-        }
+        if let panel = drawerPanel(showing: s) { LinkPreviewPresenter.shared.update(url, near: panel) }
     }
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
-        guard s === bottomDrawerSurface || s === rightDrawerSurface else { return }
+        guard let edge = drawerEdge(showing: s) else { return }
         onSurfaceExited?(s)
-        if s === bottomDrawerSurface {
-            closeDrawer(.bottom, by: .agent)
-        } else if s === rightDrawerSurface {
-            closeDrawer(.right, by: .agent)
-        }
+        closeDrawer(edge, by: .agent)
     }
 
     private func closeDrawer(_ edge: DrawerEdge, by closer: TerminalCloser) {
-        let ref: PanelRef
-        switch edge {
-        case .bottom:
-            ref = .bottomDrawer
-            if zoomedPanel == .bottomDrawer { zoomedPanel = nil }
-            bottomDrawerPanel?.removeFromSuperview()
-            bottomDrawerSurface?.terminate(by: closer)
-            bottomDrawerSurface = nil
-            bottomDrawerPanel = nil
-            unregisterDrawerToken(.bottomDrawer)
-            isBottomOpen = false
-        case .right:
-            ref = .rightDrawer
-            if zoomedPanel == .rightDrawer { zoomedPanel = nil }
-            rightDrawerPanel?.removeFromSuperview()
-            rightDrawerSurface?.terminate(by: closer)
-            rightDrawerSurface = nil
-            rightDrawerPanel = nil
-            unregisterDrawerToken(.rightDrawer)
-            isRightOpen = false
-        }
+        if zoomedPanel == .drawer(edge) { zoomedPanel = nil }
+        drawers[edge]?.panel.removeFromSuperview()
+        endDrawer(edge, by: closer)
+        setDrawer(edge, open: false)
         relayoutPanels()
-        if focusedPanel == ref {
-            if isToolFloatOpen() { focusedPanel = .pane } else { paneCanvas.focusActivePane() }
+        guard focusedPanel == .drawer(edge) else { return }
+        if isToolFloatOpen() || isYieldedToFloat {
+            focusedPanel = .pane
+        } else if holdsKeyFocus {
+            paneCanvas.focusActivePane()
+        } else {
+            paneGainedFocus()
         }
     }
 
     func surfaceDidFailToStart(_ s: TerminalSurface) {
-        let descriptor: String
-        if s === bottomDrawerSurface {
-            descriptor = "The bottom drawer"
-        } else if s === rightDrawerSurface {
-            descriptor = "The right drawer"
-        } else {
-            return
-        }
-        warnSurfaceFailed(descriptor: descriptor)
+        guard let edge = drawerEdge(showing: s) else { return }
+        warnSurfaceFailed(descriptor: edge == .bottom ? "The bottom drawer" : "The right drawer")
         surfaceDidExit(s, code: nil)
     }
 
@@ -1684,5 +1612,31 @@ extension TabController: TerminalSurfaceDelegate {
         ToastContent(
             variant: .warning, title: "Terminal Didn't Start",
             message: "\(descriptor) failed to launch. Open it again to retry.")
+    }
+}
+
+extension TabController: PageSurfaceDelegate {
+    func pageDidChange(_ page: PageSurface) {
+        PageFailureView.reflect(page)
+        RecentPage(showing: page).map { paneCanvas.pageHistory.record($0, shownBy: page) }
+        guard let edge = drawerEdge(showing: page) else { return }
+        refreshDrawerHeader(edge)
+        onLayoutChanged?()
+    }
+
+    func pageWantsFocus(_ page: PageSurface) {
+        guard let edge = drawerEdge(showing: page), focusedPanel != .drawer(edge) else { return }
+        focusDrawer(edge)
+    }
+
+    func page(_ page: PageSurface, confirmDownload name: String, from site: String, answer: @escaping (Bool) -> Void) {
+        paneCanvas.page(page, confirmDownload: name, from: site, answer: answer)
+    }
+
+    func page(_ page: PageSurface, ended download: PageDownloads.Item) { paneCanvas.page(page, ended: download) }
+
+    func pageDidFinishLoad(_ page: PageSurface) {
+        guard let edge = drawerEdge(showing: page), let token = drawers[edge]?.token else { return }
+        paneCanvas.keepImage(of: page, for: token)
     }
 }

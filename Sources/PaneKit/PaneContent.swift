@@ -10,7 +10,7 @@ public enum PaneContent {
     /// What a leaf opens as before its content exists: a shell, or a page that loads `address`.
     public enum Opening: Equatable, Sendable {
         case shell
-        case page(address: String)
+        case page(address: String, agentID: String? = nil)
     }
 
     public var terminal: TerminalSurface? {
@@ -23,7 +23,8 @@ public enum PaneContent {
         return page
     }
 
-    func end(by closer: TerminalCloser) {
+    /// Ends the content: a terminal closed by `closer`, or a page.
+    public func end(by closer: TerminalCloser) {
         switch self {
         case .terminal(let surface): surface.terminate(by: closer)
         case .page(let page): page.end()

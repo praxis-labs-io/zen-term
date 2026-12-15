@@ -39,7 +39,7 @@ final class PaneHeaderControlsTests {
     }
 
     private func openBottomDrawer() throws -> PanelHostView {
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         return try #require(mounted.drawers.first)
     }
 
@@ -85,10 +85,10 @@ final class PaneHeaderControlsTests {
         run { tab.closeFocused() }
         #expect(isEnabled(.focusMode, on: mounted.paneHosts.first) == false, "closing back to one pane")
 
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         #expect(isEnabled(.focusMode, on: mounted.paneHosts.first) == true, "a drawer shares the screen")
 
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         #expect(isEnabled(.focusMode, on: mounted.paneHosts.first) == false, "the drawer closed")
     }
 
@@ -129,24 +129,24 @@ final class PaneHeaderControlsTests {
 
         try press(.hideBottomDrawer, on: drawer)
         #expect(mounted.headerChords == [.toggleBottomDrawer])
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
 
         #expect(!mounted.isShown(drawer), "the drawer is still on screen")
         #expect(!shell.terminated, "hiding ended the drawer's shell")
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         #expect(mounted.isShown(drawer), "the same drawer comes back")
     }
 
     @Test func anUnfocusedDrawersHideButton_leavesFocusInThePane_notTheOtherDrawer() throws {
         let drawer = try openBottomDrawer()
-        run { tab.toggleRightDrawer() }
+        run { tab.toggleDrawer(.right) }
         let pane = try #require(mounted.paneHosts.first)
         run { tab.focusActivePane() }
         #expect(mounted.focused === pane, "premise: focus sits in the pane")
 
         try press(.hideBottomDrawer, on: drawer)
         #expect(mounted.focused === pane, "the press took focus from the pane")
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
 
         #expect(!mounted.isShown(drawer), "the drawer is still on screen")
         #expect(mounted.focused === pane, "hiding the drawer took focus from the pane")
@@ -155,7 +155,7 @@ final class PaneHeaderControlsTests {
     @Test func aHiddenDrawersHideButton_asksForNothing() throws {
         let drawer = try openBottomDrawer()
         let hide = try #require(drawer.header?.buttonForTesting(.hideBottomDrawer))
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         #expect(!mounted.isShown(drawer), "premise: the drawer is hidden")
 
         hide.onClick()

@@ -204,6 +204,11 @@ zen pane close app                             # once you have what you need
   included, and prints its `path`, `width`, `height` and `scale`. A web pane
   in a tab behind the one showing is drawn from its page alone, without the
   header, and answers `"capture":"page"`. A terminal there exits 1.
+- Pages you open on the same machine share sign-ins with your web floats.
+  The person's pages and other agents' pages have separate website sessions.
+- Navigate, read, evaluate script, read the console, wait for a URL, snapshot
+  or close only pages you opened or pages opened by a descendant in your
+  agent session. Other pages return `not_found`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
 
@@ -215,7 +220,7 @@ read it top to bottom. Keep answers, short lists and status in chat.
 
 ```sh
 zen pane open ./status.html --split right --width 440pt --name status   # write the file, then show it
-zen pane open ./spec.md --split right --width 800pt --name spec         # a document that belongs in the repo
+zen pane open ./spec.md --drawer right --name spec                      # a spec or notes, in the right drawer
 zen pane navigate spec --reload                                         # reload a page that is not a file
 ```
 
@@ -241,6 +246,12 @@ zen pane navigate spec --reload                                         # reload
 - In Markdown, draw a flow, a state machine or a sequence as a fenced `mermaid`
   block. It renders as a diagram in the theme, and `zen pane console` lists a
   block Mermaid cannot parse.
+- Open a spec or notes in the right drawer when that edge is free, so the user
+  hides and shows it with the drawer's shortcut. It is free when `zen list`
+  shows no right drawer in your tab, an idle shell there, or a page of yours,
+  which the new address replaces. Otherwise split. Never pass `--force`, which
+  ends the program the drawer runs, unless the user asked for that.
+- Keep a split for a preview the user watches as you change it.
 - The chat reply still states the conclusion in a line or two. The page adds
   to it.
 - Show one page per piece of work and change it in place, instead of opening
@@ -331,7 +342,7 @@ zen tab new
 zen workspace open ~/code/app
 ```
 
-Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty.
+Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a web page refuses until that page closes.
 
 
 ## Worktrees

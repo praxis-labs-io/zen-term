@@ -25,7 +25,7 @@ final class TabControllerSurfaceFailureTests {
             })
         self.controller = controller
         controller.start()
-        controller.toggleBottomDrawer()
+        controller.toggleDrawer(.bottom)
         let drawer = try #require(spawned.last)
         var received: TerminalCommandResult?
         controller.onCommandFinished = { received = $1 }
@@ -56,7 +56,7 @@ final class TabControllerSurfaceFailureTests {
         controller.view.layoutSubtreeIfNeeded()
 
         armFailure = true
-        controller.toggleBottomDrawer()
+        controller.toggleDrawer(.bottom)
         armFailure = false
         let drawer = try #require(armedDrawer, "opening the drawer must spawn its surface")
 

@@ -444,6 +444,7 @@
 #   keep_awake_display  (no default binding; also in the command palette)
 #   new_web_pane_tab  new_web_pane_left  new_web_pane_right  new_web_pane_up
 #   new_web_pane_down   (no default binding; also in the command palette)
+#   clear_page_history  (no default binding; also in the command palette and Edit menu)
 #
 # Defaults (uncomment to change; these are what ships):
 # keybind = split_vertical=cmd+d                 # a new pane to the right
@@ -555,6 +556,7 @@
 #   new_web_pane_tab     opens a web pane in a new tab, its address ready to type
 #   new_web_pane_left    opens one to the left of the focused pane; _right, _up
 #                        and _down open it on that side
+#   clear_page_history   clears the recent pages a web pane's address field lists
 #
 # The first two are menu-bar errands; the rest are things you do once in a while, so they
 # spend no chord by default. All are in the command palette, and take a chord here if you

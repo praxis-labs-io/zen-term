@@ -36,7 +36,7 @@ final class TabGeometryTests {
 
     @Test func anOpenDrawer_isMeasuredInTheWindow_andTheCanvasGivesUpItsWidthAndTheGap() throws {
         let pane = try #require(tab.paneHandles.first?.token)
-        tab.toggleRightDrawer()
+        tab.toggleDrawer(.right)
         mounted.settle()
         let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
 
@@ -53,10 +53,10 @@ final class TabGeometryTests {
     }
 
     @Test func aClosedDrawer_hasNoBounds() throws {
-        tab.toggleRightDrawer()
+        tab.toggleDrawer(.right)
         mounted.settle()
         let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
-        tab.toggleRightDrawer()
+        tab.toggleDrawer(.right)
         mounted.settle()
 
         #expect(tab.geometry(in: mounted.root).byToken[drawer] == nil)
@@ -64,7 +64,7 @@ final class TabGeometryTests {
 
     @Test func aDrawerInFocusMode_leavesTheCanvasPanesUndrawn() throws {
         let pane = try #require(tab.paneHandles.first?.token)
-        tab.toggleRightDrawer()
+        tab.toggleDrawer(.right)
         tab.toggleZoom()
         mounted.settle()
         let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
@@ -81,7 +81,8 @@ final class TabGeometryTests {
 
     @Test func focusingAHiddenPageRevealsIt() throws {
         let pane = try #require(tab.paneHandles.first?.token)
-        let page = try #require(tab.openPage("", beside: pane, toward: .right, cwd: nil, record: .init()))
+        let page = try #require(
+            tab.openPage(.init(address: "", record: .init()), beside: pane, toward: .right, cwd: nil))
         let pageView = try #require(tab.pageHandles.first { $0.token == page }?.page?.view)
         tab.toggleZoom()
         mounted.settle()
@@ -110,7 +111,7 @@ final class TabGeometryTests {
     @Test func aResize_refusesADrawerAndFocusMode_andAnswersTheBoundsItReached() throws {
         let pane = try #require(tab.paneHandles.first?.token)
         tab.split(.vertical)
-        tab.toggleRightDrawer()
+        tab.toggleDrawer(.right)
         mounted.settle()
         let drawer = try #require(tab.paneHandles.first { $0.drawer == .right }?.token)
 
@@ -121,7 +122,7 @@ final class TabGeometryTests {
         #expect(throws: TabController.ResizeRefusal.drawer) {
             try tab.resize(token: drawer, axis: .vertical, to: .fraction(0.5)).get()
         }
-        tab.toggleRightDrawer()
+        tab.toggleDrawer(.right)
         tab.toggleZoom()
         mounted.settle()
         #expect(throws: TabController.ResizeRefusal.focusMode) {

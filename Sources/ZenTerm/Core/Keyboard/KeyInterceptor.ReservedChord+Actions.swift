@@ -48,6 +48,7 @@ extension KeyInterceptor.ReservedChord {
         case .keepAwakeWithDisplay: return "keep_awake_display"
         case .checkForUpdates: return "check_for_updates"
         case .reportIssue: return "report_issue"
+        case .clearPageHistory: return "clear_page_history"
         case .newTool: return "new_tool_float"
         case .increaseFontSize: return "increase_font_size"
         case .decreaseFontSize: return "decrease_font_size"
@@ -106,7 +107,7 @@ extension KeyInterceptor.ReservedChord {
             .dismissToast, .dismissAllToasts,
             .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
             .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
-            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newWebPane:
+            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newWebPane, .clearPageHistory:
             return false
         }
     }
@@ -162,6 +163,7 @@ extension KeyInterceptor.ReservedChord {
         case "reload_config": self = .reloadConfig
         case "check_for_updates": self = .checkForUpdates
         case "report_issue": self = .reportIssue
+        case "clear_page_history": self = .clearPageHistory
         case "new_tool_float": self = .newTool
         case "increase_font_size": self = .increaseFontSize
         case "decrease_font_size": self = .decreaseFontSize

@@ -245,6 +245,27 @@ final class ServerListingTests: XCTestCase {
         XCTAssertNil(panes[1].cwd)
     }
 
+    func test_withNoApp_aStoredDrawerPageListsInItsDrawer() throws {
+        let page = LayoutDocument.Terminal(
+            cwd: "/src/app", page: LayoutDocument.Page(url: "http://localhost:3000/", token: 40))
+        let local = LayoutDocument.Workspace(
+            key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,
+            tabs: [
+                LayoutDocument.Tab(
+                    key: tabKey, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/src/app", terminal: "t1")),
+                    drawers: LayoutDocument.Drawers(right: page), floats: [])
+            ])
+        let documents = [
+            ServerLayout.held(LayoutDocument(workspaces: [local], core: "mac-core"), on: nil, ids: Self.ids)
+        ]
+
+        let listed = ServerListing.list(layout(try terminals(), documents: documents), view: nil)
+
+        let panes = try XCTUnwrap(listed.windows.first?.workspaces.first?.tabs.first?.panes)
+        XCTAssertEqual(panes.map(\.drawer), [nil, .right])
+        XCTAssertEqual(panes.map(\.kind), [nil, "web"])
+    }
+
     func test_withNoApp_aTerminalZenStartedThatNoDocumentPlaces_isListedWhereItsLabelsPlaceIt() throws {
         let local = LayoutDocument.Workspace(
             key: workspaceKey, folder: "/src/app", configured: true, name: "app", pinnedName: nil, worktree: nil,

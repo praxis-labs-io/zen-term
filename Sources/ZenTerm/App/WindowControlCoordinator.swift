@@ -82,9 +82,9 @@ final class WindowControlCoordinator {
                 parent: parent, parentAddress: parentAddress, tabNamed: tabNamed ? true : nil)
         case .page(let page):
             return ListResult.Pane(
-                token: pane.token, drawer: nil, float: float, title: page.title, cwd: nil, busy: false, agent: nil,
-                name: pane.record.name, parent: parent, parentAddress: parentAddress, kind: "web",
-                url: page.url?.absoluteString)
+                token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: float, title: page.title,
+                cwd: nil, busy: false, agent: nil, name: pane.record.name, parent: parent,
+                parentAddress: parentAddress, kind: "web", url: page.url?.absoluteString)
         }
     }
 
@@ -123,14 +123,14 @@ final class WindowControlCoordinator {
         workspace(id: id).map(listing(of:))
     }
 
-    func hasAgent(atOrAbove token: Int) -> Bool {
+    func agentPane(atOrAbove token: Int) -> Int? {
         var seen: Set<Int> = []
         var next: Int? = token
         while let current = next, seen.insert(current).inserted, let found = familyPane(token: current) {
-            if found.window.runsAgent(found.pane) { return true }
+            if found.window.runsAgent(found.pane) { return current }
             next = found.pane.record.parent
         }
-        return false
+        return nil
     }
 
     private func familyPane(token: Int) -> (window: WindowController, pane: PaneHandle)? {
@@ -272,7 +272,7 @@ final class WindowControlCoordinator {
         let tabCloses = { (key: ChildStakes.Tab) in
             tabs.contains(key)
                 || (every.filter { $0.key == key && $0.pane.location == .tree }.map(\.pane.token)
-                    + pages.filter { $0.key == key && $0.page.location != .float }.map(\.page.token)).allSatisfy {
+                    + pages.filter { $0.key == key && $0.page.location == .tree }.map(\.page.token)).allSatisfy {
                         closing.contains($0)
                     }
         }
@@ -333,7 +333,7 @@ final class WindowControlCoordinator {
             guard let owner, !owner.didTearDown else { return }
             for window in owner.controlCoordinator.familyWindows {
                 for (tab, pane) in window.controlCoordinator.floatPanes()
-                where pane.record.parent.map({ !window.hasAgent(atOrAbove: $0) }) ?? false {
+                where pane.record.parent.map({ window.agentPane(atOrAbove: $0) == nil }) ?? false {
                     window.removePane(pane.token, in: tab, by: .agent)
                 }
             }
@@ -375,7 +375,7 @@ final class WindowControlCoordinator {
             owner.floats.endScratch(in: tab, by: closer)
             return
         }
-        if c.isSinglePane, !c.isFloatPane(token: token) { return owner.removeTab(tab, by: closer) }
+        if c.isSinglePane, c.isTreePane(token: token) { return owner.removeTab(tab, by: closer) }
         c.close(pane: token, by: closer)
     }
 

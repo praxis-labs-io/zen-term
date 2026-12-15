@@ -7,8 +7,8 @@ extension PaneCommands {
         static let configuration = CommandConfiguration(
             abstract: "Open a web page in a new pane, out of sight, and print the pane and its page as JSON.",
             discussion: "The address is a URL, a file, a host such as localhost:3000, or else words to search for. "
-                + "A relative file is read from this folder. Without --split or --tab, the page opens in a tab "
-                + "behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
+                + "A relative file is read from this folder. Without --split, --drawer or --float, the page opens in a "
+                + "tab behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
                 + "then carries the bounds it reached. zen answers once the page has loaded, and exits 1 with the "
                 + "reason when it could not, or when the text --wait-for names did not show, still printing the "
                 + "pane so it can be closed.")
@@ -31,7 +31,19 @@ extension PaneCommands {
                     + "login. zen does not read it, run script in it or capture it while it is open."))
         var float = false
 
-        @Option(help: "The pane to open beside, or whose workspace gets the tab. This pane by default.")
+        @Option(
+            help: ArgumentHelp(
+                "Open it in this tab's bottom or right drawer, for a page a person hides and shows. It replaces an "
+                    + "idle shell, or the page already there.", valueName: "edge"))
+        var drawer: ListResult.Drawer?
+
+        @Flag(help: "With --drawer, end the program the drawer runs.")
+        var force = false
+
+        @Option(
+            help:
+                "The pane to open beside, or whose workspace gets the tab, or whose tab gets the drawer or float. This pane by default."
+        )
         var pane: ControlAddress.Pane?
 
         @Option(help: "A name for the pane. It works anywhere a token does.")
@@ -56,6 +68,11 @@ extension PaneCommands {
                 throw ValidationError(
                     "--float takes no --split, --tab, --width or --height: a float covers its tab at the float's size.")
             }
+            if drawer != nil, split != nil || tab || float || width != nil || height != nil {
+                throw ValidationError(
+                    "--drawer takes no --split, --tab, --float, --width or --height: a drawer keeps its edge's size.")
+            }
+            if force, drawer == nil { throw ValidationError("--force ends what a drawer runs, so it needs --drawer.") }
             if float, waitFor != nil {
                 throw ValidationError("A web float waits for its URL with zen wait --url.")
             }
@@ -72,13 +89,16 @@ extension PaneCommands {
             }
         }
 
+        func args(loading address: String) -> ControlArgs {
+            ControlArgs(
+                focus: focus ? true : nil, force: force ? true : nil, pane: pane, dir: split, name: name,
+                address: address, newTab: split == nil && !float && drawer == nil ? true : nil, waitFor: waitFor,
+                width: width, height: height, float: float ? true : nil, drawer: drawer)
+        }
+
         func run() async throws {
             let route = try await PageRoute.pick(connection, command: "zen pane open")
-            let address = try WebPane.absolute(address, checkingFile: route.isRelay)
-            let args = ControlArgs(
-                focus: focus ? true : nil, pane: pane, dir: split, name: name, address: address,
-                newTab: split == nil && !float ? true : nil, waitFor: waitFor, width: width, height: height,
-                float: float ? true : nil)
+            let args = args(loading: try WebPane.absolute(address, checkingFile: route.isRelay))
             try WebPane.print(
                 try await route.send(.pageOpen, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }

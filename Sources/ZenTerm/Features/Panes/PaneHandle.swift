@@ -33,5 +33,6 @@ struct PaneHandle {
 // A web pane a tab opens with: what it loads, and the name and parent `zen` gave it.
 struct PageLaunch {
     let address: String
-    let record: PaneRecord
+    var record = PaneRecord()
+    var agentID: String?
 }

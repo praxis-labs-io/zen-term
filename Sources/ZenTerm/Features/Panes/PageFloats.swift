@@ -59,6 +59,7 @@ final class PageFloats: NSObject {
     private let host: NSView
     private let folders: PageFolderServer?
     private let favicons: PageFavicons?
+    private let history: PageHistory
     private let machine: () -> ShellMachine
     private let workspace: URL?
 
@@ -69,15 +70,17 @@ final class PageFloats: NSObject {
     var onRequestToast: ((ToastContent) -> Void)?
     var openPagesElsewhere: (() -> [PageAddressList.OpenPage])?
     var onFocusOpenPage: ((Int) -> Void)?
+    var onOpenRecentPage: ((RecentPage) -> Void)?
 
     init(
         host: NSView, folders: PageFolderServer?, workspace: URL?, favicons: PageFavicons?,
-        machine: @escaping () -> ShellMachine
+        history: PageHistory = .shared, machine: @escaping () -> ShellMachine
     ) {
         self.host = host
         self.folders = folders
         self.workspace = workspace
         self.favicons = favicons
+        self.history = history
         self.machine = machine
         super.init()
     }
@@ -88,9 +91,10 @@ final class PageFloats: NSObject {
 
     func contains(token: Int) -> Bool { entries.contains { $0.token == token } }
 
-    func open(_ address: String, cwd: URL?, record: PaneRecord) -> Int {
+    func open(_ launch: PageLaunch, cwd: URL?) -> Int {
         let page = PageSurface(
-            folders: folders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base, favicons: favicons)
+            folders: folders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base, favicons: favicons,
+            agentID: launch.agentID)
         page.theme = PageTheme.variables()
         page.delegate = self
         page.tunnel = machine().name.map { PageForwards.shared.tunnel(on: $0) }
@@ -100,7 +104,7 @@ final class PageFloats: NSObject {
             card: ToolFloat.paneCard, content: page.view, header: header(of: page, token: token, cwd: cwd)
         ) { [weak self] in self?.close(token: token) }
         overlay.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
-        entries.append(Entry(token: token, page: page, record: record, overlay: overlay))
+        entries.append(Entry(token: token, page: page, record: launch.record, overlay: overlay))
         host.addSubview(overlay)
         NSLayoutConstraint.activate([
             overlay.leadingAnchor.constraint(equalTo: host.leadingAnchor),
@@ -108,7 +112,7 @@ final class PageFloats: NSObject {
             overlay.topAnchor.constraint(equalTo: host.topAnchor),
             overlay.bottomAnchor.constraint(equalTo: host.bottomAnchor),
         ])
-        try? page.load(address, folder: cwd)
+        try? page.load(launch.address, folder: cwd)
         overlay.animateIn()
         onShown?()
         page.focus()
@@ -172,7 +176,8 @@ final class PageFloats: NSObject {
         header.onAddressEnd = { [weak page] in page?.focus() }
         header.listAddresses(
             of: page, workspace: workspace, openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
-            focus: { [weak self] in self?.onFocusOpenPage?($0) })
+            recent: history, focus: { [weak self] in self?.onFocusOpenPage?($0) },
+            open: { [weak self] in self?.onOpenRecentPage?($0) })
         return header
     }
 }
@@ -180,6 +185,7 @@ final class PageFloats: NSObject {
 extension PageFloats: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
+        RecentPage(showing: page).map { history.record($0, shownBy: page) }
         entries.first { $0.page === page }?.overlay.header?.content = PaneCanvasController.pageHeaderContent(
             page, workspace: workspace)
     }

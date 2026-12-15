@@ -50,7 +50,10 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var url: String?
     /// The seconds `page.wait` holds before it answers `timeout`.
     public var timeout: Int?
+    /// The drawer `pane.drawer` starts or reuses.
     public var edge: ListResult.Drawer?
+    /// `page.open` opens the page in this drawer of the caller's tab. With `force`, it ends what the drawer runs.
+    public var drawer: ListResult.Drawer?
     public var cwd: String?
     public var command: String?
 
@@ -64,7 +67,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         navigation: PageNavigation? = nil, newTab: Bool? = nil, links: Bool? = nil,
         waitFor: String? = nil, script: String? = nil, after: Int? = nil, width: PaneExtent? = nil,
         height: PaneExtent? = nil, float: Bool? = nil, url: String? = nil, timeout: Int? = nil,
-        edge: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil
+        edge: ListResult.Drawer? = nil, drawer: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -97,6 +100,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.url = url
         self.timeout = timeout
         self.edge = edge
+        self.drawer = drawer
         self.cwd = cwd
         self.command = command
     }
@@ -110,6 +114,6 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case newTab = "new_tab"
         case links
         case waitFor = "wait_for"
-        case script, after, float, url, timeout, edge, cwd, command
+        case script, after, float, url, timeout, edge, drawer, cwd, command
     }
 }

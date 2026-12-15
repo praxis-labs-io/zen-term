@@ -35,6 +35,12 @@ extension TabPlace {
         }
         let existing = if let edge { tab.drawerHandle(edge) } else { window.floats.scratch(in: id) }
         if let existing {
+            guard existing.page == nil else {
+                return .failure(
+                    ControlError(
+                        .refused,
+                        "The drawer holds web pane \(existing.token), so no shell can start there. Close it first."))
+            }
             guard args.command == nil else {
                 return .failure(ControlError(.refused, "Pane \(existing.token) is already running."))
             }

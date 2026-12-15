@@ -124,7 +124,7 @@ final class MachineRecipesTests {
         take(into: workspace, .connected)
         await waitUntil("the recipe taken") { built.rightDrawerCommand == "lazygit" }
         built.split(.vertical)
-        built.toggleRightDrawer()
+        built.toggleDrawer(.right)
         _ = built.openFloatPane(running: nil, cwd: nil, in: NSSize(width: 800, height: 500))
 
         #expect(launches.count == running + 3, "taking the file started a pane already running again")

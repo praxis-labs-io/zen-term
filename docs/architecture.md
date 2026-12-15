@@ -321,6 +321,10 @@ reload, and its path slot is the address, editable on click. The control socket 
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
 `PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
 
+**A drawer can hold a web page.** `TabController` keeps one `Drawer` per edge: its `PaneContent`, panel and
+token. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no
+program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
+
 **A web pane loads any http page.** The bundle's Info.plist, which `bin/package-app` writes, sets
 `NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
@@ -333,6 +337,14 @@ that failed before it committed uncovers the page beneath. A page opened from a 
 its folder answers 404 for the file, or when its folder is missing or its machine out of reach
 (`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
 page loads once it is served, as the folder's watch reloads a 404 once the file appears.
+
+**The address field lists what every web pane has shown.** `PageHistory.shared` holds the newest 200
+pages as `RecentPage`s: the file or URL a page loads from again, never a served URL, and the id of its
+machine. A pane records the page it shows once the load ends. A reload leaves its place, and so does a new title,
+which is kept once it has stood for a second. The history reads and writes `page-history.<flavor>.json` beside the control socket, off the main
+thread, only in the app that holds its flavor's socket. `PageAddressList` shows the top 20 that match what is typed, and leaves out a page the pane's
+own history or an open pane already lists. Picking one loads it in the pane, or in a new tab of a
+workspace on its machine when the pane's machine is another, since a pane's sign-ins and forwards belong to one.
 
 **A site's chip is its favicon.** When a load finishes, `PageSurface` asks `PageFavicons` for its
 site's icon: the best `<link rel="icon">` or `apple-touch-icon` for the chip (`PageIconLink`), else
@@ -420,10 +432,18 @@ without looking at this Mac's disk, `PageFolders` keys each folder by its machin
 `folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
 served URL through its tunnel.
 
-**Web panes on the same machine share their sign-ins.** `PageSurface` uses WebKit's default
-store for this Mac. Remote pages use a persistent `WKWebsiteDataStore` identified by their
-machine's stable ID. A restore chooses the same store from the tab's machine. WebKit keeps
-each store's cookies and website data separate on this Mac.
+**Web panes have separate website stores by machine and agent.** `PageSurface` uses WebKit's
+default store for the person's pages on this Mac. The person's remote pages use a persistent
+`WKWebsiteDataStore` identified by their machine's stable ID. An agent's pages use a persistent
+store identified by the page's machine and the nearest live agent's terminal identity at open.
+This lets a sign-in in the agent's float carry to its split, tab and drawer pages. The layout
+keeps that identity, so a restored page reopens its store. A terminal run without ZenTerm Server
+uses its pane token with an app instance ID.
+
+`PageCallerScope` limits page commands and web pane snapshots and closes made by local
+agent callers. It checks that a page belongs to the caller's agent and that its recorded
+opener is the caller or a descendant. Local callers without a live agent in their pane or
+an ancestor retain access to all web panes.
 
 **zen on another machine reaches this Mac's app through both servers.** The app registers its
 control socket with its own server (`app.register`) at launch. A pane this app started on another
@@ -448,10 +468,11 @@ draws a page with no window, through `PageSurface.drawnImage`.
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot
 and mints the stored token when it is free. A page whose parent has no live terminal closes at
 restore, as it would have when its parent closed. Another writer's tree matches a page leaf by
-its token, so the page keeps its history and the URL shown here. A page in another machine's
-workspace loads its URL on the Mac that shows it. A document holding a page is written in schema
-3, and one without in schema 2. An app that predates web panes would read a page leaf as a pane
-with no terminal and start a shell over it, so it reads schema 3 as newer and never writes it.
+its token, so the page keeps its history and the URL shown here. A drawer's page is stored in its
+edge and restores there, open or closed as it was. A page in another machine's
+workspace loads its URL on the Mac that shows it. A document with an agent-owned page uses schema
+4 so older clients cannot reopen the page in the person's website store or remove its ownership.
+A document with other pages uses schema 3. A document without pages uses schema 2.
 
 **A restored page keeps its history and scroll.** The page leaf also stores `sessionState`,
 `WKWebView.interactionState`, read whenever the layout is captured. It is opaque and tied to
@@ -1848,8 +1869,9 @@ reports none.
   The tab then takes its main pane from the document's recipe, and keeps its own when the document
   holds no recipe.
   A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
-  hidden as a restore opens it, and a drawer only into an empty slot. It attaches as an adoption does, so a terminal
-  gone meanwhile ends it rather than starting a fresh shell. Whether one shows stays per Mac.
+  hidden as a restore opens it, and a drawer's terminal only into an empty slot. It attaches as an adoption does, so a terminal
+  gone meanwhile ends it rather than starting a fresh shell. A page the document adds to a drawer takes the
+  edge from a shell, which detaches, and a drawer's page the document dropped closes. Whether one shows stays per Mac.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
   base, so the change is never written back. A change of this Mac's not yet written stays
   unwritten through the apply and writes merged onto it. A document readied for a slot that was
@@ -2062,7 +2084,7 @@ reports none.
 
 ## What does not exist
 
-- No web pane drawers, and restore does not refocus a web pane. No built-in floats
+- Restore does not refocus a web pane. No built-in floats
   besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
 - No smooth scroll, no drag-to-reorder in the tab bar.

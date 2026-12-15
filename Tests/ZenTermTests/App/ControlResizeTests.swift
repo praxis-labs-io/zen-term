@@ -41,4 +41,18 @@ final class ControlResizeTests: XCTestCase {
             answer(ControlArgs(dir: .right, address: "localhost", width: .points(440)), cmd: .pageOpen)?.code,
             .badRequest)
     }
+
+    func test_aDrawerPageTakesNoSplitTabFloatOrSize() {
+        for args in [
+            ControlArgs(dir: .right, address: "localhost", drawer: .right),
+            ControlArgs(address: "localhost", newTab: true, drawer: .right),
+            ControlArgs(address: "localhost", float: true, drawer: .bottom),
+            ControlArgs(address: "localhost", width: .points(440), drawer: .right),
+            ControlArgs(address: "localhost", height: .fraction(0.5), drawer: .bottom),
+        ] {
+            XCTAssertEqual(answer(args, cmd: .pageOpen)?.code, .badRequest, "\(args)")
+        }
+        XCTAssertNotEqual(
+            answer(ControlArgs(force: true, address: "localhost", drawer: .right), cmd: .pageOpen)?.code, .badRequest)
+    }
 }
