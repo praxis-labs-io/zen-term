@@ -3,7 +3,10 @@ import WorktreeKit
 
 enum CloseWarning {
     enum Subject: Equatable {
-        case pane, drawer, float, tab, window
+        case pane(running: String?)
+        case drawer(running: String?)
+        case float(running: String?)
+        case tab, window
         case workspace(String)
         case lastPane(running: Bool)
         case lastTab(running: Bool)
@@ -22,9 +25,9 @@ enum CloseWarning {
 
         fileprivate var consequence: String {
             switch self {
-            case .pane: return "Closing this pane will stop the process running in it"
-            case .drawer: return "Closing this drawer will stop the process running in it"
-            case .float: return "Closing this float will stop the process running in it"
+            case .pane(let program): return Self.stopping(program, closing: "pane")
+            case .drawer(let program): return Self.stopping(program, closing: "drawer")
+            case .float(let program): return Self.stopping(program, closing: "float")
             case .tab: return "Closing this tab will stop everything running in it"
             case .window: return "Closing this window will stop everything running in it"
             case .workspace(let name): return "Closing \(name) will stop everything running in it"
@@ -38,6 +41,10 @@ enum CloseWarning {
                 return "Closing this workspace will close the window"
                     + (running ? " and stop everything running in it" : "")
             }
+        }
+
+        private static func stopping(_ program: String?, closing container: String) -> String {
+            "Closing this \(container) will stop " + (program ?? "the process running in it")
         }
     }
 

@@ -334,6 +334,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func applyHeaderShown() { activeFloat?.overlay.applyHeaderShown() }
 
     var activeFloatIsBusy: Bool { activeFloat?.surface.isBusy ?? false }
+    var activeFloatProgram: String? { activeFloat.flatMap { PaneCanvasController.runningProgram(in: $0.surface) } }
 
     func endActive() {
         guard let active = activeFloat, active.spec != nil else { return }

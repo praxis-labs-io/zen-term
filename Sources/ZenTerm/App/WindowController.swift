@@ -159,7 +159,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func requestCloseFloat() {
         if let pane = floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
         guard floats.activeFloatIsBusy else { return floats.endActive() }
-        forms.presentConfirm(CloseWarning.prompt(closing: .float, naming: [])) { [weak self] in
+        forms.presentConfirm(CloseWarning.prompt(closing: .float(running: floats.activeFloatProgram), naming: [])) {
+            [weak self] in
             self?.floats.endActive()
         }
     }
@@ -1864,7 +1865,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             let close = offline.rechecking(activeWorkspace, .close) { [weak self] in
                 self?.activeController?.closeFocusedDrawer()
             }
-            forms.presentConfirm(CloseWarning.prompt(closing: .drawer, naming: []), onConfirm: close)
+            forms.presentConfirm(
+                CloseWarning.prompt(closing: .drawer(running: active.focusedDrawerProgram), naming: []),
+                onConfirm: close)
             return
         }
         let pane = focusedPane(of: tab)
@@ -1906,12 +1909,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             || (lastPane && controlCoordinator.isRunning(tab: tab))
         guard needsConfirm else { return close() }
 
+        let program = pane?.surface.flatMap(PaneCanvasController.runningProgram)
         let subject: CloseWarning.Subject =
-            closesWindow ? .lastPane(running: windowIsRunning) : (lastPane ? .tab : .pane)
+            closesWindow ? .lastPane(running: windowIsRunning) : (lastPane ? .tab : .pane(running: program))
+        let named = (closesWindow || lastPane) ? [program].compactMap { $0 } : []
         let names =
             closesWindow
-            ? runningNamesInWindow() + children.names(outside: self)
-            : (lastPane ? controlCoordinator.hiddenRunningNames(inTab: tab) : []) + children.names
+            ? named + runningNamesInWindow() + children.names(outside: self)
+            : named + (lastPane ? controlCoordinator.hiddenRunningNames(inTab: tab) : []) + children.names
         forms.presentConfirm(
             CloseWarning.prompt(closing: subject, naming: names, closingOtherWindows: children.otherWindows.count),
             scope: .tab(tab), onConfirm: close)
