@@ -90,6 +90,6 @@ extension PageSurface {
     func stored(token: Int?) -> LayoutDocument.Page {
         LayoutDocument.Page(
             url: savedAddress?.absoluteString ?? "", token: token, sessionState: sessionState,
-            servedFolders: servedFolders.isEmpty ? nil : servedFolders)
+            servedFolders: servedFolders.isEmpty ? nil : servedFolders, agentPane: agentPane)
     }
 }

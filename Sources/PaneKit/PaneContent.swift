@@ -10,7 +10,7 @@ public enum PaneContent {
     /// What a leaf opens as before its content exists: a shell, or a page that loads `address`.
     public enum Opening: Equatable, Sendable {
         case shell
-        case page(address: String)
+        case page(address: String, agentPane: Int? = nil)
     }
 
     public var terminal: TerminalSurface? {

@@ -18,7 +18,7 @@ final class PageFloatsTests {
     }
 
     @Test func aThemeChangeReachesAWebFloatsTheme() throws {
-        let token = floats.open("about:blank", cwd: nil, record: PaneRecord())
+        let token = floats.open(.init(address: "about:blank"), cwd: nil)
         let page = try #require(floats.handles.first { $0.token == token }?.content.page)
         #expect(page.theme == PageTheme.variables(), "a new web float took no theme")
         var terminal = Theme.zenInk

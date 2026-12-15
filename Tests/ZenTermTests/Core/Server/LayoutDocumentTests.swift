@@ -187,6 +187,28 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(Set(object.keys), ["cwd", "record"])
     }
 
+    func test_agentPageOwnershipSurvivesLayoutRoundTrip() throws {
+        let page = LayoutDocument.Terminal(
+            cwd: "/repo", record: PaneRecord(parent: 14),
+            page: LayoutDocument.Page(url: "https://example.com", token: 18, agentPane: 9))
+        let tab = LayoutDocument.Tab(
+            key: UUID(), name: nil, panes: .leaf(page), drawers: .init(right: page), floats: [])
+        let workspace = LayoutDocument.Workspace(
+            key: UUID(), folder: "/repo", configured: false, name: nil, pinnedName: nil, worktree: nil,
+            tabs: [tab])
+        let restored = try LayoutDocument.decode(LayoutDocument(workspaces: [workspace]).encoded()).workspaces[0].tabs[
+            0]
+
+        XCTAssertEqual(restored.panes.terminals.first?.page?.agentPane, 9)
+        XCTAssertEqual(restored.panes.terminals.first?.record?.parent, 14)
+        XCTAssertEqual(restored.drawers.right?.page?.agentPane, 9)
+        XCTAssertEqual(restored.drawers.right?.record?.parent, 14)
+
+        let legacy = try JSONDecoder().decode(
+            LayoutDocument.Page.self, from: json(#"{"url":"https://example.com","token":18}"#))
+        XCTAssertNil(legacy.agentPane)
+    }
+
     func test_aDrawersPageKeepsItsSessionState_acrossADocumentWrittenWithoutThem() {
         let page = LayoutDocument.Terminal(
             cwd: "/repo",

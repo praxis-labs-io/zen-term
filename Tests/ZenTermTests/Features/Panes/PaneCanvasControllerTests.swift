@@ -209,7 +209,7 @@ final class PaneCanvasControllerTests {
     func aPageOpensOnTheSideItNames(side: Direction, axis: LayoutDocument.Axis, pageFirst: Bool) throws {
         let anchor = try #require(controller.focusedPaneToken)
 
-        let opened = controller.openPage("", beside: anchor, toward: side, cwd: nil, record: PaneRecord())
+        let opened = controller.openPage(.init(address: "", record: .init()), beside: anchor, toward: side, cwd: nil)
 
         #expect(opened != nil)
         guard case .split(let splitAxis, _, let a, let b) = controller.layout(address: address) else {
@@ -247,7 +247,7 @@ final class PaneCanvasControllerTests {
 
     @Test func aBlankPageIsStoredAsAPage_andRestoresBlank() throws {
         let anchor = try #require(controller.focusedPaneToken)
-        _ = controller.openPage("", beside: anchor, toward: .right, cwd: nil, record: PaneRecord())
+        _ = controller.openPage(.init(address: "", record: .init()), beside: anchor, toward: .right, cwd: nil)
         let saved = controller.layout(address: address)
 
         let restored = PaneCanvasController(
@@ -476,7 +476,8 @@ final class PaneCanvasControllerTests {
     @Test(.reducedMotion) func resizeToPoints_aPageJustOpened_comesWithinAPointOfIt() throws {
         widen()
         let anchor = try #require(controller.focusedPaneToken)
-        let page = try #require(controller.openPage("", beside: anchor, toward: .right, cwd: nil, record: PaneRecord()))
+        let page = try #require(
+            controller.openPage(.init(address: "", record: .init()), beside: anchor, toward: .right, cwd: nil))
 
         #expect(controller.resize(token: page, axis: .vertical, to: .points(440)))
 

@@ -1459,7 +1459,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var workingAgents: Set<SurfaceID> { attentionCoordinator.workingAgents }
 
-    func hasAgent(atOrAbove token: Int) -> Bool { controlCoordinator.hasAgent(atOrAbove: token) }
+    func agentPane(atOrAbove token: Int) -> Int? { controlCoordinator.agentPane(atOrAbove: token) }
 
     func openFloatPane(in tab: TabID, running program: PaneProgram?, cwd: URL?) -> Int? {
         controller(tab)?.openFloatPane(running: program, cwd: cwd, in: floatArea.frame.size)
@@ -1470,9 +1470,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         return openTab(in: workspace, cwd: cwd, command: command)
     }
 
-    func openPageTab(in id: WorkspaceID, address: String, cwd: URL?, record: PaneRecord) -> (tab: TabID, pane: Int)? {
+    func openPageTab(in id: WorkspaceID, page: PageLaunch, cwd: URL?) -> (tab: TabID, pane: Int)? {
         guard let workspace = workspaces.first(where: { $0.id == id }) else { return nil }
-        let tab = openTab(in: workspace, cwd: cwd, command: nil, page: PageLaunch(address: address, record: record))
+        let tab = openTab(in: workspace, cwd: cwd, command: nil, page: page)
         return controller(tab)?.pageHandles.first.map { (tab, $0.token) }
     }
 
@@ -1481,9 +1481,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func pages() -> [(tab: TabID, page: PaneHandle)] { controlCoordinator.pages() }
 
     func openPage(
-        _ address: String, beside token: Int, in tab: TabID, toward side: Direction, cwd: URL?, record: PaneRecord
+        _ page: PageLaunch, beside token: Int, in tab: TabID, toward side: Direction, cwd: URL?
     ) -> Int? {
-        controller(tab)?.openPage(address, beside: token, toward: side, cwd: cwd, record: record)
+        controller(tab)?.openPage(page, beside: token, toward: side, cwd: cwd)
     }
 
     // An empty address opens a blank page with its address field taking the keyboard.
@@ -1493,7 +1493,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             activeController?.openWebPane(address, toward: side)
             return
         }
-        guard let opened = openPageTab(in: activeWorkspace.id, address: address, cwd: sessionCWD, record: PaneRecord())
+        guard let opened = openPageTab(in: activeWorkspace.id, page: .init(address: address), cwd: sessionCWD)
         else { return }
         focusPage(opened.pane, in: opened.tab)
         if address.isEmpty { controller(opened.tab)?.editAddress(ofPage: opened.pane) }

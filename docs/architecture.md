@@ -423,10 +423,17 @@ without looking at this Mac's disk, `PageFolders` keys each folder by its machin
 `folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
 served URL through its tunnel.
 
-**Web panes on the same machine share their sign-ins.** `PageSurface` uses WebKit's default
-store for this Mac. Remote pages use a persistent `WKWebsiteDataStore` identified by their
-machine's stable ID. A restore chooses the same store from the tab's machine. WebKit keeps
-each store's cookies and website data separate on this Mac.
+**Web panes have separate website stores by machine and agent.** `PageSurface` uses WebKit's
+default store for the person's pages on this Mac. The person's remote pages use a persistent
+`WKWebsiteDataStore` identified by their machine's stable ID. An agent's pages use a persistent
+store identified by the page's machine and the nearest live agent's pane token at open.
+This lets a sign-in in the agent's float carry to its split, tab and drawer pages. The layout
+keeps the agent token, so a restored page reopens its store.
+
+`PageCallerScope` limits page commands and web pane snapshots and closes made by local
+agent callers. It checks that a page belongs to the caller's agent and that its recorded
+opener is the caller or a descendant. Local callers without a live agent in their pane or
+an ancestor retain access to all web panes.
 
 **zen on another machine reaches this Mac's app through both servers.** The app registers its
 control socket with its own server (`app.register`) at launch. A pane this app started on another

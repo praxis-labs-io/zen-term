@@ -21,7 +21,7 @@ final class DrawerPageTests {
 
     private func open(_ address: String = "", at edge: DrawerEdge = .right, name: String? = nil) -> Int {
         let token = tab.openDrawerPage(
-            address, at: edge, cwd: URL(fileURLWithPath: "/tmp"), record: PaneRecord(name: name))
+            .init(address: address, record: .init(name: name)), at: edge, cwd: URL(fileURLWithPath: "/tmp"))
         mounted.settle()
         return token
     }
@@ -153,7 +153,7 @@ final class DrawerPageTests {
         #expect(refusal(shell, ControlCaller(pane: 5, cwd: nil)) == nil)
         #expect(refusal(shell, ControlCaller(pane: 5, cwd: nil, terminal: "air/t7")) == .refused)
 
-        _ = tab.openDrawerPage("", at: .right, cwd: nil, record: PaneRecord(parent: 5))
+        _ = tab.openDrawerPage(.init(address: "", record: .init(parent: 5)), at: .right, cwd: nil)
         let page = try #require(tab.drawerHandle(.right))
         #expect(refusal(page, ControlCaller(pane: 6, cwd: nil)) == nil)
         #expect(refusal(page, ControlCaller(pane: 5, cwd: nil, terminal: "air/t7")) == nil)

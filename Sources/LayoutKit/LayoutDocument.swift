@@ -145,12 +145,16 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         public var sessionState: Data?
 
         public let servedFolders: [URL: URL]?
+        public let agentPane: Int?
 
-        public init(url: String, token: Int?, sessionState: Data? = nil, servedFolders: [URL: URL]? = nil) {
+        public init(
+            url: String, token: Int?, sessionState: Data? = nil, servedFolders: [URL: URL]? = nil, agentPane: Int? = nil
+        ) {
             self.url = url
             self.token = token
             self.sessionState = sessionState
             self.servedFolders = servedFolders
+            self.agentPane = agentPane
         }
     }
 

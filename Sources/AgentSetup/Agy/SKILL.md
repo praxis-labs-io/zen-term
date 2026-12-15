@@ -29,6 +29,11 @@ Use this skill in a ZenTerm pane. `$HC_TERMINAL_ID` is the terminal ID on the se
 
 ## Show work
 
+- Pages you open on the same machine share sign-ins with your web floats.
+  The person's pages and other agents' pages have separate website sessions.
+- Navigate, read, evaluate script, read the console, wait for a URL, snapshot
+  or close only pages you opened or pages opened by a descendant in your
+  agent session. Other pages return `not_found`.
 - For a spec or notes, run `zen pane open ./spec.md --drawer right --name spec` when the right drawer is free: `zen list` shows no right drawer in your tab, an idle shell there, or a page of yours. The person hides and shows it with the drawer's shortcut. Otherwise split. Pass `--force`, which ends the program the drawer runs, only when the person asked for that.
 - For a preview the person watches as you change it, or a report or diagram that reads better beside the terminal, run `zen pane open <file-or-url> --split right --name preview`. A page opened from a local file path reloads when you write to the file. For other URLs, use `zen pane navigate preview --reload`.
 - Style a page you write to a file in the theme. Put `<meta name="zen-theme" content="base">` in its `<head>` for themed body text, headings, tables, code and buttons with no stylesheet of your own. For your own styles, read the theme's CSS variables: `--zen-background`, `--zen-ink-normal`, `--zen-ink-subtle`, `--zen-ink-muted`, `--zen-ink-faint`, `--zen-fill-rest`, `--zen-fill-hover`, `--zen-fill-active`, `--zen-border`, `--zen-divider`, `--zen-hairline`, `--zen-accent`, `--zen-on-accent`, `--zen-ansi-0` to `--zen-ansi-15`, `--zen-font-text`, `--zen-font-mono`, `--zen-size-display`, `--zen-size-title`, `--zen-size-body`, `--zen-size-small`, `--zen-space-4` to `--zen-space-32` and `--zen-radius-control`. Never hardcode a color. The variables follow a theme change with no reload. A page on a dev server or a site gets none.
