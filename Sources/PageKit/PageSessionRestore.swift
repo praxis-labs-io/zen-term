@@ -49,6 +49,7 @@ final class PageSessionRestore {
             if let current = webView.backForwardList.currentItem {
                 let shown = (page.tunnel?.remote(current.url) ?? current.url).absoluteString
                 if served == nil || page.servedFolders.values.contains(where: { shown.hasPrefix($0.absoluteString) }) {
+                    page.carryScripts(for: current.url)
                     page.pendingURL = current.url
                     return
                 }
