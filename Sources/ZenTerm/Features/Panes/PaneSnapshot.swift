@@ -1,5 +1,6 @@
 import AppKit
 import ControlProtocol
+import PageKit
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
@@ -16,6 +17,21 @@ enum PaneSnapshot {
 
     static func notShowing(_ token: Int) -> ControlError {
         ControlError(.refused, "Pane \(token) is not showing, so nothing draws it.")
+    }
+
+    // A hidden tab draws nothing into the window, but WebKit draws a page with no window, so only a page captures there.
+    static func capture(of token: Int, isPage: Bool, in window: ViewResult.Window)
+        -> Result<SnapshotCapture, ControlError>
+    {
+        if isInShownTab(token, of: window) { return .success(.window) }
+        let tab = window.workspaces.lazy.flatMap(\.tabs).first { $0.panes.contains { $0.token == token } }
+        guard let tab else { return .failure(notShowing(token)) }
+        if isPage { return .success(.page) }
+        return .failure(
+            ControlError(
+                .refused,
+                "Pane \(token) is in tab \"\(tab.title)\" (\(tab.id)), which is not showing, so nothing draws it. "
+                    + "Only a web pane in a hidden tab can be captured."))
     }
 
     // A tab slid out of an occluded window stays in it, moved only by its layer, until the slide's completion runs.
@@ -80,6 +96,17 @@ enum PaneSnapshot {
             scale: Double(scale))
     }
 
+    static func takePage(token: Int, page: PageSurface, settle: Double, path: String?) async throws -> SnapshotResult {
+        _ = await page.settled(within: settle)
+        guard let drawn = await page.drawnImage() else {
+            throw ControlError(.failed, "Web pane \(token) has drawn no page yet, so there is nothing to capture.")
+        }
+        let destination = try await write(drawn.image, token: token, to: path)
+        return SnapshotResult(
+            pane: token, path: destination.path, capture: .page, width: drawn.image.width, height: drawn.image.height,
+            scale: Double(drawn.scale))
+    }
+
     private static func capture(_ window: NSWindow) async throws -> (CGImage, CGFloat) {
         let content = try await SCShareableContent.currentProcess
         guard let number = CGWindowID(exactly: window.windowNumber),
@@ -106,8 +133,8 @@ enum PaneSnapshot {
         do {
             let png = try Data(contentsOf: URL(fileURLWithPath: result.path))
             return SnapshotResult(
-                pane: result.pane, address: result.address, path: result.path, width: result.width,
-                height: result.height, scale: result.scale, png: png)
+                pane: result.pane, address: result.address, path: result.path, capture: result.capture,
+                width: result.width, height: result.height, scale: result.scale, png: png)
         } catch {
             throw ControlError(.failed, "The snapshot could not be read back: \(error.localizedDescription)")
         }

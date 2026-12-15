@@ -41,4 +41,21 @@ struct PageViewTests {
 
         #expect(page.hasWebView, "a page shown in a window made no web view")
     }
+
+    @Test func aPageInNoWindowDrawsWhatItShows() async throws {
+        let file = try Self.file("<body style='margin:0;background:rgb(255,0,0)'></body>")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let page = PageSurface()
+        defer { page.end() }
+        page.view.setFrameSize(NSSize(width: 120, height: 80))
+        page.load(file)
+        _ = await page.settled(within: 10)
+
+        let drawn = try #require(await page.drawnImage(), "a page in no window drew nothing")
+
+        #expect(page.view.window == nil)
+        #expect(CGFloat(drawn.image.width) / drawn.scale == 120)
+        let color = NSBitmapImageRep(cgImage: drawn.image).colorAt(x: drawn.image.width / 2, y: drawn.image.height / 2)
+        #expect(color?.usingColorSpace(.sRGB)?.redComponent ?? 0 > 0.9, "\(String(describing: color))")
+    }
 }

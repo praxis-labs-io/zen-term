@@ -29,4 +29,5 @@ Use this skill in a ZenTerm pane. `$HC_TERMINAL_ID` is the terminal ID on the se
 ## Show work
 
 - For a page, report or diagram that reads better beside the terminal, run `zen pane open <file-or-url> --split right --name preview`. A page opened from a local file path reloads when you write to the file. For other URLs, use `zen pane navigate preview --reload`.
+- `zen pane snapshot preview --out shot.png` saves a PNG of a pane that is showing, header included. A web pane in a tab behind the one showing is drawn from its page alone, without the header, and answers `"capture":"page"`. A terminal there exits 1.
 - Keep ordinary replies in chat. Leave a page you showed open for the person reading it.

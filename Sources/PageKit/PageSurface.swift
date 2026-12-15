@@ -453,10 +453,10 @@ public final class PageSurface: NSObject, ServedPage {
         if cover.remove() { delegate?.pageDidFinishLoad(self) }
     }
 
-    /// What the page shows, with its pixels per point. Nil when it shows in no window, is still covered, or WebKit
-    /// cannot draw it.
+    /// What the page shows, with its pixels per point, drawn in or out of a window. Nil when the page has no web view
+    /// or no size yet, is still covered, or WebKit cannot draw it.
     public func drawnImage() async -> (image: CGImage, scale: CGFloat)? {
-        guard !hasEnded, let made, made.window != nil, cover.view == nil, made.bounds.width > 0,
+        guard !hasEnded, let made, cover.view == nil, made.bounds.width > 0,
             made.bounds.height > 0, let shown = try? await made.takeSnapshot(configuration: nil),
             shown.size.width > 0, let image = shown.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }

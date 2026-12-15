@@ -403,7 +403,9 @@ needs no Screen Recording permission, captures the whole frame, and crops it to 
 its `PanelHostView`, or a float's card. The other paths fail: `cacheDisplay` draws the terminal's
 Metal layer black, `WKWebView.takeSnapshot` has no header or clip, and `CGWindowListCreateImage` is
 unavailable to Swift. A pane must be in the listing's active tab and drawn in the window, because a
-tab that slid out of an occluded window stays in it until the slide's completion runs.
+tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
+draws nothing into the window, so a web pane there is drawn by `WKWebView.takeSnapshot`, which
+draws a page with no window, through `PageSurface.drawnImage`.
 
 **A web pane survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot

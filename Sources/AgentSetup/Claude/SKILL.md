@@ -233,8 +233,9 @@ zen pane close app                             # once you have what you need
   as `web`, with its `url`.
 - `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
   web, header and corners included, and prints its `path`, `width`, `height`
-  and `scale`. Read the PNG to check how a page looks. A pane in a tab behind
-  the one showing exits 1.
+  and `scale`. Read the PNG to check how a page looks. A web pane in a tab
+  behind the one showing is drawn from its page alone, without the header,
+  and answers `"capture":"page"`. A terminal there exits 1.
 - Web panes on the same machine share their sign-ins.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
