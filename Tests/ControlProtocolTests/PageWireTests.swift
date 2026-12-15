@@ -17,6 +17,18 @@ final class PageWireTests: XCTestCase {
         XCTAssertEqual(request.args.newTab, true)
     }
 
+    func test_aPageTakesADrawerAndForce() throws {
+        let request = try ControlRequest.decode(
+            Data(
+                #"{"v":1,"id":3,"cmd":"page.open","args":{"address":"localhost:3000","drawer":"right","force":true}}"#
+                    .utf8)
+        ).get()
+
+        XCTAssertEqual(request.args.drawer, .right)
+        XCTAssertEqual(request.args.force, true)
+        XCTAssertNil(request.args.edge)
+    }
+
     func test_aPageAnswersItsPaneURLAndTitle_andOnlyTheFieldsItHas() throws {
         XCTAssertEqual(
             text(try ControlWire.line(PageResult(pane: 41, url: "http://localhost:3000/", title: "App"))),

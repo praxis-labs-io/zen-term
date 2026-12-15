@@ -53,7 +53,7 @@ nonisolated extension LayoutDocument.Tab {
 
     var pagesByToken: [Int: LayoutDocument.Page] {
         Dictionary(
-            panes.terminals.compactMap { terminal in
+            terminals.compactMap { terminal in
                 terminal.page.flatMap { page in page.token.map { ($0, page) } }
             }
         ) { first, _ in first }

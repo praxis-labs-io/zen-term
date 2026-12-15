@@ -23,6 +23,7 @@ extension ControlResponder {
                         "page.open takes float without dir, new_tab, width or height: a float covers its tab at "
                             + "the float's size.")))
         }
+        if let refusal = Self.drawerRefusal(args) { return reply(.failure(refusal)) }
         let sizing: (axis: SplitAxis, size: PaneExtent)?
         switch Self.pageSize(request.args) {
         case .failure(let error): return reply(.failure(error))
@@ -32,6 +33,8 @@ extension ControlResponder {
         let opened: Result<(WindowController, TabID, Int), ControlError>
         if request.args.float == true {
             opened = openFloatPage(address, cwd: folder, record: record, for: request)
+        } else if let drawer = args.drawer {
+            opened = openDrawerPage(address, at: DrawerEdge(drawer), cwd: folder, record: record, for: request)
         } else if request.args.newTab == true || request.args.dir == nil {
             opened = tabAnchor(request).flatMap { context in
                 let workspace = context.window.runningWorkspaces().first { $0.id == context.workspace }
@@ -106,21 +109,54 @@ extension ControlResponder {
         }
     }
 
-    // A float opens over its caller's tab, or the tab `pane` names.
+    private static func drawerRefusal(_ args: ControlArgs) -> ControlError? {
+        guard args.drawer != nil,
+            args.dir != nil || args.newTab == true || args.float == true || args.width != nil || args.height != nil
+        else { return nil }
+        return ControlError(
+            .badRequest,
+            "page.open takes drawer without dir, new_tab, float, width or height: a drawer keeps its edge's size.")
+    }
+
     private func openFloatPage(
         _ address: String, cwd: URL?, record: PaneRecord, for request: ControlRequest
+    ) -> Result<(WindowController, TabID, Int), ControlError> {
+        openOverTab(address, cwd: cwd, for: request) { _, controller, address, folder in
+            .success(controller.openFloatPage(address, cwd: folder, record: record))
+        }
+    }
+
+    // A page takes an idle shell's edge, and one running a program only with `force`.
+    private func openDrawerPage(
+        _ address: String, at edge: DrawerEdge, cwd: URL?, record: PaneRecord, for request: ControlRequest
+    ) -> Result<(WindowController, TabID, Int), ControlError> {
+        openOverTab(address, cwd: cwd, for: request) { place, controller, address, folder in
+            if request.args.force != true, let held = controller.drawerHandle(edge), held.page == nil,
+                let stakes = place.window.closeStakes(pane: held, in: place.id), stakes.needsForce
+            {
+                return .failure(stakes.refusal(closing: CloseWarning.drawerName(edge)))
+            }
+            return .success(controller.openDrawerPage(address, at: edge, cwd: folder, record: record))
+        }
+    }
+
+    // A float or drawer page opens in its caller's tab, or the tab `pane` names.
+    private func openOverTab(
+        _ address: String, cwd: URL?, for request: ControlRequest,
+        open: (TabPlace, TabController, String, URL?) -> Result<Int, ControlError>
     ) -> Result<(WindowController, TabID, Int), ControlError> {
         let place: Result<(window: WindowController, tab: TabID?), ControlError> =
             request.args.pane == nil
             ? caller(request).map { ($0.window, $0.tab) } : splitAnchor(request).map { ($0.window, $0.tab) }
         return place.flatMap { place in
             guard let tab = place.tab, let controller = place.window.controller(tab) else {
-                return .failure(ControlError(.refused, "No tab could open a float here."))
+                return .failure(ControlError(.refused, "No tab is open here."))
             }
             let local = controller.machine().name == nil
             let folder = local ? cwd ?? controller.sessionCWD : controller.sessionCWD
-            return Self.pageAddress(address, in: folder, local: local).map { address in
-                (place.window, tab, controller.openFloatPage(address, cwd: folder, record: record))
+            return Self.pageAddress(address, in: folder, local: local).flatMap { address in
+                open(TabPlace(window: place.window, id: tab), controller, address, folder)
+                    .map { (place.window, tab, $0) }
             }
         }
     }
@@ -130,11 +166,18 @@ extension ControlResponder {
         _ request: ControlRequest
     ) -> Result<(window: WindowController, tab: TabID, token: Int, cwd: URL?, heldIn: String?), ControlError> {
         if let place = pages.page(request.args.pane, for: request) {
-            return .success((place.window, place.tab, place.pane.token, nil, nil))
+            return .success((place.window, place.tab, place.pane.token, nil, Self.heldIn(place.pane)))
         }
         return pane(request.args.pane, for: request).map { place in
-            let heldIn = place.pane.location == .tree ? nil : place.pane.drawer != nil ? "a drawer" : "a float"
-            return (place.window, place.tab, place.pane.token, place.pane.cwd, heldIn)
+            (place.window, place.tab, place.pane.token, place.pane.cwd, Self.heldIn(place.pane))
+        }
+    }
+
+    private static func heldIn(_ pane: PaneHandle) -> String? {
+        switch pane.location {
+        case .tree: nil
+        case .drawer: "a drawer"
+        case .float: "a float"
         }
     }
 

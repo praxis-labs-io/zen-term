@@ -82,9 +82,9 @@ final class WindowControlCoordinator {
                 parent: parent, parentAddress: parentAddress, tabNamed: tabNamed ? true : nil)
         case .page(let page):
             return ListResult.Pane(
-                token: pane.token, drawer: nil, float: float, title: page.title, cwd: nil, busy: false, agent: nil,
-                name: pane.record.name, parent: parent, parentAddress: parentAddress, kind: "web",
-                url: page.url?.absoluteString)
+                token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: float, title: page.title,
+                cwd: nil, busy: false, agent: nil, name: pane.record.name, parent: parent,
+                parentAddress: parentAddress, kind: "web", url: page.url?.absoluteString)
         }
     }
 
@@ -375,7 +375,7 @@ final class WindowControlCoordinator {
             owner.floats.endScratch(in: tab, by: closer)
             return
         }
-        if c.isSinglePane, !c.isFloatPane(token: token) { return owner.removeTab(tab, by: closer) }
+        if c.isSinglePane, c.isTreePane(token: token) { return owner.removeTab(tab, by: closer) }
         c.close(pane: token, by: closer)
     }
 

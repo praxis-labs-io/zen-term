@@ -203,6 +203,24 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--float", "--wait-for", "Done"]))
     }
 
+    func test_openTakesADrawer_andSendsNoNewTab_andForceOnlyWithOne() throws {
+        let open = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--drawer", "right", "--force"])
+                as? PaneCommands.Open)
+        let args = open.args(loading: "localhost:3000")
+        XCTAssertEqual(args.drawer, .right)
+        XCTAssertEqual(args.force, true)
+        XCTAssertNil(args.newTab)
+        for extra in [
+            ["--split", "right"], ["--tab"], ["--float"], ["--width", "440pt"], ["--height", "0.5"],
+        ] {
+            XCTAssertThrowsError(
+                try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--drawer", "right"] + extra), "\(extra)")
+        }
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--drawer", "left"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "open", "localhost:3000", "--force"]))
+    }
+
     func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {
         let client = ControlClient(path: "/nowhere", caller: nil)
         XCTAssertEqual(WebPane.client(client).replyTimeout, 30)

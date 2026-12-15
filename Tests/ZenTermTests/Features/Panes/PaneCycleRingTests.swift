@@ -56,7 +56,7 @@ final class PaneCycleRingTests {
         mounted.tab.split(.vertical)
         mounted.settle()
         let panesOnly = Set(try walk(1, 2).dropLast())
-        mounted.tab.toggleBottomDrawer()
+        mounted.tab.toggleDrawer(.bottom)
         mounted.settle()
 
         let withDrawer = Set(try walk(1, 3).dropLast())

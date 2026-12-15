@@ -41,8 +41,8 @@ final class TabControllerSurfaceStartTests {
         controller.start()
         controller.view.layoutSubtreeIfNeeded()
         controller.split(.vertical)
-        controller.toggleBottomDrawer()
-        controller.toggleRightDrawer()
+        controller.toggleDrawer(.bottom)
+        controller.toggleDrawer(.right)
 
         #expect(starts.count == 4)
         #expect(Set(starts.map(\.id)) == Set(registered))
@@ -105,8 +105,8 @@ final class TabControllerSurfaceStartTests {
         controller.view.layoutSubtreeIfNeeded()
 
         controller.start()
-        controller.toggleBottomDrawer()
-        controller.toggleRightDrawer()
+        controller.toggleDrawer(.bottom)
+        controller.toggleDrawer(.right)
 
         #expect(configs.map(\.machine) == ["air", "air", "air"])
         #expect(configs.map(\.workingDirectory) == [folder, folder, folder])
@@ -245,7 +245,7 @@ final class TabControllerSurfaceStartTests {
     @Test func aDrawersLinkState_reachesItsHeader() throws {
         let controller = makeController()
         controller.start()
-        controller.toggleBottomDrawer()
+        controller.toggleDrawer(.bottom)
         let drawer = try #require(spawned.last)
 
         drawer.delegate?.surface(drawer, linkStateDidChange: .reconnecting)
@@ -258,7 +258,7 @@ final class TabControllerSurfaceStartTests {
     @Test func aDrawersSizeOwner_reachesItsHeader() throws {
         let controller = makeController()
         controller.start()
-        controller.toggleBottomDrawer()
+        controller.toggleDrawer(.bottom)
         let drawer = try #require(spawned.last)
 
         drawer.delegate?.surface(drawer, sizeOwnerDidChange: .machine("air"))

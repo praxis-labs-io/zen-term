@@ -71,7 +71,7 @@ final class TabControllerCloserTests {
     func aTabShutDown_endsEveryPaneFloatAndDrawerAsItsCloserAsked(_ closer: TerminalCloser) {
         tab.split(.vertical)
         _ = tab.openFloatPane(running: nil, cwd: nil, in: .zero)
-        tab.toggleBottomDrawer()
+        tab.toggleDrawer(.bottom)
         #expect(spawned.count == 4)
 
         tab.shutdown(by: closer)

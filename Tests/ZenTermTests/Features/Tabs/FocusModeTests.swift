@@ -36,7 +36,7 @@ final class FocusModeTests {
     }
 
     private func zoomedBottomDrawer() throws -> PanelHostView {
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         let drawer = try #require(mounted.drawers.first)
         run { tab.toggleZoom() }
         #expect(drawer.isZoomed)
@@ -47,7 +47,7 @@ final class FocusModeTests {
         let drawer = try zoomedBottomDrawer()
         let shell = try #require(mounted.surface(of: drawer))
 
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
 
         #expect(!drawer.isZoomed)
         #expect(!mounted.isShown(drawer), "the drawer is still on screen")
@@ -59,7 +59,7 @@ final class FocusModeTests {
     @Test func aClosedDrawersToggle_whileTheOtherDrawerIsZoomed_opensItZoomed() throws {
         let bottom = try zoomedBottomDrawer()
 
-        run { tab.toggleRightDrawer() }
+        run { tab.toggleDrawer(.right) }
 
         let right = try #require(mounted.drawers.first, "the right drawer did not open")
         #expect(right !== bottom)
@@ -70,14 +70,14 @@ final class FocusModeTests {
     }
 
     @Test func anOpenDrawerCoveredByAZoomedDrawer_takesFocusMode_onItsToggle() throws {
-        run { tab.toggleRightDrawer() }
+        run { tab.toggleDrawer(.right) }
         let right = try #require(mounted.drawers.first)
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         let bottom = try #require(mounted.drawers.first { $0 !== right })
         run { tab.toggleZoom() }
         #expect(bottom.isZoomed)
 
-        run { tab.toggleRightDrawer() }
+        run { tab.toggleDrawer(.right) }
 
         #expect(right.isZoomed, "Focus Mode did not move to the right drawer")
         #expect(mounted.isShown(right), "the right drawer closed")
@@ -87,7 +87,7 @@ final class FocusModeTests {
     }
 
     @Test func anOpenDrawerCoveredByAZoomedPane_takesFocusMode_onItsToggle() throws {
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
         let drawer = try #require(mounted.drawers.first)
         run { tab.navigate(.up) }
         let pane = try #require(mounted.focused)
@@ -96,14 +96,14 @@ final class FocusModeTests {
         #expect(pane.isZoomed)
         #expect(!mounted.isShown(drawer))
 
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
 
         #expect(drawer.isZoomed, "Focus Mode did not move to the drawer")
         #expect(mounted.isShown(drawer), "the drawer closed")
         #expect(!pane.isZoomed)
         #expect(mounted.focused === drawer)
 
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
 
         #expect(!drawer.isZoomed)
         #expect(!mounted.isShown(drawer), "its own toggle did not hide it")
@@ -114,7 +114,7 @@ final class FocusModeTests {
     @Test func aClosedDrawersToggle_whileAPaneIsZoomed_opensItZoomed() throws {
         let (zoomed, other) = try zoomedSplitPair()
 
-        run { tab.toggleBottomDrawer() }
+        run { tab.toggleDrawer(.bottom) }
 
         let drawer = try #require(mounted.drawers.first, "the drawer did not open")
         #expect(drawer.isZoomed)

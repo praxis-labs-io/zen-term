@@ -23,7 +23,8 @@ public enum PaneContent {
         return page
     }
 
-    func end(by closer: TerminalCloser) {
+    /// Ends the content: a terminal closed by `closer`, or a page.
+    public func end(by closer: TerminalCloser) {
         switch self {
         case .terminal(let surface): surface.terminate(by: closer)
         case .page(let page): page.end()
