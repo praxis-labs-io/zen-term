@@ -231,5 +231,5 @@
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
   ::-webkit-scrollbar-thumb { border: var(--zen-space-2) solid transparent; border-radius: 999px; background: var(--zen-divider) content-box; }
   ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--zen-ink-faint); }
-  html::-webkit-scrollbar { display: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 }
