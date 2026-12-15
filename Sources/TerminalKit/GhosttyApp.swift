@@ -55,9 +55,7 @@ final class GhosttyApp {
             supports_selection_clipboard: false,
             wakeup_cb: { _ in GhosttyApp.wakeup() },
             action_cb: { app, target, action in GhosttyApp.action(app, target, action) },
-            read_clipboard_cb: { ud, loc, state, mimes, mimesLen, _ in
-                GhosttyApp.readClipboard(ud, loc, state, mimes, mimesLen)
-            },
+            read_clipboard_cb: { ud, loc, state, _, _, _ in GhosttyApp.readClipboard(ud, loc, state) },
             confirm_read_clipboard_cb: { ud, confirm, state, request in
                 GhosttyApp.confirmReadClipboard(ud, confirm, state, request)
             },
@@ -231,44 +229,17 @@ final class GhosttyApp {
 
     private static let plainTextMime = "text/plain"
 
-    // Never answers UNAVAILABLE: libghostty drops that result for an OSC 52 read, which leaves the program waiting.
+    // Reads nothing: no ZenTerm key reaches ghostty's paste, so only a program asks. UNAVAILABLE leaves OSC 52 unanswered.
     private static func readClipboard(
-        _ userdata: UnsafeMutableRawPointer?,
-        _ location: ghostty_clipboard_e,
-        _ state: UnsafeMutableRawPointer?,
-        _ mimes: UnsafePointer<UnsafePointer<CChar>?>?,
-        _ mimesLen: Int
+        _ userdata: UnsafeMutableRawPointer?, _ location: ghostty_clipboard_e, _ state: UnsafeMutableRawPointer?
     ) -> ghostty_clipboard_read_result_e {
         guard location == GHOSTTY_CLIPBOARD_STANDARD,
             let surface = GhosttySurfaceHandle.surface(from: userdata), let ptr = surface.surfacePtr
         else { return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED }
-        let wantsText = (0..<mimesLen).contains { index in
-            mimes?[index].map { String(cString: $0) } == plainTextMime
-        }
-        completeClipboardRequest(ptr, state, text: wantsText ? TerminalPaste.text(.general) : nil)
+        var complete = ghostty_clipboard_complete_s(
+            contents: nil, contents_len: 0, available: nil, available_len: 0, confirmed: false, remember: false)
+        GhosttyInput.completeClipboardRequest(ptr, &complete, state)
         return GHOSTTY_CLIPBOARD_READ_STARTED
-    }
-
-    // Lists no types: a Kitty read that only lists them skips `confirmReadClipboard`, and would learn what was copied.
-    private static func completeClipboardRequest(
-        _ surfacePtr: ghostty_surface_t, _ state: UnsafeMutableRawPointer?, text: String?
-    ) {
-        plainTextMime.withCString { mime in
-            (text ?? "").utf8CString.withUnsafeBufferPointer { bytes in
-                var content = ghostty_clipboard_content_s(
-                    mime: mime, data: bytes.baseAddress, len: bytes.count - 1)
-                withUnsafePointer(to: &content) { contentPtr in
-                    var complete = ghostty_clipboard_complete_s(
-                        contents: text == nil ? nil : contentPtr,
-                        contents_len: text == nil ? 0 : 1,
-                        available: nil,
-                        available_len: 0,
-                        confirmed: false,
-                        remember: false)
-                    GhosttyInput.completeClipboardRequest(surfacePtr, &complete, state)
-                }
-            }
-        }
     }
 
     // Denies every program read, which answers it. Reached only under `clipboard-read = ask`: `deny` drops an OSC 52 read.
