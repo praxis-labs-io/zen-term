@@ -1018,9 +1018,9 @@ New modal surfaces compose the existing primitives.
   keeps the menu while its row stays selected (`reselect`). Typing, a theme or keymap reload, or the panel
   closing closes it. `presentConfirm(_:onConfirm:)` shows a confirm over the panel and returns the keyboard to
   its search field.
-  The command palette's Change Shortcut… opens a `ShortcutRecorder` over the palette, beside the row. A reload
-  while it records keeps the command selected, found by its action, and moves the recorder to the command's new
-  row. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
+  The command palette's Change Shortcut… opens a `ShortcutRecorder` where the menu was
+  (`PaletteOverlay.actionsPlacement`), pinned to the footer. A reload while it records keeps the command
+  selected, found by its action. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
   and an armed one takes every key.
   A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and

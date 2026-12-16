@@ -103,9 +103,27 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         originPins = nil
     }
 
-    func place(near anchor: NSView) {
-        self.anchor = anchor
-        reposition()
+    func place(near anchor: NSView, placement: ListPopover.Placement = .besideAnchor) {
+        switch placement {
+        case .besideAnchor:
+            self.anchor = anchor
+            reposition()
+        case .aboveTrailing(_, let inset):
+            pin(above: anchor, inset: inset)
+        }
+    }
+
+    // Constraints, so it follows the anchor and a note grows it upward. In a short window the bottom gives way, at a
+    // priority below the anchor's own layout.
+    private func pin(above anchor: NSView, inset: CGFloat) {
+        guard let host = superview else { return }
+        let bottom = bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -ListPopover.gap)
+        bottom.priority = .fittingSizeCompression
+        NSLayoutConstraint.activate([
+            trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -inset),
+            topAnchor.constraint(greaterThanOrEqualTo: host.topAnchor, constant: ListPopover.margin),
+            bottom,
+        ])
     }
 
     private func reposition() {

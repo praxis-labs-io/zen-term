@@ -156,6 +156,20 @@ struct CommandPaletteShortcutTests {
         #expect(palette.bubble == nil, "typing closes the note and filters")
     }
 
+    @Test func aReload_whileRecording_keepsACommandThatLooksLikeAnother() throws {
+        let palette = Palette([.renameTab])
+        let twin = PaletteCommand(title: "Rename Tab…", shortcut: "", category: .tabs, chord: .closeTab)
+        palette.rebind(.renameTab, to: "")
+        palette.commands.append(twin)
+        palette.overlay.refreshCommands()
+        palette.overlay.reselect(byIdentity: palette.overlay.rowIdentity(at: 2), near: 2)
+        #expect(palette.overlay.selected == 2)
+
+        palette.overlay.reapplyKeymap()
+
+        #expect(palette.overlay.selected == 2)
+    }
+
     @Test func aCommandThatLeavesTheList_endsItsRecording() throws {
         let palette = Palette()
         try palette.record("Rename Tab…")

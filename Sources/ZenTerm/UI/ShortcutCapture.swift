@@ -68,14 +68,17 @@ final class ShortcutCapture {
     }
 
     func begin(
-        over host: NSView?, near anchor: NSView, ownAction: KeyInterceptor.ReservedChord?, canRemove: Bool = true,
+        over host: NSView?, near anchor: NSView, placement: ListPopover.Placement = .besideAnchor,
+        ownAction: KeyInterceptor.ReservedChord?, canRemove: Bool = true,
         configure: (KeybindHintBubble) -> Void = { _ in }, onDismiss: @escaping () -> Void,
         onVerdict: @escaping (Verdict) -> Void
     ) {
         closeTimer?.cancel()
         hideHint()
         if let host {
-            showHint(over: host, near: anchor, canRemove: canRemove, configure: configure, onDismiss: onDismiss)
+            showHint(
+                over: host, near: anchor, placement: placement, canRemove: canRemove, configure: configure,
+                onDismiss: onDismiss)
         }
         let listen = { [weak self] in
             guard let self else { return }
@@ -145,8 +148,8 @@ final class ShortcutCapture {
     }
 
     private func showHint(
-        over host: NSView, near anchor: NSView, canRemove: Bool, configure: (KeybindHintBubble) -> Void,
-        onDismiss: @escaping () -> Void
+        over host: NSView, near anchor: NSView, placement: ListPopover.Placement, canRemove: Bool,
+        configure: (KeybindHintBubble) -> Void, onDismiss: @escaping () -> Void
     ) {
         let backdrop = BackdropView(onClick: onDismiss)
         backdrop.frame = host.bounds
@@ -157,7 +160,7 @@ final class ShortcutCapture {
         configure(bubble)
         host.addSubview(bubble)
         self.bubble = bubble
-        bubble.place(near: anchor)
+        bubble.place(near: anchor, placement: placement)
         guard let window = host.window else { return }
         dismissObservers = HoverCardView.windowDismissObservers(in: window, onDismiss: onDismiss)
     }

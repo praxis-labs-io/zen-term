@@ -77,10 +77,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         reload()
         let index = rows.indices.first { held != nil && action(at: $0) == held }
         reselect(byIdentity: index.flatMap { rowIdentity(at: $0) } ?? heldIdentity, near: index ?? heldIndex)
-        guard recorder.isOpen else { return }
-        guard index != nil else { return recorder.end() }
-        layoutSubtreeIfNeeded()
-        recorder.bubble?.place(near: rowViews[selected])
+        if index == nil { recorder.end() }
     }
 
     private func action(at index: Int) -> PaletteCommand.Action? {
@@ -197,9 +194,8 @@ final class CommandPaletteOverlay: PaletteOverlay {
 
     private func changeShortcut(of chord: KeyInterceptor.ReservedChord) {
         guard !isDismissing, action(at: selected) == .chord(chord) else { return }
-        reselect(byIdentity: rowIdentity(at: selected), near: selected)
         recorder.begin(
-            over: self, near: rowViews[selected], action: chord, namesDisplaced: true,
+            over: self, near: footer, placement: Self.actionsPlacement, action: chord, namesDisplaced: true,
             onSaved: { _, _ in },
             onFailedAfterClose: { [onShortcutFailed] failure in
                 onShortcutFailed(

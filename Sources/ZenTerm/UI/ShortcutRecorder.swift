@@ -26,7 +26,8 @@ final class ShortcutRecorder {
     var isOpen: Bool { session != nil }
 
     func begin(
-        over host: NSView?, near anchor: NSView, action: KeyInterceptor.ReservedChord, namesDisplaced: Bool = false,
+        over host: NSView?, near anchor: NSView, placement: ListPopover.Placement = .besideAnchor,
+        action: KeyInterceptor.ReservedChord, namesDisplaced: Bool = false,
         onSaved: @escaping (ShortcutWriter.Edit, ShortcutWriter.Displacement?) -> Void,
         onFailedAfterClose: @escaping (ShortcutWriter.Failure) -> Void,
         onClose: @escaping () -> Void
@@ -37,7 +38,8 @@ final class ShortcutRecorder {
             action: action, namesDisplaced: namesDisplaced, onSaved: onSaved,
             onFailedAfterClose: onFailedAfterClose, onClose: onClose)
         capture.begin(
-            over: host, near: anchor, ownAction: action, canRemove: ShortcutWriter.canRemove(action),
+            over: host, near: anchor, placement: placement, ownAction: action,
+            canRemove: ShortcutWriter.canRemove(action),
             configure: { bubble in
                 bubble.setCanResetToDefault(ShortcutWriter.canReset(action, in: .current))
                 bubble.onResetToDefault = { [weak self] in self?.record(.reset) }
