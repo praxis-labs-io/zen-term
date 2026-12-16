@@ -48,6 +48,8 @@ struct GeneralConfig: Equatable {
     var drawerResizeStep: CGFloat
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
+    // Holds names the palette cannot list now, such as a deleted tool float's, so they come back in place.
+    var favoriteCommands: [KeyInterceptor.ReservedChord] = []
     var paneHeaders = true
     // The sidebar lists agent processes, such as a dev server, under their agent.
     var agentProcesses = true

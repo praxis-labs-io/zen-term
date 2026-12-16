@@ -42,7 +42,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         self.local = local
         let resolved = commands()
         self.commands = resolved
-        self.rows = Self.grouped(resolved)
+        self.rows = Self.grouped(resolved, favorites: GeneralConfig.current.favoriteCommands)
         self.onRun = onRun
         super.init(
             placeholder: "Search commands",
@@ -128,7 +128,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         namesCategories = !q.isEmpty
         for case let row as CommandRowView in rowViews { row.namesCategory = namesCategories }
         if q.isEmpty {
-            rows = Self.grouped(commands)
+            rows = Self.grouped(commands, favorites: GeneralConfig.current.favoriteCommands)
         } else {
             rows =
                 commands
@@ -178,6 +178,13 @@ final class CommandPaletteOverlay: PaletteOverlay {
         guard case .command(let command) = rows[index] else { return [] }
         let run = RowMenu.Item(title: Self.runTitle, shortcut: .returnKey) { [onRun] in onRun(command.action) }
         var items = [run]
+        if let chord = command.chord {
+            let isFavorite = GeneralConfig.current.favoriteCommands.contains(chord)
+            items.append(
+                RowMenu.Item(title: isFavorite ? "Unfavorite" : "Favorite", shortcut: nil) { [onRun] in
+                    onRun(.setFavorite(chord, !isFavorite))
+                })
+        }
         if recorder.isAvailable, let chord = command.chord {
             items.append(
                 RowMenu.Item(title: "Change Shortcut…", shortcut: nil) { [weak self] in self?.changeShortcut(of: chord)
@@ -242,10 +249,13 @@ final class CommandPaletteOverlay: PaletteOverlay {
         onRun(command.action)
     }
 
-    private static func grouped(_ commands: [PaletteCommand]) -> [Row] {
-        var rows: [Row] = []
+    private static func grouped(
+        _ commands: [PaletteCommand], favorites: [KeyInterceptor.ReservedChord]
+    ) -> [Row] {
+        let leading = favorites.compactMap { favorite in commands.first { $0.chord == favorite } }
+        var rows: [Row] = leading.isEmpty ? [] : [.header("Favorites")] + leading.map { .command($0) }
         var current: CommandCategory?
-        for command in commands {
+        for command in commands where command.chord.map(favorites.contains) != true {
             if command.category != current {
                 rows.append(.header(command.category.title))
                 current = command.category

@@ -27,27 +27,29 @@ struct CommandPaletteActionsTests {
         CommandPaletteOverlay(commands: { [command] }, onRun: onRun, onDismiss: {})
     }
 
-    @Test func aToolFloatFromTheConfig_listsRunThenEdit_underItsName() {
+    @Test func aToolFloatFromTheConfig_listsItsActions_underItsName() {
         withProbeConfigured {
             var ran: [PaletteCommand.Action] = []
             let overlay = palette(CommandCatalog.spec(for: .toggleToolFloat("probe"))) { ran.append($0) }
             let items = overlay.menuGroups(at: overlay.selected).flatMap { $0 }
 
-            #expect(items.map(\.title) == ["Run", "Edit Tool Float…"])
-            #expect(items.map(\.shortcut) == [.returnKey, nil])
+            #expect(items.map(\.title) == ["Run", "Favorite", "Edit Tool Float…"])
+            #expect(items.map(\.shortcut) == [.returnKey, nil, nil])
             #expect(overlay.menuTitle(at: overlay.selected) == "Probe")
             #expect(overlay.barHintsForTesting.map(\.label) == ["Run", "Actions"])
 
             for item in items { item.run() }
-            #expect(ran == [.chord(.toggleToolFloat("probe")), .editToolFloat(probe)])
+            #expect(
+                ran == [
+                    .chord(.toggleToolFloat("probe")), .setFavorite(.toggleToolFloat("probe"), true),
+                    .editToolFloat(probe),
+                ])
         }
     }
 
     @Test func aCommandThatOnlyRuns_showsNoActions() {
         withProbeConfigured {
             let runOnly = [
-                CommandCatalog.spec(for: .toggleToolFloat(ToolFloat.scratch.id)),
-                CommandCatalog.spec(for: .newTab),
                 PaletteCommand(title: "Add Machine…", shortcut: "", category: .app, action: .addMachine),
                 PaletteCommand(
                     title: "Open linear.app", shortcut: "", category: .panes,

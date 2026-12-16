@@ -30,9 +30,11 @@ nonisolated struct ConfigChange: OptionSet {
 
     static let iconStyle = ConfigChange(rawValue: 1 << 13)
 
+    static let favorites = ConfigChange(rawValue: 1 << 14)
+
     static let all: ConfigChange = [
         .theme, .chromeLayout, .terminalBehavior, .floats, .keymap, .motion, .diagnostics, .updates,
-        .toolbarButtons, .toasts, .keepAwake, .menuBar, .iconStyle,
+        .toolbarButtons, .toasts, .keepAwake, .menuBar, .iconStyle, .favorites,
     ]
 
     static let userInfoKey = "ZenTerm.configChange"
@@ -59,6 +61,7 @@ nonisolated struct ConfigChange: OptionSet {
         if old.configDiagnostics != new.configDiagnostics { change.insert(.diagnostics) }
         if old.automaticUpdateChecks != new.automaticUpdateChecks { change.insert(.updates) }
         if old.hiddenToolbarButtons != new.hiddenToolbarButtons { change.insert(.toolbarButtons) }
+        if old.favoriteCommands != new.favoriteCommands { change.insert(.favorites) }
         if old.toastDuration != new.toastDuration { change.insert(.toasts) }
         if old.keepAwakeDisplay != new.keepAwakeDisplay || old.keepAwakeBatteryStop != new.keepAwakeBatteryStop
             || old.keepAwakeGrace != new.keepAwakeGrace

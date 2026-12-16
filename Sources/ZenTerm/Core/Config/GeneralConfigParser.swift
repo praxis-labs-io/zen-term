@@ -83,6 +83,8 @@ enum GeneralConfigParser {
                 }
             case "hide-toolbar-buttons":
                 config.hiddenToolbarButtons = parseHiddenToolbarButtons(value, &diagnostics)
+            case FavoriteCommands.key:
+                config.favoriteCommands = parseFavoriteCommands(value, &diagnostics)
             case "reduce-motion":
                 if let r = parseReduceMotion(value, &diagnostics) { config.reduceMotion = r }
             case "icon-style":
@@ -275,6 +277,29 @@ enum GeneralConfigParser {
             hidden.insert(button)
         }
         return hidden
+    }
+
+    private static func parseFavoriteCommands(
+        _ value: String, _ diagnostics: inout [ConfigDiagnostic]
+    ) -> [KeyInterceptor.ReservedChord] {
+        var favorites: [KeyInterceptor.ReservedChord] = []
+        for raw in value.split(separator: ",") {
+            let token = raw.trimmingCharacters(in: .whitespaces)
+            guard !token.isEmpty else { continue }
+            guard let command = KeyInterceptor.ReservedChord(token: token), command.surfaces.contains(.palette) else {
+                Log.warning(
+                    "GeneralConfig: `\(FavoriteCommands.key)` got `\(token)`, which the command palette does not list: "
+                        + "ignored",
+                    category: .config)
+                diagnostics.append(
+                    ConfigDiagnostic(
+                        scope: .setting(key: FavoriteCommands.key),
+                        problem: .ignoredListItem(got: token, expected: "an action in the command palette")))
+                continue
+            }
+            if !favorites.contains(command) { favorites.append(command) }
+        }
+        return favorites
     }
 
     private static func parseAgents(_ value: String) -> [String] {
