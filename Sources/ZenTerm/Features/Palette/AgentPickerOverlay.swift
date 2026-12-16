@@ -52,6 +52,13 @@ final class AgentPickerOverlay: PaletteOverlay {
         if let closing, byID[closing] == nil { dismissConfirm() }
     }
 
+    override func reapplyKeymap() {
+        let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
+        let heldIndex = selected
+        super.reapplyKeymap()
+        reselect(byIdentity: held, near: heldIndex)
+    }
+
     // Each place takes its machine's name, as the sidebar's ungrouped Agents rows do, so headers, search and
     // VoiceOver all read it.
     private static func shown(

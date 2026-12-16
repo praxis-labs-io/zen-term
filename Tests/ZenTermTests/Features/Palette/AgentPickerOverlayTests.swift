@@ -135,6 +135,18 @@ struct AgentPickerOverlayTests {
         #expect(picker.rowsForTesting[picker.selected].contains("Review the token store"))
     }
 
+    @Test func aConfigReload_keepsTheSelectedAgent_soClosePaneStillEndsIt() {
+        var closed: [SurfaceID] = []
+        let picker = AgentPickerOverlay(
+            items: closableFamily, onFocus: { _ in }, onClose: { closed.append($0) }, onDismiss: {})
+        picker.activateRow(at: 2)
+
+        picker.reapplyKeymap()
+
+        #expect(press(.closePane, in: picker))
+        #expect(closed == [closableFamily[1].id])
+    }
+
     @Test func aConfirm_leavesWithTheAgentItAsksAbout_andStaysWhenAnotherLeaves() {
         let picker = AgentPickerOverlay(items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         #expect(press(.closePane, in: picker))
