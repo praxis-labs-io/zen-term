@@ -25,7 +25,7 @@ class ControlView: NSView, HoverSuppressing {
 
     func pointerRestDidChange() {
         state.pointerRestDidChange()
-        if showsHover { pointerDidArrive() }
+        if state.showsHover { pointerDidArrive() }
     }
 
     func easeFill(_ color: NSColor, from start: CGColor? = nil) { state.easeFill(color, from: start) }
@@ -44,7 +44,7 @@ class ControlView: NSView, HoverSuppressing {
 
     override func mouseEntered(with event: NSEvent) {
         state.pointerEntered()
-        if showsHover { pointerDidArrive() }
+        if state.showsHover { pointerDidArrive() }
     }
 
     override func mouseMoved(with event: NSEvent) { state.pointerMoved() }
