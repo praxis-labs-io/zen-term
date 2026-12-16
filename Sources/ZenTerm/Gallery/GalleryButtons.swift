@@ -45,6 +45,8 @@
                 AppButton(title: "View on GitHub", variant: .link, arrow: .outside),
                 hovered(AppButton(title: "Hover", variant: .link, arrow: .outside)),
                 AppButton(title: "Quiet", variant: .quietLink, arrow: .within),
+                AppButton(title: "12", variant: .quietLink, arrow: .folded),
+                AppButton(title: "12", variant: .quietLink, arrow: .unfolded),
             ]
         }
 
