@@ -1197,15 +1197,15 @@ final class RepoPickerWorktreeRowTests {
         #expect(parent.content.ink == .normal)
     }
 
-    @Test func aWorkspaceScoresAtLeastAsWellAsAddWorkspace_soItKeepsTheSelection() {
-        let overlay = makeRepoPicker(entries: [workspace("Work", path: path("work"))])
+    @Test func addWorkspace_takesTheSelectionOnlyWithAHigherScoreThanAWorkspace() {
+        let overlay = makeRepoPicker(entries: [workspace("Add Worker", path: path("worker"))])
         mount(overlay)
 
-        type("wor", into: overlay)
-        #expect(shape(of: overlay).prefix(2) == ["new", "add"])
-        #expect(selectedTitle(in: overlay) == "Work")
-
         type("add w", into: overlay)
+        #expect(shape(of: overlay).prefix(2) == ["new", "add"])
+        #expect(selectedTitle(in: overlay) == "Add Worker", "a tie goes to the workspace")
+
+        type("add works", into: overlay)
         #expect(selectedTitle(in: overlay) == "Add Workspace…")
     }
 
