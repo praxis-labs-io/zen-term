@@ -45,11 +45,12 @@ enum ShortcutWriter {
             return (overrides, nil)
         case .reset:
             let defaults = KeymapDefaults.chords(of: action)
-            let refusals = defaults.compactMap { chord in
-                config.keymap[chord].flatMap(configFloatID) == nil
-                    ? nil : ShortcutCapture.refusal(of: chord, ownAction: action, keymap: config.keymap)
+            let held = defaults.filter { chord in config.keymap[chord].flatMap { configFloatID($0) } != nil }
+            if let chord = held.first, held.count == defaults.count,
+                let reason = ShortcutCapture.refusal(of: chord, ownAction: action, keymap: config.keymap)
+            {
+                throw Failure(message: reason)
             }
-            if let reason = refusals.first, refusals.count == defaults.count { throw Failure(message: reason) }
             overrides.bind(action, to: defaults)
             return (overrides, defaultChordConflict(for: action, in: config))
         }
