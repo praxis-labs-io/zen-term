@@ -33,7 +33,9 @@ struct CommandPaletteShortcutTests {
         }
 
         var field: NSTextField? { Palette.field(in: overlay, for: overlay) }
-        var selectedTitle: String? { (overlay.rowViews[overlay.selected] as? SelectableRowView)?.title }
+        var selectedTitle: String? {
+            overlay.rowViews.compactMap { $0 as? SelectableRowView }.first { $0.isSelected }?.title
+        }
         var bubble: KeybindHintBubble? { overlay.subviews.compactMap { $0 as? KeybindHintBubble }.first }
 
         func select(_ title: String) {

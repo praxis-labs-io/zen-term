@@ -139,6 +139,10 @@ struct ShortcutWriterTests {
         let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
         #expect(!ShortcutWriter.canRemove(.toggleToolFloat("lazygit")))
         #expect(!ShortcutWriter.canReset(.toggleToolFloat("lazygit"), in: floats))
+        let beaten = config(
+            "float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\nkeybind = new_tab=cmd+shift+opt+ctrl+y\n")
+        #expect(KeybindConflict.all(in: beaten).map(\.loser) == [.toggleToolFloat("lazygit")])
+        #expect(!ShortcutWriter.canReset(.toggleToolFloat("lazygit"), in: beaten))
         #expect(ShortcutWriter.canRemove(.toggleToolFloat(ToolFloat.scratch.id)))
         #expect(
             ShortcutWriter.canReset(
