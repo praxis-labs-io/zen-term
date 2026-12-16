@@ -76,10 +76,24 @@ final class CommandPaletteOverlay: PaletteOverlay {
         let held = action(at: selected)
         let heldIdentity = held == nil ? nil : rowIdentity(at: selected)
         let heldIndex = selected
+        let wasFavorite = favoriteRows.contains(heldIndex)
         reload()
-        let index = rows.indices.first { held != nil && action(at: $0) == held }
+        let moved = rows.indices.first { held != nil && action(at: $0) == held }
+        let leftFavorites = wasFavorite && moved.map(favoriteRows.contains) == false
+        let index = leftFavorites ? rowReplacingFavorite(at: heldIndex) : moved
         reselect(byIdentity: index.flatMap { rowIdentity(at: $0) } ?? heldIdentity, near: index ?? heldIndex)
-        if index == nil { recorder.end() }
+        if index == nil || leftFavorites { recorder.end() }
+    }
+
+    private var favoriteRows: Range<Int> {
+        guard case .header(Self.favoritesHeading)? = rows.first else { return 0..<0 }
+        let next = rows.dropFirst().firstIndex { if case .header = $0 { true } else { false } }
+        return 1..<(next ?? rows.count)
+    }
+
+    private func rowReplacingFavorite(at index: Int) -> Int {
+        let favorites = favoriteRows
+        return favorites.contains(index) ? index : favorites.last ?? defaultSelectionIndex()
     }
 
     private func action(at index: Int) -> PaletteCommand.Action? {
@@ -251,11 +265,13 @@ final class CommandPaletteOverlay: PaletteOverlay {
         onRun(command.action)
     }
 
+    private static let favoritesHeading = "Favorites"
+
     private static func grouped(
         _ commands: [PaletteCommand], favorites: [KeyInterceptor.ReservedChord]
     ) -> [Row] {
         let leading = favorites.compactMap { favorite in commands.first { $0.chord == favorite } }
-        var rows: [Row] = leading.isEmpty ? [] : [.header("Favorites")] + leading.map { .command($0) }
+        var rows: [Row] = leading.isEmpty ? [] : [.header(favoritesHeading)] + leading.map { .command($0) }
         var current: CommandCategory?
         for command in commands where command.chord.map(favorites.contains) != true {
             if command.category != current {

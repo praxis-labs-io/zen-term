@@ -42,7 +42,7 @@ final class RepoPickerWorktreeRowTests {
         #expect(
             listed(in: overlay) == ["open:alpha", "open:beta", "workspace:gamma", "workspace:delta"],
             "closed workspaces keep the config's order rather than the alphabet's")
-        #expect(shape(of: overlay).prefix(4) == ["# New", "new", "add", "# This Mac"])
+        #expect(shape(of: overlay).prefix(4) == ["# New", "new", "add", "# Workspaces"])
         #expect(
             overlay.rowViews.compactMap { ($0 as? WorkspacePickerRowView)?.state } == [.open, .otherWindow],
             "open rows say where they are open, closed ones say nothing")

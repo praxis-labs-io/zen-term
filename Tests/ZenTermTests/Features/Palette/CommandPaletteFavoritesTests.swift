@@ -86,17 +86,34 @@ struct CommandPaletteFavoritesTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func aReload_thatMovesACommand_keepsItSelected(_ becomesFavorite: Bool) throws {
-        setFavorites(becomesFavorite ? [.newTool] : [.newTool, .closePane])
+    @Test func aCommandMadeAFavorite_staysSelectedInItsNewPlace() throws {
+        setFavorites([.newTool])
         let overlay = palette()
         try select("Close Pane", in: overlay)
 
-        setFavorites(becomesFavorite ? [.newTool, .closePane] : [.newTool])
+        setFavorites([.newTool, .closePane])
         overlay.reapply(.favorites)
 
         #expect(overlay.menuTitle(at: overlay.selected) == "Close Pane")
-        #expect(titles(overlay).prefix(3).contains("Close Pane") == becomesFavorite)
+        #expect(titles(overlay).prefix(3).contains("Close Pane"))
+    }
+
+    @Test(arguments: [
+        ([KeyInterceptor.ReservedChord.newTool, .closePane, .renameTab], "Rename Tab…"),
+        ([.newTool, .renameTab, .closePane], "Rename Tab…"),
+        ([.closePane], "New Tab"),
+    ])
+    func anUnfavoritedCommand_leavesTheSelectionWhereItWas(
+        _ favorites: [KeyInterceptor.ReservedChord], _ selected: String
+    ) throws {
+        setFavorites(favorites)
+        let overlay = palette()
+        try select("Close Pane", in: overlay)
+
+        setFavorites(favorites.filter { $0 != .closePane })
+        overlay.reapply(.favorites)
+
+        #expect(overlay.menuTitle(at: overlay.selected) == selected)
     }
 
     @Test func aFavoritesChange_leavesTheOtherPickersAlone() {

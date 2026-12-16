@@ -96,6 +96,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var actionsRow: AnyHashable?
     private var actionsShown: [[String]] = []
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
+    private var settledListHeight: CGFloat = 0
     private lazy var listHeight: NSLayoutConstraint = {
         let height = scrollView.heightAnchor.constraint(equalToConstant: Self.maxListHeight)
         height.priority = Self.listHeightPriority
@@ -229,6 +230,24 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     // What the rows read. Any other change leaves the list and its selection alone.
     var readsConfig: ConfigChange { [.keymap, .floats] }
+
+    // Scrolls no further than it must, and never past the first of the rows. The list may still be growing to its height.
+    func revealRows(_ range: ClosedRange<Int>) {
+        guard window != nil, laidOutRows.indices.contains(range.lowerBound),
+            laidOutRows.indices.contains(range.upperBound),
+            let scroll = laidOutRows[range.lowerBound].view.enclosingScrollView, let document = scroll.documentView
+        else { return }
+        document.layoutSubtreeIfNeeded()
+        let frames = [range.lowerBound, range.upperBound].map { index in
+            let row = laidOutRows[index].view
+            return row.convert(row.bounds, to: document).insetBy(dx: 0, dy: -listVerticalInset)
+        }
+        let clip = scroll.contentView
+        let top = min(max(clip.bounds.minY, frames[1].maxY - settledListHeight), frames[0].minY)
+        guard top > clip.bounds.minY else { return }
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top))
+        scroll.reflectScrolledClipView(clip)
+    }
 
     func reapply(_ change: ConfigChange) {
         if !change.isDisjoint(with: readsConfig) { reapplyKeymap() }
@@ -365,6 +384,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func setListHeight(_ height: CGFloat) {
+        settledListHeight = height
         guard animatesNextReload, !Motion.isReduceMotionEnabled() else {
             listHeight.constant = height
             return
