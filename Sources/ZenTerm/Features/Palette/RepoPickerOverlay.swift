@@ -212,7 +212,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     // A listed workspace no name matched is there for its machine's name. Add Workspace… fuzzily matches too many names
     // a person might give a new workspace, so it holds the selection only while the query spells it.
     private func bestMatch(_ query: String, among workspaces: [Int]) -> Int {
-        let branch = WorkspacePickerRowView.branch
+        let branch = { WorkspacePickerRowView.branch(of: $0) }
         if let exact = workspaces.first(where: {
             WorkspacePickerList.isNamed(lines[$0].row, query, branch: branch)
         }) {
@@ -379,7 +379,7 @@ final class RepoPickerOverlay: PaletteOverlay {
             open: open, elsewhere: elsewhere, entries: entries, listings: listings,
             configured: configuredPaths, owners: worktreeOwners, machines: machineEntries)
         lines = WorkspacePickerList.list(
-            machines, query: newWorkspaceName(query), branch: WorkspacePickerRowView.branch)
+            machines, query: newWorkspaceName(query), branch: { WorkspacePickerRowView.branch(of: $0) })
     }
 
     override func returnAction(at index: Int) -> String? {
