@@ -303,6 +303,22 @@ final class WindowControlCoordinator {
         c.close(pane: token, by: closer)
     }
 
+    func requestClose(
+        agent surface: SurfaceID, refusing action: OfflineMachineGate.Action = .closeAgent,
+        over picker: PaletteOverlay? = nil
+    ) {
+        guard let found = pane(where: { $0.surfaceID == surface }), found.pane.drawer == nil,
+            let c = owner.controller(found.tab)
+        else { return }
+        let lastPane = c.isSinglePane && found.pane.location == .tree
+        owner.confirmClosing(found.pane, in: found.tab, lastPane: lastPane, refusing: action, over: picker) {
+            [weak self] in
+            guard let self, let live = self.pane(where: { $0.surfaceID == surface }), live.tab == found.tab
+            else { return }
+            self.removePane(live.pane.token, in: live.tab, by: .user)
+        }
+    }
+
     func closeStakes(atPath path: URL) -> CloseStakes {
         let tabs = tabsClosing(atPath: path)
         let children = removalStakes(atPath: path)

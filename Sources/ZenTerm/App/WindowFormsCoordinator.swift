@@ -98,6 +98,10 @@ final class WindowFormsCoordinator {
                 owner?.closeModal()
                 owner?.jumpToAgent(surface)
             },
+            onClose: { [weak owner] surface in
+                guard let picker = owner?.modal?.overlay as? AgentPickerOverlay else { return }
+                owner?.controlCoordinator.requestClose(agent: surface, over: picker)
+            },
             onDismiss: { [weak owner] in owner?.closeModal() }
         )
         owner.presentModal(picker, kind: .agentPicker)
@@ -249,14 +253,9 @@ final class WindowFormsCoordinator {
         _ picker: RepoPickerOverlay, _ worktree: Worktree, from parent: Workspace, prompt: ConfirmPrompt
     ) {
         let name = worktree.name
-        let card = ConfirmCard(
-            prompt,
-            onCancel: { [weak picker] in picker?.dismissConfirm() },
-            onConfirm: { [weak self, weak picker] in
-                picker?.dismissConfirm()
-                self?.beginWorktreeRemoval(worktree, from: parent, named: name)
-            })
-        picker.presentConfirm(card)
+        picker.presentConfirm(prompt) { [weak self] in
+            self?.beginWorktreeRemoval(worktree, from: parent, named: name)
+        }
     }
 
     private func beginWorktreeRemoval(_ worktree: Worktree, from parent: Workspace, named name: String) {

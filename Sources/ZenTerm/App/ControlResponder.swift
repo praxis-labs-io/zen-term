@@ -239,7 +239,7 @@ struct ControlResponder {
             return .failure(ControlError(.notFound, "There is no action named \(name). The actions are \(names)."))
         }
         guard keyWindow() != nil || action == .newWindow else { return .failure(.noWindow) }
-        runAction(action)
+        if keyWindow()?.modal?.kind.ignoresFromZen(action) != true { runAction(action) }
         return .success(NoPayload())
     }
 
