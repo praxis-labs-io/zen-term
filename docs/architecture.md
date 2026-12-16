@@ -563,7 +563,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   offline machine lists only its open workspaces. A folder names a workspace on one machine, so a row of another
   machine never resolves to this Mac's entries, worktrees or git status.
   The picker opens on its first row, New Workspace (on This Mac with a second machine). With no query a refresh
-  keeps the selected row and leaves the list where it is scrolled.
+  keeps the selected row, and leaves the list where it is scrolled until the user moves the selection.
   A query leaves one New Workspace row, for the machine in focus, and shows Add Workspace… only when it matches. It ranks
   within each of a machine's three blocks, never across machines, and selects the row it names in full, else its best match. A query matches a
   row's names: its title, and a worktree's folder and branch or short head. A query that matches another machine's name

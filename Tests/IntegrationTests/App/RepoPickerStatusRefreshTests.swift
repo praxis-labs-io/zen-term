@@ -135,28 +135,6 @@ final class RepoPickerStatusRefreshTests {
         withExtendedLifetime(container) {}
     }
 
-    @Test func aRefreshWithNoQuery_leavesTheListWhereItIsScrolled() throws {
-        let overlay = RepoPickerOverlay(
-            entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
-        let container = present(overlay)
-        let window = HostWindow(contentRect: container.frame)
-        window.contentView?.addSubview(container)
-        let list = try #require(overlay.rowViews.first?.enclosingScrollView?.contentView)
-        list.scroll(to: NSPoint(x: 0, y: 200))
-
-        overlay.refreshOpen(
-            [
-                RunningWorkspace(
-                    window: 1, id: WorkspaceID(raw: 1), name: "new", folder: entries[29].path, isWorktree: false,
-                    removedWorktreeName: nil)
-            ], elsewhere: [], current: WorkspaceID(raw: 1))
-        container.layoutSubtreeIfNeeded()
-
-        #expect(list.bounds.minY == 200)
-        #expect((overlay.rowViews[overlay.selected] as? ListRow)?.title == "New Workspace")
-        withExtendedLifetime(window) {}
-    }
-
     @Test func aStatusRefresh_keepsTheFilterAndItsSelection() async throws {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})

@@ -386,6 +386,19 @@ final class PaletteInteractionTests {
         #expect(chosen == nil)
     }
 
+    @Test func aLeadingSpace_isNoPartOfTheQuery() {
+        let overlay = makeRepoPicker(entries: [workspace("alpha"), workspace("beta")])
+        mount(overlay)
+        send(Self.moveDown, to: overlay)
+        let selected = overlay.selected
+
+        type(" ", into: overlay)
+        #expect(overlay.selected == selected, "a reload would take the selection back to the first row")
+
+        type(" beta", into: overlay)
+        #expect(overlay.currentQuery == "beta")
+    }
+
     @Test func repoPicker_downArrowReachesAddRowAndActivatesIt() throws {
         var chosen: Workspace?
         var addOpened = false

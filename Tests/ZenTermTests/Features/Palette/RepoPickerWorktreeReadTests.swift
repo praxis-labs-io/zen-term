@@ -4,6 +4,7 @@ import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @MainActor
 @Suite(.serialized, .leakChecked, .reducedMotion, .fakeRunner, .scopedAppConfig)
@@ -234,17 +235,8 @@ final class RepoPickerWorktreeReadTests {
             onDismiss: {})
         overlay.translatesAutoresizingMaskIntoConstraints = true
         overlay.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
-        stepOntoAWorkspace(overlay)
+        overlay.stepOntoAWorkspace()
         return overlay
-    }
-
-    private func stepOntoAWorkspace(_ overlay: RepoPickerOverlay) {
-        let rows = overlay.rowViews.map { $0 as? WorkspacePickerRowView }
-        let others = rows.indices.filter { rows[$0].map { $0.state != .current } ?? false }
-        guard let target = others.first(where: { rows[$0]?.state != nil }) ?? others.first else { return }
-        while overlay.selected != target {
-            _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
-        }
     }
 
     private func workspace(_ name: String) -> Workspace {
