@@ -16,11 +16,11 @@ nonisolated struct RecentPage: Codable, Equatable, Identifiable, Sendable {
         "\(machine ?? "")\n\(address.absoluteString)"
     }
 
-    // Nil for a page with no address a later launch can load.
+    // Nil for a page with no address a later launch can load, and for a temporary file.
     init?(url: URL, file: URL? = nil, title: String, contentType: String? = nil, machine: String? = nil) {
         let address = (file ?? url).absoluteURL
         guard let scheme = address.scheme?.lowercased(), ["http", "https", "file"].contains(scheme),
-            !Self.isServedFolder(address)
+            !Self.isServedFolder(address), !Self.isTemporary(address)
         else { return nil }
         self.address = address
         self.machine = machine
@@ -36,6 +36,11 @@ nonisolated struct RecentPage: Codable, Equatable, Identifiable, Sendable {
             url: shown.url, file: shown.file, title: page.title, contentType: shown.contentType,
             machine: page.tunnel?.machine)
     }
+
+    // A history stored before temporary files were left out still holds some.
+    var isTemporary: Bool { Self.isTemporary(address) }
+
+    private static func isTemporary(_ url: URL) -> Bool { url.isFileURL && HeaderAddress.isTemporary(url) }
 
     // ZenTerm Server serves a folder under a random 32 digit hex token, which ends with that server run.
     private static func isServedFolder(_ url: URL) -> Bool {

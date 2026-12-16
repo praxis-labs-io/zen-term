@@ -1,5 +1,6 @@
 import AppKit
 import PageKit
+import Synchronization
 import Testing
 import ZenTermTestSupport
 
@@ -43,7 +44,7 @@ struct PageAddressListTests {
 
         #expect(pane.caption == "This Pane")
         #expect(
-            pane.suggestions.map(\.row.title) == ["Settings", "Getting Started", "example.com", "specs/web-pane.md"])
+            pane.suggestions.map(\.row.title) == ["Settings", "Getting Started", "example.com", "web-pane.md"])
         #expect(pane.suggestions.map(\.row.note) == [nil, "Current", nil, nil])
     }
 
@@ -54,7 +55,7 @@ struct PageAddressListTests {
         #expect(rows[1].titleSuffix == "example.com/docs/start")
         #expect(rows[1].leading == .process(.web))
         #expect(rows[2].titleSuffix == nil, "a title that is only the host gives way to the address")
-        #expect(rows[3].titleSuffix == nil, "a file whose title is its name shows its short path once")
+        #expect(rows[3].titleSuffix == "specs", "a file whose title is its name shows its folder beside it")
     }
 
     @Test func openPagesListsThePagesElsewhere_withTheirWorkspace() {
@@ -198,6 +199,38 @@ struct PageAddressListTests {
             #expect(submitted == ["https://brand-new.test"])
             #expect(!picker.isOpen)
             #expect(ended == 2)
+        }
+    }
+
+    @Test func aMissingFileLeavesAnOpenPicker_unlessARowIsHighlighted() async throws {
+        let gone = Mutex(false)
+        let history = PageHistory(file: nil) { _ in gone.withLock { $0 } }
+        let spec = URL(fileURLWithPath: "/work/spec.md")
+        history.record(try #require(RecentPage(url: spec, title: "Spec")), shownBy: NSObject())
+        try await withBareWindow(size: NSSize(width: 900, height: 600)) { window in
+            let contentView = try #require(window.contentView)
+            let picker = AddressPicker(anchor: contentView, boundsView: contentView)
+            defer { picker.close() }
+            picker.source = {
+                PageAddressList(history: [], openPages: [], recent: history.listed, workspace: nil, machine: nil)
+            }
+
+            picker.open()
+            #expect(picker.shownRowCount == 1)
+            gone.withLock { $0 = true }
+            history.checkFiles()
+            await history.checking?.value
+            #expect(picker.shownRowCount == 0)
+
+            gone.withLock { $0 = false }
+            history.checkFiles()
+            await history.checking?.value
+            #expect(picker.shownRowCount == 1)
+            #expect(picker.keepsArrow(1))
+            gone.withLock { $0 = true }
+            history.checkFiles()
+            await history.checking?.value
+            #expect(picker.shownRowCount == 1, "the list changed under a highlighted row")
         }
     }
 

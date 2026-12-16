@@ -86,6 +86,27 @@ struct HeaderAddressTests {
         #expect(oneFolder.fitted(within: 15, measure: byCharacter).shown == "/…/index.html")
     }
 
+    @Test func shortFolder_cutsTheMiddle_andKeepsTheFolderNearestTheFile() {
+        #expect(file("/Users/me/Dev/other/a.md").shortFolder(within: 32) == "~/Dev/other")
+        #expect(file("/Users/me/a.md").shortFolder(within: 32) == "~")
+        #expect(file("/a.md").shortFolder(within: 32) == "/")
+        #expect(file("/Users/me/Dev/app/a.md").shortFolder(within: 32) == "")
+        #expect(file("/tmp/run/a.md").shortFolder(within: 32) == "/tmp/run")
+        let deep = file("/Users/me/.gemini/antigravity-cli/brain/b2ba5d85-2c37-4369-9092-d6ff3cbcb6b7/scratch/a.md")
+        #expect(deep.shortFolder(within: 32) == "~/.gemini/…/scratch")
+        #expect(deep.shortFolder(within: 12) == "~/…/scratch")
+        let long = file("/Users/me/feature-zen-1366-prettify-address-picker-rows-and-filter-or/a.md")
+        #expect(long.shortFolder(within: 32) == "~/feature-zen-1…ws-and-filter-or")
+    }
+
+    @Test func shortSite_dropsALongQuery_thenCutsTheMiddleOfThePath() throws {
+        #expect(try site("https://a.com/s?q=cat#top").shortSite(within: 32) == "a.com/s?q=cat#top")
+        #expect(
+            try site("https://docs.github.com/en/actions/reference/workflows/syntax?tool=cli").shortSite(within: 32)
+                == "docs.github.com/…/syntax")
+        #expect(try site("https://my-app-git-feature-team-preview.vercel.app/").shortSite(within: 32).count == 32)
+    }
+
     @Test func editing_holdsTheFullAddress() throws {
         #expect(try site("https://www.example.com/").full == "https://www.example.com/")
         #expect(file("/Users/me/Dev/app/specs/web-pane.md").full == "/Users/me/Dev/app/specs/web-pane.md")

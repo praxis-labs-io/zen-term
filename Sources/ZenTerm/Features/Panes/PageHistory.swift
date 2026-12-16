@@ -5,6 +5,7 @@ import ServerKit
 
 extension Notification.Name {
     static let pageHistoryDidClear = Notification.Name("ZenTerm.pageHistoryDidClear")
+    static let pageHistoryFilesDidChange = Notification.Name("ZenTerm.pageHistoryFilesDidChange")
 }
 
 // The pages every web pane has shown, newest first, kept in one file per build flavor since two builds would overwrite
@@ -32,6 +33,11 @@ final class PageHistory {
     }
 
     private(set) var pages: [RecentPage] = []
+    // Kept in `pages`, since a branch switch or a mounted disk can bring a file back.
+    private var missing: Set<URL> = []
+    private var shownSinceCheck: Set<URL> = []
+    private(set) var checking: Task<Void, Never>?
+    private let isMissing: @Sendable (URL) -> Bool
     private let file: URL?
     private let clock: MainClock
     private let shown = NSMapTable<AnyObject, NSString>.weakToStrongObjects()
@@ -44,20 +50,47 @@ final class PageHistory {
     private(set) var isStored = true
 
     // With no file, the history ends with the app.
-    init(file: URL?, clock: MainClock = TimerClock()) {
+    init(
+        file: URL?, clock: MainClock = TimerClock(),
+        isMissing: @escaping @Sendable (URL) -> Bool = PageHistory.isGone
+    ) {
         self.file = file
+        self.isMissing = isMissing
         self.clock = clock
         guard let file else { return }
         reading = Task {
             let stored = await Self.read(file)
             reading = nil
             if keepsStored { pages = Self.merged(pages + stored) }
+            checkFiles()
             if needsSave { save() }
+        }
+    }
+
+    // The pages whose files on this Mac were there at the last check. Another machine's files are not checked.
+    var listed: [RecentPage] { pages.filter { $0.machine != nil || !missing.contains($0.address) } }
+
+    // A check still running, as on a disk that does not answer, is left to finish rather than joined by another.
+    func checkFiles() {
+        guard checking == nil else { return }
+        let files = pages.filter { $0.machine == nil }.compactMap(\.file)
+        guard !files.isEmpty else { return }
+        shownSinceCheck = []
+        checking = Task {
+            let found = await Self.missing(among: files, isMissing).subtracting(shownSinceCheck)
+            checking = nil
+            guard found != missing else { return }
+            missing = found
+            NotificationCenter.default.post(name: .pageHistoryFilesDidChange, object: self)
         }
     }
 
     // A viewer still on the page it showed last refreshes its title, so a reload moves nothing to the top.
     func record(_ page: RecentPage, shownBy viewer: AnyObject) {
+        if page.machine == nil, let file = page.file {
+            missing.remove(file)
+            shownSinceCheck.insert(file)
+        }
         let last = shown.object(forKey: viewer) as String?
         for id in Set([last, page.id].compactMap { $0 }) { titles.removeValue(forKey: id)?() }
         shown.setObject(page.id as NSString, forKey: viewer)
@@ -112,11 +145,24 @@ final class PageHistory {
     @concurrent private static func read(_ file: URL) async -> [RecentPage] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [] }
         do {
-            return try JSONDecoder().decode([RecentPage].self, from: Data(contentsOf: file))
+            let stored = try JSONDecoder().decode([RecentPage].self, from: Data(contentsOf: file))
+            return stored.filter { !$0.isTemporary }
         } catch {
             Log.warning("PageHistory: could not read \(file.path): \(error)", category: .config)
             return []
         }
+    }
+
+    @concurrent private static func missing(
+        among files: [URL], _ isMissing: @Sendable (URL) -> Bool
+    ) async -> Set<URL> {
+        Set(files.filter(isMissing))
+    }
+
+    // A file the app may not read, or whose disk fails, is still there.
+    nonisolated static func isGone(_ file: URL) -> Bool {
+        var info = stat()
+        return stat(file.path, &info) != 0 && [ENOENT, ENOTDIR].contains(errno)
     }
 
     @concurrent private static func write(_ pages: [RecentPage], to file: URL) async -> Bool {

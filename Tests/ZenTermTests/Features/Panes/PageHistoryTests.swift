@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 import Testing
 import ZenTermAppTestSupport
 import ZenTermTestSupport
@@ -194,6 +195,88 @@ struct PageHistoryTests {
 
         #expect(history.pages.isEmpty)
         #expect(relaunched.pages.isEmpty)
+    }
+
+    @Test func aStoredPageWhoseFileIsGone_isNotListed_onceTheHistoryLoads() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try store([
+            try page("file:///work/gone.md"), try page("file:///work/kept.md"),
+            try page("file:///work/gone.md", on: "c1"), try page("http://localhost:3000/"),
+        ])
+        let history = PageHistory(file: file) { $0.lastPathComponent == "gone.md" }
+
+        await history.finishSaving()
+        await history.checking?.value
+
+        #expect(
+            history.listed.map(\.id) == [
+                "\nfile:///work/kept.md", "c1\nfile:///work/gone.md", "\nhttp://localhost:3000/",
+            ])
+    }
+
+    @Test func aFileThatGoesMissing_leavesTheListAtTheNextCheck_andReturnsWhenItIsBack() async throws {
+        let gone = Mutex(false)
+        let history = PageHistory(file: nil) { _ in gone.withLock { $0 } }
+        history.record(try page("file:///work/spec.md"), shownBy: NSObject())
+
+        gone.withLock { $0 = true }
+        history.checkFiles()
+        await history.checking?.value
+        #expect(history.listed.isEmpty)
+        #expect(addresses(history) == ["file:///work/spec.md"])
+
+        gone.withLock { $0 = false }
+        history.checkFiles()
+        await history.checking?.value
+        #expect(addresses(history) == history.listed.map(\.address.absoluteString))
+    }
+
+    @Test func aMissingFileShownAgain_isListedAtOnce_evenWhileACheckRuns() async throws {
+        let history = PageHistory(file: nil) { _ in true }
+        let spec = try page("file:///work/spec.md")
+        history.record(spec, shownBy: NSObject())
+        history.checkFiles()
+        await history.checking?.value
+        #expect(history.listed.isEmpty)
+
+        history.checkFiles()
+        history.record(spec, shownBy: NSObject())
+        #expect(history.listed == [spec])
+        await history.checking?.value
+
+        #expect(history.listed == [spec])
+    }
+
+    @Test func fileChecksRunOffTheMainThread() async throws {
+        let onMain = Mutex<[Bool]>([])
+        let history = PageHistory(file: nil) { _ in
+            onMain.withLock { $0.append(Thread.isMainThread) }
+            return false
+        }
+        history.record(try page("file:///work/spec.md"), shownBy: NSObject())
+
+        history.checkFiles()
+        await history.checking?.value
+
+        #expect(onMain.withLock { $0 } == [false])
+    }
+
+    @Test func temporaryFilesAreNotKept_andStoredOnesAreDropped() async throws {
+        for path in ["/tmp/a.html", "/private/tmp/x/a.html", "/var/folders/z/T/a.md", "/private/var/folders/z/a.md"] {
+            #expect(RecentPage(url: URL(fileURLWithPath: path), title: "A") == nil)
+            #expect(RecentPage(url: URL(fileURLWithPath: path), title: "A", machine: "c1") == nil)
+        }
+        #expect(RecentPage(url: URL(fileURLWithPath: "/work/tmp/a.html"), title: "A") != nil)
+        #expect(RecentPage(url: try #require(URL(string: "https://a.com/tmp/a.html")), title: "A") != nil)
+
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stored = #"[{"address":"file:///tmp/a.html","title":"A"},{"address":"https://b.com/","title":"B"}]"#
+        try Data(stored.utf8).write(to: file)
+        let history = PageHistory(file: file)
+        await history.finishSaving()
+
+        #expect(addresses(history) == ["https://b.com/"])
     }
 
     @Test func theClearCommandEmptiesTheAppsHistory() throws {

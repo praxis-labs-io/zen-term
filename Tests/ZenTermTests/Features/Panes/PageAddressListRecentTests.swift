@@ -70,6 +70,99 @@ struct PageAddressListRecentTests {
         #expect(list([try recent("https://a.com/", "A", on: machine)]).sections.isEmpty)
     }
 
+    @Test(arguments: [
+        (Machine.State.unreachable, "Not Connected"), (.needsLogin, "Needs Login"), (.needsUpdate, "Needs Update"),
+    ])
+    func anOfflineMachinesPage_saysItsState_inFaintInk(state: Machine.State, word: String) throws {
+        MachineNames.remember([Machine(id: machine, name: "air", state: state)])
+        defer { MachineNames.remember([]) }
+        let pages = [
+            try recent("http://localhost:3000/app", "App", on: machine),
+            try recent("http://localhost:3000/", "", on: machine),
+            try recent("https://b.com/", "B"),
+        ]
+
+        let rows = try #require(list(pages).sections.last).suggestions.map(\.row)
+
+        #expect(rows.map(\.titleSuffix) == ["\(word) · localhost:3000/app", word, "b.com"])
+        #expect(rows.map(\.note) == ["air", "air", nil])
+        #expect(rows.map(\.ink) == [.faint, .faint, .normal])
+    }
+
+    @Test(arguments: [Machine.State.connected, .connecting])
+    func aReachableMachinesPageReadsAsAnyOther(state: Machine.State) throws {
+        MachineNames.remember([Machine(id: machine, name: "air", state: state)])
+        defer { MachineNames.remember([]) }
+
+        let row = list([try recent("http://localhost:3000/app", "App", on: machine)]).sections.last?.suggestions[0].row
+
+        #expect(row?.titleSuffix == "localhost:3000/app")
+        #expect(row?.ink == .normal)
+    }
+
+    private static let brain = "/opt/antigravity-cli/brain/b2ba5d85-2c37-4369-9092-d6ff3cbcb6b7/scratch"
+
+    @Test func aFileRowInEverySection_leadsWithItsName_besideItsShortFolder() throws {
+        let file = URL(fileURLWithPath: Self.brain + "/cutover-checklist.html")
+        let history = [PageHistoryEntry(offset: 0, url: file, title: "cutover-checklist.html", file: file)]
+        let open = [
+            PageAddressList.OpenPage(token: 4, title: "", url: file, file: file, workspace: "", folder: nil)
+        ]
+        let spec = "file://\(Self.brain)/spec.md"
+
+        let rows = list([try recent(spec, "spec.md")], history: history, open: open).sections
+            .map { $0.suggestions[0].row }
+
+        #expect(rows.map(\.title) == ["cutover-checklist.html", "cutover-checklist.html", "spec.md"])
+        #expect(rows.map(\.titleSuffix) == Array(repeating: "/opt/…/scratch", count: 3))
+    }
+
+    @Test func aTitledFile_showsItsNameWholeBesideTheTitle() throws {
+        let rows = try #require(
+            list([
+                try recent("file://\(Self.brain)/eng-10904-postmortem.html", "Dialer Postmortem"),
+                try recent("file:///work/specs/polish.md", "ZenTerm Polish Spec"),
+                try recent("file:///work/polish.md", "Polish"),
+            ]).sections.last
+        ).suggestions.map(\.row)
+
+        #expect(rows.map(\.title) == ["Dialer Postmortem", "ZenTerm Polish Spec", "Polish"])
+        #expect(
+            rows.map(\.titleSuffix) == ["/…/scratch/eng-10904-postmortem.html", "specs/polish.md", "polish.md"])
+    }
+
+    @Test(arguments: ["...", "…", "  ", ""])
+    func aSitesPlaceholderTitle_givesWayToItsAddress(title: String) throws {
+        let row = list([try recent("https://www.example.com/docs", title)]).sections.last?.suggestions[0].row
+
+        #expect(row?.title == "example.com/docs")
+        #expect(row?.titleSuffix == nil)
+    }
+
+    @Test func aLongQueryLeavesTheRow_andStaysInTheSearch() throws {
+        let query = "client_id=abc123&redirect=https%3A%2F%2Fapp.example.com%2Fcallback&state=zebra"
+        let worktree = "file:///opt/worktrees/feature-zen-1366/docs/internal/notes.md"
+        let sections = list([
+            try recent("https://example.com/login?\(query)", "Sign In"),
+            try recent("https://example.com/find?q=cat", "Cats"),
+            try recent(worktree, "notes.md"),
+        ]).sections
+        #expect(
+            sections.last?.suggestions.map(\.row.titleSuffix) == [
+                "example.com/login", "example.com/find?q=cat", "/opt/…/docs/internal",
+            ])
+        var suggestions = FieldSuggestions(highlightsFirstMatch: false)
+        suggestions.setSections(sections)
+
+        for (typed, title) in [
+            ("state=zebra", "Sign In"), ("feature-zen-1366", "notes.md"),
+            ("/opt/worktrees/feature-zen-1366/docs/internal/notes.md", "notes.md"),
+        ] {
+            suggestions.query(typed)
+            #expect(suggestions.matches.map(\.row.title) == [title])
+        }
+    }
+
     @Test func typingFiltersRecentWithTheOtherSections() throws {
         let history = [PageHistoryEntry(offset: 0, url: try url("https://a.com/docs"), title: "Guide")]
         let pages = [try recent("https://b.com/docs", "Manual"), try recent("https://c.com/", "Mail")]

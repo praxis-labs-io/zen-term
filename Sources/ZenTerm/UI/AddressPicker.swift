@@ -124,6 +124,8 @@ final class AddressPicker: NSObject {
         list.onSelfClose = { [weak self] in self?.handleDismiss() }
         NotificationCenter.default.addObserver(
             self, selector: #selector(pageHistoryCleared), name: .pageHistoryDidClear, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(pageFilesChanged), name: .pageHistoryFilesDidChange, object: nil)
     }
 
     func holdsResponder(_ view: NSView) -> Bool {
@@ -189,6 +191,12 @@ final class AddressPicker: NSObject {
         guard isOpen else { return }
         list.setSections(state.sections)
         list.query(state.typed, openIfClosed: false)
+    }
+
+    // A row already highlighted is about to be picked, so the list holds still under it.
+    @objc private func pageFilesChanged() {
+        guard isOpen, pick == nil else { return }
+        pageHistoryCleared()
     }
 
     private func focusInput(selectAll: Bool) {

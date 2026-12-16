@@ -1,5 +1,6 @@
 import AppKit
 import PageKit
+import TerminalKit
 
 // What a web pane's address list holds: the pane's own history, the pages open in other tabs and workspaces, then the
 // pages any web pane has shown.
@@ -24,6 +25,16 @@ struct PageAddressList: Equatable {
 
     static let currentMark = "Current"
     static let recentShown = 20
+    // A row's suffix keeps its width while its title truncates, so this leaves the title most of a narrow list.
+    static let suffixLimit = 32
+
+    private struct Row {
+        var content: PaneHeader.Content
+        var isFile: Bool
+        var mark: String?
+        var offline: TerminalKit.Machine.State?
+        var pick: Pick
+    }
 
     private(set) var sections: [FieldSuggestions.Section] = []
     private var picks: [Pick] = []
@@ -37,7 +48,9 @@ struct PageAddressList: Equatable {
                 let content = PaneCanvasController.pageHeaderContent(
                     title: entry.title, url: entry.url, file: entry.file, contentType: entry.contentType,
                     favicon: entry.favicon, workspace: workspace)
-                return (content, entry.offset == 0 ? Self.currentMark : nil, .history(entry.id))
+                return Row(
+                    content: content, isFile: entry.file != nil, mark: entry.offset == 0 ? Self.currentMark : nil,
+                    pick: .history(entry.id))
             }
         }
         addSection("Open Pages") {
@@ -45,7 +58,9 @@ struct PageAddressList: Equatable {
                 let content = PaneCanvasController.pageHeaderContent(
                     title: page.title, url: page.url, file: page.file, contentType: page.contentType,
                     favicon: page.favicon, workspace: page.folder)
-                return (content, page.workspace.isEmpty ? nil : page.workspace, .page(token: page.token))
+                return Row(
+                    content: content, isFile: page.file != nil, mark: page.workspace.isEmpty ? nil : page.workspace,
+                    pick: .page(token: page.token))
             }
         }
         let listed = Set(
@@ -62,7 +77,9 @@ struct PageAddressList: Equatable {
                     title: page.title, url: page.address, file: page.file, contentType: page.contentType,
                     favicon: site.flatMap(PaneCanvasController.chipFavicons.cached),
                     workspace: page.machine == machine ? workspace : nil)
-                return (content, machineName, .recent(page))
+                return Row(
+                    content: content, isFile: page.file != nil, mark: machineName,
+                    offline: page.machine.flatMap { MachineNames.offlineState($0) }, pick: .recent(page))
             }
         }
     }
@@ -71,22 +88,37 @@ struct PageAddressList: Equatable {
         picks.indices.contains(suggestion.id) ? picks[suggestion.id] : nil
     }
 
-    private mutating func addSection(
-        _ caption: String, showing limit: Int = .max, rows: () -> [(PaneHeader.Content, String?, Pick)]
-    ) {
-        let suggestions = rows().map { content, mark, pick in
-            picks.append(pick)
-            let address = content.address?.shown ?? ""
-            let title = content.name.isEmpty ? address : content.name
+    private mutating func addSection(_ caption: String, showing limit: Int = .max, rows: () -> [Row]) {
+        let suggestions = rows().map { row in
+            picks.append(row.pick)
+            let name = Self.isPlaceholder(row.content.name) ? "" : row.content.name
+            let address = row.content.address ?? HeaderAddress(full: "")
             return FieldSuggestions.Suggestion(
-                id: picks.count - 1, text: [content.name, content.address?.full ?? ""].joined(separator: " "),
-                row: ListRow.Content(
-                    title: title, note: mark, titleSuffix: content.name.isEmpty ? nil : address,
-                    leading: .process(content.process)),
-                searchAliases: [address])
+                id: picks.count - 1, text: [name, address.full].joined(separator: " "),
+                row: Self.content(of: row, named: name, at: address), searchAliases: [address.shown])
         }
         guard !suggestions.isEmpty else { return }
         sections.append(FieldSuggestions.Section(caption: caption, suggestions: suggestions, shownLimit: limit))
+    }
+
+    private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
+        let title: String
+        let place: String
+        switch (row.isFile, name.isEmpty) {
+        case (true, true): (title, place) = (address.name, address.shortFolder(within: suffixLimit))
+        case (true, false): (title, place) = (name, address.shortFile(within: suffixLimit))
+        case (false, true): (title, place) = (address.shortSite(within: suffixLimit), "")
+        case (false, false): (title, place) = (name, address.shortSite(within: suffixLimit))
+        }
+        let suffix = [row.offline?.word, place.isEmpty ? nil : place].compactMap { $0 }.joined(separator: " · ")
+        return ListRow.Content(
+            title: title, note: row.mark, titleSuffix: suffix.isEmpty ? nil : suffix,
+            leading: .process(row.content.process), ink: row.offline == nil ? .normal : .faint)
+    }
+
+    // What some sites title a page until it loads: "..." or nothing but spaces.
+    private static func isPlaceholder(_ title: String) -> Bool {
+        title.allSatisfy { $0.isWhitespace || $0 == "." || $0 == "…" }
     }
 
     // A page's sign-ins and forwards belong to one machine, so another machine's page opens in a pane of its own.
@@ -109,8 +141,9 @@ extension PaneHeader {
         recent: PageHistory, focus: @escaping (Int) -> Void, open: @escaping (RecentPage) -> Void
     ) {
         addressList = { [weak page] in
-            PageAddressList(
-                history: page?.history ?? [], openPages: openPages(), recent: recent.pages, workspace: workspace,
+            recent.checkFiles()
+            return PageAddressList(
+                history: page?.history ?? [], openPages: openPages(), recent: recent.listed, workspace: workspace,
                 machine: page?.tunnel?.machine)
         }
         onAddressPick = { [weak page] pick in
