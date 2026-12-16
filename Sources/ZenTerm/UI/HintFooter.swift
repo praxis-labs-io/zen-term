@@ -4,7 +4,7 @@ final class HintFooter: NSView, ThemeReapplying {
     static let height = ChromeMetrics.Border.width + ChromeMetrics.Height.lg
 
     struct Hint: Equatable {
-        let keys: String
+        var keys: String?
         let label: String
     }
 
@@ -18,7 +18,7 @@ final class HintFooter: NSView, ThemeReapplying {
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             super.init(frame: .zero)
             addArrangedSubview(label)
-            addArrangedSubview(KeycapView(shortcut: hint.keys))
+            if let keys = hint.keys { addArrangedSubview(KeycapView(shortcut: keys)) }
             orientation = .horizontal
             spacing = ChromeMetrics.Spacing.s6
             alignment = .centerY

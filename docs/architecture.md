@@ -539,7 +539,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   way Rename Tab pins a tab's. It is never written to the workspaces file, so a configured
   workspace keeps its config title as its identity, and empty clears it. A renamed worktree
   shows its name where it would show its branch: its sidebar row, the collapsed lead and
-  ⌘P's Open row.
+  ⌘P's row, which keeps the branch at the right.
   ⌘⌃T opens one on the focused workspace's machine, at the end of its section, in that machine's home folder: a workspace
   is a place, and one opened on the focused pane's folder would collide with the open workspace already identified by it.
   A section's add button opens one on its own machine. A workspace is open when
@@ -552,19 +552,26 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   `isWorkspaceOpenInAnotherWindow` and `revealWorkspaceInAnotherWindow`, which `AppDelegate`
   folds over its windows, skipping the asking one. A `WindowController` never raises its own
   window, so the ordering stays in `AppDelegate`.
-- **The ⌘P picker is one list of groups, with no headings.** This window's `WorkspaceOrder`
-  groups come first, then the groups the other windows report through
-  `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too),
-  then the configured workspaces no window has open, in config order, then a group for each connected machine whose layout this app can write:
-  New Workspace on that machine, then the workspaces its own `~/.config/zen-term/workspaces`
-  lists, read with `file.read {on}` and `~` taken as that machine's home, then Add Workspace….
-  The open and elsewhere groups hold this Mac's workspaces only; a folder names a workspace on
-  one machine. A query ranks within each of those blocks, and selects the row it names in full, else its best match. A query matches a
-  row's names: its title, and an unopened worktree's folder and branch or short head. `WorkspacePickerList`
+- **The ⌘P picker is grouped by machine, under `PaletteSectionHeader`s.** New comes first: a New Workspace
+  row for This Mac and for each connected machine whose layout this app can write, then Add Workspace….
+  A section per machine follows, This Mac first, and a machine with nothing to list has none. Inside one, this
+  window's `WorkspaceOrder` groups come first, then the groups the other windows report through
+  `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too), then
+  the configured workspaces no window has open, in config order. Another machine's configured workspaces are the ones its own
+  `~/.config/zen-term/workspaces` lists, read with `file.read {on}` and `~` taken as that machine's home. An
+  offline machine lists only its open workspaces. A folder names a workspace on one machine, so a row of another
+  machine never resolves to this Mac's entries, worktrees or git status.
+  The picker opens on the first open workspace that is not current, else the first closed one, else New Workspace on
+  the machine in focus, and workspaces that load late take the selection from a New row until the user moves it.
+  A query leaves one New Workspace row, for the machine in focus, and shows Add Workspace… only when it matches. It ranks
+  within each of a machine's three blocks, never across machines, and selects the row it names in full, else its best match. A query matches a
+  row's names: its title, and a worktree's folder and branch or short head. A query that matches another machine's name
+  keeps everything on it, and selects its first workspace when no name matches. Add Workspace… takes the selection only
+  when no workspace is listed and the query starts its name. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
   is listed once. A ghost lead is a selectable row that opens its configured entry, unless that
-  entry is already listed, when it stays a label. A row's
+  entry is already listed or sits on another machine, when it stays a label and takes no unopened worktrees. A row's
   state (Current, Open, Other window) reads this window's active workspace, which
   `WindowController` passes in. Placement reads those lists, never `openState`, so nothing
   falls out of the list. `revealWorkspaceElsewhere` takes `(window, WorkspaceID)` because ids are minted
@@ -992,7 +999,8 @@ New modal surfaces compose the existing primitives.
   capped at `FormCard.maxHeight`; the workspace form takes its own taller cap).
 - **Palette panels provide content only.** The command palette, workspace picker and agent picker subclass
   `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
-  `applyFilter`, `activate`, `returnAction`, `shortcutHints`, `offersActions`, `menuTitle`, `menuGroups`,
+  `updateRow` (what a reused row shows that its identity does not hold), `applyFilter`, `activate`,
+  `returnAction`, `shortcutHints`, `offersActions`, `menuTitle`, `menuGroups`,
   `emptyText(for:)` (the empty state's words for the current query, the init's text by default). Rows are
   `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
@@ -1342,7 +1350,7 @@ key in `config` overrides it, and moves the search highlight when the theme sets
 
 `WorktreeStore` lists, creates and removes a repo's worktrees on a given machine, through
 `MachineCommand`; its worktrees live in `~/.zenterm/worktrees` under that machine's home. Headless
-and blocking; callers hop off-main. The ⌘P picker lists them under each workspace, creates with ⌥⏎ and removes with
+and blocking; callers hop off-main. The ⌘P picker lists them under each workspace by branch, or short head when detached, creates with ⌥⏎ and removes with
 ⌘⇧⌫. A workspace's sidebar row creates them too, with its hover ＋ or ⌥⏎, and reads the
 workspace's entry fresh for the card. Settings does not list them.
 
