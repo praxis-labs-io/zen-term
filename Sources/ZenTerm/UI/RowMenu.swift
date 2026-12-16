@@ -1,16 +1,27 @@
 import AppKit
 
-final class SidebarRowMenu {
+final class RowMenu {
     struct Item {
+        enum Shortcut: Equatable {
+            case command(KeyInterceptor.ReservedChord)
+            case returnKey
+        }
+
         let title: String
-        let action: KeyInterceptor.ReservedChord?
+        let shortcut: Shortcut?
         let run: () -> Void
     }
 
+    static let returnKey = "⏎"
     private static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
     static func content(_ item: Item) -> ListRow.Content {
-        let shortcut = item.action.map { CommandCatalog.spec(for: $0).shortcut } ?? ""
+        let shortcut =
+            switch item.shortcut {
+            case .command(let chord): CommandCatalog.spec(for: chord).shortcut
+            case .returnKey: returnKey
+            case nil: ""
+            }
         return ListRow.Content(title: item.title, trailing: shortcut.isEmpty ? nil : .keycap(shortcut))
     }
 
@@ -25,13 +36,16 @@ final class SidebarRowMenu {
     // Not `isOpen`: ListPopover's own close clears the card before calling back, so by then the menu reads shut.
     private var hasIssuedCover = false
 
-    func open(_ groups: [[Item]], from row: NSView, highlightingFirst: Bool = false) {
+    func open(
+        _ groups: [[Item]], titled title: String? = nil, from anchor: NSView,
+        placement: ListPopover.Placement = .besideAnchor, highlightingFirst: Bool = false
+    ) {
         close()
         let groups = groups.filter { !$0.isEmpty }
-        guard !groups.isEmpty, row.window != nil else { return }
-        let popover = ListPopover(anchor: row)
+        guard !groups.isEmpty, anchor.window != nil else { return }
+        let popover = ListPopover(anchor: anchor, placement: placement)
         popover.onSelfClose = { [weak self] in self?.close() }
-        var rows: [ListPopover.Row] = []
+        var rows = title.map { [ListPopover.Row.header($0)] } ?? []
         for (index, group) in groups.enumerated() {
             if index > 0 { rows.append(.separator()) }
             let views = group.map { item in
@@ -49,7 +63,7 @@ final class SidebarRowMenu {
         }
         popover.open(rows: rows)
         self.popover = popover
-        anchor = row
+        self.anchor = anchor
         hasIssuedCover = true
         onOpenChanged?(true)
         if highlightingFirst { moveHighlight(1) }
@@ -65,6 +79,8 @@ final class SidebarRowMenu {
         itemViews = []
         highlighted = nil
     }
+
+    func reposition() { popover?.reposition() }
 
     func moveHighlight(_ delta: Int) {
         guard isOpen, let next = KeyboardFocus.step(from: highlighted, delta: delta, count: itemViews.count)
