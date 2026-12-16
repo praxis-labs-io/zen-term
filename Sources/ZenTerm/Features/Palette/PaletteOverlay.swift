@@ -97,6 +97,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var actionsShown: [[String]] = []
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
     private var settledListHeight: CGFloat = 0
+    private static let slide = "transform.translation.y"
     private lazy var listHeight: NSLayoutConstraint = {
         let height = scrollView.heightAnchor.constraint(equalToConstant: Self.maxListHeight)
         height.priority = Self.listHeightPriority
@@ -237,8 +238,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         stopScroll()
         let clip = scrollView.contentView
         let held = clip.bounds.minY
-        let slide = "transform.translation.y"
-        let inFlight = rowsStack.layer?.presentation()?.value(forKeyPath: slide) as? CGFloat ?? 0
+        let inFlight = rowsStack.layer?.presentation()?.value(forKeyPath: Self.slide) as? CGFloat ?? 0
         let shown = change()
         guard window != nil, let document = scrollView.documentView, let rowsLayer = rowsStack.layer else { return }
         document.layoutSubtreeIfNeeded()
@@ -253,8 +253,14 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         scrollView.reflectScrolledClipView(clip)
         guard top != held else { return }
         PointerRest.restUntilPointerMoves()
-        if start != held { Motion.ease(rowsLayer, keyPath: slide, to: CGFloat(0), from: inFlight + start - held) }
+        if start != held { Motion.ease(rowsLayer, keyPath: Self.slide, to: CGFloat(0), from: inFlight + start - held) }
         if top != start { scroll(to: top, over: Motion.isReduceMotionEnabled() ? 0 : Motion.fadeDuration) }
+    }
+
+    // A sliding row takes clicks where it will land, not where it is drawn.
+    func clickRow(_ action: (PaletteOverlay) -> Void) {
+        guard rowsStack.layer.map({ Motion.isRunning(on: $0, keyPath: Self.slide) }) != true else { return }
+        action(self)
     }
 
     private func stopScroll() { scroll(to: scrollView.contentView.bounds.minY, over: 0) }
@@ -371,7 +377,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
                 row = LaidOutRow(id: id, view: view, height: heightConstraint)
             }
             updateRow(row.view, at: index)
-            row.view.onActivate = { [weak self] in self?.activateRow(at: index) }
+            row.view.onActivate = { [weak self] in self?.clickRow { $0.activateRow(at: index) } }
             (row.view as? ListRow)?.onPointerEnter = { [weak self] in self?.pointRow(at: index) }
             next.append(row)
             total += row.height.constant

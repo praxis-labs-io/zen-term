@@ -347,7 +347,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         row.isContext = lines[index].isContext
         row.read = lines[index].read
         row.fold = leadsFold(at: index) ? lines[index].fold : nil
-        row.onToggleFold = { [weak self] in _ = self?.toggleFold(at: index) }
+        row.onToggleFold = { [weak self] in self?.clickRow { _ = $0.toggleFold(at: index) } }
     }
 
     private func openState(row: WorkspacePickerList.Row) -> WorkspaceOpenState {
