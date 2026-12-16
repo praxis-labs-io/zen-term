@@ -139,6 +139,8 @@ final class RepoPickerStatusRefreshTests {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let container = present(overlay)
+        let window = HostWindow(contentRect: container.frame)
+        window.contentView?.addSubview(container)
         let list = try #require(overlay.rowViews.first?.enclosingScrollView?.contentView)
         list.scroll(to: NSPoint(x: 0, y: 200))
 
@@ -152,6 +154,7 @@ final class RepoPickerStatusRefreshTests {
 
         #expect(list.bounds.minY == 200)
         #expect((overlay.rowViews[overlay.selected] as? ListRow)?.title == "New Workspace")
+        withExtendedLifetime(window) {}
     }
 
     @Test func aStatusRefresh_keepsTheFilterAndItsSelection() async throws {
