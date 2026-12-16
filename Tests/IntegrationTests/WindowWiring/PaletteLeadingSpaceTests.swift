@@ -10,9 +10,7 @@ import ZenTermTestSupport
 final class PaletteLeadingSpaceTests {
     private let overlay = CommandPaletteOverlay(
         commands: { CommandCatalog.commands(tabCount: 1, workspaceCount: 1) }, onRun: { _ in }, onDismiss: {})
-    private let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
-        styleMask: [.borderless], backing: .buffered, defer: false)
+    private let window = HostWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500))
 
     @Test func aLeadingSpace_changesNothing() throws {
         let editor = try focusedEditor()
