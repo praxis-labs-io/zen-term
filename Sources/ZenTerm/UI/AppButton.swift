@@ -223,7 +223,7 @@ final class AppButton: NSButton, HoverSuppressing {
             let title = NSMutableAttributedString(string: labelText, attributes: attributes)
             if let arrow { title.append(Self.arrowText(arrow, color: textColor, attributes: attributes)) }
             attributedTitle = title
-            if arrow != nil { setAccessibilityLabel(labelText) }
+            if arrow != nil, !labelText.isEmpty { setAccessibilityLabel(labelText) }
         }
     }
 

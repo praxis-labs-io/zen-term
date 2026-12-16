@@ -194,6 +194,7 @@ final class WorkspacePickerRowView: SelectableRowView {
             foldCount.setTitle(fold.count.map(String.init) ?? "")
             foldCount.arrow = fold.isUnfolded ? .unfolded : .folded
             foldCount.setAccessibilityHelp(fold.actionTitle)
+            if fold.count == nil { foldCount.setAccessibilityLabel(fold.actionTitle) }
         }
         announce(shownStatus ?? currentStatus)
     }

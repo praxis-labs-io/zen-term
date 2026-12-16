@@ -130,6 +130,7 @@ final class RepoPickerWorktreeReadTests {
 
         let control = try #require(views(in: try lead("alpha", in: overlay)).lazy.compactMap { $0 as? AppButton }.first)
         #expect(!control.isHiddenOrHasHiddenAncestor, "the chip alone takes no click")
+        #expect(control.accessibilityLabel() == "Show Worktrees")
         control.onTap()
 
         #expect(titles(in: overlay) == ["alpha", "Couldn't read worktrees for alpha"])
