@@ -110,12 +110,20 @@ struct HeaderAddressTests {
         #expect(
             try site("https://nytimes.com/2026/12/a-very-long-slug-that-goes-on.html").shortSite(within: 32)
                 == "nytimes.com/…/a-very-l…s-on.html")
+        #expect(
+            try site("http://localhost:3000/#/settings/machines/air-in-the-office?tab=1").shortSite(within: 40)
+                == "localhost:3000/…/air-in-the-office")
+        #expect(
+            try site("https://preview-environment.example.com/documentation/alpha").shortSite(within: 40)
+                == "preview-environment.example.com/…/alpha")
         #expect(try site("https://my-app-git-feature-team-preview.vercel.app/").shortSite(within: 32).count == 32)
     }
 
     @Test(arguments: [24, 40])
     func shortFile_fitsTheLimit_andKeepsBothEndsOfALongName(limit: Int) {
         let folder = "/Users/me/.gemini/antigravity-cli/brain/scratch/"
+        let inside = "docs/notes-on-a-choice.md"
+        #expect(file("/Users/me/Dev/app/" + inside).shortFile(within: inside.count) == inside)
         for name in ["a.md", "eng-10904-postmortem.html", "outside-readers-instructions-for-the-review.html"] {
             let short = file(folder + name).shortFile(within: limit)
             #expect(short.count <= limit)

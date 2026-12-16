@@ -349,7 +349,7 @@ machine. A pane records the page it shows once the load ends. A reload leaves it
 which is kept once it has stood for a second. The history reads and writes `page-history.<flavor>.json` beside the control socket, off the main
 thread, only in the app that holds its flavor's socket. It checks this Mac's files off the main thread when it loads and each time an
 address list opens. `listed` leaves out the missing ones, and `pages` keeps them, so a file that comes back lists again. An open
-picker reads the list again when a check changes it, or at the next key while a row is highlighted. `PageAddressList` shows the top 20 that match what is typed, and leaves out a page the pane's
+picker reads the list again when a check changes it, or when typing resumes if a row is highlighted. `PageAddressList` shows the top 20 that match what is typed, and leaves out a page the pane's
 own history or an open pane already lists. Picking one loads it in the pane, or in a new tab of a
 workspace on its machine when the pane's machine is another, since a pane's sign-ins and forwards belong to one.
 

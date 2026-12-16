@@ -131,6 +131,7 @@ extension HeaderAddress {
     }
 
     func shortFile(within limit: Int) -> String {
+        guard shown.count > limit || badge == .temporary else { return shown }
         let beside = limit - Self.folderRoom - 1
         guard name.count <= beside || beside >= Self.nameRoom else { return Self.cut(name, within: limit) }
         let name = Self.cut(name, within: beside)
@@ -138,16 +139,18 @@ extension HeaderAddress {
         return folder.isEmpty || folder == "/" ? folder + name : "\(folder)/\(name)"
     }
 
+    // A "#/" fragment is a single-page app's route, so it counts as path.
     func shortSite(within limit: Int) -> String {
         guard shown.count > limit else { return shown }
-        let path = detail.prefix { !"?#".contains($0) }
+        let path = detail.prefix { $0 != "?" && ($0 != "#" || detail.contains("#/")) }
         guard name.count + path.count > limit else { return name + path }
         let segments = path.split(separator: "/").map(String.init)
         let lead = name + (segments.count > 1 ? "/…/" : "/")
+        if let whole = Self.nearest(segments, after: lead, within: limit) { return whole }
         guard let last = segments.last, limit - lead.count >= Self.segmentRoom else {
             return Self.cut(name, within: limit)
         }
-        return Self.nearest(segments, after: lead, within: limit) ?? lead + Self.cut(last, within: limit - lead.count)
+        return lead + Self.cut(last, within: limit - lead.count)
     }
 
     private static func shortPath(_ path: String, within limit: Int) -> String {

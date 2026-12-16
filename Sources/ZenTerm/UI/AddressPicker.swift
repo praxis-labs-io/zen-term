@@ -50,7 +50,7 @@ final class AddressPicker: NSObject {
             if let reload { load(reload()) }
         }
 
-        // A row already highlighted is about to be picked, so the list holds still under it until the next key.
+        // A row already highlighted is about to be picked, so the list holds still until typing resumes.
         mutating func filesChanged(whileHighlighted: Bool, reload: (() -> PageAddressList?)?) {
             guard whileHighlighted else { return clearHistory(reload: reload) }
             isStale = true
