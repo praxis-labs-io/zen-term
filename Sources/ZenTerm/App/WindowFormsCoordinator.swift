@@ -58,8 +58,7 @@ final class WindowFormsCoordinator {
                 },
                 onAddWorkspace: { [weak self] in self?.openAddWorkspaceForm() },
                 onNewWorkspace: { [weak owner] in owner?.workspacesCoordinator.newWorkspace(named: $0) },
-                machines: MachineWorkspaces.opening(
-                    among: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? []),
+                machines: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? [],
                 loadMachineWorkspaces: { [weak owner] machine, done in
                     MachineWorkspaces.configured(
                         on: machine, among: owner?.listMachines?() ?? [], through: owner?.terminalServer

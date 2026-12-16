@@ -28,9 +28,12 @@ struct WorkspacePickerListTests {
         #expect(WorkspacePickerList.isNamed(row, "abcdef0"))
     }
 
-    @Test func theActionRowsAndAnUnconfiguredParentMatchNoQuery() {
+    @Test func theHeadingsNewRowsAndAnUnconfiguredParentMatchNoQuery() {
         let ghost = running("app", id: nil)
-        for row in [WorkspacePickerList.Row.newWorkspace, .add, .closedParent(ghost, entry: nil)] {
+        for row in [
+            WorkspacePickerList.Row.header("app"), .newWorkspace, .newOnMachine("app"),
+            .closedParent(ghost, entry: nil),
+        ] {
             #expect(WorkspacePickerList.names(of: row).isEmpty)
             #expect(WorkspacePickerList.score(row, "app") == nil)
             #expect(!WorkspacePickerList.isNamed(row, "app"))
@@ -43,47 +46,53 @@ struct WorkspacePickerListTests {
         #expect(WorkspacePickerList.names(of: row) == ["Renamed"])
     }
 
-    @Test func withNoQuery_theListIsEveryGroupInOrder_thenAdd() {
+    @Test func withNoQuery_theNewGroupLeads_thenEveryGroupInOrder() {
         let entries = [workspace("gamma"), workspace("alpha")]
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [running("alpha")], elsewhere: [], entries: entries,
             listings: [:], configured: [], owners: [:])
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: nil)) == ["open:alpha", "workspace:gamma", "add"])
+            shape(WorkspacePickerList.list(machines, query: nil)) == [
+                "# New", "new on:This Mac", "add", "# This Mac", "open:alpha", "workspace:gamma",
+            ])
     }
 
     @Test func withAQuery_newWorkspaceLeads_andAnOpenMatchStaysAboveABetterClosedOne() {
         let entries = [workspace("apple"), workspace("app")]
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [running("apple")], elsewhere: [], entries: entries, listings: [:], configured: [],
             owners: [:])
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: "app")) == ["new", "open:apple", "workspace:app", "add"])
+            shape(WorkspacePickerList.list(machines, query: "app")) == [
+                "new", "# This Mac", "open:apple", "workspace:app",
+            ])
     }
 
     @Test func closedWorkspacesThatScoreTheSame_sortByTitle() {
         let entries = [workspace("web-b"), workspace("web-a")]
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [], elsewhere: [], entries: entries, listings: [:], configured: [], owners: [:])
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: "web"))
-                == ["new", "workspace:web-a", "workspace:web-b", "add"])
+            shape(WorkspacePickerList.list(machines, query: "web"))
+                == ["new", "# This Mac", "workspace:web-a", "workspace:web-b"])
     }
 
     @Test func aQueryMatchingOnlyAWorktree_keepsItUnderItsParent() {
         let app = workspace("app")
         let other = workspace("other")
         let listings = [app.path: listing(worktree("feature-x", branch: "fix/login"), worktree("misc", branch: "misc"))]
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [], elsewhere: [], entries: [other, app], listings: listings, configured: [app.path],
             owners: WorkspacePickerList.owners(among: [other, app], listings: listings))
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: "login"))
-                == ["new", "workspace:app", "worktree:fix/login", "add"])
+            shape(WorkspacePickerList.list(machines, query: "login"))
+                == ["new", "# This Mac", "workspace:app", "worktree:fix/login"])
+        #expect(WorkspacePickerList.list(machines, query: "login").map(\.isContext) == [false, false, true, false])
+        #expect(!WorkspacePickerList.list(machines, query: "app").contains { $0.isContext })
     }
 
     @Test func twoWorkspacesOfOneRepo_listItsWorktreesOnce_underTheFirst() {
@@ -92,13 +101,16 @@ struct WorkspacePickerListTests {
         let shared = listing(worktree("feature-x", branch: "feature-x"))
         let listings = [first.path: shared, second.path: shared]
         let owners = WorkspacePickerList.owners(among: [first, second], listings: listings)
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [], elsewhere: [], entries: [first, second], listings: listings,
             configured: [first.path, second.path], owners: owners)
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: nil))
-                == ["workspace:first", "worktree:feature-x", "workspace:second", "add"])
+            shape(WorkspacePickerList.list(machines, query: nil))
+                == [
+                    "# New", "new on:This Mac", "add", "# This Mac", "workspace:first", "worktree:feature-x",
+                    "workspace:second",
+                ])
     }
 
     @Test func anOpenWorkspacesUnopenedWorktree_joinsItsOpenGroup_andAnOpenOneIsNotRepeated() {
@@ -106,23 +118,29 @@ struct WorkspacePickerListTests {
         let opened = worktree("opened", branch: "opened")
         let closed = worktree("closed", branch: "closed")
         let listings = [app.path: listing(opened, closed)]
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [running("app"), running("opened", folder: opened.path, isWorktree: true)], elsewhere: [],
             entries: [app], listings: listings, configured: [app.path],
             owners: WorkspacePickerList.owners(among: [app], listings: listings))
 
-        #expect(groups.map(\.placement) == [.here])
-        #expect(shape(groups[0].rows) == ["open:app", "open:opened", "worktree:closed"])
+        #expect(machines[0].groups.map(\.placement) == [.here])
+        #expect(
+            shape(machines[0].groups[0].rows.map { WorkspacePickerList.Line(row: $0) }) == [
+                "open:app", "open:opened", "worktree:closed",
+            ])
     }
 
     @Test func anOpenWorktreeWhoseParentIsClosed_leadsWithAClosedParentThatOpensIt() {
         let app = workspace("app")
         let ghost = running("app", id: nil)
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [ghost, running("wt", folder: root.appendingPathComponent("wt"), isWorktree: true)],
             elsewhere: [], entries: [app], listings: [:], configured: [app.path], owners: [:])
 
-        #expect(shape(WorkspacePickerList.list(groups, query: nil)) == ["parent:app", "open:wt", "add"])
+        #expect(
+            shape(WorkspacePickerList.list(machines, query: nil)) == [
+                "# New", "new on:This Mac", "add", "# This Mac", "parent:app", "open:wt",
+            ])
     }
 
     @Test func aGhostSurvivesOnlyAheadOfAWorktreeInItsWindow() {
@@ -144,64 +162,125 @@ struct WorkspacePickerListTests {
         var ghostOnAir = running("app", id: nil)
         ghostOnAir.machine = "air"
 
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: [onAir], elsewhere: [ghostOnAir], entries: [app], listings: [:], configured: [app.path],
             owners: [:])
 
-        #expect(shape(WorkspacePickerList.list(groups, query: nil)) == ["workspace:app", "add"])
+        #expect(
+            shape(WorkspacePickerList.list(machines, query: nil)) == [
+                "# New", "new on:This Mac", "add", "# This Mac", "workspace:app", "# air", "open:app", "parent:",
+            ])
     }
 
-    @Test func eachMachine_listsANewWorkspaceRow_thenItsConfiguredWorkspaces_afterThisMacs() {
-        let groups = WorkspacePickerList.groups(
-            open: [], elsewhere: [], entries: [workspace("app")], listings: [:], configured: [],
-            owners: [:],
+    @Test func eachConnectedMachine_hasANewRow_andAHeadingOnlyWithSomethingToList() {
+        let machines = WorkspacePickerList.machines(
+            open: [], elsewhere: [], entries: [workspace("app")], listings: [:], configured: [], owners: [:],
             machines: [
-                WorkspacePickerList.MachineEntries(machine: "air", workspaces: [workspace("site")]),
-                WorkspacePickerList.MachineEntries(machine: "mini", workspaces: []),
+                machine("air", workspaces: [workspace("site")]), machine("mini"),
             ])
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: nil)) == [
-                "workspace:app", "new on:air", "air:site", "new on:mini", "add",
+            shape(WorkspacePickerList.list(machines, query: nil)) == [
+                "# New", "new on:This Mac", "new on:air", "new on:mini", "add", "# This Mac", "workspace:app", "# air",
+                "air:site",
             ])
-        #expect(shape(WorkspacePickerList.list(groups, query: "air")) == ["new", "new on:air", "air:site", "add"])
-        #expect(!WorkspacePickerList.isNamed(.newOnMachine("air"), "air"))
+        #expect(
+            shape(WorkspacePickerList.list(machines, query: "air")) == ["new", "# air", "air:site"],
+            "a machine's name keeps what is on it")
+        #expect(!WorkspacePickerList.list(machines, query: "air").contains { $0.isContext })
     }
 
-    @Test func anOpenWorkspaceOnAMachine_listsUnderIt_unlessAConfiguredRowStandsForIt() {
-        var home = running("home")
-        home.machine = "air"
-        var site = running("site", id: WorkspaceID(raw: 2))
-        site.machine = "air"
-        site.isConfigured = true
-        var elsewhere = running("box", id: WorkspaceID(raw: 3))
-        elsewhere.machine = "air"
-
-        let groups = WorkspacePickerList.groups(
-            open: [home, site], elsewhere: [elsewhere], entries: [], listings: [:], configured: [],
-            owners: [:],
-            machines: [WorkspacePickerList.MachineEntries(machine: "air", workspaces: [workspace("site")])])
+    @Test func machineOrder_neverFollowsTheQuery() {
+        let machines = WorkspacePickerList.machines(
+            open: [], elsewhere: [], entries: [workspace("my site")], listings: [:], configured: [], owners: [:],
+            machines: [machine("air", workspaces: [workspace("site")])])
 
         #expect(
-            shape(WorkspacePickerList.list(groups, query: nil)) == [
-                "new on:air", "air:site", "air:open:home", "air:elsewhere:box", "add",
+            shape(WorkspacePickerList.list(machines, query: "site"))
+                == ["new", "# This Mac", "workspace:my site", "# air", "air:site"])
+    }
+
+    @Test func anOfflineMachine_listsItsOpenWorkspaces_withNoNewRow() {
+        let listed = WorkspacePickerList.machines(
+            open: [running("home", machine: "air")], elsewhere: [running("box", machine: "gone")], entries: [],
+            listings: [:], configured: [], owners: [:], machines: [machine("air", opensWorkspaces: false)])
+
+        #expect(
+            shape(WorkspacePickerList.list(listed, query: nil)) == [
+                "# New", "new on:This Mac", "add", "# air", "open:home", "# gone", "elsewhere:box",
             ])
     }
 
-    private func shape(_ rows: [WorkspacePickerList.Row]) -> [String] {
-        rows.map { row in
-            switch row {
+    @Test func aMachinesConfiguredWorkspace_isListedOnce_openOrClosed() {
+        let machines = WorkspacePickerList.machines(
+            open: [running("home", machine: "air")],
+            elsewhere: [running("site", machine: "air", isConfigured: true)],
+            entries: [], listings: [:], configured: [], owners: [:],
+            machines: [machine("air", workspaces: [workspace("zeta"), workspace("site"), workspace("docs")])])
+
+        #expect(
+            shape(WorkspacePickerList.list(machines, query: nil)).drop { $0 != "# air" } == [
+                "# air", "open:home", "elsewhere:site", "air:zeta", "air:docs",
+            ])
+    }
+
+    @Test func addWorkspace_showsInASearchOnlyWhenItMatches_rightUnderNewWorkspace() {
+        let machines = WorkspacePickerList.machines(
+            open: [], elsewhere: [], entries: [workspace("app")], listings: [:], configured: [], owners: [:])
+
+        #expect(shape(WorkspacePickerList.list(machines, query: "add")) == ["new", "add"])
+        #expect(shape(WorkspacePickerList.list(machines, query: "app")) == ["new", "# This Mac", "workspace:app"])
+    }
+
+    @Test func anOpenWorktree_isFoundByTheBranchItShows_itsFolderAndItsWorkspaceName() {
+        var tree = running("app: old", folder: root.appendingPathComponent("folder-x"), isWorktree: true)
+        tree.originName = "old"
+        let row = WorkspacePickerList.Row.open(tree)
+
+        #expect(
+            WorkspacePickerList.names(of: row) { _ in "fix/login" } == [
+                "fix/login", "fix/login", "folder-x", "app: old",
+            ])
+        #expect(WorkspacePickerList.title(of: tree, branch: nil) == "old", "until its branch is read")
+        tree.pinnedName = "Login"
+        #expect(
+            WorkspacePickerList.names(of: .open(tree)) { _ in "fix/login" }
+                == ["Login", "fix/login", "folder-x", "app: old"])
+    }
+
+    @Test func unopenedWorktrees_joinTheParentThatCanBeSelected_notItsLabel() {
+        let app = workspace("app")
+        let opened = worktree("opened", branch: "opened")
+        let listings = [app.path: listing(opened, worktree("closed", branch: "closed"))]
+        let machines = WorkspacePickerList.machines(
+            open: [running("app", id: nil), running("opened", folder: opened.path, isWorktree: true)],
+            elsewhere: [running("app")], entries: [app], listings: listings, configured: [app.path],
+            owners: WorkspacePickerList.owners(among: [app], listings: listings))
+
+        #expect(
+            shape(WorkspacePickerList.list(machines, query: nil)).drop { $0 != "# This Mac" }
+                == ["# This Mac", "parent:", "open:opened", "elsewhere:app", "worktree:closed"])
+    }
+
+    private func machine(
+        _ name: String, opensWorkspaces: Bool = true, workspaces: [Workspace] = []
+    ) -> WorkspacePickerList.MachineEntries {
+        WorkspacePickerList.MachineEntries(machine: name, opensWorkspaces: opensWorkspaces, workspaces: workspaces)
+    }
+
+    private func shape(_ lines: [WorkspacePickerList.Line]) -> [String] {
+        lines.map { line in
+            switch line.row {
+            case .header(let title): return "# \(title)"
             case .newWorkspace: return "new"
+            case .newOnMachine(let machine): return "new on:\(MachineWorkspaces.title(of: machine))"
             case .add: return "add"
             case .open(let running): return "open:\(running.name)"
             case .elsewhere(let running): return "elsewhere:\(running.name)"
             case .closedParent(_, let entry): return "parent:\(entry?.title ?? "")"
             case .workspace(let workspace): return "workspace:\(workspace.title)"
             case .worktree(let worktree, _): return "worktree:\(worktree.name)"
-            case .newOnMachine(let machine): return "new on:\(machine)"
             case .machineWorkspace(let workspace, let machine): return "\(machine):\(workspace.title)"
-            case .machineOpen(let running, let isHere):
-                return "\(running.machine ?? ""):\(isHere ? "open" : "elsewhere"):\(running.name)"
             }
         }
     }
@@ -223,10 +302,11 @@ struct WorkspacePickerListTests {
     }
 
     private func running(
-        _ name: String, id: WorkspaceID? = WorkspaceID(raw: 1), folder: URL? = nil, isWorktree: Bool = false
+        _ name: String, id: WorkspaceID? = WorkspaceID(raw: 1), folder: URL? = nil, isWorktree: Bool = false,
+        machine: String? = nil, isConfigured: Bool = false
     ) -> RunningWorkspace {
         RunningWorkspace(
             window: 1, id: id, name: name, folder: folder ?? root.appendingPathComponent(name, isDirectory: true),
-            isWorktree: isWorktree, removedWorktreeName: nil)
+            isWorktree: isWorktree, removedWorktreeName: nil, machine: machine, isConfigured: isConfigured)
     }
 }

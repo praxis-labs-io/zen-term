@@ -49,7 +49,9 @@ enum MachineWorkspaces {
         return nil
     }
 
-    static func newTitle(on machine: String) -> String { "New Workspace on \(machine)" }
+    static func title(of machine: String?) -> String { machine ?? "This Mac" }
+
+    static func newTitle(on machine: String?) -> String { "New Workspace on \(title(of: machine))" }
 
     static func configured(
         on machine: String, among machines: [TerminalKit.Machine], through server: TerminalServer?,
@@ -73,9 +75,5 @@ enum MachineWorkspaces {
     // Only a connected machine runs a new terminal, and one whose layout a newer app wrote is never written here.
     static func opensWorkspaces(_ machine: TerminalKit.Machine, newerLayout: Set<String>) -> Bool {
         machine.state == .connected && !newerLayout.contains(machine.id)
-    }
-
-    static func opening(among machines: [TerminalKit.Machine], newerLayout: Set<String>) -> [TerminalKit.Machine] {
-        machines.filter { opensWorkspaces($0, newerLayout: newerLayout) }
     }
 }

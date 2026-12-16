@@ -60,7 +60,7 @@ final class RepoPickerStatusRefreshTests {
 
     private func branches(in overlay: RepoPickerOverlay) -> [String: String] {
         Dictionary(
-            workspaceRows(in: overlay).filter { !$0.detail.isEmpty }.map { ($0.label, $0.detail) },
+            workspaceRows(in: overlay).filter { !$0.detail.isEmpty }.map { ($0.title, $0.detail) },
             uniquingKeysWith: { first, _ in first })
     }
 
@@ -90,12 +90,11 @@ final class RepoPickerStatusRefreshTests {
         }
         let held = overlay.rowViews[overlay.selected]
         let views = overlay.rowViews
-        #expect(overlay.selected == 20)
+        #expect((held as? WorkspacePickerRowView)?.title == "Workspace 20")
         #expect(branches(in: overlay) == [:], "no probe has landed before the run loop turns")
 
         await waitForEveryStatus(in: overlay, showing: everyBranch)
 
-        #expect(overlay.selected == 20)
         #expect(overlay.rowViews[overlay.selected] === held, "the selection left its row")
         #expect(held.isSelected)
         #expect(overlay.rowViews.filter(\.isSelected).count == 1)
@@ -146,14 +145,14 @@ final class RepoPickerStatusRefreshTests {
         _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         let held = overlay.rowViews[overlay.selected]
         let views = overlay.rowViews
-        let labels = workspaceRows(in: overlay).map(\.label)
+        let labels = workspaceRows(in: overlay).map(\.title)
         #expect(labels.count < Self.rowCount, "the query filtered nothing out")
         #expect(labels.contains("Workspace 14"))
         #expect(held is WorkspacePickerRowView)
 
         await waitForEveryStatus(in: overlay, showing: ["Workspace 14": "main"])
 
-        #expect(workspaceRows(in: overlay).map(\.label) == labels, "a status refresh dropped the filter")
+        #expect(workspaceRows(in: overlay).map(\.title) == labels, "a status refresh dropped the filter")
         #expect(
             overlay.rowViews.map(ObjectIdentifier.init) == views.map(ObjectIdentifier.init),
             "a status refresh replaced or moved a row")
