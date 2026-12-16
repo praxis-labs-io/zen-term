@@ -163,7 +163,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaneKitTests",
-            dependencies: ["PaneKit", "PageKit", "TerminalKit", "TestProcessDefaults"],
+            dependencies: ["PaneKit", "PageKit", "TerminalKit", "TestProcessDefaults", "ZenTermTestSupport"],
             swiftSettings: warningsAsErrors
         ),
         .target(
