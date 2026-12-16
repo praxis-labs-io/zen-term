@@ -9,7 +9,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private let previewBox = NSView()
     private var previewGlyph = ""
     private let noteLabel = NSTextField(wrappingLabelWithString: "")
-    private var isShowingError = false
+    private(set) var errorText: String?
     // The input row runs the hints' exact length; a reset button takes its room from the input.
     private let footer = HintFooter(
         [.init(keys: "⌫", label: "Remove"), .init(keys: "⎋", label: "Cancel")], inset: insets.left, side: .leading)
@@ -138,7 +138,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         let chrome = Theme.current.chrome
         previewBox.layer?.backgroundColor = chrome.fill(.rest).cgColor
         previewBox.layer?.borderColor = chrome.accent.nsColor.cgColor
-        noteLabel.textColor = isShowingError ? chrome.destructive.nsColor : chrome.positive.nsColor
+        noteLabel.textColor = errorText != nil ? chrome.destructive.nsColor : chrome.positive.nsColor
     }
 
     func setPreview(_ glyph: String) {
@@ -169,13 +169,13 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     }
 
     func showError(_ text: String) {
-        isShowingError = true
+        errorText = text
         showNote(text)
     }
 
     func clearError() {
-        guard isShowingError else { return }
-        isShowingError = false
+        guard errorText != nil else { return }
+        errorText = nil
         noteLabel.isHidden = true
         reposition()
     }
@@ -186,13 +186,13 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     }
 
     func showInstructions() {
-        guard !isShowingError else { return }
+        guard errorText == nil else { return }
         noteLabel.isHidden = true
         reposition()
     }
 
     func showSuccess(_ text: String) {
-        isShowingError = false
+        errorText = nil
         showNote(text)
     }
 

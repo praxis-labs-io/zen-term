@@ -1,0 +1,131 @@
+import AppKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked, .scopedAppConfig)
+@MainActor
+struct ShortcutRecorderTests {
+    private final class Recording {
+        let capturer = FakeKeybindCapturer()
+        private(set) var written: [ShortcutWriter.Edit] = []
+        private(set) var events: [String] = []
+        private var answers: [ShortcutWriter.Completion] = []
+        private let host = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        private let anchor = NSView(frame: NSRect(x: 20, y: 20, width: 80, height: 20))
+        private(set) lazy var recorder = ShortcutRecorder(capturer: capturer) { [weak self] edit, _, completion in
+            self?.written.append(edit)
+            self?.answers.append(completion)
+        }
+
+        init() {
+            host.addSubview(anchor)
+            begin()
+        }
+
+        func begin() {
+            recorder.begin(
+                over: host, near: anchor, action: .newTab,
+                onSaved: { [weak self] _, displaced in
+                    self?.events.append(displaced.map { "saved, displacing \($0.owner)" } ?? "saved")
+                },
+                onFailedAfterClose: { [weak self] in self?.events.append("failed: \($0.message)") },
+                onClose: { [weak self] in self?.events.append("closed") })
+        }
+
+        func answer(_ result: Result<ShortcutWriter.Displacement?, ShortcutWriter.Failure>) {
+            answers.removeFirst()(result)
+        }
+
+        func press(_ key: TypedKey) throws { capturer.feed(try key.event()) }
+    }
+
+    private nonisolated static let chord = Chord(command: true, option: true, key: "p")
+    private static let chordKey = TypedKey.chord("p", [.command, .option], keyCode: 35)
+    private static let failure = ShortcutWriter.Failure(message: "Couldn't write config: disk full")
+
+    private func make(_ edit: ShortcutWriter.Edit, in recording: Recording) throws {
+        switch edit {
+        case .bind: try recording.press(Self.chordKey)
+        case .clear: try recording.press(.backspace)
+        case .reset: recording.recorder.bubble?.onResetToDefault?()
+        }
+    }
+
+    @Test(arguments: [ShortcutWriter.Edit.bind(chord), .clear, .reset])
+    func aFailedSave_showsItsReason_andListensAgain(_ edit: ShortcutWriter.Edit) throws {
+        let recording = Recording()
+        try make(edit, in: recording)
+        #expect(recording.written == [edit])
+        #expect(!recording.capturer.isArmed, "a key pressed during the write is not a second recording")
+
+        recording.answer(.failure(Self.failure))
+
+        #expect(recording.recorder.bubble?.errorText == Self.failure.message)
+        #expect(recording.capturer.isArmed)
+        #expect(recording.events.isEmpty)
+
+        try recording.press(Self.chordKey)
+        #expect(recording.written == [edit, .bind(Self.chord)], "the next try saves")
+        recording.recorder.end()
+    }
+
+    @Test func escape_endsListening_afterAFailureToo() throws {
+        let recording = Recording()
+        try recording.press(Self.chordKey)
+        recording.answer(.failure(Self.failure))
+
+        try recording.press(.escape)
+
+        #expect(!recording.capturer.isArmed)
+        #expect(recording.recorder.bubble == nil)
+        #expect(recording.events == ["closed"])
+    }
+
+    @Test func aSavedChord_showsTheNoteBeforeItCloses() throws {
+        let recording = Recording()
+        try recording.press(Self.chordKey)
+        recording.answer(.success(nil))
+
+        #expect(recording.events == ["saved"])
+        #expect(recording.recorder.bubble != nil)
+        #expect(!recording.capturer.isArmed)
+        recording.recorder.end()
+        #expect(recording.events == ["saved", "closed"])
+    }
+
+    @Test func aSavedReset_closesAtOnce_thenReportsTheCommandThatLostItsShortcut() throws {
+        let recording = Recording()
+        try make(.reset, in: recording)
+        #expect(recording.recorder.bubble != nil, "it waits for the write")
+        recording.answer(.success(.init(chord: Self.chord, owner: .closePane)))
+
+        #expect(recording.recorder.bubble == nil)
+        #expect(recording.events == ["closed", "saved, displacing closePane"])
+    }
+
+    @Test func aFailureAfterTheRecorderClosed_isReported_andNeverListensAgain() throws {
+        let recording = Recording()
+        try recording.press(Self.chordKey)
+        recording.recorder.end()
+
+        recording.answer(.failure(Self.failure))
+
+        #expect(!recording.capturer.isArmed, "an armed capturer swallows every key in the app")
+        #expect(recording.events == ["closed", "failed: \(Self.failure.message)"])
+    }
+
+    @Test func oneSaveAtATime() throws {
+        let recording = Recording()
+        try recording.press(Self.chordKey)
+
+        recording.recorder.save(.clear, to: .newTab) { _ in }
+        recording.recorder.bubble?.onResetToDefault?()
+        #expect(recording.written == [.bind(Self.chord)])
+
+        recording.answer(.success(nil))
+        #expect(!recording.recorder.isSaving)
+        recording.recorder.end()
+    }
+}

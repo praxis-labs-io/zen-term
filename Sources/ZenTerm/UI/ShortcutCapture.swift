@@ -15,6 +15,7 @@ final class ShortcutCapture {
     private(set) var bubble: KeybindHintBubble?
     private var backdrop: NSView?
     private var closeTimer: DispatchWorkItem?
+    private var listen: (() -> Void)?
 
     init(capturer: KeybindCapturing?) {
         self.capturer = capturer
@@ -62,11 +63,16 @@ final class ShortcutCapture {
         closeTimer?.cancel()
         hideHint()
         if let host { showHint(over: host, near: anchor, configure: configure, onDismiss: onDismiss) }
-        capturer?.beginCapture { [weak self] event in
-            guard let verdict = Self.judge(event, ownAction: ownAction, keymap: GeneralConfig.current.keymap)
-            else { return }
-            self?.apply(verdict, then: onVerdict)
+        let listen = { [weak self] in
+            guard let self else { return }
+            self.capturer?.beginCapture { [weak self] event in
+                guard let verdict = Self.judge(event, ownAction: ownAction, keymap: GeneralConfig.current.keymap)
+                else { return }
+                self?.apply(verdict, then: onVerdict)
+            }
         }
+        self.listen = listen
+        listen()
     }
 
     private func apply(_ verdict: Verdict, then onVerdict: (Verdict) -> Void) {
@@ -74,8 +80,7 @@ final class ShortcutCapture {
         case .preview(let glyph):
             bubble?.setPreview(glyph)
         case .refuse(let reason):
-            bubble?.setPreview("")
-            bubble?.showError(reason)
+            showRefusal(reason)
         case .accept(let chord):
             bubble?.setPreview(chord.displayGlyph)
             bubble?.clearError()
@@ -85,7 +90,21 @@ final class ShortcutCapture {
         }
     }
 
-    func stopListening() { capturer?.endCapture() }
+    func stopListening() {
+        closeTimer?.cancel()
+        capturer?.endCapture()
+    }
+
+    func listenAgain(after reason: String) {
+        guard let listen else { return }
+        showRefusal(reason)
+        listen()
+    }
+
+    private func showRefusal(_ reason: String) {
+        bubble?.setPreview("")
+        bubble?.showError(reason)
+    }
 
     func end() {
         closeTimer?.cancel()
@@ -121,6 +140,7 @@ final class ShortcutCapture {
     }
 
     private func hideHint() {
+        listen = nil
         bubble?.removeFromSuperview()
         bubble = nil
         backdrop?.removeFromSuperview()
