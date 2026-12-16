@@ -574,8 +574,12 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   open of the picker starts folded. `toggleFold(at:)` is Tab and a click on the count. `WorkspacePickerFolds` holds what is
   unfolded, and apart from that what Tab did during the current query, which a new query drops. A query unfolds a group to
   the unopened worktrees it matches. One that matches only the workspace's name leaves it folded, and Tab shows them all.
-  Open worktrees stay outside the fold. Count and fold are not in `rowIdentity`, so a listing that lands under a fold
-  replaces no row. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
+  Open worktrees stay outside the fold. Count, fold and read state are not in `rowIdentity`, so a listing that lands under a
+  fold replaces no row. `WorkspacePickerWorktrees` holds each configured workspace's last listing and the state of its read.
+  The lead shows a spinner until its first listing lands, unless git has said the folder is no repository, and a warning chip
+  after a failed read. A failed read can be unfolded with no worktrees known: its row (`Row.unreadWorktrees`) stands over
+  the worktrees of the last good read, outside their count, and Return on it reads that workspace again. Only This Mac's
+  configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
   act only in this window, so a workspace open in another one leaves them out. An open worktree whose folder is gone lists
   Close Workspace alone, and one open in another window gets a toast that says to close it there. A ghost lead is a selectable row that opens its configured entry, unless that
   entry is already listed or sits on another machine, when it stays a label and takes no unopened worktrees. A row's
@@ -2125,7 +2129,9 @@ reports none.
   `shutdown()`, the picker and Settings on dismiss or window teardown (close and quit alike), a float's repo probe in `cancelPendingOpen()`,
   and the worktree card's options read when its load ends (`PendingModal`). No probe fetches. It also remembers each
   workspace's last worktree listing, read once at launch and again on every picker open, so
-  the workspace picker opens with its worktrees and re-lays-out only when a listing changed.
+  the workspace picker opens with its worktrees and re-lays-out only when a listing changed. A failed read answers
+  with its error and is never remembered as no worktrees. A folder outside a repository has none, and so does any folder
+  on a Mac without git.
 - **A float open is cancellable during its repo-root probe** (`cancelPendingOpen()`).
 - **Palette rows are reused**, so they never carry an index; order is the stack's arranged
   subviews.

@@ -32,9 +32,9 @@ final class GitRepoStatusTests: XCTestCase {
         var answered: (dir: URL, listing: WorktreeListing)?
         var onMain = false
         let landed = expectation(description: "the listing lands")
-        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { dir, listing in
+        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { dir, answer in
             onMain = Thread.isMainThread
-            answered = (dir, listing)
+            answered = (try? answer.get()).map { (dir, $0) }
             landed.fulfill()
         }
         await fulfillment(of: [landed], timeout: 20)

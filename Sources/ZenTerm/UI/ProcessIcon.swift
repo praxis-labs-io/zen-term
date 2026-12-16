@@ -100,6 +100,7 @@ struct ProcessIcon: Equatable {
     static let notConnected = warning("Not Connected", "server-off")
     static let missingFile = warning("Missing File", "file-x")
     static let missingFolder = warning("Missing Folder", "folder-x")
+    static let unreadableWorktrees = warning("Couldn't Read Worktrees", "git-branch")
 
     // A page showing a file takes its kind's chip, whatever favicon it declares; a site takes its favicon, else the globe.
     static func forPage(file: URL?, contentType: String?, favicon: NSImage? = nil) -> ProcessIcon {
