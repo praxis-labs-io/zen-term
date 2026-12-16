@@ -1621,7 +1621,7 @@ extension TabController: TerminalSurfaceDelegate {
 extension TabController: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
-        RecentPage(showing: page).map { paneCanvas.pageHistory.record($0, shownBy: page) }
+        paneCanvas.pageHistory.record(page)
         guard let edge = drawerEdge(showing: page) else { return }
         refreshDrawerHeader(edge)
         onLayoutChanged?()

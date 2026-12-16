@@ -101,6 +101,25 @@ struct AddressPickerTests {
         #expect(state.shown.map(\.caption) == ["This Pane"])
     }
 
+    @Test func missingFilesReadTheListAgain_butHoldItUnderAHighlightUntilTheNextKey() throws {
+        let (list, history, _) = try sampleList()
+        let updated = PageAddressList(history: history, openPages: [], recent: [], workspace: nil, machine: nil)
+        var state = AddressPicker.State()
+        state.open(address: "", list: list)
+
+        state.filesChanged(whileHighlighted: true, reload: { updated })
+        #expect(state.shown.map(\.caption) == ["This Pane", "Open Pages", "Recent"])
+        let readAgain = state.type("s", reload: { updated })
+        #expect(readAgain)
+        #expect(state.sections.map(\.caption) == ["This Pane"])
+        let readTwice = state.type("se", reload: { list })
+        #expect(!readTwice)
+
+        state.open(address: "", list: list)
+        state.filesChanged(whileHighlighted: false, reload: { updated })
+        #expect(state.shown.map(\.caption) == ["This Pane"])
+    }
+
     @Test func boundedHorizontal_capsAtModalPalette_centersOnAnchorWithinInsetBounds_andInsetsNarrowerPanes() {
         let inset = ChromeMetrics.Spacing.s16
         let wide = ListPopover.boundedHorizontal(

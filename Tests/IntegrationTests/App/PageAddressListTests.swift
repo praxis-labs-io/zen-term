@@ -43,7 +43,7 @@ struct PageAddressListTests {
 
         #expect(pane.caption == "This Pane")
         #expect(
-            pane.suggestions.map(\.row.title) == ["Settings", "Getting Started", "example.com", "specs/web-pane.md"])
+            pane.suggestions.map(\.row.title) == ["Settings", "Getting Started", "example.com", "web-pane.md"])
         #expect(pane.suggestions.map(\.row.note) == [nil, "Current", nil, nil])
     }
 
@@ -54,7 +54,7 @@ struct PageAddressListTests {
         #expect(rows[1].titleSuffix == "example.com/docs/start")
         #expect(rows[1].leading == .process(.web))
         #expect(rows[2].titleSuffix == nil, "a title that is only the host gives way to the address")
-        #expect(rows[3].titleSuffix == nil, "a file whose title is its name shows its short path once")
+        #expect(rows[3].titleSuffix == "specs", "a file whose title is its name shows its folder beside it")
     }
 
     @Test func openPagesListsThePagesElsewhere_withTheirWorkspace() {

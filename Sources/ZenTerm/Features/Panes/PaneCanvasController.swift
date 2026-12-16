@@ -1081,7 +1081,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
 extension PaneCanvasController: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
-        RecentPage(showing: page).map { pageHistory.record($0, shownBy: page) }
+        pageHistory.record(page)
         guard let id = registry.leaf(showing: page) else { return }
         refreshHeader(of: id)
         if id == tree.focusedLeaf { onTitleChanged?() }
