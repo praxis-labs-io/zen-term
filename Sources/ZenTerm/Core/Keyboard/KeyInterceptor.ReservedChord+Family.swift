@@ -16,7 +16,7 @@ extension KeyInterceptor.ReservedChord {
             keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay,
             newWebPane, clearPageHistory
 
-        struct Surfaces: OptionSet {
+        nonisolated struct Surfaces: OptionSet {
             let rawValue: Int
             static let settings = Surfaces(rawValue: 1)
             static let palette = Surfaces(rawValue: 2)
@@ -24,7 +24,7 @@ extension KeyInterceptor.ReservedChord {
             static let everywhere: Surfaces = [.settings, .palette, .zen]
         }
 
-        var surfaces: Surfaces {
+        nonisolated var surfaces: Surfaces {
             switch self {
             case .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
                 .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .moveTabLeft,
@@ -133,7 +133,7 @@ extension KeyInterceptor.ReservedChord {
         }
     }
 
-    var family: Family {
+    nonisolated var family: Family {
         switch self {
         case .splitVertical: return .splitVertical
         case .splitHorizontal: return .splitHorizontal
@@ -216,7 +216,7 @@ extension KeyInterceptor.ReservedChord {
         }
     }
 
-    var surfaces: Family.Surfaces {
+    nonisolated var surfaces: Family.Surfaces {
         var surfaces = family.surfaces
         if case .toggleToolFloat(let id) = self, !ToolFloat.isBuiltIn(id) { surfaces.remove(.settings) }
         return surfaces

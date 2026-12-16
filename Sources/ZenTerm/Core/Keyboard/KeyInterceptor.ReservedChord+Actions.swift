@@ -121,7 +121,7 @@ extension KeyInterceptor.ReservedChord {
 
     var isEditableInSettings: Bool { surfaces.contains(.settings) }
 
-    init?(token: String) {
+    nonisolated init?(token: String) {
         switch token {
         case "split_vertical": self = .splitVertical
         case "split_horizontal": self = .splitHorizontal
@@ -220,7 +220,7 @@ extension KeyInterceptor.ReservedChord {
 }
 
 extension String {
-    fileprivate func dropPrefixIfPresent(_ prefix: String) -> String? {
+    nonisolated fileprivate func dropPrefixIfPresent(_ prefix: String) -> String? {
         hasPrefix(prefix) ? String(dropFirst(prefix.count)) : nil
     }
 }

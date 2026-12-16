@@ -440,12 +440,9 @@ final class WindowFormsCoordinator {
             onSubmit: { built, done in
                 let removals: Set<String> = (originalID.map { $0 != built.id ? [$0] : [] }) ?? []
                 AppConfig.write {
-                    let favorites = FavoriteCommands.scalars(
-                        renamingFloat: originalID, to: built.id, in: FavoriteCommands.inFile)
-                    return {
-                        try ConfigWriter.apply(
-                            scalars: favorites, floatUpserts: [built], floatRemovals: removals, configRoot: $0)
-                    }
+                    try ConfigWriter.apply(
+                        edits: FavoriteCommands.renamingFloat(originalID, to: built.id),
+                        floatUpserts: [built], floatRemovals: removals, configRoot: $0)
                 } completion: { result in
                     done(result.failureMessage("Couldn't save \(built.id) to ZenTerm's config"))
                 }

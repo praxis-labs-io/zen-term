@@ -80,7 +80,7 @@ struct FavoriteCommandsTests {
 
     @Test func theWrittenLine_readsBackAsTheSameList() {
         let favorites: [KeyInterceptor.ReservedChord] = [.newWebPane(.newTab), Self.lazygit, .selectTab(3)]
-        let line = "\(FavoriteCommands.key) = \(FavoriteCommands.configValue(favorites))"
+        let line = "\(FavoriteCommands.key) = \(FavoriteCommands.configValue(favorites) ?? "")"
 
         #expect(GeneralConfigParser.parse(line, fallback: .builtIn).favoriteCommands == favorites)
     }
@@ -103,20 +103,23 @@ struct FavoriteCommandsTests {
     }
 
     @Test func renaming_takesTheOldPlace_andDropsARepeat() {
-        let start: [KeyInterceptor.ReservedChord] = [.toggleToolFloat("git"), .newTab, Self.lazygit, .closeTab]
+        let line = "toggle_float:git, new_tab, toggle_float:lazygit, close_tab"
 
-        #expect(
-            FavoriteCommands.scalars(renamingFloat: "lazygit", to: "tig", in: start)
-                == [FavoriteCommands.key: "toggle_float:git, new_tab, toggle_float:tig, close_tab"])
-        #expect(
-            FavoriteCommands.scalars(renamingFloat: "lazygit", to: "git", in: start)
-                == [FavoriteCommands.key: "new_tab, toggle_float:git, close_tab"])
+        #expect(renamed("lazygit", to: "tig", in: line) == "toggle_float:git, new_tab, toggle_float:tig, close_tab")
+        #expect(renamed("lazygit", to: "git", in: line) == "new_tab, toggle_float:git, close_tab")
     }
 
-    @Test func savingAFloat_thatIsNoFavorite_orKeepsItsName_writesNoFavorites() {
-        #expect(FavoriteCommands.scalars(renamingFloat: "btop", to: "htop", in: [Self.lazygit]).isEmpty)
-        #expect(FavoriteCommands.scalars(renamingFloat: "lazygit", to: "lazygit", in: [Self.lazygit]).isEmpty)
-        #expect(FavoriteCommands.scalars(renamingFloat: nil, to: "lazygit", in: [Self.lazygit]).isEmpty)
+    @Test func savingAFloat_thatIsNoFavorite_orKeepsItsName_leavesTheLineAsWritten() {
+        let line = "nonsense,new_tab , toggle_float:lazygit"
+
+        #expect(renamed("btop", to: "htop", in: line) == line)
+        #expect(renamed("btop", to: "htop", in: nil) == nil)
+        #expect(FavoriteCommands.renamingFloat("lazygit", to: "lazygit").isEmpty)
+        #expect(FavoriteCommands.renamingFloat(nil, to: "lazygit").isEmpty)
+    }
+
+    private func renamed(_ old: String, to new: String, in line: String?) -> String? {
+        FavoriteCommands.renamingFloat(old, to: new)[FavoriteCommands.key]?(line)
     }
 
     @Test func aRename_andItsFavorite_landInOneWrite() throws {
@@ -127,10 +130,9 @@ struct FavoriteCommandsTests {
 
             """)
         defer { try? FileManager.default.removeItem(at: root) }
-        let favorites = ConfigLoader.loadGeneralConfig(configRoot: root).favoriteCommands
 
         try ConfigWriter.apply(
-            scalars: FavoriteCommands.scalars(renamingFloat: "lazygit", to: "git-ui", in: favorites),
+            edits: FavoriteCommands.renamingFloat("lazygit", to: "git-ui"),
             floatUpserts: [float("Git UI")], floatRemovals: ["lazygit"], configRoot: root)
 
         let saved = ConfigLoader.loadGeneralConfig(configRoot: root)

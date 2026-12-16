@@ -3,9 +3,13 @@ import Foundation
 import ServerKit
 
 nonisolated enum ConfigWriter {
+    /// Takes the value the file holds and returns the one to write. Nil is no line.
+    typealias ScalarEdit = @Sendable (String?) -> String?
+
     static func apply(
         scalars: [String: String] = [:],
         removals: Set<String> = [],
+        edits: [String: ScalarEdit] = [:],
         keybinds: KeymapOverrides? = nil,
         floatUpserts: [ToolFloat] = [],
         floatRemovals: Set<String> = [],
@@ -14,6 +18,14 @@ nonisolated enum ConfigWriter {
         try edit(configRoot) { lines in
             for (key, value) in scalars { setScalar(key, value, in: &lines) }
             for key in removals { removeScalar(key, in: &lines) }
+            for (key, edit) in edits {
+                let line = lines.last { activeAssignmentKey($0) == key }
+                if let value = edit(line.flatMap { ConfigText.entry($0)?.value }) {
+                    setScalar(key, value, in: &lines)
+                } else {
+                    removeScalar(key, in: &lines)
+                }
+            }
             if let keybinds { applyKeybinds(keybinds, to: &lines) }
             if !floatUpserts.isEmpty || !floatRemovals.isEmpty {
                 applyFloats(upserts: floatUpserts, removals: floatRemovals, in: &lines)
