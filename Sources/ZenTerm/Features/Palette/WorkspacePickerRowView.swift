@@ -130,9 +130,11 @@ final class WorkspacePickerRowView: SelectableRowView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    static func headDescription(_ head: String, isWorktree: Bool, isDetached: Bool) -> String {
+    // An open worktree's head may be a branch or a short head, so it is named without saying which.
+    static func headDescription(_ head: String, _ worktree: Worktree?, isWorktree: Bool) -> String {
         guard isWorktree else { return "on branch \(head)" }
-        return isDetached ? "worktree with a detached head at \(head)" : "worktree on branch \(head)"
+        guard let worktree else { return "worktree at \(head)" }
+        return worktree.branch == nil ? "worktree with a detached head at \(head)" : "worktree on branch \(head)"
     }
 
     private func renderTitle() {
@@ -175,10 +177,7 @@ final class WorkspacePickerRowView: SelectableRowView {
     private func announce(_ status: GitStatus) {
         let git =
             status.removed.map { "worktree \($0), \(WorktreeOrigin.removedDetail)" }
-            ?? status.head.map {
-                Self.headDescription(
-                    $0, isWorktree: style.isChild, isDetached: worktree.map { $0.branch == nil } ?? false)
-            }
+            ?? status.head.map { Self.headDescription($0, worktree, isWorktree: style.isChild) }
         let parts = [git, state?.rawValue].compactMap { $0 }
         setAccessibilityValue(parts.isEmpty ? nil : parts.joined(separator: ", "))
     }

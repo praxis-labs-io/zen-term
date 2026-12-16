@@ -566,7 +566,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   A query leaves one New Workspace row, for the machine in focus, and shows Add Workspace… only when it matches. It ranks
   within each of a machine's three blocks, never across machines, and selects the row it names in full, else its best match. A query matches a
   row's names: its title, and a worktree's folder and branch or short head. A query that matches another machine's name
-  keeps everything on it. `WorkspacePickerList`
+  keeps everything on it, and selects its first workspace when no name matches. Add Workspace… takes the selection only
+  when no workspace is listed and the query starts its name. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
   is listed once. A ghost lead is a selectable row that opens its configured entry, unless that

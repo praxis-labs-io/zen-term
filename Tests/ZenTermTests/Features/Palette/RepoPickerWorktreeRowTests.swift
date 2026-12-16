@@ -482,13 +482,14 @@ final class RepoPickerWorktreeRowTests {
     }
 
     @Test func accessibility_doesNotCallADetachedHeadABranch() {
-        func description(_ head: String, isWorktree: Bool, isDetached: Bool = false) -> String {
-            WorkspacePickerRowView.headDescription(head, isWorktree: isWorktree, isDetached: isDetached)
+        func description(_ head: String, branch: String?) -> String {
+            let tree = Worktree(path: worktreeRoot, branch: branch, head: "abc1234", isLocked: false)
+            return WorkspacePickerRowView.headDescription(head, tree, isWorktree: true)
         }
-        #expect(description("main", isWorktree: false) == "on branch main")
-        #expect(description("feature", isWorktree: true) == "worktree on branch feature")
-        #expect(
-            description("abc1234", isWorktree: true, isDetached: true) == "worktree with a detached head at abc1234")
+        #expect(WorkspacePickerRowView.headDescription("main", nil, isWorktree: false) == "on branch main")
+        #expect(WorkspacePickerRowView.headDescription("abc1234", nil, isWorktree: true) == "worktree at abc1234")
+        #expect(description("feature", branch: "feature") == "worktree on branch feature")
+        #expect(description("abc1234", branch: nil) == "worktree with a detached head at abc1234")
     }
 
     @Test func rowsArrivingAfterTheCard_keepTheSelection() {
@@ -1174,39 +1175,80 @@ final class RepoPickerWorktreeRowTests {
 
         #expect(row.title == "Login")
         #expect(rightColumn(of: row) == "fix/login")
-        #expect(row.accessibilityValue() as? String == "worktree on branch fix/login, Open")
+        #expect(row.accessibilityValue() as? String == "worktree at fix/login, Open")
 
         type("fix/log", into: overlay)
         #expect(listed(in: overlay) == ["open:Login"], "the branch it shows finds it")
     }
 
-    @Test func aReusedParent_readsMutedOnlyWhileAQueryKeepsItForItsWorktree() throws {
+    @Test func aReusedParent_isContextOnlyWhileAQueryKeepsItForItsWorktree() throws {
         let repo = path("alpha")
         let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
         mount(overlay)
         overlay.setWorktrees(listing(repo, "hotfix"), for: repo)
         let parent = try #require(
             overlay.rowViews[try row("workspace:alpha", in: overlay)] as? WorkspacePickerRowView)
-        #expect(parent.content.ink == .normal)
+        #expect(!parent.isContext)
 
         type("hotfix", into: overlay)
         #expect(overlay.rowViews.contains { $0 === parent }, "premise: the row is reused")
-        #expect(parent.content.ink == .muted)
+        #expect(parent.isContext)
 
         type("alpha", into: overlay)
-        #expect(parent.content.ink == .normal)
+        #expect(!parent.isContext)
     }
 
-    @Test func addWorkspace_takesTheSelectionOnlyWithAHigherScoreThanAWorkspace() {
-        let overlay = makeRepoPicker(entries: [workspace("Add Worker", path: path("worker"))])
+    @Test func addWorkspace_takesTheSelectionOnlyWhenTheQuerySpellsIt_andNoWorkspaceMatches() {
+        let overlay = makeRepoPicker(entries: [workspace("my-aws", path: path("my-aws"))])
         mount(overlay)
 
-        type("add w", into: overlay)
+        type("aws", into: overlay)
         #expect(shape(of: overlay).prefix(2) == ["new", "add"])
-        #expect(selectedTitle(in: overlay) == "Add Worker", "a tie goes to the workspace")
+        #expect(selectedTitle(in: overlay) == "my-aws", "Add Workspace… scores higher here")
 
-        type("add works", into: overlay)
+        type("work", into: overlay)
+        #expect(shape(of: overlay) == ["new", "add"])
+        #expect(selectedTitle(in: overlay) == "New Workspace “work”")
+
+        type("add", into: overlay)
         #expect(selectedTitle(in: overlay) == "Add Workspace…")
+    }
+
+    @Test func aMachinesName_selectsItsFirstWorkspace_ratherThanNamingANewOne() {
+        let overlay = makeMachinePicker(load: { [entry = workspace("site", path: path("site"))] in $0([entry]) })
+        mount(overlay)
+
+        type("air", into: overlay)
+
+        #expect(shape(of: overlay) == ["new", "# air", "workspace:site"])
+        #expect(selectedTitle(in: overlay) == "site")
+    }
+
+    @Test func aWorktreeThatSwitchesBranch_isRetitledByTheNextListing() throws {
+        let repo = path("alpha")
+        let overlay = makeRepoPicker(entries: [workspace("alpha", path: repo)])
+        mount(overlay)
+        let tree = worktree(repo, "one")
+        overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [tree]), for: repo)
+        let switched = Worktree(path: tree.path, branch: "two", head: tree.head, isLocked: false)
+
+        overlay.setWorktrees(WorktreeListing(commonDir: repo, worktrees: [switched]), for: repo)
+
+        #expect(try worktreeRow(in: overlay).title == "two")
+    }
+
+    @Test(arguments: [false, true])
+    func aBetterMatchThatArrivesDuringASearch_takesTheSelection_unlessItMoved(moved: Bool) {
+        let repo = path("hotfix-tools")
+        let overlay = makeRepoPicker(entries: [workspace("hotfix tools", path: repo), workspace("hotfix notes")])
+        mount(overlay)
+        type("hotfix", into: overlay)
+        if moved { send(#selector(NSResponder.moveDown(_:)), to: overlay) }
+        let before = selectedTitle(in: overlay)
+
+        overlay.setWorktrees(listing(repo, "hotfix"), for: repo)
+
+        #expect(selectedTitle(in: overlay) == (moved ? before : "hotfix"))
     }
 
     private func selectedTitle(in overlay: RepoPickerOverlay) -> String? {

@@ -121,13 +121,13 @@ enum WorkspacePickerList {
             }
     }
 
-    // Another machine's closed parent only labels its worktrees: its folder names nothing this Mac can open.
+    // Its folders are not on this Mac, so they compare as paths, and its closed parent only labels its worktrees.
     private static func groups(
         of entry: MachineEntries, open: [RunningWorkspace], elsewhere: [RunningWorkspace]
     ) -> [Group] {
-        let listed = listed(open.filter(\.isConfigured), elsewhere.filter(\.isConfigured))
+        let listed = Set((open + elsewhere).filter(\.isConfigured).map { $0.folder.standardizedFileURL.path })
         return runningGroups(open: open, elsewhere: elsewhere) { _ in (nil, []) }
-            + entry.workspaces.filter { !listed.contains($0.path.standardizedFileURL) }.map {
+            + entry.workspaces.filter { !listed.contains($0.path.standardizedFileURL.path) }.map {
                 Group(placement: .closed, rows: [.machineWorkspace($0, machine: entry.machine)])
             }
     }
@@ -254,6 +254,10 @@ enum WorkspacePickerList {
     // Fuzzy scores tie a whole name with a prefix of a longer one, so typing a name in full picks that row.
     static func isNamed(_ row: Row, _ query: String, branch: (RunningWorkspace) -> String? = { _ in nil }) -> Bool {
         names(of: row, branch: branch).contains { $0.caseInsensitiveCompare(query) == .orderedSame }
+    }
+
+    static func isSpelling(_ row: Row, _ query: String) -> Bool {
+        names(of: row).contains { $0.range(of: query, options: [.anchored, .caseInsensitive]) != nil }
     }
 
     // Built from every running row, never the filtered ones: a query must not make a workspace look closed.

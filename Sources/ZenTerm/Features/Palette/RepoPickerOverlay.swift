@@ -154,14 +154,15 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     // Placement reads `GitRepoStatus.repoRoot`, which arrives off-main, so a late probe re-places rows.
-    // A New row holds the opening selection only until a workspace arrives to take it.
+    // Until the user moves it, the selection leaves a New row for a workspace that arrives, and follows a query's best match.
     private func rebuild() {
         let heldIndex = selected
         let isDefault = selectionIsDefault
-        let held = isDefault && isNewRow(at: heldIndex) ? nil : rowIdentity(at: heldIndex)
+        let follows = isDefault && (newWorkspaceName != nil || isNewRow(at: heldIndex))
+        let held = follows ? nil : rowIdentity(at: heldIndex)
         applyFilter(query: currentQuery)
         if lines.indices.map(rowIdentity) != laidOutIdentities { refreshRows(animated: true) }
-        reselect(byIdentity: held, near: heldIndex)
+        reselect(byIdentity: held ?? rowIdentity(at: defaultSelectionIndex()), near: heldIndex)
         selectionIsDefault = isDefault
         applyGitStatus()
     }
@@ -208,20 +209,21 @@ final class RepoPickerOverlay: PaletteOverlay {
         return inFocus ?? new.first ?? 0
     }
 
-    // Add Workspace… comes last, so it wins only with a higher score. New Workspace holds the selection when nothing matches.
+    // A listed workspace no name matched is there for its machine's name. Add Workspace… fuzzily matches too many names
+    // a person might give a new workspace, so it holds the selection only while the query spells it.
     private func bestMatch(_ query: String, among workspaces: [Int]) -> Int {
         let branch = WorkspacePickerRowView.branch
-        let add = lines.indices.filter { if case .add = lines[$0].row { true } else { false } }
-        let candidates = workspaces + add
-        if let exact = candidates.first(where: {
+        if let exact = workspaces.first(where: {
             WorkspacePickerList.isNamed(lines[$0].row, query, branch: branch)
         }) {
             return exact
         }
-        let scored = candidates.compactMap { index in
+        let scored = workspaces.compactMap { index in
             WorkspacePickerList.score(lines[index].row, query, branch: branch).map { (index: index, score: $0) }
         }
-        return scored.max { $0.score < $1.score }?.index ?? 0
+        if let match = scored.max(by: { $0.score < $1.score })?.index ?? workspaces.first { return match }
+        let add = lines.firstIndex { if case .add = $0.row { true } else { false } }
+        return add.flatMap { WorkspacePickerList.isSpelling(lines[$0].row, query) ? $0 : nil } ?? 0
     }
 
     private func state(at index: Int) -> WorkspacePickerList.State? {
@@ -362,7 +364,8 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .workspace(let workspace): return ["workspace", workspace.title]
         case .worktree(let worktree, _):
             return [
-                "worktree", worktree.path.path, removals.isRemoving(worktree.path) ? "removing" : "",
+                "worktree", worktree.path.path, worktree.branch ?? "", worktree.name,
+                removals.isRemoving(worktree.path) ? "removing" : "",
                 state(at: index)?.rawValue ?? "",
             ]
         case .newOnMachine(let machine): return ["new on", machine ?? "", machine == machineInFocus ? "in focus" : ""]
@@ -412,13 +415,12 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     // The configuration an open workspace came from, on its own machine.
     private func entry(for running: RunningWorkspace) -> Workspace? {
-        let folder = running.folder.standardizedFileURL
-        guard let machine = running.machine else {
-            return entries.first { $0.path.standardizedFileURL == folder }
+        let sitsHere = { (entry: Workspace) in
+            entry.path.standardizedFileURL.path == running.folder.standardizedFileURL.path
         }
+        guard let machine = running.machine else { return entries.first(where: sitsHere) }
         guard running.isConfigured else { return nil }
-        return machineEntries.first { $0.machine == machine }?.workspaces
-            .first { $0.path.standardizedFileURL == folder }
+        return machineEntries.first { $0.machine == machine }?.workspaces.first(where: sitsHere)
     }
 
     var createTarget: CreateTarget? {
