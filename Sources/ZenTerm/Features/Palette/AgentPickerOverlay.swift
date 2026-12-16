@@ -13,7 +13,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     private let onFocus: (SurfaceID) -> Void
     private let onClose: (SurfaceID) -> Void
-    private let onScreen: SurfaceID?
+    private var onScreen: SurfaceID?
     private var items: [SidebarAgentItem]
     private var rows: [Row] = []
 
@@ -33,9 +33,10 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ next: [SidebarAgentItem], machines: [(id: String?, name: String)]) {
+    func show(_ next: [SidebarAgentItem], machines: [(id: String?, name: String)], onScreen: SurfaceID?) {
         let next = Self.shown(next, machines: machines)
-        guard next != items else { return }
+        guard next != items || onScreen != self.onScreen else { return }
+        self.onScreen = onScreen
         let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
         let heldIndex = selected
         items = next
@@ -44,7 +45,7 @@ final class AgentPickerOverlay: PaletteOverlay {
         let byID = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for view in rowViews {
             guard let row = view as? AgentRowView, let item = byID[row.surface] else { continue }
-            row.render(item)
+            row.render(item, isOnScreen: item.id == onScreen)
         }
         reselect(byIdentity: held, near: heldIndex)
     }
@@ -209,7 +210,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
         private let stateGlyph: AgentStateGlyph
         private(set) var item: SidebarAgentItem
-        let isOnScreen: Bool
+        private(set) var isOnScreen: Bool
         var surface: SurfaceID { item.id }
 
         init(_ item: SidebarAgentItem, isOnScreen: Bool = false) {
@@ -224,9 +225,10 @@ final class AgentPickerOverlay: PaletteOverlay {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        func render(_ next: SidebarAgentItem) {
-            guard next != item else { return }
+        func render(_ next: SidebarAgentItem, isOnScreen: Bool) {
+            guard next != item || isOnScreen != self.isOnScreen else { return }
             item = next
+            self.isOnScreen = isOnScreen
             render(Self.content(next, isOnScreen: isOnScreen))
             apply(next)
         }

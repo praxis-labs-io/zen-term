@@ -708,7 +708,7 @@ final class WindowAttentionCoordinator {
         listedProcesses = Dictionary(uniqueKeysWithValues: items.filter { !$0.showsState }.map { ($0.id, $0.process) })
         owner.sidebar.renderAgents(items)
         owner.sidebar.markShownAgent(shownSurface)
-        (owner.modal?.overlay as? AgentPickerOverlay)?.show(items, machines: owner.sidebar.machineNames)
+        (owner.modal?.overlay as? AgentPickerOverlay)?.show(items, machines: owner.machineNames, onScreen: shownSurface)
         renderTabChips(agents: items)
     }
 

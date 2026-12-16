@@ -124,13 +124,18 @@ struct AgentPickerOverlayTests {
         }
     }
 
-    @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
-        let picker = AgentPickerOverlay(items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+    @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected_andTheOneNowOnScreenReadsCurrent() {
+        let picker = AgentPickerOverlay(
+            items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+        picker.activateRow(at: 1)
         #expect(picker.rowsForTesting[picker.selected] == "Fix the login bug", "precondition")
 
-        picker.show(Array(closableFamily.dropFirst()), machines: [])
+        picker.show(Array(closableFamily.dropFirst()), machines: [], onScreen: SurfaceID(raw: 4))
 
         #expect(picker.rowsForTesting[picker.selected].contains("Review the token store"))
+        let current = picker.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }.filter(\.isOnScreen)
+        #expect(current.map(\.surface) == [SurfaceID(raw: 4)])
+        #expect(current.first?.content.titleSuffix == AgentPickerOverlay.AgentRowView.currentLabel)
     }
 
     @Test func aCommandFromZen_neverClosesTheSelectedAgent() {
