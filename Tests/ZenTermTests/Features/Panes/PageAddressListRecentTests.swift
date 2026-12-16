@@ -60,7 +60,8 @@ struct PageAddressListRecentTests {
 
         let rows = list(pages, history: history).sections.last?.suggestions
 
-        #expect(rows?.map(\.row.note) == ["air"])
+        #expect(rows?.map(\.returnHint?.label) == ["Open in New Tab on air"])
+        #expect(rows?.map(\.trailingSymbol) == ["arrow.right"])
     }
 
     @Test func aRemovedMachineListsNoPages() throws {
@@ -73,7 +74,7 @@ struct PageAddressListRecentTests {
     @Test(arguments: [
         (Machine.State.unreachable, "Not Connected"), (.needsLogin, "Needs Login"), (.needsUpdate, "Needs Update"),
     ])
-    func anOfflineMachinesPage_saysItsState_inFaintInk(state: Machine.State, word: String) throws {
+    func anOfflineMachinesPage_saysItsStateInTheFooter_inFaintInk(state: Machine.State, word: String) throws {
         MachineNames.remember([Machine(id: machine, name: "air", state: state)])
         defer { MachineNames.remember([]) }
         let pages = [
@@ -82,11 +83,11 @@ struct PageAddressListRecentTests {
             try recent("https://b.com/", "B"),
         ]
 
-        let rows = try #require(list(pages).sections.last).suggestions.map(\.row)
+        let rows = try #require(list(pages).sections.last).suggestions
 
-        #expect(rows.map(\.titleSuffix) == ["\(word) · localhost:3000/app", word, "b.com"])
-        #expect(rows.map(\.note) == ["air", "air", nil])
-        #expect(rows.map(\.ink) == [.faint, .faint, .normal])
+        #expect(rows.map(\.returnHint?.label) == ["air · \(word)", "air · \(word)", "Open"])
+        #expect(rows.map { $0.returnHint?.keys == nil } == [true, true, false])
+        #expect(rows.map(\.row.ink) == [.faint, .faint, .normal])
     }
 
     @Test(arguments: [Machine.State.connected, .connecting])
@@ -96,13 +97,13 @@ struct PageAddressListRecentTests {
 
         let row = list([try recent("http://localhost:3000/app", "App", on: machine)]).sections.last?.suggestions[0].row
 
-        #expect(row?.titleSuffix == "localhost:3000/app")
+        #expect(row?.subtitle == "localhost:3000/app")
         #expect(row?.ink == .normal)
     }
 
     private static let brain = "/opt/antigravity-cli/brain/b2ba5d85-2c37-4369-9092-d6ff3cbcb6b7/scratch"
 
-    @Test func aFileRowInEverySection_leadsWithItsName_besideItsShortFolder() throws {
+    @Test func aFileRowInEverySection_leadsWithItsName_overItsPath() throws {
         let file = URL(fileURLWithPath: Self.brain + "/cutover-checklist.html")
         let history = [PageHistoryEntry(offset: 0, url: file, title: "cutover-checklist.html", file: file)]
         let open = [
@@ -114,10 +115,14 @@ struct PageAddressListRecentTests {
             .map { $0.suggestions[0].row }
 
         #expect(rows.map(\.title) == ["cutover-checklist.html", "cutover-checklist.html", "spec.md"])
-        #expect(rows.map(\.titleSuffix) == Array(repeating: "/opt/…/scratch", count: 3))
+        #expect(
+            rows.map(\.subtitle)
+                == ["cutover-checklist.html", "cutover-checklist.html", "spec.md"].map {
+                    "\(Self.brain)/\($0)"
+                })
     }
 
-    @Test func aTitledFile_showsItsNameWholeBesideTheTitle() throws {
+    @Test func aTitledFile_showsItsPathUnderTheTitle() throws {
         let rows = try #require(
             list([
                 try recent("file://\(Self.brain)/eng-10904-postmortem.html", "Dialer Postmortem"),
@@ -128,38 +133,36 @@ struct PageAddressListRecentTests {
 
         #expect(rows.map(\.title) == ["Dialer Postmortem", "ZenTerm Polish Spec", "Polish"])
         #expect(
-            rows.map(\.titleSuffix) == ["/opt/…/scratch/eng-10904-postmortem.html", "specs/polish.md", "polish.md"])
+            rows.map(\.subtitle) == ["\(Self.brain)/eng-10904-postmortem.html", "specs/polish.md", "polish.md"])
+    }
+
+    @Test func aPaneOnAnotherMachine_opensItsOwnPagesHere_andThisMacsInANewTab() throws {
+        MachineNames.remember([Machine(id: machine, name: "air", state: .connected)])
+        defer { MachineNames.remember([]) }
+        let pages = [try recent("http://localhost:3000/", "App", on: machine), try recent("https://b.com/", "B")]
+
+        let rows = list(pages, on: machine).sections.last?.suggestions
+
+        #expect(rows?.map(\.returnHint?.label) == ["Open", "Open in New Tab on This Mac"])
+        #expect(rows?.map(\.trailingSymbol) == [nil, "arrow.right"])
     }
 
     @Test(arguments: ["...", "…", "  ", ""])
     func aSitesPlaceholderTitle_givesWayToItsAddress(title: String) throws {
         let row = list([try recent("https://www.example.com/docs", title)]).sections.last?.suggestions[0].row
 
-        #expect(row?.title == "example.com/docs")
-        #expect(row?.titleSuffix == nil)
+        #expect(row?.title == "example.com")
+        #expect(row?.subtitle == "example.com/docs")
     }
 
     @Test func untitledPagesThatDifferInTheirFragment_stayApart() throws {
         let pages = ["#/settings/machines/air-in-the-office", "#/workspaces/zen-term/tabs-and-panes"]
         let rows = list(try pages.map { try recent("http://localhost:3000/\($0)", "") }).sections.last?.suggestions
 
-        #expect(rows?.map(\.row.title) == pages.map { "localhost:3000/\($0)" })
+        #expect(rows?.map(\.row.subtitle) == pages.map { "localhost:3000/\($0)" })
     }
 
-    @Test func anOfflinePagesSuffix_fitsTheLimitWithItsState() throws {
-        MachineNames.remember([Machine(id: machine, name: "air", state: .unreachable)])
-        defer { MachineNames.remember([]) }
-        let file = "file://\(Self.brain)/outside-readers-instructions-for-the-review.html"
-
-        let rows = list([
-            try recent(file, "Guide", on: machine),
-            try recent("https://docs.example.com/getting-started-with-the-api", "Start", on: machine),
-        ]).sections.last?.suggestions
-
-        #expect(rows?.compactMap(\.row.titleSuffix).filter { $0.count <= PageAddressList.suffixLimit }.count == 2)
-    }
-
-    @Test func aLongQueryLeavesTheRow_andStaysInTheSearch() throws {
+    @Test func aWholeAddress_staysInTheSearch() throws {
         let query = "client_id=abc123&redirect=https%3A%2F%2Fapp.example.com%2Fcallback&state=zebra"
         let worktree = "file:///opt/worktrees/feature-zen-1366/docs/internal/notes.md"
         let sections = list([
@@ -167,10 +170,6 @@ struct PageAddressListRecentTests {
             try recent("https://example.com/find?q=cat", "Cats"),
             try recent(worktree, "notes.md"),
         ]).sections
-        #expect(
-            sections.last?.suggestions.map(\.row.titleSuffix) == [
-                "example.com/login", "example.com/find?q=cat", "/opt/…/feature-zen-1366/docs/internal",
-            ])
         var suggestions = FieldSuggestions(highlightsFirstMatch: false)
         suggestions.setSections(sections)
 

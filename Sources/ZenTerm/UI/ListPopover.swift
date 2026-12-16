@@ -68,6 +68,7 @@ final class ListPopover {
     private let boundsInset: CGFloat
     private let maxWidth: CGFloat?
     private let headerView: NSView?
+    private let footerView: NSView?
     private var card: PopoverCard?
     private var rowsHost: RowsHost?
     private var shownRows: (rows: [Row], contentHeight: CGFloat)?
@@ -93,7 +94,8 @@ final class ListPopover {
 
     init(
         anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false,
-        boundsView: NSView? = nil, boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil
+        boundsView: NSView? = nil, boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil,
+        footerView: NSView? = nil
     ) {
         self.anchor = anchor
         self.anchorToggles = anchorToggles
@@ -103,6 +105,7 @@ final class ListPopover {
         self.boundsInset = boundsInset
         self.maxWidth = maxWidth
         self.headerView = headerView
+        self.footerView = footerView
     }
 
     isolated deinit {
@@ -130,14 +133,16 @@ final class ListPopover {
     }
 
     static func cardHeight(
-        headerHeight: CGFloat?, rowsEmpty: Bool, contentHeight: CGFloat, maxHeight: CGFloat
+        headerHeight: CGFloat?, footerHeight: CGFloat = 0, rowsEmpty: Bool, contentHeight: CGFloat, maxHeight: CGFloat
     ) -> CGFloat {
         let total: CGFloat
         if let headerHeight {
             total =
-                rowsEmpty ? headerHeight : headerHeight + ChromeMetrics.Border.width + contentHeight + Self.inset * 2
+                rowsEmpty
+                ? headerHeight
+                : headerHeight + ChromeMetrics.Border.width + contentHeight + Self.inset * 2 + footerHeight
         } else {
-            total = contentHeight + Self.inset * 2
+            total = contentHeight + Self.inset * 2 + footerHeight
         }
         return min(total, maxHeight)
     }
@@ -346,9 +351,12 @@ final class ListPopover {
         let room = roomBesideAnchor()
         let cap = growsToRoom ? room : min(room, Self.maxHeight)
         let height = Self.cardHeight(
-            headerHeight: measuredHeaderHeight(), rowsEmpty: rows.isEmpty, contentHeight: contentHeight, maxHeight: cap)
+            headerHeight: measuredHeaderHeight(), footerHeight: footerHeight, rowsEmpty: rows.isEmpty,
+            contentHeight: contentHeight, maxHeight: cap)
         return NSSize(width: width, height: height)
     }
+
+    private var footerHeight: CGFloat { footerView?.fittingSize.height ?? 0 }
 
     private func measuredHeaderHeight() -> CGFloat? {
         guard let headerView else { return nil }
@@ -365,10 +373,12 @@ final class ListPopover {
         let origin = placementView.convert(placementView.bounds, to: contentView)
         let below = origin.minY - Self.gap - Self.margin
         let above = contentView.bounds.height - origin.maxY - Self.gap - Self.margin
-        let minBelow = headerHeight + ChromeMetrics.Border.width + ChromeMetrics.Height.control + Self.inset * 2
+        let minBelow =
+            headerHeight + ChromeMetrics.Border.width + ChromeMetrics.Height.control + Self.inset * 2 + footerHeight
         if below >= minBelow || below >= above { return false }
         let wanted = Self.cardHeight(
-            headerHeight: headerHeight, rowsEmpty: rowsEmpty, contentHeight: contentHeight, maxHeight: Self.maxHeight)
+            headerHeight: headerHeight, footerHeight: footerHeight, rowsEmpty: rowsEmpty, contentHeight: contentHeight,
+            maxHeight: Self.maxHeight)
         return below < wanted && above > below
     }
 
@@ -426,6 +436,7 @@ final class ListPopover {
         else { return }
         divider.isHidden = empty
         host.scroll.isHidden = empty
+        footerView?.isHidden = empty
         if empty {
             host.scrollBottom.isActive = false
             scrollTop.isActive = false
@@ -448,7 +459,17 @@ final class ListPopover {
         card.translatesAutoresizingMaskIntoConstraints = true
         card.addSubview(scroll)
 
-        let scrollBottom = scroll.bottomAnchor.constraint(equalTo: card.bottomAnchor)
+        if let footerView {
+            footerView.removeFromSuperview()
+            footerView.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(footerView)
+            NSLayoutConstraint.activate([
+                footerView.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+                footerView.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+                footerView.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            ])
+        }
+        let scrollBottom = scroll.bottomAnchor.constraint(equalTo: footerView?.topAnchor ?? card.bottomAnchor)
         var constraints: [NSLayoutConstraint] = [
             scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor),

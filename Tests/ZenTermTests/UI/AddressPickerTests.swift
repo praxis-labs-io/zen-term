@@ -166,6 +166,10 @@ struct AddressPickerTests {
 
         #expect(collapsed == header)
         #expect(expanded == header + ChromeMetrics.Border.width + 120 + ChromeMetrics.Spacing.s6 * 2)
+
+        let footed = ListPopover.cardHeight(
+            headerHeight: header, footerHeight: HintFooter.height, rowsEmpty: false, contentHeight: 120, maxHeight: 500)
+        #expect(footed == expanded + HintFooter.height)
     }
 
     @Test func verticalOrigin_keepsLockedSideAcrossFiltering() {

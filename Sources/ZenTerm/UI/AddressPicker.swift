@@ -89,6 +89,7 @@ final class AddressPicker: NSObject {
 
     let inputField = NSTextField()
     private let inputHeader = NSView()
+    private let searchGlyph = NSImageView()
     private let list: SuggestionList
     private(set) var state = State()
 
@@ -101,7 +102,12 @@ final class AddressPicker: NSObject {
 
     init(anchor: NSView, boundsView: NSView) {
         inputHeader.translatesAutoresizingMaskIntoConstraints = false
-        inputField.font = ChromeType.font(.body)
+        searchGlyph.image = IconCatalog.image("magnifyingglass", pointSize: ChromeMetrics.Icon.md, weight: .regular)
+        searchGlyph.contentTintColor = Theme.current.chrome.ink(.muted)
+        searchGlyph.setContentHuggingPriority(.required, for: .horizontal)
+        searchGlyph.translatesAutoresizingMaskIntoConstraints = false
+        inputHeader.addSubview(searchGlyph)
+        inputField.font = ChromeType.font(.title, weight: .regular)
         inputField.isBordered = false
         inputField.drawsBackground = false
         inputField.focusRingType = .none
@@ -110,9 +116,12 @@ final class AddressPicker: NSObject {
         inputField.translatesAutoresizingMaskIntoConstraints = false
         inputHeader.addSubview(inputField)
         NSLayoutConstraint.activate([
-            inputHeader.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.lg),
-            inputField.leadingAnchor.constraint(
+            inputHeader.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.xl),
+            searchGlyph.leadingAnchor.constraint(
                 equalTo: inputHeader.leadingAnchor, constant: ChromeMetrics.Spacing.s12),
+            searchGlyph.centerYAnchor.constraint(equalTo: inputHeader.centerYAnchor),
+            inputField.leadingAnchor.constraint(
+                equalTo: searchGlyph.trailingAnchor, constant: ChromeMetrics.Spacing.s8),
             inputField.trailingAnchor.constraint(
                 equalTo: inputHeader.trailingAnchor, constant: -ChromeMetrics.Spacing.s12),
             inputField.centerYAnchor.constraint(equalTo: inputHeader.centerYAnchor),
@@ -121,7 +130,7 @@ final class AddressPicker: NSObject {
         list = SuggestionList(
             anchor: anchor, anchorToggles: true, highlightsFirstMatch: false, allowsEmpty: true,
             boundsView: boundsView, boundsInset: ChromeMetrics.Spacing.s16, maxWidth: ChromeMetrics.Modal.palette,
-            headerView: inputHeader)
+            headerView: inputHeader, defaultHint: PageAddressList.openHint)
         super.init()
         inputField.delegate = self
         applyPlaceholder()
@@ -188,6 +197,7 @@ final class AddressPicker: NSObject {
     func refit() { list.refit() }
 
     func reapplyTheme() {
+        searchGlyph.contentTintColor = Theme.current.chrome.ink(.muted)
         inputField.textColor = Theme.current.chrome.ink(.normal)
         inputField.applyThemedEditor()
         applyPlaceholder()
@@ -223,7 +233,7 @@ final class AddressPicker: NSObject {
             string: Self.placeholder,
             attributes: [
                 .foregroundColor: Theme.current.chrome.ink(.muted),
-                .font: inputField.font ?? ChromeType.font(.body),
+                .font: inputField.font ?? ChromeType.font(.title, weight: .regular),
             ])
     }
 

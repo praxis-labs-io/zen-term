@@ -9,6 +9,8 @@ struct FieldSuggestions {
         var text: String
         var row: ListRow.Content
         var searchAliases: [String] = []
+        var trailingSymbol: String?
+        var returnHint: HintFooter.Hint?
     }
 
     struct Section: Equatable {

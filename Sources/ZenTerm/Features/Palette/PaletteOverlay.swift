@@ -71,7 +71,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     static let width: CGFloat = ChromeMetrics.Modal.palette
     // swiftlint:disable:next shortcut_in_copy - a stub no palette shows yet, naming a key the keymap does not hold
     static let actionsHint = HintFooter.Hint(keys: "⌘K", label: "Actions")
-    private static let returnKey = "⏎"
+    static let returnKey = "⏎"
     private static let searchInset = ChromeMetrics.Spacing.s12
     private static let searchRowHeight = ChromeMetrics.Height.xl
     static let maxListHeight: CGFloat = 320

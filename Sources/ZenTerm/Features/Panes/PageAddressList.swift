@@ -23,16 +23,14 @@ struct PageAddressList: Equatable {
         var machine: String?
     }
 
-    static let currentMark = "Current"
     static let recentShown = 20
-    // A row's suffix keeps its width while its title truncates, so this leaves the title room in a narrow list.
-    static let suffixLimit = 40
+    static let openHint = HintFooter.Hint(keys: PaletteOverlay.returnKey, label: "Open")
 
     private struct Row {
         var content: PaneHeader.Content
-        var isFile: Bool
-        var mark: String?
-        var offline: TerminalKit.Machine.State?
+        var isOffline = false
+        var leavesPane = false
+        var hint = PageAddressList.openHint
         var pick: Pick
     }
 
@@ -49,8 +47,7 @@ struct PageAddressList: Equatable {
                     title: entry.title, url: entry.url, file: entry.file, contentType: entry.contentType,
                     favicon: entry.favicon, workspace: workspace)
                 return Row(
-                    content: content, isFile: entry.file != nil, mark: entry.offset == 0 ? Self.currentMark : nil,
-                    pick: .history(entry.id))
+                    content: content, pick: .history(entry.id))
             }
         }
         addSection("Open Pages") {
@@ -59,7 +56,7 @@ struct PageAddressList: Equatable {
                     title: page.title, url: page.url, file: page.file, contentType: page.contentType,
                     favicon: page.favicon, workspace: page.folder)
                 return Row(
-                    content: content, isFile: page.file != nil, mark: page.workspace.isEmpty ? nil : page.workspace,
+                    content: content, leavesPane: true, hint: Self.switchHint(to: page.workspace),
                     pick: .page(token: page.token))
             }
         }
@@ -72,14 +69,17 @@ struct PageAddressList: Equatable {
             recent.compactMap { page in
                 let machineName = page.machine.flatMap { MachineNames.listed($0) }
                 guard !listed.contains(page.id), page.machine == nil || machineName != nil else { return nil }
+                let offline = page.machine.flatMap { MachineNames.offlineState($0) }
                 let site = PageFavicons.site(of: page.address, showing: page.file, on: page.machine)
                 let content = PaneCanvasController.pageHeaderContent(
                     title: page.title, url: page.address, file: page.file, contentType: page.contentType,
                     favicon: site.flatMap(PaneCanvasController.chipFavicons.cached),
                     workspace: page.machine == machine ? workspace : nil)
                 return Row(
-                    content: content, isFile: page.file != nil, mark: machineName,
-                    offline: page.machine.flatMap { MachineNames.offlineState($0) }, pick: .recent(page))
+                    content: content, isOffline: offline != nil,
+                    leavesPane: page.machine != machine,
+                    hint: Self.recentHint(on: machineName, offline: offline, leavesPane: page.machine != machine),
+                    pick: .recent(page))
             }
         }
     }
@@ -95,28 +95,34 @@ struct PageAddressList: Equatable {
             let address = row.content.address ?? HeaderAddress(full: "")
             return FieldSuggestions.Suggestion(
                 id: picks.count - 1, text: [name, address.full].joined(separator: " "),
-                row: Self.content(of: row, named: name, at: address), searchAliases: [address.shown])
+                row: Self.content(of: row, named: name, at: address), searchAliases: [address.shown],
+                trailingSymbol: row.leavesPane ? "arrow.right" : nil, returnHint: row.hint)
         }
         guard !suggestions.isEmpty else { return }
         sections.append(FieldSuggestions.Section(caption: caption, suggestions: suggestions, shownLimit: limit))
     }
 
     private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
-        let state = row.offline?.word
-        let separator = " · "
-        let limit = suffixLimit - (state.map { $0.count + separator.count } ?? 0)
-        let title: String
-        let place: String
-        switch (row.isFile, name.isEmpty) {
-        case (true, true): (title, place) = (address.name, address.shortFolder(within: limit))
-        case (true, false): (title, place) = (name, address.shortFile(within: limit))
-        case (false, true): (title, place) = (address.shown, "")
-        case (false, false): (title, place) = (name, address.shortSite(within: limit))
-        }
-        let suffix = [state, place.isEmpty ? nil : place].compactMap { $0 }.joined(separator: separator)
+        let title = name.isEmpty ? address.name : name
+        let place = address.badge == .temporary ? address.full : address.shown
         return ListRow.Content(
-            title: title, note: row.mark, titleSuffix: suffix.isEmpty ? nil : suffix,
-            leading: .process(row.content.process), ink: row.offline == nil ? .normal : .faint)
+            title: title, subtitle: place == title ? nil : place, subtitleTruncation: .byTruncatingMiddle,
+            leading: .process(row.content.process), ink: row.isOffline ? .faint : .normal, leadingOnTitleLine: true)
+    }
+
+    private static func switchHint(to workspace: String) -> HintFooter.Hint {
+        HintFooter.Hint(
+            keys: PaletteOverlay.returnKey, label: workspace.isEmpty ? "Switch to Tab" : "Switch to Tab in \(workspace)"
+        )
+    }
+
+    private static func recentHint(
+        on machine: String?, offline: TerminalKit.Machine.State?, leavesPane: Bool
+    ) -> HintFooter.Hint {
+        if let machine, let offline { return HintFooter.Hint(label: "\(machine) · \(offline.word)") }
+        guard leavesPane else { return openHint }
+        return HintFooter.Hint(
+            keys: PaletteOverlay.returnKey, label: "Open in New Tab on \(machine ?? "This Mac")")
     }
 
     // What some sites title a page until it loads: "..." or nothing but spaces.
