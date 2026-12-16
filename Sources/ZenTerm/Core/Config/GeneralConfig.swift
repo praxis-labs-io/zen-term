@@ -49,7 +49,7 @@ struct GeneralConfig: Equatable {
     var maxDrawerFraction: CGFloat
     var hiddenToolbarButtons: Set<ToolbarButton> = []
     // Holds names the palette cannot list now, such as a deleted tool float's, so they come back in place.
-    var favoriteCommands: [KeyInterceptor.ReservedChord] = []
+    var favoriteCommands: [ReservedChord] = []
     var paneHeaders = true
     // The sidebar lists agent processes, such as a dev server, under their agent.
     var agentProcesses = true
@@ -82,9 +82,9 @@ struct GeneralConfig: Equatable {
     var agents: [String] = []
 
     var floats: [ToolFloat]
-    var keymap: [Chord: KeyInterceptor.ReservedChord]
+    var keymap: [Chord: ReservedChord]
     /// Carried beside `keymap`: an action missing from it is either unbound or a collision.
-    var unboundActions: Set<KeyInterceptor.ReservedChord> = []
+    var unboundActions: Set<ReservedChord> = []
     var configDiagnostics: [ConfigDiagnostic] = []
 
     static let builtIn = GeneralConfig(

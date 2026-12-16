@@ -108,7 +108,7 @@ final class AgentPickerOverlay: PaletteOverlay {
         return [HintFooter.Hint(keys: chord.displayGlyph, label: Self.closeAction)]
     }
 
-    override func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+    override func handle(_ chord: ReservedChord) -> Bool {
         guard chord == .closePane, let agent = closableAgent(at: selected) else { return false }
         closing = agent
         onClose(agent)

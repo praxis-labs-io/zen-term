@@ -4,26 +4,26 @@ import XCTest
 
 final class KeybindParserTests: XCTestCase {
     /// Keeps `token: "…"` out of the source, which the secret-scan hook flags as a credential.
-    private func action(from name: String) -> KeyInterceptor.ReservedChord? {
-        KeyInterceptor.ReservedChord(token: name)
+    private func action(from name: String) -> ReservedChord? {
+        ReservedChord(token: name)
     }
 
     func test_actionToken_roundTripsEveryAction() {
-        let extra: [KeyInterceptor.ReservedChord] = [.toggleToolFloat("gitdash")]
-        for chord in KeyInterceptor.ReservedChord.everyAction + extra {
+        let extra: [ReservedChord] = [.toggleToolFloat("gitdash")]
+        for chord in ReservedChord.everyAction + extra {
             XCTAssertEqual(action(from: chord.actionToken), chord, chord.actionToken)
         }
     }
 
     func test_focusMode_token_andLegacyZoomAlias() {
-        XCTAssertEqual(KeyInterceptor.ReservedChord.toggleZoom.actionToken, "toggle_focus_mode")
+        XCTAssertEqual(ReservedChord.toggleZoom.actionToken, "toggle_focus_mode")
         XCTAssertEqual(action(from: "toggle_focus_mode"), .toggleZoom)
         XCTAssertEqual(action(from: "toggle_zoom"), .toggleZoom)
     }
 
     func test_findStepping_tokens_andLegacyFindAliases() {
-        XCTAssertEqual(KeyInterceptor.ReservedChord.findNext.actionToken, "search_next")
-        XCTAssertEqual(KeyInterceptor.ReservedChord.findPrevious.actionToken, "search_previous")
+        XCTAssertEqual(ReservedChord.findNext.actionToken, "search_next")
+        XCTAssertEqual(ReservedChord.findPrevious.actionToken, "search_previous")
         XCTAssertEqual(action(from: "search_next"), .findNext)
         XCTAssertEqual(action(from: "search_previous"), .findPrevious)
         XCTAssertEqual(action(from: "find_next"), .findNext)
@@ -31,12 +31,12 @@ final class KeybindParserTests: XCTestCase {
     }
 
     func test_toggleSidebar_token() {
-        XCTAssertEqual(KeyInterceptor.ReservedChord.toggleSidebar.actionToken, "toggle_sidebar")
+        XCTAssertEqual(ReservedChord.toggleSidebar.actionToken, "toggle_sidebar")
         XCTAssertEqual(action(from: "toggle_sidebar"), .toggleSidebar)
     }
 
     func test_fillScreen_token() {
-        XCTAssertEqual(KeyInterceptor.ReservedChord.fillScreen.actionToken, "fill_screen")
+        XCTAssertEqual(ReservedChord.fillScreen.actionToken, "fill_screen")
         XCTAssertEqual(action(from: "fill_screen"), .fillScreen)
     }
 
@@ -46,14 +46,14 @@ final class KeybindParserTests: XCTestCase {
     }
 
     func test_checkForUpdates_token_hasNoDefaultBinding() {
-        XCTAssertEqual(KeyInterceptor.ReservedChord.checkForUpdates.actionToken, "check_for_updates")
+        XCTAssertEqual(ReservedChord.checkForUpdates.actionToken, "check_for_updates")
         XCTAssertEqual(action(from: "check_for_updates"), .checkForUpdates)
         XCTAssertFalse(
             KeymapDefaults.map.values.contains(.checkForUpdates), "should ship without a default chord")
     }
 
     func test_reportIssue_token_hasNoDefaultBinding() {
-        XCTAssertEqual(KeyInterceptor.ReservedChord.reportIssue.actionToken, "report_issue")
+        XCTAssertEqual(ReservedChord.reportIssue.actionToken, "report_issue")
         XCTAssertEqual(action(from: "report_issue"), .reportIssue)
         XCTAssertFalse(
             KeymapDefaults.map.values.contains(.reportIssue), "should ship without a default chord")
@@ -82,7 +82,7 @@ final class KeybindParserTests: XCTestCase {
     }
 
     func test_workspacePicker_token_andLegacyRepoAlias() {
-        XCTAssertEqual(KeyInterceptor.ReservedChord.toggleRepoPicker.actionToken, "toggle_workspace_picker")
+        XCTAssertEqual(ReservedChord.toggleRepoPicker.actionToken, "toggle_workspace_picker")
         XCTAssertEqual(action(from: "toggle_workspace_picker"), .toggleRepoPicker)
         XCTAssertEqual(action(from: "toggle_repo_picker"), .toggleRepoPicker)
     }

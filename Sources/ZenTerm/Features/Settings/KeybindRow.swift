@@ -8,14 +8,14 @@ final class KeybindRow: NSView, ThemeReapplying {
         case failure
     }
 
-    let action: KeyInterceptor.ReservedChord
+    let action: ReservedChord
     let chip = KeybindChip()
     private let titleLabel: NSTextField
     private let messageLabel = FormErrorLabel()
     private(set) var messageKind: MessageKind?
     private var lastShortcut = ""
 
-    init(action: KeyInterceptor.ReservedChord, title: String) {
+    init(action: ReservedChord, title: String) {
         self.action = action
 
         let label = SettingsDetail.rowLabel(title, role: .body, ink: .normal)

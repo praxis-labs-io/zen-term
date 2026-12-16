@@ -23,7 +23,7 @@ final class ConfigDiagnosticToastTests: XCTestCase {
     }
 
     private func diagnostic(
-        _ action: KeyInterceptor.ReservedChord, lost chord: Chord, to winner: KeyInterceptor.ReservedChord
+        _ action: ReservedChord, lost chord: Chord, to winner: ReservedChord
     ) -> ConfigDiagnostic {
         ConfigDiagnostic(scope: .keybind(action), problem: .chordTaken(chord, by: winner))
     }

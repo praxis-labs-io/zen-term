@@ -26,7 +26,7 @@ struct CommandPaletteShortcutTests {
             onRun: { _ in }, onShortcutFailed: { [weak self] in self?.toasts.append($0) },
             onDismiss: { [weak self] in self?.dismissals += 1 })
 
-        init(_ chords: [KeyInterceptor.ReservedChord] = [.newTab, .renameTab, .closeTab, .closePane]) {
+        init(_ chords: [ReservedChord] = [.newTab, .renameTab, .closeTab, .closePane]) {
             commands = chords.map { CommandCatalog.spec(for: $0) }
             overlay.translatesAutoresizingMaskIntoConstraints = true
             overlay.frame = NSRect(x: 0, y: 0, width: 900, height: 700)
@@ -59,7 +59,7 @@ struct CommandPaletteShortcutTests {
             answers.removeFirst()(result)
         }
 
-        func rebind(_ chord: KeyInterceptor.ReservedChord, to shortcut: String) {
+        func rebind(_ chord: ReservedChord, to shortcut: String) {
             commands = commands.map { command in
                 guard command.chord == chord else { return command }
                 return PaletteCommand(
@@ -92,7 +92,7 @@ struct CommandPaletteShortcutTests {
         config.floats = [probe]
         GeneralConfig.setCurrentForTesting(config)
         let capturer = FakeKeybindCapturer()
-        let editable: [KeyInterceptor.ReservedChord] = [
+        let editable: [ReservedChord] = [
             .renameTab, .reloadConfig, .increaseFontSize, .decreaseFontSize, .resetFontSize, .checkForUpdates,
             .reportIssue, .clearPageHistory, .toggleToolFloat(ToolFloat.scratch.id),
         ]
@@ -158,7 +158,7 @@ struct CommandPaletteShortcutTests {
 
     @Test func aReload_whileRecording_keepsACommandThatLooksLikeAnother() throws {
         let palette = Palette()
-        palette.commands = [KeyInterceptor.ReservedChord.renameTab, .closeTab].map {
+        palette.commands = [ReservedChord.renameTab, .closeTab].map {
             PaletteCommand(title: "Twin", shortcut: "", category: .tabs, chord: $0)
         }
         palette.overlay.refreshCommands()

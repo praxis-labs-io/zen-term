@@ -9,7 +9,7 @@ enum ShortcutWriter {
 
     struct Displacement: Equatable {
         let chord: Chord
-        let owner: KeyInterceptor.ReservedChord
+        let owner: ReservedChord
     }
 
     nonisolated struct Failure: Error, Equatable {
@@ -21,9 +21,9 @@ enum ShortcutWriter {
     typealias Completion = (Result<Displacement?, Failure>) -> Void
 
     // A tool float from the config requires a shortcut and has no default.
-    static func canRemove(_ action: KeyInterceptor.ReservedChord) -> Bool { configFloatID(action) == nil }
+    static func canRemove(_ action: ReservedChord) -> Bool { configFloatID(action) == nil }
 
-    static func canReset(_ action: KeyInterceptor.ReservedChord, in config: GeneralConfig) -> Bool {
+    static func canReset(_ action: ReservedChord, in config: GeneralConfig) -> Bool {
         guard configFloatID(action) == nil else { return false }
         let conflict = KeybindConflict.all(in: config).first { $0.loser == action }
         return conflict.map(\.isRevertable) ?? !isAtDefault(action, in: KeymapOverrides(config: config))
@@ -32,7 +32,7 @@ enum ShortcutWriter {
     /// A reset takes a default chord another command holds, since refusing would deadlock a swapped pair. It cannot take
     /// one a tool float's line names, so a command whose `keybind =` beats that float keeps it.
     static func applying(
-        _ edit: Edit, to action: KeyInterceptor.ReservedChord, in config: GeneralConfig
+        _ edit: Edit, to action: ReservedChord, in config: GeneralConfig
     ) throws(Failure) -> (overrides: KeymapOverrides, displaced: Displacement?) {
         var overrides = KeymapOverrides(config: config)
         switch edit {
@@ -71,7 +71,7 @@ enum ShortcutWriter {
     }
 
     static func save(
-        _ edit: Edit, to action: KeyInterceptor.ReservedChord, completion: @escaping Completion
+        _ edit: Edit, to action: ReservedChord, completion: @escaping Completion
     ) {
         var displaced: Displacement?
         write {
@@ -116,26 +116,26 @@ enum ShortcutWriter {
         }
     }
 
-    private static func configFloatID(_ action: KeyInterceptor.ReservedChord) -> String? {
+    private static func configFloatID(_ action: ReservedChord) -> String? {
         guard case .toggleToolFloat(let id) = action, !ToolFloat.isBuiltIn(id) else { return nil }
         return id
     }
 
     // Reads the float's own line: a `keybind =` that beats it now may be gone once the reset is written.
-    private static func floatHolding(_ chord: Chord, in config: GeneralConfig) -> KeyInterceptor.ReservedChord? {
+    private static func floatHolding(_ chord: Chord, in config: GeneralConfig) -> ReservedChord? {
         if let owner = config.keymap[chord], configFloatID(owner) != nil { return owner }
         return config.floats.first { $0.toggle == chord }.map { .toggleToolFloat($0.id) }
     }
 
     private static func isAtDefault(
-        _ action: KeyInterceptor.ReservedChord, in overrides: KeymapOverrides
+        _ action: ReservedChord, in overrides: KeymapOverrides
     ) -> Bool {
         !overrides.unbound.contains(action)
             && overrides.chords(of: action) == Set(KeymapDefaults.chords(of: action))
     }
 
     private static func defaultChordConflict(
-        for action: KeyInterceptor.ReservedChord, in config: GeneralConfig
+        for action: ReservedChord, in config: GeneralConfig
     ) -> Displacement? {
         KeymapDefaults.chords(of: action)
             .sorted { $0.configToken < $1.configToken }

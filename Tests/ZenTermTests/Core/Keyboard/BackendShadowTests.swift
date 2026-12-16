@@ -12,17 +12,17 @@ final class BackendShadowTests {
         KeyboardLayout.layoutOverrideForTesting = nil
     }
 
-    private func keymapRebindingNavUp() -> [Chord: KeyInterceptor.ReservedChord] {
+    private func keymapRebindingNavUp() -> [Chord: ReservedChord] {
         keymapRebinding(.navUp, to: Chord(control: true, key: "k"))
     }
 
-    private func keymapRebindingClosePane() -> [Chord: KeyInterceptor.ReservedChord] {
+    private func keymapRebindingClosePane() -> [Chord: ReservedChord] {
         keymapRebinding(.closePane, to: Chord(control: true, key: "w"))
     }
 
     private func keymapRebinding(
-        _ action: KeyInterceptor.ReservedChord, to chord: Chord
-    ) -> [Chord: KeyInterceptor.ReservedChord] {
+        _ action: ReservedChord, to chord: Chord
+    ) -> [Chord: ReservedChord] {
         KeymapAssembler.assemble(
             floats: [], keybinds: [.bind(chord, action)],
             canType: { _ in true }, protected: { [] }, menuOwner: { _ in nil }

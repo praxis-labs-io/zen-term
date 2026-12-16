@@ -28,7 +28,7 @@ struct WindowlessAppTests {
     }
 
     @Test func theNewWindowActionRunsWithNoWindowOpen() {
-        var ran: [KeyInterceptor.ReservedChord] = []
+        var ran: [ReservedChord] = []
         let reply = respond(.action, ControlArgs(name: "new_window")) { ran.append($0) }
         guard case .success = reply else {
             Issue.record("new_window failed: \(reply)")
@@ -38,7 +38,7 @@ struct WindowlessAppTests {
     }
 
     @Test func anyOtherActionWithNoWindowOpenIsNotFound() {
-        var ran: [KeyInterceptor.ReservedChord] = []
+        var ran: [ReservedChord] = []
         let reply = respond(.action, ControlArgs(name: "toggle_sidebar")) { ran.append($0) }
         guard case .failure(let error) = reply else {
             Issue.record("toggle_sidebar ran: \(reply)")
@@ -200,7 +200,7 @@ struct WindowlessAppTests {
 
     private func respond(
         _ cmd: ControlCommand, _ args: ControlArgs = ControlArgs(),
-        runAction: @escaping (KeyInterceptor.ReservedChord) -> Void = { _ in }
+        runAction: @escaping (ReservedChord) -> Void = { _ in }
     ) -> ControlReply? {
         var responder = ControlResponder(windows: { [] }, keyWindow: { nil })
         responder.runAction = runAction

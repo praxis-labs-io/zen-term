@@ -281,7 +281,7 @@ enum GeneralConfigParser {
 
     private static func parseFavoriteCommands(
         _ value: String, _ diagnostics: inout [ConfigDiagnostic]
-    ) -> [KeyInterceptor.ReservedChord] {
+    ) -> [ReservedChord] {
         let (favorites, ignored) = FavoriteCommands.parse(value)
         for token in ignored {
             Log.warning(

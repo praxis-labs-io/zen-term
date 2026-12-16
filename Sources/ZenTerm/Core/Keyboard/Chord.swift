@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 nonisolated struct Chord: Hashable, Sendable {
     var command: Bool
@@ -63,12 +63,6 @@ nonisolated struct Chord: Hashable, Sendable {
         return glyph
     }
 
-    static func modifierGlyph(_ flags: NSEvent.ModifierFlags) -> String {
-        modifierGlyph(
-            command: flags.contains(.command), shift: flags.contains(.shift),
-            option: flags.contains(.option), control: flags.contains(.control))
-    }
-
     /// Writes `+` as `plus` and special keys as words: `+` separates tokens, and nobody can type ↖ into a file.
     var configToken: String {
         var token = ""
@@ -80,33 +74,14 @@ nonisolated struct Chord: Hashable, Sendable {
         return token + (Chord.wordForSpecialKey[key] ?? key)
     }
 
-    @MainActor init?(event: NSEvent) {
-        let flags = event.modifierFlags
-        let key: String
-        if let special = Chord.glyphForSpecialKey(event.keyCode) {
-            key = special
-        } else {
-            guard let characters = event.charactersIgnoringModifiers?.lowercased(), !characters.isEmpty else {
-                return nil
-            }
-            key = characters
-        }
-        self.init(
-            command: flags.contains(.command),
-            shift: flags.contains(.shift),
-            option: flags.contains(.option),
-            control: flags.contains(.control),
-            key: key)
-    }
-
     /// Picks the lowest `configToken`, so every surface names the same chord across launches.
     static func displayed(
-        _ action: KeyInterceptor.ReservedChord, in keymap: [Chord: KeyInterceptor.ReservedChord]
+        _ action: ReservedChord, in keymap: [Chord: ReservedChord]
     ) -> Chord? {
         keymap.filter { $0.value == action }.keys.min { $0.configToken < $1.configToken }
     }
 
-    private static func glyphForSpecialKey(_ keyCode: UInt16) -> String? {
+    static func glyphForSpecialKey(_ keyCode: UInt16) -> String? {
         specialKeyGlyphs[keyCode]
     }
 

@@ -2,13 +2,13 @@ import Foundation
 
 /// One chord per action, except increase font size, which also needs ⌘⇧= for the US ⌘+ keypress.
 nonisolated enum KeymapDefaults {
-    static func chords(of action: KeyInterceptor.ReservedChord) -> [Chord] {
+    static func chords(of action: ReservedChord) -> [Chord] {
         map.filter { $0.value == action }.map(\.key)
     }
 
     /// Avoids ⌘⌥D, ⌃⌘D, ⌘↑ and ⌘↓, which macOS claims before any app-level monitor runs.
-    static let map: [Chord: KeyInterceptor.ReservedChord] = {
-        var map: [Chord: KeyInterceptor.ReservedChord] = [:]
+    static let map: [Chord: ReservedChord] = {
+        var map: [Chord: ReservedChord] = [:]
 
         map[Chord(command: true, key: "d")] = .splitVertical
         map[Chord(command: true, shift: true, key: "d")] = .splitHorizontal

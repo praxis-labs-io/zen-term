@@ -216,7 +216,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     // Declared on the class: the protocol extension's default would otherwise answer for a panel that overrides it.
-    func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool { false }
+    func handle(_ chord: ReservedChord) -> Bool { false }
 
     func focusQuery() {
         window?.makeFirstResponder(searchField)

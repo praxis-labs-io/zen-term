@@ -3,7 +3,7 @@ import AppKit
 final class RowMenu {
     struct Item {
         enum Shortcut: Equatable {
-            case command(KeyInterceptor.ReservedChord)
+            case command(ReservedChord)
             case returnKey
             case tab
         }

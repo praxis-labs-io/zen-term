@@ -1692,7 +1692,7 @@ final class RepoPickerWorktreeRowTests {
         Workspace(title: title, path: path, tabs: [], env: [:])
     }
 
-    private func setKeymap(_ map: [Chord: KeyInterceptor.ReservedChord]) {
+    private func setKeymap(_ map: [Chord: ReservedChord]) {
         var overridden = originalKeymap
         overridden.keymap = map
         GeneralConfig.setCurrentForTesting(overridden)

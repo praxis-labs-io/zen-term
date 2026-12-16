@@ -510,7 +510,7 @@ final class WindowAttentionCoordinator {
 
     // Switch on a drawer's card opens the drawer, in its own tab: selecting a tab you are already in does nothing.
     private func drawerDestination(_ edge: DrawerEdge, in id: TabID) -> CardDestination {
-        let chord: KeyInterceptor.ReservedChord = edge == .right ? .toggleRightDrawer : .toggleBottomDrawer
+        let chord: ReservedChord = edge == .right ? .toggleRightDrawer : .toggleBottomDrawer
         return CardDestination(
             shortcut: { CommandCatalog.spec(for: chord).shortcut },
             open: { [weak owner] in

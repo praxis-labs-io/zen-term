@@ -1,7 +1,7 @@
 /// Stores facts, not phrasing: keybind diagnostics are built while `GeneralConfig.current` still holds the old config.
 struct ConfigDiagnostic: Hashable {
     enum Scope: Hashable {
-        case keybind(KeyInterceptor.ReservedChord)
+        case keybind(ReservedChord)
         case setting(key: String)
         case toolFloat(label: String)
         case toolFloatField(id: String, label: String)
@@ -9,7 +9,7 @@ struct ConfigDiagnostic: Hashable {
     }
 
     enum Problem: Hashable {
-        case chordTaken(Chord, by: KeyInterceptor.ReservedChord)
+        case chordTaken(Chord, by: ReservedChord)
         case menuBind(Chord, menuItem: String?)
         case floatMenuKey(Chord, menuItem: String?)
         case unusableBind(Chord)

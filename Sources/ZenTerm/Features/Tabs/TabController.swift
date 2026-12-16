@@ -23,7 +23,7 @@ enum DrawerEdge: CaseIterable {
         }
     }
 
-    var toggleChord: KeyInterceptor.ReservedChord {
+    var toggleChord: ReservedChord {
         switch self {
         case .bottom: return .toggleBottomDrawer
         case .right: return .toggleRightDrawer
@@ -123,7 +123,7 @@ final class TabController: NSObject {
         set { paneCanvas.onLastPaneClosed = newValue }
     }
 
-    var onHeaderControl: ((KeyInterceptor.ReservedChord) -> Void)? {
+    var onHeaderControl: ((ReservedChord) -> Void)? {
         didSet { paneCanvas.onHeaderControl = onHeaderControl }
     }
 
@@ -1062,7 +1062,7 @@ final class TabController: NSObject {
     }
 
     static func noNeighborToast(_ direction: Direction, hint: String?) -> ToastContent {
-        let action: KeyInterceptor.ReservedChord
+        let action: ReservedChord
         let word: String
         switch direction {
         case .left:

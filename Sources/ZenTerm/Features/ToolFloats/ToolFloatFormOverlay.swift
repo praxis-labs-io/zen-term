@@ -239,7 +239,7 @@ final class ToolFloatFormOverlay: ConfigFormOverlay, ModalOverlay {
         toolbarSegment.setSelection(float.showsInToolbar ? 0 : 1)
     }
 
-    private var ownAction: KeyInterceptor.ReservedChord? { editingFloat.map { .toggleToolFloat($0.id) } }
+    private var ownAction: ReservedChord? { editingFloat.map { .toggleToolFloat($0.id) } }
 
     private func beginCapture() {
         guard capture.isAvailable else {

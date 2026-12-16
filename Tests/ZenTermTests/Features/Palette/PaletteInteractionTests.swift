@@ -90,7 +90,7 @@ final class PaletteInteractionTests {
     private static let moveUp = #selector(NSResponder.moveUp(_:))
 
     private func makeCommandPalette(
-        onRun: @escaping (KeyInterceptor.ReservedChord) -> Void = { _ in },
+        onRun: @escaping (ReservedChord) -> Void = { _ in },
         onDismiss: @escaping () -> Void = {}
     ) -> CommandPaletteOverlay {
         let commands = [
@@ -135,7 +135,7 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_returnRunsFirstCommandSkippingHeader() {
-        var ran: KeyInterceptor.ReservedChord?
+        var ran: ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         pressReturn(on: overlay)
@@ -143,7 +143,7 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_singleClickRunsTheRow() {
-        var ran: KeyInterceptor.ReservedChord?
+        var ran: ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
@@ -152,7 +152,7 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_theArrowStopsAtTheEnds() {
-        var ran: [KeyInterceptor.ReservedChord] = []
+        var ran: [ReservedChord] = []
         let overlay = makeCommandPalette(onRun: { ran.append($0) })
         mount(overlay)
 
@@ -165,7 +165,7 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_pressThenDragOff_doesNotRun() {
-        var ran: KeyInterceptor.ReservedChord?
+        var ran: ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
@@ -174,7 +174,7 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_arrowDownSkipsTheHeaderBetweenGroups() {
-        var ran: KeyInterceptor.ReservedChord?
+        var ran: ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         send(Self.moveDown, to: overlay)
@@ -184,7 +184,7 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_filterFlattensAndFuzzyRanks() {
-        var ran: KeyInterceptor.ReservedChord?
+        var ran: ReservedChord?
         let overlay = makeCommandPalette(onRun: { ran = $0 })
         mount(overlay)
         type("close", into: overlay)
@@ -323,7 +323,7 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_titleMatchOutranksCategoryOnlyMatch() {
-        var ran: KeyInterceptor.ReservedChord?
+        var ran: ReservedChord?
         let commands = [
             PaletteCommand(title: "Open Settings", shortcut: "⌘,", category: .app, chord: .openSettings),
             PaletteCommand(
@@ -444,8 +444,8 @@ final class PaletteInteractionTests {
     }
 
     @Test func commandPalette_commandsSharingATitle_keepTheirOwnShortcut() {
-        var ran: KeyInterceptor.ReservedChord?
-        let shortcuts: [KeyInterceptor.ReservedChord: String] = [.newTab: "⌘T", .toggleToolFloat("nt"): "⌘⇧J"]
+        var ran: ReservedChord?
+        let shortcuts: [ReservedChord: String] = [.newTab: "⌘T", .toggleToolFloat("nt"): "⌘⇧J"]
         let overlay = CommandPaletteOverlay(
             commands: {
                 [
@@ -528,7 +528,7 @@ final class PaletteInteractionTests {
 
     @Test func commandPalette_refreshCommands_preservesSelectionAndDropsStaleEntries() {
         var workspaceCount = 3
-        var ran: KeyInterceptor.ReservedChord?
+        var ran: ReservedChord?
         let overlay = CommandPaletteOverlay(
             commands: { CommandCatalog.commands(tabCount: 1, workspaceCount: workspaceCount) },
             onRun: { if case .chord(let chord) = $0 { ran = chord } }, onDismiss: {})

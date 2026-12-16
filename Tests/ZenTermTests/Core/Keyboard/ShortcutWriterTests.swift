@@ -245,7 +245,7 @@ struct ShortcutWriterTests {
     }
 
     private func save(
-        _ edit: ShortcutWriter.Edit, to action: KeyInterceptor.ReservedChord
+        _ edit: ShortcutWriter.Edit, to action: ReservedChord
     ) async -> Result<ShortcutWriter.Displacement?, ShortcutWriter.Failure> {
         await withCheckedContinuation { finished in
             ShortcutWriter.save(edit, to: action) { finished.resume(returning: $0) }

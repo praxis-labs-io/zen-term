@@ -4,7 +4,7 @@ final class SettingsKeybindsSection: SettingsSection {
     var navTitle: String { "Shortcuts" }
     var onExitToNav: (() -> Void)?
 
-    static let groups: [(String, [KeyInterceptor.ReservedChord])] = [
+    static let groups: [(String, [ReservedChord])] = [
         ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom]),
         ("Web Panes", WebPanePlacement.allCases.map { .newWebPane($0) }),
         (
@@ -231,7 +231,7 @@ final class SettingsKeybindsSection: SettingsSection {
 
     /// Runs after `showSavedRows`, whose row refresh would clear the message.
     private func reportDisplacement(
-        _ displaced: ShortcutWriter.Displacement, to winner: KeyInterceptor.ReservedChord
+        _ displaced: ShortcutWriter.Displacement, to winner: ReservedChord
     ) {
         guard let ownerRow = rows.first(where: { $0.action == displaced.owner }) else { return }
         let lost = displaced.chord.displayGlyph
@@ -255,7 +255,7 @@ final class SettingsKeybindsSection: SettingsSection {
         }
     }
 
-    private func displayedChord(for action: KeyInterceptor.ReservedChord) -> Chord? {
+    private func displayedChord(for action: ReservedChord) -> Chord? {
         Chord.displayed(action, in: desired.binds)
     }
 

@@ -5,7 +5,7 @@ import TerminalKit
 enum BackendShadow {
     struct FreedChord: Equatable {
         let chord: Chord
-        let action: KeyInterceptor.ReservedChord
+        let action: ReservedChord
         let disposition: ChordDisposition
     }
 
@@ -15,7 +15,7 @@ enum BackendShadow {
     }
 
     static func check(
-        assembled: [Chord: KeyInterceptor.ReservedChord],
+        assembled: [Chord: ReservedChord],
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) -> Finding {
         guard answers(probe) else { return .backendSilent }
@@ -33,7 +33,7 @@ enum BackendShadow {
     }
 
     private static func freedChords(
-        assembled: [Chord: KeyInterceptor.ReservedChord],
+        assembled: [Chord: ReservedChord],
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) -> [FreedChord] {
         KeymapDefaults.map
@@ -48,7 +48,7 @@ enum BackendShadow {
     }
 
     static func report(
-        assembled: [Chord: KeyInterceptor.ReservedChord],
+        assembled: [Chord: ReservedChord],
         probe: @MainActor (TerminalKey) -> ChordDisposition
     ) {
         switch check(assembled: assembled, probe: probe) {
@@ -62,7 +62,7 @@ enum BackendShadow {
     }
 
     static func line(
-        for freed: FreedChord, in keymap: [Chord: KeyInterceptor.ReservedChord]
+        for freed: FreedChord, in keymap: [Chord: ReservedChord]
     ) -> String {
         let token = freed.action.actionToken
         let moved =

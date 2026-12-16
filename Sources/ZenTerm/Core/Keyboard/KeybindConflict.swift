@@ -1,9 +1,9 @@
 import AppLog
 
 struct KeybindConflict: Equatable {
-    let loser: KeyInterceptor.ReservedChord
+    let loser: ReservedChord
     let chord: Chord
-    let winner: KeyInterceptor.ReservedChord
+    let winner: ReservedChord
 
     /// Only a `keybind =` winner has a line to back out; a float's `key:` is required.
     var isRevertable: Bool {

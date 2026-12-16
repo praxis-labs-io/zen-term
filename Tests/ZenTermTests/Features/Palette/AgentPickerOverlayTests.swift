@@ -173,7 +173,7 @@ struct AgentPickerOverlayTests {
         }
     }
 
-    private func press(_ chord: KeyInterceptor.ReservedChord, in overlay: any ModalOverlay) -> Bool {
+    private func press(_ chord: ReservedChord, in overlay: any ModalOverlay) -> Bool {
         overlay.handle(chord)
     }
 
