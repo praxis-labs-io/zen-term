@@ -464,7 +464,7 @@ final class WindowFormsCoordinator {
                     }
                 }
             },
-            onDeleted: { [weak self] in self?.reopenSettingsOnTools() }
+            onDeleted: { [weak self] in self?.finishToolFloatForm(returnTo) }
         )
         toolFormReturn = returnTo
         owner.presentModal(form, kind: .toolFloatForm)
@@ -473,7 +473,9 @@ final class WindowFormsCoordinator {
     private func finishToolFloatForm(_ returnTo: ToolFormReturn) {
         toolFormReturn = nil
         switch returnTo {
-        case .settings: reopenSettingsOnTools()
+        case .settings:
+            owner.closeModal()
+            openSettings(landing: .tools)
         case .none: owner.closeModal()
         }
     }
@@ -512,11 +514,6 @@ final class WindowFormsCoordinator {
     private func reopenSettingsOnMachines(focusing focus: String?) {
         owner.closeModal()
         openSettings(landing: .machines, focusingMachine: focus)
-    }
-
-    private func reopenSettingsOnTools() {
-        owner.closeModal()
-        openSettings(landing: .tools)
     }
 
     private func openWorkspaceForm(
@@ -589,6 +586,7 @@ final class WindowFormsCoordinator {
         case .openPage(let address, let placement):
             owner.closeModal()
             owner.openWebPane(address, at: placement)
+        case .editToolFloat(let float): openToolFloatForm(editing: float, returnTo: .none)
         case .addMachine, .machine:
             guard let host = machineCardHost() else { return }
             MachineCards.run(action.machine, host: host)
