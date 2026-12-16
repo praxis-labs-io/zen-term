@@ -232,7 +232,7 @@ struct PageHistoryTests {
     }
 
     // A check that holds at its first file until released, so a test acts while it runs.
-    private final class HeldCheck: Sendable {
+    private nonisolated final class HeldCheck: Sendable {
         private let began = AsyncStream<Void>.makeStream()
         private let gate = DispatchSemaphore(value: 0)
         private let isHeld = Mutex(true)
