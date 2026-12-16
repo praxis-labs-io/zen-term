@@ -28,6 +28,7 @@ struct GeneralConfigFieldCoverageTests {
         "backdropAlpha": (.live(.chromeLayout), { $0.backdropAlpha -= 0.1 }),
         "panelGap": (.live(.chromeLayout), { $0.panelGap += 1 }),
         "hiddenToolbarButtons": (.live(.toolbarButtons), { $0.hiddenToolbarButtons = [ToolbarButton.allCases[0]] }),
+        "favoriteCommands": (.live(.favorites), { $0.favoriteCommands = [.newTab] }),
         "paneHeaders": (.live(.chromeLayout), { $0.paneHeaders.toggle() }),
         "agentProcesses": (.live(.chromeLayout), { $0.agentProcesses.toggle() }),
         "reduceMotion": (.live(.motion), { $0.reduceMotion = .on }),

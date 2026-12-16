@@ -98,12 +98,12 @@ struct CommandPaletteShortcutTests {
         ]
         for chord in editable {
             let command = CommandCatalog.spec(for: chord)
-            #expect(items(command, capturer: capturer) == ["Run", "Change Shortcut…"], "\(command.title)")
-            #expect(items(command, capturer: nil) == ["Run"], "\(command.title)")
+            #expect(items(command, capturer: capturer) == ["Run", "Favorite", "Change Shortcut…"], "\(command.title)")
+            #expect(items(command, capturer: nil) == ["Run", "Favorite"], "\(command.title)")
         }
         #expect(
             items(CommandCatalog.spec(for: .toggleToolFloat("probe")), capturer: capturer)
-                == ["Run", "Change Shortcut…", "Edit Tool Float…"])
+                == ["Run", "Favorite", "Change Shortcut…", "Edit Tool Float…"])
         let runOnly = [
             PaletteCommand(title: "Add Machine…", shortcut: "", category: .app, action: .addMachine),
             PaletteCommand(

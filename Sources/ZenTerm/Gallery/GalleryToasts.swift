@@ -74,6 +74,7 @@ import WorktreeKit
                         Forms.reorderWorkspacesFailedToast(reason: "The file is read-only."),
                     ]
                 ),
+                ("Favorites", [FavoriteCommands.failedToast(reason: "The file is read-only.")]),
                 setupNotices(.claude),
                 setupNotices(.codex),
                 setupNotices(.pi),

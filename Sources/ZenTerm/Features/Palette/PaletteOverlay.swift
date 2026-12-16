@@ -227,6 +227,13 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         reapplyKeymap()
     }
 
+    // What the rows read. Any other change leaves the list and its selection alone.
+    var readsConfig: ConfigChange { [.keymap, .floats] }
+
+    func reapply(_ change: ConfigChange) {
+        if !change.isDisjoint(with: readsConfig) { reapplyKeymap() }
+    }
+
     func reapplyKeymap() {
         actionsMenu.close()
         for laidOutRow in laidOutRows { laidOutRow.view.removeFromSuperview() }

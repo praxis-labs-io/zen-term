@@ -129,6 +129,13 @@
 # In-app Settings edit: applies live.
 # hide-toolbar-buttons =              # e.g. new-tab,scratch
 
+# Commands in the Favorites group, which leads the command palette. Comma-separated,
+# in the order they show. Names are the actions listed under Keybinds below, and a tool
+# float is toggle_float:<id>. A command that is not available now is hidden and comes
+# back in its place. A name the palette does not list is skipped with a warning.
+# Favorite and Unfavorite in the palette's actions menu write this line: applies live.
+# favorite-commands =                 # e.g. new_tab, toggle_float:lazygit
+
 # Opacity of the on-brand tint over the behind-window blur. 1 = solid shell,
 # 0.82 = the most of your desktop the shell lets through.
 #

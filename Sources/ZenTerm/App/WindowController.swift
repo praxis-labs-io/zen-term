@@ -503,9 +503,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                     self.sidebar.setHiddenButtons(GeneralConfig.current.hiddenToolbarButtons)
                     self.attentionCoordinator.renderDock()
                 }
-                if change.contains(.keymap) || change.contains(.floats) {
-                    (self.modal?.overlay as? PaletteOverlay)?.reapplyKeymap()
-                }
+                (self.modal?.overlay as? PaletteOverlay)?.reapply(change)
                 if change.contains(.terminalBehavior) {
                     for host in self.panelHosts { host.reapplyTerminalBehavior() }
                     self.floats.reapplyTerminalBehavior()

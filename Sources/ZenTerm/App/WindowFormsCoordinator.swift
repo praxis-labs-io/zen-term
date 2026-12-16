@@ -344,8 +344,7 @@ final class WindowFormsCoordinator {
 
     // Always opens, never toggles: someone acting on the toast wants the section.
     private func openSettings(for scope: ConfigDiagnostic.Scope) {
-        if owner.modal != nil { owner.closeModal() }
-        openSettings(landing: SettingsLanding(scope))
+        reopenSettings(on: SettingsLanding(scope))
     }
 
     func showConfigDiagnosticsToast(_ content: ToastContent, landingScope: ConfigDiagnostic.Scope) {
@@ -451,7 +450,9 @@ final class WindowFormsCoordinator {
             onSubmit: { built, done in
                 let removals: Set<String> = (originalID.map { $0 != built.id ? [$0] : [] }) ?? []
                 AppConfig.write {
-                    try ConfigWriter.apply(floatUpserts: [built], floatRemovals: removals, configRoot: $0)
+                    try ConfigWriter.apply(
+                        edits: FavoriteCommands.renamingFloat(originalID, to: built.id),
+                        floatUpserts: [built], floatRemovals: removals, configRoot: $0)
                 } completion: { result in
                     done(result.failureMessage("Couldn't save \(built.id) to ZenTerm's config"))
                 }
@@ -480,9 +481,7 @@ final class WindowFormsCoordinator {
     private func finishToolFloatForm(_ returnTo: ToolFormReturn) {
         toolFormReturn = nil
         switch returnTo {
-        case .settings:
-            owner.closeModal()
-            openSettings(landing: .tools)
+        case .settings: reopenSettings(on: .tools)
         case .none: owner.closeModal()
         }
     }
@@ -515,19 +514,19 @@ final class WindowFormsCoordinator {
                 owner?.presentModal(card, kind: .machineForm)
             },
             close: { [weak owner] in owner?.closeModal() }, showToast: { [weak owner] in owner?.showToast($0) },
-            openSettings: { [weak self] focus in self?.reopenSettingsOnMachines(focusing: focus) })
+            openSettings: { [weak self] focus in self?.reopenSettings(on: .machines, focusingMachine: focus) })
     }
 
-    private func reopenSettingsOnMachines(focusing focus: String?) {
+    private func reopenSettings(on landing: SettingsLanding, focusingMachine focus: String? = nil) {
         owner.closeModal()
-        openSettings(landing: .machines, focusingMachine: focus)
+        openSettings(landing: landing, focusingMachine: focus)
     }
 
     private func openWorkspaceForm(
         editing workspace: Workspace?, returningTo done: (() -> Void)? = nil,
         onSaved: ((Workspace) -> Void)? = nil
     ) {
-        let done = done ?? { [weak self] in self?.reopenSettingsOnWorkspaces() }
+        let done = done ?? { [weak self] in self?.reopenSettings(on: .workspaces) }
         owner.closeModal()
         pendingModal.kind = .workspaceForm
         ConfigLoader.loadWorkspaces { [weak self, weak owner] workspaces in
@@ -582,11 +581,6 @@ final class WindowFormsCoordinator {
         toggleRepoPicker()
     }
 
-    private func reopenSettingsOnWorkspaces() {
-        owner.closeModal()
-        openSettings(landing: .workspaces)
-    }
-
     func runPaletteAction(_ action: PaletteCommand.Action) {
         switch action {
         case .chord(let chord): runCommand(chord)
@@ -594,6 +588,8 @@ final class WindowFormsCoordinator {
             owner.closeModal()
             owner.openWebPane(address, at: placement)
         case .editToolFloat(let float): openToolFloatForm(editing: float, returnTo: .none)
+        case .setFavorite(let command, let isFavorite):
+            FavoriteCommands.save(command, isFavorite: isFavorite) { [weak owner] in owner?.showToast($0) }
         case .addMachine, .machine:
             guard let host = machineCardHost() else { return }
             MachineCards.run(action.machine, host: host)

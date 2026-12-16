@@ -8,6 +8,7 @@ struct PaletteCommand {
         case chord(KeyInterceptor.ReservedChord)
         case openPage(address: String, placement: WebPanePlacement)
         case editToolFloat(ToolFloat)
+        case setFavorite(KeyInterceptor.ReservedChord, Bool)
         case addMachine
         case machine(MachineAction)
 
