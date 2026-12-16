@@ -7,6 +7,7 @@ struct PaletteCommand {
     enum Action: Equatable {
         case chord(KeyInterceptor.ReservedChord)
         case openPage(address: String, placement: WebPanePlacement)
+        case editToolFloat(ToolFloat)
         case addMachine
         case machine(MachineAction)
 

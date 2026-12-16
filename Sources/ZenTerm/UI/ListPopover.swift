@@ -2,6 +2,11 @@ import AppKit
 
 /// Owners close it from `viewDidMoveToWindow`: the card lives on the content view and outlives a torn-out ancestor.
 final class ListPopover {
+    enum Placement {
+        case besideAnchor
+        case aboveTrailing(width: CGFloat, inset: CGFloat)
+    }
+
     struct Row {
         let view: NSView
         let height: CGFloat
@@ -24,11 +29,15 @@ final class ListPopover {
 
         static func header(_ text: String, inset: CGFloat = ChromeMetrics.Spacing.controlInset) -> Row {
             let label = SectionCaption(text)
+            label.maximumNumberOfLines = 1
+            label.cell?.truncatesLastVisibleLine = true
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             let host = NSView()
             host.translatesAutoresizingMaskIntoConstraints = false
             host.addSubview(label)
             NSLayoutConstraint.activate([
                 label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: inset),
+                label.trailingAnchor.constraint(lessThanOrEqualTo: host.trailingAnchor, constant: -inset),
                 label.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             ])
             return Row(view: host, height: ChromeMetrics.Height.xs)
@@ -60,6 +69,7 @@ final class ListPopover {
     }
 
     private unowned let anchor: NSView
+    private let placement: Placement
     /// Swallows a click on the anchor: a toggle's own click would reopen the list it just closed.
     private let anchorToggles: Bool
     private let fitsRowsUpTo: CGFloat?
@@ -93,11 +103,13 @@ final class ListPopover {
     private static let scrollerGutter: CGFloat = ChromeMetrics.Spacing.s16
 
     init(
-        anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false,
-        boundsView: NSView? = nil, boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil,
+        anchor: NSView, placement: Placement = .besideAnchor, anchorToggles: Bool = false,
+        fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false, boundsView: NSView? = nil,
+        boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil,
         footerView: NSView? = nil
     ) {
         self.anchor = anchor
+        self.placement = placement
         self.anchorToggles = anchorToggles
         self.fitsRowsUpTo = fitsRowsUpTo
         self.growsToRoom = growsToRoom
@@ -130,6 +142,12 @@ final class ListPopover {
         let maxX = max(minX, min(right, containerWidth) - width)
         let x = max(minX, min(idealX, maxX))
         return (x, width)
+    }
+
+    static func trailingOrigin(
+        anchorRect: NSRect, width: CGFloat, containerWidth: CGFloat, inset: CGFloat
+    ) -> CGFloat {
+        max(Self.margin, min(anchorRect.maxX - inset - width, containerWidth - width - Self.margin))
     }
 
     static func cardHeight(
@@ -259,6 +277,9 @@ final class ListPopover {
                     anchorRect: anchorRect, boundsRect: origin, maxWidth: maxWidth,
                     containerWidth: contentView.bounds.width, inset: boundsInset
                 ).x
+        } else if case .aboveTrailing(_, let inset) = placement {
+            x = Self.trailingOrigin(
+                anchorRect: origin, width: size.width, containerWidth: contentView.bounds.width, inset: inset)
         } else {
             x = max(Self.margin, min(origin.minX, contentView.bounds.width - size.width - Self.margin))
         }
@@ -339,6 +360,8 @@ final class ListPopover {
                 anchor.window?.contentView.map { boundsView.convert(boundsView.bounds, to: $0).width }
                 ?? boundsView.bounds.width
             width = min(maxWidth, max(0, boundsWidth - boundsInset * 2))
+        } else if case .aboveTrailing(let fixed, _) = placement {
+            width = fixed
         } else {
             let floor = max(anchor.bounds.width, Self.minWidth)
             var measured = floor
@@ -366,6 +389,7 @@ final class ListPopover {
 
     // Locks a pinned-header card to one side of its anchor so filtering never moves the input across the header.
     private func chooseLockedSide(rowsEmpty: Bool, contentHeight: CGFloat) -> Bool? {
+        if case .aboveTrailing = placement { return true }
         guard let headerHeight = measuredHeaderHeight(), let contentView = anchor.window?.contentView else {
             return nil
         }

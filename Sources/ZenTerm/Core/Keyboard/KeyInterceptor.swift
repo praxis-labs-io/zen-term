@@ -1,6 +1,7 @@
 import AppKit
 
 protocol KeybindCapturing: AnyObject {
+    var isCapturing: Bool { get }
     func beginCapture(_ handler: @escaping (NSEvent) -> Void)
     func endCapture()
 }
@@ -73,6 +74,7 @@ final class KeyInterceptor {
 
     private var captureHandler: ((NSEvent) -> Void)?
 
+    var isCapturing: Bool { captureHandler != nil }
     func beginCapture(_ handler: @escaping (NSEvent) -> Void) { captureHandler = handler }
     func endCapture() { captureHandler = nil }
 

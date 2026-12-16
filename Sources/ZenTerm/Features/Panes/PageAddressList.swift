@@ -24,7 +24,7 @@ struct PageAddressList: Equatable {
     }
 
     static let recentShown = 20
-    static let openHint = HintFooter.Hint(keys: PaletteOverlay.returnKey, label: "Open")
+    static let openHint = HintFooter.Hint(keys: RowMenu.returnKey, label: "Open")
 
     private struct Row {
         var content: PaneHeader.Content
@@ -114,7 +114,7 @@ struct PageAddressList: Equatable {
 
     private static func switchHint(to workspace: String) -> HintFooter.Hint {
         HintFooter.Hint(
-            keys: PaletteOverlay.returnKey, label: workspace.isEmpty ? "Switch to Tab" : "Switch to Tab in \(workspace)"
+            keys: RowMenu.returnKey, label: workspace.isEmpty ? "Switch to Tab" : "Switch to Tab in \(workspace)"
         )
     }
 
@@ -124,7 +124,7 @@ struct PageAddressList: Equatable {
         if let machine, let offline { return HintFooter.Hint(label: "\(machine) · \(offline.word)") }
         guard leavesPane else { return openHint }
         return HintFooter.Hint(
-            keys: PaletteOverlay.returnKey, label: "Open in New Tab on \(machine ?? "This Mac")")
+            keys: RowMenu.returnKey, label: "Open in New Tab on \(machine ?? "This Mac")")
     }
 
     // What some sites title a page until it loads: "..." or nothing but spaces.
