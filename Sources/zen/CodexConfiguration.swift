@@ -54,12 +54,11 @@ struct CodexConfiguration: Decodable {
 
     func socketPolicy(profile: String, sockets: [String]) throws -> SocketPolicy {
         let paths = Set(sockets.map(Self.socketPath))
-        func validate(_ network: Network) throws {
-            let denied =
-                network.unixSockets?.contains { path, access in
-                    access != "allow" && paths.contains(Self.socketPath(path))
-                } ?? false
-            guard !denied, network.dangerouslyAllowAllUnixSockets != true else {
+        func validate(sockets: [String: String], allowAll: Bool?) throws {
+            let denied = sockets.contains { path, access in
+                access != "allow" && paths.contains(Self.socketPath(path))
+            }
+            guard !denied, allowAll != true else {
                 throw ZenFailure.app(
                     "The Codex profile's socket policy conflicts with scoped ZenTerm socket access.")
             }
@@ -67,6 +66,8 @@ struct CodexConfiguration: Decodable {
         var name: String? = profile
         var visited = Set<String>()
         var networkEnabled: Bool?
+        var allowAllUnixSockets: Bool?
+        var unixSockets: [String: String] = [:]
         var hasNetworkRules = false
         while let current = name, current != ":workspace", current != ":read-only" {
             guard visited.insert(current).inserted, let entry = permissions?[current] else {
@@ -75,18 +76,20 @@ struct CodexConfiguration: Decodable {
             if let network = entry.network {
                 hasNetworkRules = true
                 networkEnabled = networkEnabled ?? network.enabled
-                try validate(network)
+                allowAllUnixSockets = allowAllUnixSockets ?? network.dangerouslyAllowAllUnixSockets
+                unixSockets.merge(network.unixSockets ?? [:]) { nearer, _ in nearer }
             }
             name = entry.extends
         }
+        try validate(sockets: unixSockets, allowAll: allowAllUnixSockets)
         switch (hasNetworkRules, networkEnabled, features?.networkProxy) {
         case (false, _, nil), (false, _, .toggle(true)):
             return .restricted
         case (_, true, .toggle(true)):
             return .profile
-        case (_, true, .policy(let proxy)) where proxy.enabled == true:
-            try validate(proxy)
-            return proxy.unixSockets == nil ? .profile : .proxy
+        case (_, _, .policy(let proxy)) where proxy.enabled == true && (!hasNetworkRules || networkEnabled == true):
+            try validate(sockets: proxy.unixSockets ?? [:], allowAll: proxy.dangerouslyAllowAllUnixSockets)
+            return hasNetworkRules && proxy.unixSockets == nil ? .profile : .proxy
         default:
             throw ZenFailure.app("ZenTerm socket access requires a compatible Codex network proxy policy.")
         }
@@ -97,7 +100,17 @@ struct CodexConfiguration: Decodable {
     }
 
     private struct ConfigResult: Decodable {
+        struct Layer: Decodable {
+            struct Source: Decodable {
+                let type: String
+            }
+
+            let name: Source
+            let disabledReason: String?
+        }
+
         let config: CodexConfiguration
+        let layers: [Layer]
     }
 
     private struct RequirementsResult: Decodable {
@@ -111,11 +124,16 @@ struct CodexConfiguration: Decodable {
     }
 
     static func read(environment: [String: String]) throws -> Self {
-        let cwd = FileManager.default.currentDirectoryPath
         let requests: [[String: Any]] = [
-            ["id": 0, "method": "initialize", "params": ["clientInfo": ["name": "zen", "version": "1"]]],
+            [
+                "id": 0, "method": "initialize",
+                "params": [
+                    "clientInfo": ["name": "zen", "version": "1"],
+                    "capabilities": ["experimentalApi": true],
+                ],
+            ],
             ["method": "initialized"],
-            ["id": 1, "method": "config/read", "params": ["cwd": cwd]],
+            ["id": 1, "method": "config/read", "params": ["cwd": ".", "includeLayers": true]],
             ["id": 2, "method": "configRequirements/read"],
         ]
         var input = Data()
@@ -128,7 +146,7 @@ struct CodexConfiguration: Decodable {
         let writer = pipe.fileHandleForWriting
         defer { try? writer.close() }
         guard input.count <= fpathconf(writer.fileDescriptor, _PC_PIPE_BUF) else {
-            throw ZenFailure.app("The working directory path is too long for the Codex configuration probe.")
+            throw ZenFailure.app("The Codex configuration probe request exceeds the pipe's atomic write limit.")
         }
         try writer.write(contentsOf: input)
         let command = AgentLauncher.envCommand(
@@ -166,7 +184,11 @@ struct CodexConfiguration: Decodable {
             throw ZenFailure.app(
                 "ZenTerm socket access requires a Codex profile without managed sandbox or network settings.")
         }
-        return try decoder.decode(ConfigResult.self, from: JSONSerialization.data(withJSONObject: config)).config
+        let resultConfig = try decoder.decode(ConfigResult.self, from: JSONSerialization.data(withJSONObject: config))
+        guard !resultConfig.layers.contains(where: { $0.name.type == "project" && $0.disabledReason != nil }) else {
+            throw ZenFailure.app("Trust this project in Codex before using ZenTerm socket access.")
+        }
+        return resultConfig.config
     }
 
     private static func replies(in output: Data) -> [Int: [String: Any]] {

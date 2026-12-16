@@ -734,15 +734,21 @@ Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The
 `hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
 `zen codex --workspace-access [arguments...]` reads Codex's merged configuration for the current
 directory and adds the pane's ZenTerm Server socket and the discovered app socket for this
-invocation. A custom profile keeps its name and filesystem rules. Profiles with default
+invocation. Codex resolves the project configuration relative to the launcher process's working
+directory. A custom profile keeps its name and filesystem rules. Profiles with default
 networking get a proxy that permits the ZenTerm sockets and denies external destinations.
-Profiles with an active network proxy keep their existing network rules. The launcher refuses
-conflicting socket rules and other custom network settings without an active proxy.
+Profiles with an active network proxy keep their existing network rules. The launcher checks
+the effective socket rules after resolving profile inheritance. It refuses conflicting rules
+and other custom network settings without an active proxy.
 With no configured profile, the opt-in uses the built-in workspace profile.
 Codex runs with `--no-daemon` so its local server inherits the pane's identity.
-The launcher refuses legacy sandbox settings, managed sandbox or network settings, and
+If Codex skipped project configuration because the project is untrusted, the launcher requires
+the project to be trusted in Codex before it adds socket access. The launcher refuses legacy
+sandbox settings, managed sandbox or network settings, and
 arguments that change the permission context, including `--sandbox`, `--profile`, `--config`,
 and `--cd`.
+Supported options forward their values verbatim. For example, `exec -o update` writes the last
+message to a file named `update`, and `review --base main` reviews changes against `main`.
 `zen agy [arguments...]` launches Antigravity from a pane with an invocation-only `--settings`
 permission rule (`command(zen)`) that allows `zen` commands without prompting or changing
 `~/.gemini/antigravity-cli/settings.json`. Programs launched in ZenTerm panes run with the pane

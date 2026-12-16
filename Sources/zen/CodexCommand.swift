@@ -71,7 +71,8 @@ struct CodexCommand: ParsableCommand {
         case .profile:
             return ["--no-daemon", "-c", try "permissions={\(quoted(profile))={network={unix_sockets={\(allowed)}}}}"]
         case .proxy:
-            return ["--no-daemon", "-c", "features.network_proxy.unix_sockets={\(allowed)}"]
+            let fallback = configuration.defaultPermissions == nil ? ["-c", #"default_permissions=":workspace""#] : []
+            return ["--no-daemon"] + fallback + ["-c", "features.network_proxy.unix_sockets={\(allowed)}"]
         case .restricted:
             break
         }
@@ -98,24 +99,52 @@ struct CodexCommand: ParsableCommand {
     }
 
     private func validateArguments() throws {
+        let valueOptions: Set<String> = [
+            "-a", "-i", "-m", "-o", "--ask-for-approval", "--base", "--color", "--commit", "--image",
+            "--local-provider",
+            "--model", "--output-last-message", "--output-schema", "--title",
+        ]
         let flags: Set<String> = [
-            "-a", "-h", "-i", "-m", "-o", "-V", "--ask-for-approval", "--color", "--ephemeral", "--help", "--image",
-            "--json", "--local-provider", "--model", "--no-alt-screen", "--oss", "--output-last-message",
-            "--output-schema", "--search", "--skip-git-repo-check", "--strict-config", "--version",
+            "-h", "-V", "--ephemeral", "--help", "--json", "--no-alt-screen", "--oss", "--search",
+            "--skip-git-repo-check", "--strict-config", "--uncommitted", "--version",
         ]
         let unsupportedCommands: Set<String> = [
             "agents", "app", "app-server", "archive", "completion", "debug", "delete", "doctor", "exec-server",
             "features", "fork", "login", "logout", "mcp", "migrate-nfs-db", "migrate-rollouts", "plugin", "queue",
-            "remote-control", "resume", "unarchive", "update",
+            "remote-control", "resume", "sandbox", "unarchive", "update",
         ]
+        enum Invocation { case root, exec, review }
+        enum OptionValues { case none, single, images }
+        var invocation = Invocation.root
+        var optionValues = OptionValues.none
         for argument in arguments.prefix(while: { $0 != "--" }) {
+            if optionValues != .none, !argument.hasPrefix("-") || argument == "-" {
+                if optionValues == .single { optionValues = .none }
+                continue
+            }
+            optionValues = .none
             let flag = argument.prefix(while: { $0 != "=" })
-            guard !unsupportedCommands.contains(argument),
-                !argument.hasPrefix("-") || argument == "-" || flags.contains(String(flag))
-            else {
+            if valueOptions.contains(String(flag)) {
+                if flag.count == argument.count {
+                    optionValues = flag == "-i" || flag == "--image" ? .images : .single
+                }
+                continue
+            }
+            if argument.hasPrefix("-"), valueOptions.contains(String(argument.prefix(2))) {
+                continue
+            }
+            let unsupported =
+                switch invocation {
+                case .root: unsupportedCommands.contains(argument)
+                case .exec: argument == "resume" || argument == "fork"
+                case .review: false
+                }
+            guard !unsupported, !argument.hasPrefix("-") || argument == "-" || flags.contains(String(flag)) else {
                 throw ZenFailure.app(
                     "This Codex argument is unsupported by zen codex. Use Codex directly for other invocation modes.")
             }
+            if argument == "review" { invocation = .review }
+            if invocation == .root, argument == "exec" || argument == "e" { invocation = .exec }
         }
     }
 

@@ -90,6 +90,54 @@ final class CodexCommandTests: XCTestCase {
             arguments, ["--no-daemon", "-c", #"features.network_proxy.unix_sockets={"/tmp/server.sock" = "allow"}"#])
     }
 
+    func test_launchUsesTheConfiguredProxyWithoutProfileNetworkRules() throws {
+        let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
+        for profile in ["null", #"":read-only""#, #""custom""#] {
+            let settings = try configuration(
+                """
+                {
+                  "default_permissions": \(profile),
+                  "features": {"network_proxy": {"enabled": true, "unix_sockets": {"/tmp/other.sock": "allow"}}},
+                  "permissions": \(profile == #""custom""# ? #"{"custom":{"extends":":read-only"}}"# : "null")
+                }
+                """)
+            let arguments = try command.launchArguments(
+                environment: paneEnvironment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+            let fallback = profile == "null" ? ["-c", #"default_permissions=":workspace""#] : []
+            XCTAssertEqual(
+                arguments,
+                ["--no-daemon"] + fallback + [
+                    "-c", #"features.network_proxy.unix_sockets={"/tmp/server.sock" = "allow"}"#,
+                ])
+        }
+    }
+
+    func test_launchUsesNearestNetworkSettingsInAProfileChain() throws {
+        let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
+        let settings = try configuration(
+            """
+            {
+              "default_permissions": "child",
+              "features": {"network_proxy": true},
+              "permissions": {
+                "child": {"extends": "parent", "network": {
+                  "dangerously_allow_all_unix_sockets": false,
+                  "unix_sockets": {"/tmp/server.sock": "allow"}
+                }},
+                "parent": {"extends": ":workspace", "network": {
+                  "enabled": true, "dangerously_allow_all_unix_sockets": true,
+                  "unix_sockets": {"/tmp/server.sock": "deny"}
+                }}
+              }
+            }
+            """)
+        let arguments = try command.launchArguments(
+            environment: paneEnvironment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+        XCTAssertEqual(
+            arguments,
+            ["--no-daemon", "-c", #"permissions={"child"={network={unix_sockets={"/tmp/server.sock" = "allow"}}}}"#])
+    }
+
     func test_launchPassesBothPaneSocketsAndForwardsCodexArguments() throws {
         let forwarded = ["exec", "--", "check my pane"]
         let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"] + forwarded) as? CodexCommand)
@@ -185,6 +233,10 @@ final class CodexCommandTests: XCTestCase {
             ["exec", "--config=default_permissions=\":workspace\""], ["--disable", "network_proxy"],
             ["--worktree"], ["--remote", "unix://"], ["--approve-for-me"],
             ["--ignore-user-config"], ["--dangerously-bypass-approvals-and-sandbox"], ["resume", "--last"],
+            ["exec", "-o", "update", "resume"], ["exec", "--model", "--sandbox=workspace-write"],
+            ["exec", "prompt", "resume"], ["e", "fork"], ["prompt", "resume"],
+            ["-i", "foo", "review", "--search", "resume"], ["exec", "--image", "foo", "review", "--json", "resume"],
+            ["sandbox", "macos", "echo"],
         ] {
             let command = try XCTUnwrap(
                 try Zen.parseAsRoot(["codex", "--workspace-access"] + forwarded) as? CodexCommand)
@@ -198,6 +250,30 @@ final class CodexCommandTests: XCTestCase {
             ) { error in
                 XCTAssertTrue((error as? ZenFailure)?.message.contains("argument is unsupported") == true)
             }
+        }
+    }
+
+    func test_forwardsSupportedOptionsWhoseValuesMatchSubcommands() throws {
+        for forwarded in [
+            ["exec", "-o", "update", "check the build"],
+            ["exec", "--output-last-message=update", "check the build"],
+            ["exec", "-oupdate", "check the build"],
+            ["--model", "resume", "check the build"],
+            ["-mgpt-5", "check the build"],
+            ["-anever", "check the build"],
+            ["exec", "--image", "update", "debug", "--", "check the build"],
+            ["exec", "update"],
+            ["exec", "debug"],
+            ["review", "--base", "update", "--title", "resume"],
+            ["review", "--uncommitted"],
+            ["exec", "review", "--commit", "abc123"],
+        ] {
+            let command = try XCTUnwrap(
+                try Zen.parseAsRoot(["codex", "--workspace-access"] + forwarded) as? CodexCommand)
+            let arguments = try command.launchArguments(
+                environment: paneEnvironment, readConfiguration: { _ in try self.configuration() },
+                resolveAppSocket: { _ in nil })
+            XCTAssertEqual(Array(arguments.suffix(forwarded.count)), forwarded)
         }
     }
 
