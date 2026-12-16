@@ -1212,7 +1212,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         onLayoutChanged?()
     }
 
-    private func openRenameWorkspace(_ id: WorkspaceID) {
+    func openRenameWorkspace(_ id: WorkspaceID) {
         guard let workspace = workspaces.first(where: { $0.id == id }), !offline.refuses(workspace, .rename)
         else { return }
         forms.cancelConfirm()
@@ -1594,14 +1594,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             }
             if modal.overlay.handle(chord) { return }
-            if modal.kind == .repoPicker, chord == .createWorktree {
-                forms.createWorktreeFromPicker()
-                return
-            }
-            if modal.kind == .repoPicker, chord == .removeWorktree {
-                forms.removeSelectedWorktreeInPicker()
-                return
-            }
             if modal.kind == .repoPicker, chord == .newWorkspace {
                 workspacesCoordinator.newWorkspace(named: (modal.overlay as? RepoPickerOverlay)?.newWorkspaceName)
                 return

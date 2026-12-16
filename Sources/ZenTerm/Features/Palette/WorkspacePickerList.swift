@@ -16,6 +16,21 @@ enum WorkspacePickerList {
         case worktree(Worktree, parent: Workspace)
         // A workspace another machine configures, with none open for it.
         case machineWorkspace(Workspace, machine: String)
+
+        var isNew: Bool {
+            switch self {
+            case .newWorkspace, .newOnMachine, .add: return true
+            default: return false
+            }
+        }
+
+        var isWorktree: Bool {
+            switch self {
+            case .worktree: return true
+            case .open(let running), .elsewhere(let running): return running.isWorktree
+            default: return false
+            }
+        }
     }
 
     struct Line {

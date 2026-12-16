@@ -93,6 +93,9 @@
                     GallerySection.Row(
                         label: "Keycap", samples: [row(ListRow.Content(title: "Close", trailing: .keycap("⌘⌃W")))]),
                     GallerySection.Row(
+                        label: "Destructive",
+                        samples: [row(ListRow.Content(title: "Remove", trailing: .keycap("⌘⇧⌫"), isDestructive: true))]),
+                    GallerySection.Row(
                         label: "Receding",
                         samples: [row(ListRow.Content(title: "Unchecked", leading: .symbol("terminal"), ink: .muted))]
                     ),

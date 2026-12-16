@@ -55,16 +55,16 @@ import WorktreeKit
                 (
                     "Worktrees",
                     [
-                        Forms.newWorktreeMissingToast(name: "zen-term"),
-                        Forms.worktreeCreateFailedToast(reason: "A branch named feature/login already exists."),
-                        Forms.carryLostToast(".env is larger than 10 MB"),
+                        WorktreeToasts.newWorktreeMissing(name: "zen-term"),
+                        WorktreeToasts.createFailed(reason: "A branch named feature/login already exists."),
+                        WorktreeToasts.carryLost(".env is larger than 10 MB"),
                     ]
                 ),
                 (
                     "Workspaces",
                     [
-                        Forms.openInAnotherWindowToast(name: "zen-term"),
-                        Forms.worktreeRemoveFailedToast(name: "feature/login", reason: "The worktree is locked."),
+                        WorktreeToasts.openInAnotherWindow(name: "zen-term"),
+                        WorktreeToasts.removeFailed(name: "feature/login", reason: "The worktree is locked."),
                     ]
                 ),
                 (

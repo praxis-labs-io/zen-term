@@ -267,6 +267,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     var isActionsMenuOpen: Bool { actionsMenu.isOpen }
 
+    func closeActionsMenu() { actionsMenu.close() }
+
     var ignoresRowPointing: Bool { isActionsMenuOpen }
 
     func shortcutHints(at index: Int) -> [HintFooter.Hint] { [] }
@@ -453,7 +455,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard !isDismissing, let chord = Chord(event: event), owns(chord) else {
             return super.performKeyEquivalent(with: event)
         }
-        if !event.isARepeat { toggleActionsMenu() }
+        if !event.isARepeat, !isShowingOverlaidCard { toggleActionsMenu() }
         return true
     }
 

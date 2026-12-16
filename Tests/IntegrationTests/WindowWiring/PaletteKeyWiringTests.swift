@@ -93,6 +93,25 @@ final class PaletteKeyWiringTests: WindowTestCase {
         XCTAssertNil(controller.modal, "with the menu gone, the next Escape closes the palette")
     }
 
+    func test_commandK_underAConfirm_leavesTheActionsMenuShut() throws {
+        let overlay = RepoPickerOverlay(
+            entries: [
+                Workspace(title: "alpha", path: URL(fileURLWithPath: "/zenterm-key-wiring/alpha"), tabs: [], env: [:])
+            ],
+            onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
+        let window = try mount(overlay)
+        let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
+        XCTAssertTrue(overlay.isActionsMenuOpen, "premise: the selected workspace has actions")
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
+        XCTAssertFalse(overlay.isActionsMenuOpen)
+
+        overlay.presentConfirm(.unsavedChanges) {}
+
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK), "the panel still claims the chord")
+        XCTAssertFalse(overlay.isActionsMenuOpen)
+    }
+
     private func mount(_ overlay: PaletteOverlay) throws -> NSWindow {
         overlay.translatesAutoresizingMaskIntoConstraints = true
         let window = NSWindow(
