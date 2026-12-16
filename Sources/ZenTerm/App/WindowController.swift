@@ -101,7 +101,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 self?.endModes()
                 self?.activeController?.yieldFocusToFloat()
             },
-            restoreFocus: { [weak self] in self?.focusActive() },
+            restoreFocus: { [weak self] in self?.restoreFocusToActive() },
             currentTabID: { [weak self] in self?.activeWorkspace.activeID },
             startShell: { [weak self] tool, surface, id, launch, served in
                 guard let self else { return surface.start(launch) }
@@ -271,6 +271,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     var isConfirmOpen: Bool { forms.isConfirmOpen }
     var isModalOverlayOpen: Bool { modal != nil }
+    private var isTabCovered: Bool { isToolFloatOpen || isModalOverlayOpen || isConfirmOpen }
 
     // Polled because shells report cwd without OSC 7, so a `cd` sends no event.
     private var stopTitlePoll: MainClock.Cancel?
@@ -803,7 +804,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor, initialPage: page,
-            isToolFloatOpen: { [weak self] in self?.floats.isOpen ?? false },
+            isCovered: { [weak self] in self?.isTabCovered ?? false },
             machine: { ShellMachine.on(id, among: machines()) },
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
             startSurface: paneLauncher.start(
