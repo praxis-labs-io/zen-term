@@ -275,7 +275,7 @@ final class RepoPickerWorktreeRowTests {
 
         let row = try worktreeRow(in: overlay)
         #expect(row.state == .open)
-        #expect(label(in: row, saying: "Open") == nil)
+        #expect(row.content.titleSuffix == nil)
         #expect(row.title == "one")
     }
 
