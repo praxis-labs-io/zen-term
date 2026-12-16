@@ -73,14 +73,14 @@ final class CommandPaletteOverlay: PaletteOverlay {
 
     /// Finds the row again by its action, because its identity holds the shortcut a reload may change.
     private func holdingSelection(_ reload: () -> Void) {
+        let held = action(at: selected)
+        let heldIdentity = held == nil ? nil : rowIdentity(at: selected)
         let heldIndex = selected
-        let held = heldIndex.flatMap(action)
-        let heldIdentity = held == nil ? nil : heldIndex.flatMap(rowIdentity)
-        let wasFavorite = heldIndex.map(favoriteRows.contains) ?? false
+        let wasFavorite = favoriteRows.contains(heldIndex)
         reload()
         let moved = rows.indices.first { held != nil && action(at: $0) == held }
         let leftFavorites = wasFavorite && moved.map(favoriteRows.contains) == false
-        let index = leftFavorites ? heldIndex.flatMap(rowReplacingFavorite) : moved
+        let index = leftFavorites ? rowReplacingFavorite(at: heldIndex) : moved
         reselect(byIdentity: index.flatMap { rowIdentity(at: $0) } ?? heldIdentity, near: index ?? heldIndex)
         if index == nil || leftFavorites { recorder.end() }
     }
@@ -91,7 +91,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         return 1..<(next ?? rows.count)
     }
 
-    private func rowReplacingFavorite(at index: Int) -> Int? {
+    private func rowReplacingFavorite(at index: Int) -> Int {
         let favorites = favoriteRows
         return favorites.contains(index) ? index : favorites.last ?? defaultSelectionIndex()
     }
@@ -216,7 +216,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
     }
 
     private func changeShortcut(of chord: KeyInterceptor.ReservedChord) {
-        guard !isDismissing, selected.flatMap(action) == .chord(chord) else { return }
+        guard !isDismissing, action(at: selected) == .chord(chord) else { return }
         recorder.begin(
             over: self, near: footer, placement: Self.actionsPlacement, action: chord, namesDisplaced: true,
             onSaved: { _, _ in },

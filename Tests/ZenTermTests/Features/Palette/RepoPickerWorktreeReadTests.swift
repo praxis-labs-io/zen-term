@@ -22,7 +22,6 @@ final class RepoPickerWorktreeReadTests {
         reply(to: "alpha")
         reply(to: "beta", branches: "one", "two")
         let overlay = picker("alpha", "beta")
-        moveDown(in: overlay)
         let selected = overlay.selected
         #expect(try lead("beta", in: overlay).read == .loading)
         #expect(try lead("beta", in: overlay).accessibilityValue() as? String == "Reading worktrees")
@@ -66,7 +65,6 @@ final class RepoPickerWorktreeReadTests {
     @Test func aFailedFirstRead_unfoldsToARowThatRetries_fromTheBarTabAndTheMenu() async throws {
         fail("alpha")
         let overlay = picker("alpha")
-        moveDown(in: overlay)
         await GitRepoStatus.settleProbesForTesting()
 
         #expect(
@@ -74,8 +72,7 @@ final class RepoPickerWorktreeReadTests {
                 == "on branch main, Couldn't read worktrees, folded")
         #expect(titles(in: overlay) == ["alpha"])
         #expect(barLabels(of: overlay) == ["Open", "Show Worktrees", "Actions"])
-        let actions = overlay.selected.flatMap { overlay.menuGroups(at: $0).first }
-        #expect(actions?.map(\.title).contains("Show Worktrees") == true)
+        #expect(overlay.menuGroups(at: overlay.selected).first?.map(\.title).contains("Show Worktrees") == true)
 
         pressTab(on: overlay)
         #expect(titles(in: overlay) == ["alpha", "Couldn't read worktrees for alpha"])
@@ -94,7 +91,6 @@ final class RepoPickerWorktreeReadTests {
     @Test func aFailedRead_keepsTheLastWorktrees_underTheFailure() async throws {
         reply(to: "alpha", branches: "one")
         let overlay = picker("alpha")
-        moveDown(in: overlay)
         await GitRepoStatus.settleProbesForTesting()
         fail("alpha")
 
@@ -145,7 +141,6 @@ final class RepoPickerWorktreeReadTests {
         fail("alpha")
         git.fail(FakeRunner.factsArgv, in: repo, with: Self.damaged)
         let overlay = picker("alpha")
-        moveDown(in: overlay)
         await GitRepoStatus.settleProbesForTesting()
         pressTab(on: overlay)
         moveDown(in: overlay)
@@ -192,7 +187,6 @@ final class RepoPickerWorktreeReadTests {
         reply(to: "alpha", branches: "one")
 
         let second = picker("alpha")
-        moveDown(in: second)
         #expect(try lead("alpha", in: second).read == .loading)
         await GitRepoStatus.settleProbesForTesting()
 
@@ -200,7 +194,7 @@ final class RepoPickerWorktreeReadTests {
         #expect(try lead("alpha", in: second).read == nil)
     }
 
-    @Test func aClearedSearch_neverLandsOnAnUnfoldedFailure() async throws {
+    @Test func aClearedSearch_goesBackToNewWorkspace() async throws {
         fail("alpha")
         reply(to: "beta")
         let overlay = picker(
@@ -218,8 +212,7 @@ final class RepoPickerWorktreeReadTests {
         type("", into: overlay)
 
         #expect(titles(in: overlay) == ["alpha", "Couldn't read worktrees for alpha", "beta"])
-        moveDown(in: overlay)
-        #expect(selectedTitle(in: overlay) == "beta")
+        #expect(selectedTitle(in: overlay) == "New Workspace")
     }
 
     private func pickerOnAFailure(_ names: String...) async throws -> RepoPickerOverlay {
@@ -227,7 +220,6 @@ final class RepoPickerWorktreeReadTests {
         fail(names[0])
         let overlay = picker(entries: names.map(workspace))
         await GitRepoStatus.settleProbesForTesting()
-        moveDown(in: overlay)
         pressTab(on: overlay)
         moveDown(in: overlay)
         try #require(selectedTitle(in: overlay) == "Couldn't read worktrees for \(names[0])")
@@ -242,7 +234,17 @@ final class RepoPickerWorktreeReadTests {
             onDismiss: {})
         overlay.translatesAutoresizingMaskIntoConstraints = true
         overlay.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
+        stepOntoAWorkspace(overlay)
         return overlay
+    }
+
+    private func stepOntoAWorkspace(_ overlay: RepoPickerOverlay) {
+        let rows = overlay.rowViews.map { $0 as? WorkspacePickerRowView }
+        let others = rows.indices.filter { rows[$0].map { $0.state != .current } ?? false }
+        guard let target = others.first(where: { rows[$0]?.state != nil }) ?? others.first else { return }
+        while overlay.selected != target {
+            _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        }
     }
 
     private func workspace(_ name: String) -> Workspace {
@@ -271,7 +273,7 @@ final class RepoPickerWorktreeReadTests {
     private func barLabels(of overlay: RepoPickerOverlay) -> [String] { overlay.barHintsForTesting.map(\.label) }
 
     private func selectedTitle(in overlay: RepoPickerOverlay) -> String? {
-        overlay.selected.flatMap { (overlay.rowViews[$0] as? ListRow)?.title }
+        (overlay.rowViews[overlay.selected] as? ListRow)?.title
     }
 
     private func index(of title: String, in overlay: RepoPickerOverlay) throws -> Int {

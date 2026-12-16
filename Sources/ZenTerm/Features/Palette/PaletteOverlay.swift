@@ -86,7 +86,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         NSLayoutConstraint.Priority.defaultLow.rawValue - 1)
 
     private let searchGlyph = NSImageView()
-    private let searchField = PaletteSearchField()
+    private let searchField = NSTextField()
+    private var appliedQuery = ""
     private let searchRow = NSStackView()
     private let searchPlaceholder: String
     private let divider = Divider()
@@ -113,7 +114,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
     private var laidOutRows: [LaidOutRow] = []
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
-    private(set) var selected: Int?
+    private(set) var selected = 0
     // False once an arrow or the pointer moved the selection. A subclass that reselects across a refresh carries it over.
     var selectionIsDefault = true
     private var animatesNextReload = false
@@ -143,7 +144,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         searchField.focusRingType = .none
         searchField.textColor = Theme.current.chrome.ink(.normal)
         searchField.delegate = self
-        searchField.ignoresSpaces = { [weak self] in self?.isActionsMenuOpen == true }
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchRow.setViews([searchGlyph, searchField], in: .leading)
         searchRow.orientation = .horizontal
@@ -332,7 +332,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     func shortcutHints(at index: Int) -> [HintFooter.Hint] { [] }
 
     // True where the panel takes Tab. Otherwise Tab moves the keyboard, as in any field.
-    func toggleFold(at index: Int?) -> Bool { false }
+    func toggleFold(at index: Int) -> Bool { false }
 
     func applyFilter(query: String) { fatalError("subclass must override applyFilter(query:)") }
 
@@ -347,12 +347,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         activate(index: index, modifiers: [])
     }
 
-    private func reloadRows() {
-        fillSlide.placeInPlace(rebuildRows)
+    private func reloadRows(scrolls: Bool = true) {
+        fillSlide.placeInPlace { rebuildRows(scrolls: scrolls) }
     }
 
     // Reused rows stay arranged: detaching drops the width constraint but keeps the height one, stacking a duplicate.
-    private func rebuildRows() {
+    private func rebuildRows(scrolls: Bool) {
         var reusable: [AnyHashable: LaidOutRow] = [:]
         for row in laidOutRows {
             if let id = row.id { reusable[id] = row }
@@ -399,7 +399,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         selected = defaultSelectionIndex()
         selectionIsDefault = true
         updateHighlight()
-        scrollSelectedToVisible()
+        if scrolls { scrollSelectedToVisible() }
         for row in arrived {
             row.wantsLayer = true
             row.layer?.opacity = 0
@@ -432,10 +432,10 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     var currentQuery: String { searchField.stringValue }
 
-    func refreshRows(animated: Bool = false) {
+    func refreshRows(animated: Bool = false, scrolls: Bool = true) {
         let reload = {
             self.animatesNextReload = animated
-            self.reloadRows()
+            self.reloadRows(scrolls: scrolls)
             self.animatesNextReload = false
         }
         #if DEBUG
@@ -447,9 +447,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         reload()
     }
 
-    func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int?, scrolls: Bool = true) {
+    func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int, scrolls: Bool = true) {
         defer { syncActionsMenu() }
-        guard let identity, let heldIndex else { return }
+        guard let identity else { return }
         let holds = laidOutRows.indices.contains(heldIndex) && laidOutRows[heldIndex].id == identity
         let anchor = holds ? heldIndex : laidOutRows.firstIndex { $0.id == identity } ?? heldIndex
         guard let index = nearestSelectableIndex(to: anchor) else { return }
@@ -464,11 +464,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             ?? (0..<start).reversed().first { isSelectable(at: $0) }
     }
 
-    // Nil opens the list with nothing selected.
-    func defaultSelectionIndex() -> Int? { (0..<laidOutRows.count).first { isSelectable(at: $0) } }
-
-    // Where an arrow lands while nothing is selected. Nil starts at the end the arrow comes from.
-    func arrowEntryIndex() -> Int? { nil }
+    func defaultSelectionIndex() -> Int { firstSelectableIndex() }
 
     private func move(_ delta: Int) {
         if actionsMenu.isOpen { actionsMenu.moveHighlight(delta) } else { moveSelection(delta) }
@@ -476,13 +472,11 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     private func moveSelection(_ delta: Int) {
         let selectable = laidOutRows.indices.filter { isSelectable(at: $0) }
-        let stepped = {
-            KeyboardFocus.step(
-                from: self.selected.flatMap(selectable.firstIndex), delta: delta, count: selectable.count
-            ).map { selectable[$0] }
-        }
-        guard let next = (selected == nil ? arrowEntryIndex() : nil) ?? stepped() else { return }
-        selected = next
+        guard
+            let next = KeyboardFocus.step(
+                from: selectable.firstIndex(of: selected), delta: delta, count: selectable.count)
+        else { return }
+        selected = selectable[next]
         selectionIsDefault = false
         updateHighlight()
         fillSlide.holdInViewport { scrollSelectedToVisible(travelling: delta < 0 ? .up : .down) }
@@ -496,15 +490,17 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         updateHighlight()
     }
 
+    private func firstSelectableIndex() -> Int {
+        (0..<laidOutRows.count).first { isSelectable(at: $0) } ?? 0
+    }
+
     private func updateHighlight() {
         for (i, row) in laidOutRows.enumerated() { row.view.isSelected = (i == selected) }
         refreshBar()
     }
 
     private func refreshBar() {
-        guard let selected, laidOutRows.indices.contains(selected), isSelectable(at: selected) else {
-            return footer.setHints([])
-        }
+        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return footer.setHints([]) }
         let action = returnAction(at: selected).map { HintFooter.Hint(keys: RowMenu.returnKey, label: $0) }
         var hints = [action].compactMap { $0 } + shortcutHints(at: selected)
         if hasActions(at: selected) { hints.append(Self.actionsHint) }
@@ -527,13 +523,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     private func toggleActionsMenu() {
         guard !actionsMenu.isOpen else { return actionsMenu.close() }
-        guard let selected, laidOutRows.indices.contains(selected), isSelectable(at: selected),
-            hasActions(at: selected)
+        guard laidOutRows.indices.contains(selected), isSelectable(at: selected), hasActions(at: selected)
         else { return }
-        openActionsMenu(at: selected)
+        openActionsMenu()
     }
 
-    private func openActionsMenu(at selected: Int) {
+    private func openActionsMenu() {
         let groups = menuGroups(at: selected)
         actionsRow = laidOutRows[selected].id
         actionsShown = groups.map { $0.map(\.title) }
@@ -545,12 +540,11 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // A reload can keep the row and still change what it can do.
     private func syncActionsMenu() {
         guard actionsMenu.isOpen else { return }
-        guard let selected, laidOutRows.indices.contains(selected), let row = laidOutRows[selected].id,
-            row == actionsRow, hasActions(at: selected)
-        else { return actionsMenu.close() }
+        let row = laidOutRows.indices.contains(selected) ? laidOutRows[selected].id : nil
+        guard row != nil, row == actionsRow, hasActions(at: selected) else { return actionsMenu.close() }
         guard menuGroups(at: selected).map({ $0.map(\.title) }) != actionsShown else { return }
         let highlighted = actionsMenu.highlightedTitle
-        openActionsMenu(at: selected)
+        openActionsMenu()
         highlighted.map(actionsMenu.highlight(titled:))
     }
 
@@ -596,7 +590,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             revealsOnPresent = true
             return
         }
-        guard let selected, laidOutRows.indices.contains(selected) else { return }
+        guard laidOutRows.indices.contains(selected) else { return }
         stopScroll()
         let stops = laidOutRows.indices.filter { isSelectable(at: $0) }.map { laidOutRows[$0].view }
         KeyboardFocus.reveal(laidOutRows[selected].view, among: stops, travelling: travelling)
@@ -605,10 +599,18 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
 extension PaletteOverlay: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
+        if let editor = searchField.currentEditor() as? NSTextView, !editor.hasMarkedText() {
+            let spaces = editor.string.prefix(while: \.isWhitespace).utf16.count
+            if spaces > 0 {
+                editor.replaceCharacters(in: NSRange(location: 0, length: spaces), with: "")
+                editor.undoManager?.removeAllActions()
+            }
+        }
+        guard currentQuery != appliedQuery else { return }
+        appliedQuery = currentQuery
         actionsMenu.close()
-        applyFilter(query: searchField.stringValue)
+        applyFilter(query: appliedQuery)
         reloadRows()
-        if selected == nil { scroll(to: 0, over: 0) }
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
@@ -621,9 +623,7 @@ extension PaletteOverlay: NSTextFieldDelegate {
             return true
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
             if actionsMenu.chooseHighlighted() { return true }
-            guard let selected, laidOutRows.indices.contains(selected), isSelectable(at: selected) else {
-                return true
-            }
+            guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return true }
             activate(index: selected, modifiers: NSApp.currentEvent?.modifierFlags ?? [])
             return true
         case #selector(NSResponder.insertTab(_:)):

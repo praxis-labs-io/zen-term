@@ -138,7 +138,6 @@ final class WorkspacePickerRowView: SelectableRowView {
             accessories: { [readMark] in [readMark, churn, $0] })
         readMark.setHuggingPriority(.required, for: .horizontal)
         readMark.isHidden = true
-        showsTitleAccessory = false
         foldSlot.button.onTap = { [weak self] in self?.onToggleFold() }
         applyGitStatus()
     }
@@ -211,7 +210,7 @@ final class WorkspacePickerRowView: SelectableRowView {
     }
 
     private func placeFoldSlot() {
-        showsTitleAccessory = fold != nil || read == .loading
+        foldSlot.isHidden = fold == nil && read != .loading
     }
 
     private func announce(_ status: GitStatus) {
@@ -234,6 +233,7 @@ final class WorkspacePickerRowView: SelectableRowView {
         init() {
             super.init(frame: .zero)
             translatesAutoresizingMaskIntoConstraints = false
+            isHidden = true
             button.isHidden = true
             spinner.isHidden = true
             addSubview(button)

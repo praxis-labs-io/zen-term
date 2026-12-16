@@ -25,27 +25,6 @@ final class PaletteLeadingSpaceTests {
         #expect(overlay.rowViews.map(ObjectIdentifier.init) == rows)
     }
 
-    @Test func deletingTheFirstWord_orPasting_leavesNoLeadingSpace() throws {
-        let editor = try focusedEditor()
-        editor.insertText("new tab", replacementRange: editor.selectedRange())
-        editor.setSelectedRange(NSRange(location: 3, length: 0))
-
-        editor.deleteWordBackward(nil)
-        #expect(editor.string == "tab")
-
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        pasteboard.setString("  close pane", forType: .string)
-        editor.selectAll(nil)
-        #expect(editor.readSelection(from: pasteboard, type: .string))
-        #expect(editor.string == "close pane")
-    }
-
-    @Test func theSearchField_editsThroughTheChromesEditor() throws {
-        let editor = try #require(try focusedEditor() as? ChromeTextView)
-        #expect(editor.textLayoutManager == nil, "TextKit 2 has no hook for an unfocused selection's color")
-    }
-
     private func focusedEditor() throws -> NSTextView {
         overlay.translatesAutoresizingMaskIntoConstraints = true
         window.contentView?.addSubview(overlay)

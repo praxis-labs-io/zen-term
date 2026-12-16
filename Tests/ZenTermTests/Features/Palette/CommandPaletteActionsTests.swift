@@ -31,11 +31,11 @@ struct CommandPaletteActionsTests {
         withProbeConfigured {
             var ran: [PaletteCommand.Action] = []
             let overlay = palette(CommandCatalog.spec(for: .toggleToolFloat("probe"))) { ran.append($0) }
-            let items = (overlay.selected.map(overlay.menuGroups) ?? []).flatMap { $0 }
+            let items = overlay.menuGroups(at: overlay.selected).flatMap { $0 }
 
             #expect(items.map(\.title) == ["Run", "Favorite", "Edit Tool Float…"])
             #expect(items.map(\.shortcut) == [.returnKey, nil, nil])
-            #expect(overlay.selected.flatMap(overlay.menuTitle) == "Probe")
+            #expect(overlay.menuTitle(at: overlay.selected) == "Probe")
             #expect(overlay.barHintsForTesting.map(\.label) == ["Run", "Actions"])
 
             for item in items { item.run() }
@@ -57,7 +57,7 @@ struct CommandPaletteActionsTests {
             ]
             for command in runOnly {
                 let overlay = palette(command)
-                #expect((overlay.selected.map(overlay.menuGroups) ?? []).flatMap { $0 }.map(\.title) == ["Run"])
+                #expect(overlay.menuGroups(at: overlay.selected).flatMap { $0 }.map(\.title) == ["Run"])
                 #expect(overlay.barHintsForTesting.map(\.label) == ["Run"], "\(command.title)")
             }
         }

@@ -109,10 +109,6 @@ class ListRow: ControlView, ThemeReapplying {
             rebuild()
         }
     }
-    // Shows and hides in place: a list builds each row once.
-    var showsTitleAccessory = true {
-        didSet { titleAccessory?.isHidden = !showsTitleAccessory }
-    }
     var footnote: NSView? {
         didSet {
             guard footnote !== oldValue else { return }
@@ -301,10 +297,7 @@ class ListRow: ControlView, ThemeReapplying {
         line.orientation = .horizontal
         line.alignment = .firstBaseline
         line.spacing = Self.titleLineGap
-        if let titleAccessory {
-            line.setCustomSpacing(0, after: suffix ?? title)
-            titleAccessory.isHidden = !showsTitleAccessory
-        }
+        if titleAccessory != nil { line.setCustomSpacing(0, after: suffix ?? title) }
         line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         line.setContentHuggingPriority(.defaultLow, for: .horizontal)
         return line

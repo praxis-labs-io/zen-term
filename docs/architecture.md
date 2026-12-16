@@ -562,8 +562,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   `~/.config/zen-term/workspaces` lists, read with `file.read {on}` and `~` taken as that machine's home. An
   offline machine lists only its open workspaces. A folder names a workspace on one machine, so a row of another
   machine never resolves to this Mac's entries, worktrees or git status.
-  The picker opens with nothing selected, and a refresh selects nothing. The first arrow selects the first open
-  workspace that is not current, else the first closed one, else New Workspace on the machine in focus.
+  The picker opens on its first row, New Workspace (on This Mac with a second machine). With no query a refresh
+  keeps the selected row and leaves the list where it is scrolled.
   A query leaves one New Workspace row, for the machine in focus, and shows Add Workspace… only when it matches. It ranks
   within each of a machine's three blocks, never across machines, and selects the row it names in full, else its best match. A query matches a
   row's names: its title, and a worktree's folder and branch or short head. A query that matches another machine's name
@@ -1017,10 +1017,8 @@ New modal surfaces compose the existing primitives.
   `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
   `updateRow` (what a reused row shows that its identity does not hold), `applyFilter`, `activate`,
   `returnAction`, `shortcutHints`, `toggleFold(at:)` (Tab, true where the panel takes it), `offersActions`, `menuTitle`, `menuGroups`,
-  `emptyText(for:)` (the empty state's words for the current query, the init's text by default),
-  `defaultSelectionIndex` (nil for none) and `arrowEntryIndex` (where the first arrow lands then). Rows are
-  `SelectableRowView`, headers `PaletteSectionHeader`. A query never starts with a space: `PaletteSearchField`'s own
-  field editor refuses the edit before the list can reload, and leaves marked text alone. The shell owns width, max height, row
+  `emptyText(for:)` (the empty state's words for the current query, the init's text by default). Rows are
+  `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
   every panel opens at the same spot and size. A panel opened over another one takes its place in
   one frame (`presentModal`, `takePlace(of:)`). Neither card animates, and the keyboard never

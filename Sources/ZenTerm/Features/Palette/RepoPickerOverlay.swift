@@ -169,13 +169,14 @@ final class RepoPickerOverlay: PaletteOverlay {
         let heldIndex = selected
         let isDefault = selectionIsDefault
         let follows = isDefault && newWorkspaceName != nil
-        reload(holding: follows ? nil : heldIndex.flatMap(rowIdentity), near: heldIndex)
+        reload(holding: follows ? nil : rowIdentity(at: heldIndex), near: heldIndex)
         selectionIsDefault = isDefault
         applyGitStatus()
     }
 
-    private func reload(holding row: AnyHashable?, near index: Int?) {
-        let unread = index.flatMap { lines.indices.contains($0) ? lines[$0].row.unreadWorkspace : nil }
+    // With no query a reload leaves the list where it is scrolled.
+    private func reload(holding row: AnyHashable?, near index: Int) {
+        let unread = lines.indices.contains(index) ? lines[index].row.unreadWorkspace : nil
         let lead = lines.firstIndex { unread != nil && $0.fold?.workspace == unread }.flatMap(rowIdentity)
         applyFilter(query: currentQuery)
         var held = row
@@ -186,28 +187,20 @@ final class RepoPickerOverlay: PaletteOverlay {
         heldRow = held
         defer { heldRow = nil }
         let changesRows = lines.indices.map(rowIdentity) != laidOutIdentities
+        let scrolls = newWorkspaceName != nil
         if changesRows {
-            refreshRows(animated: true)
+            refreshRows(animated: true, scrolls: scrolls)
         } else {
             for (index, row) in rowViews.enumerated() { updateRow(row, at: index) }
         }
-        let next = held ?? defaultSelectionIndex().flatMap(rowIdentity)
-        reselect(byIdentity: next, near: index, scrolls: changesRows || selected.flatMap(rowIdentity) != next)
-    }
-
-    override func reapplyKeymap() {
-        let heldIndex = selectionIsDefault ? nil : selected
-        let held = heldIndex.flatMap(rowIdentity)
-        super.reapplyKeymap()
-        guard held != nil else { return }
-        reselect(byIdentity: held, near: heldIndex)
-        selectionIsDefault = false
+        let next = held ?? rowIdentity(at: defaultSelectionIndex())
+        reselect(byIdentity: next, near: index, scrolls: scrolls && (changesRows || rowIdentity(at: selected) != next))
     }
 
     // Takes Tab on every row, so it never moves the keyboard out of the search field.
-    override func toggleFold(at index: Int?) -> Bool {
+    override func toggleFold(at index: Int) -> Bool {
         closeActionsMenu()
-        guard !isKeyRepeating, let index, let fold = toggleableFold(at: index),
+        guard !isKeyRepeating, let fold = toggleableFold(at: index),
             let lead = lines.firstIndex(where: { $0.fold?.workspace == fold.workspace })
         else { return true }
         holdingScroll {
@@ -256,30 +249,15 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     override func numberOfRows() -> Int { lines.count }
 
-    override func defaultSelectionIndex() -> Int? {
+    override func defaultSelectionIndex() -> Int {
         if let heldRow,
             let index = lines.indices.first(where: { rowIdentity(at: $0) == heldRow && isSelectable(at: $0) })
         {
             return index
         }
-        return newWorkspaceName.map { bestMatch($0, among: workspaceRows) }
-    }
-
-    override func arrowEntryIndex() -> Int? { likeliestSwitch(among: workspaceRows) }
-
-    private var workspaceRows: [Int] {
-        lines.indices.filter { isSelectable(at: $0) && !isNewRow(at: $0) && lines[$0].row.unreadWorkspace == nil }
-    }
-
-    private var selectableNewRows: [Int] { lines.indices.filter { isSelectable(at: $0) && isNewRow(at: $0) } }
-
-    private func likeliestSwitch(among workspaces: [Int]) -> Int? {
-        let notCurrent = workspaces.filter { state(at: $0) != .current }
-        if let index = notCurrent.first(where: { state(at: $0) != nil }) ?? notCurrent.first { return index }
-        let inFocus = selectableNewRows.first {
-            if case .newOnMachine(let machine) = lines[$0].row { machine == machineInFocus } else { false }
-        }
-        return inFocus ?? selectableNewRows.first
+        let selectable = lines.indices.filter { isSelectable(at: $0) }
+        let workspaces = selectable.filter { !isNewRow(at: $0) && lines[$0].row.unreadWorkspace == nil }
+        return newWorkspaceName.map { bestMatch($0, among: workspaces) } ?? selectable.first ?? 0
     }
 
     // A listed workspace no name matched is there for its machine's name. Add Workspace… fuzzily matches too many names
@@ -477,7 +455,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         guard row.unreadWorkspace == nil else { return [] }
         var groups = [
             [
-                returnAction(at: index).map { item($0, .returnKey) { $0.selected.map($0.activateRow) } },
+                returnAction(at: index).map { item($0, .returnKey) { $0.activateRow(at: $0.selected) } },
                 (row.isWorktree ? nil : toggleableFold(at: index)).map {
                     item($0.actionTitle, .tab) { _ = $0.toggleFold(at: $0.selected) }
                 },
@@ -527,7 +505,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         return machineEntries.first { $0.machine == machine }?.workspaces.first(where: sitsHere)
     }
 
-    var createTarget: CreateTarget? { selected.flatMap(createTarget) }
+    var createTarget: CreateTarget? { createTarget(at: selected) }
 
     private func createTarget(at index: Int) -> CreateTarget? {
         guard lines.indices.contains(index) else { return nil }
@@ -548,7 +526,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    var selectedWorktree: (worktree: Worktree, parent: Workspace)? { selected.flatMap(removableWorktree) }
+    var selectedWorktree: (worktree: Worktree, parent: Workspace)? { removableWorktree(at: selected) }
 
     private func removableWorktree(at index: Int) -> (worktree: Worktree, parent: Workspace)? {
         guard lines.indices.contains(index) else { return nil }
@@ -561,7 +539,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    var selectedRemovedWorkspace: RunningWorkspace? { selected.flatMap(removedWorkspace) }
+    var selectedRemovedWorkspace: RunningWorkspace? { removedWorkspace(at: selected) }
 
     private func removedWorkspace(at index: Int) -> RunningWorkspace? {
         guard lines.indices.contains(index) else { return nil }

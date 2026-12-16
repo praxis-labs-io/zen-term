@@ -128,11 +128,11 @@ struct AgentPickerOverlayTests {
         let picker = AgentPickerOverlay(
             items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         picker.activateRow(at: 1)
-        #expect(picker.selected.map { picker.rowsForTesting[$0] } == "Fix the login bug", "precondition")
+        #expect(picker.rowsForTesting[picker.selected] == "Fix the login bug", "precondition")
 
         picker.show(Array(closableFamily.dropFirst()), machines: [], onScreen: SurfaceID(raw: 4))
 
-        #expect(picker.selected.map { picker.rowsForTesting[$0] }?.contains("Review the token store") == true)
+        #expect(picker.rowsForTesting[picker.selected].contains("Review the token store"))
     }
 
     @Test func aConfigReload_keepsTheSelectedAgent_soClosePaneStillEndsIt() {
@@ -203,14 +203,14 @@ struct AgentPickerOverlayTests {
             item(index + 1, row.0, role: row.1, level: row.2, place: place)
         }
         let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
-        #expect(picker.selected.map { picker.rowsForTesting[$0] } == family[0].0, "no query starts on the first agent")
+        #expect(picker.rowsForTesting[picker.selected] == family[0].0, "no query starts on the first agent")
 
         try type("gate", into: picker)
 
         #expect(
             picker.rowsForTesting == ["# Zen Term", family[0].0, "  " + family[1].0, "    gate", "    gate rerun"],
             "precondition: the ancestors stay")
-        #expect(picker.selected.map { picker.rowsForTesting[$0] } == "    gate")
+        #expect(picker.rowsForTesting[picker.selected] == "    gate")
     }
 
     private var onTwoMachines: [SidebarAgentItem] {

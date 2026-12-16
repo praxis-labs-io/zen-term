@@ -85,7 +85,16 @@
                         samples: [
                             row(ListRow.Content(title: "zen-term", titleSuffix: "Current", leading: .symbol("folder")))
                         ]),
-                    GallerySection.Row(label: "Title accessory", samples: [accessorized()]),
+                    GallerySection.Row(
+                        label: "Title accessory",
+                        samples: [
+                            sized(
+                                ListRow(
+                                    ListRow.Content(
+                                        title: "zen-term", titleSuffix: "Current", leading: .symbol("folder")),
+                                    titleAccessory: AppButton(variant: .quietLink, arrow: .folded)
+                                ) {})
+                        ]),
                     GallerySection.Row(
                         label: "Swatch",
                         samples: [
@@ -101,11 +110,6 @@
                         samples: [row(ListRow.Content(title: "Unchecked", leading: .symbol("terminal"), ink: .muted))]
                     ),
                 ])
-        }
-
-        private static func accessorized() -> NSView {
-            let content = ListRow.Content(title: "zen-term", titleSuffix: "Current", leading: .symbol("folder"))
-            return sized(ListRow(content, titleAccessory: AppButton(variant: .quietLink, arrow: .folded)) {})
         }
 
         private static func focusRows() -> GallerySection {

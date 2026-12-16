@@ -2,7 +2,7 @@ import AppKit
 
 final class WorkspacePickerActionRowView: SelectableRowView {
     enum Emphasis {
-        // New Workspace is a place to go, so it reads as a row rather than a footnote.
+        // New Workspace holds the default selection, so it reads as a row rather than a footnote.
         case listed
         case quiet
 

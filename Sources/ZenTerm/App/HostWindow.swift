@@ -139,8 +139,8 @@ final class HostWindow: NSWindow {
     }
 
     override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
-        guard let field = object as? NSTextField else { return super.fieldEditor(createFlag, for: object) }
-        return field.cell?.fieldEditor(for: field) ?? chromeFieldEditor
+        guard object is NSTextField else { return super.fieldEditor(createFlag, for: object) }
+        return chromeFieldEditor
     }
 
     func moveWindowButtons(to placement: WindowButtonPlacement, visible: Bool, animated: Bool) {
