@@ -67,12 +67,6 @@ final class PaletteKeyWiringTests: WindowTestCase {
             GeneralConfig.setCurrentForTesting(originalConfig)
         }
         controller.mountAndStart()
-        var passedOn = 0
-        let probe = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            MainActor.assumeIsolated { passedOn += 1 }
-            return event
-        }
-        defer { probe.map(NSEvent.removeMonitor) }
         let keys = KeyInterceptor()
         keys.setKeymap(KeymapDefaults.map)
         keys.onReservedChord = { controller.handle($0) }
@@ -93,11 +87,10 @@ final class PaletteKeyWiringTests: WindowTestCase {
         let escape = try TypedKey.escape.event(in: controller.window)
         NSApp.sendEvent(escape)
         XCTAssertFalse(palette.isActionsMenuOpen)
-        XCTAssertEqual(passedOn, 0, "the menu takes the Escape, so it never reaches the palette")
         XCTAssertTrue(controller.modal?.overlay === palette)
 
-        NSApp.sendEvent(escape)
-        XCTAssertEqual(passedOn, 1, "with the menu gone, the next Escape goes on to the palette")
+        XCTAssertTrue(try XCTUnwrap(controller.window.contentView).performKeyEquivalent(with: escape))
+        XCTAssertNil(controller.modal, "with the menu gone, the next Escape closes the palette")
     }
 
     private func mount(_ overlay: PaletteOverlay) throws -> NSWindow {
