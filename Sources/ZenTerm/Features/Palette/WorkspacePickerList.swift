@@ -14,6 +14,8 @@ enum WorkspacePickerList {
         case closedParent(RunningWorkspace, entry: Workspace?)
         case workspace(Workspace)
         case worktree(Worktree, parent: Workspace)
+        // Stands over a workspace's closed worktrees while git's last read of them failed. Named as its lead is.
+        case unreadWorktrees(Workspace, name: String, WorkspacePickerWorktrees.Read)
         // A workspace another machine configures, with none open for it.
         case machineWorkspace(Workspace, machine: String)
 
@@ -22,6 +24,12 @@ enum WorkspacePickerList {
             case .newWorkspace, .newOnMachine, .add: return true
             default: return false
             }
+        }
+
+        var isClosedWorktree: Bool { if case .worktree = self { true } else { false } }
+
+        var unreadWorkspace: URL? {
+            if case .unreadWorktrees(let workspace, _, _) = self { workspace.path.standardizedFileURL } else { nil }
         }
 
         var isWorktree: Bool {
@@ -37,13 +45,16 @@ enum WorkspacePickerList {
         let row: Row
         // A parent a query keeps only because one of its worktrees matched.
         var isContext = false
-        // On every row of a workspace that has closed worktrees, shown or not.
+        // On every row of a workspace that has something to fold, shown or not.
         var fold: Fold?
+        // On a workspace's lead while its worktrees load, or after git failed to read them.
+        var read: WorkspacePickerWorktrees.Read?
     }
 
     struct Fold: Equatable {
         let workspace: URL
-        let count: Int
+        // Nil when a failed read is all there is to show.
+        let count: Int?
         let isUnfolded: Bool
 
         var actionTitle: String { isUnfolded ? "Hide Worktrees" : "Show Worktrees" }
@@ -66,6 +77,13 @@ enum WorkspacePickerList {
     struct Group {
         let placement: Placement
         var rows: [Row]
+        // The configured workspace whose worktrees could not be listed yet, with why.
+        var unread: Unread?
+    }
+
+    struct Unread {
+        let workspace: Workspace
+        let read: WorkspacePickerWorktrees.Read
     }
 
     struct MachineGroups {
@@ -92,7 +110,8 @@ enum WorkspacePickerList {
     // This Mac first, then the listed machines in order, then any machine only an open workspace names.
     static func machines(
         open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], listings: [URL: WorktreeListing],
-        configured: Set<URL>, owners: [URL: URL], machines: [MachineEntries] = []
+        configured: Set<URL>, owners: [URL: URL], reads: [URL: WorkspacePickerWorktrees.Read] = [:],
+        machines: [MachineEntries] = []
     ) -> [MachineGroups] {
         var machines = machines
         for name in (open + elsewhere).compactMap(\.machine) where !machines.contains(where: { $0.machine == name }) {
@@ -102,7 +121,7 @@ enum WorkspacePickerList {
             machine: nil, opensWorkspaces: true,
             groups: thisMacGroups(
                 open: open.filter { $0.machine == nil }, elsewhere: elsewhere.filter { $0.machine == nil },
-                entries: entries, listings: listings, configured: configured, owners: owners))
+                entries: entries, listings: listings, configured: configured, owners: owners, reads: reads))
         return [here]
             + machines.map { entry in
                 MachineGroups(
@@ -116,7 +135,7 @@ enum WorkspacePickerList {
     // A worktree mirrors its parent's configuration, so its unopened siblings join the first group its parent leads.
     private static func thisMacGroups(
         open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], listings: [URL: WorktreeListing],
-        configured: Set<URL>, owners: [URL: URL]
+        configured: Set<URL>, owners: [URL: URL], reads: [URL: WorkspacePickerWorktrees.Read]
     ) -> [Group] {
         let listed = listed(open, elsewhere)
         var placed: Set<URL> = []
@@ -131,18 +150,24 @@ enum WorkspacePickerList {
                 }
                 .map { .worktree($0, parent: parent) }
         }
+        var readsShown: Set<URL> = []
+        func unread(_ parent: Workspace) -> Unread? {
+            let path = parent.path.standardizedFileURL
+            guard let read = reads[path], readsShown.insert(path).inserted else { return nil }
+            return Unread(workspace: parent, read: read)
+        }
 
         var leads: Set<URL> = listed
         let running = runningGroups(open: open, elsewhere: elsewhere) { lead in
             let folder = lead.folder.standardizedFileURL
             let parent = entries.first { $0.path.standardizedFileURL == folder }
             let opensParent = leads.insert(folder).inserted
-            guard lead.id == nil else { return (nil, parent.map(closedWorktrees) ?? []) }
-            return opensParent ? (parent, parent.map(closedWorktrees) ?? []) : (nil, [])
+            guard lead.id == nil else { return (nil, parent.map(closedWorktrees) ?? [], parent.flatMap(unread)) }
+            return opensParent ? (parent, parent.map(closedWorktrees) ?? [], parent.flatMap(unread)) : (nil, [], nil)
         }
         return running
             + entries.filter { !leads.contains($0.path.standardizedFileURL) }.map {
-                Group(placement: .closed, rows: [.workspace($0)] + closedWorktrees(of: $0))
+                Group(placement: .closed, rows: [.workspace($0)] + closedWorktrees(of: $0), unread: unread($0))
             }
     }
 
@@ -159,7 +184,7 @@ enum WorkspacePickerList {
             return running
         }
         let listed = Set((open + elsewhere).filter(\.isConfigured).map { $0.folder.standardizedFileURL.path })
-        return runningGroups(open: open.map(titled), elsewhere: elsewhere.map(titled)) { _ in (nil, []) }
+        return runningGroups(open: open.map(titled), elsewhere: elsewhere.map(titled)) { _ in (nil, [], nil) }
             + entry.workspaces.filter { !listed.contains($0.path.standardizedFileURL.path) }.map {
                 Group(placement: .closed, rows: [.machineWorkspace($0, machine: entry.machine)])
             }
@@ -167,16 +192,16 @@ enum WorkspacePickerList {
 
     private static func runningGroups(
         open: [RunningWorkspace], elsewhere: [RunningWorkspace],
-        completing: (RunningWorkspace) -> (entry: Workspace?, worktrees: [Row])
+        completing: (RunningWorkspace) -> (entry: Workspace?, worktrees: [Row], unread: Unread?)
     ) -> [Group] {
         [(open, Placement.here), (elsewhere, .elsewhere)].flatMap { running, placement in
             grouped(running).map { members in
                 let lead = members[0]
-                let (entry, worktrees) = completing(lead)
+                let (entry, worktrees, unread) = completing(lead)
                 let first = lead.id == nil ? Row.closedParent(lead, entry: entry) : row(lead, placement)
                 return Group(
                     placement: placement,
-                    rows: [first] + members.dropFirst().map { row($0, placement) } + worktrees)
+                    rows: [first] + members.dropFirst().map { row($0, placement) } + worktrees, unread: unread)
             }
         }
     }
@@ -220,19 +245,29 @@ enum WorkspacePickerList {
 
     private static func lines(of group: Group, folds: WorkspacePickerFolds) -> [Line] {
         let (open, closed) = split(group)
-        let fold = fold(over: closed) { folds.isUnfolded($0, searchMatches: nil) }
-        return (open + (fold?.isUnfolded == true ? closed : [])).map { Line(row: $0, fold: fold) }
+        let fold = fold(over: closed, in: group) { folds.isUnfolded($0, searchMatches: nil) }
+        let unfolded = fold?.isUnfolded == true ? failure(in: group) + closed : []
+        return [Line(row: open[0], fold: fold, read: group.unread?.read)]
+            + (open.dropFirst() + unfolded).map { Line(row: $0, fold: fold) }
+    }
+
+    private static func failure(in group: Group) -> [Row] {
+        guard let unread = group.unread, unread.read != .loading else { return [] }
+        return [.unreadWorktrees(unread.workspace, name: title(of: group.rows[0]), unread.read)]
     }
 
     private static func split(_ group: Group) -> (open: [Row], closed: [Row]) {
-        let isClosed = { (row: Row) in if case .worktree = row { true } else { false } }
-        return (group.rows.filter { !isClosed($0) }, group.rows.filter(isClosed))
+        (group.rows.filter { !$0.isClosedWorktree }, group.rows.filter(\.isClosedWorktree))
     }
 
-    private static func fold(over closed: [Row], isUnfolded: (URL) -> Bool) -> Fold? {
-        guard case .worktree(_, let parent)? = closed.first else { return nil }
+    private static func fold(over closed: [Row], in group: Group, isUnfolded: (URL) -> Bool) -> Fold? {
+        let parent: Workspace
+        switch (closed + failure(in: group)).first {
+        case .worktree(_, let workspace), .unreadWorktrees(let workspace, _, _): parent = workspace
+        default: return nil
+        }
         let workspace = parent.path.standardizedFileURL
-        return Fold(workspace: workspace, count: closed.count, isUnfolded: isUnfolded(workspace))
+        return Fold(workspace: workspace, count: closed.isEmpty ? nil : closed.count, isUnfolded: isUnfolded(workspace))
     }
 
     // Ranks within each placement, so a worktree never leaves its parent and an open group never drops below a closed one.
@@ -253,12 +288,14 @@ enum WorkspacePickerList {
             guard best != nil || isNamed else { return nil }
             let keepsOpen = leadScore != nil || isNamed
             let closedMatches = closed.filter(matches)
-            let fold = fold(over: closed) { folds.isUnfolded($0, searchMatches: !closedMatches.isEmpty) }
+            let fold = fold(over: closed, in: group) {
+                folds.isUnfolded($0, searchMatches: !closedMatches.isEmpty)
+            }
             let children = open.dropFirst().filter { keepsOpen || matches($0) }
-            let unfolded = closedMatches.isEmpty ? closed : closedMatches
+            let unfolded = closedMatches.isEmpty ? failure(in: group) + closed : closedMatches
             return (
                 group.placement, best ?? .min, title(of: lead),
-                [Line(row: lead, isContext: !keepsOpen, fold: fold)]
+                [Line(row: lead, isContext: !keepsOpen, fold: fold, read: group.unread?.read)]
                     + (children + (fold?.isUnfolded == true ? unfolded : [])).map { Line(row: $0, fold: fold) }
             )
         }
@@ -285,13 +322,13 @@ enum WorkspacePickerList {
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return entry.title
         case .open(let running), .elsewhere(let running), .closedParent(let running, nil): return running.name
         case .worktree(let worktree, _): return worktree.name
-        case .header, .newWorkspace, .newOnMachine, .add: return ""
+        case .header, .newWorkspace, .newOnMachine, .add, .unreadWorktrees: return ""
         }
     }
 
     static func names(of row: Row, branch: (RunningWorkspace) -> String? = { _ in nil }) -> [String] {
         switch row {
-        case .header, .newWorkspace, .newOnMachine, .closedParent(_, nil): return []
+        case .header, .newWorkspace, .newOnMachine, .closedParent(_, nil), .unreadWorktrees: return []
         case .add: return ["Add Workspace"]
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return [entry.title]
         case .open(let running), .elsewhere(let running):

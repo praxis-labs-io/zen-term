@@ -73,15 +73,19 @@ enum GitRepoStatus {
 
     // Git runs only when its answer can have changed: this Mac's HEAD file moved, a `.git` appeared above a folder outside
     // a repo, or the answer aged. A failure waits out the interval too, so a hung mount never queues a probe per poll.
+    // `isRetry` is for a person who asked again, and waits for nothing.
     @discardableResult
-    static func refresh(_ dirs: [URL], on machine: Machine, completion: @escaping () -> Void) -> RefreshToken {
+    static func refresh(
+        _ dirs: [URL], on machine: Machine, isRetry: Bool = false, completion: @escaping () -> Void
+    ) -> RefreshToken {
         let token = RefreshToken()
         let now = WindowController.clock.now
         for key in dirs.map({ Key($0, on: machine) }) {
             let known = cache[key]
             let head = machine == .thisMac ? known?.head : nil
             let isFresh =
-                known?.probedAt.map {
+                !isRetry
+                && known?.probedAt.map {
                     now.timeIntervalSince($0) < WindowController.remoteBranchProbeInterval
                 } ?? false
             if isFresh, known?.isFailing == true || machine != .thisMac {
@@ -265,9 +269,10 @@ enum GitRepoStatus {
         return queue
     }()
 
+    // A Mac with no git answers with what is known, because nothing there is for the user to retry.
     @discardableResult
     static func refreshWorktrees(
-        _ dirs: [URL], on machine: Machine, completion: @escaping (URL, WorktreeListing) -> Void
+        _ dirs: [URL], on machine: Machine, completion: @escaping (URL, Result<WorktreeListing, Error>) -> Void
     ) -> RefreshToken {
         let token = RefreshToken()
         for key in dirs.map({ Key($0, on: machine) }) {
@@ -279,20 +284,30 @@ enum GitRepoStatus {
                 let worktrees = Result {
                     try WorktreeStore.list(in: key.folder, on: machine, pruning: false, gate: token.gate)
                 }
-                if case .failure(let error) = worktrees, error is Subprocess.Cancelled { return }
-                DispatchQueue.main.async {
-                    let listing: WorktreeListing
-                    switch worktrees {
-                    case .success(let worktrees):
-                        listing = WorktreeListing(commonDir: commonDir, worktrees: worktrees)
-                    case .failure(WorktreeStore.WorktreeError.notARepo):
-                        listing = WorktreeListing(commonDir: commonDir, worktrees: [])
-                    case .failure:
-                        listing = listings[key] ?? WorktreeListing(commonDir: commonDir, worktrees: [])
+                let listed: [Worktree]
+                switch worktrees {
+                case .success(let worktrees): listed = worktrees
+                case .failure(WorktreeStore.WorktreeError.notARepo): listed = []
+                case .failure(let error):
+                    guard !(error is Subprocess.Cancelled) else { return }
+                    let hasGit = machine != .thisMac || GitCommand.isAvailable
+                    return DispatchQueue.main.async {
+                        guard !token.isCancelled else { return }
+                        guard hasGit else {
+                            let known = listings[key] ?? WorktreeListing(commonDir: nil, worktrees: [])
+                            return completion(key.folder, .success(known))
+                        }
+                        Log.warning(
+                            "git could not list the worktrees of \(key.folder.path): \(error.localizedDescription)",
+                            category: .workspace)
+                        completion(key.folder, .failure(error))
                     }
+                }
+                let listing = WorktreeListing(commonDir: commonDir, worktrees: listed)
+                DispatchQueue.main.async {
                     if listingProbes[key] == asked { listings[key] = listing }
                     guard !token.isCancelled else { return }
-                    completion(key.folder, listing)
+                    completion(key.folder, .success(listing))
                 }
             }
             token.operations.add(probe)

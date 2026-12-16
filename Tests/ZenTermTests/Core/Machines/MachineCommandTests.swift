@@ -92,7 +92,7 @@ final class MachineCommandTests: XCTestCase {
             ].joined(separator: "\0\0") + "\0\0")
 
         var listed: WorktreeListing?
-        GitRepoStatus.refreshWorktrees([app], on: air) { listed = $1 }
+        GitRepoStatus.refreshWorktrees([app], on: air) { listed = try? $1.get() }
         waitUntil(listed != nil, "the worktree probe to land")
 
         XCTAssertEqual(

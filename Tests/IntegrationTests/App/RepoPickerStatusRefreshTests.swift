@@ -18,6 +18,7 @@ final class RepoPickerStatusRefreshTests {
     init() {
         GitRepoStatus.resetForTesting()
         git.reply(["git", "--no-optional-locks", "status", "--porcelain=v2", "--branch"])
+        git.reply(["git", "worktree", "list", "--porcelain", "-z"])
         let root = URL(fileURLWithPath: "/zenterm-status-refresh", isDirectory: true)
         entries = (0..<Self.rowCount).map { [git] index in
             let path = root.appendingPathComponent("w\(index)", isDirectory: true)

@@ -32,7 +32,7 @@ struct WorkspacePickerListTests {
         let ghost = running("app", id: nil)
         for row in [
             WorkspacePickerList.Row.header("app"), .newWorkspace, .newOnMachine("app"),
-            .closedParent(ghost, entry: nil),
+            .closedParent(ghost, entry: nil), .unreadWorktrees(workspace("app"), name: "app", .retrying),
         ] {
             #expect(WorkspacePickerList.names(of: row).isEmpty)
             #expect(WorkspacePickerList.score(row, "app") == nil)
@@ -344,8 +344,64 @@ struct WorkspacePickerListTests {
         #expect(shape(list(machines, query: nil, folds: &folds)) == ["open:app", "open:opened"])
     }
 
+    @Test func aFailedRead_leadsTheClosedWorktrees_andIsNotCounted() {
+        let (app, machines) = appWithOneOpenWorktree(closed: "one", "two", read: .failed("no"))
+        var folds = WorkspacePickerFolds()
+        let folded = list(machines, query: nil, folds: &folds)
+        #expect(shape(folded) == ["open:app", "open:opened"])
+        #expect(folded.map(\.read) == [.failed("no"), nil], "only the workspace says so")
+
+        folds.toggle(folded[0].fold!)
+        let unfolded = list(machines, query: nil, folds: &folds)
+
+        #expect(shape(unfolded) == ["open:app", "open:opened", "unread:app", "worktree:one", "worktree:two"])
+        #expect(
+            unfolded.map(\.fold)
+                == Array(repeating: .init(workspace: app.path, count: 2, isUnfolded: true), count: 5))
+    }
+
+    @Test func aFailedReadWithNoWorktrees_canUnfold_andALoadingOneCannot() {
+        var folds = WorkspacePickerFolds()
+        let (app, failed) = appWithOneOpenWorktree(read: .retrying)
+        let fold = list(failed, query: nil, folds: &folds)[0].fold
+        #expect(fold == .init(workspace: app.path, count: nil, isUnfolded: false))
+        folds.toggle(fold!)
+        #expect(shape(list(failed, query: nil, folds: &folds)) == ["open:app", "open:opened", "unread:app"])
+
+        let (_, loading) = appWithOneOpenWorktree(read: .loading)
+        let lines = list(loading, query: nil, folds: &folds)
+        #expect(lines.map(\.read) == [.loading, nil])
+        #expect(lines.allSatisfy { $0.fold == nil })
+    }
+
+    @Test func aSearch_showsAFailedRead_onlyOnceItsWorkspaceIsUnfolded() {
+        let (_, machines) = appWithOneOpenWorktree(closed: "fix-login", "misc", read: .failed("no"))
+        var folds = WorkspacePickerFolds()
+
+        #expect(shape(list(machines, query: "login", folds: &folds)) == ["open:app", "worktree:fix-login"])
+        let named = list(machines, query: "app", folds: &folds)
+        #expect(shape(named) == ["open:app", "open:opened"])
+        folds.toggle(named[0].fold!)
+        #expect(
+            shape(list(machines, query: "app", folds: &folds))
+                == ["open:app", "open:opened", "unread:app", "worktree:fix-login", "worktree:misc"])
+    }
+
+    @Test func aWorkspaceOpenInTwoWindows_saysItsReadOnce_andAnUnconfiguredOneNever() {
+        let app = workspace("app")
+        let other = root.appendingPathComponent("other", isDirectory: true).standardizedFileURL
+        let machines = WorkspacePickerList.machines(
+            open: [running("app"), running("other")], elsewhere: [running("app")], entries: [app], listings: [:],
+            configured: [app.path], owners: [:], reads: [app.path: .loading, other: .loading])
+
+        #expect(
+            WorkspacePickerList.list(machines, query: nil).filter { $0.read != nil }.map { shape([$0]) } == [
+                ["open:app"]
+            ])
+    }
+
     private func appWithOneOpenWorktree(
-        closed: String...
+        closed: String..., read: WorkspacePickerWorktrees.Read? = nil
     ) -> (app: Workspace, machines: [WorkspacePickerList.MachineGroups]) {
         let app = workspace("app")
         let opened = worktree("opened", branch: "opened")
@@ -359,7 +415,8 @@ struct WorkspacePickerListTests {
             WorkspacePickerList.machines(
                 open: [running("app"), running("opened", folder: opened.path, isWorktree: true)], elsewhere: [],
                 entries: [app], listings: listings, configured: [app.path],
-                owners: WorkspacePickerList.owners(among: [app], listings: listings))
+                owners: WorkspacePickerList.owners(among: [app], listings: listings),
+                reads: read.map { [app.path: $0] } ?? [:])
         )
     }
 
@@ -390,6 +447,7 @@ struct WorkspacePickerListTests {
             case .closedParent(_, let entry): return "parent:\(entry?.title ?? "")"
             case .workspace(let workspace): return "workspace:\(workspace.title)"
             case .worktree(let worktree, _): return "worktree:\(worktree.name)"
+            case .unreadWorktrees(let workspace, _, _): return "unread:\(workspace.title)"
             case .machineWorkspace(let workspace, let machine): return "\(machine):\(workspace.title)"
             }
         }

@@ -42,8 +42,12 @@ final class WorkspacePickerRowView: SelectableRowView {
     var fold: WorkspacePickerList.Fold? {
         didSet { if fold != oldValue { showFold() } }
     }
+    var read: WorkspacePickerWorktrees.Read? {
+        didSet { if read != oldValue { showRead() } }
+    }
     var onToggleFold: () -> Void = {}
     private let churnLabel: NSTextField
+    private let readMark = NSStackView()
     private let foldCount = AppButton(variant: .quietLink, arrow: .folded)
     private var shownStatus: GitStatus?
     private(set) var statusRendersForTesting = 0
@@ -129,7 +133,9 @@ final class WorkspacePickerRowView: SelectableRowView {
                 title: title, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
                 ink: style.ink,
                 nesting: style.isChild ? .indented : .none),
-            accessories: { [foldCount] in [churn, $0, foldCount] })
+            accessories: { [readMark, foldCount] in [churn, $0, readMark, foldCount] })
+        readMark.setHuggingPriority(.required, for: .horizontal)
+        readMark.isHidden = true
         foldCount.alignsByTitle = true
         foldCount.isHidden = true
         foldCount.onTap = { [weak self] in self?.onToggleFold() }
@@ -185,21 +191,35 @@ final class WorkspacePickerRowView: SelectableRowView {
     private func showFold() {
         foldCount.isHidden = fold == nil
         if let fold {
-            foldCount.setTitle("\(fold.count)")
+            foldCount.setTitle(fold.count.map(String.init) ?? "")
             foldCount.arrow = fold.isUnfolded ? .unfolded : .folded
             foldCount.setAccessibilityHelp(fold.actionTitle)
+            if fold.count == nil { foldCount.setAccessibilityLabel(fold.actionTitle) }
         }
         announce(shownStatus ?? currentStatus)
+    }
+
+    private func showRead() {
+        readMark.setViews(read.map { [Self.mark($0)] } ?? [], in: .center)
+        readMark.isHidden = read == nil
+        announce(shownStatus ?? currentStatus)
+    }
+
+    private static func mark(_ read: WorkspacePickerWorktrees.Read) -> NSView {
+        guard read == .loading else { return IconBadge(process: .unreadableWorktrees, size: .small) }
+        let spinner = Spinner()
+        spinner.isSpinning = true
+        return spinner
     }
 
     private func announce(_ status: GitStatus) {
         let git =
             status.removed.map { "worktree \($0), \(WorktreeOrigin.removedDetail)" }
             ?? status.head.map { Self.headDescription($0, worktree, isWorktree: style.isChild) }
-        let worktrees = fold.map {
-            "\($0.count) closed \($0.count == 1 ? "worktree" : "worktrees"), \($0.isUnfolded ? "unfolded" : "folded")"
-        }
-        let parts = [git, state?.rawValue, worktrees].compactMap { $0 }
+        let reading = read.map { $0 == .loading ? "Reading worktrees" : "Couldn't read worktrees" }
+        let count = fold?.count.map { "\($0) closed \($0 == 1 ? "worktree" : "worktrees")" }
+        let folding = fold.map { $0.isUnfolded ? "unfolded" : "folded" }
+        let parts = [git, state?.rawValue, reading, count, folding].compactMap { $0 }
         setAccessibilityValue(parts.isEmpty ? nil : parts.joined(separator: ", "))
     }
 }

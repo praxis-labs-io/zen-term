@@ -448,10 +448,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func refreshBar() {
-        guard laidOutRows.indices.contains(selected), isSelectable(at: selected),
-            let action = returnAction(at: selected)
-        else { return footer.setHints([]) }
-        var hints = [HintFooter.Hint(keys: RowMenu.returnKey, label: action)] + shortcutHints(at: selected)
+        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return footer.setHints([]) }
+        let action = returnAction(at: selected).map { HintFooter.Hint(keys: RowMenu.returnKey, label: $0) }
+        var hints = [action].compactMap { $0 } + shortcutHints(at: selected)
         if hasActions(at: selected) { hints.append(Self.actionsHint) }
         footer.setHints(hints)
     }

@@ -79,7 +79,7 @@ final class GitRepoStatusCacheTests: XCTestCase {
         var listing: WorktreeListing?
         let landed = expectation(description: "the listing lands")
         GitRepoStatus.refreshWorktrees([plain], on: .thisMac) { _, answer in
-            listing = answer
+            listing = try? answer.get()
             landed.fulfill()
         }
         wait(for: [landed], timeout: 20)
@@ -480,21 +480,44 @@ final class GitRepoStatusCacheTests: XCTestCase {
         XCTAssertNil(GitRepoStatus.branch(repo, on: .thisMac))
     }
 
+    func test_refreshWorktrees_reportsAFailedFirstRead_andRemembersNothing() throws {
+        let repo = try makeDir("repo", git: true)
+        runner.fail(["git", "worktree", "list", "--porcelain", "-z"])
+
+        let answer = try readWorktrees(of: repo)
+
+        XCTAssertThrowsError(try answer.get())
+        XCTAssertNil(GitRepoStatus.worktrees(repo, on: .thisMac), "a failed read was remembered as no worktrees")
+    }
+
+    func test_refreshWorktrees_reportsNoFailure_onAMacWithoutGit() throws {
+        GitCommand.forgetAvailabilityForTesting()
+        addTeardownBlock { GitCommand.forgetAvailabilityForTesting() }
+        runner.reply(["xcode-select", "-p"], exitingWith: 2)
+        let repo = try makeDir("repo", git: true)
+
+        XCTAssertEqual(try readWorktrees(of: repo).get().worktrees, [])
+        XCTAssertNil(GitRepoStatus.worktrees(repo, on: .thisMac), "git may be installed before the next read")
+    }
+
+    private func readWorktrees(of repo: URL) throws -> Result<WorktreeListing, Error> {
+        var answer: Result<WorktreeListing, Error>?
+        let landed = expectation(description: "the read lands")
+        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) {
+            answer = $1
+            landed.fulfill()
+        }
+        wait(for: [landed], timeout: 2)
+        return try XCTUnwrap(answer)
+    }
+
     func test_refreshWorktrees_keepsTheLastListing_whenTheServerIsMissing() throws {
         let repo = try makeDir("repo", git: true)
         let side = Worktree(path: root.appendingPathComponent("side"), branch: "side", head: "", isLocked: false)
         GitRepoStatus.setWorktreesForTesting(WorktreeListing(commonDir: nil, worktrees: [side]), for: repo)
         runner.fail(FakeRunner.factsArgv)
 
-        var listing: WorktreeListing?
-        let landed = expectation(description: "the listing lands")
-        GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, answer in
-            listing = answer
-            landed.fulfill()
-        }
-        wait(for: [landed], timeout: 2)
-
-        XCTAssertEqual(listing?.worktrees, [side], "a missing server emptied the worktree list")
+        XCTAssertThrowsError(try readWorktrees(of: repo).get())
         XCTAssertEqual(GitRepoStatus.worktrees(repo, on: .thisMac)?.worktrees, [side])
     }
 
@@ -523,7 +546,7 @@ final class GitRepoStatusCacheTests: XCTestCase {
         var late: WorktreeListing?
         let landed = expectation(description: "the older probe lands")
         GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, listing in
-            late = listing
+            late = try? listing.get()
             landed.fulfill()
         }
         GitRepoStatus.forgetWorktree(at: tree, on: .thisMac)
@@ -542,7 +565,7 @@ final class GitRepoStatusCacheTests: XCTestCase {
         var late: WorktreeListing?
         let landed = expectation(description: "the first probe lands")
         GitRepoStatus.refreshWorktrees([repo], on: .thisMac) { _, listing in
-            late = listing
+            late = try? listing.get()
             landed.fulfill()
         }
         GitRepoStatus.forgetWorktree(at: tree, on: .thisMac)
