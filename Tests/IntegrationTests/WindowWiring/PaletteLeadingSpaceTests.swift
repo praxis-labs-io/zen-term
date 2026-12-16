@@ -43,6 +43,11 @@ final class PaletteLeadingSpaceTests {
         #expect(editor.string == "close pane")
     }
 
+    @Test func theSearchField_editsThroughTheChromesEditor() throws {
+        let editor = try #require(try focusedEditor() as? ChromeTextView)
+        #expect(editor.textLayoutManager == nil, "TextKit 2 has no hook for an unfocused selection's color")
+    }
+
     private func focusedEditor() throws -> NSTextView {
         overlay.translatesAutoresizingMaskIntoConstraints = true
         window.contentView?.addSubview(overlay)

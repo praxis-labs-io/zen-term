@@ -22,7 +22,7 @@ final class PaletteSearchField: NSTextField {
         }
     }
 
-    private final class Editor: NSTextView {
+    private final class Editor: ChromeTextView {
         var ignoresSpaces: () -> Bool = { false }
 
         // Marked text belongs to the input method until it commits.
