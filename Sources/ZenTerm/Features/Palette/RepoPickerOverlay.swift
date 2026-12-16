@@ -174,7 +174,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         applyGitStatus()
     }
 
-    // With no query a reload leaves the list where it is scrolled.
+    // Until the user searches or moves the selection, a reload leaves the list where it is scrolled.
     private func reload(holding row: AnyHashable?, near index: Int) {
         let unread = lines.indices.contains(index) ? lines[index].row.unreadWorkspace : nil
         let lead = lines.firstIndex { unread != nil && $0.fold?.workspace == unread }.flatMap(rowIdentity)
@@ -187,7 +187,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         heldRow = held
         defer { heldRow = nil }
         let changesRows = lines.indices.map(rowIdentity) != laidOutIdentities
-        let scrolls = newWorkspaceName != nil
+        let scrolls = newWorkspaceName != nil || !selectionIsDefault
         if changesRows {
             refreshRows(animated: true, scrolls: scrolls)
         } else {
