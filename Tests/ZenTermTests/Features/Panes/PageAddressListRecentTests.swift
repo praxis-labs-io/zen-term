@@ -136,6 +136,27 @@ struct PageAddressListRecentTests {
             rows.map(\.subtitle) == ["\(Self.brain)/eng-10904-postmortem.html", "specs/polish.md", "polish.md"])
     }
 
+    @Test func aPaneOnAnOfflineMachine_stillOpensItsPublicPages_butNotItsLocalhost() throws {
+        MachineNames.remember([Machine(id: machine, name: "air", state: .unreachable)])
+        defer { MachineNames.remember([]) }
+        let pages = [
+            try recent("https://b.com/", "B", on: machine), try recent("http://localhost:3000/", "App", on: machine),
+        ]
+
+        let rows = try #require(list(pages, on: machine).sections.last).suggestions
+
+        #expect(rows.map(\.returnHint?.keys) == [PageAddressList.openHint.keys, nil])
+        #expect(rows.map(\.row.ink) == [.normal, .faint])
+    }
+
+    @Test func aSiteKeepsItsPath_andAFileKeepsItsName_whenNarrow() throws {
+        let pages = [try recent("https://b.com/docs?q=1", "B"), try recent("file:///work/specs/polish.md", "Polish")]
+
+        let rows = try #require(list(pages).sections.last).suggestions
+
+        #expect(rows.map(\.row.subtitleTruncation) == [.byTruncatingTail, .byTruncatingMiddle])
+    }
+
     @Test func aPaneOnAnotherMachine_opensItsOwnPagesHere_andThisMacsInANewTab() throws {
         MachineNames.remember([Machine(id: machine, name: "air", state: .connected)])
         defer { MachineNames.remember([]) }

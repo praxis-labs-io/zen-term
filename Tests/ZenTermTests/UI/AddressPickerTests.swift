@@ -49,6 +49,19 @@ struct AddressPickerTests {
         #expect(state.submitAction() == .text(""))
     }
 
+    @Test func theFooterOffersOpen_onlyWhileTheInputHoldsText() {
+        var state = AddressPicker.State()
+
+        state.open(address: "", list: nil)
+        #expect(state.inputHint == nil)
+
+        state.type("a.com", reload: { nil })
+        #expect(state.inputHint == PageAddressList.openHint)
+
+        state.type("  ", reload: { nil })
+        #expect(state.inputHint == nil)
+    }
+
     @Test func typingWithZeroMatches_keepsStateOpen_andSubmitsTypedURL() throws {
         var state = AddressPicker.State()
         let (list, _, _) = try sampleList()

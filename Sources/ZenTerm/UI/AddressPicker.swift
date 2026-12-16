@@ -18,6 +18,9 @@ final class AddressPicker: NSObject {
         var shown: [FieldSuggestions.Section] { suggestions.shown }
         var matches: [FieldSuggestions.Suggestion] { suggestions.matches }
         var highlighted: Int? { suggestions.highlighted }
+        var inputHint: HintFooter.Hint? {
+            input.allSatisfy(\.isWhitespace) ? nil : PageAddressList.openHint
+        }
         var pick: PageAddressList.Pick? { suggestions.pick.flatMap { held?.pick(of: $0) } }
 
         // The pre-filled address is not a query, so every section shows until a key is typed.
@@ -130,7 +133,7 @@ final class AddressPicker: NSObject {
         list = SuggestionList(
             anchor: anchor, anchorToggles: true, highlightsFirstMatch: false, allowsEmpty: true,
             boundsView: boundsView, boundsInset: ChromeMetrics.Spacing.s16, maxWidth: ChromeMetrics.Modal.palette,
-            headerView: inputHeader, defaultHint: PageAddressList.openHint)
+            headerView: inputHeader, showsFooter: true)
         super.init()
         inputField.delegate = self
         applyPlaceholder()
@@ -153,6 +156,7 @@ final class AddressPicker: NSObject {
         inputField.stringValue = address
         state.open(address: address, list: source?())
         list.setSections(state.sections)
+        list.defaultHint = state.inputHint
         list.query("")
         guard list.isOpen else { return }
         focusInput(selectAll: !address.isEmpty)
@@ -161,6 +165,7 @@ final class AddressPicker: NSObject {
     func type(_ text: String) {
         if inputField.stringValue != text { inputField.stringValue = text }
         if state.type(text, reload: { source?() }) { list.setSections(state.sections) }
+        list.defaultHint = state.inputHint
         list.query(text, openIfClosed: false)
     }
 

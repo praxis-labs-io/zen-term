@@ -5,12 +5,12 @@ import AppKit
 final class SuggestionList {
     var onPick: ((FieldSuggestions.Suggestion) -> Void)?
     var onSelfClose: (() -> Void)?
+    var defaultHint: HintFooter.Hint? { didSet { refreshFooter() } }
 
     private(set) var suggestions: FieldSuggestions
     private let popover: ListPopover
     private let allowsEmpty: Bool
     private let footer: HintFooter?
-    private let defaultHint: HintFooter.Hint?
     private var rowViews: [ListRow] = []
 
     private static let rowHeight: CGFloat = ChromeMetrics.Height.control
@@ -24,11 +24,10 @@ final class SuggestionList {
     init(
         anchor: NSView, anchorToggles: Bool = false, highlightsFirstMatch: Bool = true, allowsEmpty: Bool = false,
         boundsView: NSView? = nil, boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil,
-        defaultHint: HintFooter.Hint? = nil
+        showsFooter: Bool = false
     ) {
         self.allowsEmpty = allowsEmpty
-        self.defaultHint = defaultHint
-        footer = defaultHint.map { HintFooter([$0], inset: ChromeMetrics.Spacing.s12) }
+        footer = showsFooter ? HintFooter([], inset: ChromeMetrics.Spacing.s12) : nil
         suggestions = FieldSuggestions(highlightsFirstMatch: highlightsFirstMatch)
         popover = ListPopover(
             anchor: anchor, anchorToggles: anchorToggles, boundsView: boundsView, boundsInset: boundsInset,
@@ -71,9 +70,9 @@ final class SuggestionList {
     }
 
     func reapplyTheme() {
+        footer?.reapplyThemeTree()
         guard popover.isOpen else { return }
         popover.reapplyTheme()
-        footer?.reapplyTheme()
         show(reload: true, openIfClosed: false)
     }
 

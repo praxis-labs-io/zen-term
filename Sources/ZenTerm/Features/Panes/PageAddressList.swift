@@ -28,6 +28,7 @@ struct PageAddressList: Equatable {
 
     private struct Row {
         var content: PaneHeader.Content
+        var isFile: Bool
         var isOffline = false
         var leavesPane = false
         var hint = PageAddressList.openHint
@@ -46,8 +47,7 @@ struct PageAddressList: Equatable {
                 let content = PaneCanvasController.pageHeaderContent(
                     title: entry.title, url: entry.url, file: entry.file, contentType: entry.contentType,
                     favicon: entry.favicon, workspace: workspace)
-                return Row(
-                    content: content, pick: .history(entry.id))
+                return Row(content: content, isFile: entry.file != nil, pick: .history(entry.id))
             }
         }
         addSection("Open Pages") {
@@ -56,8 +56,8 @@ struct PageAddressList: Equatable {
                     title: page.title, url: page.url, file: page.file, contentType: page.contentType,
                     favicon: page.favicon, workspace: page.folder)
                 return Row(
-                    content: content, leavesPane: true, hint: Self.switchHint(to: page.workspace),
-                    pick: .page(token: page.token))
+                    content: content, isFile: page.file != nil, leavesPane: true,
+                    hint: Self.switchHint(to: page.workspace), pick: .page(token: page.token))
             }
         }
         let listed = Set(
@@ -69,16 +69,17 @@ struct PageAddressList: Equatable {
             recent.compactMap { page in
                 let machineName = page.machine.flatMap { MachineNames.listed($0) }
                 guard !listed.contains(page.id), page.machine == nil || machineName != nil else { return nil }
-                let offline = page.machine.flatMap { MachineNames.offlineState($0) }
+                let leavesPane = page.machine != machine
+                let needsMachine = leavesPane || page.file != nil || PageAddress.isLoopback(page.address)
+                let offline = needsMachine ? page.machine.flatMap { MachineNames.offlineState($0) } : nil
                 let site = PageFavicons.site(of: page.address, showing: page.file, on: page.machine)
                 let content = PaneCanvasController.pageHeaderContent(
                     title: page.title, url: page.address, file: page.file, contentType: page.contentType,
                     favicon: site.flatMap(PaneCanvasController.chipFavicons.cached),
                     workspace: page.machine == machine ? workspace : nil)
                 return Row(
-                    content: content, isOffline: offline != nil,
-                    leavesPane: page.machine != machine,
-                    hint: Self.recentHint(on: machineName, offline: offline, leavesPane: page.machine != machine),
+                    content: content, isFile: page.file != nil, isOffline: offline != nil, leavesPane: leavesPane,
+                    hint: Self.recentHint(on: machineName, offline: offline, leavesPane: leavesPane),
                     pick: .recent(page))
             }
         }
@@ -106,7 +107,8 @@ struct PageAddressList: Equatable {
         let title = name.isEmpty ? address.name : name
         let place = address.badge == .temporary ? address.full : address.shown
         return ListRow.Content(
-            title: title, subtitle: place == title ? nil : place, subtitleTruncation: .byTruncatingMiddle,
+            title: title, subtitle: place == title ? nil : place,
+            subtitleTruncation: row.isFile ? .byTruncatingMiddle : .byTruncatingTail,
             leading: .process(row.content.process), ink: row.isOffline ? .faint : .normal, leadingOnTitleLine: true)
     }
 
