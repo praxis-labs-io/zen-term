@@ -104,7 +104,25 @@ struct HeaderAddressTests {
         #expect(
             try site("https://docs.github.com/en/actions/reference/workflows/syntax?tool=cli").shortSite(within: 32)
                 == "docs.github.com/…/syntax")
+        #expect(
+            try site("https://docs.example.com/getting-started-with-the-api").shortSite(within: 32)
+                == "docs.example.com/getting…the-api")
+        #expect(
+            try site("https://nytimes.com/2026/12/a-very-long-slug-that-goes-on.html").shortSite(within: 32)
+                == "nytimes.com/…/a-very-l…s-on.html")
         #expect(try site("https://my-app-git-feature-team-preview.vercel.app/").shortSite(within: 32).count == 32)
+    }
+
+    @Test(arguments: [24, 40])
+    func shortFile_fitsTheLimit_andKeepsBothEndsOfALongName(limit: Int) {
+        let folder = "/Users/me/.gemini/antigravity-cli/brain/scratch/"
+        for name in ["a.md", "eng-10904-postmortem.html", "outside-readers-instructions-for-the-review.html"] {
+            let short = file(folder + name).shortFile(within: limit)
+            #expect(short.count <= limit)
+            #expect(short.hasSuffix(String(name.suffix(4))))
+        }
+        #expect(
+            file(folder + "eng-10904-postmortem.html").shortFile(within: 40) == "~/…/scratch/eng-10904-postmortem.html")
     }
 
     @Test func editing_holdsTheFullAddress() throws {

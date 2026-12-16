@@ -25,8 +25,8 @@ struct PageAddressList: Equatable {
 
     static let currentMark = "Current"
     static let recentShown = 20
-    // A row's suffix keeps its width while its title truncates, so this leaves the title most of a narrow list.
-    static let suffixLimit = 32
+    // A row's suffix keeps its width while its title truncates, so this leaves the title room in a narrow list.
+    static let suffixLimit = 40
 
     private struct Row {
         var content: PaneHeader.Content
@@ -102,15 +102,18 @@ struct PageAddressList: Equatable {
     }
 
     private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
+        let state = row.offline?.word
+        let separator = " · "
+        let limit = suffixLimit - (state.map { $0.count + separator.count } ?? 0)
         let title: String
         let place: String
         switch (row.isFile, name.isEmpty) {
-        case (true, true): (title, place) = (address.name, address.shortFolder(within: suffixLimit))
-        case (true, false): (title, place) = (name, address.shortFile(within: suffixLimit))
-        case (false, true): (title, place) = (address.shortSite(within: suffixLimit), "")
-        case (false, false): (title, place) = (name, address.shortSite(within: suffixLimit))
+        case (true, true): (title, place) = (address.name, address.shortFolder(within: limit))
+        case (true, false): (title, place) = (name, address.shortFile(within: limit))
+        case (false, true): (title, place) = (address.shown, "")
+        case (false, false): (title, place) = (name, address.shortSite(within: limit))
         }
-        let suffix = [row.offline?.word, place.isEmpty ? nil : place].compactMap { $0 }.joined(separator: " · ")
+        let suffix = [state, place.isEmpty ? nil : place].compactMap { $0 }.joined(separator: separator)
         return ListRow.Content(
             title: title, note: row.mark, titleSuffix: suffix.isEmpty ? nil : suffix,
             leading: .process(row.content.process), ink: row.offline == nil ? .normal : .faint)

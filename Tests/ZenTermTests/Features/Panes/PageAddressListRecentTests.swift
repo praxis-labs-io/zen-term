@@ -128,7 +128,7 @@ struct PageAddressListRecentTests {
 
         #expect(rows.map(\.title) == ["Dialer Postmortem", "ZenTerm Polish Spec", "Polish"])
         #expect(
-            rows.map(\.titleSuffix) == ["/…/scratch/eng-10904-postmortem.html", "specs/polish.md", "polish.md"])
+            rows.map(\.titleSuffix) == ["/opt/…/scratch/eng-10904-postmortem.html", "specs/polish.md", "polish.md"])
     }
 
     @Test(arguments: ["...", "…", "  ", ""])
@@ -137,6 +137,26 @@ struct PageAddressListRecentTests {
 
         #expect(row?.title == "example.com/docs")
         #expect(row?.titleSuffix == nil)
+    }
+
+    @Test func untitledPagesThatDifferInTheirFragment_stayApart() throws {
+        let pages = ["#/settings/machines/air-in-the-office", "#/workspaces/zen-term/tabs-and-panes"]
+        let rows = list(try pages.map { try recent("http://localhost:3000/\($0)", "") }).sections.last?.suggestions
+
+        #expect(rows?.map(\.row.title) == pages.map { "localhost:3000/\($0)" })
+    }
+
+    @Test func anOfflinePagesSuffix_fitsTheLimitWithItsState() throws {
+        MachineNames.remember([Machine(id: machine, name: "air", state: .unreachable)])
+        defer { MachineNames.remember([]) }
+        let file = "file://\(Self.brain)/outside-readers-instructions-for-the-review.html"
+
+        let rows = list([
+            try recent(file, "Guide", on: machine),
+            try recent("https://docs.example.com/getting-started-with-the-api", "Start", on: machine),
+        ]).sections.last?.suggestions
+
+        #expect(rows?.compactMap(\.row.titleSuffix).filter { $0.count <= PageAddressList.suffixLimit }.count == 2)
     }
 
     @Test func aLongQueryLeavesTheRow_andStaysInTheSearch() throws {
@@ -149,7 +169,7 @@ struct PageAddressListRecentTests {
         ]).sections
         #expect(
             sections.last?.suggestions.map(\.row.titleSuffix) == [
-                "example.com/login", "example.com/find?q=cat", "/opt/…/docs/internal",
+                "example.com/login", "example.com/find?q=cat", "/opt/…/feature-zen-1366/docs/internal",
             ])
         var suggestions = FieldSuggestions(highlightsFirstMatch: false)
         suggestions.setSections(sections)

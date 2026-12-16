@@ -12,6 +12,7 @@ final class AddressPicker: NSObject {
         private(set) var isOpen = false
         private(set) var suggestions = FieldSuggestions(highlightsFirstMatch: false)
         private var held: PageAddressList?
+        private var isStale = false
 
         var sections: [FieldSuggestions.Section] { held?.sections ?? [] }
         var shown: [FieldSuggestions.Section] { suggestions.shown }
@@ -31,7 +32,7 @@ final class AddressPicker: NSObject {
         mutating func type(_ text: String, reload: () -> PageAddressList?) -> Bool {
             input = text
             typed = text
-            guard held != nil else {
+            guard held != nil, !isStale else {
                 load(reload())
                 return true
             }
@@ -47,6 +48,12 @@ final class AddressPicker: NSObject {
         mutating func clearHistory(reload: (() -> PageAddressList?)?) {
             held = nil
             if let reload { load(reload()) }
+        }
+
+        // A row already highlighted is about to be picked, so the list holds still under it until the next key.
+        mutating func filesChanged(whileHighlighted: Bool, reload: (() -> PageAddressList?)?) {
+            guard whileHighlighted else { return clearHistory(reload: reload) }
+            isStale = true
         }
 
         func pick(of suggestion: FieldSuggestions.Suggestion) -> PageAddressList.Pick? {
@@ -66,6 +73,7 @@ final class AddressPicker: NSObject {
 
         private mutating func load(_ list: PageAddressList?) {
             held = list
+            isStale = false
             suggestions.setSections(list?.sections ?? [])
             suggestions.query(typed)
         }
@@ -188,15 +196,19 @@ final class AddressPicker: NSObject {
 
     @objc private func pageHistoryCleared() {
         state.clearHistory(reload: isOpen ? { self.source?() } : nil)
+        showReloadedList()
+    }
+
+    private func showReloadedList() {
         guard isOpen else { return }
         list.setSections(state.sections)
         list.query(state.typed, openIfClosed: false)
     }
 
-    // A row already highlighted is about to be picked, so the list holds still under it.
     @objc private func pageFilesChanged() {
-        guard isOpen, pick == nil else { return }
-        pageHistoryCleared()
+        let holdsStill = pick != nil
+        state.filesChanged(whileHighlighted: holdsStill, reload: isOpen ? { self.source?() } : nil)
+        if !holdsStill { showReloadedList() }
     }
 
     private func focusInput(selectAll: Bool) {

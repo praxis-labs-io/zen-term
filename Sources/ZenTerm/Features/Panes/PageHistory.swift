@@ -1,6 +1,7 @@
 import AppLog
 import ControlProtocol
 import Foundation
+import PageKit
 import ServerKit
 
 extension Notification.Name {
@@ -36,6 +37,7 @@ final class PageHistory {
     // Kept in `pages`, since a branch switch or a mounted disk can bring a file back.
     private var missing: Set<URL> = []
     private var shownSinceCheck: Set<URL> = []
+    private var needsCheck = false
     private(set) var checking: Task<Void, Never>?
     private let isMissing: @Sendable (URL) -> Bool
     private let file: URL?
@@ -70,23 +72,41 @@ final class PageHistory {
     // The pages whose files on this Mac were there at the last check. Another machine's files are not checked.
     var listed: [RecentPage] { pages.filter { $0.machine != nil || !missing.contains($0.address) } }
 
-    // A check still running, as on a disk that does not answer, is left to finish rather than joined by another.
+    // One check at a time, so a disk that does not answer holds one thread. A check asked for meanwhile runs after it.
     func checkFiles() {
+        needsCheck = true
         guard checking == nil else { return }
-        let files = pages.filter { $0.machine == nil }.compactMap(\.file)
-        guard !files.isEmpty else { return }
-        shownSinceCheck = []
         checking = Task {
-            let found = await Self.missing(among: files, isMissing).subtracting(shownSinceCheck)
+            while needsCheck {
+                needsCheck = false
+                shownSinceCheck = []
+                let files = pages.filter { $0.machine == nil }.compactMap(\.file)
+                let found = await Self.missing(among: files, isMissing).subtracting(shownSinceCheck)
+                guard found != missing else { continue }
+                missing = found
+                NotificationCenter.default.post(name: .pageHistoryFilesDidChange, object: self)
+            }
             checking = nil
-            guard found != missing else { return }
-            missing = found
-            NotificationCenter.default.post(name: .pageHistoryFilesDidChange, object: self)
         }
     }
 
+    func record(_ page: PageSurface) {
+        guard !page.isLoading, page.failure == nil, let shown = page.history.first(where: { $0.offset == 0 })
+        else { return }
+        let recent = RecentPage(
+            url: shown.url, file: shown.file, title: page.title, contentType: shown.contentType,
+            machine: page.tunnel?.machine)
+        record(recent, shownBy: page)
+    }
+
     // A viewer still on the page it showed last refreshes its title, so a reload moves nothing to the top.
-    func record(_ page: RecentPage, shownBy viewer: AnyObject) {
+    // Nil is a page the history does not keep: the viewer has left its last one, and going back to that is a new visit.
+    func record(_ page: RecentPage?, shownBy viewer: AnyObject) {
+        guard let page else {
+            let left = shown.object(forKey: viewer) as String?
+            left.flatMap { titles.removeValue(forKey: $0) }?()
+            return shown.removeObject(forKey: viewer)
+        }
         if page.machine == nil, let file = page.file {
             missing.remove(file)
             shownSinceCheck.insert(file)

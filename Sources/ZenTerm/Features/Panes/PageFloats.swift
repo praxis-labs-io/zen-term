@@ -186,7 +186,7 @@ final class PageFloats: NSObject {
 extension PageFloats: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
-        RecentPage(showing: page).map { history.record($0, shownBy: page) }
+        history.record(page)
         if let header = entries.first(where: { $0.page === page })?.overlay.header {
             PagePanel.refresh(header, showing: page, workspace: workspace)
         }

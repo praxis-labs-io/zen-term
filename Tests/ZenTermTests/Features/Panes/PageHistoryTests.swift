@@ -231,20 +231,98 @@ struct PageHistoryTests {
         #expect(addresses(history) == history.listed.map(\.address.absoluteString))
     }
 
-    @Test func aMissingFileShownAgain_isListedAtOnce_evenWhileACheckRuns() async throws {
-        let history = PageHistory(file: nil) { _ in true }
+    // A check that holds at its first file until released, so a test acts while it runs.
+    private final class HeldCheck: Sendable {
+        private let began = AsyncStream<Void>.makeStream()
+        private let gate = DispatchSemaphore(value: 0)
+        private let isHeld = Mutex(true)
+
+        func hold() {
+            guard isHeld.withLock({ $0 }) else { return }
+            began.continuation.yield()
+            gate.wait()
+        }
+
+        func start() async {
+            for await _ in began.stream { return }
+        }
+
+        func release() {
+            isHeld.withLock { $0 = false }
+            gate.signal()
+        }
+    }
+
+    @Test func aMissingFileShownWhileACheckRuns_staysListed() async throws {
+        let check = HeldCheck()
+        let history = PageHistory(file: nil) { _ in
+            check.hold()
+            return true
+        }
         let spec = try page("file:///work/spec.md")
         history.record(spec, shownBy: NSObject())
         history.checkFiles()
+        await check.start()
+
+        history.record(spec, shownBy: NSObject())
+        check.release()
         await history.checking?.value
-        #expect(history.listed.isEmpty)
+        #expect(history.listed == [spec])
 
         history.checkFiles()
+        await history.checking?.value
+        #expect(history.listed.isEmpty)
         history.record(spec, shownBy: NSObject())
         #expect(history.listed == [spec])
+    }
+
+    @Test func aCheckAskedForWhileOneRuns_coversThePagesAddedSince() async throws {
+        let check = HeldCheck()
+        let history = PageHistory(file: nil) { file in
+            check.hold()
+            return file.lastPathComponent == "gone.md"
+        }
+        history.record(try page("file:///work/kept.md"), shownBy: NSObject())
+        history.checkFiles()
+        await check.start()
+
+        history.record(try page("file:///work/gone.md"), shownBy: NSObject())
+        history.checkFiles()
+        check.release()
         await history.checking?.value
 
-        #expect(history.listed == [spec])
+        #expect(history.listed.map(\.address.lastPathComponent) == ["kept.md"])
+    }
+
+    @Test func goingBackFromAPageTheHistoryDoesNotKeep_isANewVisit() throws {
+        let history = PageHistory(file: nil)
+        let pane = NSObject()
+        history.record(try page("https://a.com/"), shownBy: pane)
+        history.record(try page("https://b.com/"), shownBy: NSObject())
+
+        history.record(nil, shownBy: pane)
+        history.record(try page("https://a.com/"), shownBy: pane)
+
+        #expect(addresses(history) == ["https://a.com/", "https://b.com/"])
+    }
+
+    @Test func aFileFoundMissing_readsThePickersListAgain() async throws {
+        let history = PageHistory(file: nil) { _ in true }
+        history.record(try page("file:///work/spec.md"), shownBy: NSObject())
+        var reads = 0
+        let anchor = NSView()
+        let picker = AddressPicker(anchor: anchor, boundsView: anchor)
+        picker.source = {
+            reads += 1
+            return PageAddressList(history: [], openPages: [], recent: history.listed, workspace: nil, machine: nil)
+        }
+        picker.open()
+
+        history.checkFiles()
+        await history.checking?.value
+        picker.type("spec")
+
+        #expect(reads == 2)
     }
 
     @Test func fileChecksRunOffTheMainThread() async throws {

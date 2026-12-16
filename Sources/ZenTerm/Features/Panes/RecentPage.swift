@@ -1,5 +1,4 @@
 import Foundation
-import PageKit
 
 // One page a web pane showed: the file or URL it loads from again, and the id of the machine it loads through, nil
 // for this Mac.
@@ -26,15 +25,6 @@ nonisolated struct RecentPage: Codable, Equatable, Identifiable, Sendable {
         self.machine = machine
         self.title = title
         self.contentType = contentType
-    }
-
-    @MainActor
-    init?(showing page: PageSurface) {
-        guard !page.isLoading, page.failure == nil, let shown = page.history.first(where: { $0.offset == 0 })
-        else { return nil }
-        self.init(
-            url: shown.url, file: shown.file, title: page.title, contentType: shown.contentType,
-            machine: page.tunnel?.machine)
     }
 
     // A history stored before temporary files were left out still holds some.
