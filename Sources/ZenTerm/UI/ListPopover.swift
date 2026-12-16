@@ -65,6 +65,7 @@ final class ListPopover {
     private let fitsRowsUpTo: CGFloat?
     private let growsToRoom: Bool
     private weak var boundsView: NSView?
+    private let boundsInset: CGFloat
     private let maxWidth: CGFloat?
     private let headerView: NSView?
     private var card: PopoverCard?
@@ -92,13 +93,14 @@ final class ListPopover {
 
     init(
         anchor: NSView, anchorToggles: Bool = false, fitsRowsUpTo: CGFloat? = nil, growsToRoom: Bool = false,
-        boundsView: NSView? = nil, maxWidth: CGFloat? = nil, headerView: NSView? = nil
+        boundsView: NSView? = nil, boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil
     ) {
         self.anchor = anchor
         self.anchorToggles = anchorToggles
         self.fitsRowsUpTo = fitsRowsUpTo
         self.growsToRoom = growsToRoom
         self.boundsView = boundsView
+        self.boundsInset = boundsInset
         self.maxWidth = maxWidth
         self.headerView = headerView
     }
@@ -114,12 +116,15 @@ final class ListPopover {
     var cardView: NSView? { card }
 
     static func boundedHorizontal(
-        anchorRect: NSRect, boundsRect: NSRect, maxWidth: CGFloat, containerWidth: CGFloat
+        anchorRect: NSRect, boundsRect: NSRect, maxWidth: CGFloat, containerWidth: CGFloat, inset: CGFloat = 0
     ) -> (x: CGFloat, width: CGFloat) {
-        let width = min(maxWidth, boundsRect.width)
+        let appliedInset = min(inset, boundsRect.width / 2)
+        let left = boundsRect.minX + appliedInset
+        let right = boundsRect.maxX - appliedInset
+        let width = min(maxWidth, right - left)
         let idealX = anchorRect.midX - width / 2
-        let minX = max(0, boundsRect.minX)
-        let maxX = max(minX, min(boundsRect.maxX, containerWidth) - width)
+        let minX = max(0, left)
+        let maxX = max(minX, min(right, containerWidth) - width)
         let x = max(minX, min(idealX, maxX))
         return (x, width)
     }
@@ -247,7 +252,7 @@ final class ListPopover {
             x =
                 Self.boundedHorizontal(
                     anchorRect: anchorRect, boundsRect: origin, maxWidth: maxWidth,
-                    containerWidth: contentView.bounds.width
+                    containerWidth: contentView.bounds.width, inset: boundsInset
                 ).x
         } else {
             x = max(Self.margin, min(origin.minX, contentView.bounds.width - size.width - Self.margin))
@@ -328,7 +333,7 @@ final class ListPopover {
             let boundsWidth =
                 anchor.window?.contentView.map { boundsView.convert(boundsView.bounds, to: $0).width }
                 ?? boundsView.bounds.width
-            width = min(maxWidth, boundsWidth)
+            width = min(maxWidth, max(0, boundsWidth - boundsInset * 2))
         } else {
             let floor = max(anchor.bounds.width, Self.minWidth)
             var measured = floor

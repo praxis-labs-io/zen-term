@@ -21,13 +21,13 @@ final class SuggestionList {
 
     init(
         anchor: NSView, anchorToggles: Bool = false, highlightsFirstMatch: Bool = true, allowsEmpty: Bool = false,
-        boundsView: NSView? = nil, maxWidth: CGFloat? = nil, headerView: NSView? = nil
+        boundsView: NSView? = nil, boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil
     ) {
         self.allowsEmpty = allowsEmpty
         suggestions = FieldSuggestions(highlightsFirstMatch: highlightsFirstMatch)
         popover = ListPopover(
-            anchor: anchor, anchorToggles: anchorToggles, boundsView: boundsView, maxWidth: maxWidth,
-            headerView: headerView)
+            anchor: anchor, anchorToggles: anchorToggles, boundsView: boundsView, boundsInset: boundsInset,
+            maxWidth: maxWidth, headerView: headerView)
         popover.onSelfClose = { [weak self] in
             self?.suggestions.close()
             self?.rowViews = []

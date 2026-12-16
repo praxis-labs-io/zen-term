@@ -112,7 +112,8 @@ final class AddressPicker: NSObject {
 
         list = SuggestionList(
             anchor: anchor, anchorToggles: true, highlightsFirstMatch: false, allowsEmpty: true,
-            boundsView: boundsView, maxWidth: ChromeMetrics.Modal.palette, headerView: inputHeader)
+            boundsView: boundsView, boundsInset: ChromeMetrics.Spacing.s16, maxWidth: ChromeMetrics.Modal.palette,
+            headerView: inputHeader)
         super.init()
         inputField.delegate = self
         applyPlaceholder()

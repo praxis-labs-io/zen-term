@@ -101,41 +101,42 @@ struct AddressPickerTests {
         #expect(state.shown.map(\.caption) == ["This Pane"])
     }
 
-    @Test func boundedHorizontal_capsAtModalPalette_centersOnAnchorWithinBounds_andFlushesInNarrowerPanes() {
+    @Test func boundedHorizontal_capsAtModalPalette_centersOnAnchorWithinInsetBounds_andInsetsNarrowerPanes() {
+        let inset = ChromeMetrics.Spacing.s16
         let wide = ListPopover.boundedHorizontal(
             anchorRect: NSRect(x: 150, y: 560, width: 620, height: 20),
             boundsRect: NSRect(x: 10, y: 560, width: 880, height: 20),
-            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
+            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000, inset: inset)
         #expect(wide.width == ChromeMetrics.Modal.palette)
         #expect(wide.x == 460 - ChromeMetrics.Modal.palette / 2)
 
         let clampedRight = ListPopover.boundedHorizontal(
             anchorRect: NSRect(x: 200, y: 560, width: 380, height: 20),
             boundsRect: NSRect(x: 10, y: 560, width: 620, height: 20),
-            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
+            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000, inset: inset)
         #expect(clampedRight.width == ChromeMetrics.Modal.palette)
-        #expect(clampedRight.x == 630 - ChromeMetrics.Modal.palette)
+        #expect(clampedRight.x == 630 - inset - ChromeMetrics.Modal.palette)
 
         let clampedLeft = ListPopover.boundedHorizontal(
             anchorRect: NSRect(x: 720, y: 560, width: 140, height: 20),
             boundsRect: NSRect(x: 710, y: 560, width: 680, height: 20),
-            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1400)
+            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1400, inset: inset)
         #expect(clampedLeft.width == ChromeMetrics.Modal.palette)
-        #expect(clampedLeft.x == 710)
+        #expect(clampedLeft.x == 710 + inset)
 
         let narrow = ListPopover.boundedHorizontal(
             anchorRect: NSRect(x: 100, y: 560, width: 160, height: 20),
             boundsRect: NSRect(x: 40, y: 560, width: 300, height: 20),
-            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
-        #expect(narrow.width == 300)
-        #expect(narrow.x == 40)
+            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000, inset: inset)
+        #expect(narrow.width == 300 - inset * 2)
+        #expect(narrow.x == 40 + inset)
 
         let drawer = ListPopover.boundedHorizontal(
             anchorRect: NSRect(x: 620, y: 560, width: 280, height: 20),
             boundsRect: NSRect(x: 574, y: 560, width: 416, height: 20),
-            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000)
-        #expect(drawer.width == 416)
-        #expect(drawer.x == 574)
+            maxWidth: ChromeMetrics.Modal.palette, containerWidth: 1000, inset: inset)
+        #expect(drawer.width == 416 - inset * 2)
+        #expect(drawer.x == 574 + inset)
     }
 
     @Test func cardHeight_collapsesToHeaderOnlyWhenRowsAreEmpty() {
