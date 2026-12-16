@@ -120,7 +120,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         let bottom = bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -ListPopover.gap)
         bottom.priority = .fittingSizeCompression
         NSLayoutConstraint.activate([
-            trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -inset),
+            rightAnchor.constraint(equalTo: anchor.rightAnchor, constant: -inset),
             topAnchor.constraint(greaterThanOrEqualTo: host.topAnchor, constant: ListPopover.margin),
             bottom,
         ])

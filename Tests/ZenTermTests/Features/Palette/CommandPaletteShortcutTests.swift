@@ -157,17 +157,23 @@ struct CommandPaletteShortcutTests {
     }
 
     @Test func aReload_whileRecording_keepsACommandThatLooksLikeAnother() throws {
-        let palette = Palette([.renameTab])
-        let twin = PaletteCommand(title: "Rename Tab…", shortcut: "", category: .tabs, chord: .closeTab)
-        palette.rebind(.renameTab, to: "")
-        palette.commands.append(twin)
+        let palette = Palette()
+        palette.commands = [KeyInterceptor.ReservedChord.renameTab, .closeTab].map {
+            PaletteCommand(title: "Twin", shortcut: "", category: .tabs, chord: $0)
+        }
         palette.overlay.refreshCommands()
-        palette.overlay.reselect(byIdentity: palette.overlay.rowIdentity(at: 2), near: 2)
-        #expect(palette.overlay.selected == 2)
+        let field = try #require(palette.field)
+        let down = #selector(NSResponder.moveDown(_:))
+        #expect(palette.overlay.control(field, textView: NSTextView(), doCommandBy: down))
+        let second = palette.overlay.selected
+        let items = palette.overlay.menuGroups(at: second).joined()
+        try #require(items.first { $0.title == "Change Shortcut…" }).run()
 
         palette.overlay.reapplyKeymap()
 
-        #expect(palette.overlay.selected == 2)
+        #expect(second == 2)
+        #expect(palette.overlay.selected == second)
+        #expect(palette.capturer.isArmed)
     }
 
     @Test func aCommandThatLeavesTheList_endsItsRecording() throws {
