@@ -933,16 +933,17 @@ caller's children first, then any pane's:
 
 `zen list --pretty` prints `web` and the `url` on a web pane's line.
 
-`--socket` names the app to use. Without it, the local app takes precedence when it shows
-the calling terminal, including when `zen` discovered its socket. Otherwise `zen` checks the
-terminal's `zen.started-by` label. When the label names another server, `zen` sends the request
-through `app.call` to that server, which hands it to its app with the pane's terminal as
-`caller.terminal`. `zen pane open`, `navigate`, `eval`, `console`, `wait` and `snapshot` go that
-way. `zen pane read` and `close` naming a pane also try the relay before the caller's own server.
-They fall through to that server when the relay finds no page owned by the caller, its app is
-unavailable, or its app no longer shows the caller. `zen pane open` there takes no `--pane`.
-`open`, `navigate`, `eval`, `console`, `wait` and `snapshot` exit 3 with why when the app is
-unavailable or no longer shows the caller.
+`--socket` names the app to use. For `zen pane open`, `navigate`, `eval`, `console`, `wait`
+and `snapshot`, the local app takes precedence when it shows the calling terminal. Otherwise
+`zen` checks the terminal's `zen.started-by` label. When the label names another server,
+`zen` sends the request through `app.call` to that server. Its app receives the pane's terminal
+as `caller.terminal`. `zen pane open` there takes no `--pane`. These verbs exit 3 with why when
+the relay app is unavailable or no longer shows the caller.
+
+Without `--socket`, `zen pane read` and `close` with a target try the starter relay first.
+If the relay has no matching page for the caller or cannot reach an app showing the caller,
+`zen` tries a matching local web pane opened by the caller. The caller's server resolves the
+terminal when neither route finds a page.
 
 ### `zen pane run`
 

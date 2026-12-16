@@ -27,21 +27,22 @@ struct ConnectionOptions: ParsableArguments {
     // The app's view, when finding the caller needed it, so a route can read its session without asking again.
     func runningApp(
         environment: [String: String] = ProcessInfo.processInfo.environment, directory: URL = ControlEndpoint.directory
-    ) throws(ZenFailure) -> (client: ControlClient, view: ViewResult?)? {
+    ) throws(ZenFailure) -> (client: ControlClient, view: Result<ViewResult, ZenFailure>?)? {
         try Self.runningApp(socket: socket, environment: environment, directory: directory)
     }
 
     static func runningApp(
         socket: String?, environment: [String: String], directory: URL = ControlEndpoint.directory
-    ) throws(ZenFailure) -> (client: ControlClient, view: ViewResult?)? {
+    ) throws(ZenFailure) -> (client: ControlClient, view: Result<ViewResult, ZenFailure>?)? {
         guard let path = try SocketDiscovery.resolve(explicit: socket, environment: environment, directory: directory)
         else { return nil }
         let client = ControlClient(path: path, caller: Self.caller(for: path, environment: environment))
-        guard client.caller == nil, let terminal = environment[MachineServer.callerKey], !terminal.isEmpty,
-            let view = try? client.send(.view, expecting: ViewResult.self)
+        guard client.caller == nil, let terminal = environment[MachineServer.callerKey], !terminal.isEmpty
         else { return (client, nil) }
+        let result = Result { () throws(ZenFailure) in try client.send(.view, expecting: ViewResult.self) }
+        guard case .success(let view) = result else { return (client, result) }
         let session = MachineServer.resolve(environment: environment).endpoint.session
-        return (ControlClient(path: path, caller: Self.caller(of: terminal, on: session, shownIn: view)), view)
+        return (ControlClient(path: path, caller: Self.caller(of: terminal, on: session, shownIn: view)), result)
     }
 
     /// A pane token is only meaningful to the instance that minted it, which is the one in `$ZEN_CONTROL_SOCK`.

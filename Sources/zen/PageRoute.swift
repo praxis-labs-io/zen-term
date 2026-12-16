@@ -26,23 +26,45 @@ enum PageRoute {
         return found.map(PageRoute.app)
     }
 
-    // A named target can reach the starter app through a relay when the local app has no caller.
+    enum PaneRelay<Payload: ControlPayload> {
+        case local
+        case localPage
+        case server
+        case page(Payload)
+
+        func fallback(
+            _ pane: ControlAddress.Pane?,
+            local: () throws(ZenFailure) -> ServerPaneVerbs,
+            server: MachineServer = MachineServer.resolve()
+        ) throws(ZenFailure) -> ServerPaneVerbs {
+            if case .local = self { return try local() }
+            if case .localPage = self {
+                let verbs = try local()
+                if let caller = verbs.app?.caller?.pane, let (_, page) = try verbs.webPane(pane), page.parent == caller
+                {
+                    return verbs
+                }
+            }
+            return ServerPaneVerbs(server: server)
+        }
+    }
+
     static func relayed<Payload: ControlPayload>(
-        _ cmd: ControlCommand, _ args: ControlArgs, _ connection: ConnectionOptions, local: ControlClient?,
-        expecting: Payload.Type, sending: Bool = true,
-        find: () async throws(ZenFailure) -> AppRelay? = { () async throws(ZenFailure) in try await AppRelay.find() }
-    ) async throws(ZenFailure) -> (attempted: Bool, page: Payload?) {
-        guard args.pane != nil, connection.socket == nil, local?.caller == nil, let relay = try await find()
-        else { return (false, nil) }
-        if !sending { return (true, nil) }
+        _ pane: ControlAddress.Pane?, _ connection: ConnectionOptions,
+        sending: Bool = true,
+        find: () async throws(ZenFailure) -> AppRelay? = { () async throws(ZenFailure) in try await AppRelay.find() },
+        answer: (AppRelay) async throws(ZenFailure) -> Result<Payload, ControlError>
+    ) async throws(ZenFailure) -> PaneRelay<Payload> {
+        guard pane != nil, connection.socket == nil, let relay = try await find() else { return .local }
+        if !sending { return .server }
         do throws(ZenFailure) {
-            switch try await PageRoute.relay(relay).answer(cmd, args, expecting: Payload.self) {
-            case .success(let answer): return (true, answer)
-            case .failure(let error) where error.code == .notFound || error.code == .notShown: return (true, nil)
+            switch try await answer(relay) {
+            case .success(let page): return .page(page)
+            case .failure(let error) where error.code == .notFound || error.code == .notShown: return .localPage
             case .failure(let error): throw ControlClient.failure(error)
             }
         } catch let failure where failure.exitCode == ZenFailure.noInstanceCode {
-            return (true, nil)
+            return .localPage
         }
     }
 

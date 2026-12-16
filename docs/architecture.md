@@ -455,9 +455,9 @@ an ancestor retain access to all web panes.
 
 **zen on another machine reaches this Mac's app through both servers.** The app registers its
 control socket with its own server (`app.register`) at launch. A pane this app started on another
-machine carries `zen.started-by`, this Mac's server id, so `zen` there sends a page verb as `app.call`
-to that id unless an app it finds there shows the pane (`PageRoute.choose`). That machine's server routes it over the line this
-Mac's server dialed, and this Mac's server writes it to the registered socket with the line's
+machine carries `zen.started-by`, this Mac's server id. `zen` sends the request as `app.call` to
+that id when it needs the starter app. The pane's server routes the call over the connection
+this Mac's server dialed. This Mac's server writes it to the registered socket with the calling
 terminal as `caller.terminal`. `ControlResponder.admitted` turns that into the pane showing the
 terminal and keeps it to `RelayedCallerScope`: a page it opens, and the pages it opened. The reply
 line travels back unparsed, so neither server reads the app's protocol.

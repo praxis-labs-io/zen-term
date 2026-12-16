@@ -15,12 +15,17 @@ struct ServerPaneVerbs {
         sockets: URL = ControlEndpoint.directory
     ) throws(ZenFailure) -> ServerPaneVerbs {
         let here = MachineServer.resolve(environment: environment)
-        guard case .app(let client) = try VerbRoute.pick(connection, environment: environment, sockets: sockets) else {
+        guard let (client, view) = try VerbRoute.app(connection, on: here, environment: environment, sockets: sockets)
+        else {
             return ServerPaneVerbs(server: here)
         }
         let shown: ViewResult?
-        do {
-            shown = try client.send(.view, expecting: ViewResult.self)
+        do throws(ZenFailure) {
+            if let view {
+                shown = try view.get()
+            } else {
+                shown = try client.send(.view, expecting: ViewResult.self)
+            }
         } catch  where connection.socket == nil {
             shown = nil
         }
