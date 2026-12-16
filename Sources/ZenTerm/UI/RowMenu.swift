@@ -93,6 +93,12 @@ final class RowMenu {
         highlight(next)
     }
 
+    var highlightedTitle: String? { highlighted.map { itemViews[$0].title } }
+
+    func highlight(titled title: String) {
+        itemViews.firstIndex { $0.title == title }.map(highlight)
+    }
+
     private func highlight(_ index: Int) {
         guard isOpen, itemViews.indices.contains(index) else { return }
         highlighted = index

@@ -576,8 +576,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   the unopened worktrees it matches. One that matches only the workspace's name leaves it folded, and Tab shows them all.
   Open worktrees stay outside the fold. Count and fold are not in `rowIdentity`, so a listing that lands under a fold
   replaces no row. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
-  act only in this window, so a workspace open in another one leaves them out, and an open worktree whose folder is gone lists
-  Close Workspace alone. A ghost lead is a selectable row that opens its configured entry, unless that
+  act only in this window, so a workspace open in another one leaves them out. An open worktree whose folder is gone lists
+  Close Workspace alone, and one open in another window gets a toast that says to close it there. A ghost lead is a selectable row that opens its configured entry, unless that
   entry is already listed or sits on another machine, when it stays a label and takes no unopened worktrees. A row's
   state (Current, Open, Other window) reads this window's active workspace, which
   `WindowController` passes in. Placement reads those lists, never `openState`, so nothing
@@ -1022,7 +1022,7 @@ New modal surfaces compose the existing primitives.
   returns true from `offersActions` claims `PaletteOverlay.actionsChord` while it is open, and the bar shows
   Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard, and its
   ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
-  keeps the menu while its row stays selected (`reselect`). Typing, a theme or keymap reload, or the panel
+  keeps the menu while its row stays selected (`reselect`), and opens it again when the row's items changed. Typing, a theme or keymap reload, or the panel
   closing closes it, and so does `closeActionsMenu()`, which a panel calls before a shortcut acts on its row.
   `presentConfirm(_:onConfirm:)` shows a confirm over the panel, keeps the menu shut under it, and returns the
   keyboard to its search field.
