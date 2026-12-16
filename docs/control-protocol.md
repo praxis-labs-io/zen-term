@@ -933,15 +933,16 @@ caller's children first, then any pane's:
 
 `zen list --pretty` prints `web` and the `url` on a web pane's line.
 
-In a pane another Mac's app started, the page verbs reach that app, even when an app runs on the
-pane's machine, since that one does not show the pane. `--socket` still names its app. `zen` reads its terminal's `zen.started-by` label, and when that names another server than
-its own, sends each request through `app.call` to that server, which hands it to its app with the
-pane's terminal as `caller.terminal`. `zen pane open`, `navigate`, `eval`, `console`, `wait` and
-`snapshot` go that way, and so do `zen pane read` and `close` naming a pane, before they look for
-a terminal: a page the app does not know as one this pane opened falls through to the terminal
-of that name. They also try the terminal when the app is unavailable or no longer shows the
-caller. `zen pane open` there takes no `--pane`. `open`, `navigate`, `eval`, `console`, `wait` and
-`snapshot` exit 3 with why when the app is unavailable or no longer shows the caller.
+`--socket` names the app to use. Without it, the local app takes precedence when it shows
+the calling terminal, including when `zen` discovered its socket. Otherwise `zen` checks the
+terminal's `zen.started-by` label. When the label names another server, `zen` sends the request
+through `app.call` to that server, which hands it to its app with the pane's terminal as
+`caller.terminal`. `zen pane open`, `navigate`, `eval`, `console`, `wait` and `snapshot` go that
+way. `zen pane read` and `close` naming a pane also try the relay before the caller's own server.
+They fall through to that server when the relay finds no page owned by the caller, its app is
+unavailable, or its app no longer shows the caller. `zen pane open` there takes no `--pane`.
+`open`, `navigate`, `eval`, `console`, `wait` and `snapshot` exit 3 with why when the app is
+unavailable or no longer shows the caller.
 
 ### `zen pane run`
 

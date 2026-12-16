@@ -363,12 +363,11 @@ struct PaneCommands: ParsableCommand {
 
         func run() async throws {
             let args = ControlArgs(force: force ? true : nil, pane: pane)
-            let relayed = try await PageRoute.relayed(.paneClose, args, connection, expecting: NoPayload.self)
+            let local = try ServerPaneVerbs.showing(connection)
+            let relayed = try await PageRoute.relayed(
+                .paneClose, args, connection, local: local.app, expecting: NoPayload.self)
             if relayed.page != nil { return }
-            let verbs =
-                relayed.attempted
-                ? ServerPaneVerbs(server: MachineServer.resolve())
-                : try ServerPaneVerbs.showing(connection)
+            let verbs = relayed.attempted ? ServerPaneVerbs(server: MachineServer.resolve()) : local
             if let (app, page) = try verbs.webPane(pane), let token = page.token {
                 let args = ControlArgs(force: force ? true : nil, pane: .token(token))
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
@@ -572,14 +571,12 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
+            let local = try ServerPaneVerbs.showing(connection)
             let relayed = try await PageRoute.relayed(
-                .pageRead, ControlArgs(pane: pane, links: links ? true : nil), connection,
+                .pageRead, ControlArgs(pane: pane, links: links ? true : nil), connection, local: local.app,
                 expecting: PageResult.self, sending: !sinceTask)
             if let page = relayed.page { return try Self.printPage(page, lines: lines) }
-            let verbs =
-                relayed.attempted
-                ? ServerPaneVerbs(server: MachineServer.resolve())
-                : try ServerPaneVerbs.showing(connection)
+            let verbs = relayed.attempted ? ServerPaneVerbs(server: MachineServer.resolve()) : local
             if let (app, page) = try verbs.webPane(pane), let token = page.token {
                 if sinceTask {
                     throw ZenFailure.app(

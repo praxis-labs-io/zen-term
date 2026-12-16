@@ -26,13 +26,13 @@ enum PageRoute {
         return found.map(PageRoute.app)
     }
 
-    // A page this pane opened through a relay, which a name or token reaches before a terminal: nil when there is no
-    // relay, or the app knows no such page.
+    // A named target can reach the starter app through a relay when the local app has no caller.
     static func relayed<Payload: ControlPayload>(
-        _ cmd: ControlCommand, _ args: ControlArgs, _ connection: ConnectionOptions, expecting: Payload.Type,
-        sending: Bool = true
+        _ cmd: ControlCommand, _ args: ControlArgs, _ connection: ConnectionOptions, local: ControlClient?,
+        expecting: Payload.Type, sending: Bool = true,
+        find: () async throws(ZenFailure) -> AppRelay? = { () async throws(ZenFailure) in try await AppRelay.find() }
     ) async throws(ZenFailure) -> (attempted: Bool, page: Payload?) {
-        guard args.pane != nil, connection.socket == nil, let relay = try await AppRelay.find()
+        guard args.pane != nil, connection.socket == nil, local?.caller == nil, let relay = try await find()
         else { return (false, nil) }
         if !sending { return (true, nil) }
         do throws(ZenFailure) {
