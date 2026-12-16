@@ -191,6 +191,18 @@ final class RepoPickerOverlay: PaletteOverlay {
         return true
     }
 
+    // Tab scrolls its row into view. A click holds the list still, or the next click lands on another row.
+    private func toggleFoldUnderPointer(at index: Int, from row: NSView?) {
+        let scroll = row?.enclosingScrollView
+        let offset = scroll?.contentView.bounds.origin
+        _ = toggleFold(at: index)
+        guard let scroll, let offset else { return }
+        scroll.documentView?.layoutSubtreeIfNeeded()
+        let clip = scroll.contentView
+        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: offset, size: clip.bounds.size)).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+
     // An open worktree stays listed while its group is folded, so there it has nothing to hide.
     private func toggleableFold(at index: Int) -> WorkspacePickerList.Fold? {
         guard lines.indices.contains(index), let fold = lines[index].fold else { return nil }
@@ -322,7 +334,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         guard let row = row as? WorkspacePickerRowView else { return }
         row.isContext = lines[index].isContext
         row.fold = leadsFold(at: index) ? lines[index].fold : nil
-        row.onToggleFold = { [weak self] in _ = self?.toggleFold(at: index) }
+        row.onToggleFold = { [weak self, weak row] in self?.toggleFoldUnderPointer(at: index, from: row) }
     }
 
     private func openState(row: WorkspacePickerList.Row) -> WorkspaceOpenState {
