@@ -86,7 +86,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         NSLayoutConstraint.Priority.defaultLow.rawValue - 1)
 
     private let searchGlyph = NSImageView()
-    private let searchField = NSTextField()
+    private let searchField = PaletteSearchField()
     private let searchRow = NSStackView()
     private let searchPlaceholder: String
     private let divider = Divider()
@@ -143,6 +143,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         searchField.focusRingType = .none
         searchField.textColor = Theme.current.chrome.ink(.normal)
         searchField.delegate = self
+        searchField.ignoresSpaces = { [weak self] in self?.isActionsMenuOpen == true }
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchRow.setViews([searchGlyph, searchField], in: .leading)
         searchRow.orientation = .horizontal

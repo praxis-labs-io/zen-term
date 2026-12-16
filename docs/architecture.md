@@ -1019,7 +1019,8 @@ New modal surfaces compose the existing primitives.
   `returnAction`, `shortcutHints`, `toggleFold(at:)` (Tab, true where the panel takes it), `offersActions`, `menuTitle`, `menuGroups`,
   `emptyText(for:)` (the empty state's words for the current query, the init's text by default),
   `defaultSelectionIndex` (nil for none) and `arrowEntryIndex` (where the first arrow lands then). Rows are
-  `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
+  `SelectableRowView`, headers `PaletteSectionHeader`. A query never starts with a space: `PaletteSearchField`'s own
+  field editor refuses the edit before the list can reload, and leaves marked text alone. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
   every panel opens at the same spot and size. A panel opened over another one takes its place in
   one frame (`presentModal`, `takePlace(of:)`). Neither card animates, and the keyboard never
