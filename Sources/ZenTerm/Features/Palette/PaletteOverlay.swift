@@ -231,22 +231,41 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // What the rows read. Any other change leaves the list and its selection alone.
     var readsConfig: ConfigChange { [.keymap, .floats] }
 
-    // Scrolls no further than it must, and never past the first of the rows. The list may still be growing to its height.
-    func revealRows(_ range: ClosedRange<Int>) {
-        guard window != nil, laidOutRows.indices.contains(range.lowerBound),
-            laidOutRows.indices.contains(range.upperBound),
-            let scroll = laidOutRows[range.lowerBound].view.enclosingScrollView, let document = scroll.documentView
-        else { return }
+    // Scrolls only as far as the changed rows need, the first one winning, and never in one jump. AppKit clamps a scroll to
+    // the list, so rows that a shorter list pulls down ease there; it blanks labels outside the viewport, so the rest scrolls.
+    func holdingScroll(_ change: () -> ClosedRange<Int>) {
+        stopScroll()
+        let clip = scrollView.contentView
+        let held = clip.bounds.minY
+        let slide = "transform.translation.y"
+        let inFlight = rowsStack.layer?.presentation()?.value(forKeyPath: slide) as? CGFloat ?? 0
+        let shown = change()
+        guard window != nil, let document = scrollView.documentView, let rowsLayer = rowsStack.layer else { return }
         document.layoutSubtreeIfNeeded()
-        let frames = [range.lowerBound, range.upperBound].map { index in
+        let frames = [shown.lowerBound, shown.upperBound].map { index in
             let row = laidOutRows[index].view
             return row.convert(row.bounds, to: document).insetBy(dx: 0, dy: -listVerticalInset)
         }
-        let clip = scroll.contentView
-        let top = min(max(clip.bounds.minY, frames[1].maxY - settledListHeight), frames[0].minY)
-        guard top > clip.bounds.minY else { return }
-        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top))
-        scroll.reflectScrolledClipView(clip)
+        let end = max(0, document.frame.height - settledListHeight)
+        let start = min(held, end)
+        let top = min(max(0, min(max(held, frames[1].maxY - settledListHeight), frames[0].minY)), end)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: start))
+        scrollView.reflectScrolledClipView(clip)
+        guard top != held else { return }
+        PointerRest.restUntilPointerMoves()
+        if start != held { Motion.ease(rowsLayer, keyPath: slide, to: CGFloat(0), from: inFlight + start - held) }
+        if top != start { scroll(to: top, over: Motion.isReduceMotionEnabled() ? 0 : Motion.fadeDuration) }
+    }
+
+    private func stopScroll() { scroll(to: scrollView.contentView.bounds.minY, over: 0) }
+
+    private func scroll(to top: CGFloat, over duration: CFTimeInterval) {
+        let clip = scrollView.contentView
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = Motion.easeOutTiming
+            clip.animator().setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: top))
+        }
     }
 
     func reapply(_ change: ConfigChange) {
@@ -383,12 +402,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         return PaletteSectionHeader.height + (index == 0 ? 0 : PaletteSectionHeader.sectionGap)
     }
 
+    // A short window gives the list less than it asks for, so the height it will have is laid out before it is animated to.
     private func setListHeight(_ height: CGFloat) {
-        settledListHeight = height
-        guard animatesNextReload, !Motion.isReduceMotionEnabled() else {
-            listHeight.constant = height
-            return
-        }
+        let shown = listHeight.constant
+        listHeight.constant = height
+        layoutSubtreeIfNeeded()
+        settledListHeight = scrollView.contentView.bounds.height
+        guard animatesNextReload, !Motion.isReduceMotionEnabled() else { return }
+        listHeight.constant = shown
+        layoutSubtreeIfNeeded()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.fadeDuration
             context.timingFunction = Motion.easeOutTiming
@@ -415,7 +437,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         reload()
     }
 
-    func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int) {
+    func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int, scrolls: Bool = true) {
         defer { syncActionsMenu() }
         guard let identity else { return }
         let holds = laidOutRows.indices.contains(heldIndex) && laidOutRows[heldIndex].id == identity
@@ -423,7 +445,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard let index = nearestSelectableIndex(to: anchor) else { return }
         selected = index
         fillSlide.placeInPlace(updateHighlight)
-        scrollSelectedToVisible()
+        if scrolls { scrollSelectedToVisible() }
     }
 
     private func nearestSelectableIndex(to anchor: Int) -> Int? {
@@ -559,6 +581,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             return
         }
         guard laidOutRows.indices.contains(selected) else { return }
+        stopScroll()
         let stops = laidOutRows.indices.filter { isSelectable(at: $0) }.map { laidOutRows[$0].view }
         KeyboardFocus.reveal(laidOutRows[selected].view, among: stops, travelling: travelling)
     }

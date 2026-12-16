@@ -185,54 +185,41 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
         heldRow = held
         defer { heldRow = nil }
-        if lines.indices.map(rowIdentity) != laidOutIdentities {
+        let changesRows = lines.indices.map(rowIdentity) != laidOutIdentities
+        if changesRows {
             refreshRows(animated: true)
         } else {
             for (index, row) in rowViews.enumerated() { updateRow(row, at: index) }
         }
-        reselect(byIdentity: held ?? rowIdentity(at: defaultSelectionIndex()), near: index)
+        let next = held ?? rowIdentity(at: defaultSelectionIndex())
+        reselect(byIdentity: next, near: index, scrolls: changesRows || rowIdentity(at: selected) != next)
     }
 
     // Takes Tab on every row, so it never moves the keyboard out of the search field.
     override func toggleFold(at index: Int) -> Bool {
-        if let lead = changeFold(at: index) { revealWorktrees(under: lead) }
-        return true
-    }
-
-    private func changeFold(at index: Int) -> Int? {
         closeActionsMenu()
         guard !isKeyRepeating, let fold = toggleableFold(at: index),
             let lead = lines.firstIndex(where: { $0.fold?.workspace == fold.workspace })
-        else { return nil }
-        let workspace = rowIdentity(at: lead)
-        folds.toggle(fold)
-        reload(holding: workspace, near: lead)
-        selectionIsDefault = false
-        return lines.firstIndex { $0.fold?.workspace == fold.workspace }
+        else { return true }
+        holdingScroll {
+            let workspace = rowIdentity(at: lead)
+            folds.toggle(fold)
+            reload(holding: workspace, near: lead)
+            selectionIsDefault = false
+            return rows(of: fold.workspace) ?? lead...lead
+        }
+        return true
+    }
+
+    private func rows(of workspace: URL) -> ClosedRange<Int>? {
+        let rows = lines.indices.filter { lines[$0].fold?.workspace == workspace }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return first...(lines[first].fold?.isUnfolded == true ? last : first)
     }
 
     private var isKeyRepeating: Bool {
         guard let event = NSApp?.currentEvent, event.type == .keyDown else { return false }
         return event.isARepeat
-    }
-
-    // A click scrolls only to show worktrees it unfolded, or the next click lands on another row.
-    private func toggleFoldUnderPointer(at index: Int, from row: NSView?) {
-        let scroll = row?.enclosingScrollView
-        let offset = scroll?.contentView.bounds.origin
-        guard let lead = changeFold(at: index), let scroll, let offset else { return }
-        scroll.documentView?.layoutSubtreeIfNeeded()
-        let clip = scroll.contentView
-        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: offset, size: clip.bounds.size)).origin)
-        scroll.reflectScrolledClipView(clip)
-        revealWorktrees(under: lead)
-    }
-
-    private func revealWorktrees(under lead: Int) {
-        guard let fold = lines[lead].fold, fold.isUnfolded,
-            let last = lines.lastIndex(where: { $0.fold?.workspace == fold.workspace })
-        else { return }
-        revealRows(lead...last)
     }
 
     // An open worktree stays listed while its group is folded, so there it has nothing to hide.
@@ -360,7 +347,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         row.isContext = lines[index].isContext
         row.read = lines[index].read
         row.fold = leadsFold(at: index) ? lines[index].fold : nil
-        row.onToggleFold = { [weak self, weak row] in self?.toggleFoldUnderPointer(at: index, from: row) }
+        row.onToggleFold = { [weak self] in _ = self?.toggleFold(at: index) }
     }
 
     private func openState(row: WorkspacePickerList.Row) -> WorkspaceOpenState {

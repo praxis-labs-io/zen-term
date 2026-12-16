@@ -7,7 +7,7 @@ enum PointerRest {
 
     static var isResting: Bool { restingAt.map { $0 == pointerLocation() } ?? false }
 
-    static func keyboardDidTakeOver() {
+    static func restUntilPointerMoves() {
         let began = restingAt == nil
         restingAt = pointerLocation()
         if began { restDidChange() }
