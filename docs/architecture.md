@@ -882,7 +882,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   from the active tab, so panes, drawers and the nvim navigator all reach it.
   ↵ activates a row as a click does. Rows take focus from the keyboard only
   (`NavRow.takeKeyboardFocus`): AppKit promotes any clicked view that accepts.
-  A right-click or ⌃-click opens `SidebarRowMenu`, a `ListPopover` that never switches
+  A right-click or ⌃-click opens the row's `RowMenu`, a `ListPopover` that never switches
   workspaces (New Worktree…, Rename Workspace… and Close Workspace act on that row). An
   Agents row whose surface is a pane, not a drawer or tool float, gets the same menu with
   Close, which takes `confirmClosing`, the close-stakes confirm ⌘W uses.
@@ -999,13 +999,20 @@ New modal surfaces compose the existing primitives.
   capped at `FormCard.maxHeight`; the workspace form takes its own taller cap).
 - **Palette panels provide content only.** The command palette, workspace picker and agent picker subclass
   `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
-  `updateRow` (what a reused row shows that its identity does not hold), `applyFilter`, `activate`, `returnAction`, `shortcutHints`, `hasMoreActions`, `emptyText(for:)`
-  (the empty state's words for the current query, the init's text by default). Rows are
+  `updateRow` (what a reused row shows that its identity does not hold), `applyFilter`, `activate`,
+  `returnAction`, `shortcutHints`, `offersActions`, `menuTitle`, `menuGroups`,
+  `emptyText(for:)` (the empty state's words for the current query, the init's text by default). Rows are
   `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
   every panel opens at the same spot and size. A panel opened over another one takes its place in
   one frame (`presentModal`, `takePlace(of:)`). Neither card animates, and the keyboard never
   returns to the pane between them.
+  The shell also owns the actions menu, a `RowMenu` above the bar for the selected row. A panel that
+  returns true from `offersActions` claims `PaletteOverlay.actionsChord` while it is open, and the bar shows
+  Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard, and its
+  ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
+  keeps the menu while its row stays selected (`reselect`). Typing, a theme or keymap reload, or the panel
+  closing closes it.
   A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and
   shortcut.
@@ -1014,14 +1021,15 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a web pane's header, the sidebar
-  row menu, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a web pane's header, `RowMenu` on a sidebar row
+  or in a palette, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
   below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click
   outside still lands, except on a toggle's own anchor (`anchorToggles`), where it would reopen
   the list. Esc during input-method composition is left to the marked text. Owners only hear
   `onSelfClose`; `absorbsEscape` lets a typed query take the first Esc. It opens and closes
-  through `Motion.springScaleFade`. A picker that opens one (`Dropdown`, `CheckboxDropdown`, the
+  through `Motion.springScaleFade`. It sits beside its anchor, or above its trailing edge at a fixed width
+  (`Placement.aboveTrailing`). A picker that opens one (`Dropdown`, `CheckboxDropdown`, the
   collapsed lead, `IconPickerField`) is a `PickerAnchor`, which owns the closed control, its focus and
   the keys it takes while closed. `PopoverPicker` adds the filterable list, whose query, rows and
   highlight are a `PickerList`. The icon grid's highlight is an `IconGrid`.

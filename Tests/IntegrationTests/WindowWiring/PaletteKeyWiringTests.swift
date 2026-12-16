@@ -1,4 +1,5 @@
 import AppKit
+import TerminalKit
 import WorktreeKit
 import XCTest
 import ZenTermTestSupport
@@ -43,6 +44,53 @@ final class PaletteKeyWiringTests: WindowTestCase {
         editor.keyDown(with: dequeued)
 
         XCTAssertEqual(chosen, ["alpha"])
+    }
+
+    func test_commandK_throughTheKeyInterceptor_opensTheActionsMenu_andEscapeClosesOnlyTheMenu() throws {
+        let originalConfig = GeneralConfig.current
+        let originalOverride = TerminalSurfaceFactory.makeOverride
+        var config = GeneralConfig.builtIn
+        config.floats = [
+            ToolFloat(
+                id: "probe", order: 1, title: "Probe", icon: "hammer", command: "true", dir: nil,
+                widthFraction: 0.6, heightFraction: 0.6, requiresGitRepo: false, persist: .window,
+                toggle: Chord(command: true, control: true, key: "p"))
+        ]
+        GeneralConfig.setCurrentForTesting(config)
+        TerminalSurfaceFactory.makeOverride = { RecordingSurface() }
+        let controller = WindowController(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
+            initialCWD: FileManager.default.temporaryDirectory)
+        defer {
+            controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+            TerminalSurfaceFactory.makeOverride = originalOverride
+            GeneralConfig.setCurrentForTesting(originalConfig)
+        }
+        controller.mountAndStart()
+        let keys = KeyInterceptor()
+        keys.setKeymap(KeymapDefaults.map)
+        keys.onReservedChord = { controller.handle($0) }
+        keys.passThroughGuard = { [weak window = controller.window] in
+            controller.passesThrough($0, as: $1, firstResponder: window?.firstResponder)
+        }
+        controller.handle(.toggleCommandPalette)
+        let palette = try XCTUnwrap(controller.modal?.overlay as? CommandPaletteOverlay)
+        let editor = try XCTUnwrap(controller.window.firstResponder as? NSTextView)
+        editor.insertText("Probe", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: controller.window)
+
+        let routed = try XCTUnwrap(keys.route(commandK), "the open palette owns the chord, not Clear Screen")
+        XCTAssertTrue(controller.window.performKeyEquivalent(with: routed))
+        XCTAssertTrue(palette.isActionsMenuOpen)
+        XCTAssertTrue(controller.window.firstResponder === editor, "the search field keeps the keyboard")
+
+        let escape = try TypedKey.escape.event(in: controller.window)
+        NSApp.sendEvent(escape)
+        XCTAssertFalse(palette.isActionsMenuOpen)
+        XCTAssertTrue(controller.modal?.overlay === palette)
+
+        XCTAssertTrue(try XCTUnwrap(controller.window.contentView).performKeyEquivalent(with: escape))
+        XCTAssertNil(controller.modal, "with the menu gone, the next Escape closes the palette")
     }
 
     private func mount(_ overlay: PaletteOverlay) throws -> NSWindow {

@@ -56,7 +56,7 @@ final class SettingsKeybindsSection: SettingsSection {
         ),
     ]
 
-    private let capture: ShortcutCapture
+    private let recorder: ShortcutRecorder
     private var desired = KeymapOverrides()
     private var rows: [KeybindRow] = []
     private weak var resetAllButton: AppButton?
@@ -64,11 +64,9 @@ final class SettingsKeybindsSection: SettingsSection {
     private weak var capturingRow: KeybindRow?
     private weak var resetAllMessage: ResetFlashLabel?
     private var configObserver: NSObjectProtocol?
-    private var hasMissedConfigReload = false
-    private var isSaving = false
 
     init(capturer: KeybindCapturing?) {
-        capture = ShortcutCapture(capturer: capturer)
+        recorder = ShortcutRecorder(capturer: capturer)
         configObserver = NotificationCenter.default.addObserver(
             forName: .configDidChange, object: nil, queue: .main
         ) { [weak self] note in
@@ -82,14 +80,14 @@ final class SettingsKeybindsSection: SettingsSection {
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
     }
 
-    /// Updates in place, since a rebuild would tear down a capture armed in another window.
+    /// Waits for an open recording: closing one refreshes the rows.
     private func refreshFromConfig() {
-        guard !rows.isEmpty else { return }
-        guard capturingRow == nil else {
-            hasMissedConfigReload = KeymapOverrides(config: .current) != desired
-            return
-        }
-        hasMissedConfigReload = false
+        guard !rows.isEmpty, capturingRow == nil else { return }
+        reloadRows()
+    }
+
+    /// Updates in place, since a rebuild would tear down a capture armed in another window.
+    private func reloadRows() {
         desired = KeymapOverrides(config: .current)
         refreshRows()
     }
@@ -165,178 +163,84 @@ final class SettingsKeybindsSection: SettingsSection {
 
     func detailStops() -> [NSView] { rows.map(\.chip) + [resetAllButton].compactMap { $0 } }
 
-    func sectionWillHide() {
-        if let row = capturingRow { endCapture(row) }
-    }
+    func sectionWillHide() { recorder.end() }
 
     private func beginCapture(for row: KeybindRow) {
-        guard !isSaving else { return }
-        guard capture.isAvailable else {
+        guard !recorder.isSaving else { return }
+        guard recorder.isAvailable else {
             row.showMessage(ShortcutCapture.unavailableMessage)
             return
         }
-        capturingRow?.setCapturing(false)
-        row.setCapturing(true)
+        recorder.end()
         row.showMessage(nil)
-        releaseCapture()
-        let conflict = KeybindConflict.all(in: GeneralConfig.current).first { $0.loser == row.action }
-        let canReset = conflict.map(\.isRevertable) ?? !isAtDefault(row.action)
-        capture.begin(
-            over: detailScroll?.superview, near: row.chip, ownAction: row.action,
-            configure: { bubble in
-                bubble.setCanResetToDefault(canReset)
-                bubble.onResetToDefault = { [weak self, weak row] in
-                    guard let self, let row else { return }
-                    self.endCapture(row)
-                    self.reset(row)
-                }
-            },
-            onDismiss: { [weak self] in self?.cancelCapture() },
-            onVerdict: { [weak self, weak row] verdict in
-                guard let self, let row else { return }
-                switch verdict {
-                case .cancel:
-                    self.endCapture(row)
-                    self.refreshRows()
-                case .clear:
-                    self.endCapture(row)
-                    self.remove(row)
-                case .accept(let chord):
-                    self.commitRebind(row, to: chord)
-                case .preview, .refuse:
-                    break
-                }
-            })
+        row.setCapturing(true)
         capturingRow = row
-    }
-
-    private func isAtDefault(_ action: KeyInterceptor.ReservedChord) -> Bool {
-        !desired.unbound.contains(action)
-            && desired.chords(of: action) == Set(KeymapDefaults.chords(of: action))
-    }
-
-    private func commitRebind(_ row: KeybindRow, to chord: Chord) {
-        guard !isSaving else { return }
-        capture.stopListening()
-        persist(reportingRow: row) {
-            if let reason = ShortcutCapture.refusal(
-                of: chord, ownAction: row.action, keymap: GeneralConfig.current.keymap)
-            {
-                throw RefusedShortcut(message: reason)
-            }
-            $0.bind(row.action, to: [chord])
-        } completion: { [weak self, weak row] saved in
-            guard let self, let row, self.capturingRow === row else { return }
-            guard saved else { return self.endCapture(row) }
-            self.capture.acknowledge(chord, note: "Shortcut saved.") { [weak self, weak row] in
-                self?.releaseCapture()
+        recorder.begin(
+            over: detailScroll?.superview, near: row.chip, action: row.action,
+            onSaved: { [weak self, weak row] edit, displaced in
+                self?.didSave(edit, displaced: displaced, on: row)
+            },
+            onFailedAfterClose: { [weak self, weak row] in self?.didFail($0, on: row) },
+            onClose: { [weak self, weak row] in
                 row?.setCapturing(false)
-            }
-        }
-    }
-
-    private func endCapture(_ row: KeybindRow) {
-        capture.end()
-        releaseCapture()
-        row.setCapturing(false)
-    }
-
-    /// Takes an occupied default chord, since refusing would deadlock a swapped pair.
-    private func reset(_ row: KeybindRow) {
-        guard !isSaving else { return }
-        var displaced: (Chord, KeyInterceptor.ReservedChord)?
-        persist(reportingRow: row) { [weak self] in
-            displaced = self?.defaultChordConflict(for: row.action)
-            $0.bind(row.action, to: KeymapDefaults.chords(of: row.action))
-        } completion: { [weak self, weak row] saved in
-            guard saved, let self, let row else { return }
-            if let (chord, owner) = displaced { self.reportDisplacement(of: owner, losing: chord, to: row.action) }
-            row.focusChip()
-        }
+                self?.capturingRow = nil
+                self?.refreshFromConfig()
+            })
     }
 
     private func remove(_ row: KeybindRow) {
-        guard !isSaving else { return }
-        persist(reportingRow: row) {
-            $0.unbind(row.action)
-        } completion: { [weak row] saved in
-            if saved { row?.focusChip() }
-        }
-    }
-
-    /// Runs after `persist`, whose row refresh would clear the message.
-    private func reportDisplacement(
-        of owner: KeyInterceptor.ReservedChord, losing chord: Chord, to winner: KeyInterceptor.ReservedChord
-    ) {
-        guard let ownerRow = rows.first(where: { $0.action == owner }) else { return }
-        let winnerTitle = CommandCatalog.title(for: winner)
-        let landed = displayedChord(for: owner)?.displayGlyph
-        ownerRow.showMessage(
-            landed.map { "\(chord.displayGlyph) went back to \(winnerTitle). This is \($0) now." }
-                ?? "\(chord.displayGlyph) went back to \(winnerTitle).",
-            kind: .notice)
-    }
-
-    private func defaultChordConflict(
-        for action: KeyInterceptor.ReservedChord
-    ) -> (Chord, KeyInterceptor.ReservedChord)? {
-        KeymapDefaults.chords(of: action)
-            .sorted { $0.configToken < $1.configToken }
-            .lazy
-            .compactMap { chord -> (Chord, KeyInterceptor.ReservedChord)? in
-                guard let owner = GeneralConfig.current.keymap[chord], owner != action else { return nil }
-                return (chord, owner)
+        recorder.save(.clear, to: row.action) { [weak self, weak row] result in
+            switch result {
+            case .success(let displaced): self?.didSave(.clear, displaced: displaced, on: row)
+            case .failure(let failure): self?.didFail(failure, on: row)
             }
-            .first
+        }
     }
 
     private func resetAll() {
-        guard !isSaving else { return }
-        persist(reportingRow: rows.last) {
-            $0 = KeymapOverrides(defaults: KeymapDefaults.map)
-        } completion: {
-            [weak self] saved in
-            if saved { self?.resetAllMessage?.flash("Defaults restored.") }
-        }
-    }
-
-    private struct RefusedShortcut: Error {
-        let message: String
-    }
-
-    private func persist(
-        reportingRow: KeybindRow?, edit: @escaping (inout KeymapOverrides) throws -> Void,
-        completion: @escaping (Bool) -> Void
-    ) {
-        isSaving = true
-        AppConfig.write {
-            var overrides = KeymapOverrides(config: .current)
-            do {
-                try edit(&overrides)
-            } catch {
-                return { _ in throw error }
-            }
-            let snapshot = overrides
-            return { try ConfigWriter.apply(keybinds: snapshot, configRoot: $0) }
-        } completion: { [weak self, weak reportingRow] result in
+        recorder.resetAll { [weak self] result in
             guard let self else { return }
-            self.isSaving = false
-            self.desired = KeymapOverrides(config: .current)
-            self.hasMissedConfigReload = false
             switch result {
             case .success:
-                for row in self.rows.filter({ $0.messageKind == .failure }) { row.showMessage(nil) }
-                self.refreshRows()
-                completion(true)
-            case .failure(let error):
-                self.refreshRows()
-                let message =
-                    (error as? RefusedShortcut)?.message
-                    ?? "Couldn't write config: \(error.localizedDescription)"
-                (reportingRow ?? self.rows.first)?.showMessage(message, kind: .failure)
-                completion(false)
+                self.showSavedRows()
+                self.resetAllMessage?.flash("Defaults restored.")
+            case .failure(let failure): self.didFail(failure, on: self.rows.last)
             }
         }
+    }
+
+    private func didSave(
+        _ edit: ShortcutWriter.Edit, displaced: ShortcutWriter.Displacement?, on row: KeybindRow?
+    ) {
+        showSavedRows()
+        guard let row else { return }
+        if let displaced { reportDisplacement(displaced, to: row.action) }
+        if case .bind = edit { return }
+        row.focusChip()
+    }
+
+    private func didFail(_ failure: ShortcutWriter.Failure, on row: KeybindRow?) {
+        reloadRows()
+        (row ?? rows.first)?.showMessage(failure.message, kind: .failure)
+    }
+
+    private func showSavedRows() {
+        for row in rows where row.messageKind == .failure { row.showMessage(nil) }
+        reloadRows()
+    }
+
+    /// Runs after `showSavedRows`, whose row refresh would clear the message.
+    private func reportDisplacement(
+        _ displaced: ShortcutWriter.Displacement, to winner: KeyInterceptor.ReservedChord
+    ) {
+        guard let ownerRow = rows.first(where: { $0.action == displaced.owner }) else { return }
+        let lost = displaced.chord.displayGlyph
+        let winnerTitle = CommandCatalog.title(for: winner)
+        let landed = displayedChord(for: displaced.owner)?.displayGlyph
+        ownerRow.showMessage(
+            landed.map { "\(lost) went back to \(winnerTitle). This is \($0) now." }
+                ?? "\(lost) went back to \(winnerTitle).",
+            kind: .notice)
     }
 
     /// Leaves `.failure` messages alone: a refresh doesn't resolve a write that failed.
@@ -349,21 +253,6 @@ final class SettingsKeybindsSection: SettingsSection {
             row.showMessage(
                 diagnostic?.message, kind: (diagnostic?.isChordConflict ?? false) ? .explanation : .diagnostic)
         }
-    }
-
-    private func cancelCapture() {
-        guard let row = capturingRow else {
-            capture.end()
-            releaseCapture()
-            return
-        }
-        endCapture(row)
-        refreshRows()
-    }
-
-    private func releaseCapture() {
-        capturingRow = nil
-        if hasMissedConfigReload { refreshFromConfig() }
     }
 
     private func displayedChord(for action: KeyInterceptor.ReservedChord) -> Chord? {
