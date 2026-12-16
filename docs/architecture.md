@@ -792,6 +792,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   name carry its machine, joined as `AgentGroups.placeTitle` joins the ungrouped Agents rows. ↵ is the row's jump,
   except it never hides a shown float. The Close Pane shortcut ends the selected agent through
   `requestClose(agent:over:)`, the sidebar's Close with its confirm over the picker, and the picker stays open.
+  The confirm leaves when its agent does.
   An agent in a drawer or a tool float cannot close. `zen action close_pane` does nothing there
   (`ModalKind.ignoresFromZen`).
   A query selects the first row that matches it, never a row kept only because it sits above a match.
@@ -1106,6 +1107,7 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   Close Pane) and swallows what it declines; a key it `owns` passes `passThroughGuard` to reach it as a key event
   (⌘↩ in the report, worktree, tool float and workspace forms, and the workspace form's ⌘L). A float raises a notice for pane commands and passes
   reading chords to its own buffer (`modeTarget`).
+  A float closing or a program ending behind a card leaves the keyboard on the card (`isTabCovered`).
 - **Picker chords go through `PickerChordGuard`** (⌥⏎, ⌘⇧⌫), because a bound chord is
   otherwise consumed app-wide and those keys belong to shells and TUIs. A focused sidebar
   row claims ⌥⏎ too.

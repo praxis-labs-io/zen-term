@@ -16,6 +16,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     private var onScreen: SurfaceID?
     private var items: [SidebarAgentItem]
     private var rows: [Row] = []
+    private var closing: SurfaceID?
 
     init(
         items: [SidebarAgentItem], machines: [(id: String?, name: String)] = [], onScreen: SurfaceID? = nil,
@@ -48,6 +49,7 @@ final class AgentPickerOverlay: PaletteOverlay {
             row.render(item, isOnScreen: item.id == onScreen)
         }
         reselect(byIdentity: held, near: heldIndex)
+        if let closing, byID[closing] == nil { dismissConfirm() }
     }
 
     // Each place takes its machine's name, as the sidebar's ungrouped Agents rows do, so headers, search and
@@ -101,6 +103,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     override func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
         guard chord == .closePane, let agent = closableAgent(at: selected) else { return false }
+        closing = agent
         onClose(agent)
         return true
     }

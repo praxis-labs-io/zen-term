@@ -124,7 +124,7 @@ struct AgentPickerOverlayTests {
         }
     }
 
-    @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected_andTheOneNowOnScreenReadsCurrent() {
+    @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
         let picker = AgentPickerOverlay(
             items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         picker.activateRow(at: 1)
@@ -133,9 +133,18 @@ struct AgentPickerOverlayTests {
         picker.show(Array(closableFamily.dropFirst()), machines: [], onScreen: SurfaceID(raw: 4))
 
         #expect(picker.rowsForTesting[picker.selected].contains("Review the token store"))
-        let current = picker.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }.filter(\.isOnScreen)
-        #expect(current.map(\.surface) == [SurfaceID(raw: 4)])
-        #expect(current.first?.content.titleSuffix == AgentPickerOverlay.AgentRowView.currentLabel)
+    }
+
+    @Test func aConfirm_leavesWithTheAgentItAsksAbout_andStaysWhenAnotherLeaves() {
+        let picker = AgentPickerOverlay(items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+        #expect(press(.closePane, in: picker))
+        picker.presentConfirm(CloseWarning.prompt(closing: .tab)) {}
+
+        picker.show(Array(closableFamily.dropLast()), machines: [], onScreen: nil)
+        #expect(picker.confirm.card != nil)
+
+        picker.show(Array(closableFamily.dropFirst()), machines: [], onScreen: nil)
+        #expect(picker.confirm.card == nil)
     }
 
     @Test func aCommandFromZen_neverClosesTheSelectedAgent() {

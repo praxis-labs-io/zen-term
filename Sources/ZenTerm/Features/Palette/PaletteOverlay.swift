@@ -200,7 +200,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
                 }))
     }
 
-    private func dismissConfirm() {
+    func dismissConfirm() {
         confirm.dismiss { [weak self] in self?.focusQuery() }
     }
 
