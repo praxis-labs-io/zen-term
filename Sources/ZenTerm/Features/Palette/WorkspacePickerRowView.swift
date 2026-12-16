@@ -189,7 +189,7 @@ final class WorkspacePickerRowView: SelectableRowView {
     }
 
     private func showFold() {
-        foldCount.isHidden = fold?.count == nil
+        foldCount.isHidden = fold == nil
         if let fold {
             foldCount.setTitle(fold.count.map(String.init) ?? "")
             foldCount.arrow = fold.isUnfolded ? .unfolded : .folded

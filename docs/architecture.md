@@ -578,7 +578,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   fold replaces no row. `WorkspacePickerWorktrees` holds each configured workspace's last listing and the state of its read.
   The lead shows a spinner until its first listing lands, unless git has said the folder is no repository, and a warning chip
   after a failed read. A failed read can be unfolded with no worktrees known: its row (`Row.unreadWorktrees`) stands over
-  the worktrees of the last good read, outside their count, and Return on it reads that workspace again. Only This Mac's
+  the worktrees of the last good read, outside their count, and Return on it reads that workspace and its git status again. Only This Mac's
   configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
   act only in this window, so a workspace open in another one leaves them out. An open worktree whose folder is gone lists
   Close Workspace alone, and one open in another window gets a toast that says to close it there. A ghost lead is a selectable row that opens its configured entry, unless that

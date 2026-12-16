@@ -11,6 +11,7 @@ final class WorkspacePickerUnreadRowView: SelectableRowView {
     func show(_ read: WorkspacePickerWorktrees.Read, name: String) {
         var reason: String?
         if case .failed(let failure) = read { reason = failure }
+        tooltip?.hide(from: self)
         tooltip = reason.map { TooltipHost(label: $0, style: .paragraph) }
         setAccessibilityHelp(reason)
         render(Self.content(name: name, read: read))

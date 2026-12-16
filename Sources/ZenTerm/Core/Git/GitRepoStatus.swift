@@ -73,15 +73,19 @@ enum GitRepoStatus {
 
     // Git runs only when its answer can have changed: this Mac's HEAD file moved, a `.git` appeared above a folder outside
     // a repo, or the answer aged. A failure waits out the interval too, so a hung mount never queues a probe per poll.
+    // `isRetry` is for a person who asked again, and waits for nothing.
     @discardableResult
-    static func refresh(_ dirs: [URL], on machine: Machine, completion: @escaping () -> Void) -> RefreshToken {
+    static func refresh(
+        _ dirs: [URL], on machine: Machine, isRetry: Bool = false, completion: @escaping () -> Void
+    ) -> RefreshToken {
         let token = RefreshToken()
         let now = WindowController.clock.now
         for key in dirs.map({ Key($0, on: machine) }) {
             let known = cache[key]
             let head = machine == .thisMac ? known?.head : nil
             let isFresh =
-                known?.probedAt.map {
+                !isRetry
+                && known?.probedAt.map {
                     now.timeIntervalSince($0) < WindowController.remoteBranchProbeInterval
                 } ?? false
             if isFresh, known?.isFailing == true || machine != .thisMac {

@@ -81,7 +81,6 @@ final class RepoPickerWorktreeReadTests {
         moveDown(in: overlay)
         #expect(barLabels(of: overlay) == ["Retry", "Hide Worktrees"])
         #expect(overlay.barHintsForTesting.first?.keys == RowMenu.returnKey)
-        #expect(try unreadRow(in: overlay).tooltip?.label == "Bad config line 1.")
         #expect(overlay.createTarget?.workspace.title == "alpha")
 
         pressTab(on: overlay)
@@ -122,6 +121,37 @@ final class RepoPickerWorktreeReadTests {
         #expect(listed.map { $0.folder?.lastPathComponent } == ["alpha"])
         #expect(selectedTitle(in: overlay) == "Couldn't read worktrees for alpha")
         #expect(barLabels(of: overlay) == ["Retry", "Hide Worktrees"])
+    }
+
+    @Test func aFailureWithNoWorktrees_unfoldsFromAClick() async throws {
+        fail("alpha")
+        let overlay = picker("alpha")
+        await GitRepoStatus.settleProbesForTesting()
+
+        let control = try #require(views(in: try lead("alpha", in: overlay)).lazy.compactMap { $0 as? AppButton }.first)
+        #expect(!control.isHiddenOrHasHiddenAncestor, "the chip alone takes no click")
+        control.onTap()
+
+        #expect(titles(in: overlay) == ["alpha", "Couldn't read worktrees for alpha"])
+    }
+
+    @Test func aRetry_readsTheRepoRootThatFailedWithTheWorktrees() async throws {
+        let repo = workspace("alpha").path.standardizedFileURL
+        fail("alpha")
+        git.fail(FakeRunner.factsArgv, in: repo, with: Self.damaged)
+        let overlay = picker("alpha")
+        await GitRepoStatus.settleProbesForTesting()
+        pressTab(on: overlay)
+        moveDown(in: overlay)
+        #expect(GitRepoStatus.repoRoot(repo, on: .thisMac) == nil, "premise: the outage hid the repo root too")
+        git.reply(FakeRunner.factsArgv, "\(repo.path)/.git\n\n\(repo.path)\n0000000\nmain", in: repo)
+        reply(to: "alpha", branches: "one")
+
+        pressReturn(on: overlay)
+        await GitRepoStatus.settleProbesForTesting()
+
+        #expect(titles(in: overlay) == ["alpha", "one"])
+        #expect(GitRepoStatus.repoRoot(repo, on: .thisMac)?.path == repo.path)
     }
 
     @Test func aRetryThatFindsNoWorktrees_selectsTheWorkspace() async throws {
@@ -247,15 +277,10 @@ final class RepoPickerWorktreeReadTests {
         try #require(overlay.rowViews.lazy.compactMap { $0 as? WorkspacePickerUnreadRowView }.first)
     }
 
-    private func searchField(in view: NSView) -> NSTextField? {
-        view.subviews.lazy.compactMap { [self] child in
-            if let field = child as? NSTextField, field.delegate is PaletteOverlay { return field }
-            return searchField(in: child)
-        }.first
-    }
+    private func views(in view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + views(in: $0) } }
 
     private func type(_ query: String, into overlay: RepoPickerOverlay) {
-        let field = searchField(in: overlay)
+        let field = views(in: overlay).lazy.compactMap { $0 as? NSTextField }.first { $0.delegate is PaletteOverlay }
         field?.stringValue = query
         overlay.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
     }

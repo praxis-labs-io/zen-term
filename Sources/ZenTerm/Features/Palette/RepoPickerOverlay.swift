@@ -144,6 +144,15 @@ final class RepoPickerOverlay: PaletteOverlay {
         worktrees.stop()
     }
 
+    // Git's status read can fail in the same outage, and a worktree opens where the repo root says.
+    private func retry(_ workspace: URL) {
+        worktrees.retry(workspace)
+        refreshes.append(
+            GitRepoStatus.refresh([workspace], on: .thisMac, isRetry: true) { [weak self] in self?.rebuild() })
+        refreshChurn([workspace])
+        rebuild()
+    }
+
     private func refreshChurn(_ paths: [URL]) {
         guard !paths.isEmpty else { return }
         refreshes.append(
@@ -571,8 +580,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .workspace(let workspace): onChoose(workspace, nil)
         case .unreadWorktrees(let workspace, _, let read):
             guard read != .retrying else { return }
-            worktrees.retry(workspace.path.standardizedFileURL)
-            rebuild()
+            retry(workspace.path.standardizedFileURL)
         case .newOnMachine(let machine): openOnMachine(machine, nil)
         case .machineWorkspace(let workspace, let machine): openOnMachine(machine, workspace)
         case .worktree(let worktree, let parent):
