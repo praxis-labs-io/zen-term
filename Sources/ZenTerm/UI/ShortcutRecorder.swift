@@ -86,7 +86,8 @@ final class ShortcutRecorder {
     private func record(_ edit: ShortcutWriter.Edit) {
         guard let session, !isSaving else { return }
         capture.stopListening()
-        save(edit, to: session.action) { [self] result in
+        save(edit, to: session.action) { [weak self] result in
+            guard let self else { return }
             switch result {
             case .success(let displaced): self.finish(edit, displaced: displaced, for: session)
             case .failure(let failure):
