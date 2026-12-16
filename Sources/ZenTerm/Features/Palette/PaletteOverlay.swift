@@ -106,6 +106,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private var laidOutRows: [LaidOutRow] = []
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
     private(set) var selected = 0
+    // False once an arrow or the pointer moved the selection. A subclass that reselects across a refresh carries it over.
+    var selectionIsDefault = true
     private var animatesNextReload = false
     // A detached list has no viewport to scroll into, so its reveal waits for the presented layout.
     private var revealsOnPresent = false
@@ -245,6 +247,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     func makeRow(at index: Int) -> PaletteRowView { fatalError("subclass must override makeRow(at:)") }
 
+    // Runs on every reload for each row, reused or new, for what a row shows that its identity does not hold.
+    func updateRow(_ row: PaletteRowView, at index: Int) {}
+
     /// Nil by default: reuse by position would hand one row's baked-in content to a different entry.
     func rowIdentity(at index: Int) -> AnyHashable? { nil }
 
@@ -312,6 +317,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
                 ])
                 row = LaidOutRow(id: id, view: view, height: heightConstraint)
             }
+            updateRow(row.view, at: index)
             row.view.onActivate = { [weak self] in self?.activateRow(at: index) }
             (row.view as? ListRow)?.onPointerEnter = { [weak self] in self?.pointRow(at: index) }
             next.append(row)
@@ -328,6 +334,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         if count == 0 { emptyLabel.stringValue = emptyText(for: searchField.stringValue) }
         setListHeight(count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight))
         selected = defaultSelectionIndex()
+        selectionIsDefault = true
         updateHighlight()
         scrollSelectedToVisible()
         for row in arrived {
@@ -402,6 +409,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
                 from: selectable.firstIndex(of: selected), delta: delta, count: selectable.count)
         else { return }
         selected = selectable[next]
+        selectionIsDefault = false
         updateHighlight()
         fillSlide.holdInViewport { scrollSelectedToVisible(travelling: delta < 0 ? .up : .down) }
     }
@@ -410,6 +418,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard !ignoresRowPointing else { return }
         guard index != selected, laidOutRows.indices.contains(index), isSelectable(at: index) else { return }
         selected = index
+        selectionIsDefault = false
         updateHighlight()
     }
 

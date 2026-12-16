@@ -118,7 +118,7 @@ final class PaletteInteractionTests {
         overlay.layoutSubtreeIfNeeded()
         let rows = overlay.rowViews.compactMap { $0 as? SelectableRowView }
         #expect(rows.filter { $0 is WorkspacePickerRowView }.count == 2)
-        #expect(rows.map(\.buildsForTesting) == [1, 1, 1])
+        #expect(rows.map(\.buildsForTesting) == [1, 1, 1, 1])
     }
 
     @Test func agentPicker_buildsEachRowOnce() {
@@ -344,6 +344,10 @@ final class PaletteInteractionTests {
             title: title, path: path, tabs: [], env: [:])
     }
 
+    private func workspaceRow(_ title: String, in overlay: RepoPickerOverlay) -> WorkspacePickerRowView {
+        overlay.rowViews.compactMap { $0 as? WorkspacePickerRowView }.first { $0.title == title }!
+    }
+
     private func makeRepoPicker(
         entries: [Workspace],
         onChoose: @escaping (Workspace, WorktreeOrigin?) -> Void = { _, _ in },
@@ -368,7 +372,7 @@ final class PaletteInteractionTests {
         mount(overlay)
         pressReturn(on: overlay)
         #expect(chosen?.title == "alpha")
-        #expect(!made, "an empty query lists no New Workspace row")
+        #expect(!made, "a workspace leads the selection, not New Workspace")
         #expect(!addOpened)
     }
 
@@ -385,14 +389,14 @@ final class PaletteInteractionTests {
         #expect(chosen == nil)
     }
 
-    @Test func repoPicker_downArrowReachesAddRowAndActivatesIt() throws {
+    @Test func repoPicker_upArrowReachesAddRowAndActivatesIt() throws {
         var chosen: Workspace?
         var addOpened = false
         let overlay = makeRepoPicker(
             entries: [workspace("alpha")],
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true })
         mount(overlay)
-        send(Self.moveDown, to: overlay)
+        send(Self.moveUp, to: overlay)
         pressReturn(on: overlay)
         #expect(addOpened)
         #expect(chosen == nil)
@@ -401,13 +405,14 @@ final class PaletteInteractionTests {
     @Test func repoPicker_reusedRows_keepTheirViewsAndFollowTheFilterOrder() {
         let overlay = makeRepoPicker(entries: [workspace("zeta"), workspace("alpha")])
         mount(overlay)
-        let (zetaRow, alphaRow, addRow) = (rows(in: overlay)[0], rows(in: overlay)[1], rows(in: overlay)[2])
+        let built = overlay.rowViews
+        let (addRow, header, zetaRow, alphaRow) = (built[2], built[3], built[4], built[5])
 
         type("a", into: overlay)
 
         let arranged = rowsStack(in: overlay).arrangedSubviews
         #expect(
-            Array(arranged.dropFirst()) == [alphaRow, zetaRow, addRow],
+            Array(arranged.dropFirst()) == [addRow, header, alphaRow, zetaRow],
             "every listed row is reused, re-ordered by the filter rather than rebuilt")
         #expect((arranged.first as? WorkspacePickerActionRowView)?.title == "New Workspace “a”")
     }
@@ -418,7 +423,7 @@ final class PaletteInteractionTests {
             entries: [workspace("alpha"), workspace("beta")], onChoose: { ws, _ in chosen = ws })
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
-        let betaRow = rows(in: overlay)[1]
+        let betaRow = workspaceRow("beta", in: overlay)
 
         type("bet", into: overlay)
         overlay.layoutSubtreeIfNeeded()
@@ -491,7 +496,7 @@ final class PaletteInteractionTests {
 
         let overlay = makeRepoPicker(entries: [workspace("repo", path: repo)])
         mount(overlay)
-        let row = rows(in: overlay)[0]
+        let row = workspaceRow("repo", in: overlay)
         func showsBranch() -> Bool {
             descendants(of: row).contains { ($0 as? NSTextField)?.stringValue == "feature/zen-450" }
         }
@@ -500,13 +505,13 @@ final class PaletteInteractionTests {
         await waitUntil("the branch to land when the probe does") { showsBranch() }
     }
 
-    @Test func repoPicker_filterNarrowsWorkspacesKeepingAddRowPinned() throws {
+    @Test func repoPicker_filterNarrowsWorkspacesToTheMatch() throws {
         var chosen: Workspace?
         let overlay = makeRepoPicker(
             entries: [workspace("alpha"), workspace("beta")], onChoose: { ws, _ in chosen = ws })
         mount(overlay)
         type("bet", into: overlay)
-        #expect(overlay.numberOfRows() == 3, "New Workspace, the one match and Add")
+        #expect(overlay.numberOfRows() == 3, "New Workspace, This Mac's heading and the one match")
         pressReturn(on: overlay)
         #expect(chosen?.title == "beta", "a query that matches takes the selection off New Workspace")
     }

@@ -4,15 +4,13 @@ import TerminalKit
 import WorktreeKit
 
 final class RepoPickerOverlay: PaletteOverlay {
-    static let newHintLabel = "New"
-
     private let onChoose: (Workspace, WorktreeOrigin?) -> Void
     private let onSwitch: (WorkspaceID) -> Void
     private let onReveal: (Int, WorkspaceID) -> Bool
     private let openState: (URL) -> WorkspaceOpenState
     private let onAddWorkspace: () -> Void
     private let onNewWorkspace: (String?) -> Void
-    private let onOpenOnMachine: (String, Workspace?) -> Void
+    private let onOpenOnMachine: (String?, Workspace?) -> Void
     private var machineEntries: [WorkspacePickerList.MachineEntries]
     // By the name each row shows, so a rename while the picker is open still opens on the machine the row named.
     private let machineIDs: [String: String]
@@ -29,7 +27,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var worktreeRefresh: GitRepoStatus.RefreshToken?
     private var worktreeOwners: [URL: URL] = [:]
     private let configuredPaths: Set<URL>
-    private var rows: [WorkspacePickerList.Row]
+    private var lines: [WorkspacePickerList.Line] = []
     private let removals: WorktreeRemovalTracker
 
     init(
@@ -42,9 +40,9 @@ final class RepoPickerOverlay: PaletteOverlay {
         onReveal: @escaping (Int, WorkspaceID) -> Bool = { _, _ in false },
         onAddWorkspace: @escaping () -> Void,
         onNewWorkspace: @escaping (String?) -> Void = { _ in },
-        machines: [TerminalKit.Machine] = [],
+        machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = [],
         loadMachineWorkspaces: (String, @escaping ([Workspace]) -> Void) -> Void = { _, _ in },
-        onOpenOnMachine: @escaping (String, Workspace?) -> Void = { _, _ in },
+        onOpenOnMachine: @escaping (String?, Workspace?) -> Void = { _, _ in },
         onDismiss: @escaping () -> Void
     ) {
         self.entries = entries
@@ -56,10 +54,6 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.churnProbed = []
         for path in configuredPaths { listings[path] = GitRepoStatus.worktrees(path, on: .thisMac) }
         self.worktreeOwners = WorkspacePickerList.owners(among: entries, listings: listings)
-        self.rows = WorkspacePickerList.list(
-            WorkspacePickerList.groups(
-                open: open, elsewhere: elsewhere, entries: entries, listings: [:], configured: [], owners: [:]),
-            query: nil)
         self.onChoose = onChoose
         self.onSwitch = onSwitch
         self.onReveal = onReveal
@@ -70,7 +64,11 @@ final class RepoPickerOverlay: PaletteOverlay {
         #if DEBUG
             let machines = machines + SidebarFakeMachines.machines(besides: machines)
         #endif
-        machineEntries = machines.map { WorkspacePickerList.MachineEntries(machine: $0.name, workspaces: []) }
+        machineEntries = machines.map {
+            WorkspacePickerList.MachineEntries(
+                machine: $0.name,
+                opensWorkspaces: MachineWorkspaces.opensWorkspaces($0, newerLayout: newerLayout))
+        }
         machineIDs = Dictionary(machines.map { ($0.name, $0.id) }) { first, _ in first }
         super.init(
             placeholder: "Search workspaces",
@@ -83,8 +81,9 @@ final class RepoPickerOverlay: PaletteOverlay {
         refreshes.append(GitRepoStatus.refresh(Array(probes), on: .thisMac) { [weak self] in self?.rebuild() })
         refreshChurn(Array(churnProbed))
         relistWorktrees()
-        rebuild(animated: false)
-        for machine in machines.map(\.name) {
+        applyFilter(query: "")
+        refreshRows()
+        for machine in machineEntries.filter(\.opensWorkspaces).map(\.machine) {
             #if DEBUG
                 if let id = machineIDs[machine], let fakes = SidebarFakeMachines.workspaces(on: id) {
                     setWorkspaces(fakes, on: machine)
@@ -95,7 +94,8 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    private func openOnMachine(_ machine: String, _ workspace: Workspace?) {
+    private func openOnMachine(_ machine: String?, _ workspace: Workspace?) {
+        guard let machine else { return onOpenOnMachine(nil, workspace) }
         #if DEBUG
             if SidebarFakeMachines.isFake(machine: machineIDs[machine]) { return }
         #endif
@@ -104,18 +104,18 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     func setWorkspaces(_ workspaces: [Workspace], on machine: String) {
         guard let index = machineEntries.firstIndex(where: { $0.machine == machine }) else { return }
-        machineEntries[index] = WorkspacePickerList.MachineEntries(machine: machine, workspaces: workspaces)
+        machineEntries[index].workspaces = workspaces
         rebuild()
     }
 
-    // Another machine's workspace is open where a running one on that machine sits at its folder.
-    private func running(_ workspace: Workspace, on machine: String) -> (WorkspacePickerList.State, RunningWorkspace)? {
-        let folder = workspace.path.standardizedFileURL.path
-        let matches = { (row: RunningWorkspace) in
-            row.id != nil && row.isConfigured && row.machine == machine && row.folder.standardizedFileURL.path == folder
+    private var machineInFocus: String? { open.first { $0.id == current }?.machine }
+
+    private func isNewRow(at index: Int) -> Bool {
+        guard lines.indices.contains(index) else { return false }
+        switch lines[index].row {
+        case .newWorkspace, .newOnMachine, .add: return true
+        default: return false
         }
-        if let here = open.first(where: matches) { return (here.id == current ? .current : .open, here) }
-        return elsewhere.first(where: matches).map { (.otherWindow, $0) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -154,12 +154,16 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     // Placement reads `GitRepoStatus.repoRoot`, which arrives off-main, so a late probe re-places rows.
-    private func rebuild(animated: Bool = true) {
+    // Until the user moves it, the selection leaves a New row for a workspace that arrives, and follows a query's best match.
+    private func rebuild() {
         let heldIndex = selected
-        let held = rows.indices.contains(heldIndex) ? rowIdentity(at: heldIndex) : nil
+        let isDefault = selectionIsDefault
+        let follows = isDefault && (newWorkspaceName != nil || isNewRow(at: heldIndex))
+        let held = follows ? nil : rowIdentity(at: heldIndex)
         applyFilter(query: currentQuery)
-        if rows.indices.map(rowIdentity) != laidOutIdentities { refreshRows(animated: animated) }
-        reselect(byIdentity: held, near: heldIndex)
+        if lines.indices.map(rowIdentity) != laidOutIdentities { refreshRows(animated: true) }
+        reselect(byIdentity: held ?? rowIdentity(at: defaultSelectionIndex()), near: heldIndex)
+        selectionIsDefault = isDefault
         applyGitStatus()
     }
 
@@ -174,8 +178,9 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     // An open worktree keeps no `Worktree` of its own, so its row resolves back through the listings.
-    private func listedWorktree(at folder: URL) -> (worktree: Worktree, parent: Workspace)? {
-        let target = folder.standardizedFileURL
+    private func listedWorktree(of running: RunningWorkspace) -> (worktree: Worktree, parent: Workspace)? {
+        guard running.machine == nil else { return nil }
+        let target = running.folder.standardizedFileURL
         for workspace in entries {
             guard let listing = listings[workspace.path.standardizedFileURL] else { continue }
             for worktree in listing.worktrees {
@@ -186,23 +191,43 @@ final class RepoPickerOverlay: PaletteOverlay {
         return nil
     }
 
-    override func numberOfRows() -> Int { rows.count }
+    override func numberOfRows() -> Int { lines.count }
 
-    // New Workspace holds the selection until a query matches something, so a search that finds nothing makes one.
     override func defaultSelectionIndex() -> Int {
-        let selectable = rows.indices.filter { isSelectable(at: $0) }
-        guard let query = newWorkspaceName else {
-            let notCurrent = selectable.filter { state(at: $0) != .current }
-            return notCurrent.first { state(at: $0) != nil } ?? notCurrent.first ?? selectable.first ?? 0
+        let selectable = lines.indices.filter { isSelectable(at: $0) }
+        let workspaces = selectable.filter { !isNewRow(at: $0) }
+        return newWorkspaceName.map { bestMatch($0, among: workspaces) } ?? likeliestSwitch(among: workspaces)
+    }
+
+    private func likeliestSwitch(among workspaces: [Int]) -> Int {
+        let notCurrent = workspaces.filter { state(at: $0) != .current }
+        if let index = notCurrent.first(where: { state(at: $0) != nil }) ?? notCurrent.first { return index }
+        let new = lines.indices.filter { if case .newOnMachine = lines[$0].row { true } else { false } }
+        let inFocus = new.first {
+            if case .newOnMachine(let machine) = lines[$0].row { machine == machineInFocus } else { false }
         }
-        if let exact = selectable.first(where: { WorkspacePickerList.isNamed(rows[$0], query) }) { return exact }
-        let best = selectable.compactMap { index in WorkspacePickerList.score(rows[index], query).map { (index, $0) } }
-            .max { $0.1 < $1.1 }
-        return best?.0 ?? selectable.first ?? 0
+        return inFocus ?? new.first ?? 0
+    }
+
+    // A listed workspace no name matched is there for its machine's name. Add Workspace… fuzzily matches too many names
+    // a person might give a new workspace, so it holds the selection only while the query spells it.
+    private func bestMatch(_ query: String, among workspaces: [Int]) -> Int {
+        let branch = { WorkspacePickerRowView.branch(of: $0) }
+        if let exact = workspaces.first(where: {
+            WorkspacePickerList.isNamed(lines[$0].row, query, branch: branch)
+        }) {
+            return exact
+        }
+        let scored = workspaces.compactMap { index in
+            WorkspacePickerList.score(lines[index].row, query, branch: branch).map { (index: index, score: $0) }
+        }
+        if let match = scored.max(by: { $0.score < $1.score })?.index ?? workspaces.first { return match }
+        let add = lines.firstIndex { if case .add = $0.row { true } else { false } }
+        return add.flatMap { WorkspacePickerList.isSpelling(lines[$0].row, query) ? $0 : nil } ?? 0
     }
 
     private func state(at index: Int) -> WorkspacePickerList.State? {
-        switch rows[index] {
+        switch lines[index].row {
         case .open(let running): return running.id == current ? .current : .open
         case .elsewhere: return .otherWindow
         case .worktree(let worktree, let parent):
@@ -211,9 +236,6 @@ final class RepoPickerOverlay: PaletteOverlay {
             case .elsewhere: return .otherWindow
             case .closed: return nil
             }
-        case .machineWorkspace(let workspace, let machine): return running(workspace, on: machine)?.0
-        case .machineOpen(let running, let isHere):
-            return isHere ? (running.id == current ? .current : .open) : .otherWindow
         default: return nil
         }
     }
@@ -226,12 +248,12 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     override func makeRow(at index: Int) -> PaletteRowView {
-        switch rows[index] {
+        switch lines[index].row {
+        case .header(let title): return PaletteSectionHeader(title: title)
         case .newWorkspace:
-            return WorkspacePickerActionRowView(
-                icon: .newWorkspace, title: newWorkspaceName.map { "New Workspace “\($0)”" } ?? "New Workspace",
-                shortcut: Chord.displayed(.newWorkspace, in: GeneralConfig.current.keymap)?.displayGlyph,
-                emphasis: .listed)
+            return newRow(newWorkspaceName.map { "New Workspace “\($0)”" } ?? "New Workspace", showsShortcut: true)
+        case .newOnMachine(let machine):
+            return newRow(MachineWorkspaces.newTitle(on: machine), showsShortcut: machine == machineInFocus)
         case .add:
             return WorkspacePickerActionRowView(icon: .addWorkspace, title: "Add Workspace…", shortcut: nil)
         case .open(let workspace), .elsewhere(let workspace):
@@ -244,26 +266,25 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .worktree(let worktree, let parent):
             guard !removals.isRemoving(worktree.path) else { return WorkspacePickerRemovingRowView(worktree: worktree) }
             return WorkspacePickerRowView(worktree: worktree, parent: parent, state: state(at: index))
-        case .newOnMachine(let machine):
-            return WorkspacePickerActionRowView(
-                icon: .newWorkspace, title: MachineWorkspaces.newTitle(on: machine), shortcut: nil)
         case .machineWorkspace(let workspace, _):
-            return WorkspacePickerRowView(machineWorkspace: workspace, state: state(at: index))
-        case .machineOpen(let running, _):
-            return WorkspacePickerRowView(machineOpen: running, state: state(at: index))
+            return WorkspacePickerRowView(machineWorkspace: workspace)
         }
+    }
+
+    // The shortcut makes a workspace on the machine in focus, so only that machine's row carries it.
+    private func newRow(_ title: String, showsShortcut: Bool) -> WorkspacePickerActionRowView {
+        let chord = showsShortcut ? Chord.displayed(.newWorkspace, in: GeneralConfig.current.keymap) : nil
+        return WorkspacePickerActionRowView(
+            icon: .newWorkspace, title: title, shortcut: chord?.displayGlyph, emphasis: .listed)
+    }
+
+    override func updateRow(_ row: PaletteRowView, at index: Int) {
+        (row as? WorkspacePickerRowView)?.isContext = lines[index].isContext
     }
 
     private func openState(row: WorkspacePickerList.Row) -> WorkspaceOpenState {
         switch row {
-        case .newWorkspace, .add, .closedParent, .newOnMachine: return .closed
-        case .machineOpen(_, let isHere): return isHere ? .here : .elsewhere
-        case .machineWorkspace(let workspace, let machine):
-            switch running(workspace, on: machine)?.0 {
-            case .current?, .open?: return .here
-            case .otherWindow?: return .elsewhere
-            case nil: return .closed
-            }
+        case .header, .newWorkspace, .add, .closedParent, .newOnMachine, .machineWorkspace: return .closed
         case .open: return .here
         case .elsewhere: return .elsewhere
         case .workspace(let workspace): return openState(workspace.path)
@@ -273,11 +294,12 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     override func isSelectable(at index: Int) -> Bool {
-        switch rows[index] {
+        switch lines[index].row {
+        case .header: return false
         case .closedParent(_, let entry): return entry != nil
         case .open(let workspace), .elsewhere(let workspace): return removingWorktree(workspace) == nil
         case .worktree(let worktree, _): return !removals.isRemoving(worktree.path)
-        case .newWorkspace, .add, .workspace, .newOnMachine, .machineWorkspace, .machineOpen: return true
+        case .newWorkspace, .add, .workspace, .newOnMachine, .machineWorkspace: return true
         }
     }
 
@@ -305,14 +327,15 @@ final class RepoPickerOverlay: PaletteOverlay {
     func refreshRemovalState() { rebuild() }
 
     private func removingWorktree(_ running: RunningWorkspace) -> Worktree? {
-        guard running.isWorktree, let found = listedWorktree(at: running.folder),
+        guard running.isWorktree, let found = listedWorktree(of: running),
             removals.isRemoving(found.worktree.path)
         else { return nil }
         return found.worktree
     }
 
     override func rowIdentity(at index: Int) -> AnyHashable? {
-        switch rows[index] {
+        switch lines[index].row {
+        case .header(let title): return ["header", title]
         case .newWorkspace: return ["new", newWorkspaceName ?? ""]
         case .add: return ["add"]
         case .closedParent(let running, let entry):
@@ -331,42 +354,36 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .workspace(let workspace): return ["workspace", workspace.title]
         case .worktree(let worktree, _):
             return [
-                "worktree", worktree.path.path, removals.isRemoving(worktree.path) ? "removing" : "",
+                "worktree", worktree.path.path, worktree.branch ?? "", worktree.name,
+                removals.isRemoving(worktree.path) ? "removing" : "",
                 state(at: index)?.rawValue ?? "",
             ]
-        case .newOnMachine(let machine): return ["new on", machine]
+        case .newOnMachine(let machine): return ["new on", machine ?? "", machine == machineInFocus ? "in focus" : ""]
         case .machineWorkspace(let workspace, let machine):
-            return ["machine workspace", machine, workspace.title, state(at: index)?.rawValue ?? ""]
-        case .machineOpen(let running, _):
-            return [
-                "machine open", "\(running.window)", "\(running.id?.raw ?? -1)", running.name,
-                state(at: index)?.rawValue ?? "",
-            ]
+            return ["machine workspace", machine, workspace.title]
         }
     }
 
     override func applyFilter(query: String) {
-        let groups = WorkspacePickerList.groups(
+        let machines = WorkspacePickerList.machines(
             open: open, elsewhere: elsewhere, entries: entries, listings: listings,
             configured: configuredPaths, owners: worktreeOwners, machines: machineEntries)
-        rows = WorkspacePickerList.list(groups, query: newWorkspaceName(query))
+        lines = WorkspacePickerList.list(
+            machines, query: newWorkspaceName(query), branch: { WorkspacePickerRowView.branch(of: $0) })
     }
 
     override func returnAction(at index: Int) -> String? {
-        switch rows[index] {
+        switch lines[index].row {
         case .newWorkspace, .newOnMachine: return "New Workspace"
         case .add: return "Add Workspace"
         default: break
         }
-        return openState(row: rows[index]) == .closed ? "Open" : "Switch"
+        return openState(row: lines[index].row) == .closed ? "Open" : "Switch"
     }
 
     override func shortcutHints(at index: Int) -> [HintFooter.Hint] {
         let keymap = GeneralConfig.current.keymap
         var hints: [HintFooter.Hint] = []
-        if let chord = Chord.displayed(.newWorkspace, in: keymap) {
-            hints.append(HintFooter.Hint(keys: chord.displayGlyph, label: Self.newHintLabel))
-        }
         if createTarget != nil, let chord = Chord.displayed(.createWorktree, in: keymap) {
             hints.append(HintFooter.Hint(keys: chord.displayGlyph, label: "New Worktree"))
         }
@@ -386,19 +403,28 @@ final class RepoPickerOverlay: PaletteOverlay {
         let repo: URL
     }
 
+    // The configuration an open workspace came from, on its own machine.
+    private func entry(for running: RunningWorkspace) -> Workspace? {
+        let sitsHere = { (entry: Workspace) in
+            entry.path.standardizedFileURL.path == running.folder.standardizedFileURL.path
+        }
+        guard let machine = running.machine else { return entries.first(where: sitsHere) }
+        guard running.isConfigured else { return nil }
+        return machineEntries.first { $0.machine == machine }?.workspaces.first(where: sitsHere)
+    }
+
     var createTarget: CreateTarget? {
-        guard rows.indices.contains(selected) else { return nil }
-        switch rows[selected] {
-        case .newWorkspace, .add, .newOnMachine, .machineWorkspace, .machineOpen: return nil
+        guard lines.indices.contains(selected) else { return nil }
+        switch lines[selected].row {
+        case .header, .newWorkspace, .add, .newOnMachine, .machineWorkspace: return nil
         case .closedParent(_, let entry): return entry.map { CreateTarget(workspace: $0, repo: $0.path) }
         case .open(let row), .elsewhere(let row):
             if row.isWorktree {
-                guard let found = listedWorktree(at: row.folder) else { return nil }
+                guard let found = listedWorktree(of: row) else { return nil }
                 return CreateTarget(workspace: found.parent, repo: found.worktree.path)
             }
-            guard let entry = entries.first(where: { $0.path.standardizedFileURL == row.folder.standardizedFileURL })
-            else { return nil }
-            return CreateTarget(workspace: entry, repo: entry.path)
+            guard row.machine == nil else { return nil }
+            return entry(for: row).map { CreateTarget(workspace: $0, repo: $0.path) }
         case .workspace(let workspace):
             return CreateTarget(workspace: workspace, repo: workspace.path)
         case .worktree(let worktree, let parent):
@@ -407,27 +433,28 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     var selectedWorktree: (worktree: Worktree, parent: Workspace)? {
-        guard rows.indices.contains(selected) else { return nil }
-        switch rows[selected] {
+        guard lines.indices.contains(selected) else { return nil }
+        switch lines[selected].row {
         case .worktree(let worktree, let parent): return (worktree, parent)
         case .open(let row), .elsewhere(let row):
             guard row.isWorktree, row.removedWorktreeName == nil else { return nil }
-            return listedWorktree(at: row.folder)
+            return listedWorktree(of: row)
         default: return nil
         }
     }
 
     var selectedRemovedWorkspace: RunningWorkspace? {
-        guard rows.indices.contains(selected) else { return nil }
-        switch rows[selected] {
+        guard lines.indices.contains(selected) else { return nil }
+        switch lines[selected].row {
         case .open(let row), .elsewhere(let row): return row.removedWorktreeName == nil ? nil : row
         default: return nil
         }
     }
 
     override func activate(index: Int, modifiers: NSEvent.ModifierFlags) {
-        guard rows.indices.contains(index) else { return }
-        switch rows[index] {
+        guard lines.indices.contains(index) else { return }
+        switch lines[index].row {
+        case .header: break
         case .newWorkspace: onNewWorkspace(newWorkspaceName)
         case .add: onAddWorkspace()
         case .closedParent(_, let entry): if let entry { onChoose(entry, nil) }
@@ -437,30 +464,15 @@ final class RepoPickerOverlay: PaletteOverlay {
         case .elsewhere(let row):
             guard let id = row.id else { return }
             if onReveal(row.window, id) { return }
-            if let entry = entries.first(where: {
-                $0.path.standardizedFileURL == row.folder.standardizedFileURL
-            }) {
-                onChoose(entry, nil)
-                return
+            if let entry = entry(for: row) {
+                return row.machine == nil ? onChoose(entry, nil) : openOnMachine(row.machine, entry)
             }
             Log.info("workspace reveal found no window holding it", category: .workspace)
             elsewhere.removeAll { $0.window == row.window && $0.id == row.id }
             rebuild()
         case .workspace(let workspace): onChoose(workspace, nil)
         case .newOnMachine(let machine): openOnMachine(machine, nil)
-        case .machineWorkspace(let workspace, let machine):
-            switch running(workspace, on: machine) {
-            case (.otherWindow, let row)?: if let id = row.id, onReveal(row.window, id) { return }
-            case (_, let row)?: if let id = row.id { return onSwitch(id) }
-            case nil: break
-            }
-            openOnMachine(machine, workspace)
-        case .machineOpen(let running, let isHere):
-            guard let id = running.id else { return }
-            if isHere { return onSwitch(id) }
-            if onReveal(running.window, id) { return }
-            elsewhere.removeAll { $0.window == running.window && $0.id == id }
-            rebuild()
+        case .machineWorkspace(let workspace, let machine): openOnMachine(machine, workspace)
         case .worktree(let worktree, let parent):
             onChoose(
                 Self.workspace(
