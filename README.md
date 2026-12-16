@@ -158,11 +158,14 @@ unchanged.
 Use `zen setup agy --remove` to remove the plugin's shipped files.
 For Codex CLI, open `/hooks` after setup to review and
 trust the session hook. Launch Codex from a ZenTerm pane with
-`zen codex --workspace-access` to opt in to workspace writes and ZenTerm pane control
-for that session. Codex uses a local server for each pane. Programs launched in ZenTerm
-panes run with the pane shell’s permissions. Codex's
-legacy sandbox settings, including `--sandbox`, take precedence over the
-profile. Use `zen setup codex --remove` to uninstall the hook and skill.
+`zen codex --workspace-access` to add ZenTerm pane control to the configured
+Codex permission profile. With no configured profile, the flag opts in to
+workspace writes. Codex uses a local server for each pane. Programs launched in
+ZenTerm panes run with the pane shell's permissions. Profiles with default
+networking keep external destinations blocked. Profiles that use the Codex network
+proxy keep their rules. The launcher rejects legacy sandbox settings and
+arguments that change the permission context. Use `zen setup codex --remove`
+to uninstall the hook and skill.
 
 ![The Keep Awake popover from the sidebar footer, holding the Mac awake until the working agent finishes](docs/images/keep-awake.png)
 
