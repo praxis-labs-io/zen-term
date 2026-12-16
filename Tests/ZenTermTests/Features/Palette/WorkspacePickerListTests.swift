@@ -108,9 +108,9 @@ struct WorkspacePickerListTests {
         #expect(
             shape(WorkspacePickerList.list(machines, query: nil))
                 == [
-                    "# New", "new on:This Mac", "add", "# This Mac", "workspace:first", "worktree:feature-x",
-                    "workspace:second",
+                    "# New", "new on:This Mac", "add", "# This Mac", "workspace:first", "workspace:second",
                 ])
+        #expect(WorkspacePickerList.list(machines, query: nil).compactMap { $0.fold?.workspace } == [first.path])
     }
 
     @Test func anOpenWorkspacesUnopenedWorktree_joinsItsOpenGroup_andAnOpenOneIsNotRepeated() {
@@ -286,7 +286,90 @@ struct WorkspacePickerListTests {
 
         #expect(
             shape(WorkspacePickerList.list(machines, query: nil)).drop { $0 != "# This Mac" }
-                == ["# This Mac", "parent:", "open:opened", "elsewhere:app", "worktree:closed"])
+                == ["# This Mac", "parent:", "open:opened", "elsewhere:app"])
+        #expect(
+            shape(WorkspacePickerList.list(machines, query: nil).filter { $0.fold != nil }) == ["elsewhere:app"],
+            "the fold is on the row Tab can reach")
+    }
+
+    @Test func closedWorktreesStartFolded_withTheirCount_andOpenOnesStayOutsideTheFold() {
+        let (app, machines) = appWithOneOpenWorktree(closed: "fix-login", "misc")
+        var folds = WorkspacePickerFolds()
+
+        let folded = list(machines, query: nil, folds: &folds)
+
+        #expect(shape(folded) == ["open:app", "open:opened"])
+        #expect(
+            folded.map(\.fold)
+                == Array(
+                    repeating: WorkspacePickerList.Fold(workspace: app.path, count: 2, isUnfolded: false), count: 2))
+
+        folds.toggle(folded[0].fold!)
+        #expect(
+            shape(list(machines, query: nil, folds: &folds))
+                == ["open:app", "open:opened", "worktree:fix-login", "worktree:misc"])
+    }
+
+    @Test func aQueryUnfoldsOnlyToTheWorktreesItMatches_andANameAloneLeavesTheFold() {
+        let (_, machines) = appWithOneOpenWorktree(closed: "fix-login", "misc")
+        var folds = WorkspacePickerFolds()
+
+        let matched = list(machines, query: "login", folds: &folds)
+        #expect(shape(matched) == ["open:app", "worktree:fix-login"])
+        #expect(matched[0].fold?.count == 2, "the count is every closed worktree, not the matches")
+
+        let named = list(machines, query: "app", folds: &folds)
+        #expect(shape(named) == ["open:app", "open:opened"])
+        folds.toggle(named[0].fold!)
+        #expect(
+            shape(list(machines, query: "app", folds: &folds))
+                == ["open:app", "open:opened", "worktree:fix-login", "worktree:misc"])
+    }
+
+    @Test func aQueryMatchingTheWorkspaceAndAWorktree_unfoldsToTheMatch_andKeepsItsOpenWorktrees() {
+        let (_, machines) = appWithOneOpenWorktree(closed: "app-fix", "misc")
+        var folds = WorkspacePickerFolds()
+
+        #expect(
+            shape(list(machines, query: "app", folds: &folds)) == ["open:app", "open:opened", "worktree:app-fix"])
+    }
+
+    @Test func aFoldDuringAQuery_winsOverItsMatches_untilTheQueryChanges() {
+        let (_, machines) = appWithOneOpenWorktree(closed: "fix-login", "misc")
+        var folds = WorkspacePickerFolds()
+
+        folds.toggle(list(machines, query: "login", folds: &folds)[0].fold!)
+        #expect(shape(list(machines, query: "login", folds: &folds)) == ["open:app"])
+        #expect(shape(list(machines, query: "logi", folds: &folds)) == ["open:app", "worktree:fix-login"])
+        #expect(shape(list(machines, query: nil, folds: &folds)) == ["open:app", "open:opened"])
+    }
+
+    private func appWithOneOpenWorktree(
+        closed: String...
+    ) -> (app: Workspace, machines: [WorkspacePickerList.MachineGroups]) {
+        let app = workspace("app")
+        let opened = worktree("opened", branch: "opened")
+        let listings = [
+            app.path: WorktreeListing(
+                commonDir: root.appendingPathComponent("repo/.git"),
+                worktrees: [opened] + closed.map { worktree($0, branch: $0) })
+        ]
+        return (
+            app,
+            WorkspacePickerList.machines(
+                open: [running("app"), running("opened", folder: opened.path, isWorktree: true)], elsewhere: [],
+                entries: [app], listings: listings, configured: [app.path],
+                owners: WorkspacePickerList.owners(among: [app], listings: listings))
+        )
+    }
+
+    // Only the rows under This Mac's heading.
+    private func list(
+        _ machines: [WorkspacePickerList.MachineGroups], query: String?, folds: inout WorkspacePickerFolds
+    ) -> [WorkspacePickerList.Line] {
+        folds.follow(query: query)
+        let lines = WorkspacePickerList.list(machines, query: query, folds: folds)
+        return Array(lines.drop { if case .header("This Mac") = $0.row { false } else { true } }.dropFirst())
     }
 
     private func machine(

@@ -39,7 +39,12 @@ final class WorkspacePickerRowView: SelectableRowView {
     var isContext = false {
         didSet { if isContext != oldValue { renderTitle() } }
     }
+    var fold: WorkspacePickerList.Fold? {
+        didSet { if fold != oldValue { showFold() } }
+    }
+    var onToggleFold: () -> Void = {}
     private let churnLabel: NSTextField
+    private let foldCount = AppButton(variant: .quietLink, arrow: .folded)
     private var shownStatus: GitStatus?
     private(set) var statusRendersForTesting = 0
 
@@ -124,7 +129,10 @@ final class WorkspacePickerRowView: SelectableRowView {
                 title: title, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
                 ink: style.ink,
                 nesting: style.isChild ? .indented : .none),
-            accessories: { [churn, $0] })
+            accessories: { [foldCount] in [churn, $0, foldCount] })
+        foldCount.alignsByTitle = true
+        foldCount.isHidden = true
+        foldCount.onTap = { [weak self] in self?.onToggleFold() }
         applyGitStatus()
     }
 
@@ -174,11 +182,24 @@ final class WorkspacePickerRowView: SelectableRowView {
         return style.isChild && running?.pinnedName == nil ? "" : status.head ?? ""
     }
 
+    private func showFold() {
+        foldCount.isHidden = fold == nil
+        if let fold {
+            foldCount.setTitle("\(fold.count)")
+            foldCount.arrow = fold.isUnfolded ? .unfolded : .folded
+            foldCount.setAccessibilityHelp(fold.actionTitle)
+        }
+        announce(shownStatus ?? currentStatus)
+    }
+
     private func announce(_ status: GitStatus) {
         let git =
             status.removed.map { "worktree \($0), \(WorktreeOrigin.removedDetail)" }
             ?? status.head.map { Self.headDescription($0, worktree, isWorktree: style.isChild) }
-        let parts = [git, state?.rawValue].compactMap { $0 }
+        let worktrees = fold.map {
+            "\($0.count) closed \($0.count == 1 ? "worktree" : "worktrees"), \($0.isUnfolded ? "unfolded" : "folded")"
+        }
+        let parts = [git, state?.rawValue, worktrees].compactMap { $0 }
         setAccessibilityValue(parts.isEmpty ? nil : parts.joined(separator: ", "))
     }
 }

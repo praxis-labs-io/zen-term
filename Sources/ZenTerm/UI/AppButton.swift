@@ -3,15 +3,19 @@ import AppKit
 final class AppButton: NSButton, HoverSuppressing {
     enum Variant { case primary, secondary, muted, destructive, link, quietLink }
 
-    // Where a link goes: further into the app, or out to the browser.
+    // Where a link goes, further into the app or out to the browser, or whether what it folds is showing.
     enum Arrow {
         case within
         case outside
+        case folded
+        case unfolded
 
         var symbol: String {
             switch self {
             case .within: return "arrow.right"
             case .outside: return "arrow.up.right"
+            case .folded: return "chevron.right"
+            case .unfolded: return "chevron.down"
             }
         }
     }
@@ -31,7 +35,9 @@ final class AppButton: NSButton, HoverSuppressing {
 
     private let variant: Variant
     private let symbolName: String?
-    private let arrow: Arrow?
+    var arrow: Arrow? {
+        didSet { if arrow != oldValue { restyle() } }
+    }
     private var labelText: String
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [weak self] in self?.restyle() }, focusChanged: { [weak self] in self?.restyle() })
