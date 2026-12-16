@@ -554,7 +554,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   window, so the ordering stays in `AppDelegate`.
 - **The ⌘P picker is grouped by machine, under `PaletteSectionHeader`s.** New comes first: a New Workspace
   row for This Mac and for each connected machine whose layout this app can write, then Add Workspace….
-  A section per machine follows, This Mac first, and a machine with nothing to list has none. Inside one, this
+  A section per machine follows, This Mac first, and a machine with nothing to list has none. With no
+  other machine the row is New Workspace and the section is Workspaces, as in the sidebar. Inside one, this
   window's `WorkspaceOrder` groups come first, then the groups the other windows report through
   `openWorkspacesElsewhere` (so an unconfigured workspace running elsewhere is listed too), then
   the configured workspaces no window has open, in config order. Another machine's configured workspaces are the ones its own

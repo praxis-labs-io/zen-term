@@ -54,7 +54,7 @@ struct WorkspacePickerListTests {
 
         #expect(
             shape(WorkspacePickerList.list(machines, query: nil)) == [
-                "# New", "new on:This Mac", "add", "# This Mac", "open:alpha", "workspace:gamma",
+                "# New", "new", "add", "# Workspaces", "open:alpha", "workspace:gamma",
             ])
     }
 
@@ -66,7 +66,7 @@ struct WorkspacePickerListTests {
 
         #expect(
             shape(WorkspacePickerList.list(machines, query: "app")) == [
-                "new", "# This Mac", "open:apple", "workspace:app",
+                "new", "# Workspaces", "open:apple", "workspace:app",
             ])
     }
 
@@ -77,7 +77,7 @@ struct WorkspacePickerListTests {
 
         #expect(
             shape(WorkspacePickerList.list(machines, query: "web"))
-                == ["new", "# This Mac", "workspace:web-a", "workspace:web-b"])
+                == ["new", "# Workspaces", "workspace:web-a", "workspace:web-b"])
     }
 
     @Test func aQueryMatchingOnlyAWorktree_keepsItUnderItsParent() {
@@ -90,7 +90,7 @@ struct WorkspacePickerListTests {
 
         #expect(
             shape(WorkspacePickerList.list(machines, query: "login"))
-                == ["new", "# This Mac", "workspace:app", "worktree:fix/login"])
+                == ["new", "# Workspaces", "workspace:app", "worktree:fix/login"])
         #expect(WorkspacePickerList.list(machines, query: "login").map(\.isContext) == [false, false, true, false])
         #expect(!WorkspacePickerList.list(machines, query: "app").contains { $0.isContext })
     }
@@ -108,7 +108,7 @@ struct WorkspacePickerListTests {
         #expect(
             shape(WorkspacePickerList.list(machines, query: nil))
                 == [
-                    "# New", "new on:This Mac", "add", "# This Mac", "workspace:first", "workspace:second",
+                    "# New", "new", "add", "# Workspaces", "workspace:first", "workspace:second",
                 ])
         #expect(WorkspacePickerList.list(machines, query: nil).compactMap { $0.fold?.workspace } == [first.path])
     }
@@ -139,7 +139,7 @@ struct WorkspacePickerListTests {
 
         #expect(
             shape(WorkspacePickerList.list(machines, query: nil)) == [
-                "# New", "new on:This Mac", "add", "# This Mac", "parent:app", "open:wt",
+                "# New", "new", "add", "# Workspaces", "parent:app", "open:wt",
             ])
     }
 
@@ -256,7 +256,7 @@ struct WorkspacePickerListTests {
             open: [], elsewhere: [], entries: [workspace("app")], listings: [:], configured: [], owners: [:])
 
         #expect(shape(WorkspacePickerList.list(machines, query: "add")) == ["new", "add"])
-        #expect(shape(WorkspacePickerList.list(machines, query: "app")) == ["new", "# This Mac", "workspace:app"])
+        #expect(shape(WorkspacePickerList.list(machines, query: "app")) == ["new", "# Workspaces", "workspace:app"])
     }
 
     @Test func anOpenWorktree_isFoundByTheBranchItShows_itsFolderAndItsWorkspaceName() {
@@ -285,8 +285,8 @@ struct WorkspacePickerListTests {
             owners: WorkspacePickerList.owners(among: [app], listings: listings))
 
         #expect(
-            shape(WorkspacePickerList.list(machines, query: nil)).drop { $0 != "# This Mac" }
-                == ["# This Mac", "parent:", "open:opened", "elsewhere:app"])
+            shape(WorkspacePickerList.list(machines, query: nil)).drop { $0 != "# Workspaces" }
+                == ["# Workspaces", "parent:", "open:opened", "elsewhere:app"])
         #expect(
             shape(WorkspacePickerList.list(machines, query: nil).filter { $0.fold != nil }) == ["elsewhere:app"],
             "the fold is on the row Tab can reach")
@@ -420,13 +420,13 @@ struct WorkspacePickerListTests {
         )
     }
 
-    // Only the rows under This Mac's heading.
+    // Only the rows under the heading.
     private func list(
         _ machines: [WorkspacePickerList.MachineGroups], query: String?, folds: inout WorkspacePickerFolds
     ) -> [WorkspacePickerList.Line] {
         folds.follow(query: query)
         let lines = WorkspacePickerList.list(machines, query: query, folds: folds)
-        return Array(lines.drop { if case .header("This Mac") = $0.row { false } else { true } }.dropFirst())
+        return Array(lines.drop { if case .header("Workspaces") = $0.row { false } else { true } }.dropFirst())
     }
 
     private func machine(

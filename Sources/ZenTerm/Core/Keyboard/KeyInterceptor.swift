@@ -97,7 +97,7 @@ final class KeyInterceptor {
     }
 
     func route(_ event: NSEvent) -> NSEvent? {
-        if event.type == .keyDown { PointerRest.keyboardDidTakeOver() }
+        if event.type == .keyDown { PointerRest.restUntilPointerMoves() }
         if let captureHandler {
             captureHandler(event)
             return nil

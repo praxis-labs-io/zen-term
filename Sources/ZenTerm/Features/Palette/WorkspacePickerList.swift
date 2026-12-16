@@ -228,19 +228,25 @@ enum WorkspacePickerList {
         _ machines: [MachineGroups], query: String?, folds: WorkspacePickerFolds = WorkspacePickerFolds(),
         branch: (RunningWorkspace) -> String? = { _ in nil }
     ) -> [Line] {
+        let isAlone = machines.count == 1
         guard let query else {
-            let machineRows = machines.filter(\.opensWorkspaces).map { Row.newOnMachine($0.machine) }
+            let machineRows =
+                isAlone ? [.newWorkspace] : machines.filter(\.opensWorkspaces).map { Row.newOnMachine($0.machine) }
             let new: [Row] = [.header(newHeading)] + machineRows + [.add]
             return new.map { Line(row: $0) }
-                + machines.flatMap { headed($0, $0.groups.flatMap { lines(of: $0, folds: folds) }) }
+                + machines.flatMap { headed($0, $0.groups.flatMap { lines(of: $0, folds: folds) }, isAlone: isAlone) }
         }
         let new: [Row] = score(.add, query) == nil ? [.newWorkspace] : [.newWorkspace, .add]
         return new.map { Line(row: $0) }
-            + machines.flatMap { headed($0, ranked($0, matching: query, folds: folds, branch: branch)) }
+            + machines.flatMap {
+                headed($0, ranked($0, matching: query, folds: folds, branch: branch), isAlone: isAlone)
+            }
     }
 
-    private static func headed(_ machine: MachineGroups, _ lines: [Line]) -> [Line] {
-        lines.isEmpty ? [] : [Line(row: .header(MachineWorkspaces.title(of: machine.machine)))] + lines
+    // Names no machine until there is a second one, as the sidebar does.
+    private static func headed(_ machine: MachineGroups, _ lines: [Line], isAlone: Bool) -> [Line] {
+        let title = isAlone ? SidebarSectionItem.workspacesTitle : MachineWorkspaces.title(of: machine.machine)
+        return lines.isEmpty ? [] : [Line(row: .header(title))] + lines
     }
 
     private static func lines(of group: Group, folds: WorkspacePickerFolds) -> [Line] {
