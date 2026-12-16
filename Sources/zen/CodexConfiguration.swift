@@ -1,5 +1,6 @@
 import ControlProtocol
 import Foundation
+import Synchronization
 import WorktreeKit
 
 #if canImport(Darwin)
@@ -100,6 +101,9 @@ struct CodexConfiguration: Decodable {
     }
 
     private struct ConfigResult: Decodable {
+        private enum CodingKeys: String, CodingKey { case config, layers }
+        private enum ProfileKey: String, CodingKey { case defaultPermissions }
+
         struct Layer: Decodable {
             struct Source: Decodable {
                 let type: String
@@ -111,9 +115,19 @@ struct CodexConfiguration: Decodable {
 
         let config: CodexConfiguration
         let layers: [Layer]
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            let configFields = try fields.nestedContainer(keyedBy: ProfileKey.self, forKey: .config)
+            _ = try configFields.decode(String?.self, forKey: .defaultPermissions)
+            config = try fields.decode(CodexConfiguration.self, forKey: .config)
+            layers = try fields.decode([Layer].self, forKey: .layers)
+        }
     }
 
     private struct RequirementsResult: Decodable {
+        private enum CodingKeys: String, CodingKey { case requirements }
+
         struct Requirements: Decodable {
             let allowedPermissionProfiles: JSONValue?
             let allowedSandboxModes: JSONValue?
@@ -121,6 +135,11 @@ struct CodexConfiguration: Decodable {
         }
 
         let requirements: Requirements?
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            requirements = try fields.decode(Requirements?.self, forKey: .requirements)
+        }
     }
 
     static func read(environment: [String: String]) throws -> Self {
@@ -151,54 +170,73 @@ struct CodexConfiguration: Decodable {
         try writer.write(contentsOf: input)
         let command = AgentLauncher.envCommand(
             for: "codex", arguments: ["app-server", "--listen", "stdio://"], environment: environment)
+        let replies = Mutex(ProbeReplies())
         let result = Subprocess.run(
             URL(fileURLWithPath: command[0]), Array(command.dropFirst()), timeout: 5,
-            input: (
-                pipe,
-                { output in
-                    let replies = replies(in: output)
-                    return replies[1] != nil && replies[2] != nil
-                }
-            ))
+            input: (pipe, { chunk in replies.withLock { $0.consume(chunk) } }))
         guard case .success(let output) = result, output.status == 0 else {
             throw ZenFailure.app(
                 "Couldn't read Codex permissions. Check that Codex supports permission profiles and its config loads.")
         }
 
-        let replies = replies(in: Data(output.stdout.utf8))
-        guard let config = replies[1]?["result"] as? [String: Any],
-            let requirements = replies[2]?["result"] as? [String: Any],
-            let fields = config["config"] as? [String: Any], fields.keys.contains("default_permissions"),
-            requirements.keys.contains("requirements")
-        else {
-            throw ZenFailure.app(
-                "Codex did not return its permission configuration. Check that Codex supports permission profiles.")
-        }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let managed = try decoder.decode(
-            RequirementsResult.self, from: JSONSerialization.data(withJSONObject: requirements)
-        ).requirements
-        guard managed?.allowedPermissionProfiles == nil, managed?.allowedSandboxModes == nil, managed?.network == nil
-        else {
-            throw ZenFailure.app(
-                "ZenTerm socket access requires a Codex profile without managed sandbox or network settings.")
-        }
-        let resultConfig = try decoder.decode(ConfigResult.self, from: JSONSerialization.data(withJSONObject: config))
-        guard !resultConfig.layers.contains(where: { $0.name.type == "project" && $0.disabledReason != nil }) else {
-            throw ZenFailure.app("Trust this project in Codex before using ZenTerm socket access.")
-        }
-        return resultConfig.config
+        return try replies.withLock { try $0.configuration() }
     }
 
-    private static func replies(in output: Data) -> [Int: [String: Any]] {
-        var replies: [Int: [String: Any]] = [:]
-        for line in output.split(separator: 0x0A) {
-            guard let reply = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                let id = reply["id"] as? Int, id == 1 || id == 2
-            else { continue }
-            replies[id] = reply
+    struct ProbeReplies {
+        private struct Reply: Decodable {
+            private enum CodingKeys: String, CodingKey { case id, result }
+
+            let id: Int
+            let config: ConfigResult?
+            let requirements: RequirementsResult?
+
+            init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: CodingKeys.self)
+                id = try fields.decode(Int.self, forKey: .id)
+                config = id == 1 ? try? fields.decode(ConfigResult.self, forKey: .result) : nil
+                requirements = id == 2 ? try? fields.decode(RequirementsResult.self, forKey: .result) : nil
+            }
         }
-        return replies
+
+        private let decoder: JSONDecoder
+        private var pending = Data()
+        private var replies: [Int: Reply] = [:]
+
+        init() {
+            decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+        }
+
+        mutating func consume(_ chunk: Data) -> Bool {
+            var unread = chunk[...]
+            while let newline = unread.firstIndex(of: 0x0A) {
+                pending.append(unread[..<newline])
+                if let reply = try? decoder.decode(Reply.self, from: pending), reply.id == 1 || reply.id == 2 {
+                    replies[reply.id] = reply
+                }
+                pending = Data()
+                unread = unread[(newline + 1)...]
+            }
+            pending.append(unread)
+            return replies.count == 2
+        }
+
+        func configuration() throws -> CodexConfiguration {
+            guard let resultConfig = replies[1]?.config, let requirements = replies[2]?.requirements else {
+                throw ZenFailure.app(
+                    "Codex did not return its permission configuration. Check that Codex supports permission profiles.")
+            }
+            let managed = requirements.requirements
+            guard managed?.allowedPermissionProfiles == nil, managed?.allowedSandboxModes == nil,
+                managed?.network == nil
+            else {
+                throw ZenFailure.app(
+                    "ZenTerm socket access requires a Codex profile without managed sandbox or network settings.")
+            }
+            guard !resultConfig.layers.contains(where: { $0.name.type == "project" && $0.disabledReason != nil }) else {
+                throw ZenFailure.app("Trust this project in Codex before using ZenTerm socket access.")
+            }
+            return resultConfig.config
+        }
     }
 }

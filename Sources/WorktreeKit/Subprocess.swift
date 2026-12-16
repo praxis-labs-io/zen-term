@@ -45,7 +45,8 @@ public nonisolated enum Subprocess {
     }
 
     /// Runs a child with bounded waits when a timeout is supplied, and drains both output pipes.
-    /// For a request on stdin, preload the input pipe and supply the stdout condition that closes its writer.
+    /// For a request on stdin, preload the input pipe and supply a predicate that receives each new stdout chunk.
+    /// Returning true closes the input writer while stdout and stderr continue draining.
     public static func run(
         _ executable: URL, _ args: [String], in dir: URL? = nil, timeout: TimeInterval? = nil,
         gate: LaunchGate? = nil, input: (pipe: Pipe, closeAfterOutput: @Sendable (Data) -> Bool)? = nil
@@ -118,7 +119,7 @@ public nonisolated enum Subprocess {
                         let chunk = reader.availableData
                         guard !chunk.isEmpty else { break }
                         data.append(chunk)
-                        if input.closeAfterOutput(data) { break }
+                        if input.closeAfterOutput(chunk) { break }
                     }
                 }
                 data.append(reader.readDataToEndOfFile())

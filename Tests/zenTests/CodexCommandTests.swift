@@ -12,6 +12,40 @@ final class CodexCommandTests: XCTestCase {
         return try decoder.decode(CodexConfiguration.self, from: Data(json.utf8))
     }
 
+    func test_probeWaitsForCompleteRepliesAcrossChunks() throws {
+        var replies = CodexConfiguration.ProbeReplies()
+        XCTAssertFalse(
+            replies.consume(
+                Data(
+                    """
+                    not JSON
+                    {"id":0,"result":{}}
+                    {"id":2,"result":{"requirements":null}}
+                    {"id":1,"result":{"config":{"default_permissions":":read-only"},"layers":[{
+                    """.utf8)))
+        XCTAssertFalse(replies.consume(Data(#""name":{"type":"user"},"config":{"padding":""#.utf8)))
+        let chunk = Data(repeating: 0x78, count: 4096)
+        for _ in 0..<16 {
+            XCTAssertFalse(replies.consume(chunk))
+        }
+        XCTAssertFalse(replies.consume(Data(#""}}]}}"#.utf8)))
+        XCTAssertTrue(replies.consume(Data("\n".utf8)))
+        XCTAssertEqual(try replies.configuration().defaultPermissions, ":read-only")
+    }
+
+    func test_probeRejectsMissingPermissionFields() {
+        for (config, requirements) in [("{}", #"{"requirements":null}"#), (#"{"default_permissions":null}"#, "{}")] {
+            var replies = CodexConfiguration.ProbeReplies()
+            let output = """
+                {"id":1,"result":{"config":\(config),"layers":[]}}
+                {"id":2,"result":\(requirements)}
+
+                """
+            XCTAssertTrue(replies.consume(Data(output.utf8)))
+            XCTAssertThrowsError(try replies.configuration())
+        }
+    }
+
     func test_launchPreservesTheActiveProfileAndItsNetworkPolicy() throws {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
         let environment = paneEnvironment.merging(["CODEX_PERMISSION_PROFILE": "workspace-secrets"]) { _, active in
