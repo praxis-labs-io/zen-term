@@ -45,7 +45,8 @@ final class RepoPickerWorktreeRowTests {
         #expect(shape(of: overlay).prefix(4) == ["# New", "new", "add", "# Workspaces"])
         #expect(
             overlay.rowViews.compactMap { ($0 as? WorkspacePickerRowView)?.state } == [.open, .otherWindow],
-            "open rows say where they are open, closed ones say nothing")
+            "open rows know where they are open, for VoiceOver and the icon")
+        #expect(shownStateWords(in: overlay) == [], "Current is the only state word a row shows")
     }
 
     @Test func aListingThatMovesNoRow_stillNamesTheSelectedWorktreesActions() {
@@ -103,6 +104,7 @@ final class RepoPickerWorktreeRowTests {
         arrow(into: overlay)
 
         #expect(selectedShape(in: overlay) == "workspace:beta", "not the one already showing")
+        #expect(shownStateWords(in: overlay) == ["Current"])
     }
 
     @Test func aClosedParent_isFoundByTheTitleItShows_afterAConfigRename() {
@@ -254,7 +256,7 @@ final class RepoPickerWorktreeRowTests {
         #expect(Style.ghost.icon(isOpen: false) == .closedWorkspace)
     }
 
-    @Test func anOpenWorktreeRow_saysOpen_andKeepsItsBranch() throws {
+    @Test func anOpenWorktreeRow_showsNoStateWord_andKeepsItsBranch() throws {
         let repo = path("alpha")
         let tree = worktree(repo, "one")
         let overlay = makeRepoPicker(
@@ -265,7 +267,7 @@ final class RepoPickerWorktreeRowTests {
 
         let row = try worktreeRow(in: overlay)
         #expect(row.state == .open)
-        #expect(label(in: row, saying: "Open") != nil)
+        #expect(label(in: row, saying: "Open") == nil)
         #expect(row.title == "one")
     }
 
@@ -1173,6 +1175,10 @@ final class RepoPickerWorktreeRowTests {
         type("", into: overlay)
 
         #expect(listed(in: overlay) == before)
+    }
+
+    private func shownStateWords(in overlay: RepoPickerOverlay) -> [String] {
+        overlay.rowViews.compactMap { ($0 as? WorkspacePickerRowView)?.content.titleSuffix }
     }
 
     private func selectedShape(in overlay: RepoPickerOverlay) -> String? {

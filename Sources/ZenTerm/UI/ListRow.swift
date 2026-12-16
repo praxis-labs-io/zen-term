@@ -111,7 +111,7 @@ class ListRow: ControlView, ThemeReapplying {
     }
     // Shows and hides in place: a list builds each row once.
     var showsTitleAccessory = true {
-        didSet { if showsTitleAccessory != oldValue { placeTitleAccessory() } }
+        didSet { titleAccessory?.isHidden = !showsTitleAccessory }
     }
     var footnote: NSView? {
         didSet {
@@ -127,9 +127,8 @@ class ListRow: ControlView, ThemeReapplying {
     private let stack = NSStackView()
     // Kept across rebuilds, so a row that re-renders on hover keeps the label its layout and callers hold.
     private let titleLabel = NSTextField(labelWithString: "")
-    // Sits between the title and its suffix on the title's first baseline, so it must report one.
+    // Sits after the title and its suffix on the title's first baseline, so it must report one.
     private let titleAccessory: NSView?
-    private weak var accessorizedLine: NSStackView?
     // Kept across rebuilds too, or a theme change restarts its animation from the first frame.
     private lazy var spinner: Spinner = {
         let spinner = Spinner()
@@ -286,6 +285,7 @@ class ListRow: ControlView, ThemeReapplying {
         return lines
     }
 
+    // No gap before the accessory: its own padding spaces it and keeps its click target off the text.
     private func titleLine(_ title: NSTextField, _ chrome: ChromeTheme) -> NSView {
         let suffix = content.titleSuffix.map { text in
             let label = NSTextField(labelWithString: text)
@@ -295,26 +295,19 @@ class ListRow: ControlView, ThemeReapplying {
             label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
             return label
         }
-        let after = [titleAccessory, suffix].compactMap { $0 }
+        let after = [suffix, titleAccessory].compactMap { $0 }
         guard !after.isEmpty else { return title }
         let line = NSStackView(views: [title] + after)
         line.orientation = .horizontal
         line.alignment = .firstBaseline
         line.spacing = Self.titleLineGap
         if let titleAccessory {
-            line.setCustomSpacing(0, after: titleAccessory)
-            accessorizedLine = line
-            placeTitleAccessory()
+            line.setCustomSpacing(0, after: suffix ?? title)
+            titleAccessory.isHidden = !showsTitleAccessory
         }
         line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         line.setContentHuggingPriority(.defaultLow, for: .horizontal)
         return line
-    }
-
-    // A shown accessory takes no gap: its own padding spaces it and keeps its click target off the title.
-    private func placeTitleAccessory() {
-        titleAccessory?.isHidden = !showsTitleAccessory
-        accessorizedLine?.setCustomSpacing(showsTitleAccessory ? 0 : Self.titleLineGap, after: titleLabel)
     }
 
     // The second line starts where the title's text does, not under the glyph.

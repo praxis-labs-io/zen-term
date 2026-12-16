@@ -130,7 +130,8 @@ final class WorkspacePickerRowView: SelectableRowView {
         churnLabel = churn
         super.init(
             Content(
-                title: title, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
+                title: title, titleSuffix: state == .current ? state?.rawValue : nil,
+                leading: .process(style.icon(isOpen: state != nil)),
                 ink: style.ink,
                 nesting: style.isChild ? .indented : .none),
             titleAccessory: foldSlot,

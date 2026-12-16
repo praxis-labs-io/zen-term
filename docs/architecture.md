@@ -571,7 +571,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   when no workspace is listed and the query starts its name. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
-  is listed once. Its unopened worktrees sit in a fold (`WorkspacePickerList.Fold`): the lead has a chevron after its name, and every
+  is listed once. Its unopened worktrees sit in a fold (`WorkspacePickerList.Fold`): the lead has a chevron after its name and state word, and every
   open of the picker starts folded. `toggleFold(at:)` is Tab and a click on the chevron. `WorkspacePickerFolds` holds what is
   unfolded, and apart from that what Tab did during the current query, which a new query drops. A query unfolds a group to
   the unopened worktrees it matches. One that matches only the workspace's name leaves it folded, and Tab shows them all.
@@ -1037,7 +1037,7 @@ New modal surfaces compose the existing primitives.
   (`PaletteOverlay.actionsPlacement`), pinned to the footer. A reload while it records keeps the command
   selected, found by its action. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
   and an armed one takes every key.
-  A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
+  A row's qualifier (the picker's Current, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and
   shortcut.
 - **Forms share one scaffold.** `FormValidation` collects each field's message through
