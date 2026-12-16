@@ -57,6 +57,12 @@ struct ShortcutCaptureTests {
         #expect(try judge(.character("k")) == .refuse("Add at least one modifier (⌘ ⇧ ⌥ ⌃)."))
     }
 
+    @Test func aKeyTheConfigCannotHold_isRefused() throws {
+        #expect(
+            try judge(.chord(" ", .option, keyCode: 49)) == .refuse("This key can't be a shortcut."),
+            "a saved space reads back as no key")
+    }
+
     @Test func anOccupiedChord_isRefused_namingItsOwner() throws {
         let expected = "⌘T is already bound to \(CommandCatalog.title(for: .newTab))."
         #expect(try judge(.chord("t", .command, keyCode: 17), ownAction: .closePane) == .refuse(expected))

@@ -133,6 +133,16 @@ struct ShortcutWriterTests {
         #expect(throws: ShortcutWriter.Failure(message: "⌘J is already bound to lazygit.")) {
             try ShortcutWriter.applying(.reset, to: .scrollToSelection, in: held)
         }
+        let beaten = config(
+            "float = title:lazygit command:lazygit key:cmd+j\nkeybind = new_tab=cmd+j\n"
+                + "keybind = scroll_to_selection=cmd+shift+opt+ctrl+y\n")
+        #expect(beaten.keymap[Chord(command: true, key: "j")] == .newTab)
+        #expect(
+            throws: ShortcutWriter.Failure(message: "⌘J is already bound to lazygit."),
+            "the reset frees it for the float"
+        ) {
+            try ShortcutWriter.applying(.reset, to: .scrollToSelection, in: beaten)
+        }
     }
 
     @Test func aToolFloat_hasNoRemoveOrReset_andScratchHasBoth() {
@@ -153,7 +163,7 @@ struct ShortcutWriterTests {
     func aToolFloat_refusesToLoseItsShortcut(_ edit: ShortcutWriter.Edit) {
         let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
         #expect(throws: ShortcutWriter.Failure(message: "A tool float needs a shortcut.")) {
-            try ShortcutWriter.applying(edit, toFloat: "lazygit", in: floats)
+            try ShortcutWriter.floatChord(for: edit, of: "lazygit", in: floats)
         }
     }
 
@@ -161,14 +171,14 @@ struct ShortcutWriterTests {
         let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
         let title = CommandCatalog.title(for: .splitVertical)
         #expect(throws: ShortcutWriter.Failure(message: "⌘D is already bound to \(title).")) {
-            try ShortcutWriter.applying(.bind(Self.splitVerticalDefault), toFloat: "lazygit", in: floats)
+            try ShortcutWriter.floatChord(for: .bind(Self.splitVerticalDefault), of: "lazygit", in: floats)
         }
     }
 
     @Test func save_onAToolFloat_changesOnlyItsKey() async throws {
         let before = """
             font-size = 15
-            float = order:1 title:"My Tool" key:cmd+shift+opt+ctrl+u icon:hammer command:"a b" width:0.5 git:true toolbar:false  # mine
+            float = order:1 title:"My Tool" key:cmd+shift+opt+ctrl+u icon:hammer command:""$TOOL" "my tool"" made-up:1 width:0.5 git:true toolbar:false  # mine
             float = order:2 title:other key:cmd+shift+opt+ctrl+o command:true
             keybind = new_tab=none
 
@@ -192,6 +202,18 @@ struct ShortcutWriterTests {
 
         #expect(result == .failure(.init(message: "This tool float is no longer in the config.")))
         #expect(try text(in: root) == before)
+    }
+
+    @Test func save_onAToolFloatGoneFromTheFileAlone_fails() async throws {
+        let root = try makeRoot(config: "float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+u\n")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let edited = "font-size = 15\n"
+        try edited.write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+
+        let result = await save(.bind(Self.unused), to: .toggleToolFloat("lazygit"))
+
+        #expect(result == .failure(.init(message: "This tool float is no longer in the config.")))
+        #expect(try text(in: root) == edited)
     }
 
     @Test func everyPaletteCommand_savesAShortcutTheConfigReadsBack() throws {

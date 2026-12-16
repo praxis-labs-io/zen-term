@@ -11,17 +11,40 @@ nonisolated enum ConfigWriter {
         floatRemovals: Set<String> = [],
         configRoot: URL
     ) throws {
+        try edit(configRoot) { lines in
+            for (key, value) in scalars { setScalar(key, value, in: &lines) }
+            for key in removals { removeScalar(key, in: &lines) }
+            if let keybinds { applyKeybinds(keybinds, to: &lines) }
+            if !floatUpserts.isEmpty || !floatRemovals.isEmpty {
+                applyFloats(upserts: floatUpserts, removals: floatRemovals, in: &lines)
+            }
+        }
+    }
+
+    /// Returns false when no line holds the float. Leaves the rest of its line as written, since a hand-written
+    /// command's quotes do not survive `serializeFloat`.
+    static func setKey(_ chord: Chord, ofFloat id: String, configRoot: URL) throws -> Bool {
+        var found = false
+        try edit(configRoot) { lines in
+            guard let index = lines.firstIndex(where: { floatID(of: $0) == id }) else { return }
+            let line = lines[index]
+            guard let equals = line.firstIndex(of: "=") else { return }
+            let end = ConfigText.commentStart(in: line) ?? line.endIndex
+            let tokens = ToolFloatParser.tokenize(line[line.index(after: equals)..<end])
+            guard let key = tokens.last(where: { $0.hasPrefix("key:") }) else { return }
+            lines[index].replaceSubrange(key.startIndex..<key.endIndex, with: "key:\(chord.configToken)")
+            found = true
+        }
+        return found
+    }
+
+    private static func edit(_ configRoot: URL, _ change: (inout [String]) -> Void) throws {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
         let url = ConfigFolder.generalConfig(in: configRoot)
         let existing = try ConfigFileIO.readExistingOrEmpty(url)
 
         var lines = splitLines(existing)
-        for (key, value) in scalars { setScalar(key, value, in: &lines) }
-        for key in removals { removeScalar(key, in: &lines) }
-        if let keybinds { applyKeybinds(keybinds, to: &lines) }
-        if !floatUpserts.isEmpty || !floatRemovals.isEmpty {
-            applyFloats(upserts: floatUpserts, removals: floatRemovals, in: &lines)
-        }
+        change(&lines)
 
         var output = lines.joined(separator: "\n")
         if !output.isEmpty { output += "\n" }

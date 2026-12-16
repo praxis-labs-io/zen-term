@@ -34,7 +34,8 @@ struct CommandPaletteShortcutTests {
 
         var field: NSTextField? { Palette.field(in: overlay, for: overlay) }
         var selectedTitle: String? {
-            overlay.rowViews.compactMap { $0 as? SelectableRowView }.first { $0.isSelected }?.title
+            guard overlay.rowViews.indices.contains(overlay.selected) else { return nil }
+            return (overlay.rowViews[overlay.selected] as? SelectableRowView)?.title
         }
         var bubble: KeybindHintBubble? { overlay.subviews.compactMap { $0 as? KeybindHintBubble }.first }
 
@@ -194,9 +195,14 @@ struct CommandPaletteShortcutTests {
         palette.capturer.feed(try Self.chordKey.event())
         palette.answer(.success(nil))
 
-        palette.overlay.cancel()
+        let field = try #require(palette.field)
+        let escape = #selector(NSResponder.cancelOperation(_:))
+        let claimed = palette.overlay.control(field, textView: NSTextView(), doCommandBy: escape)
+
+        #expect(claimed, "an unclaimed Escape reaches the palette, which closes")
         #expect(palette.bubble == nil)
         #expect(palette.dismissals == 0)
+        #expect(!palette.overlay.control(field, textView: NSTextView(), doCommandBy: escape))
     }
 
     @Test func aFailureAfterTheRecorderClosed_isAToast() throws {

@@ -1236,7 +1236,7 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   parses to `.builtIn`.
 - **`ToolFloatCatalog.all` is `builtIns + GeneralConfig.current.floats`.** Scratch (⌘;)
   is the one built-in, one per tab. `scratch` is a reserved id, and its chord is edited on
-  the Shortcuts card or in the palette. `ShortcutWriter` saves a config float's chord to the `key:` field of its
+  the Shortcuts card or in the palette. `ShortcutWriter` saves a config float's chord by replacing the `key:` field on its
   `float =` line, and every other command's to a `keybind =` line.
 - **`SessionFontSize.points`** is the running size, never persisted, bounded by
   `SessionFontSize.range`. It re-seeds inside `AppConfig.reload()` before the broadcast,

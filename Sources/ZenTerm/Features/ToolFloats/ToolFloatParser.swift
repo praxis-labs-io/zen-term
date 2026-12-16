@@ -38,7 +38,7 @@ enum ToolFloatParser {
 
     nonisolated static func fields(_ value: String) -> [String: String] {
         var fields: [String: String] = [:]
-        for token in tokenize(value) {
+        for token in tokenize(value[...]) {
             guard let colon = token.firstIndex(of: ":") else { continue }
             let field = String(token[..<colon])
             let raw = String(token[token.index(after: colon)...])
@@ -188,24 +188,11 @@ enum ToolFloatParser {
         return URL(fileURLWithPath: PathDisplay.expandingHome(trimmed)).standardizedFileURL
     }
 
-    nonisolated private static func tokenize(_ value: String) -> [String] {
-        var tokens: [String] = []
-        var current = ""
+    nonisolated static func tokenize(_ value: Substring) -> [Substring] {
         var inQuotes = false
-        for character in value {
-            if character == "\"" {
-                inQuotes.toggle()
-                current.append(character)
-            } else if character.isWhitespace, !inQuotes {
-                if !current.isEmpty {
-                    tokens.append(current)
-                    current = ""
-                }
-            } else {
-                current.append(character)
-            }
+        return value.split { character in
+            if character == "\"" { inQuotes.toggle() }
+            return character.isWhitespace && !inQuotes
         }
-        if !current.isEmpty { tokens.append(current) }
-        return tokens
     }
 }

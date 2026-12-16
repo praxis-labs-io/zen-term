@@ -71,13 +71,13 @@ final class ShortcutRecorder {
         saving({ ShortcutWriter.resetAll(completion: $0) }, completion: completion)
     }
 
+    // Holds itself until the save answers, so a failure is reported after its owner has gone.
     private func saving(
         _ start: (@escaping ShortcutWriter.Completion) -> Void, completion: @escaping ShortcutWriter.Completion
     ) {
         guard !isSaving else { return }
         isSaving = true
-        start { [weak self] result in
-            guard let self else { return }
+        start { [self] result in
             self.isSaving = false
             completion(result)
         }
@@ -86,8 +86,7 @@ final class ShortcutRecorder {
     private func record(_ edit: ShortcutWriter.Edit) {
         guard let session, !isSaving else { return }
         capture.stopListening()
-        save(edit, to: session.action) { [weak self] result in
-            guard let self else { return }
+        save(edit, to: session.action) { [self] result in
             switch result {
             case .success(let displaced): self.finish(edit, displaced: displaced, for: session)
             case .failure(let failure):

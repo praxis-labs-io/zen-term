@@ -25,7 +25,7 @@ nonisolated struct ToolFloat: Equatable, Sendable {
     enum Scope { case window, tab }
 
     let persist: Persistence
-    var toggle: Chord
+    let toggle: Chord
     var showsInToolbar: Bool = true
     var scope: Scope = .window
 }

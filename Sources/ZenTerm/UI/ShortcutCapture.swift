@@ -11,10 +11,16 @@ final class ShortcutCapture {
 
     static let unavailableMessage = "Shortcut capture is unavailable."
     static let requiredMessage = "A tool float needs a shortcut."
+    static let unwritableMessage = "This key can't be a shortcut."
+
+    static func takenMessage(_ chord: Chord, by owner: KeyInterceptor.ReservedChord) -> String {
+        "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
+    }
 
     private let capturer: KeybindCapturing?
     private(set) var bubble: KeybindHintBubble?
     private var backdrop: NSView?
+    private var dismissObservers: [NSObjectProtocol] = []
     private var closeTimer: DispatchWorkItem?
     private var listen: (() -> Void)?
     /// Every window shares one capturer, so a capture ends only listening it started.
@@ -51,11 +57,12 @@ final class ShortcutCapture {
         guard chord.command || chord.shift || chord.option || chord.control else {
             return "Add at least one modifier (⌘ ⇧ ⌥ ⌃)."
         }
+        guard Chord.parse(chord.configToken) == chord else { return unwritableMessage }
         if let menuItem = MenuShortcuts.owner(of: chord) {
             return "\(chord.displayGlyph) is the \(menuItem) menu shortcut."
         }
         if let owner = keymap[chord], owner != ownAction {
-            return "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
+            return takenMessage(chord, by: owner)
         }
         return nil
     }
@@ -151,10 +158,14 @@ final class ShortcutCapture {
         host.addSubview(bubble)
         self.bubble = bubble
         bubble.place(near: anchor)
+        guard let window = host.window else { return }
+        dismissObservers = HoverCardView.windowDismissObservers(in: window, onDismiss: onDismiss)
     }
 
     private func hideHint() {
         listen = nil
+        for dismissObserver in dismissObservers { NotificationCenter.default.removeObserver(dismissObserver) }
+        dismissObservers = []
         bubble?.removeFromSuperview()
         bubble = nil
         backdrop?.removeFromSuperview()

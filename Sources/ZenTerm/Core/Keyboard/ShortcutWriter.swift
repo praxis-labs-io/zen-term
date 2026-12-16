@@ -12,9 +12,11 @@ enum ShortcutWriter {
         let owner: KeyInterceptor.ReservedChord
     }
 
-    struct Failure: Error, Equatable {
+    nonisolated struct Failure: Error, Equatable {
         let message: String
     }
+
+    private static let floatGone = Failure(message: "This tool float is no longer in the config.")
 
     typealias Completion = (Result<Displacement?, Failure>) -> Void
 
@@ -45,31 +47,25 @@ enum ShortcutWriter {
             return (overrides, nil)
         case .reset:
             let defaults = KeymapDefaults.chords(of: action)
-            let held = defaults.filter { chord in config.keymap[chord].flatMap { configFloatID($0) } != nil }
-            if let chord = held.first, held.count == defaults.count,
-                let reason = ShortcutCapture.refusal(of: chord, ownAction: action, keymap: config.keymap)
-            {
-                throw Failure(message: reason)
+            let held = defaults.compactMap { chord in floatHolding(chord, in: config).map { (chord, $0) } }
+            if let (chord, float) = held.first, held.count == defaults.count {
+                throw Failure(message: ShortcutCapture.takenMessage(chord, by: float))
             }
             overrides.bind(action, to: defaults)
             return (overrides, defaultChordConflict(for: action, in: config))
         }
     }
 
-    static func applying(
-        _ edit: Edit, toFloat id: String, in config: GeneralConfig
-    ) throws(Failure) -> ToolFloat {
-        guard var float = config.floats.first(where: { $0.id == id }) else {
-            throw Failure(message: "This tool float is no longer in the config.")
-        }
+    static func floatChord(for edit: Edit, of id: String, in config: GeneralConfig) throws(Failure) -> Chord {
+        guard config.floats.contains(where: { $0.id == id }) else { throw floatGone }
         guard case .bind(let chord) = edit else { throw Failure(message: ShortcutCapture.requiredMessage) }
+        guard chord.key != "\"" else { throw Failure(message: ShortcutCapture.unwritableMessage) }
         if let reason = ShortcutCapture.refusal(
             of: chord, ownAction: .toggleToolFloat(id), keymap: config.keymap)
         {
             throw Failure(message: reason)
         }
-        float.toggle = chord
-        return float
+        return chord
     }
 
     static func save(
@@ -78,8 +74,10 @@ enum ShortcutWriter {
         var displaced: Displacement?
         write {
             if let id = configFloatID(action) {
-                let float = try applying(edit, toFloat: id, in: .current)
-                return { try ConfigWriter.apply(floatUpserts: [float], configRoot: $0) }
+                let chord = try floatChord(for: edit, of: id, in: .current)
+                return { [floatGone] in
+                    guard try ConfigWriter.setKey(chord, ofFloat: id, configRoot: $0) else { throw floatGone }
+                }
             }
             let change = try applying(edit, to: action, in: .current)
             displaced = change.displaced
@@ -121,6 +119,12 @@ enum ShortcutWriter {
         return id
     }
 
+    // Reads the float's own line: a `keybind =` that beats it now may be gone once the reset is written.
+    private static func floatHolding(_ chord: Chord, in config: GeneralConfig) -> KeyInterceptor.ReservedChord? {
+        if let owner = config.keymap[chord], configFloatID(owner) != nil { return owner }
+        return config.floats.first { $0.toggle == chord }.map { .toggleToolFloat($0.id) }
+    }
+
     private static func isAtDefault(
         _ action: KeyInterceptor.ReservedChord, in overrides: KeymapOverrides
     ) -> Bool {
@@ -135,7 +139,8 @@ enum ShortcutWriter {
             .sorted { $0.configToken < $1.configToken }
             .lazy
             .compactMap { chord -> Displacement? in
-                guard let owner = config.keymap[chord], owner != action, configFloatID(owner) == nil else { return nil }
+                guard let owner = config.keymap[chord], owner != action, floatHolding(chord, in: config) == nil
+                else { return nil }
                 return Displacement(chord: chord, owner: owner)
             }
             .first

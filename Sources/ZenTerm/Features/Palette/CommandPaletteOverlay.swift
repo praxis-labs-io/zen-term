@@ -23,7 +23,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
     private(set) var pageLookup: Task<Void, Never>?
     private var filteredQuery = ""
     // Kept for its query, so a config reload brings the open rows back with the rest.
-    private var foundPages: (query: String, commands: [PaletteCommand])?
+    private var foundPages: [PaletteCommand]?
 
     private let recorder: ShortcutRecorder
     private let onShortcutFailed: (ToastContent) -> Void
@@ -122,7 +122,10 @@ final class CommandPaletteOverlay: PaletteOverlay {
     /// preselects a command the query did not name.
     override func applyFilter(query: String) {
         pageLookup?.cancel()
-        if query != filteredQuery { recorder.end() }
+        if query != filteredQuery {
+            recorder.end()
+            foundPages = nil
+        }
         filteredQuery = query
         let q = query.trimmingCharacters(in: .whitespaces)
         namesCategories = !q.isEmpty
@@ -147,14 +150,14 @@ final class CommandPaletteOverlay: PaletteOverlay {
                     return a.command.title.localizedCaseInsensitiveCompare(b.command.title) == .orderedAscending
                 }
                 .map { .command($0.command) }
-            if let foundPages, foundPages.query == q {
-                rows.insert(contentsOf: foundPages.commands.map { .command($0) }, at: 0)
+            if let foundPages {
+                rows.insert(contentsOf: foundPages.map { .command($0) }, at: 0)
                 return
             }
             pageLookup = Task { [weak self, folder, local] in
                 let pages = await CommandCatalog.pageCommands(for: q, folder: folder, local: local)
                 guard let self, !Task.isCancelled else { return }
-                self.foundPages = (q, pages)
+                self.foundPages = pages
                 guard !pages.isEmpty else { return }
                 let insert = {
                     self.rows.insert(contentsOf: pages.map { .command($0) }, at: 0)
@@ -212,8 +215,9 @@ final class CommandPaletteOverlay: PaletteOverlay {
     }
 
     override func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        let closesRecorder = sel == #selector(NSResponder.cancelOperation(_:)) && recorder.isOpen
         recorder.end()
-        return super.control(control, textView: textView, doCommandBy: sel)
+        return closesRecorder || super.control(control, textView: textView, doCommandBy: sel)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
