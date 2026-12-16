@@ -10,19 +10,19 @@
 # malformed `env` line is dropped, a `carry` entry that leaves the workspace is dropped,
 # and nothing here can crash the app (bad lines are logged and skipped). Manage workspaces
 # from inside the app too, in Settings → Workspaces (add / edit / delete / reorder), or the
-# Add Workspace… row at the foot of the ⌘P picker. A workspace added either way opens.
+# Add Workspace… row under New in the ⌘P picker. A workspace added either way opens.
 # Hand-edits to this file are picked up the next time you open the ⌘P picker (or on
 # restart).
 #
 # The section header is the title: it's shown in the picker and names the workspace in the
 # sidebar, so it's independent of the folder name (`[ZenTerm]` can point at ~/Dev/zen-term).
 #
-# Order: the picker lists closed workspaces in the order their sections appear here, so
-# to put one first, move its whole `[Title]` block up. (Above them, what is already
-# running is listed in the order the sidebar holds it.) ⌥↑/⌥↓ on a row in Settings → Workspaces
-# does the same edit for you. A comment sitting directly on a header moves with it; a
-# comment with a blank line under it stays where it is, so a banner at the top of the
-# file keeps its place.
+# Order: the picker groups workspaces by machine. Under This Mac it lists closed ones in the
+# order their sections appear here, so to put one first, move its whole `[Title]` block up.
+# (Above them, what is already running is listed in the order the sidebar holds it.)
+# ⌥↑/⌥↓ on a row in Settings → Workspaces does the same edit for you. A comment sitting
+# directly on a header moves with it; a comment with a blank line under it stays where it
+# is, so a banner at the top of the file keeps its place.
 #
 # Tabs: a `tab` line starts a tab, and the main / right / bottom / focus lines under it
 # belong to that tab until the next `tab` line. `tab = name` names it, and the tab bar

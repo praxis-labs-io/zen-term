@@ -3,17 +3,25 @@ import WorktreeKit
 
 enum WorkspacePickerList {
     enum Row {
+        case header(String)
+        // The search row, which makes a workspace on the machine in focus.
         case newWorkspace
+        // Nil is this Mac.
+        case newOnMachine(String?)
+        case add
         case open(RunningWorkspace)
         case elsewhere(RunningWorkspace)
         case closedParent(RunningWorkspace, entry: Workspace?)
-        case add
         case workspace(Workspace)
         case worktree(Worktree, parent: Workspace)
-        case newOnMachine(String)
+        // A workspace another machine configures, with none open for it.
         case machineWorkspace(Workspace, machine: String)
-        // An open workspace on another machine that no configured row of that machine stands for.
-        case machineOpen(RunningWorkspace, isHere: Bool)
+    }
+
+    struct Line {
+        let row: Row
+        // A parent a query keeps only because one of its worktrees matched.
+        var isContext = false
     }
 
     enum State: String {
@@ -22,17 +30,24 @@ enum WorkspacePickerList {
         case otherWindow = "Other window"
     }
 
-    enum Placement { case here, elsewhere, closed, machine }
+    enum Placement { case here, elsewhere, closed }
 
-    // Another machine's configured workspaces list under its New Workspace row.
     struct MachineEntries {
         let machine: String
-        let workspaces: [Workspace]
+        let opensWorkspaces: Bool
+        var workspaces: [Workspace] = []
     }
 
     struct Group {
         let placement: Placement
         var rows: [Row]
+    }
+
+    struct MachineGroups {
+        // Nil is this Mac.
+        let machine: String?
+        let opensWorkspaces: Bool
+        let groups: [Group]
     }
 
     // Decided from config order, never the filtered list, so a query can't move a worktree to another parent.
@@ -49,19 +64,37 @@ enum WorkspacePickerList {
         return owners
     }
 
-    // A worktree mirrors its parent's configuration, so its unopened siblings join the first group its parent leads.
-    static func groups(
+    // This Mac first, then the listed machines in order, then any machine only an open workspace names.
+    static func machines(
         open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], listings: [URL: WorktreeListing],
         configured: Set<URL>, owners: [URL: URL], machines: [MachineEntries] = []
+    ) -> [MachineGroups] {
+        var machines = machines
+        for name in (open + elsewhere).compactMap(\.machine) where !machines.contains(where: { $0.machine == name }) {
+            machines.append(MachineEntries(machine: name, opensWorkspaces: false))
+        }
+        let here = MachineGroups(
+            machine: nil, opensWorkspaces: true,
+            groups: thisMacGroups(
+                open: open.filter { $0.machine == nil }, elsewhere: elsewhere.filter { $0.machine == nil },
+                entries: entries, listings: listings, configured: configured, owners: owners))
+        return [here]
+            + machines.map { entry in
+                MachineGroups(
+                    machine: entry.machine, opensWorkspaces: entry.opensWorkspaces,
+                    groups: groups(
+                        of: entry, open: open.filter { $0.machine == entry.machine },
+                        elsewhere: elsewhere.filter { $0.machine == entry.machine }))
+            }
+    }
+
+    // A worktree mirrors its parent's configuration, so its unopened siblings join the first group its parent leads.
+    private static func thisMacGroups(
+        open: [RunningWorkspace], elsewhere: [RunningWorkspace], entries: [Workspace], listings: [URL: WorktreeListing],
+        configured: Set<URL>, owners: [URL: URL]
     ) -> [Group] {
-        let onMachines = open.map { ($0, true) } + elsewhere.map { ($0, false) }
-        let open = open.filter { $0.machine == nil }
-        let elsewhere = elsewhere.filter { $0.machine == nil }
         let listed = listed(open, elsewhere)
         var placed: Set<URL> = []
-        func entry(at folder: URL) -> Workspace? {
-            entries.first { $0.path.standardizedFileURL == folder.standardizedFileURL }
-        }
         func closedWorktrees(of parent: Workspace) -> [Row] {
             let path = parent.path.standardizedFileURL
             guard let listing = listings[path], owners[listing.commonDir ?? path] == path,
@@ -74,40 +107,53 @@ enum WorkspacePickerList {
                 .map { .worktree($0, parent: parent) }
         }
 
-        var groups: [Group] = []
         var leads: Set<URL> = listed
-        for (running, placement) in [(open, Placement.here), (elsewhere, .elsewhere)] {
-            for members in grouped(running) {
+        let running = runningGroups(open: open, elsewhere: elsewhere) { lead in
+            let folder = lead.folder.standardizedFileURL
+            let parent = entries.first { $0.path.standardizedFileURL == folder }
+            let opensParent = leads.insert(folder).inserted
+            guard lead.id == nil else { return (nil, parent.map(closedWorktrees) ?? []) }
+            return opensParent ? (parent, parent.map(closedWorktrees) ?? []) : (nil, [])
+        }
+        return running
+            + entries.filter { !leads.contains($0.path.standardizedFileURL) }.map {
+                Group(placement: .closed, rows: [.workspace($0)] + closedWorktrees(of: $0))
+            }
+    }
+
+    // Its folders are not on this Mac, so they compare as paths, and its closed parent only labels its worktrees.
+    private static func groups(
+        of entry: MachineEntries, open: [RunningWorkspace], elsewhere: [RunningWorkspace]
+    ) -> [Group] {
+        let titles = Dictionary(entry.workspaces.map { ($0.path.standardizedFileURL.path, $0.title) }) { first, _ in
+            first
+        }
+        func titled(_ running: RunningWorkspace) -> RunningWorkspace {
+            var running = running
+            running.configuredTitle = running.isConfigured ? titles[running.folder.standardizedFileURL.path] : nil
+            return running
+        }
+        let listed = Set((open + elsewhere).filter(\.isConfigured).map { $0.folder.standardizedFileURL.path })
+        return runningGroups(open: open.map(titled), elsewhere: elsewhere.map(titled)) { _ in (nil, []) }
+            + entry.workspaces.filter { !listed.contains($0.path.standardizedFileURL.path) }.map {
+                Group(placement: .closed, rows: [.machineWorkspace($0, machine: entry.machine)])
+            }
+    }
+
+    private static func runningGroups(
+        open: [RunningWorkspace], elsewhere: [RunningWorkspace],
+        completing: (RunningWorkspace) -> (entry: Workspace?, worktrees: [Row])
+    ) -> [Group] {
+        [(open, Placement.here), (elsewhere, .elsewhere)].flatMap { running, placement in
+            grouped(running).map { members in
                 let lead = members[0]
-                let folder = lead.folder.standardizedFileURL
-                let parent = entry(at: folder)
-                let opensParent = !leads.contains(folder)
-                leads.insert(folder)
-                var rows: [Row] = [
-                    lead.id == nil ? .closedParent(lead, entry: opensParent ? parent : nil) : row(lead, placement)
-                ]
-                rows += members.dropFirst().map { row($0, placement) }
-                if let parent { rows += closedWorktrees(of: parent) }
-                groups.append(Group(placement: placement, rows: rows))
+                let (entry, worktrees) = completing(lead)
+                let first = lead.id == nil ? Row.closedParent(lead, entry: entry) : row(lead, placement)
+                return Group(
+                    placement: placement,
+                    rows: [first] + members.dropFirst().map { row($0, placement) } + worktrees)
             }
         }
-        for workspace in entries where !leads.contains(workspace.path.standardizedFileURL) {
-            groups.append(Group(placement: .closed, rows: [.workspace(workspace)] + closedWorktrees(of: workspace)))
-        }
-        return groups
-            + machines.map { entries in
-                Group(
-                    placement: .machine,
-                    rows: [.newOnMachine(entries.machine)]
-                        + entries.workspaces.map { .machineWorkspace($0, machine: entries.machine) }
-                        + onMachines.filter { running, _ in
-                            running.id != nil && running.machine == entries.machine
-                                && !(running.isConfigured
-                                    && entries.workspaces.contains {
-                                        $0.path.standardizedFileURL.path == running.folder.standardizedFileURL.path
-                                    })
-                        }.map { .machineOpen($0, isHere: $1) })
-            }
     }
 
     private static func row(_ running: RunningWorkspace, _ placement: Placement) -> Row {
@@ -126,22 +172,47 @@ enum WorkspacePickerList {
         return groups
     }
 
-    static func list(_ groups: [Group], query: String?) -> [Row] {
-        guard let query else { return groups.flatMap(\.rows) + [.add] }
-        return [.newWorkspace] + ranked(groups, matching: query).flatMap { $0 } + [.add]
+    static let newHeading = "New"
+
+    static func list(
+        _ machines: [MachineGroups], query: String?, branch: (RunningWorkspace) -> String? = { _ in nil }
+    ) -> [Line] {
+        guard let query else {
+            let machineRows = machines.filter(\.opensWorkspaces).map { Row.newOnMachine($0.machine) }
+            let new: [Row] = [.header(newHeading)] + machineRows + [.add]
+            return new.map { Line(row: $0) }
+                + machines.flatMap { machine in headed(machine, machine.groups.flatMap(\.rows).map { Line(row: $0) }) }
+        }
+        let new: [Row] = score(.add, query) == nil ? [.newWorkspace] : [.newWorkspace, .add]
+        return new.map { Line(row: $0) }
+            + machines.flatMap { headed($0, ranked($0, matching: query, branch: branch)) }
+    }
+
+    private static func headed(_ machine: MachineGroups, _ lines: [Line]) -> [Line] {
+        lines.isEmpty ? [] : [Line(row: .header(MachineWorkspaces.title(of: machine.machine)))] + lines
     }
 
     // Ranks within each placement, so a worktree never leaves its parent and an open group never drops below a closed one.
-    private static func ranked(_ groups: [Group], matching query: String) -> [[Row]] {
-        let scored = groups.compactMap { group -> (placement: Placement, score: Int, title: String, rows: [Row])? in
+    // A query that names another machine keeps everything on it, below what the query names itself.
+    private static func ranked(
+        _ machine: MachineGroups, matching query: String, branch: (RunningWorkspace) -> String?
+    ) -> [Line] {
+        let isNamed = machine.machine.flatMap { FuzzyMatch.score(query, $0) } != nil
+        let scored = machine.groups.compactMap {
+            group -> (placement: Placement, score: Int, title: String, lines: [Line])? in
             let lead = group.rows[0]
-            let leadScore = score(lead, query)
+            let leadScore = score(lead, query, branch: branch)
             let children = Array(group.rows.dropFirst())
-            let hits = leadScore != nil ? children : children.filter { score($0, query) != nil }
-            guard let best = leadScore ?? hits.compactMap({ score($0, query) }).max() else { return nil }
-            return (group.placement, best, title(of: lead), [lead] + hits)
+            let hits = children.filter { score($0, query, branch: branch) != nil }
+            let best = leadScore ?? hits.compactMap { score($0, query, branch: branch) }.max()
+            guard best != nil || isNamed else { return nil }
+            let keepsAll = leadScore != nil || isNamed
+            return (
+                group.placement, best ?? .min, title(of: lead),
+                [Line(row: lead, isContext: !keepsAll)] + (keepsAll ? children : hits).map { Line(row: $0) }
+            )
         }
-        return [Placement.here, .elsewhere, .closed, .machine].flatMap { placement in
+        return [Placement.here, .elsewhere, .closed].flatMap { placement in
             scored.filter { $0.placement == placement }
                 .enumerated()
                 .sorted { a, b in
@@ -149,38 +220,52 @@ enum WorkspacePickerList {
                     guard placement == .closed else { return a.offset < b.offset }
                     return a.element.title.localizedCaseInsensitiveCompare(b.element.title) == .orderedAscending
                 }
-                .map(\.element.rows)
+                .flatMap(\.element.lines)
         }
+    }
+
+    // A renamed worktree shows its name, any other its branch, as its sidebar row does.
+    static func title(of running: RunningWorkspace, branch: String?) -> String {
+        guard running.isWorktree else { return running.name }
+        return running.pinnedName ?? branch ?? running.originName ?? running.name
     }
 
     private static func title(of row: Row) -> String {
         switch row {
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return entry.title
-        case .newOnMachine(let machine): return machine
-        case .open(let running), .elsewhere(let running), .closedParent(let running, nil), .machineOpen(let running, _):
-            return running.name
+        case .open(let running), .elsewhere(let running), .closedParent(let running, nil): return running.name
         case .worktree(let worktree, _): return worktree.name
-        case .newWorkspace, .add: return ""
+        case .header, .newWorkspace, .newOnMachine, .add: return ""
         }
     }
 
-    static func names(of row: Row) -> [String] {
+    static func names(of row: Row, branch: (RunningWorkspace) -> String? = { _ in nil }) -> [String] {
         switch row {
-        case .newWorkspace, .add, .closedParent(_, nil): return []
+        case .header, .newWorkspace, .newOnMachine, .closedParent(_, nil): return []
+        case .add: return ["Add Workspace"]
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return [entry.title]
-        case .newOnMachine(let machine): return [MachineWorkspaces.newTitle(on: machine)]
-        case .open(let running), .elsewhere(let running), .machineOpen(let running, _): return [running.name]
+        case .open(let running), .elsewhere(let running):
+            guard running.isWorktree else { return [running.name, running.configuredTitle].compactMap { $0 } }
+            let branch = branch(running)
+            return [
+                title(of: running, branch: branch), branch ?? running.originName, running.folder.lastPathComponent,
+                running.name,
+            ].compactMap { $0 }
         case .worktree(let worktree, _): return [worktree.path.lastPathComponent, worktree.name]
         }
     }
 
-    static func score(_ row: Row, _ query: String) -> Int? {
-        names(of: row).compactMap { FuzzyMatch.score(query, $0) }.max()
+    static func score(_ row: Row, _ query: String, branch: (RunningWorkspace) -> String? = { _ in nil }) -> Int? {
+        names(of: row, branch: branch).compactMap { FuzzyMatch.score(query, $0) }.max()
     }
 
     // Fuzzy scores tie a whole name with a prefix of a longer one, so typing a name in full picks that row.
-    static func isNamed(_ row: Row, _ query: String) -> Bool {
-        names(of: row).contains { $0.caseInsensitiveCompare(query) == .orderedSame }
+    static func isNamed(_ row: Row, _ query: String, branch: (RunningWorkspace) -> String? = { _ in nil }) -> Bool {
+        names(of: row, branch: branch).contains { $0.caseInsensitiveCompare(query) == .orderedSame }
+    }
+
+    static func isSpelling(_ row: Row, _ query: String) -> Bool {
+        names(of: row).contains { $0.range(of: query, options: [.anchored, .caseInsensitive]) != nil }
     }
 
     // Built from every running row, never the filtered ones: a query must not make a workspace look closed.
