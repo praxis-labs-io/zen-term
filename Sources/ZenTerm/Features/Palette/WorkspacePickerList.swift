@@ -22,6 +22,14 @@ enum WorkspacePickerList {
         let row: Row
         // A parent a query keeps only because one of its worktrees matched.
         var isContext = false
+        // On every row of a workspace that has closed worktrees, shown or not.
+        var fold: Fold?
+    }
+
+    struct Fold: Equatable {
+        let workspace: URL
+        let count: Int
+        let isUnfolded: Bool
     }
 
     enum State: String {
@@ -175,41 +183,66 @@ enum WorkspacePickerList {
     static let newHeading = "New"
 
     static func list(
-        _ machines: [MachineGroups], query: String?, branch: (RunningWorkspace) -> String? = { _ in nil }
+        _ machines: [MachineGroups], query: String?, folds: WorkspacePickerFolds = WorkspacePickerFolds(),
+        branch: (RunningWorkspace) -> String? = { _ in nil }
     ) -> [Line] {
         guard let query else {
             let machineRows = machines.filter(\.opensWorkspaces).map { Row.newOnMachine($0.machine) }
             let new: [Row] = [.header(newHeading)] + machineRows + [.add]
             return new.map { Line(row: $0) }
-                + machines.flatMap { machine in headed(machine, machine.groups.flatMap(\.rows).map { Line(row: $0) }) }
+                + machines.flatMap { headed($0, $0.groups.flatMap { lines(of: $0, folds: folds) }) }
         }
         let new: [Row] = score(.add, query) == nil ? [.newWorkspace] : [.newWorkspace, .add]
         return new.map { Line(row: $0) }
-            + machines.flatMap { headed($0, ranked($0, matching: query, branch: branch)) }
+            + machines.flatMap { headed($0, ranked($0, matching: query, folds: folds, branch: branch)) }
     }
 
     private static func headed(_ machine: MachineGroups, _ lines: [Line]) -> [Line] {
         lines.isEmpty ? [] : [Line(row: .header(MachineWorkspaces.title(of: machine.machine)))] + lines
     }
 
+    private static func lines(of group: Group, folds: WorkspacePickerFolds) -> [Line] {
+        let (open, closed) = split(group)
+        let fold = fold(over: closed) { folds.isUnfolded($0, searchMatches: nil) }
+        return (open + (fold?.isUnfolded == true ? closed : [])).map { Line(row: $0, fold: fold) }
+    }
+
+    private static func split(_ group: Group) -> (open: [Row], closed: [Row]) {
+        let isClosed = { (row: Row) in if case .worktree = row { true } else { false } }
+        return (group.rows.filter { !isClosed($0) }, group.rows.filter(isClosed))
+    }
+
+    private static func fold(over closed: [Row], isUnfolded: (URL) -> Bool) -> Fold? {
+        guard case .worktree(_, let parent)? = closed.first else { return nil }
+        let workspace = parent.path.standardizedFileURL
+        return Fold(workspace: workspace, count: closed.count, isUnfolded: isUnfolded(workspace))
+    }
+
     // Ranks within each placement, so a worktree never leaves its parent and an open group never drops below a closed one.
     // A query that names another machine keeps everything on it, below what the query names itself.
     private static func ranked(
-        _ machine: MachineGroups, matching query: String, branch: (RunningWorkspace) -> String?
+        _ machine: MachineGroups, matching query: String, folds: WorkspacePickerFolds,
+        branch: (RunningWorkspace) -> String?
     ) -> [Line] {
         let isNamed = machine.machine.flatMap { FuzzyMatch.score(query, $0) } != nil
         let scored = machine.groups.compactMap {
             group -> (placement: Placement, score: Int, title: String, lines: [Line])? in
-            let lead = group.rows[0]
+            func matches(_ row: Row) -> Bool { score(row, query, branch: branch) != nil }
+            let (open, closed) = split(group)
+            let lead = open[0]
             let leadScore = score(lead, query, branch: branch)
-            let children = Array(group.rows.dropFirst())
-            let hits = children.filter { score($0, query, branch: branch) != nil }
-            let best = leadScore ?? hits.compactMap { score($0, query, branch: branch) }.max()
+            let best =
+                leadScore ?? group.rows.dropFirst().compactMap { score($0, query, branch: branch) }.max()
             guard best != nil || isNamed else { return nil }
-            let keepsAll = leadScore != nil || isNamed
+            let keepsOpen = leadScore != nil || isNamed
+            let closedMatches = closed.filter(matches)
+            let fold = fold(over: closed) { folds.isUnfolded($0, searchMatches: !closedMatches.isEmpty) }
+            let children = open.dropFirst().filter { keepsOpen || matches($0) }
+            let unfolded = closedMatches.isEmpty ? closed : closedMatches
             return (
                 group.placement, best ?? .min, title(of: lead),
-                [Line(row: lead, isContext: !keepsAll)] + (keepsAll ? children : hits).map { Line(row: $0) }
+                [Line(row: lead, isContext: !keepsOpen, fold: fold)]
+                    + (children + (fold?.isUnfolded == true ? unfolded : [])).map { Line(row: $0, fold: fold) }
             )
         }
         return [Placement.here, .elsewhere, .closed].flatMap { placement in

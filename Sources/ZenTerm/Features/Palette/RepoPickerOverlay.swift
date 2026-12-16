@@ -28,6 +28,9 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var worktreeOwners: [URL: URL] = [:]
     private let configuredPaths: Set<URL>
     private var lines: [WorkspacePickerList.Line] = []
+    private var folds = WorkspacePickerFolds()
+    // The row a reload keeps selected, so the list never scrolls to its default row on the way.
+    private var heldRow: AnyHashable?
     private let removals: WorktreeRemovalTracker
 
     init(
@@ -159,12 +162,44 @@ final class RepoPickerOverlay: PaletteOverlay {
         let heldIndex = selected
         let isDefault = selectionIsDefault
         let follows = isDefault && (newWorkspaceName != nil || isNewRow(at: heldIndex))
-        let held = follows ? nil : rowIdentity(at: heldIndex)
-        applyFilter(query: currentQuery)
-        if lines.indices.map(rowIdentity) != laidOutIdentities { refreshRows(animated: true) }
-        reselect(byIdentity: held ?? rowIdentity(at: defaultSelectionIndex()), near: heldIndex)
+        reload(holding: follows ? nil : rowIdentity(at: heldIndex), near: heldIndex)
         selectionIsDefault = isDefault
         applyGitStatus()
+    }
+
+    private func reload(holding held: AnyHashable?, near index: Int) {
+        heldRow = held
+        defer { heldRow = nil }
+        applyFilter(query: currentQuery)
+        if lines.indices.map(rowIdentity) != laidOutIdentities {
+            refreshRows(animated: true)
+        } else {
+            for (index, row) in rowViews.enumerated() { updateRow(row, at: index) }
+        }
+        reselect(byIdentity: held ?? rowIdentity(at: defaultSelectionIndex()), near: index)
+    }
+
+    // Takes Tab on every row, so it never moves the keyboard out of the search field.
+    override func toggleFold(at index: Int) -> Bool {
+        guard let fold = toggleableFold(at: index),
+            let lead = lines.firstIndex(where: { $0.fold?.workspace == fold.workspace })
+        else { return true }
+        let workspace = rowIdentity(at: lead)
+        folds.toggle(fold)
+        reload(holding: workspace, near: lead)
+        selectionIsDefault = false
+        return true
+    }
+
+    // An open worktree stays listed while its group is folded, so there it has nothing to hide.
+    private func toggleableFold(at index: Int) -> WorkspacePickerList.Fold? {
+        guard lines.indices.contains(index), let fold = lines[index].fold else { return nil }
+        return fold.isUnfolded || leadsFold(at: index) ? fold : nil
+    }
+
+    private func leadsFold(at index: Int) -> Bool {
+        guard let fold = lines[index].fold else { return false }
+        return index == 0 || lines[index - 1].fold?.workspace != fold.workspace
     }
 
     func setWorktrees(_ listing: WorktreeListing, for workspacePath: URL) {
@@ -194,6 +229,11 @@ final class RepoPickerOverlay: PaletteOverlay {
     override func numberOfRows() -> Int { lines.count }
 
     override func defaultSelectionIndex() -> Int {
+        if let heldRow,
+            let index = lines.indices.first(where: { rowIdentity(at: $0) == heldRow && isSelectable(at: $0) })
+        {
+            return index
+        }
         let selectable = lines.indices.filter { isSelectable(at: $0) }
         let workspaces = selectable.filter { !isNewRow(at: $0) }
         return newWorkspaceName.map { bestMatch($0, among: workspaces) } ?? likeliestSwitch(among: workspaces)
@@ -279,7 +319,10 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     override func updateRow(_ row: PaletteRowView, at index: Int) {
-        (row as? WorkspacePickerRowView)?.isContext = lines[index].isContext
+        guard let row = row as? WorkspacePickerRowView else { return }
+        row.isContext = lines[index].isContext
+        row.fold = leadsFold(at: index) ? lines[index].fold : nil
+        row.onToggleFold = { [weak self] in _ = self?.toggleFold(at: index) }
     }
 
     private func openState(row: WorkspacePickerList.Row) -> WorkspaceOpenState {
@@ -378,8 +421,10 @@ final class RepoPickerOverlay: PaletteOverlay {
         let machines = WorkspacePickerList.machines(
             open: open, elsewhere: elsewhere, entries: entries, listings: listings,
             configured: configuredPaths, owners: worktreeOwners, machines: machineEntries)
+        let name = newWorkspaceName(query)
+        folds.follow(query: name)
         lines = WorkspacePickerList.list(
-            machines, query: newWorkspaceName(query), branch: { WorkspacePickerRowView.branch(of: $0) })
+            machines, query: name, folds: folds, branch: { WorkspacePickerRowView.branch(of: $0) })
     }
 
     override func returnAction(at index: Int) -> String? {
@@ -394,6 +439,9 @@ final class RepoPickerOverlay: PaletteOverlay {
     override func shortcutHints(at index: Int) -> [HintFooter.Hint] {
         let keymap = GeneralConfig.current.keymap
         var hints: [HintFooter.Hint] = []
+        if let fold = toggleableFold(at: index) {
+            hints.append(HintFooter.Hint(keys: "⇥", label: fold.isUnfolded ? "Hide Worktrees" : "Show Worktrees"))
+        }
         if createTarget != nil, let chord = Chord.displayed(.createWorktree, in: keymap) {
             hints.append(HintFooter.Hint(keys: chord.displayGlyph, label: "New Worktree"))
         }

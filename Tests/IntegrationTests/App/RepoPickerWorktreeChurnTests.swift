@@ -40,6 +40,11 @@ final class RepoPickerWorktreeChurnTests {
             entries: [Workspace(title: "work", path: repo, tabs: [], env: [:])],
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
 
+        await waitUntil("the closed worktree to be counted") {
+            overlay.barHintsForTesting.contains { $0.label == "Show Worktrees" }
+        }
+        #expect(overlay.toggleFold(at: overlay.selected))
+
         await waitUntil("the worktree row to show its untracked file") {
             worktreeRow(in: overlay).map { counts(on: $0) == "?1" } ?? false
         }

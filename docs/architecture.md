@@ -570,7 +570,12 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   when no workspace is listed and the query starts its name. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
-  is listed once. A ghost lead is a selectable row that opens its configured entry, unless that
+  is listed once. Its unopened worktrees sit in a fold (`WorkspacePickerList.Fold`): the lead shows their count, and every
+  open of the picker starts folded. `toggleFold(at:)` is Tab and a click on the count. `WorkspacePickerFolds` holds what is
+  unfolded, and apart from that what Tab did during the current query, which a new query drops. A query unfolds a group to
+  the unopened worktrees it matches. One that matches only the workspace's name leaves it folded, and Tab shows them all.
+  Open worktrees stay outside the fold. Count and fold are not in `rowIdentity`, so a listing that lands under a fold
+  replaces no row. A ghost lead is a selectable row that opens its configured entry, unless that
   entry is already listed or sits on another machine, when it stays a label and takes no unopened worktrees. A row's
   state (Current, Open, Other window) reads this window's active workspace, which
   `WindowController` passes in. Placement reads those lists, never `openState`, so nothing
@@ -1000,7 +1005,7 @@ New modal surfaces compose the existing primitives.
 - **Palette panels provide content only.** The command palette, workspace picker and agent picker subclass
   `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
   `updateRow` (what a reused row shows that its identity does not hold), `applyFilter`, `activate`,
-  `returnAction`, `shortcutHints`, `offersActions`, `menuTitle`, `menuGroups`,
+  `returnAction`, `shortcutHints`, `toggleFold(at:)` (Tab, true where the panel takes it), `offersActions`, `menuTitle`, `menuGroups`,
   `emptyText(for:)` (the empty state's words for the current query, the init's text by default). Rows are
   `SelectableRowView`, headers `PaletteSectionHeader`. The shell owns width, max height, row
   height, position, the search field, the bar and the empty state, and no panel overrides them, so
@@ -1345,7 +1350,7 @@ key in `config` overrides it, and moves the search highlight when the theme sets
 
 `WorktreeStore` lists, creates and removes a repo's worktrees on a given machine, through
 `MachineCommand`; its worktrees live in `~/.zenterm/worktrees` under that machine's home. Headless
-and blocking; callers hop off-main. The ⌘P picker lists them under each workspace by branch, or short head when detached, creates with ⌥⏎ and removes with
+and blocking; callers hop off-main. The ⌘P picker folds the closed ones under each workspace and lists them by branch, or short head when detached, creates with ⌥⏎ and removes with
 ⌘⇧⌫. A workspace's sidebar row creates them too, with its hover ＋ or ⌥⏎, and reads the
 workspace's entry fresh for the card. Settings does not list them.
 

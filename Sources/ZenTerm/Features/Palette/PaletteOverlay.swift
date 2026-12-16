@@ -251,6 +251,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     func shortcutHints(at index: Int) -> [HintFooter.Hint] { [] }
 
+    // True where the panel takes Tab. Otherwise Tab moves the keyboard, as in any field.
+    func toggleFold(at index: Int) -> Bool { false }
+
     func applyFilter(query: String) { fatalError("subclass must override applyFilter(query:)") }
 
     func activate(index: Int, modifiers: NSEvent.ModifierFlags) {
@@ -519,6 +522,8 @@ extension PaletteOverlay: NSTextFieldDelegate {
             guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return true }
             activate(index: selected, modifiers: NSApp.currentEvent?.modifierFlags ?? [])
             return true
+        case #selector(NSResponder.insertTab(_:)):
+            return toggleFold(at: selected)
         default:
             return false
         }
