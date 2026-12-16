@@ -97,8 +97,8 @@ final class ListPopover {
     private static let minRoom: CGFloat = 260
     private static let inset: CGFloat = ChromeMetrics.Spacing.s6
     private static let rowSpacing: CGFloat = ChromeMetrics.Spacing.s2
-    private static let gap: CGFloat = ChromeMetrics.Spacing.s4
-    private static let margin: CGFloat = ChromeMetrics.Spacing.s8
+    static let gap: CGFloat = ChromeMetrics.Spacing.s4
+    static let margin: CGFloat = ChromeMetrics.Spacing.s8
     /// Overlay scrollers draw over content, so without this lane the bar covers the content's trailing edge.
     private static let scrollerGutter: CGFloat = ChromeMetrics.Spacing.s16
 

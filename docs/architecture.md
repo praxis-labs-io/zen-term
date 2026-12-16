@@ -1022,10 +1022,15 @@ New modal surfaces compose the existing primitives.
   returns true from `offersActions` claims `PaletteOverlay.actionsChord` while it is open, and the bar shows
   Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard, and its
   ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
-  keeps the menu while its row stays selected (`reselect`), opens it again when the row's items changed, and closes it when only Return's item is left. Typing, a theme or keymap reload, or the panel
-  closing closes it, and so does `closeActionsMenu()`, which a panel calls before a shortcut acts on its row.
+  keeps the menu while its row stays selected (`reselect`), opens it again when the row's items changed, and
+  closes it when only Return's item is left. Typing, a theme or keymap reload, or the panel closing closes it,
+  and so does `closeActionsMenu()`, which a panel calls before a shortcut acts on its row.
   `presentConfirm(_:onConfirm:)` shows a confirm over the panel, keeps the menu shut under it, and returns the
   keyboard to its search field.
+  The command palette's Change Shortcut… opens a `ShortcutRecorder` where the menu was
+  (`PaletteOverlay.actionsPlacement`), pinned to the footer. A reload while it records keeps the command
+  selected, found by its action. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
+  and an armed one takes every key.
   A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and
   shortcut.
@@ -1255,7 +1260,8 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   parses to `.builtIn`.
 - **`ToolFloatCatalog.all` is `builtIns + GeneralConfig.current.floats`.** Scratch (⌘;)
   is the one built-in, one per tab. `scratch` is a reserved id, and its chord is edited on
-  the Shortcuts card.
+  the Shortcuts card or in the palette. `ShortcutWriter` saves a config float's chord by replacing the `key:` field on its
+  `float =` line, and every other command's to a `keybind =` line.
 - **`SessionFontSize.points`** is the running size, never persisted, bounded by
   `SessionFontSize.range`. It re-seeds inside `AppConfig.reload()` before the broadcast,
   only when `font-size` moved, and new surfaces are spawned with it.

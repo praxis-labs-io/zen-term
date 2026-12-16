@@ -11,21 +11,46 @@ nonisolated enum ConfigWriter {
         floatRemovals: Set<String> = [],
         configRoot: URL
     ) throws {
+        try edit(configRoot) { lines in
+            for (key, value) in scalars { setScalar(key, value, in: &lines) }
+            for key in removals { removeScalar(key, in: &lines) }
+            if let keybinds { applyKeybinds(keybinds, to: &lines) }
+            if !floatUpserts.isEmpty || !floatRemovals.isEmpty {
+                applyFloats(upserts: floatUpserts, removals: floatRemovals, in: &lines)
+            }
+            return true
+        }
+    }
+
+    /// Returns false when no line holds the float. Leaves the rest of its line as written, since a hand-written
+    /// command's quotes do not survive `serializeFloat`.
+    static func setKey(_ chord: Chord, ofFloat id: String, configRoot: URL) throws -> Bool {
+        try edit(configRoot) { lines in
+            guard let index = lines.lastIndex(where: { floatID(of: $0) == id }) else { return false }
+            let line = lines[index]
+            guard let equals = line.firstIndex(of: "=") else { return false }
+            let end = ConfigText.commentStart(in: line) ?? line.endIndex
+            let tokens = ToolFloatParser.tokenize(line[line.index(after: equals)..<end])
+            guard let key = tokens.last(where: { $0.hasPrefix("key:") }) else { return false }
+            lines[index].replaceSubrange(key.startIndex..<key.endIndex, with: "key:\(chord.configToken)")
+            return true
+        }
+    }
+
+    /// Writes nothing when `change` returns false, and returns what it returned.
+    @discardableResult
+    private static func edit(_ configRoot: URL, _ change: (inout [String]) -> Bool) throws -> Bool {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
         let url = ConfigFolder.generalConfig(in: configRoot)
         let existing = try ConfigFileIO.readExistingOrEmpty(url)
 
         var lines = splitLines(existing)
-        for (key, value) in scalars { setScalar(key, value, in: &lines) }
-        for key in removals { removeScalar(key, in: &lines) }
-        if let keybinds { applyKeybinds(keybinds, to: &lines) }
-        if !floatUpserts.isEmpty || !floatRemovals.isEmpty {
-            applyFloats(upserts: floatUpserts, removals: floatRemovals, in: &lines)
-        }
+        guard change(&lines) else { return false }
 
         var output = lines.joined(separator: "\n")
         if !output.isEmpty { output += "\n" }
         try ConfigFileIO.writePreservingSymlink(output, to: url)
+        return true
     }
 
     private static func splitLines(_ text: String) -> [String] {

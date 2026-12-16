@@ -37,6 +37,14 @@ struct ShortcutCaptureTests {
         #expect(try judge(.chord(Self.forwardDelete, [.function, .command], keyCode: 117)) == .clear)
     }
 
+    @Test func aDelete_isRefused_whenTheShortcutIsRequired() throws {
+        for key in [TypedKey.backspace, .chord(Self.forwardDelete, .function, keyCode: 117)] {
+            let verdict = ShortcutCapture.judge(
+                try key.event(), ownAction: nil, keymap: keymap, canRemove: false)
+            #expect(verdict == .refuse("A tool float needs a shortcut."))
+        }
+    }
+
     @Test func aModifierPress_previewsItsGlyph() throws {
         #expect(try judge(.commandDown) == .preview("⌘"))
     }
@@ -47,6 +55,12 @@ struct ShortcutCaptureTests {
 
     @Test func aKeyWithNoModifier_isRefused() throws {
         #expect(try judge(.character("k")) == .refuse("Add at least one modifier (⌘ ⇧ ⌥ ⌃)."))
+    }
+
+    @Test func aKeyTheConfigCannotHold_isRefused() throws {
+        #expect(
+            try judge(.chord(" ", .option, keyCode: 49)) == .refuse("This key can't be a shortcut."),
+            "a saved space reads back as no key")
     }
 
     @Test func anOccupiedChord_isRefused_namingItsOwner() throws {

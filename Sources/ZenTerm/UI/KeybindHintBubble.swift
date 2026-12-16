@@ -10,9 +10,10 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private var previewGlyph = ""
     private let noteLabel = NSTextField(wrappingLabelWithString: "")
     private(set) var errorText: String?
-    // The input row runs the hints' exact length; a reset button takes its room from the input.
-    private let footer = HintFooter(
-        [.init(keys: "⌫", label: "Remove"), .init(keys: "⎋", label: "Cancel")], inset: insets.left, side: .leading)
+    private static let removeHint = HintFooter.Hint(keys: "⌫", label: "Remove")
+    private static let cancelHint = HintFooter.Hint(keys: "⎋", label: "Cancel")
+    // The input row runs both hints' length, whichever show; a reset button takes its room from the input.
+    private let footer = HintFooter([removeHint, cancelHint], inset: insets.left, side: .leading)
     /// Hidden until a host asks: the tool-float form shares this popover and has no defaults.
     private lazy var resetButton = IconButton(
         symbol: "arrow.uturn.backward",
@@ -24,9 +25,11 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private var originPins: (leading: NSLayoutConstraint, edge: NSLayoutConstraint)?
     private weak var anchor: NSView?
 
-    init() {
+    init(canRemove: Bool = true) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        let contentWidth = footer.hintsWidth
+        if !canRemove { footer.setHints([Self.cancelHint]) }
         CardChrome.apply(to: self, tier: .overlay)
 
         previewBox.wantsLayer = true
@@ -38,7 +41,7 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
 
         noteLabel.font = ChromeType.font(.caption, weight: .medium)
         noteLabel.alignment = .center
-        noteLabel.preferredMaxLayoutWidth = footer.hintsWidth - Self.resetSlot
+        noteLabel.preferredMaxLayoutWidth = contentWidth - Self.resetSlot
         noteLabel.isHidden = true
 
         previewBox.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -71,8 +74,8 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         NSLayoutConstraint.activate([
             content.widthAnchor.constraint(equalTo: card.widthAnchor),
             footer.widthAnchor.constraint(equalTo: card.widthAnchor),
-            widthAnchor.constraint(equalToConstant: Self.insets.left + footer.hintsWidth + Self.insets.right),
-            inputRow.widthAnchor.constraint(equalToConstant: footer.hintsWidth),
+            widthAnchor.constraint(equalToConstant: Self.insets.left + contentWidth + Self.insets.right),
+            inputRow.widthAnchor.constraint(equalToConstant: contentWidth),
             previewGroup.widthAnchor.constraint(equalTo: inputRow.widthAnchor),
             previewBox.heightAnchor.constraint(equalToConstant: ChromeMetrics.Height.control),
             noteLabel.widthAnchor.constraint(equalTo: previewBox.widthAnchor),
@@ -100,9 +103,27 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
         originPins = nil
     }
 
-    func place(near anchor: NSView) {
-        self.anchor = anchor
-        reposition()
+    func place(near anchor: NSView, placement: ListPopover.Placement = .besideAnchor) {
+        switch placement {
+        case .besideAnchor:
+            self.anchor = anchor
+            reposition()
+        case .aboveTrailing(_, let inset):
+            pin(above: anchor, inset: inset)
+        }
+    }
+
+    // Constraints, so it follows the anchor and a note grows it upward. In a short window the bottom gives way, at a
+    // priority below the anchor's own layout.
+    private func pin(above anchor: NSView, inset: CGFloat) {
+        guard let host = superview else { return }
+        let bottom = bottomAnchor.constraint(equalTo: anchor.topAnchor, constant: -ListPopover.gap)
+        bottom.priority = .fittingSizeCompression
+        NSLayoutConstraint.activate([
+            rightAnchor.constraint(equalTo: anchor.rightAnchor, constant: -inset),
+            topAnchor.constraint(greaterThanOrEqualTo: host.topAnchor, constant: ListPopover.margin),
+            bottom,
+        ])
     }
 
     private func reposition() {
