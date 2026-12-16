@@ -69,9 +69,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     #endif
 
     static let width: CGFloat = ChromeMetrics.Modal.palette
-    // swiftlint:disable:next shortcut_in_copy - a stub no palette shows yet, naming a key the keymap does not hold
-    static let actionsHint = HintFooter.Hint(keys: "⌘K", label: "Actions")
-    private static let returnKey = "⏎"
+    static let actionsChord = Chord(command: true, key: "k")
+    private static let actionsHint = HintFooter.Hint(keys: actionsChord.displayGlyph, label: "Actions")
     private static let searchInset = ChromeMetrics.Spacing.s12
     private static let searchRowHeight = ChromeMetrics.Height.xl
     static let maxListHeight: CGFloat = 320
@@ -91,6 +90,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private let emptyLabel: EmptyStateLabel
     private let defaultEmptyText: String
     private let footer: HintFooter
+    private let actionsMenu = RowMenu()
+    private var actionsRow: AnyHashable?
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
     private lazy var listHeight: NSLayoutConstraint = {
         let height = scrollView.heightAnchor.constraint(equalToConstant: Self.maxListHeight)
@@ -202,6 +203,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     func reapplyKeymap() {
+        actionsMenu.close()
         for laidOutRow in laidOutRows { laidOutRow.view.removeFromSuperview() }
         laidOutRows = []
         applyFilter(query: searchField.stringValue)
@@ -232,7 +234,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     func returnAction(at index: Int) -> String? { nil }
 
-    func hasMoreActions(at index: Int) -> Bool { false }
+    var offersActions: Bool { false }
+
+    func menuTitle(at index: Int) -> String? { nil }
+
+    func menuGroups(at index: Int) -> [[RowMenu.Item]] { [] }
+
+    var isActionsMenuOpen: Bool { actionsMenu.isOpen }
+
+    var ignoresRowPointing: Bool { isActionsMenuOpen }
 
     func shortcutHints(at index: Int) -> [HintFooter.Hint] { [] }
 
@@ -344,6 +354,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int) {
+        defer { closeActionsMenuIfItsRowLeft() }
         guard let identity else { return }
         let anchor = laidOutRows.firstIndex { $0.id == identity } ?? heldIndex
         guard let index = nearestSelectableIndex(to: anchor) else { return }
@@ -360,6 +371,10 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     func defaultSelectionIndex() -> Int { firstSelectableIndex() }
 
+    private func move(_ delta: Int) {
+        if actionsMenu.isOpen { actionsMenu.moveHighlight(delta) } else { moveSelection(delta) }
+    }
+
     private func moveSelection(_ delta: Int) {
         let selectable = laidOutRows.indices.filter { isSelectable(at: $0) }
         guard
@@ -372,6 +387,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func pointRow(at index: Int) {
+        guard !ignoresRowPointing else { return }
         guard index != selected, laidOutRows.indices.contains(index), isSelectable(at: index) else { return }
         selected = index
         updateHighlight()
@@ -390,9 +406,58 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard laidOutRows.indices.contains(selected), isSelectable(at: selected),
             let action = returnAction(at: selected)
         else { return footer.setHints([]) }
-        var hints = [HintFooter.Hint(keys: Self.returnKey, label: action)] + shortcutHints(at: selected)
-        if hasMoreActions(at: selected) { hints.append(Self.actionsHint) }
+        var hints = [HintFooter.Hint(keys: RowMenu.returnKey, label: action)] + shortcutHints(at: selected)
+        if hasActions(at: selected) { hints.append(Self.actionsHint) }
         footer.setHints(hints)
+    }
+
+    private func hasActions(at index: Int) -> Bool {
+        offersActions && menuGroups(at: index).joined().contains { $0.shortcut != .returnKey }
+    }
+
+    func owns(_ chord: Chord) -> Bool { offersActions && chord == Self.actionsChord }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !isDismissing, let chord = Chord(event: event), owns(chord) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if !event.isARepeat { toggleActionsMenu() }
+        return true
+    }
+
+    private func toggleActionsMenu() {
+        guard !actionsMenu.isOpen else { return actionsMenu.close() }
+        guard laidOutRows.indices.contains(selected), isSelectable(at: selected), hasActions(at: selected)
+        else { return }
+        actionsRow = laidOutRows[selected].id
+        actionsMenu.open(
+            menuGroups(at: selected), titled: menuTitle(at: selected), from: footer,
+            placement: .aboveTrailing(width: ChromeMetrics.ControlWidth.list, inset: ChromeMetrics.Spacing.s8),
+            highlightingFirst: true)
+    }
+
+    private func closeActionsMenuIfItsRowLeft() {
+        guard actionsMenu.isOpen else { return }
+        let row = laidOutRows.indices.contains(selected) ? laidOutRows[selected].id : nil
+        if row == nil || row != actionsRow { actionsMenu.close() }
+    }
+
+    // The footer moves with the list's height, and its own layout runs after this view's.
+    override func layout() {
+        super.layout()
+        guard actionsMenu.isOpen else { return }
+        card.layoutSubtreeIfNeeded()
+        actionsMenu.reposition()
+    }
+
+    override func animateOut(completion: @escaping () -> Void) {
+        actionsMenu.close()
+        super.animateOut(completion: completion)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { actionsMenu.close() }
     }
 
     var barHintsForTesting: [HintFooter.Hint] { footer.hints }
@@ -427,6 +492,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
 extension PaletteOverlay: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
+        actionsMenu.close()
         applyFilter(query: searchField.stringValue)
         reloadRows()
     }
@@ -434,12 +500,13 @@ extension PaletteOverlay: NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
         switch sel {
         case #selector(NSResponder.moveUp(_:)):
-            moveSelection(-1)
+            move(-1)
             return true
         case #selector(NSResponder.moveDown(_:)):
-            moveSelection(1)
+            move(1)
             return true
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
+            if actionsMenu.chooseHighlighted() { return true }
             guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return true }
             activate(index: selected, modifiers: NSApp.currentEvent?.modifierFlags ?? [])
             return true

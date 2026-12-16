@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 @MainActor
-struct SidebarRowMenuItemsTests {
+struct SidebarMenuItemsTests {
     private let alpha = WorkspaceID(raw: 1)
     private let beta = WorkspaceID(raw: 2)
     private let ghost = SidebarRowID.ghost("/tmp/alpha")
@@ -36,7 +36,7 @@ struct SidebarRowMenuItemsTests {
         return view
     }
 
-    private func titles(_ groups: [[SidebarRowMenu.Item]]) -> [String] { groups.flatMap { $0.map(\.title) } }
+    private func titles(_ groups: [[RowMenu.Item]]) -> [String] { groups.flatMap { $0.map(\.title) } }
 
     @Test func onlyAConfiguredWorkspaceOrAGhost_makesWorktrees() {
         let parent = Workspace(title: "Alpha", path: URL(fileURLWithPath: "/tmp/alpha"), tabs: [], env: [:])
@@ -105,16 +105,22 @@ struct SidebarRowMenuItemsTests {
         ])
 
         #expect(
-            view.menuItems(for: .workspace(alpha)).flatMap { $0.map(\.action) }
-                == [.createWorktree, .renameWorkspace, .closeWorkspace])
-        #expect(view.menuItems(for: .workspace(beta)).flatMap { $0.map(\.action) } == [.createWorktree, nil, nil])
+            view.menuItems(for: .workspace(alpha)).flatMap { $0.map(\.shortcut) }
+                == [.command(.createWorktree), .command(.renameWorkspace), .command(.closeWorkspace)])
+        #expect(
+            view.menuItems(for: .workspace(beta)).flatMap { $0.map(\.shortcut) } == [
+                .command(.createWorktree), nil, nil,
+            ])
     }
 
     @Test func aMenuItemsKeycap_isItsShortcutFromTheKeymap() {
-        let close = SidebarRowMenu.Item(title: "Close Workspace", action: .closeWorkspace) {}
-        let rename = SidebarRowMenu.Item(title: "Rename Workspace…", action: nil) {}
+        let close = RowMenu.Item(title: "Close Workspace", shortcut: .command(.closeWorkspace)) {}
+        let rename = RowMenu.Item(title: "Rename Workspace…", shortcut: nil) {}
 
-        #expect(SidebarRowMenu.content(close).trailing == .keycap(CommandCatalog.spec(for: .closeWorkspace).shortcut))
-        #expect(SidebarRowMenu.content(rename).trailing == nil)
+        #expect(RowMenu.content(close).trailing == .keycap(CommandCatalog.spec(for: .closeWorkspace).shortcut))
+        #expect(RowMenu.content(rename).trailing == nil)
+        #expect(
+            RowMenu.content(RowMenu.Item(title: "Run", shortcut: .returnKey) {}).trailing == .keycap("⏎"),
+            "Return is not in the keymap, so the menu names it itself")
     }
 }

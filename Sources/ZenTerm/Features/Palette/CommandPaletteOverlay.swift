@@ -6,6 +6,8 @@ final class CommandPaletteOverlay: PaletteOverlay {
         case command(PaletteCommand)
     }
 
+    private static let runTitle = "Run"
+
     private let onRun: (PaletteCommand.Action) -> Void
 
     /// Re-resolved rather than snapshotted: a `PaletteCommand` bakes in its shortcut glyph when built.
@@ -115,13 +117,33 @@ final class CommandPaletteOverlay: PaletteOverlay {
             pageLookup = Task { [weak self, folder, local] in
                 let pages = await CommandCatalog.pageCommands(for: q, folder: folder, local: local)
                 guard let self, !Task.isCancelled, !pages.isEmpty else { return }
+                let held = self.isActionsMenuOpen ? self.rowIdentity(at: self.selected) : nil
+                let heldIndex = self.selected + pages.count
                 self.rows.insert(contentsOf: pages.map { .command($0) }, at: 0)
                 self.refreshRows()
+                self.reselect(byIdentity: held, near: heldIndex)
             }
         }
     }
 
-    override func returnAction(at index: Int) -> String? { "Run" }
+    override func returnAction(at index: Int) -> String? { Self.runTitle }
+
+    override var offersActions: Bool { true }
+
+    override func menuTitle(at index: Int) -> String? {
+        guard case .command(let command) = rows[index] else { return nil }
+        return command.title
+    }
+
+    override func menuGroups(at index: Int) -> [[RowMenu.Item]] {
+        guard case .command(let command) = rows[index] else { return [] }
+        let run = RowMenu.Item(title: Self.runTitle, shortcut: .returnKey) { [onRun] in onRun(command.action) }
+        guard case .toggleToolFloat(let id) = command.chord,
+            let float = ToolFloatCatalog.userDefined.first(where: { $0.id == id })
+        else { return [[run]] }
+        let edit = RowMenu.Item(title: "Edit Tool Float…", shortcut: nil) { [onRun] in onRun(.editToolFloat(float)) }
+        return [[run, edit]]
+    }
 
     override func activate(index: Int, modifiers: NSEvent.ModifierFlags) {
         guard rows.indices.contains(index), case .command(let command) = rows[index] else { return }

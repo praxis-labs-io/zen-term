@@ -158,6 +158,17 @@ struct AddressPickerTests {
         #expect(drawer.x == 574 + inset)
     }
 
+    @Test func aboveTrailing_endsInsideItsAnchorsTrailingEdge_andSitsAboveIt() {
+        let bar = NSRect(x: 200, y: 100, width: 560, height: 33)
+        let x = ListPopover.trailingOrigin(anchorRect: bar, width: 220, containerWidth: 1000, inset: 8)
+        #expect(x + 220 == bar.maxX - 8)
+
+        let placed = ListPopover.verticalOrigin(
+            anchorRect: bar, cardHeight: 90, containerHeight: 600, forceAbove: true)
+        #expect(placed.above)
+        #expect(placed.y >= bar.maxY)
+    }
+
     @Test func cardHeight_collapsesToHeaderOnlyWhenRowsAreEmpty() {
         let header = ChromeMetrics.Height.lg
         let collapsed = ListPopover.cardHeight(headerHeight: header, rowsEmpty: true, contentHeight: 0, maxHeight: 500)

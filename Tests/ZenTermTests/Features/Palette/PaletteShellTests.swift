@@ -39,7 +39,12 @@ struct PaletteShellTests {
 
         override func returnAction(at index: Int) -> String? { shown[index].action }
 
-        override func hasMoreActions(at index: Int) -> Bool { shown[index].hasMoreActions }
+        override var offersActions: Bool { true }
+
+        override func menuGroups(at index: Int) -> [[RowMenu.Item]] {
+            let run = RowMenu.Item(title: "Run", shortcut: .returnKey) {}
+            return shown[index].hasMoreActions ? [[run], [RowMenu.Item(title: "More", shortcut: nil) {}]] : [[run]]
+        }
     }
 
     private func descendants(of view: NSView) -> [NSView] {

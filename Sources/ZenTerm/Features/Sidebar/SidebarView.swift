@@ -65,7 +65,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var activeRow: SidebarRowID?
     private var hoverCovers = 0
     private weak var hoverExempt: NSView?
-    let rowMenu = SidebarRowMenu()
+    let rowMenu = RowMenu()
     private let agentsCaption = SectionCaption("Agents")
     // Over the machine sections once there is more than one, so the top of the sidebar reads like the Agents section.
     private let workspacesCaption = SectionCaption(SidebarSectionItem.workspacesTitle)
@@ -355,8 +355,8 @@ final class SidebarView: NSView, ThemeReapplying {
         }
     }
 
-    private func agentMenuItems(for id: SurfaceID) -> [[SidebarRowMenu.Item]] {
-        [[SidebarRowMenu.Item(title: "Close", action: nil) { [weak self] in self?.onCloseAgent?(id) }]]
+    private func agentMenuItems(for id: SurfaceID) -> [[RowMenu.Item]] {
+        [[RowMenu.Item(title: "Close", shortcut: nil) { [weak self] in self?.onCloseAgent?(id) }]]
     }
 
     private func wire(_ row: SidebarJumpRow) {
@@ -529,19 +529,19 @@ final class SidebarView: NSView, ThemeReapplying {
             ) { [weak self] in self?.onNewWorktree(id) })
     }
 
-    func menuItems(for row: SidebarRowID) -> [[SidebarRowMenu.Item]] {
-        let create = SidebarRowMenu.Item(title: "New Worktree…", action: .createWorktree) { [weak self] in
+    func menuItems(for row: SidebarRowID) -> [[RowMenu.Item]] {
+        let create = RowMenu.Item(title: "New Worktree…", shortcut: .command(.createWorktree)) { [weak self] in
             self?.onNewWorktree(row)
         }
         let creates = worktreeParents.contains(row) ? [create] : []
         guard case .workspace(let id) = row else { return [creates] }
-        let rename = SidebarRowMenu.Item(
-            title: "Rename Workspace…", action: row == activeRow ? .renameWorkspace : nil
+        let rename = RowMenu.Item(
+            title: "Rename Workspace…", shortcut: row == activeRow ? .command(.renameWorkspace) : nil
         ) { [weak self] in
             self?.onRenameWorkspace(id)
         }
-        let close = SidebarRowMenu.Item(
-            title: "Close Workspace", action: row == activeRow ? .closeWorkspace : nil
+        let close = RowMenu.Item(
+            title: "Close Workspace", shortcut: row == activeRow ? .command(.closeWorkspace) : nil
         ) { [weak self] in
             self?.onCloseWorkspace(id)
         }
