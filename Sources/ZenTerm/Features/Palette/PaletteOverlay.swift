@@ -110,7 +110,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
     private var laidOutRows: [LaidOutRow] = []
     var laidOutIdentities: [AnyHashable?] { laidOutRows.map(\.id) }
-    private(set) var selected = 0
+    private(set) var selected: Int?
     // False once an arrow or the pointer moved the selection. A subclass that reselects across a refresh carries it over.
     var selectionIsDefault = true
     private var animatesNextReload = false
@@ -328,7 +328,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     func shortcutHints(at index: Int) -> [HintFooter.Hint] { [] }
 
     // True where the panel takes Tab. Otherwise Tab moves the keyboard, as in any field.
-    func toggleFold(at index: Int) -> Bool { false }
+    func toggleFold(at index: Int?) -> Bool { false }
 
     func applyFilter(query: String) { fatalError("subclass must override applyFilter(query:)") }
 
@@ -443,9 +443,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         reload()
     }
 
-    func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int, scrolls: Bool = true) {
+    func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int?, scrolls: Bool = true) {
         defer { syncActionsMenu() }
-        guard let identity else { return }
+        guard let identity, let heldIndex else { return }
         let holds = laidOutRows.indices.contains(heldIndex) && laidOutRows[heldIndex].id == identity
         let anchor = holds ? heldIndex : laidOutRows.firstIndex { $0.id == identity } ?? heldIndex
         guard let index = nearestSelectableIndex(to: anchor) else { return }
@@ -460,7 +460,11 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             ?? (0..<start).reversed().first { isSelectable(at: $0) }
     }
 
-    func defaultSelectionIndex() -> Int { firstSelectableIndex() }
+    // Nil opens the list with nothing selected.
+    func defaultSelectionIndex() -> Int? { (0..<laidOutRows.count).first { isSelectable(at: $0) } }
+
+    // Where an arrow lands while nothing is selected. Nil starts at the end the arrow comes from.
+    func arrowEntryIndex() -> Int? { nil }
 
     private func move(_ delta: Int) {
         if actionsMenu.isOpen { actionsMenu.moveHighlight(delta) } else { moveSelection(delta) }
@@ -468,11 +472,13 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     private func moveSelection(_ delta: Int) {
         let selectable = laidOutRows.indices.filter { isSelectable(at: $0) }
-        guard
-            let next = KeyboardFocus.step(
-                from: selectable.firstIndex(of: selected), delta: delta, count: selectable.count)
-        else { return }
-        selected = selectable[next]
+        let stepped = {
+            KeyboardFocus.step(
+                from: self.selected.flatMap(selectable.firstIndex), delta: delta, count: selectable.count
+            ).map { selectable[$0] }
+        }
+        guard let next = (selected == nil ? arrowEntryIndex() : nil) ?? stepped() else { return }
+        selected = next
         selectionIsDefault = false
         updateHighlight()
         fillSlide.holdInViewport { scrollSelectedToVisible(travelling: delta < 0 ? .up : .down) }
@@ -486,17 +492,15 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         updateHighlight()
     }
 
-    private func firstSelectableIndex() -> Int {
-        (0..<laidOutRows.count).first { isSelectable(at: $0) } ?? 0
-    }
-
     private func updateHighlight() {
         for (i, row) in laidOutRows.enumerated() { row.view.isSelected = (i == selected) }
         refreshBar()
     }
 
     private func refreshBar() {
-        guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return footer.setHints([]) }
+        guard let selected, laidOutRows.indices.contains(selected), isSelectable(at: selected) else {
+            return footer.setHints([])
+        }
         let action = returnAction(at: selected).map { HintFooter.Hint(keys: RowMenu.returnKey, label: $0) }
         var hints = [action].compactMap { $0 } + shortcutHints(at: selected)
         if hasActions(at: selected) { hints.append(Self.actionsHint) }
@@ -519,12 +523,13 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     private func toggleActionsMenu() {
         guard !actionsMenu.isOpen else { return actionsMenu.close() }
-        guard laidOutRows.indices.contains(selected), isSelectable(at: selected), hasActions(at: selected)
+        guard let selected, laidOutRows.indices.contains(selected), isSelectable(at: selected),
+            hasActions(at: selected)
         else { return }
-        openActionsMenu()
+        openActionsMenu(at: selected)
     }
 
-    private func openActionsMenu() {
+    private func openActionsMenu(at selected: Int) {
         let groups = menuGroups(at: selected)
         actionsRow = laidOutRows[selected].id
         actionsShown = groups.map { $0.map(\.title) }
@@ -536,11 +541,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     // A reload can keep the row and still change what it can do.
     private func syncActionsMenu() {
         guard actionsMenu.isOpen else { return }
-        let row = laidOutRows.indices.contains(selected) ? laidOutRows[selected].id : nil
-        guard row != nil, row == actionsRow, hasActions(at: selected) else { return actionsMenu.close() }
+        guard let selected, laidOutRows.indices.contains(selected), let row = laidOutRows[selected].id,
+            row == actionsRow, hasActions(at: selected)
+        else { return actionsMenu.close() }
         guard menuGroups(at: selected).map({ $0.map(\.title) }) != actionsShown else { return }
         let highlighted = actionsMenu.highlightedTitle
-        openActionsMenu()
+        openActionsMenu(at: selected)
         highlighted.map(actionsMenu.highlight(titled:))
     }
 
@@ -586,7 +592,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
             revealsOnPresent = true
             return
         }
-        guard laidOutRows.indices.contains(selected) else { return }
+        guard let selected, laidOutRows.indices.contains(selected) else { return }
         stopScroll()
         let stops = laidOutRows.indices.filter { isSelectable(at: $0) }.map { laidOutRows[$0].view }
         KeyboardFocus.reveal(laidOutRows[selected].view, among: stops, travelling: travelling)
@@ -598,6 +604,7 @@ extension PaletteOverlay: NSTextFieldDelegate {
         actionsMenu.close()
         applyFilter(query: searchField.stringValue)
         reloadRows()
+        if selected == nil { scroll(to: 0, over: 0) }
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
@@ -610,7 +617,9 @@ extension PaletteOverlay: NSTextFieldDelegate {
             return true
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertLineBreak(_:)):
             if actionsMenu.chooseHighlighted() { return true }
-            guard laidOutRows.indices.contains(selected), isSelectable(at: selected) else { return true }
+            guard let selected, laidOutRows.indices.contains(selected), isSelectable(at: selected) else {
+                return true
+            }
             activate(index: selected, modifiers: NSApp.currentEvent?.modifierFlags ?? [])
             return true
         case #selector(NSResponder.insertTab(_:)):

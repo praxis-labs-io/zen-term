@@ -35,6 +35,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
             onChoose: { workspace, _ in chosen.append(workspace.title) }, onAddWorkspace: {},
             onNewWorkspace: { _ in }, onDismiss: {})
         let window = try mount(overlay)
+        _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         let shiftReturn = try TypedKey.chord("\r", .shift, keyCode: 36).event(in: window)
         NSApp.postEvent(shiftReturn, atStart: true)
         let dequeued = try XCTUnwrap(
@@ -100,10 +101,11 @@ final class PaletteKeyWiringTests: WindowTestCase {
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let window = try mount(overlay)
         let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
-        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
         let press = { (selector: Selector) in
             _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: selector)
         }
+        press(#selector(NSResponder.moveDown(_:)))
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
         press(#selector(NSResponder.moveDown(_:)))
 
         let worktree = Worktree(
@@ -133,6 +135,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let window = try mount(overlay)
         overlay.setWorktrees(WorktreeListing(commonDir: commonDir, worktrees: [worktree]), for: repo)
+        _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
         XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
         XCTAssertTrue(overlay.isActionsMenuOpen, "premise: the listed worktree has actions")
@@ -151,6 +154,7 @@ final class PaletteKeyWiringTests: WindowTestCase {
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let window = try mount(overlay)
         let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
+        _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
         XCTAssertTrue(overlay.isActionsMenuOpen, "premise: the selected workspace has actions")
         XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))

@@ -86,17 +86,17 @@ final class RepoPickerStatusRefreshTests {
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let container = present(overlay)
         let field = try searchField(in: overlay)
-        for _ in 0..<20 {
+        for _ in 0..<21 {
             _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         }
-        let held = overlay.rowViews[overlay.selected]
+        let held = overlay.rowViews[try #require(overlay.selected)]
         let views = overlay.rowViews
         #expect((held as? WorkspacePickerRowView)?.title == "Workspace 20")
         #expect(branches(in: overlay) == [:], "no probe has landed before the run loop turns")
 
         await waitForEveryStatus(in: overlay, showing: everyBranch)
 
-        #expect(overlay.rowViews[overlay.selected] === held, "the selection left its row")
+        #expect(overlay.selected.map { overlay.rowViews[$0] } === held, "the selection left its row")
         #expect(held.isSelected)
         #expect(overlay.rowViews.filter(\.isSelected).count == 1)
         #expect(
@@ -122,16 +122,15 @@ final class RepoPickerStatusRefreshTests {
         withExtendedLifetime(container) {}
     }
 
-    @Test func aStatusRefresh_keepsADefaultSelectionOnItsRow() async throws {
+    @Test func aStatusRefresh_selectsNothing_whileNothingIsSelected() async throws {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let container = present(overlay)
-        let held = try #require(overlay.rowViews[overlay.selected] as? WorkspacePickerRowView)
 
         await waitForEveryStatus(in: overlay, showing: everyBranch)
 
-        #expect(overlay.rowViews[overlay.selected] === held, "the selection left its row")
-        #expect(held.isSelected)
+        #expect(overlay.selected == nil)
+        #expect(overlay.rowViews.filter(\.isSelected).isEmpty)
         withExtendedLifetime(container) {}
     }
 
@@ -144,7 +143,7 @@ final class RepoPickerStatusRefreshTests {
         overlay.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
         _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
-        let held = overlay.rowViews[overlay.selected]
+        let held = overlay.rowViews[try #require(overlay.selected)]
         let views = overlay.rowViews
         let labels = workspaceRows(in: overlay).map(\.title)
         #expect(labels.count < Self.rowCount, "the query filtered nothing out")
@@ -157,7 +156,7 @@ final class RepoPickerStatusRefreshTests {
         #expect(
             overlay.rowViews.map(ObjectIdentifier.init) == views.map(ObjectIdentifier.init),
             "a status refresh replaced or moved a row")
-        #expect(overlay.rowViews[overlay.selected] === held, "the selection left its row")
+        #expect(overlay.selected.map { overlay.rowViews[$0] } === held, "the selection left its row")
         #expect(held.isSelected)
         withExtendedLifetime(container) {}
     }

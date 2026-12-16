@@ -40,7 +40,8 @@ final class RepoPickerWorktreeChurnTests {
             entries: [Workspace(title: "work", path: repo, tabs: [], env: [:])],
             onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
 
-        await waitUntil("the closed worktree to be counted") {
+        _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        await waitUntil("the closed worktree to be listed") {
             overlay.barHintsForTesting.contains { $0.label == "Show Worktrees" }
         }
         #expect(overlay.toggleFold(at: overlay.selected))

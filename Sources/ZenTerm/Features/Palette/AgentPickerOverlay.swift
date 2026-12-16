@@ -38,8 +38,8 @@ final class AgentPickerOverlay: PaletteOverlay {
         let next = Self.shown(next, machines: machines)
         guard next != items || onScreen != self.onScreen else { return }
         self.onScreen = onScreen
-        let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
         let heldIndex = selected
+        let held = heldIndex.flatMap(rowIdentity)
         items = next
         applyFilter(query: currentQuery)
         refreshRows()
@@ -53,8 +53,8 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     override func reapplyKeymap() {
-        let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
         let heldIndex = selected
+        let held = heldIndex.flatMap(rowIdentity)
         super.reapplyKeymap()
         reselect(byIdentity: held, near: heldIndex)
     }
@@ -109,7 +109,7 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     override func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
-        guard chord == .closePane, let agent = closableAgent(at: selected) else { return false }
+        guard chord == .closePane, let agent = selected.flatMap(closableAgent) else { return false }
         closing = agent
         onClose(agent)
         return true
@@ -120,11 +120,11 @@ final class AgentPickerOverlay: PaletteOverlay {
         return item.id
     }
 
-    override func defaultSelectionIndex() -> Int {
+    override func defaultSelectionIndex() -> Int? {
         let selectable = rows.indices.filter { isSelectable(at: $0) }
         let query = currentQuery.trimmingCharacters(in: .whitespaces)
-        guard query.isEmpty else { return selectable.first { matches(query, at: $0) } ?? selectable.first ?? 0 }
-        return selectable.first { !isOnScreen(at: $0) } ?? selectable.first ?? 0
+        let preferred = selectable.first { query.isEmpty ? !isOnScreen(at: $0) : matches(query, at: $0) }
+        return preferred ?? selectable.first
     }
 
     private func matches(_ query: String, at index: Int) -> Bool {

@@ -79,7 +79,7 @@ struct CommandPaletteFavoritesTests {
             ("New Tab", "Favorite", .setFavorite(.newTab, true)),
         ] {
             try select(title, in: overlay)
-            let items = Array(overlay.menuGroups(at: overlay.selected).joined())
+            let items = Array((overlay.selected.map(overlay.menuGroups) ?? []).joined())
             #expect(items.map(\.title) == ["Run", item, "Change Shortcut…"])
             items[1].run()
             #expect(runs.actions.last == action)
@@ -94,7 +94,7 @@ struct CommandPaletteFavoritesTests {
         setFavorites([.newTool, .closePane])
         overlay.reapply(.favorites)
 
-        #expect(overlay.menuTitle(at: overlay.selected) == "Close Pane")
+        #expect(overlay.selected.flatMap(overlay.menuTitle) == "Close Pane")
         #expect(titles(overlay).prefix(3).contains("Close Pane"))
     }
 
@@ -113,7 +113,7 @@ struct CommandPaletteFavoritesTests {
         setFavorites(favorites.filter { $0 != .closePane })
         overlay.reapply(.favorites)
 
-        #expect(overlay.menuTitle(at: overlay.selected) == selected)
+        #expect(overlay.selected.flatMap(overlay.menuTitle) == selected)
     }
 
     @Test func aFavoritesChange_leavesTheOtherPickersAlone() {

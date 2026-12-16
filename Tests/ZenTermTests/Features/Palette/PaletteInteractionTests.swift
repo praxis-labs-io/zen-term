@@ -43,7 +43,7 @@ final class PaletteInteractionTests {
     }
 
     private func pressReturn(on overlay: PaletteOverlay) {
-        overlay.activate(index: overlay.selected, modifiers: [])
+        if let selected = overlay.selected { overlay.activate(index: selected, modifiers: []) }
     }
 
     @discardableResult
@@ -361,7 +361,7 @@ final class PaletteInteractionTests {
             onDismiss: onDismiss)
     }
 
-    @Test func repoPicker_returnOnAnEmptyQuery_opensTheFirstWorkspace_ratherThanMakingOne() throws {
+    @Test func repoPicker_theFirstArrow_picksTheFirstWorkspace_ratherThanNewWorkspace() throws {
         var chosen: Workspace?
         var addOpened = false
         var made = false
@@ -370,6 +370,7 @@ final class PaletteInteractionTests {
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true },
             onNewWorkspace: { _ in made = true })
         mount(overlay)
+        send(Self.moveDown, to: overlay)
         pressReturn(on: overlay)
         #expect(chosen?.title == "alpha")
         #expect(!made, "a workspace leads the selection, not New Workspace")
@@ -396,6 +397,7 @@ final class PaletteInteractionTests {
             entries: [workspace("alpha")],
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true })
         mount(overlay)
+        send(Self.moveUp, to: overlay)
         send(Self.moveUp, to: overlay)
         pressReturn(on: overlay)
         #expect(addOpened)

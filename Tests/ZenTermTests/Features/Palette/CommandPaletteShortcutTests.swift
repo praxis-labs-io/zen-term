@@ -34,8 +34,8 @@ struct CommandPaletteShortcutTests {
 
         var field: NSTextField? { Palette.field(in: overlay, for: overlay) }
         var selectedTitle: String? {
-            guard overlay.rowViews.indices.contains(overlay.selected) else { return nil }
-            return (overlay.rowViews[overlay.selected] as? SelectableRowView)?.title
+            guard let selected = overlay.selected, overlay.rowViews.indices.contains(selected) else { return nil }
+            return (overlay.rowViews[selected] as? SelectableRowView)?.title
         }
         var bubble: KeybindHintBubble? { overlay.subviews.compactMap { $0 as? KeybindHintBubble }.first }
 
@@ -51,7 +51,7 @@ struct CommandPaletteShortcutTests {
 
         func record(_ title: String) throws {
             select(title)
-            let items = overlay.menuGroups(at: overlay.selected).joined()
+            let items = (overlay.selected.map(overlay.menuGroups) ?? []).joined()
             try #require(items.first { $0.title == "Change Shortcut…" }).run()
         }
 
@@ -84,7 +84,7 @@ struct CommandPaletteShortcutTests {
     private func items(_ command: PaletteCommand, capturer: KeybindCapturing?) -> [String] {
         let overlay = CommandPaletteOverlay(
             commands: { [command] }, capturer: capturer, onRun: { _ in }, onDismiss: {})
-        return overlay.menuGroups(at: overlay.selected).joined().map(\.title)
+        return (overlay.selected.map(overlay.menuGroups) ?? []).joined().map(\.title)
     }
 
     @Test func everyCommandWithAnAction_offersChangeShortcut_andNothingElseDoes() {
@@ -166,7 +166,7 @@ struct CommandPaletteShortcutTests {
         let down = #selector(NSResponder.moveDown(_:))
         #expect(palette.overlay.control(field, textView: NSTextView(), doCommandBy: down))
         let second = palette.overlay.selected
-        let items = palette.overlay.menuGroups(at: second).joined()
+        let items = palette.overlay.menuGroups(at: try #require(second)).joined()
         try #require(items.first { $0.title == "Change Shortcut…" }).run()
 
         palette.overlay.reapplyKeymap()
