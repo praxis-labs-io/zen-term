@@ -333,7 +333,7 @@ final class PaneCanvasController: NSObject {
             root = SplitContainerView(
                 node: tree.root,
                 register: { [weak self] id, v in self?.splitViewByID[id] = v },
-                onDrag: { [weak self] id, axis, ratio in self?.moveDivider(of: id, to: ratio, axis: axis) },
+                onDrag: { [weak self] id, _, ratio in self?.moveDivider(of: id, to: ratio) },
                 leafView: { [weak self] id in
                     self?.hostView(for: id) ?? NSView()
                 })
@@ -779,36 +779,38 @@ final class PaneCanvasController: NSObject {
         let positive = (direction == .right || direction == .down)
         let step = positive ? Self.resizeStep : -Self.resizeStep
         guard zoomedLeaf == nil, let split = tree.edgeSplitID(for: tree.focusedLeaf, axis: axis, positive: positive),
-            let shown = shownSplit(split, axis: axis), moveDivider(of: split, to: shown.ratio + step, axis: axis)
+            let shown = shownSplit(split), moveDivider(of: split, to: shown.ratio + step)
         else {
             NSSound.beep()
             return
         }
     }
 
-    // Moves the divider nearest above the pane on `axis` so the pane spans `size`, as near as the panes' floors
-    // allow. Focus stays. False when the pane has no split on that axis.
+    // A size under the pane's floor gives it the floor, and takes no room from the pane past it. False when the pane has
+    // no split on that axis.
     func resize(token: Int, axis: SplitAxis, to size: PaneExtent) -> Bool {
         guard zoomedLeaf == nil, !canvasView.bounds.isEmpty, let leaf = leafID(token: token),
             let (split, onSideA) = tree.enclosingSplit(of: leaf, axis: axis)
         else { return false }
-        guard let shown = shownSplit(split, axis: axis) else { return true }
+        guard let shown = shownSplit(split) else { return true }
+        let canvas = Double(axis == .vertical ? canvasView.bounds.width : canvasView.bounds.height)
         let span =
             switch size {
-            case .fraction(let fraction): fraction * canvasExtent(on: axis)
+            case .fraction(let fraction): fraction * canvas
             case .points(let points): points
             }
-        let side = (span + Double(ChromeMetrics.panelGap) / 2) / shown.extent
-        moveDivider(of: split, to: onSideA ? side : 1 - side, axis: axis)
+        let least = onSideA ? shown.leastA : shown.leastB
+        let side = (max(span, least) + Double(ChromeMetrics.panelGap) / 2) / shown.extent
+        moveDivider(of: split, to: onSideA ? side : 1 - side)
         return true
     }
 
     // Lays out before returning, so the next drag event measures the pointer in a container that has already moved.
     @discardableResult
-    private func moveDivider(of split: SplitID, to ratio: Double, axis: SplitAxis) -> Bool {
+    private func moveDivider(of split: SplitID, to ratio: Double) -> Bool {
         guard
             let moved = tree.movingDivider(
-                of: split, to: ratio, extent: canvasExtent(on: axis), gap: Double(ChromeMetrics.panelGap))
+                of: split, to: ratio, gap: Double(ChromeMetrics.panelGap), extentOf: drawnExtent)
         else { return false }
         let before = tree
         tree = moved
@@ -820,12 +822,12 @@ final class PaneCanvasController: NSObject {
         return true
     }
 
-    private func shownSplit(_ split: SplitID, axis: SplitAxis) -> (ratio: Double, extent: Double)? {
-        tree.shownSplit(split, extent: canvasExtent(on: axis), gap: Double(ChromeMetrics.panelGap))
+    private func shownSplit(_ split: SplitID) -> ShownSplit? {
+        tree.shownSplit(split, gap: Double(ChromeMetrics.panelGap), extentOf: drawnExtent)
     }
 
-    private func canvasExtent(on axis: SplitAxis) -> Double {
-        Double(axis == .vertical ? canvasView.bounds.width : canvasView.bounds.height)
+    private func drawnExtent(of split: SplitID) -> Double? {
+        (splitViewByID[split]?.extent).map(Double.init)
     }
 
     @discardableResult

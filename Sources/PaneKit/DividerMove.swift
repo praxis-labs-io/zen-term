@@ -1,21 +1,29 @@
 import Foundation
 
+/// A split as drawn: the ratio and extent it has once every pane's floor is met, and the least extent of each side.
+public struct ShownSplit: Equatable {
+    public let ratio: Double
+    public let extent: Double
+    public let leastA: Double
+    public let leastB: Double
+}
+
 extension PaneTree {
-    /// The ratio `split` is drawn at and its extent in points, in a tree `extent` long on the split's axis, after every
-    /// pane's floor is met. Nil when `split` is not in the tree or the floors do not fit in `extent`.
-    public func shownSplit(_ split: SplitID, extent: Double, gap: Double) -> (ratio: Double, extent: Double)? {
-        guard let move = DividerMove(of: split, in: root, gap: gap, extent: extent) else { return nil }
-        let (span, divider) = move.shown
-        return (span.ratio(of: divider), span.extent)
+    /// `split` as drawn, where `extentOf` gives a split's drawn extent on its own axis. Nil when `split` is not in the
+    /// tree or its panes' floors do not fit.
+    public func shownSplit(_ split: SplitID, gap: Double, extentOf: (SplitID) -> Double?) -> ShownSplit? {
+        DividerMove(of: split, in: root, gap: gap, extentOf: extentOf)?.shownSplit
     }
 
-    /// Moves the divider of `split` as near `ratio` of its shown extent as the panes' floors allow. A pane at its floor
+    /// Moves the divider of `split` as near `ratio` of its drawn extent as the panes' floors allow. A pane at its floor
     /// is pushed along and takes room from the panes past it. Nil when the divider stays where it is.
-    public func movingDivider(of split: SplitID, to ratio: Double, extent: Double, gap: Double) -> PaneTree? {
-        guard let move = DividerMove(of: split, in: root, gap: gap, extent: extent),
+    public func movingDivider(
+        of split: SplitID, to ratio: Double, gap: Double, extentOf: (SplitID) -> Double?
+    ) -> PaneTree? {
+        guard let move = DividerMove(of: split, in: root, gap: gap, extentOf: extentOf),
             let moved = move.moving(to: ratio)
         else { return nil }
-        return PaneTree(root: moved, focusedLeaf: focusedLeaf)
+        return PaneTree(root: root.replacing(move.scopeID, with: moved), focusedLeaf: focusedLeaf)
     }
 }
 
@@ -30,24 +38,40 @@ private struct DividerMove {
 
     private static let tolerance = 0.001
 
-    let shown: (span: Span, divider: Double)
+    let shownSplit: ShownSplit
+    let scopeID: SplitID
+    private let shown: (span: Span, divider: Double)
     private let split: SplitID
+    // The outermost split on the axis around the moved divider whose panes fit, so an overfull row blocks only itself.
     private let root: PaneNode
     private let axis: SplitAxis
     private let gap: Double
     private let canvas: Span
 
-    init?(of split: SplitID, in root: PaneNode, gap: Double, extent: Double) {
-        guard let axis = root.axis(of: split), extent > 0, root.minimumExtent(on: axis, gap: gap) <= extent else {
-            return nil
+    init?(of split: SplitID, in tree: PaneNode, gap: Double, extentOf: (SplitID) -> Double?) {
+        let path = tree.path(to: split)
+        guard case .split(_, let axis, _, let a, let b)? = path.last else { return nil }
+        var scope: (id: SplitID, node: PaneNode, extent: Double)?
+        for node in path {
+            guard case .split(let id, axis, _, _, _) = node, let extent = extentOf(id), extent > 0,
+                node.minimumExtent(on: axis, gap: gap) <= extent
+            else { continue }
+            scope = (id, node, extent)
+            break
         }
+        guard let scope else { return nil }
+        let canvas = Span(start: 0, end: scope.extent)
+        guard let shown = Self.locate(split, in: scope.node, over: canvas, axis: axis, gap: gap) else { return nil }
         self.split = split
-        self.root = root
         self.axis = axis
         self.gap = gap
-        canvas = Span(start: 0, end: extent)
-        guard let shown = Self.locate(split, in: root, over: canvas, axis: axis, gap: gap) else { return nil }
+        self.canvas = canvas
         self.shown = shown
+        scopeID = scope.id
+        root = scope.node
+        shownSplit = ShownSplit(
+            ratio: shown.span.ratio(of: shown.divider), extent: shown.span.extent,
+            leastA: a.minimumExtent(on: axis, gap: gap), leastB: b.minimumExtent(on: axis, gap: gap))
     }
 
     func moving(to ratio: Double) -> PaneNode? {
@@ -127,8 +151,17 @@ private struct DividerMove {
 }
 
 extension PaneNode {
-    fileprivate func axis(of split: SplitID) -> SplitAxis? {
-        guard case .split(let id, let axis, _, let a, let b) = self else { return nil }
-        return id == split ? axis : a.axis(of: split) ?? b.axis(of: split)
+    fileprivate func path(to split: SplitID) -> [PaneNode] {
+        guard case .split(let id, _, _, let a, let b) = self else { return [] }
+        if id == split { return [self] }
+        let below = a.path(to: split) + b.path(to: split)
+        return below.isEmpty ? [] : [self] + below
+    }
+
+    fileprivate func replacing(_ split: SplitID, with node: PaneNode) -> PaneNode {
+        guard case .split(let id, let axis, let ratio, let a, let b) = self else { return self }
+        if id == split { return node }
+        return .split(
+            id: id, axis: axis, ratio: ratio, a: a.replacing(split, with: node), b: b.replacing(split, with: node))
     }
 }

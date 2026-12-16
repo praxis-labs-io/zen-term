@@ -575,6 +575,21 @@ final class PaneCanvasControllerTests {
         #expect(abs(widest - (controller.hostsForTesting[first]?.bounds.width ?? 0) - stepBack) <= 1)
     }
 
+    @Test(.reducedMotion) func resizeToPoints_underTheFloor_takesNoRoomFromThePanePastIt() throws {
+        widen()
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        let b = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        layout()
+        let before = width(a)
+
+        #expect(controller.resize(token: b, axis: .vertical, to: .points(100)))
+
+        #expect(abs(width(b) - PaneFloor.width) <= 1)
+        #expect(abs(width(a) - before) <= 1)
+    }
+
     @Test(.reducedMotion) func aPaneTooNarrowToSplit_stillGrowsIntoThePanePastItsNeighbor() throws {
         widen()
         let a = try #require(controller.focusedPaneToken)
