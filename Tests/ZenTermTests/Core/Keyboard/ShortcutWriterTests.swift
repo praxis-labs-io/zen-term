@@ -127,6 +127,138 @@ struct ShortcutWriterTests {
         #expect(failure.message.hasPrefix("Couldn't write config: "))
     }
 
+    @Test func reset_toADefaultAToolFloatHolds_isRefusedByName() {
+        let held = config(
+            "float = title:lazygit command:lazygit key:cmd+j\nkeybind = scroll_to_selection=cmd+shift+opt+ctrl+y\n")
+        #expect(throws: ShortcutWriter.Failure(message: "⌘J is already bound to lazygit.")) {
+            try ShortcutWriter.applying(.reset, to: .scrollToSelection, in: held)
+        }
+        let beaten = config(
+            "float = title:lazygit command:lazygit key:cmd+j\nkeybind = new_tab=cmd+j\n"
+                + "keybind = scroll_to_selection=cmd+shift+opt+ctrl+y\n")
+        #expect(beaten.keymap[Chord(command: true, key: "j")] == .newTab)
+        #expect(
+            throws: ShortcutWriter.Failure(message: "⌘J is already bound to lazygit."),
+            "the reset frees it for the float"
+        ) {
+            try ShortcutWriter.applying(.reset, to: .scrollToSelection, in: beaten)
+        }
+    }
+
+    @Test func reset_leavesACommandTheDefaultAToolFloatWouldTake() throws {
+        let start = config(
+            "float = title:lazygit command:lazygit key:cmd+=\nkeybind = new_tab=cmd+=\n"
+                + "keybind = increase_font_size=cmd+shift+opt+ctrl+y\n")
+        let equals = Chord(command: true, key: "=")
+        let change = try ShortcutWriter.applying(.reset, to: .increaseFontSize, in: start)
+
+        #expect(change.overrides.binds[equals] == .newTab)
+        #expect(change.overrides.chords(of: .increaseFontSize) == [Chord(command: true, shift: true, key: "=")])
+        #expect(change.displaced == nil)
+    }
+
+    @Test func bind_toAKeyTheLoadIgnores_isRefused() {
+        let functionKey = Chord(command: true, key: "\u{F704}")
+        #expect(throws: ShortcutWriter.Failure(message: "This key can't be a shortcut.")) {
+            try ShortcutWriter.applying(.bind(functionKey), to: .newTab, in: config())
+        }
+    }
+
+    @Test func aToolFloat_hasNoRemoveOrReset_andScratchHasBoth() {
+        let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
+        #expect(!ShortcutWriter.canRemove(.toggleToolFloat("lazygit")))
+        #expect(!ShortcutWriter.canReset(.toggleToolFloat("lazygit"), in: floats))
+        let beaten = config(
+            "float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\nkeybind = new_tab=cmd+shift+opt+ctrl+y\n")
+        #expect(KeybindConflict.all(in: beaten).map(\.loser) == [.toggleToolFloat("lazygit")])
+        #expect(!ShortcutWriter.canReset(.toggleToolFloat("lazygit"), in: beaten))
+        #expect(ShortcutWriter.canRemove(.toggleToolFloat(ToolFloat.scratch.id)))
+        #expect(
+            ShortcutWriter.canReset(
+                .toggleToolFloat(ToolFloat.scratch.id), in: config("keybind = toggle_float:scratch=none\n")))
+    }
+
+    @Test(arguments: [ShortcutWriter.Edit.clear, .reset])
+    func aToolFloat_refusesToLoseItsShortcut(_ edit: ShortcutWriter.Edit) {
+        let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
+        #expect(throws: ShortcutWriter.Failure(message: "A tool float needs a shortcut.")) {
+            try ShortcutWriter.floatChord(for: edit, of: "lazygit", in: floats)
+        }
+    }
+
+    @Test func aToolFloat_refusesAShortcutAnotherCommandHolds() {
+        let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
+        let title = CommandCatalog.title(for: .splitVertical)
+        #expect(throws: ShortcutWriter.Failure(message: "⌘D is already bound to \(title).")) {
+            try ShortcutWriter.floatChord(for: .bind(Self.splitVerticalDefault), of: "lazygit", in: floats)
+        }
+    }
+
+    @Test func save_onAToolFloat_changesOnlyItsKey() async throws {
+        let before = """
+            font-size = 15
+            float = title:my-tool key:cmd+shift+opt+ctrl+i command:shadowed
+            float = order:1 title:"My Tool" key:cmd+shift+opt+ctrl+u icon:hammer command:""$TOOL" "my tool"" made-up:1 width:0.5 git:true toolbar:false  # mine
+            float = order:2 title:other key:cmd+shift+opt+ctrl+o command:true
+            keybind = new_tab=none
+
+            """
+        let root = try makeRoot(config: before)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let result = await save(.bind(Self.unused), to: .toggleToolFloat("my-tool"))
+
+        #expect(result == .success(nil))
+        #expect(try text(in: root) == before.replacingOccurrences(of: "ctrl+u", with: "ctrl+y"))
+        #expect(GeneralConfig.current.keymap[Self.unused] == .toggleToolFloat("my-tool"))
+    }
+
+    @Test func save_onAToolFloatThatIsGone_fails_andNeverAddsItBack() async throws {
+        let before = "font-size = 15\n"
+        let root = try makeRoot(config: before)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let result = await save(.bind(Self.unused), to: .toggleToolFloat("gone"))
+
+        #expect(result == .failure(.init(message: "This tool float is no longer in the config.")))
+        #expect(try text(in: root) == before)
+    }
+
+    @Test func save_onAToolFloatGoneFromTheFileAlone_fails() async throws {
+        let root = try makeRoot(config: "float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+u\n")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let edited = "font-size = 15"
+        try edited.write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+
+        let result = await save(.bind(Self.unused), to: .toggleToolFloat("lazygit"))
+
+        #expect(result == .failure(.init(message: "This tool float is no longer in the config.")))
+        #expect(try text(in: root) == edited)
+    }
+
+    @Test func everyPaletteCommand_savesAShortcutTheConfigReadsBack() throws {
+        for command in CommandCatalog.commands(tabCount: 9, workspaceCount: 9, agentsWorking: true) {
+            let action = try #require(command.chord)
+            let line = "keybind = \(action.actionToken)=\(Self.unused.configToken)\n"
+            #expect(config(line).keymap[Self.unused] == action, "\(command.title)")
+        }
+    }
+
+    private func save(
+        _ edit: ShortcutWriter.Edit, to action: KeyInterceptor.ReservedChord
+    ) async -> Result<ShortcutWriter.Displacement?, ShortcutWriter.Failure> {
+        await withCheckedContinuation { finished in
+            ShortcutWriter.save(edit, to: action) { finished.resume(returning: $0) }
+        }
+    }
+
+    private func makeRoot(config text: String) throws -> URL {
+        let root = try makeRoot()
+        try text.write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+        AppConfig.reload()
+        return root
+    }
+
     private func makeRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("zenterm-shortcut-writer-\(UUID().uuidString)", isDirectory: true)

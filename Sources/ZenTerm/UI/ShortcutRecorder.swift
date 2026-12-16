@@ -5,6 +5,7 @@ final class ShortcutRecorder {
 
     private struct Session {
         let action: KeyInterceptor.ReservedChord
+        let namesDisplaced: Bool
         let onSaved: (ShortcutWriter.Edit, ShortcutWriter.Displacement?) -> Void
         let onFailedAfterClose: (ShortcutWriter.Failure) -> Void
         let onClose: () -> Void
@@ -22,9 +23,11 @@ final class ShortcutRecorder {
 
     var isAvailable: Bool { capture.isAvailable }
     var bubble: KeybindHintBubble? { capture.bubble }
+    var isOpen: Bool { session != nil }
 
     func begin(
-        over host: NSView?, near anchor: NSView, action: KeyInterceptor.ReservedChord,
+        over host: NSView?, near anchor: NSView, placement: ListPopover.Placement = .besideAnchor,
+        action: KeyInterceptor.ReservedChord, namesDisplaced: Bool = false,
         onSaved: @escaping (ShortcutWriter.Edit, ShortcutWriter.Displacement?) -> Void,
         onFailedAfterClose: @escaping (ShortcutWriter.Failure) -> Void,
         onClose: @escaping () -> Void
@@ -32,9 +35,11 @@ final class ShortcutRecorder {
         guard !isSaving else { return }
         end()
         session = Session(
-            action: action, onSaved: onSaved, onFailedAfterClose: onFailedAfterClose, onClose: onClose)
+            action: action, namesDisplaced: namesDisplaced, onSaved: onSaved,
+            onFailedAfterClose: onFailedAfterClose, onClose: onClose)
         capture.begin(
-            over: host, near: anchor, ownAction: action,
+            over: host, near: anchor, placement: placement, ownAction: action,
+            canRemove: ShortcutWriter.canRemove(action),
             configure: { bubble in
                 bubble.setCanResetToDefault(ShortcutWriter.canReset(action, in: .current))
                 bubble.onResetToDefault = { [weak self] in self?.record(.reset) }
@@ -68,13 +73,13 @@ final class ShortcutRecorder {
         saving({ ShortcutWriter.resetAll(completion: $0) }, completion: completion)
     }
 
+    // Holds itself until the save answers, so a failure is reported after its owner has gone.
     private func saving(
         _ start: (@escaping ShortcutWriter.Completion) -> Void, completion: @escaping ShortcutWriter.Completion
     ) {
         guard !isSaving else { return }
         isSaving = true
-        start { [weak self] result in
-            guard let self else { return }
+        start { [self] result in
             self.isSaving = false
             completion(result)
         }
@@ -96,12 +101,23 @@ final class ShortcutRecorder {
     }
 
     private func finish(_ edit: ShortcutWriter.Edit, displaced: ShortcutWriter.Displacement?, for session: Session) {
-        guard case .bind(let chord) = edit else {
+        let close = { [weak self] in self?.end() }
+        if case .bind(let chord) = edit {
+            session.onSaved(edit, displaced)
+            guard self.session != nil else { return }
+            return capture.acknowledge(chord, note: "Shortcut saved.") { close() }
+        }
+        guard session.namesDisplaced, let displaced, self.session != nil else {
             end()
             return session.onSaved(edit, displaced)
         }
         session.onSaved(edit, displaced)
-        guard self.session != nil else { return }
-        capture.acknowledge(chord, note: "Shortcut saved.") { [weak self] in self?.end() }
+        capture.acknowledge(
+            displaced.chord, note: Self.displacementNote(displaced), for: Motion.Linger.notice
+        ) { close() }
+    }
+
+    static func displacementNote(_ displaced: ShortcutWriter.Displacement) -> String {
+        "Took \(displaced.chord.displayGlyph) from \(CommandCatalog.title(for: displaced.owner))."
     }
 }

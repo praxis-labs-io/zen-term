@@ -25,9 +25,9 @@ struct ShortcutRecorderTests {
             begin()
         }
 
-        func begin() {
+        func begin(namesDisplaced: Bool = false) {
             recorder.begin(
-                over: host, near: anchor, action: .newTab,
+                over: host, near: anchor, action: .newTab, namesDisplaced: namesDisplaced,
                 onSaved: { [weak self] _, displaced in
                     self?.events.append(displaced.map { "saved, displacing \($0.owner)" } ?? "saved")
                 },
@@ -106,6 +106,21 @@ struct ShortcutRecorderTests {
         #expect(recording.events == ["closed", "saved, displacing closePane"])
     }
 
+    @Test func aSavedReset_staysOpenToNameTheCommandThatLostItsShortcut_whenAsked() throws {
+        let recording = Recording()
+        recording.begin(namesDisplaced: true)
+        try make(.reset, in: recording)
+        recording.answer(.success(.init(chord: Self.chord, owner: .closePane)))
+
+        #expect(recording.recorder.bubble != nil)
+        #expect(
+            ShortcutRecorder.displacementNote(.init(chord: Self.chord, owner: .closePane))
+                == "Took \(Self.chord.displayGlyph) from \(CommandCatalog.title(for: .closePane)).")
+        #expect(!recording.capturer.isArmed)
+        recording.recorder.end()
+        #expect(recording.events == ["closed", "saved, displacing closePane", "closed"])
+    }
+
     @Test func aFailureAfterTheRecorderClosed_isReported_andNeverListensAgain() throws {
         let recording = Recording()
         try recording.press(Self.chordKey)
@@ -115,6 +130,23 @@ struct ShortcutRecorderTests {
 
         #expect(!recording.capturer.isArmed, "an armed capturer swallows every key in the app")
         #expect(recording.events == ["closed", "failed: \(Self.failure.message)"])
+    }
+
+    @Test func aFailureAfterTheRecordersOwnerIsGone_isStillReported() throws {
+        let capturer = FakeKeybindCapturer()
+        var answer: ShortcutWriter.Completion?
+        var failures: [String] = []
+        var recorder: ShortcutRecorder? = ShortcutRecorder(capturer: capturer) { answer = $2 }
+        recorder?.begin(
+            over: nil, near: NSView(), action: .newTab, onSaved: { _, _ in },
+            onFailedAfterClose: { failures.append($0.message) }, onClose: {})
+        capturer.feed(try Self.chordKey.event())
+        recorder?.end()
+        recorder = nil
+
+        answer?(.failure(Self.failure))
+
+        #expect(failures == [Self.failure.message])
     }
 
     @Test(arguments: [ShortcutWriter.Edit.bind(chord), .clear, .reset], [true, false])

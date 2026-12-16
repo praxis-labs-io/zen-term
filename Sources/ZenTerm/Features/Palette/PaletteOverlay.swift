@@ -76,6 +76,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     static let maxListHeight: CGFloat = 320
     private static let emptyListHeight = ChromeMetrics.Height.xl
     static let fullHeight = searchRowHeight + ChromeMetrics.Border.width + maxListHeight + HintFooter.height
+    static let actionsPlacement = ListPopover.Placement.aboveTrailing(
+        width: ChromeMetrics.ControlWidth.list, inset: ChromeMetrics.Spacing.s8)
     // Below every other vertical constraint in the card, so a short window shrinks the list before anything else.
     private static let listHeightPriority = NSLayoutConstraint.Priority(
         NSLayoutConstraint.Priority.defaultLow.rawValue - 1)
@@ -89,7 +91,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private let scrollView: FadingScrollView
     private let emptyLabel: EmptyStateLabel
     private let defaultEmptyText: String
-    private let footer: HintFooter
+    let footer: HintFooter
     private let actionsMenu = RowMenu()
     private var actionsRow: AnyHashable?
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
@@ -386,7 +388,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int) {
         defer { closeActionsMenuIfItsRowLeft() }
         guard let identity else { return }
-        let anchor = laidOutRows.firstIndex { $0.id == identity } ?? heldIndex
+        let holds = laidOutRows.indices.contains(heldIndex) && laidOutRows[heldIndex].id == identity
+        let anchor = holds ? heldIndex : laidOutRows.firstIndex { $0.id == identity } ?? heldIndex
         guard let index = nearestSelectableIndex(to: anchor) else { return }
         selected = index
         fillSlide.placeInPlace(updateHighlight)
@@ -464,8 +467,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         actionsRow = laidOutRows[selected].id
         actionsMenu.open(
             menuGroups(at: selected), titled: menuTitle(at: selected), from: footer,
-            placement: .aboveTrailing(width: ChromeMetrics.ControlWidth.list, inset: ChromeMetrics.Spacing.s8),
-            highlightingFirst: true)
+            placement: Self.actionsPlacement, highlightingFirst: true)
     }
 
     private func closeActionsMenuIfItsRowLeft() {
