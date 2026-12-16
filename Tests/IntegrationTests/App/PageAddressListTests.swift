@@ -38,32 +38,33 @@ struct PageAddressListTests {
         PageAddressList(history: history, openPages: openPages, recent: [], workspace: workspace, machine: nil)
     }
 
-    @Test func thisPaneListsItsHistoryInTheOrderGiven_withTheCurrentPageMarked() {
+    @Test func thisPaneListsItsHistoryInTheOrderGiven_andOpensItHere() {
         let pane = list().sections[0]
 
         #expect(pane.caption == "This Pane")
         #expect(
             pane.suggestions.map(\.row.title) == ["Settings", "Getting Started", "example.com", "web-pane.md"])
-        #expect(pane.suggestions.map(\.row.note) == [nil, "Current", nil, nil])
+        #expect(pane.suggestions.allSatisfy { $0.trailingSymbol == nil && $0.returnHint?.label == "Open" })
     }
 
-    @Test func aRowShowsTheTitle_theShortAddress_andThePagesChip() {
+    @Test func aRowShowsTheTitle_overTheAddress_andThePagesChip() {
         let rows = list().sections[0].suggestions.map(\.row)
 
-        #expect(rows[0].titleSuffix == "localhost:3000/settings")
-        #expect(rows[1].titleSuffix == "example.com/docs/start")
+        #expect(rows[0].subtitle == "localhost:3000/settings")
+        #expect(rows[1].subtitle == "example.com/docs/start")
         #expect(rows[1].leading == .process(.web))
-        #expect(rows[2].titleSuffix == nil, "a title that is only the host gives way to the address")
-        #expect(rows[3].titleSuffix == "specs", "a file whose title is its name shows its folder beside it")
+        #expect(rows[2].subtitle == nil, "a title that is the whole address shows it once")
+        #expect(rows[3].subtitle == "specs/web-pane.md")
     }
 
-    @Test func openPagesListsThePagesElsewhere_withTheirWorkspace() {
+    @Test func openPagesListsThePagesElsewhere_andSaysWhichTabTheySwitchTo() {
         let open = list().sections[1]
 
         #expect(open.caption == "Open Pages")
         #expect(open.suggestions.map(\.row.title) == ["Projects"])
-        #expect(open.suggestions[0].row.titleSuffix == "localhost:3001/projects")
-        #expect(open.suggestions[0].row.note == "Craftwork")
+        #expect(open.suggestions[0].row.subtitle == "localhost:3001/projects")
+        #expect(open.suggestions[0].trailingSymbol == "arrow.right")
+        #expect(open.suggestions[0].returnHint?.label == "Switch to Tab in Craftwork")
     }
 
     @Test func historyAndOpenPagesUseThePageChips() {
