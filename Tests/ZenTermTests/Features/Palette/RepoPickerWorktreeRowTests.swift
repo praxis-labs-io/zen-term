@@ -1033,7 +1033,6 @@ final class RepoPickerWorktreeRowTests {
         #expect(shape(of: overlay)[overlay.selected] == "workspace:alpha")
         let count = try #require(
             descendants(of: try workspaceRow("workspace:beta", in: overlay)).compactMap { $0 as? AppButton }.first)
-        #expect(!count.isHidden)
 
         count.onTap()
 

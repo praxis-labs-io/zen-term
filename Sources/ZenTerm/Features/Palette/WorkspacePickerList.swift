@@ -30,6 +30,8 @@ enum WorkspacePickerList {
         let workspace: URL
         let count: Int
         let isUnfolded: Bool
+
+        var actionTitle: String { isUnfolded ? "Hide Worktrees" : "Show Worktrees" }
     }
 
     enum State: String {

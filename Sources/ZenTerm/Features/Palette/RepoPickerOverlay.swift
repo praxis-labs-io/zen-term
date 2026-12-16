@@ -181,7 +181,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     // Takes Tab on every row, so it never moves the keyboard out of the search field.
     override func toggleFold(at index: Int) -> Bool {
-        guard let fold = toggleableFold(at: index),
+        guard !isKeyRepeating, let fold = toggleableFold(at: index),
             let lead = lines.firstIndex(where: { $0.fold?.workspace == fold.workspace })
         else { return true }
         let workspace = rowIdentity(at: lead)
@@ -189,6 +189,11 @@ final class RepoPickerOverlay: PaletteOverlay {
         reload(holding: workspace, near: lead)
         selectionIsDefault = false
         return true
+    }
+
+    private var isKeyRepeating: Bool {
+        guard let event = NSApp?.currentEvent, event.type == .keyDown else { return false }
+        return event.isARepeat
     }
 
     // Tab scrolls its row into view. A click holds the list still, or the next click lands on another row.
@@ -452,7 +457,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         let keymap = GeneralConfig.current.keymap
         var hints: [HintFooter.Hint] = []
         if let fold = toggleableFold(at: index) {
-            hints.append(HintFooter.Hint(keys: "⇥", label: fold.isUnfolded ? "Hide Worktrees" : "Show Worktrees"))
+            hints.append(HintFooter.Hint(keys: "⇥", label: fold.actionTitle))
         }
         if createTarget != nil, let chord = Chord.displayed(.createWorktree, in: keymap) {
             hints.append(HintFooter.Hint(keys: chord.displayGlyph, label: "New Worktree"))
