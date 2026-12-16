@@ -5,6 +5,7 @@ final class ShortcutRecorder {
 
     private struct Session {
         let action: KeyInterceptor.ReservedChord
+        let namesDisplaced: Bool
         let onSaved: (ShortcutWriter.Edit, ShortcutWriter.Displacement?) -> Void
         let onFailedAfterClose: (ShortcutWriter.Failure) -> Void
         let onClose: () -> Void
@@ -22,9 +23,10 @@ final class ShortcutRecorder {
 
     var isAvailable: Bool { capture.isAvailable }
     var bubble: KeybindHintBubble? { capture.bubble }
+    var isOpen: Bool { session != nil }
 
     func begin(
-        over host: NSView?, near anchor: NSView, action: KeyInterceptor.ReservedChord,
+        over host: NSView?, near anchor: NSView, action: KeyInterceptor.ReservedChord, namesDisplaced: Bool = false,
         onSaved: @escaping (ShortcutWriter.Edit, ShortcutWriter.Displacement?) -> Void,
         onFailedAfterClose: @escaping (ShortcutWriter.Failure) -> Void,
         onClose: @escaping () -> Void
@@ -32,9 +34,10 @@ final class ShortcutRecorder {
         guard !isSaving else { return }
         end()
         session = Session(
-            action: action, onSaved: onSaved, onFailedAfterClose: onFailedAfterClose, onClose: onClose)
+            action: action, namesDisplaced: namesDisplaced, onSaved: onSaved,
+            onFailedAfterClose: onFailedAfterClose, onClose: onClose)
         capture.begin(
-            over: host, near: anchor, ownAction: action,
+            over: host, near: anchor, ownAction: action, canRemove: ShortcutWriter.canRemove(action),
             configure: { bubble in
                 bubble.setCanResetToDefault(ShortcutWriter.canReset(action, in: .current))
                 bubble.onResetToDefault = { [weak self] in self?.record(.reset) }
@@ -96,12 +99,20 @@ final class ShortcutRecorder {
     }
 
     private func finish(_ edit: ShortcutWriter.Edit, displaced: ShortcutWriter.Displacement?, for session: Session) {
-        guard case .bind(let chord) = edit else {
+        let close = { [weak self] in self?.end() }
+        if case .bind(let chord) = edit {
+            session.onSaved(edit, displaced)
+            guard self.session != nil else { return }
+            return capture.acknowledge(chord, note: "Shortcut saved.") { close() }
+        }
+        guard session.namesDisplaced, let displaced, self.session != nil else {
             end()
             return session.onSaved(edit, displaced)
         }
         session.onSaved(edit, displaced)
-        guard self.session != nil else { return }
-        capture.acknowledge(chord, note: "Shortcut saved.") { [weak self] in self?.end() }
+        let loser = CommandCatalog.title(for: displaced.owner)
+        capture.acknowledge(
+            displaced.chord, note: "Took \(displaced.chord.displayGlyph) from \(loser).", for: Motion.Linger.notice
+        ) { close() }
     }
 }

@@ -10,6 +10,7 @@ final class ShortcutCapture {
     }
 
     static let unavailableMessage = "Shortcut capture is unavailable."
+    static let requiredMessage = "A tool float needs a shortcut."
 
     private let capturer: KeybindCapturing?
     private(set) var bubble: KeybindHintBubble?
@@ -27,12 +28,14 @@ final class ShortcutCapture {
 
     // Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
     static func judge(
-        _ event: NSEvent, ownAction: KeyInterceptor.ReservedChord?, keymap: [Chord: KeyInterceptor.ReservedChord]
+        _ event: NSEvent, ownAction: KeyInterceptor.ReservedChord?, keymap: [Chord: KeyInterceptor.ReservedChord],
+        canRemove: Bool = true
     ) -> Verdict? {
         if event.type == .flagsChanged { return .preview(Chord.modifierGlyph(event.modifierFlags)) }
         switch KeyboardFocus.key(for: event) {
         case .escape: return .cancel
-        case .delete where event.keyCode == forwardDeleteKeyCode || KeyboardFocus.isUnmodified(event): return .clear
+        case .delete where event.keyCode == forwardDeleteKeyCode || KeyboardFocus.isUnmodified(event):
+            return canRemove ? .clear : .refuse(requiredMessage)
         default: break
         }
         guard let chord = Chord(event: event) else { return nil }
@@ -58,18 +61,22 @@ final class ShortcutCapture {
     }
 
     func begin(
-        over host: NSView?, near anchor: NSView, ownAction: KeyInterceptor.ReservedChord?,
+        over host: NSView?, near anchor: NSView, ownAction: KeyInterceptor.ReservedChord?, canRemove: Bool = true,
         configure: (KeybindHintBubble) -> Void = { _ in }, onDismiss: @escaping () -> Void,
         onVerdict: @escaping (Verdict) -> Void
     ) {
         closeTimer?.cancel()
         hideHint()
-        if let host { showHint(over: host, near: anchor, configure: configure, onDismiss: onDismiss) }
+        if let host {
+            showHint(over: host, near: anchor, canRemove: canRemove, configure: configure, onDismiss: onDismiss)
+        }
         let listen = { [weak self] in
             guard let self else { return }
             self.isListening = true
             self.capturer?.beginCapture { [weak self] event in
-                guard let verdict = Self.judge(event, ownAction: ownAction, keymap: GeneralConfig.current.keymap)
+                guard
+                    let verdict = Self.judge(
+                        event, ownAction: ownAction, keymap: GeneralConfig.current.keymap, canRemove: canRemove)
                 else { return }
                 self?.apply(verdict, then: onVerdict)
             }
@@ -117,7 +124,9 @@ final class ShortcutCapture {
         hideHint()
     }
 
-    func acknowledge(_ chord: Chord, note: String, onClose: @escaping () -> Void) {
+    func acknowledge(
+        _ chord: Chord, note: String, for linger: TimeInterval = Motion.Linger.ack, onClose: @escaping () -> Void
+    ) {
         bubble?.setPreview(chord.displayGlyph)
         bubble?.showSuccess(note)
         let close = DispatchWorkItem { [weak self] in
@@ -125,11 +134,11 @@ final class ShortcutCapture {
             onClose()
         }
         closeTimer = close
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.Linger.ack, execute: close)
+        DispatchQueue.main.asyncAfter(deadline: .now() + linger, execute: close)
     }
 
     private func showHint(
-        over host: NSView, near anchor: NSView, configure: (KeybindHintBubble) -> Void,
+        over host: NSView, near anchor: NSView, canRemove: Bool, configure: (KeybindHintBubble) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         let backdrop = BackdropView(onClick: onDismiss)
@@ -137,7 +146,7 @@ final class ShortcutCapture {
         backdrop.autoresizingMask = [.width, .height]
         host.addSubview(backdrop)
         self.backdrop = backdrop
-        let bubble = KeybindHintBubble()
+        let bubble = KeybindHintBubble(canRemove: canRemove)
         configure(bubble)
         host.addSubview(bubble)
         self.bubble = bubble

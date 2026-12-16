@@ -1,3 +1,5 @@
+import Foundation
+
 enum ShortcutWriter {
     enum Edit: Equatable {
         case bind(Chord)
@@ -16,12 +18,17 @@ enum ShortcutWriter {
 
     typealias Completion = (Result<Displacement?, Failure>) -> Void
 
+    // A tool float from the config requires a shortcut and has no default.
+    static func canRemove(_ action: KeyInterceptor.ReservedChord) -> Bool { configFloatID(action) == nil }
+
     static func canReset(_ action: KeyInterceptor.ReservedChord, in config: GeneralConfig) -> Bool {
+        guard configFloatID(action) == nil else { return false }
         let conflict = KeybindConflict.all(in: config).first { $0.loser == action }
         return conflict.map(\.isRevertable) ?? !isAtDefault(action, in: KeymapOverrides(config: config))
     }
 
-    /// A reset takes an occupied default chord, since refusing would deadlock a swapped pair.
+    /// A reset takes a default chord another command holds, since refusing would deadlock a swapped pair. It cannot take
+    /// one from a tool float in the config, whose line requires it.
     static func applying(
         _ edit: Edit, to action: KeyInterceptor.ReservedChord, in config: GeneralConfig
     ) throws(Failure) -> (overrides: KeymapOverrides, displaced: Displacement?) {
@@ -37,9 +44,31 @@ enum ShortcutWriter {
             overrides.unbind(action)
             return (overrides, nil)
         case .reset:
-            overrides.bind(action, to: KeymapDefaults.chords(of: action))
+            let defaults = KeymapDefaults.chords(of: action)
+            let refusals = defaults.compactMap { chord in
+                config.keymap[chord].flatMap(configFloatID) == nil
+                    ? nil : ShortcutCapture.refusal(of: chord, ownAction: action, keymap: config.keymap)
+            }
+            if let reason = refusals.first, refusals.count == defaults.count { throw Failure(message: reason) }
+            overrides.bind(action, to: defaults)
             return (overrides, defaultChordConflict(for: action, in: config))
         }
+    }
+
+    static func applying(
+        _ edit: Edit, toFloat id: String, in config: GeneralConfig
+    ) throws(Failure) -> ToolFloat {
+        guard var float = config.floats.first(where: { $0.id == id }) else {
+            throw Failure(message: "This tool float is no longer in the config.")
+        }
+        guard case .bind(let chord) = edit else { throw Failure(message: ShortcutCapture.requiredMessage) }
+        if let reason = ShortcutCapture.refusal(
+            of: chord, ownAction: .toggleToolFloat(id), keymap: config.keymap)
+        {
+            throw Failure(message: reason)
+        }
+        float.toggle = chord
+        return float
     }
 
     static func save(
@@ -47,9 +76,13 @@ enum ShortcutWriter {
     ) {
         var displaced: Displacement?
         write {
+            if let id = configFloatID(action) {
+                let float = try applying(edit, toFloat: id, in: .current)
+                return { try ConfigWriter.apply(floatUpserts: [float], configRoot: $0) }
+            }
             let change = try applying(edit, to: action, in: .current)
             displaced = change.displaced
-            return change.overrides
+            return { try ConfigWriter.apply(keybinds: change.overrides, configRoot: $0) }
         } completion: { result in
             completion(result.map { displaced })
         }
@@ -57,20 +90,20 @@ enum ShortcutWriter {
 
     static func resetAll(completion: @escaping Completion) {
         write {
-            KeymapOverrides(defaults: KeymapDefaults.map)
+            let overrides = KeymapOverrides(defaults: KeymapDefaults.map)
+            return { try ConfigWriter.apply(keybinds: overrides, configRoot: $0) }
         } completion: { result in
             completion(result.map { nil })
         }
     }
 
     private static func write(
-        _ makeOverrides: @escaping () throws -> KeymapOverrides,
+        _ prepare: @escaping () throws -> @Sendable (URL) throws -> Void,
         completion: @escaping (Result<Void, Failure>) -> Void
     ) {
         AppConfig.write {
             do {
-                let overrides = try makeOverrides()
-                return { try ConfigWriter.apply(keybinds: overrides, configRoot: $0) }
+                return try prepare()
             } catch {
                 return { _ in throw error }
             }
@@ -80,6 +113,11 @@ enum ShortcutWriter {
                     error as? Failure ?? Failure(message: "Couldn't write config: \(error.localizedDescription)")
                 })
         }
+    }
+
+    private static func configFloatID(_ action: KeyInterceptor.ReservedChord) -> String? {
+        guard case .toggleToolFloat(let id) = action, !ToolFloat.isBuiltIn(id) else { return nil }
+        return id
     }
 
     private static func isAtDefault(
@@ -96,7 +134,7 @@ enum ShortcutWriter {
             .sorted { $0.configToken < $1.configToken }
             .lazy
             .compactMap { chord -> Displacement? in
-                guard let owner = config.keymap[chord], owner != action else { return nil }
+                guard let owner = config.keymap[chord], owner != action, configFloatID(owner) == nil else { return nil }
                 return Displacement(chord: chord, owner: owner)
             }
             .first

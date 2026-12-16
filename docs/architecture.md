@@ -1005,6 +1005,10 @@ New modal surfaces compose the existing primitives.
   ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
   keeps the menu while its row stays selected (`reselect`). Typing, a theme or keymap reload, or the panel
   closing closes it.
+  The command palette's Change Shortcut… opens a `ShortcutRecorder` over the palette, beside the row. A reload
+  while it records keeps the command selected, found by its action, and moves the recorder to the command's new
+  row. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
+  and an armed one takes every key.
   A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and
   shortcut.
@@ -1232,7 +1236,8 @@ Root is `$XDG_CONFIG_HOME/zen-term/` or `~/.config/zen-term/`: `config`, `worksp
   parses to `.builtIn`.
 - **`ToolFloatCatalog.all` is `builtIns + GeneralConfig.current.floats`.** Scratch (⌘;)
   is the one built-in, one per tab. `scratch` is a reserved id, and its chord is edited on
-  the Shortcuts card.
+  the Shortcuts card or in the palette. `ShortcutWriter` saves a config float's chord to the `key:` field of its
+  `float =` line, and every other command's to a `keybind =` line.
 - **`SessionFontSize.points`** is the running size, never persisted, bounded by
   `SessionFontSize.range`. It re-seeds inside `AppConfig.reload()` before the broadcast,
   only when `font-size` moved, and new surfaces are spawned with it.

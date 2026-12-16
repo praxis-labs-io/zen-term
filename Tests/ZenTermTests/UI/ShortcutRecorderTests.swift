@@ -25,9 +25,9 @@ struct ShortcutRecorderTests {
             begin()
         }
 
-        func begin() {
+        func begin(namesDisplaced: Bool = false) {
             recorder.begin(
-                over: host, near: anchor, action: .newTab,
+                over: host, near: anchor, action: .newTab, namesDisplaced: namesDisplaced,
                 onSaved: { [weak self] _, displaced in
                     self?.events.append(displaced.map { "saved, displacing \($0.owner)" } ?? "saved")
                 },
@@ -104,6 +104,19 @@ struct ShortcutRecorderTests {
 
         #expect(recording.recorder.bubble == nil)
         #expect(recording.events == ["closed", "saved, displacing closePane"])
+    }
+
+    @Test func aSavedReset_staysOpenToNameTheCommandThatLostItsShortcut_whenAsked() throws {
+        let recording = Recording()
+        recording.begin(namesDisplaced: true)
+        try make(.reset, in: recording)
+        recording.answer(.success(.init(chord: Self.chord, owner: .closePane)))
+
+        let note = "Took \(Self.chord.displayGlyph) from \(CommandCatalog.title(for: .closePane))."
+        #expect(recording.recorder.bubble?.noteText == note)
+        #expect(!recording.capturer.isArmed)
+        recording.recorder.end()
+        #expect(recording.events == ["closed", "saved, displacing closePane", "closed"])
     }
 
     @Test func aFailureAfterTheRecorderClosed_isReported_andNeverListensAgain() throws {

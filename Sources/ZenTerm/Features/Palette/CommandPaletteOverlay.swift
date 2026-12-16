@@ -20,12 +20,23 @@ final class CommandPaletteOverlay: PaletteOverlay {
     // A relative path typed as an address resolves against it.
     private let folder: URL?
     private let local: Bool
-    private var pageLookup: Task<Void, Never>?
+    private(set) var pageLookup: Task<Void, Never>?
+    private var filteredQuery = ""
+    // Kept for its query, so a config reload brings the open rows back with the rest.
+    private var foundPages: (query: String, commands: [PaletteCommand])?
+
+    private let recorder: ShortcutRecorder
+    private let onShortcutFailed: (ToastContent) -> Void
 
     init(
         commands: @escaping () -> [PaletteCommand], folder: URL? = nil, local: Bool = true,
-        onRun: @escaping (PaletteCommand.Action) -> Void, onDismiss: @escaping () -> Void
+        capturer: KeybindCapturing? = nil,
+        saveShortcut: @escaping ShortcutRecorder.Save = { ShortcutWriter.save($0, to: $1, completion: $2) },
+        onRun: @escaping (PaletteCommand.Action) -> Void,
+        onShortcutFailed: @escaping (ToastContent) -> Void = { _ in }, onDismiss: @escaping () -> Void
     ) {
+        recorder = ShortcutRecorder(capturer: capturer, write: saveShortcut)
+        self.onShortcutFailed = onShortcutFailed
         self.resolveCommands = commands
         self.folder = folder
         self.local = local
@@ -42,19 +53,39 @@ final class CommandPaletteOverlay: PaletteOverlay {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override func reapplyKeymap() {
-        commands = resolveCommands()
-        super.reapplyKeymap()
+        holdingSelection {
+            commands = resolveCommands()
+            super.reapplyKeymap()
+        }
     }
 
     func refreshCommands() {
         let next = resolveCommands()
         guard next.map({ Self.identity(of: $0) }) != commands.map({ Self.identity(of: $0) }) else { return }
-        let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
+        holdingSelection {
+            commands = next
+            applyFilter(query: currentQuery)
+            refreshRows()
+        }
+    }
+
+    /// Finds the row again by its action, because its identity holds the shortcut a reload may change.
+    private func holdingSelection(_ reload: () -> Void) {
+        let held = action(at: selected)
+        let heldIdentity = held == nil ? nil : rowIdentity(at: selected)
         let heldIndex = selected
-        commands = next
-        applyFilter(query: currentQuery)
-        refreshRows()
-        reselect(byIdentity: held, near: heldIndex)
+        reload()
+        let index = rows.indices.first { held != nil && action(at: $0) == held }
+        reselect(byIdentity: index.flatMap { rowIdentity(at: $0) } ?? heldIdentity, near: index ?? heldIndex)
+        guard recorder.isOpen else { return }
+        guard index != nil else { return recorder.end() }
+        layoutSubtreeIfNeeded()
+        recorder.bubble?.place(near: rowViews[selected])
+    }
+
+    private func action(at index: Int) -> PaletteCommand.Action? {
+        guard rows.indices.contains(index), case .command(let command) = rows[index] else { return nil }
+        return command.action
     }
 
     override func numberOfRows() -> Int { rows.count }
@@ -91,6 +122,8 @@ final class CommandPaletteOverlay: PaletteOverlay {
     /// preselects a command the query did not name.
     override func applyFilter(query: String) {
         pageLookup?.cancel()
+        if query != filteredQuery { recorder.end() }
+        filteredQuery = query
         let q = query.trimmingCharacters(in: .whitespaces)
         namesCategories = !q.isEmpty
         for case let row as CommandRowView in rowViews { row.namesCategory = namesCategories }
@@ -114,14 +147,20 @@ final class CommandPaletteOverlay: PaletteOverlay {
                     return a.command.title.localizedCaseInsensitiveCompare(b.command.title) == .orderedAscending
                 }
                 .map { .command($0.command) }
+            if let foundPages, foundPages.query == q {
+                rows.insert(contentsOf: foundPages.commands.map { .command($0) }, at: 0)
+                return
+            }
             pageLookup = Task { [weak self, folder, local] in
                 let pages = await CommandCatalog.pageCommands(for: q, folder: folder, local: local)
-                guard let self, !Task.isCancelled, !pages.isEmpty else { return }
-                let held = self.isActionsMenuOpen ? self.rowIdentity(at: self.selected) : nil
-                let heldIndex = self.selected + pages.count
-                self.rows.insert(contentsOf: pages.map { .command($0) }, at: 0)
-                self.refreshRows()
-                self.reselect(byIdentity: held, near: heldIndex)
+                guard let self, !Task.isCancelled else { return }
+                self.foundPages = (q, pages)
+                guard !pages.isEmpty else { return }
+                let insert = {
+                    self.rows.insert(contentsOf: pages.map { .command($0) }, at: 0)
+                    self.refreshRows()
+                }
+                if self.isActionsMenuOpen || self.recorder.isOpen { self.holdingSelection(insert) } else { insert() }
             }
         }
     }
@@ -138,11 +177,64 @@ final class CommandPaletteOverlay: PaletteOverlay {
     override func menuGroups(at index: Int) -> [[RowMenu.Item]] {
         guard case .command(let command) = rows[index] else { return [] }
         let run = RowMenu.Item(title: Self.runTitle, shortcut: .returnKey) { [onRun] in onRun(command.action) }
-        guard case .toggleToolFloat(let id) = command.chord,
+        var items = [run]
+        if recorder.isAvailable, let chord = command.chord {
+            items.append(
+                RowMenu.Item(title: "Change Shortcut…", shortcut: nil) { [weak self] in self?.changeShortcut(of: chord)
+                })
+        }
+        if case .toggleToolFloat(let id) = command.chord,
             let float = ToolFloatCatalog.userDefined.first(where: { $0.id == id })
-        else { return [[run]] }
-        let edit = RowMenu.Item(title: "Edit Tool Float…", shortcut: nil) { [onRun] in onRun(.editToolFloat(float)) }
-        return [[run, edit]]
+        {
+            items.append(
+                RowMenu.Item(title: "Edit Tool Float…", shortcut: nil) { [onRun] in onRun(.editToolFloat(float)) })
+        }
+        return [items]
+    }
+
+    private func changeShortcut(of chord: KeyInterceptor.ReservedChord) {
+        guard !isDismissing, action(at: selected) == .chord(chord) else { return }
+        reselect(byIdentity: rowIdentity(at: selected), near: selected)
+        recorder.begin(
+            over: self, near: rowViews[selected], action: chord, namesDisplaced: true,
+            onSaved: { _, _ in },
+            onFailedAfterClose: { [onShortcutFailed] failure in
+                onShortcutFailed(
+                    ToastContent(variant: .warning, title: "Couldn't Save the Shortcut", message: failure.message))
+            },
+            onClose: {})
+    }
+
+    override var ignoresRowPointing: Bool { super.ignoresRowPointing || recorder.isOpen }
+
+    override func cancel() {
+        if recorder.isOpen { recorder.end() } else { super.cancel() }
+    }
+
+    override func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        recorder.end()
+        return super.control(control, textView: textView, doCommandBy: sel)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if !event.isARepeat, let chord = Chord(event: event), owns(chord) { recorder.end() }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func animateOut(completion: @escaping () -> Void) {
+        recorder.end()
+        super.animateOut(completion: completion)
+    }
+
+    // A palette replaced by another panel is removed without animating out.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        if superview == nil { recorder.end() }
+    }
+
+    override func windowWillTearDown() {
+        recorder.end()
+        super.windowWillTearDown()
     }
 
     override func activate(index: Int, modifiers: NSEvent.ModifierFlags) {
