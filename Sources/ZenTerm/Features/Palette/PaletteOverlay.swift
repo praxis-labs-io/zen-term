@@ -481,7 +481,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     private func syncActionsMenu() {
         guard actionsMenu.isOpen else { return }
         let row = laidOutRows.indices.contains(selected) ? laidOutRows[selected].id : nil
-        guard row != nil, row == actionsRow else { return actionsMenu.close() }
+        guard row != nil, row == actionsRow, hasActions(at: selected) else { return actionsMenu.close() }
         guard menuGroups(at: selected).map({ $0.map(\.title) }) != actionsShown else { return }
         let highlighted = actionsMenu.highlightedTitle
         openActionsMenu()

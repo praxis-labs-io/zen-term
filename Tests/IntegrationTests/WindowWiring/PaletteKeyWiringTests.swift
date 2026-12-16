@@ -95,10 +95,9 @@ final class PaletteKeyWiringTests: WindowTestCase {
 
     func test_worktreesThatLoadUnderAnOpenActionsMenu_joinIt_andKeepItsHighlight() throws {
         let repo = URL(fileURLWithPath: "/zenterm-key-wiring/alpha")
-        var created = 0
         let overlay = RepoPickerOverlay(
             entries: [Workspace(title: "alpha", path: repo, tabs: [], env: [:])],
-            onChoose: { _, _ in }, onAddWorkspace: {}, onCreateWorktree: { created += 1 }, onDismiss: {})
+            onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let window = try mount(overlay)
         let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
         XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
@@ -113,10 +112,35 @@ final class PaletteKeyWiringTests: WindowTestCase {
             WorktreeListing(commonDir: repo.appendingPathComponent(".git"), worktrees: [worktree]), for: repo)
 
         XCTAssertTrue(overlay.isActionsMenuOpen)
-        let titles = descendants(of: try XCTUnwrap(window.contentView)).compactMap { ($0 as? ListRow)?.title }
-        XCTAssertTrue(titles.contains("Show Worktrees"), "\(titles)")
+        let folded = overlay.numberOfRows()
+        press(#selector(NSResponder.moveUp(_:)))
         press(#selector(NSResponder.insertNewline(_:)))
-        XCTAssertEqual(created, 1, "New Worktree… stays highlighted")
+        XCTAssertEqual(overlay.numberOfRows(), folded + 1, "Show Worktrees sits above New Worktree…, still highlighted")
+    }
+
+    func test_anOpenWorktreeGitStopsListing_closesItsActionsMenu() throws {
+        let repo = URL(fileURLWithPath: "/zenterm-key-wiring/alpha")
+        let worktree = Worktree(
+            path: URL(fileURLWithPath: "/zenterm-key-wiring/one"), branch: "one", head: "0000000", isLocked: false)
+        let commonDir = repo.appendingPathComponent(".git")
+        let overlay = RepoPickerOverlay(
+            entries: [Workspace(title: "alpha", path: repo, tabs: [], env: [:])],
+            open: [
+                RunningWorkspace(
+                    window: 1, id: WorkspaceID(raw: 1), name: "alpha: one", folder: worktree.path, isWorktree: true,
+                    removedWorktreeName: nil)
+            ],
+            onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
+        let window = try mount(overlay)
+        overlay.setWorktrees(WorktreeListing(commonDir: commonDir, worktrees: [worktree]), for: repo)
+        let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
+        XCTAssertTrue(overlay.isActionsMenuOpen, "premise: the listed worktree has actions")
+
+        overlay.setWorktrees(WorktreeListing(commonDir: commonDir, worktrees: []), for: repo)
+
+        XCTAssertEqual(overlay.barHintsForTesting.map(\.label), ["Switch"])
+        XCTAssertFalse(overlay.isActionsMenuOpen)
     }
 
     func test_commandK_underAConfirm_leavesTheActionsMenuShut() throws {
