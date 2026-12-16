@@ -145,6 +145,25 @@ struct ShortcutWriterTests {
         }
     }
 
+    @Test func reset_leavesACommandTheDefaultAToolFloatWouldTake() throws {
+        let start = config(
+            "float = title:lazygit command:lazygit key:cmd+=\nkeybind = new_tab=cmd+=\n"
+                + "keybind = increase_font_size=cmd+shift+opt+ctrl+y\n")
+        let equals = Chord(command: true, key: "=")
+        let change = try ShortcutWriter.applying(.reset, to: .increaseFontSize, in: start)
+
+        #expect(change.overrides.binds[equals] == .newTab)
+        #expect(change.overrides.chords(of: .increaseFontSize) == [Chord(command: true, shift: true, key: "=")])
+        #expect(change.displaced == nil)
+    }
+
+    @Test func bind_toAKeyTheLoadIgnores_isRefused() {
+        let functionKey = Chord(command: true, key: "\u{F704}")
+        #expect(throws: ShortcutWriter.Failure(message: "This key can't be a shortcut.")) {
+            try ShortcutWriter.applying(.bind(functionKey), to: .newTab, in: config())
+        }
+    }
+
     @Test func aToolFloat_hasNoRemoveOrReset_andScratchHasBoth() {
         let floats = config("float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+y\n")
         #expect(!ShortcutWriter.canRemove(.toggleToolFloat("lazygit")))
@@ -178,6 +197,7 @@ struct ShortcutWriterTests {
     @Test func save_onAToolFloat_changesOnlyItsKey() async throws {
         let before = """
             font-size = 15
+            float = title:my-tool key:cmd+shift+opt+ctrl+i command:shadowed
             float = order:1 title:"My Tool" key:cmd+shift+opt+ctrl+u icon:hammer command:""$TOOL" "my tool"" made-up:1 width:0.5 git:true toolbar:false  # mine
             float = order:2 title:other key:cmd+shift+opt+ctrl+o command:true
             keybind = new_tab=none
@@ -207,7 +227,7 @@ struct ShortcutWriterTests {
     @Test func save_onAToolFloatGoneFromTheFileAlone_fails() async throws {
         let root = try makeRoot(config: "float = title:lazygit command:lazygit key:cmd+shift+opt+ctrl+u\n")
         defer { try? FileManager.default.removeItem(at: root) }
-        let edited = "font-size = 15\n"
+        let edited = "font-size = 15"
         try edited.write(to: root.appendingPathComponent("config"), atomically: true, encoding: .utf8)
 
         let result = await save(.bind(Self.unused), to: .toggleToolFloat("lazygit"))

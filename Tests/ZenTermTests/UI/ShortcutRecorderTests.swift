@@ -112,8 +112,10 @@ struct ShortcutRecorderTests {
         try make(.reset, in: recording)
         recording.answer(.success(.init(chord: Self.chord, owner: .closePane)))
 
-        let note = "Took \(Self.chord.displayGlyph) from \(CommandCatalog.title(for: .closePane))."
-        #expect(recording.recorder.bubble?.noteText == note)
+        #expect(recording.recorder.bubble != nil)
+        #expect(
+            ShortcutRecorder.displacementNote(.init(chord: Self.chord, owner: .closePane))
+                == "Took \(Self.chord.displayGlyph) from \(CommandCatalog.title(for: .closePane)).")
         #expect(!recording.capturer.isArmed)
         recording.recorder.end()
         #expect(recording.events == ["closed", "saved, displacing closePane", "closed"])

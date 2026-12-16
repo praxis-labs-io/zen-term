@@ -18,37 +18,39 @@ nonisolated enum ConfigWriter {
             if !floatUpserts.isEmpty || !floatRemovals.isEmpty {
                 applyFloats(upserts: floatUpserts, removals: floatRemovals, in: &lines)
             }
+            return true
         }
     }
 
     /// Returns false when no line holds the float. Leaves the rest of its line as written, since a hand-written
     /// command's quotes do not survive `serializeFloat`.
     static func setKey(_ chord: Chord, ofFloat id: String, configRoot: URL) throws -> Bool {
-        var found = false
         try edit(configRoot) { lines in
-            guard let index = lines.firstIndex(where: { floatID(of: $0) == id }) else { return }
+            guard let index = lines.lastIndex(where: { floatID(of: $0) == id }) else { return false }
             let line = lines[index]
-            guard let equals = line.firstIndex(of: "=") else { return }
+            guard let equals = line.firstIndex(of: "=") else { return false }
             let end = ConfigText.commentStart(in: line) ?? line.endIndex
             let tokens = ToolFloatParser.tokenize(line[line.index(after: equals)..<end])
-            guard let key = tokens.last(where: { $0.hasPrefix("key:") }) else { return }
+            guard let key = tokens.last(where: { $0.hasPrefix("key:") }) else { return false }
             lines[index].replaceSubrange(key.startIndex..<key.endIndex, with: "key:\(chord.configToken)")
-            found = true
+            return true
         }
-        return found
     }
 
-    private static func edit(_ configRoot: URL, _ change: (inout [String]) -> Void) throws {
+    /// Writes nothing when `change` returns false, and returns what it returned.
+    @discardableResult
+    private static func edit(_ configRoot: URL, _ change: (inout [String]) -> Bool) throws -> Bool {
         try FileManager.default.createDirectory(at: configRoot, withIntermediateDirectories: true)
         let url = ConfigFolder.generalConfig(in: configRoot)
         let existing = try ConfigFileIO.readExistingOrEmpty(url)
 
         var lines = splitLines(existing)
-        change(&lines)
+        guard change(&lines) else { return false }
 
         var output = lines.joined(separator: "\n")
         if !output.isEmpty { output += "\n" }
         try ConfigFileIO.writePreservingSymlink(output, to: url)
+        return true
     }
 
     private static func splitLines(_ text: String) -> [String] {

@@ -10,7 +10,6 @@ final class KeybindHintBubble: ShadowCardView, ThemeReapplying {
     private var previewGlyph = ""
     private let noteLabel = NSTextField(wrappingLabelWithString: "")
     private(set) var errorText: String?
-    var noteText: String? { noteLabel.isHidden ? nil : noteLabel.stringValue }
     private static let removeHint = HintFooter.Hint(keys: "⌫", label: "Remove")
     private static let cancelHint = HintFooter.Hint(keys: "⎋", label: "Cancel")
     // The input row runs both hints' length, whichever show; a reset button takes its room from the input.

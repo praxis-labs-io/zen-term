@@ -30,7 +30,7 @@ enum ShortcutWriter {
     }
 
     /// A reset takes a default chord another command holds, since refusing would deadlock a swapped pair. It cannot take
-    /// one from a tool float in the config, whose line requires it.
+    /// one a tool float's line names, so a command whose `keybind =` beats that float keeps it.
     static func applying(
         _ edit: Edit, to action: KeyInterceptor.ReservedChord, in config: GeneralConfig
     ) throws(Failure) -> (overrides: KeymapOverrides, displaced: Displacement?) {
@@ -40,6 +40,7 @@ enum ShortcutWriter {
             if let reason = ShortcutCapture.refusal(of: chord, ownAction: action, keymap: config.keymap) {
                 throw Failure(message: reason)
             }
+            guard KeyboardLayout.canType(chord) else { throw Failure(message: ShortcutCapture.unwritableMessage) }
             overrides.bind(action, to: [chord])
             return (overrides, nil)
         case .clear:
@@ -51,7 +52,8 @@ enum ShortcutWriter {
             if let (chord, float) = held.first, held.count == defaults.count {
                 throw Failure(message: ShortcutCapture.takenMessage(chord, by: float))
             }
-            overrides.bind(action, to: defaults)
+            let outOfReach = held.map(\.0).filter { overrides.binds[$0] != nil && overrides.binds[$0] != action }
+            overrides.bind(action, to: defaults.filter { !outOfReach.contains($0) })
             return (overrides, defaultChordConflict(for: action, in: config))
         }
     }

@@ -110,9 +110,12 @@ final class ShortcutRecorder {
             return session.onSaved(edit, displaced)
         }
         session.onSaved(edit, displaced)
-        let loser = CommandCatalog.title(for: displaced.owner)
         capture.acknowledge(
-            displaced.chord, note: "Took \(displaced.chord.displayGlyph) from \(loser).", for: Motion.Linger.notice
+            displaced.chord, note: Self.displacementNote(displaced), for: Motion.Linger.notice
         ) { close() }
+    }
+
+    static func displacementNote(_ displaced: ShortcutWriter.Displacement) -> String {
+        "Took \(displaced.chord.displayGlyph) from \(CommandCatalog.title(for: displaced.owner))."
     }
 }

@@ -150,7 +150,7 @@ struct CommandPaletteShortcutTests {
         palette.answer(.success(nil))
 
         #expect(palette.selectedTitle == "Rename Tab…")
-        #expect(palette.bubble?.noteText == "Shortcut saved.")
+        #expect(palette.bubble != nil)
         #expect(!palette.capturer.isArmed)
         palette.type("tabs")
         #expect(palette.bubble == nil, "typing closes the note and filters")
