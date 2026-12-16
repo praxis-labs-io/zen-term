@@ -94,6 +94,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     let footer: HintFooter
     private let actionsMenu = RowMenu()
     private var actionsRow: AnyHashable?
+    private var actionsShown: [[String]] = []
     private let listVerticalInset: CGFloat = ChromeMetrics.Spacing.s8
     private lazy var listHeight: NSLayoutConstraint = {
         let height = scrollView.heightAnchor.constraint(equalToConstant: Self.maxListHeight)
@@ -269,6 +270,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     var isActionsMenuOpen: Bool { actionsMenu.isOpen }
 
+    func closeActionsMenu() { actionsMenu.close() }
+
     var ignoresRowPointing: Bool { isActionsMenuOpen }
 
     func shortcutHints(at index: Int) -> [HintFooter.Hint] { [] }
@@ -386,7 +389,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     func reselect(byIdentity identity: AnyHashable?, near heldIndex: Int) {
-        defer { closeActionsMenuIfItsRowLeft() }
+        defer { syncActionsMenu() }
         guard let identity else { return }
         let holds = laidOutRows.indices.contains(heldIndex) && laidOutRows[heldIndex].id == identity
         let anchor = holds ? heldIndex : laidOutRows.firstIndex { $0.id == identity } ?? heldIndex
@@ -456,7 +459,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard !isDismissing, let chord = Chord(event: event), owns(chord) else {
             return super.performKeyEquivalent(with: event)
         }
-        if !event.isARepeat { toggleActionsMenu() }
+        if !event.isARepeat, !isShowingOverlaidCard { toggleActionsMenu() }
         return true
     }
 
@@ -464,16 +467,27 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard !actionsMenu.isOpen else { return actionsMenu.close() }
         guard laidOutRows.indices.contains(selected), isSelectable(at: selected), hasActions(at: selected)
         else { return }
+        openActionsMenu()
+    }
+
+    private func openActionsMenu() {
+        let groups = menuGroups(at: selected)
         actionsRow = laidOutRows[selected].id
+        actionsShown = groups.map { $0.map(\.title) }
         actionsMenu.open(
-            menuGroups(at: selected), titled: menuTitle(at: selected), from: footer,
+            groups, titled: menuTitle(at: selected), from: footer,
             placement: Self.actionsPlacement, highlightingFirst: true)
     }
 
-    private func closeActionsMenuIfItsRowLeft() {
+    // A reload can keep the row and still change what it can do.
+    private func syncActionsMenu() {
         guard actionsMenu.isOpen else { return }
         let row = laidOutRows.indices.contains(selected) ? laidOutRows[selected].id : nil
-        if row == nil || row != actionsRow { actionsMenu.close() }
+        guard row != nil, row == actionsRow, hasActions(at: selected) else { return actionsMenu.close() }
+        guard menuGroups(at: selected).map({ $0.map(\.title) }) != actionsShown else { return }
+        let highlighted = actionsMenu.highlightedTitle
+        openActionsMenu()
+        highlighted.map(actionsMenu.highlight(titled:))
     }
 
     // The footer moves with the list's height, and its own layout runs after this view's.

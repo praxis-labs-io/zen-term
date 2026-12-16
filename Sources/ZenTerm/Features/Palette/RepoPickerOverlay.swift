@@ -11,6 +11,10 @@ final class RepoPickerOverlay: PaletteOverlay {
     private let onAddWorkspace: () -> Void
     private let onNewWorkspace: (String?) -> Void
     private let onOpenOnMachine: (String?, Workspace?) -> Void
+    private let onCreateWorktree: () -> Void
+    private let onRemoveWorktree: () -> Void
+    private let onRename: (WorkspaceID) -> Void
+    private let onClose: (WorkspaceID) -> Void
     private var machineEntries: [WorkspacePickerList.MachineEntries]
     // By the name each row shows, so a rename while the picker is open still opens on the machine the row named.
     private let machineIDs: [String: String]
@@ -46,6 +50,8 @@ final class RepoPickerOverlay: PaletteOverlay {
         machines: [TerminalKit.Machine] = [], newerLayout: Set<String> = [],
         loadMachineWorkspaces: (String, @escaping ([Workspace]) -> Void) -> Void = { _, _ in },
         onOpenOnMachine: @escaping (String?, Workspace?) -> Void = { _, _ in },
+        onCreateWorktree: @escaping () -> Void = {}, onRemoveWorktree: @escaping () -> Void = {},
+        onRename: @escaping (WorkspaceID) -> Void = { _ in }, onClose: @escaping (WorkspaceID) -> Void = { _ in },
         onDismiss: @escaping () -> Void
     ) {
         self.entries = entries
@@ -64,6 +70,10 @@ final class RepoPickerOverlay: PaletteOverlay {
         self.onAddWorkspace = onAddWorkspace
         self.onNewWorkspace = onNewWorkspace
         self.onOpenOnMachine = onOpenOnMachine
+        self.onCreateWorktree = onCreateWorktree
+        self.onRemoveWorktree = onRemoveWorktree
+        self.onRename = onRename
+        self.onClose = onClose
         #if DEBUG
             let machines = machines + SidebarFakeMachines.machines(besides: machines)
         #endif
@@ -114,11 +124,7 @@ final class RepoPickerOverlay: PaletteOverlay {
     private var machineInFocus: String? { open.first { $0.id == current }?.machine }
 
     private func isNewRow(at index: Int) -> Bool {
-        guard lines.indices.contains(index) else { return false }
-        switch lines[index].row {
-        case .newWorkspace, .newOnMachine, .add: return true
-        default: return false
-        }
+        lines.indices.contains(index) && lines[index].row.isNew
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -181,6 +187,7 @@ final class RepoPickerOverlay: PaletteOverlay {
 
     // Takes Tab on every row, so it never moves the keyboard out of the search field.
     override func toggleFold(at index: Int) -> Bool {
+        closeActionsMenu()
         guard !isKeyRepeating, let fold = toggleableFold(at: index),
             let lead = lines.firstIndex(where: { $0.fold?.workspace == fold.workspace })
         else { return true }
@@ -444,23 +451,53 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     override func shortcutHints(at index: Int) -> [HintFooter.Hint] {
-        let keymap = GeneralConfig.current.keymap
-        var hints: [HintFooter.Hint] = []
-        if let fold = toggleableFold(at: index) {
-            hints.append(HintFooter.Hint(keys: "⇥", label: fold.actionTitle))
+        toggleableFold(at: index).map { [HintFooter.Hint(keys: RowMenu.tabKey, label: $0.actionTitle)] } ?? []
+    }
+
+    override var offersActions: Bool { true }
+
+    override func menuTitle(at index: Int) -> String? { (rowViews[index] as? ListRow)?.title }
+
+    override func menuGroups(at index: Int) -> [[RowMenu.Item]] {
+        guard removedWorkspace(at: index) == nil else {
+            return [[item("Close Workspace", .command(.removeWorktree)) { _ = $0.handle(.removeWorktree) }]]
         }
-        if createTarget != nil, let chord = Chord.displayed(.createWorktree, in: keymap) {
-            hints.append(HintFooter.Hint(keys: chord.displayGlyph, label: "New Worktree"))
+        let row = lines[index].row
+        var groups = [
+            [
+                returnAction(at: index).map { item($0, .returnKey) { $0.activateRow(at: $0.selected) } },
+                (row.isWorktree ? nil : toggleableFold(at: index)).map {
+                    item($0.actionTitle, .tab) { _ = $0.toggleFold(at: $0.selected) }
+                },
+                createTarget(at: index).map { _ in
+                    item("New Worktree…", .command(.createWorktree)) { _ = $0.handle(.createWorktree) }
+                },
+            ].compactMap { $0 }
+        ]
+        if removableWorktree(at: index) != nil {
+            let shortcut = RowMenu.Item.Shortcut.command(.removeWorktree)
+            groups.append([item("Remove Worktree…", shortcut, isDestructive: true) { _ = $0.handle(.removeWorktree) }])
         }
-        if let chord = Chord.displayed(.removeWorktree, in: keymap) {
-            if selectedWorktree != nil {
-                hints.append(HintFooter.Hint(keys: chord.displayGlyph, label: "Remove Worktree"))
-            }
-            if selectedRemovedWorkspace != nil {
-                hints.append(HintFooter.Hint(keys: chord.displayGlyph, label: "Close Workspace"))
-            }
+        if case .open(let running) = row, !running.isWorktree, let id = running.id {
+            groups.append([
+                item("Rename Workspace…", nil) { $0.onRename(id) }, item("Close Workspace", nil) { $0.onClose(id) },
+            ])
         }
-        return hints
+        return groups
+    }
+
+    private func item(
+        _ title: String, _ shortcut: RowMenu.Item.Shortcut?, isDestructive: Bool = false,
+        run: @escaping (RepoPickerOverlay) -> Void
+    ) -> RowMenu.Item {
+        RowMenu.Item(title: title, shortcut: shortcut, isDestructive: isDestructive) { [weak self] in self.map(run) }
+    }
+
+    override func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+        guard chord == .createWorktree || chord == .removeWorktree else { return false }
+        closeActionsMenu()
+        if chord == .createWorktree { onCreateWorktree() } else { onRemoveWorktree() }
+        return true
     }
 
     struct CreateTarget: Equatable {
@@ -478,9 +515,11 @@ final class RepoPickerOverlay: PaletteOverlay {
         return machineEntries.first { $0.machine == machine }?.workspaces.first(where: sitsHere)
     }
 
-    var createTarget: CreateTarget? {
-        guard lines.indices.contains(selected) else { return nil }
-        switch lines[selected].row {
+    var createTarget: CreateTarget? { createTarget(at: selected) }
+
+    private func createTarget(at index: Int) -> CreateTarget? {
+        guard lines.indices.contains(index) else { return nil }
+        switch lines[index].row {
         case .header, .newWorkspace, .add, .newOnMachine, .machineWorkspace: return nil
         case .closedParent(_, let entry): return entry.map { CreateTarget(workspace: $0, repo: $0.path) }
         case .open(let row), .elsewhere(let row):
@@ -497,9 +536,11 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    var selectedWorktree: (worktree: Worktree, parent: Workspace)? {
-        guard lines.indices.contains(selected) else { return nil }
-        switch lines[selected].row {
+    var selectedWorktree: (worktree: Worktree, parent: Workspace)? { removableWorktree(at: selected) }
+
+    private func removableWorktree(at index: Int) -> (worktree: Worktree, parent: Workspace)? {
+        guard lines.indices.contains(index) else { return nil }
+        switch lines[index].row {
         case .worktree(let worktree, let parent): return (worktree, parent)
         case .open(let row), .elsewhere(let row):
             guard row.isWorktree, row.removedWorktreeName == nil else { return nil }
@@ -508,9 +549,11 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    var selectedRemovedWorkspace: RunningWorkspace? {
-        guard lines.indices.contains(selected) else { return nil }
-        switch lines[selected].row {
+    var selectedRemovedWorkspace: RunningWorkspace? { removedWorkspace(at: selected) }
+
+    private func removedWorkspace(at index: Int) -> RunningWorkspace? {
+        guard lines.indices.contains(index) else { return nil }
+        switch lines[index].row {
         case .open(let row), .elsewhere(let row): return row.removedWorktreeName == nil ? nil : row
         default: return nil
         }

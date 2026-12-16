@@ -5,14 +5,17 @@ final class RowMenu {
         enum Shortcut: Equatable {
             case command(KeyInterceptor.ReservedChord)
             case returnKey
+            case tab
         }
 
         let title: String
         let shortcut: Shortcut?
+        var isDestructive = false
         let run: () -> Void
     }
 
     static let returnKey = "⏎"
+    static let tabKey = "⇥"
     private static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
     static func content(_ item: Item) -> ListRow.Content {
@@ -20,9 +23,11 @@ final class RowMenu {
             switch item.shortcut {
             case .command(let chord): CommandCatalog.spec(for: chord).shortcut
             case .returnKey: returnKey
+            case .tab: tabKey
             case nil: ""
             }
-        return ListRow.Content(title: item.title, trailing: shortcut.isEmpty ? nil : .keycap(shortcut))
+        return ListRow.Content(
+            title: item.title, trailing: shortcut.isEmpty ? nil : .keycap(shortcut), isDestructive: item.isDestructive)
     }
 
     private var popover: ListPopover?
@@ -86,6 +91,12 @@ final class RowMenu {
         guard isOpen, let next = KeyboardFocus.step(from: highlighted, delta: delta, count: itemViews.count)
         else { return }
         highlight(next)
+    }
+
+    var highlightedTitle: String? { highlighted.map { itemViews[$0].title } }
+
+    func highlight(titled title: String) {
+        itemViews.firstIndex { $0.title == title }.map(highlight)
     }
 
     private func highlight(_ index: Int) {

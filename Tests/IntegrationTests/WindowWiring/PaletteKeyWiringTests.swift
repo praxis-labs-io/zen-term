@@ -93,6 +93,75 @@ final class PaletteKeyWiringTests: WindowTestCase {
         XCTAssertNil(controller.modal, "with the menu gone, the next Escape closes the palette")
     }
 
+    func test_worktreesThatLoadUnderAnOpenActionsMenu_joinIt_andKeepItsHighlight() throws {
+        let repo = URL(fileURLWithPath: "/zenterm-key-wiring/alpha")
+        let overlay = RepoPickerOverlay(
+            entries: [Workspace(title: "alpha", path: repo, tabs: [], env: [:])],
+            onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
+        let window = try mount(overlay)
+        let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
+        let press = { (selector: Selector) in
+            _ = overlay.control(NSTextField(), textView: NSTextView(), doCommandBy: selector)
+        }
+        press(#selector(NSResponder.moveDown(_:)))
+
+        let worktree = Worktree(
+            path: URL(fileURLWithPath: "/zenterm-key-wiring/one"), branch: "one", head: "0000000", isLocked: false)
+        overlay.setWorktrees(
+            WorktreeListing(commonDir: repo.appendingPathComponent(".git"), worktrees: [worktree]), for: repo)
+
+        XCTAssertTrue(overlay.isActionsMenuOpen)
+        let folded = overlay.numberOfRows()
+        press(#selector(NSResponder.moveUp(_:)))
+        press(#selector(NSResponder.insertNewline(_:)))
+        XCTAssertEqual(overlay.numberOfRows(), folded + 1, "Show Worktrees sits above New Worktree…, still highlighted")
+    }
+
+    func test_anOpenWorktreeGitStopsListing_closesItsActionsMenu() throws {
+        let repo = URL(fileURLWithPath: "/zenterm-key-wiring/alpha")
+        let worktree = Worktree(
+            path: URL(fileURLWithPath: "/zenterm-key-wiring/one"), branch: "one", head: "0000000", isLocked: false)
+        let commonDir = repo.appendingPathComponent(".git")
+        let overlay = RepoPickerOverlay(
+            entries: [Workspace(title: "alpha", path: repo, tabs: [], env: [:])],
+            open: [
+                RunningWorkspace(
+                    window: 1, id: WorkspaceID(raw: 1), name: "alpha: one", folder: worktree.path, isWorktree: true,
+                    removedWorktreeName: nil)
+            ],
+            onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
+        let window = try mount(overlay)
+        overlay.setWorktrees(WorktreeListing(commonDir: commonDir, worktrees: [worktree]), for: repo)
+        let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
+        XCTAssertTrue(overlay.isActionsMenuOpen, "premise: the listed worktree has actions")
+
+        overlay.setWorktrees(WorktreeListing(commonDir: commonDir, worktrees: []), for: repo)
+
+        XCTAssertEqual(overlay.barHintsForTesting.map(\.label), ["Switch"])
+        XCTAssertFalse(overlay.isActionsMenuOpen)
+    }
+
+    func test_commandK_underAConfirm_leavesTheActionsMenuShut() throws {
+        let overlay = RepoPickerOverlay(
+            entries: [
+                Workspace(title: "alpha", path: URL(fileURLWithPath: "/zenterm-key-wiring/alpha"), tabs: [], env: [:])
+            ],
+            onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
+        let window = try mount(overlay)
+        let commandK = try TypedKey.chord("k", .command, keyCode: 40).event(in: window)
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
+        XCTAssertTrue(overlay.isActionsMenuOpen, "premise: the selected workspace has actions")
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK))
+        XCTAssertFalse(overlay.isActionsMenuOpen)
+
+        overlay.presentConfirm(.unsavedChanges) {}
+
+        XCTAssertTrue(overlay.performKeyEquivalent(with: commandK), "the panel still claims the chord")
+        XCTAssertFalse(overlay.isActionsMenuOpen)
+    }
+
     private func mount(_ overlay: PaletteOverlay) throws -> NSWindow {
         overlay.translatesAutoresizingMaskIntoConstraints = true
         let window = NSWindow(

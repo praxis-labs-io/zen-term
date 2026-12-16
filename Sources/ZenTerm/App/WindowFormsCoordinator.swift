@@ -65,6 +65,16 @@ final class WindowFormsCoordinator {
                     ) { done($0 ?? []) }
                 },
                 onOpenOnMachine: { [weak owner] in owner?.workspacesCoordinator.openWorkspace(on: $0, config: $1) },
+                onCreateWorktree: { [weak self] in self?.createWorktreeFromPicker() },
+                onRemoveWorktree: { [weak self] in self?.removeSelectedWorktreeInPicker() },
+                onRename: { [weak owner] id in
+                    owner?.closeModal()
+                    owner?.openRenameWorkspace(id)
+                },
+                onClose: { [weak owner] id in
+                    owner?.closeModal()
+                    owner?.requestCloseWorkspace(id: id)
+                },
                 onDismiss: { [weak owner] in owner?.closeModal() }
             )
             owner.presentModal(picker, kind: .repoPicker)
@@ -110,7 +120,7 @@ final class WindowFormsCoordinator {
         openWorkspaceForm(editing: nil, returningTo: { [weak owner] in owner?.closeModal() })
     }
 
-    func createWorktreeFromPicker() {
+    private func createWorktreeFromPicker() {
         guard let picker = owner.modal?.overlay as? RepoPickerOverlay, let target = picker.createTarget
         else { return }
         owner.closeModal()
@@ -140,7 +150,7 @@ final class WindowFormsCoordinator {
             guard let self, let owner, self.pendingModal.kind == .worktreeForm else { return }
             guard let entry = entries.first(where: { $0.path.standardizedFileURL.path == path }) else {
                 self.pendingModal.kind = nil
-                owner.toasts.show(Self.newWorktreeMissingToast(name: name))
+                owner.toasts.show(WorktreeToasts.newWorktreeMissing(name: name))
                 return
             }
             self.presentNewWorktree(
@@ -199,7 +209,7 @@ final class WindowFormsCoordinator {
                     if stillUp {
                         card?.failWork(error.localizedDescription)
                     } else {
-                        owner.toasts.show(Self.worktreeCreateFailedToast(reason: error.localizedDescription))
+                        owner.toasts.show(WorktreeToasts.createFailed(reason: error.localizedDescription))
                     }
                 }
             })
@@ -213,10 +223,10 @@ final class WindowFormsCoordinator {
         let lost = report.lost
         guard !lost.isEmpty else { return }
         let list = lost.map { "\($0.name) \($0.reason.explanation)" }.joined(separator: ", ")
-        owner.toasts.show(Self.carryLostToast(list))
+        owner.toasts.show(WorktreeToasts.carryLost(list))
     }
 
-    func removeSelectedWorktreeInPicker() {
+    private func removeSelectedWorktreeInPicker() {
         guard let picker = owner.modal?.overlay as? RepoPickerOverlay else { return }
         if let removed = picker.selectedRemovedWorkspace { return closeRemovedWorkspace(removed) }
         guard let selection = picker.selectedWorktree else { return }
@@ -241,7 +251,7 @@ final class WindowFormsCoordinator {
     private func closeRemovedWorkspace(_ running: RunningWorkspace) {
         guard running.window == owner.windowID, let id = running.id else {
             guard otherWindowCloseToasts.allows() else { return }
-            owner.toasts.show(Self.openInAnotherWindowToast(name: running.removedWorktreeName ?? running.name))
+            owner.toasts.show(WorktreeToasts.openInAnotherWindow(name: running.removedWorktreeName ?? running.name))
             return
         }
         owner.closeModal()
@@ -260,7 +270,7 @@ final class WindowFormsCoordinator {
     private func beginWorktreeRemoval(_ worktree: Worktree, from parent: Workspace, named name: String) {
         owner.worktreeRemovals.remove(worktree, in: parent.path) { [weak owner] error in
             guard let owner, let error else { return }
-            owner.toasts.show(Self.worktreeRemoveFailedToast(name: name, reason: error.localizedDescription))
+            owner.toasts.show(WorktreeToasts.removeFailed(name: name, reason: error.localizedDescription))
         }
     }
 
@@ -649,30 +659,6 @@ final class WindowFormsCoordinator {
             picker.refreshRemovalState()
             picker.relistWorktrees()
         }
-    }
-
-    static func newWorktreeMissingToast(name: String) -> ToastContent {
-        ToastContent(
-            variant: .warning, title: "Couldn't Open New Worktree",
-            message: "\(name) is no longer in the workspaces file.")
-    }
-
-    static func worktreeCreateFailedToast(reason: String) -> ToastContent {
-        ToastContent(variant: .warning, title: "Couldn't Create the Worktree", message: reason)
-    }
-
-    static func carryLostToast(_ lost: String) -> ToastContent {
-        ToastContent(variant: .warning, title: "Couldn't Copy Everything", message: "\(lost).")
-    }
-
-    static func openInAnotherWindowToast(name: String) -> ToastContent {
-        ToastContent(
-            variant: .info, title: "Open in Another Window",
-            message: "Close \(name) from the window it is open in.")
-    }
-
-    static func worktreeRemoveFailedToast(name: String, reason: String) -> ToastContent {
-        ToastContent(variant: .warning, title: "Couldn't Remove \(name)", message: reason)
     }
 
     static func reorderToolFloatsFailedToast(reason: String) -> ToastContent {

@@ -34,12 +34,14 @@ class ListRow: ControlView, ThemeReapplying {
         var leadingOnTitleLine: Bool
         // The subtitle's descent hangs into the bottom padding, so the row's ink sits as far from its bottom as its top.
         var trimsSubtitleDescent: Bool
+        // The title takes the destructive role in place of its ink level.
+        var isDestructive: Bool
 
         init(
             title: String, subtitle: String? = nil, subtitleTruncation: NSLineBreakMode = .byTruncatingTail,
             note: String? = nil, titleSuffix: String? = nil, leading: Leading? = nil, trailing: Trailing? = nil,
             ink: ChromeTheme.InkLevel = .normal, nesting: Nesting = .none, leadingOnTitleLine: Bool = false,
-            trimsSubtitleDescent: Bool = false
+            trimsSubtitleDescent: Bool = false, isDestructive: Bool = false
         ) {
             self.title = title
             self.subtitle = subtitle
@@ -52,6 +54,7 @@ class ListRow: ControlView, ThemeReapplying {
             self.nesting = nesting
             self.leadingOnTitleLine = leadingOnTitleLine
             self.trimsSubtitleDescent = trimsSubtitleDescent
+            self.isDestructive = isDestructive
         }
 
         var nests: Bool { nesting != .none }
@@ -248,7 +251,7 @@ class ListRow: ControlView, ThemeReapplying {
         let title = titleLabel
         title.stringValue = content.title
         title.font = ChromeType.font(content.nests ? .small : .body)
-        title.textColor = chrome.ink(content.ink)
+        title.textColor = content.isDestructive ? chrome.destructive.nsColor : chrome.ink(content.ink)
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let head = content.titleSuffix.map { Self.suffixed(title, with: $0, chrome) } ?? title

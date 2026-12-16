@@ -575,7 +575,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   unfolded, and apart from that what Tab did during the current query, which a new query drops. A query unfolds a group to
   the unopened worktrees it matches. One that matches only the workspace's name leaves it folded, and Tab shows them all.
   Open worktrees stay outside the fold. Count and fold are not in `rowIdentity`, so a listing that lands under a fold
-  replaces no row. A ghost lead is a selectable row that opens its configured entry, unless that
+  replaces no row. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
+  act only in this window, so a workspace open in another one leaves them out. An open worktree whose folder is gone lists
+  Close Workspace alone, and one open in another window gets a toast that says to close it there. A ghost lead is a selectable row that opens its configured entry, unless that
   entry is already listed or sits on another machine, when it stays a label and takes no unopened worktrees. A row's
   state (Current, Open, Other window) reads this window's active workspace, which
   `WindowController` passes in. Placement reads those lists, never `openState`, so nothing
@@ -1020,9 +1022,11 @@ New modal surfaces compose the existing primitives.
   returns true from `offersActions` claims `PaletteOverlay.actionsChord` while it is open, and the bar shows
   Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard, and its
   ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
-  keeps the menu while its row stays selected (`reselect`). Typing, a theme or keymap reload, or the panel
-  closing closes it. `presentConfirm(_:onConfirm:)` shows a confirm over the panel and returns the keyboard to
-  its search field.
+  keeps the menu while its row stays selected (`reselect`), opens it again when the row's items changed, and
+  closes it when only Return's item is left. Typing, a theme or keymap reload, or the panel closing closes it,
+  and so does `closeActionsMenu()`, which a panel calls before a shortcut acts on its row.
+  `presentConfirm(_:onConfirm:)` shows a confirm over the panel, keeps the menu shut under it, and returns the
+  keyboard to its search field.
   The command palette's Change Shortcut… opens a `ShortcutRecorder` where the menu was
   (`PaletteOverlay.actionsPlacement`), pinned to the footer. A reload while it records keeps the command
   selected, found by its action. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
@@ -1120,7 +1124,7 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   open card, which stays open. A chord that opens another surface (the palette, the workspace
   picker, Settings, Report Issue, New Tool, a float) replaces the palette, picker or Settings, and
   does nothing over a form. A card is offered every other chord first
-  (`ModalOverlay.handle`, how the workspace form takes the tab shortcuts and the agent picker takes
+  (`ModalOverlay.handle`, how the workspace form takes the tab shortcuts, the workspace picker takes ⌥⏎ and ⌘⇧⌫, and the agent picker takes
   Close Pane) and swallows what it declines; a key it `owns` passes `passThroughGuard` to reach it as a key event
   (⌘↩ in the report, worktree, tool float and workspace forms, and the workspace form's ⌘L). A float raises a notice for pane commands and passes
   reading chords to its own buffer (`modeTarget`).
@@ -1363,7 +1367,7 @@ key in `config` overrides it, and moves the search highlight when the theme sets
 `WorktreeStore` lists, creates and removes a repo's worktrees on a given machine, through
 `MachineCommand`; its worktrees live in `~/.zenterm/worktrees` under that machine's home. Headless
 and blocking; callers hop off-main. The ⌘P picker folds the closed ones under each workspace and lists them by branch, or short head when detached, creates with ⌥⏎ and removes with
-⌘⇧⌫. A workspace's sidebar row creates them too, with its hover ＋ or ⌥⏎, and reads the
+⌘⇧⌫, or from the row's actions menu. A workspace's sidebar row creates them too, with its hover ＋ or ⌥⏎, and reads the
 workspace's entry fresh for the card. Settings does not list them.
 
 - **Git is the whole registry** (`worktree list --porcelain -z`): record one is the main
