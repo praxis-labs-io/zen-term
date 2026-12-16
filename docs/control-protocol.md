@@ -659,9 +659,10 @@ A worktree the app is removing itself is `failed`.
 Runs a keymap action by its config name, like `toggle_sidebar` or `split_vertical`, in the
 same window a command with no target acts on. It goes through the same gate as the
 action's shortcut: with a card or confirm open, it does what the shortcut does there, which
-can be nothing. The aliases a `keybind` line accepts work too. `toggle_float:<id>` takes the
-id of a configured float. A name that is not an action is `not_found`, and its message
-lists every action.
+can be nothing. `close_pane` with the agent picker open always does nothing, so a command
+never ends an agent the person has only selected. The aliases a `keybind` line accepts work
+too. `toggle_float:<id>` takes the id of a configured float. A name that is not an action is
+`not_found`, and its message lists every action.
 
 ### `ssh.askpass`
 

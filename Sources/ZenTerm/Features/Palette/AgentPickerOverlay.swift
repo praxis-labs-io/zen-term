@@ -8,20 +8,24 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     static let returnAction = "Focus"
+    static let closeAction = "Close"
     static let noAgentsText = "No agents running"
 
     private let onFocus: (SurfaceID) -> Void
+    private let onClose: (SurfaceID) -> Void
     private let onScreen: SurfaceID?
     private var items: [SidebarAgentItem]
     private var rows: [Row] = []
 
     init(
         items: [SidebarAgentItem], machines: [(id: String?, name: String)] = [], onScreen: SurfaceID? = nil,
-        onFocus: @escaping (SurfaceID) -> Void, onDismiss: @escaping () -> Void
+        onFocus: @escaping (SurfaceID) -> Void, onClose: @escaping (SurfaceID) -> Void,
+        onDismiss: @escaping () -> Void
     ) {
         self.items = Self.shown(items, machines: machines)
         self.onScreen = onScreen
         self.onFocus = onFocus
+        self.onClose = onClose
         super.init(placeholder: "Search agents", emptyText: "No matching agents", onDismiss: onDismiss)
         applyFilter(query: "")
         refreshRows()
@@ -86,6 +90,24 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     override func returnAction(at index: Int) -> String? { Self.returnAction }
+
+    override func shortcutHints(at index: Int) -> [HintFooter.Hint] {
+        guard closableAgent(at: index) != nil,
+            let chord = Chord.displayed(.closePane, in: GeneralConfig.current.keymap)
+        else { return [] }
+        return [HintFooter.Hint(keys: chord.displayGlyph, label: Self.closeAction)]
+    }
+
+    override func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+        guard chord == .closePane, let agent = closableAgent(at: selected) else { return false }
+        onClose(agent)
+        return true
+    }
+
+    private func closableAgent(at index: Int) -> SurfaceID? {
+        guard rows.indices.contains(index), case .agent(let item) = rows[index], item.canClose else { return nil }
+        return item.id
+    }
 
     override func defaultSelectionIndex() -> Int {
         let selectable = rows.indices.filter { isSelectable(at: $0) }

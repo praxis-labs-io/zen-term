@@ -158,7 +158,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private func requestCloseFloat() {
-        if let pane = floats.shownPaneSurface { return requestClose(agent: pane, refusing: .closeFloat) }
+        if let pane = floats.shownPaneSurface {
+            return controlCoordinator.requestClose(agent: pane, refusing: .closeFloat)
+        }
         guard let surface = floats.shownSurface, surface.isBusy else { return floats.endActive() }
         let program = PaneCanvasController.runningProgram(in: surface)
         forms.presentConfirm(CloseWarning.prompt(closing: .float(running: program))) { [weak self] in
@@ -441,7 +443,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.onJump = { [weak self] in self?.attentionCoordinator.toggleAgentRow($0) }
         sidebar.onOpenUpdate = { [weak self] in self?.updatePresenter?.openNotes() }
         sidebar.onMachineAction = { [weak self] in self?.forms.runPaletteAction(.machine($0)) }
-        sidebar.onCloseAgent = { [weak self] in self?.requestClose(agent: $0) }
+        sidebar.onCloseAgent = { [weak self] in self?.controlCoordinator.requestClose(agent: $0) }
         onNewWorkspace = { [weak self] in self?.workspacesCoordinator.openWorkspaceOnThisMac() }
         sidebar.onAddOnMachine = { [weak self] in self?.workspacesCoordinator.openWorkspace(on: $0, config: nil) }
         onBottom = { [weak self] in self?.handle(.toggleBottomDrawer) }
@@ -1871,21 +1873,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
     }
 
-    private func requestClose(agent surface: SurfaceID, refusing action: OfflineMachineGate.Action = .closeAgent) {
-        guard let found = pane(where: { $0.surfaceID == surface }), found.pane.drawer == nil,
-            let c = controller(found.tab)
-        else { return }
-        let lastPane = c.isSinglePane && found.pane.location == .tree
-        confirmClosing(found.pane, in: found.tab, lastPane: lastPane, refusing: action) { [weak self] in
-            guard let self, let live = self.pane(where: { $0.surfaceID == surface }), live.tab == found.tab
-            else { return }
-            self.removePane(live.pane.token, in: live.tab, by: .user)
-        }
-    }
-
-    private func confirmClosing(
+    func confirmClosing(
         _ pane: PaneHandle?, in tab: TabID, lastPane: Bool, refusing action: OfflineMachineGate.Action,
-        close unchecked: @escaping () -> Void
+        over picker: PaletteOverlay? = nil, close unchecked: @escaping () -> Void
     ) {
         guard let workspace = workspace(of: tab), !offline.refuses(workspace, action) else { return }
         let close = offline.rechecking(workspace, action, unchecked)
@@ -1895,6 +1885,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         guard let prompt = children.panePrompt(closing: pane, in: tab, lastPane: lastPane, window: self) else {
             return close()
         }
+        if let picker { return picker.presentConfirm(prompt, onConfirm: close) }
         forms.presentConfirm(prompt, scope: .tab(tab), onConfirm: close)
     }
 

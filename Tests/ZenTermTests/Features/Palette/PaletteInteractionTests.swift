@@ -127,7 +127,7 @@ final class PaletteInteractionTests {
                 id: SurfaceID(raw: $0), state: .idle, summary: "Agent \($0)", detail: "Work", message: nil,
                 place: SidebarAgentItem.Place(name: "Work", order: 0))
         }
-        let overlay = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
+        let overlay = AgentPickerOverlay(items: items, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         mount(overlay)
         overlay.layoutSubtreeIfNeeded()
         let rows = overlay.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }

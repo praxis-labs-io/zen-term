@@ -44,7 +44,7 @@ struct AgentPickerOverlayTests {
     }
 
     @Test func search_narrowsTheRows_andAMatchingHelperKeepsItsParent() throws {
-        let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onDismiss: {})
+        let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
 
         try type("token store", into: picker)
         #expect(picker.rowsForTesting == ["# zen-term", "Fix the login bug", "  Review the token store"])
@@ -59,7 +59,7 @@ struct AgentPickerOverlayTests {
     @Test func aHelpersChildListsUnderThatHelper_andAMatchKeepsEveryRowAboveIt() throws {
         var items = family
         items.insert(item(5, "unit-tests", role: .process, level: 2, place: home), at: 2)
-        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
+        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         let rows = picker.rowViews.compactMap { $0 as? AgentPickerOverlay.AgentRowView }
         #expect(rows.prefix(3).map(\.surface) == [SurfaceID(raw: 1), SurfaceID(raw: 2), SurfaceID(raw: 5)])
         #expect(rows.prefix(3).map(\.nestingLevelForTesting) == [0, 1, 2])
@@ -71,7 +71,7 @@ struct AgentPickerOverlayTests {
     }
 
     @Test func aWindowWithNoAgents_saysNoneAreRunning_andAQueryWithNoMatchSaysSo() throws {
-        let picker = AgentPickerOverlay(items: [], onFocus: { _ in }, onDismiss: {})
+        let picker = AgentPickerOverlay(items: [], onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         #expect(emptyState(in: picker) == AgentPickerOverlay.noAgentsText)
 
         try type("zzzz", into: picker)
@@ -81,10 +81,88 @@ struct AgentPickerOverlayTests {
         #expect(emptyState(in: picker) == AgentPickerOverlay.noAgentsText)
     }
 
-    @Test func theBar_offersFocus_only() {
-        let picker = AgentPickerOverlay(items: family, onFocus: { _ in }, onDismiss: {})
+    @Test func onAnAgentThatCannotClose_theBarOffersFocusAlone_andClosePaneDoesNothing() {
+        withClosePaneBound(to: [Chord(command: true, key: "w")]) {
+            var closed: [SurfaceID] = []
+            let picker = AgentPickerOverlay(
+                items: family, onFocus: { _ in }, onClose: { closed.append($0) }, onDismiss: {})
 
-        #expect(picker.barHintsForTesting.map(\.label) == [AgentPickerOverlay.returnAction])
+            #expect(picker.barHintsForTesting.map(\.label) == [AgentPickerOverlay.returnAction])
+            #expect(!press(.closePane, in: picker))
+            #expect(closed.isEmpty)
+        }
+    }
+
+    @Test func closePane_closesTheSelectedAgent_notTheOneOnScreen() {
+        var closed: [SurfaceID] = []
+        let picker = AgentPickerOverlay(
+            items: closableFamily, onScreen: SurfaceID(raw: 1), onFocus: { _ in }, onClose: { closed.append($0) },
+            onDismiss: {})
+
+        #expect(press(.closePane, in: picker))
+        #expect(!press(.closeTab, in: picker))
+
+        #expect(closed == [SurfaceID(raw: 2)])
+    }
+
+    @Test func theBar_offersCloseWithTheKeymapsShortcut_andFollowsARebind() {
+        withClosePaneBound(to: [Chord(command: true, key: "w")]) {
+            let picker = AgentPickerOverlay(
+                items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+            let labels = [AgentPickerOverlay.returnAction, AgentPickerOverlay.closeAction]
+            #expect(picker.barHintsForTesting.map(\.label) == labels)
+            #expect(picker.barHintsForTesting.last?.keys == "⌘W")
+
+            bindClosePane(to: [Chord(control: true, key: "x")])
+            picker.reapplyKeymap()
+            #expect(picker.barHintsForTesting.map(\.label) == labels)
+            #expect(picker.barHintsForTesting.last?.keys == "⌃X")
+
+            bindClosePane(to: [])
+            picker.reapplyKeymap()
+            #expect(picker.barHintsForTesting.map(\.label) == [AgentPickerOverlay.returnAction])
+        }
+    }
+
+    @Test func whenTheSelectedAgentLeaves_theNextOneIsSelected() {
+        let picker = AgentPickerOverlay(items: closableFamily, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+        #expect(picker.rowsForTesting[picker.selected] == "Fix the login bug", "precondition")
+
+        picker.show(Array(closableFamily.dropFirst()), machines: [])
+
+        #expect(picker.rowsForTesting[picker.selected].contains("Review the token store"))
+    }
+
+    @Test func aCommandFromZen_neverClosesTheSelectedAgent() {
+        #expect(ModalKind.agentPicker.ignoresFromZen(.closePane))
+        #expect(!ModalKind.agentPicker.ignoresFromZen(.toggleAgentPicker))
+        #expect(!ModalKind.commandPalette.ignoresFromZen(.closePane))
+    }
+
+    private var closableFamily: [SidebarAgentItem] {
+        family.map { item in
+            var closable = item
+            closable.canClose = true
+            return closable
+        }
+    }
+
+    private func press(_ chord: KeyInterceptor.ReservedChord, in overlay: any ModalOverlay) -> Bool {
+        overlay.handle(chord)
+    }
+
+    private func bindClosePane(to chords: [Chord]) {
+        var config = GeneralConfig.builtIn
+        config.keymap = KeymapDefaults.map.filter { $0.value != .closePane }
+        for chord in chords { config.keymap[chord] = .closePane }
+        GeneralConfig.setCurrentForTesting(config)
+    }
+
+    private func withClosePaneBound(to chords: [Chord], _ body: () -> Void) {
+        let original = GeneralConfig.current
+        defer { GeneralConfig.setCurrentForTesting(original) }
+        bindClosePane(to: chords)
+        body()
     }
 
     @Test func aQuery_selectsTheFirstRowThatMatchesIt_notAnAncestorKeptAboveIt() throws {
@@ -98,7 +176,7 @@ struct AgentPickerOverlayTests {
         let items = family.enumerated().map { index, row in
             item(index + 1, row.0, role: row.1, level: row.2, place: place)
         }
-        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onDismiss: {})
+        let picker = AgentPickerOverlay(items: items, onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
         #expect(picker.rowsForTesting[picker.selected] == family[0].0, "no query starts on the first agent")
 
         try type("gate", into: picker)
@@ -119,14 +197,14 @@ struct AgentPickerOverlayTests {
     @Test func withTwoMachines_eachHeaderNamesItsMachine() {
         let picker = AgentPickerOverlay(
             items: onTwoMachines, machines: [(id: nil, name: "pro"), (id: "air-id", name: "air")], onFocus: { _ in },
-            onDismiss: {})
+            onClose: { _ in }, onDismiss: {})
 
         #expect(picker.rowsForTesting == ["# zen-term · pro", "Fix the login bug", "# notes · air", "Tag the notes"])
     }
 
     @Test func withOneMachine_aHeaderIsTheWorkspaceAlone() {
         let picker = AgentPickerOverlay(
-            items: family, machines: [(id: nil, name: "pro")], onFocus: { _ in }, onDismiss: {})
+            items: family, machines: [(id: nil, name: "pro")], onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
 
         #expect(picker.rowsForTesting.filter { $0.hasPrefix("#") } == ["# zen-term", "# notes"])
     }
@@ -134,7 +212,7 @@ struct AgentPickerOverlayTests {
     @Test func typingAMachinesName_keepsOnlyItsAgents() throws {
         let picker = AgentPickerOverlay(
             items: onTwoMachines, machines: [(id: nil, name: "pro"), (id: "air-id", name: "air")], onFocus: { _ in },
-            onDismiss: {})
+            onClose: { _ in }, onDismiss: {})
 
         try type("air", into: picker)
 

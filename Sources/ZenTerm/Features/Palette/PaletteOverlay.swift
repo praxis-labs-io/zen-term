@@ -185,7 +185,27 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func focusInitialResponder() { focusQuery() }
+    func focusInitialResponder() {
+        if let card = confirm.card { card.focusInitialResponder() } else { focusQuery() }
+    }
+
+    func presentConfirm(_ prompt: ConfirmPrompt, onConfirm: @escaping () -> Void) {
+        actionsMenu.close()
+        confirm.present(
+            ConfirmCard(
+                prompt, onCancel: { [weak self] in self?.dismissConfirm() },
+                onConfirm: { [weak self] in
+                    self?.dismissConfirm()
+                    onConfirm()
+                }))
+    }
+
+    private func dismissConfirm() {
+        confirm.dismiss { [weak self] in self?.focusQuery() }
+    }
+
+    // Declared on the class: the protocol extension's default would otherwise answer for a panel that overrides it.
+    func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool { false }
 
     func focusQuery() {
         window?.makeFirstResponder(searchField)

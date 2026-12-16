@@ -281,16 +281,6 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
     }
 
-    func presentConfirm(_ card: ConfirmCard) { confirm.present(card) }
-
-    override func focusInitialResponder() {
-        if let card = confirm.card { card.focusInitialResponder() } else { focusQuery() }
-    }
-
-    func dismissConfirm() {
-        confirm.dismiss { [weak self] in self?.focusQuery() }
-    }
-
     func refreshOpen(_ running: [RunningWorkspace], elsewhere others: [RunningWorkspace], current: WorkspaceID?) {
         open = running
         elsewhere = others
