@@ -732,9 +732,17 @@ and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/
 before Codex runs it.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
 `hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
-`zen codex --workspace-access [arguments...]` launches Codex from a pane with an invocation-only workspace
-permissions profile that allows the ZenTerm Server socket and the app socket when present.
-It forwards arguments to Codex. Legacy Codex sandbox settings take precedence over profiles.
+`zen codex --workspace-access [arguments...]` reads Codex's merged configuration for the current
+directory and adds the pane's ZenTerm Server socket and the discovered app socket for this
+invocation. A custom profile keeps its name and filesystem rules. Profiles with default
+networking get a proxy that permits the ZenTerm sockets and denies external destinations.
+Profiles with an active network proxy keep their existing network rules. The launcher refuses
+conflicting socket rules and other custom network settings without an active proxy.
+With no configured profile, the opt-in uses the built-in workspace profile.
+Codex runs with `--no-daemon` so its local server inherits the pane's identity.
+The launcher refuses legacy sandbox settings, managed sandbox or network settings, and
+arguments that change the permission context, including `--sandbox`, `--profile`, `--config`,
+and `--cd`.
 `zen agy [arguments...]` launches Antigravity from a pane with an invocation-only `--settings`
 permission rule (`command(zen)`) that allows `zen` commands without prompting or changing
 `~/.gemini/antigravity-cli/settings.json`. Programs launched in ZenTerm panes run with the pane
