@@ -571,13 +571,13 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   when no workspace is listed and the query starts its name. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
-  is listed once. Its unopened worktrees sit in a fold (`WorkspacePickerList.Fold`): the lead ends in a chevron, and every
+  is listed once. Its unopened worktrees sit in a fold (`WorkspacePickerList.Fold`): the lead has a chevron after its name, and every
   open of the picker starts folded. `toggleFold(at:)` is Tab and a click on the chevron. `WorkspacePickerFolds` holds what is
   unfolded, and apart from that what Tab did during the current query, which a new query drops. A query unfolds a group to
   the unopened worktrees it matches. One that matches only the workspace's name leaves it folded, and Tab shows them all.
   Open worktrees stay outside the fold. Fold and read state are not in `rowIdentity`, so a listing that lands under a
   fold replaces no row. `WorkspacePickerWorktrees` holds each configured workspace's last listing and the state of its read.
-  The lead shows a spinner in the chevron's place until its first listing lands, unless git has said the folder is no repository, and a warning chip
+  The lead shows a spinner where the chevron goes until its first listing lands, unless git has said the folder is no repository, and a warning chip
   after a failed read. A failed read can be unfolded with no worktrees known: its row (`Row.unreadWorktrees`) stands over
   the worktrees of the last good read, and Return on it reads that workspace and its git status again. Only This Mac's
   configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace

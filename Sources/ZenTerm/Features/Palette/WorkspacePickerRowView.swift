@@ -48,9 +48,7 @@ final class WorkspacePickerRowView: SelectableRowView {
     var onToggleFold: () -> Void = {}
     private let churnLabel: NSTextField
     private let readMark = NSStackView()
-    private static let foldSlot = ChromeMetrics.Height.control
-    private let foldButton = AppButton(variant: .quietLink, arrow: .folded)
-    private let loadingSpinner = Spinner()
+    private let foldSlot = FoldSlot()
     private var shownStatus: GitStatus?
     private(set) var statusRendersForTesting = 0
 
@@ -130,35 +128,18 @@ final class WorkspacePickerRowView: SelectableRowView {
         churn.setContentHuggingPriority(.required, for: .horizontal)
         churn.setContentCompressionResistancePriority(.defaultHigh + 1, for: .horizontal)
         churnLabel = churn
-        let foldSpace = NSView()
-        foldSpace.widthAnchor.constraint(equalToConstant: Self.foldSlot).isActive = true
         super.init(
             Content(
                 title: title, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
                 ink: style.ink,
                 nesting: style.isChild ? .indented : .none),
-            accessories: { [readMark] in [readMark, churn, $0, foldSpace] })
+            titleAccessory: foldSlot,
+            accessories: { [readMark] in [readMark, churn, $0] })
         readMark.setHuggingPriority(.required, for: .horizontal)
         readMark.isHidden = true
-        foldButton.alignsByTitle = true
-        foldButton.isHidden = true
-        foldButton.onTap = { [weak self] in self?.onToggleFold() }
-        loadingSpinner.isHidden = true
-        placeInFoldSlot(foldButton)
-        placeInFoldSlot(loadingSpinner)
-        foldButton.widthAnchor.constraint(equalToConstant: Self.foldSlot).isActive = true
+        showsTitleAccessory = false
+        foldSlot.button.onTap = { [weak self] in self?.onToggleFold() }
         applyGitStatus()
-    }
-
-    // Over the reserved space, not inside it: a button's click target is wider than the slot.
-    private func placeInFoldSlot(_ view: NSView) {
-        view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
-        let fromEdge = ChromeMetrics.Spacing.controlInset + Self.foldSlot / 2
-        NSLayoutConstraint.activate([
-            view.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -fromEdge),
-            view.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -208,22 +189,28 @@ final class WorkspacePickerRowView: SelectableRowView {
     }
 
     private func showFold() {
-        foldButton.isHidden = fold == nil
+        foldSlot.button.isHidden = fold == nil
         if let fold {
-            foldButton.arrow = fold.isUnfolded ? .unfolded : .folded
-            foldButton.setAccessibilityLabel(fold.actionTitle)
+            foldSlot.button.arrow = fold.isUnfolded ? .unfolded : .folded
+            foldSlot.button.setAccessibilityLabel(fold.actionTitle)
         }
+        placeFoldSlot()
         announce(shownStatus ?? currentStatus)
     }
 
     private func showRead() {
         let isLoading = read == .loading
-        loadingSpinner.isHidden = !isLoading
-        loadingSpinner.isSpinning = isLoading
+        foldSlot.spinner.isHidden = !isLoading
+        foldSlot.spinner.isSpinning = isLoading
         let failed = read != nil && !isLoading
         readMark.setViews(failed ? [IconBadge(process: .unreadableWorktrees, size: .small)] : [], in: .center)
         readMark.isHidden = !failed
+        placeFoldSlot()
         announce(shownStatus ?? currentStatus)
+    }
+
+    private func placeFoldSlot() {
+        showsTitleAccessory = fold != nil || read == .loading
     }
 
     private func announce(_ status: GitStatus) {
@@ -234,5 +221,33 @@ final class WorkspacePickerRowView: SelectableRowView {
         let folding = fold.map { $0.isUnfolded ? "unfolded" : "folded" }
         let parts = [git, state?.rawValue, reading, folding].compactMap { $0 }
         setAccessibilityValue(parts.isEmpty ? nil : parts.joined(separator: ", "))
+    }
+
+    // The chevron and the first-load spinner share one square, as tall as the chevron's click target.
+    private final class FoldSlot: NSView {
+        let button = AppButton(variant: .quietLink, arrow: .folded)
+        let spinner = Spinner()
+
+        override var firstBaselineOffsetFromTop: CGFloat { button.firstBaselineOffsetFromTop }
+
+        init() {
+            super.init(frame: .zero)
+            translatesAutoresizingMaskIntoConstraints = false
+            button.isHidden = true
+            spinner.isHidden = true
+            addSubview(button)
+            addSubview(spinner)
+            let side = ChromeMetrics.Height.control
+            NSLayoutConstraint.activate([
+                widthAnchor.constraint(equalToConstant: side), heightAnchor.constraint(equalToConstant: side),
+                button.widthAnchor.constraint(equalTo: widthAnchor),
+                button.centerXAnchor.constraint(equalTo: centerXAnchor),
+                button.centerYAnchor.constraint(equalTo: centerYAnchor),
+                spinner.centerXAnchor.constraint(equalTo: centerXAnchor),
+                spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
     }
 }
