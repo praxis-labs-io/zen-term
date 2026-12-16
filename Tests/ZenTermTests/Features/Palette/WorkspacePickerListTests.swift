@@ -237,6 +237,20 @@ struct WorkspacePickerListTests {
         #expect(shape(WorkspacePickerList.list(machines, query: nil)).drop { $0 != "# air" } == ["# air", "open:site"])
     }
 
+    @Test func aRenamedRemoteWorkspace_isFoundByItsConfiguredTitle() {
+        let open = running(
+            "api work", folder: URL(fileURLWithPath: "/zenterm-remote/site"), machine: "air", isConfigured: true)
+        let entry = Workspace(
+            title: "storefront", path: URL(fileURLWithPath: "/zenterm-remote/site"), tabs: [], env: [:])
+        let machines = WorkspacePickerList.machines(
+            open: [open], elsewhere: [], entries: [], listings: [:], configured: [], owners: [:],
+            machines: [machine("air", workspaces: [entry])])
+
+        let lines = shape(WorkspacePickerList.list(machines, query: "storefront"))
+
+        #expect(lines.drop { $0 != "# air" } == ["# air", "open:api work"])
+    }
+
     @Test func addWorkspace_showsInASearchOnlyWhenItMatches_rightUnderNewWorkspace() {
         let machines = WorkspacePickerList.machines(
             open: [], elsewhere: [], entries: [workspace("app")], listings: [:], configured: [], owners: [:])

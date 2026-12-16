@@ -125,8 +125,16 @@ enum WorkspacePickerList {
     private static func groups(
         of entry: MachineEntries, open: [RunningWorkspace], elsewhere: [RunningWorkspace]
     ) -> [Group] {
+        let titles = Dictionary(entry.workspaces.map { ($0.path.standardizedFileURL.path, $0.title) }) { first, _ in
+            first
+        }
+        func titled(_ running: RunningWorkspace) -> RunningWorkspace {
+            var running = running
+            running.configuredTitle = running.isConfigured ? titles[running.folder.standardizedFileURL.path] : nil
+            return running
+        }
         let listed = Set((open + elsewhere).filter(\.isConfigured).map { $0.folder.standardizedFileURL.path })
-        return runningGroups(open: open, elsewhere: elsewhere) { _ in (nil, []) }
+        return runningGroups(open: open.map(titled), elsewhere: elsewhere.map(titled)) { _ in (nil, []) }
             + entry.workspaces.filter { !listed.contains($0.path.standardizedFileURL.path) }.map {
                 Group(placement: .closed, rows: [.machineWorkspace($0, machine: entry.machine)])
             }
@@ -237,7 +245,7 @@ enum WorkspacePickerList {
         case .add: return ["Add Workspace"]
         case .closedParent(_, let entry?), .workspace(let entry), .machineWorkspace(let entry, _): return [entry.title]
         case .open(let running), .elsewhere(let running):
-            guard running.isWorktree else { return [running.name] }
+            guard running.isWorktree else { return [running.name, running.configuredTitle].compactMap { $0 } }
             let branch = branch(running)
             return [
                 title(of: running, branch: branch), branch ?? running.originName, running.folder.lastPathComponent,

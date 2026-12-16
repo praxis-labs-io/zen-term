@@ -14,6 +14,8 @@ struct RunningWorkspace: Equatable {
     // The machine's current name. Nil is this Mac. Another machine's folder is a path there, never one on this Mac.
     var machine: String?
     var isConfigured = false
+    // The title its machine's file gives it, so a search still finds it once renamed.
+    var configuredTitle: String?
 
     static func listed(in order: WorkspaceOrder, of workspaces: [WorkspaceController], window: Int)
         -> [RunningWorkspace]
