@@ -15,19 +15,28 @@ enum VerbRoute {
         zen: URL = ServerIdentity.build, sockets: URL = ControlEndpoint.directory
     ) throws(ZenFailure) -> VerbRoute {
         let here = MachineServer.resolve(environment: environment, zen: zen)
+        guard let local = try app(connection, on: here, environment: environment, sockets: sockets) else {
+            return .server(here)
+        }
+        return .app(local.client)
+    }
+
+    static func app(
+        _ connection: ConnectionOptions, on here: MachineServer, environment: [String: String], sockets: URL
+    ) throws(ZenFailure) -> (client: ControlClient, view: Result<ViewResult, ZenFailure>?)? {
         let searched = connection.socket == nil && here.caller != nil
-        let found: (client: ControlClient, view: ViewResult?)?
+        let found: (client: ControlClient, view: Result<ViewResult, ZenFailure>?)?
         do {
             found = try connection.runningApp(environment: environment, directory: sockets)
         } catch  where searched {
-            return .server(here)
+            return nil
         }
-        guard let (client, view) = found else { return .server(here) }
-        if searched, client.caller == nil, let server = view?.server,
+        guard let (client, view) = found else { return nil }
+        if searched, client.caller == nil, let server = (try? view?.get())?.server,
             !ConnectionOptions.isSession(here.endpoint.session, of: server)
         {
-            return .server(here)
+            return nil
         }
-        return .app(client)
+        return (client, view)
     }
 }

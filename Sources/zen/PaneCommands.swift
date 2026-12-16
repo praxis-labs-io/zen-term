@@ -363,12 +363,15 @@ struct PaneCommands: ParsableCommand {
 
         func run() async throws {
             let args = ControlArgs(force: force ? true : nil, pane: pane)
-            let relayed = try await PageRoute.relayed(.paneClose, args, connection, expecting: NoPayload.self)
-            if relayed.page != nil { return }
-            let verbs =
-                relayed.attempted
-                ? ServerPaneVerbs(server: MachineServer.resolve())
-                : try ServerPaneVerbs.showing(connection)
+            let relayed = try await PageRoute.relayed(pane, connection) { relay throws(ZenFailure) in
+                try await PageRoute.relay(relay).answer(.paneClose, args, expecting: NoPayload.self)
+            }
+            if case .page = relayed { return }
+            let verbs = try relayed.fallback(
+                pane,
+                local: { () throws(ZenFailure) in
+                    try ServerPaneVerbs.showing(connection)
+                })
             if let (app, page) = try verbs.webPane(pane), let token = page.token {
                 let args = ControlArgs(force: force ? true : nil, pane: .token(token))
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
@@ -572,14 +575,17 @@ struct PaneCommands: ParsableCommand {
         }
 
         func run() async throws {
-            let relayed = try await PageRoute.relayed(
-                .pageRead, ControlArgs(pane: pane, links: links ? true : nil), connection,
-                expecting: PageResult.self, sending: !sinceTask)
-            if let page = relayed.page { return try Self.printPage(page, lines: lines) }
-            let verbs =
-                relayed.attempted
-                ? ServerPaneVerbs(server: MachineServer.resolve())
-                : try ServerPaneVerbs.showing(connection)
+            let args = ControlArgs(pane: pane, links: links ? true : nil)
+            let relayed = try await PageRoute.relayed(pane, connection, sending: !sinceTask) {
+                relay throws(ZenFailure) in
+                try await PageRoute.relay(relay).answer(.pageRead, args, expecting: PageResult.self)
+            }
+            if case .page(let page) = relayed { return try Self.printPage(page, lines: lines) }
+            let verbs = try relayed.fallback(
+                pane,
+                local: { () throws(ZenFailure) in
+                    try ServerPaneVerbs.showing(connection)
+                })
             if let (app, page) = try verbs.webPane(pane), let token = page.token {
                 if sinceTask {
                     throw ZenFailure.app(
