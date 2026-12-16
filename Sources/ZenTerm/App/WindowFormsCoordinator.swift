@@ -441,7 +441,7 @@ final class WindowFormsCoordinator {
                 let removals: Set<String> = (originalID.map { $0 != built.id ? [$0] : [] }) ?? []
                 AppConfig.write {
                     let favorites = FavoriteCommands.scalars(
-                        renamingFloat: originalID, to: built.id, in: GeneralConfig.current.favoriteCommands)
+                        renamingFloat: originalID, to: built.id, in: FavoriteCommands.inFile)
                     return {
                         try ConfigWriter.apply(
                             scalars: favorites, floatUpserts: [built], floatRemovals: removals, configRoot: $0)

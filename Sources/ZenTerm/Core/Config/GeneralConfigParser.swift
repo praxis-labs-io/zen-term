@@ -286,7 +286,7 @@ enum GeneralConfigParser {
         for raw in value.split(separator: ",") {
             let token = raw.trimmingCharacters(in: .whitespaces)
             guard !token.isEmpty else { continue }
-            guard let command = KeyInterceptor.ReservedChord(token: token), command.surfaces.contains(.palette) else {
+            guard let command = KeyInterceptor.ReservedChord(token: token), FavoriteCommands.canList(command) else {
                 Log.warning(
                     "GeneralConfig: `\(FavoriteCommands.key)` got `\(token)`, which the command palette does not list: "
                         + "ignored",

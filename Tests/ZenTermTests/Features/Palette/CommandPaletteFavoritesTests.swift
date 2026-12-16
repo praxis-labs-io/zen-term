@@ -93,9 +93,15 @@ struct CommandPaletteFavoritesTests {
         try select("Close Pane", in: overlay)
 
         setFavorites(becomesFavorite ? [.newTool, .closePane] : [.newTool])
-        overlay.reapplyKeymap()
+        overlay.reapply(.favorites)
 
         #expect(overlay.menuTitle(at: overlay.selected) == "Close Pane")
         #expect(titles(overlay).prefix(3).contains("Close Pane") == becomesFavorite)
+    }
+
+    @Test func aFavoritesChange_leavesTheOtherPickersAlone() {
+        let picker = AgentPickerOverlay(items: [], onFocus: { _ in }, onClose: { _ in }, onDismiss: {})
+        #expect(!picker.readsConfig.contains(.favorites))
+        #expect(palette().readsConfig.isSuperset(of: [.favorites, .keymap, .floats]))
     }
 }

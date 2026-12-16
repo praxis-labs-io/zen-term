@@ -3,9 +3,18 @@ enum FavoriteCommands {
 
     nonisolated static let key = "favorite-commands"
 
+    // Read when a write runs, so it keeps an edit made by hand or by the write before it.
+    static var inFile: [Command] { ConfigLoader.loadGeneralConfig().favoriteCommands }
+
     static func setting(_ command: Command, isFavorite: Bool, in favorites: [Command]) -> [Command] {
         guard isFavorite else { return favorites.filter { $0 != command } }
         return favorites.contains(command) ? favorites : favorites + [command]
+    }
+
+    // A float's id is a slug, so any other spelling names no float.
+    static func canList(_ command: Command) -> Bool {
+        if case .toggleToolFloat(let id) = command { return ToolFloatParser.slug(forTitle: id) == id }
+        return command.surfaces.contains(.palette)
     }
 
     static func configValue(_ favorites: [Command]) -> String {
@@ -22,10 +31,9 @@ enum FavoriteCommands {
         return [key: configValue(renamed)]
     }
 
-    // The list is read when the write runs, so two quick edits both land.
     static func save(_ command: Command, isFavorite: Bool, onFailure: @escaping (ToastContent) -> Void) {
         AppConfig.write {
-            let favorites = setting(command, isFavorite: isFavorite, in: GeneralConfig.current.favoriteCommands)
+            let favorites = setting(command, isFavorite: isFavorite, in: inFile)
             let value = configValue(favorites)
             return {
                 try ConfigWriter.apply(

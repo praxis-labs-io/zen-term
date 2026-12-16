@@ -306,24 +306,6 @@ final class GeneralConfigParserTests: XCTestCase {
             ])
     }
 
-    func test_favoriteCommands_keepTheirOrder_andDropRepeats() {
-        let config = parse("favorite-commands = reload_config , ,new_tab,reload_config, toggle_float:gone,\n")
-        XCTAssertEqual(config.favoriteCommands, [.reloadConfig, .newTab, .toggleToolFloat("gone")])
-        XCTAssertTrue(config.configDiagnostics.isEmpty, "a tool float that is not there now is kept without a report")
-    }
-
-    func test_favoriteCommands_namesThePaletteDoesNotList_areReported_andTheRestApply() {
-        let config = parse("favorite-commands = new_tab, nonsense, find_next, close_pane\n")
-        XCTAssertEqual(config.favoriteCommands, [.newTab, .closePane])
-        XCTAssertEqual(
-            config.configDiagnostics,
-            ["nonsense", "find_next"].map {
-                ConfigDiagnostic(
-                    scope: .setting(key: "favorite-commands"),
-                    problem: .ignoredListItem(got: $0, expected: "an action in the command palette"))
-            })
-    }
-
     func test_invalidScalars_collectInvalidValueDiagnostics() {
         let diagnostics = parse(
             """

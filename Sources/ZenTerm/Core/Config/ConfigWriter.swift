@@ -62,7 +62,7 @@ nonisolated enum ConfigWriter {
 
     private static func setScalar(_ key: String, _ value: String, in lines: inout [String]) {
         let rendered = "\(key) = \(value)"
-        if let index = lines.firstIndex(where: { activeAssignmentKey($0) == key }) {
+        if let index = lines.lastIndex(where: { activeAssignmentKey($0) == key }) {
             if let comment = ConfigText.trailingComment(of: lines[index]) {
                 lines[index] = "\(rendered)  \(comment)"
             } else {

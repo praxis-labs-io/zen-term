@@ -32,6 +32,41 @@ struct FavoriteCommandsTests {
         return toasts
     }
 
+    @Test func parsing_keepsTheOrder_andDropsRepeats() {
+        let config = GeneralConfigParser.parse(
+            "favorite-commands = reload_config , ,new_tab,reload_config, toggle_float:gone,\n", fallback: .builtIn)
+        #expect(config.favoriteCommands == [.reloadConfig, .newTab, .toggleToolFloat("gone")])
+        #expect(config.configDiagnostics.isEmpty, "a tool float that is not there now is kept without a report")
+    }
+
+    @Test func namesThePaletteNeverLists_areReported_andTheRestApply() {
+        let config = GeneralConfigParser.parse(
+            "favorite-commands = new_tab, nonsense, find_next, toggle_float:My_Tool, close_pane\n",
+            fallback: .builtIn)
+        #expect(config.favoriteCommands == [.newTab, .closePane])
+        #expect(
+            config.configDiagnostics
+                == ["nonsense", "find_next", "toggle_float:My_Tool"].map {
+                    ConfigDiagnostic(
+                        scope: .setting(key: "favorite-commands"),
+                        problem: .ignoredListItem(got: $0, expected: "an action in the command palette"))
+                })
+    }
+
+    @Test func aSave_keepsAnEditMadeByHand_andWritesTheLineThatCounts() async throws {
+        let root = try makeRoot("favorite-commands = new_tab\n")
+        defer { try? FileManager.default.removeItem(at: root) }
+        ConfigLoader.defaultRootOverrideForTesting = root
+        GeneralConfig.reloadCurrent()
+        let file = root.appendingPathComponent("config")
+        try "favorite-commands = new_tab\nfavorite-commands = close_tab, toggle_float:gone\n"
+            .write(to: file, atomically: true, encoding: .utf8)
+
+        #expect(await save(.closePane, isFavorite: true, in: root).isEmpty)
+
+        #expect(GeneralConfig.current.favoriteCommands == [.closeTab, .toggleToolFloat("gone"), .closePane])
+    }
+
     @Test func adding_goesLast_andRemoving_keepsTheOrder() {
         let start: [KeyInterceptor.ReservedChord] = [.reloadConfig, .selectWorkspace(9), Self.lazygit]
 
