@@ -40,7 +40,7 @@ enum PageRoute {
             if case .local = self { return try local() }
             if case .localPage = self {
                 let verbs = try local()
-                if let caller = verbs.app?.caller?.pane, let (_, page) = try verbs.webPane(pane), page.parent == caller
+                if try WebPane.find(pane, in: verbs.shown, caller: verbs.app?.caller?.pane, ownedByCaller: true) != nil
                 {
                     return verbs
                 }

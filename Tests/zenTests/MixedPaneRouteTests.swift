@@ -58,6 +58,15 @@ struct MixedPaneRouteTests {
         }
     }
 
+    @Test
+    func terminalAddressMatchingAnotherCallersPageReachesServer() throws {
+        let result = PageRoute.PaneRelay<NoPayload>.localPage
+        let fallback = try result.fallback(
+            .name("fixture"), local: { localPage(owner: 32, terminalAddress: "fixture") }, server: server)
+        #expect(fallback.app == nil)
+        #expect(fallback.server.endpoint == server.endpoint)
+    }
+
     private var relay: AppRelay { AppRelay(server: server, terminal: "t1", core: "mac") }
 
     private func localPage(owner: Int, terminalAddress: String? = nil) -> ServerPaneVerbs {

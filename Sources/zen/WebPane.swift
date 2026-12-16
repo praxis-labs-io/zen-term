@@ -22,11 +22,13 @@ enum WebPane {
 
     // A name reaches the caller's own page, then its own terminal, then another session's terminal before its page, as
     // the app resolves it, so a web pane never takes a name a terminal answered to before.
-    static func find(_ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?) throws(ZenFailure)
-        -> ListResult.Pane?
-    {
+    static func find(
+        _ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?, ownedByCaller: Bool = false
+    ) throws(ZenFailure) -> ListResult.Pane? {
         guard let address, let view else { return nil }
+        if ownedByCaller, caller == nil { return nil }
         let panes = view.windows.flatMap { $0.workspaces.flatMap { $0.tabs.flatMap(\.panes) } }
+            .filter { !ownedByCaller || $0.kind != kind || $0.parent == caller }
         switch address {
         case .token(let token):
             return panes.first { $0.kind == kind && $0.token == token }
