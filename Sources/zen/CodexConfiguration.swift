@@ -53,11 +53,12 @@ struct CodexConfiguration: Decodable {
     let permissions: [String: Profile]?
     let features: Features?
 
-    func socketPolicy(profile: String, sockets: [String]) throws -> SocketPolicy {
-        let paths = Set(sockets.map(Self.socketPath))
+    func socketPolicy(profile: String, sockets: [String], resolveSocketPath: (String) -> String) throws -> SocketPolicy
+    {
+        let paths = Set(sockets.map(resolveSocketPath))
         func validate(sockets: [String: String], allowAll: Bool?) throws {
             let denied = sockets.contains { path, access in
-                access != "allow" && paths.contains(Self.socketPath(path))
+                access != "allow" && paths.contains(resolveSocketPath(path))
             }
             guard !denied, allowAll != true else {
                 throw ZenFailure.app(
@@ -94,10 +95,6 @@ struct CodexConfiguration: Decodable {
         default:
             throw ZenFailure.app("ZenTerm socket access requires a compatible Codex network proxy policy.")
         }
-    }
-
-    private static func socketPath(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
     }
 
     private struct ConfigResult: Decodable {

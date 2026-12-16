@@ -74,7 +74,8 @@ final class CodexCommandTests: XCTestCase {
             }
             """)
         let arguments = try command.launchArguments(
-            environment: environment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+            resolveSocketPath: { $0 }, environment: environment, readConfiguration: { _ in settings },
+            resolveAppSocket: { _ in nil })
 
         XCTAssertEqual(
             arguments,
@@ -99,7 +100,8 @@ final class CodexCommandTests: XCTestCase {
             }
             """)
         let arguments = try command.launchArguments(
-            environment: paneEnvironment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+            resolveSocketPath: { $0 }, environment: paneEnvironment, readConfiguration: { _ in settings },
+            resolveAppSocket: { _ in nil })
         XCTAssertEqual(
             arguments,
             [
@@ -119,7 +121,8 @@ final class CodexCommandTests: XCTestCase {
             }
             """)
         let arguments = try command.launchArguments(
-            environment: paneEnvironment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+            resolveSocketPath: { $0 }, environment: paneEnvironment, readConfiguration: { _ in settings },
+            resolveAppSocket: { _ in nil })
         XCTAssertEqual(
             arguments, ["--no-daemon", "-c", #"features.network_proxy.unix_sockets={"/tmp/server.sock" = "allow"}"#])
     }
@@ -136,7 +139,8 @@ final class CodexCommandTests: XCTestCase {
                 }
                 """)
             let arguments = try command.launchArguments(
-                environment: paneEnvironment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+                resolveSocketPath: { $0 }, environment: paneEnvironment, readConfiguration: { _ in settings },
+                resolveAppSocket: { _ in nil })
             let fallback = profile == "null" ? ["-c", #"default_permissions=":workspace""#] : []
             XCTAssertEqual(
                 arguments,
@@ -166,7 +170,8 @@ final class CodexCommandTests: XCTestCase {
             }
             """)
         let arguments = try command.launchArguments(
-            environment: paneEnvironment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+            resolveSocketPath: { $0 }, environment: paneEnvironment, readConfiguration: { _ in settings },
+            resolveAppSocket: { _ in nil })
         XCTAssertEqual(
             arguments,
             ["--no-daemon", "-c", #"permissions={"child"={network={unix_sockets={"/tmp/server.sock" = "allow"}}}}"#])
@@ -182,7 +187,7 @@ final class CodexCommandTests: XCTestCase {
         ]
 
         let arguments = try command.launchArguments(
-            environment: environment, readConfiguration: { _ in try self.configuration() },
+            resolveSocketPath: { $0 }, environment: environment, readConfiguration: { _ in try self.configuration() },
             resolveAppSocket: { $0["ZEN_CONTROL_SOCK"] })
         XCTAssertEqual(arguments.first, "--no-daemon")
         XCTAssertTrue(arguments.contains("default_permissions=\"zen-term\""))
@@ -198,7 +203,8 @@ final class CodexCommandTests: XCTestCase {
     func test_serverOnlyPaneDoesNotNeedAnAppSocket() throws {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
         let arguments = try command.launchArguments(
-            environment: paneEnvironment, readConfiguration: { _ in try self.configuration() },
+            resolveSocketPath: { $0 }, environment: paneEnvironment,
+            readConfiguration: { _ in try self.configuration() },
             resolveAppSocket: { _ in nil })
         XCTAssertTrue(arguments.contains(#"permissions.zen-term.network.unix_sockets={"/tmp/server.sock" = "allow"}"#))
     }
@@ -207,6 +213,7 @@ final class CodexCommandTests: XCTestCase {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["codex"]) as? CodexCommand)
         XCTAssertThrowsError(
             try command.launchArguments(
+                resolveSocketPath: { $0 },
                 environment: ["HC_TERMINAL_ID": "t7", "HC_TERMINAL_SOCKET": "/tmp/server.sock"])
         ) { error in
             XCTAssertTrue((error as? ZenFailure)?.message.contains("--workspace-access") == true)
@@ -219,7 +226,7 @@ final class CodexCommandTests: XCTestCase {
             "HC_TERMINAL_ID": "t7", "HC_TERMINAL_SOCKET": "/tmp/server.sock", "ZEN_CONTROL_SOCK": "/tmp/stale.sock",
         ]
         let arguments = try command.launchArguments(
-            environment: environment, readConfiguration: { _ in try self.configuration() },
+            resolveSocketPath: { $0 }, environment: environment, readConfiguration: { _ in try self.configuration() },
             resolveAppSocket: { _ in "/tmp/live.sock" })
         XCTAssertTrue(
             arguments.contains(
@@ -232,16 +239,18 @@ final class CodexCommandTests: XCTestCase {
         let command = try XCTUnwrap(
             try Zen.parseAsRoot(["codex", "--workspace-access", "--", "-literal prompt"]) as? CodexCommand)
         let arguments = try command.launchArguments(
-            environment: paneEnvironment, readConfiguration: { _ in try self.configuration() },
+            resolveSocketPath: { $0 }, environment: paneEnvironment,
+            readConfiguration: { _ in try self.configuration() },
             resolveAppSocket: { _ in nil })
         XCTAssertEqual(Array(arguments.suffix(2)), ["--", "-literal prompt"])
     }
 
     func test_launchRequiresAPaneWithAnAbsoluteServerSocket() throws {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
-        XCTAssertThrowsError(try command.launchArguments(environment: [:]))
+        XCTAssertThrowsError(try command.launchArguments(resolveSocketPath: { $0 }, environment: [:]))
         XCTAssertThrowsError(
-            try command.launchArguments(environment: ["HC_TERMINAL_ID": "t7", "HC_TERMINAL_SOCKET": "server.sock"]))
+            try command.launchArguments(
+                resolveSocketPath: { $0 }, environment: ["HC_TERMINAL_ID": "t7", "HC_TERMINAL_SOCKET": "server.sock"]))
     }
 
     func test_rejectsLegacySettingsAndUnsupportedProfiles() throws {
@@ -256,7 +265,8 @@ final class CodexCommandTests: XCTestCase {
         ] {
             XCTAssertThrowsError(
                 try command.launchArguments(
-                    environment: paneEnvironment, readConfiguration: { _ in try self.configuration(json) },
+                    resolveSocketPath: { $0 }, environment: paneEnvironment,
+                    readConfiguration: { _ in try self.configuration(json) },
                     resolveAppSocket: { _ in nil }), json)
         }
     }
@@ -276,7 +286,7 @@ final class CodexCommandTests: XCTestCase {
                 try Zen.parseAsRoot(["codex", "--workspace-access"] + forwarded) as? CodexCommand)
             XCTAssertThrowsError(
                 try command.launchArguments(
-                    environment: paneEnvironment,
+                    resolveSocketPath: { $0 }, environment: paneEnvironment,
                     readConfiguration: { _ in
                         XCTFail("A policy-changing argument reached the configuration probe.")
                         return try self.configuration()
@@ -305,7 +315,8 @@ final class CodexCommandTests: XCTestCase {
             let command = try XCTUnwrap(
                 try Zen.parseAsRoot(["codex", "--workspace-access"] + forwarded) as? CodexCommand)
             let arguments = try command.launchArguments(
-                environment: paneEnvironment, readConfiguration: { _ in try self.configuration() },
+                resolveSocketPath: { $0 }, environment: paneEnvironment,
+                readConfiguration: { _ in try self.configuration() },
                 resolveAppSocket: { _ in nil })
             XCTAssertEqual(Array(arguments.suffix(forwarded.count)), forwarded)
         }
@@ -324,8 +335,26 @@ final class CodexCommandTests: XCTestCase {
                 """
             XCTAssertThrowsError(
                 try command.launchArguments(
-                    environment: paneEnvironment, readConfiguration: { _ in try self.configuration(json) },
+                    resolveSocketPath: { $0 }, environment: paneEnvironment,
+                    readConfiguration: { _ in try self.configuration(json) },
                     resolveAppSocket: { _ in nil }), network)
+        }
+    }
+
+    func test_rejectsDeniedAliasOfTheServerSocket() throws {
+        let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
+        let settings = try configuration(
+            """
+            {"default_permissions":"restricted","features":{"network_proxy":true},
+             "permissions":{"restricted":{"network":{"enabled":true,"unix_sockets":{"/alias.sock":"deny"}}}}}
+            """)
+        let paths = ["/tmp/server.sock": "/resolved.sock", "/alias.sock": "/resolved.sock"]
+        XCTAssertThrowsError(
+            try command.launchArguments(
+                resolveSocketPath: { paths[$0] ?? $0 }, environment: paneEnvironment,
+                readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+        ) { error in
+            XCTAssertTrue((error as? ZenFailure)?.message.contains("socket policy conflicts") == true)
         }
     }
 
@@ -333,7 +362,8 @@ final class CodexCommandTests: XCTestCase {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["codex", "--workspace-access"]) as? CodexCommand)
         let settings = try configuration(#"{"default_permissions":":read-only"}"#)
         let arguments = try command.launchArguments(
-            environment: paneEnvironment, readConfiguration: { _ in settings }, resolveAppSocket: { _ in nil })
+            resolveSocketPath: { $0 }, environment: paneEnvironment, readConfiguration: { _ in settings },
+            resolveAppSocket: { _ in nil })
         XCTAssertTrue(arguments.contains(#"permissions.zen-term.extends=":read-only""#))
     }
 }

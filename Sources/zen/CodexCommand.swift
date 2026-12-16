@@ -18,6 +18,7 @@ struct CodexCommand: ParsableCommand {
     var arguments: [String] = []
 
     func launchArguments(
+        resolveSocketPath: (String) -> String,
         environment: [String: String],
         readConfiguration: ([String: String]) throws -> CodexConfiguration = CodexConfiguration.read,
         resolveAppSocket: ([String: String]) throws -> String? = {
@@ -41,11 +42,13 @@ struct CodexCommand: ParsableCommand {
         if let app = try? resolveAppSocket(environment), app.hasPrefix("/"), app != server {
             sockets.append(app)
         }
-        return try permissionArguments(configuration, environment: environment, sockets: sockets) + arguments
+        return try permissionArguments(
+            configuration, environment: environment, sockets: sockets, resolveSocketPath: resolveSocketPath) + arguments
     }
 
     private func permissionArguments(
-        _ configuration: CodexConfiguration, environment: [String: String], sockets: [String]
+        _ configuration: CodexConfiguration, environment: [String: String], sockets: [String],
+        resolveSocketPath: (String) -> String
     ) throws -> [String] {
         let profile = configuration.defaultPermissions ?? ":workspace"
         guard configuration.sandboxMode == nil, configuration.sandboxWorkspaceWrite == nil else {
@@ -67,7 +70,8 @@ struct CodexCommand: ParsableCommand {
         }
         let allowed = try sockets.map { try "\(quoted($0)) = \"allow\"" }.joined(separator: ", ")
         let builtIn = profile == ":workspace" || profile == ":read-only"
-        switch try configuration.socketPolicy(profile: profile, sockets: sockets) {
+        switch try configuration.socketPolicy(profile: profile, sockets: sockets, resolveSocketPath: resolveSocketPath)
+        {
         case .profile:
             return ["--no-daemon", "-c", try "permissions={\(quoted(profile))={network={unix_sockets={\(allowed)}}}}"]
         case .proxy:
@@ -151,7 +155,10 @@ struct CodexCommand: ParsableCommand {
     func run() throws {
         let environment = ProcessInfo.processInfo.environment
         try AgentLauncher.exec(
-            "codex", displayName: "Codex", arguments: try launchArguments(environment: environment),
+            "codex", displayName: "Codex",
+            arguments: try launchArguments(
+                resolveSocketPath: { URL(fileURLWithPath: $0).standardizedFileURL.resolvingSymlinksInPath().path },
+                environment: environment),
             environment: environment)
     }
 }
