@@ -65,6 +65,6 @@ struct CommandPaletteActionsTests {
         let commandK = Chord(command: true, key: "k")
         #expect(palette(CommandCatalog.spec(for: .newTab)).owns(commandK))
         #expect(!palette(CommandCatalog.spec(for: .newTab)).owns(Chord(command: true, key: "t")))
-        #expect(!AgentPickerOverlay(items: [], onFocus: { _ in }, onDismiss: {}).owns(commandK))
+        #expect(!AgentPickerOverlay(items: [], onFocus: { _ in }, onClose: { _ in }, onDismiss: {}).owns(commandK))
     }
 }

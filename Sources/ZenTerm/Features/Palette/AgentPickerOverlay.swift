@@ -8,20 +8,25 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     static let returnAction = "Focus"
+    static let closeAction = "Close"
     static let noAgentsText = "No agents running"
 
     private let onFocus: (SurfaceID) -> Void
-    private let onScreen: SurfaceID?
+    private let onClose: (SurfaceID) -> Void
+    private var onScreen: SurfaceID?
     private var items: [SidebarAgentItem]
     private var rows: [Row] = []
+    private var closing: SurfaceID?
 
     init(
         items: [SidebarAgentItem], machines: [(id: String?, name: String)] = [], onScreen: SurfaceID? = nil,
-        onFocus: @escaping (SurfaceID) -> Void, onDismiss: @escaping () -> Void
+        onFocus: @escaping (SurfaceID) -> Void, onClose: @escaping (SurfaceID) -> Void,
+        onDismiss: @escaping () -> Void
     ) {
         self.items = Self.shown(items, machines: machines)
         self.onScreen = onScreen
         self.onFocus = onFocus
+        self.onClose = onClose
         super.init(placeholder: "Search agents", emptyText: "No matching agents", onDismiss: onDismiss)
         applyFilter(query: "")
         refreshRows()
@@ -29,9 +34,10 @@ final class AgentPickerOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ next: [SidebarAgentItem], machines: [(id: String?, name: String)]) {
+    func show(_ next: [SidebarAgentItem], machines: [(id: String?, name: String)], onScreen: SurfaceID?) {
         let next = Self.shown(next, machines: machines)
-        guard next != items else { return }
+        guard next != items || onScreen != self.onScreen else { return }
+        self.onScreen = onScreen
         let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
         let heldIndex = selected
         items = next
@@ -40,8 +46,16 @@ final class AgentPickerOverlay: PaletteOverlay {
         let byID = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for view in rowViews {
             guard let row = view as? AgentRowView, let item = byID[row.surface] else { continue }
-            row.render(item)
+            row.render(item, isOnScreen: item.id == onScreen)
         }
+        reselect(byIdentity: held, near: heldIndex)
+        if let closing, byID[closing] == nil { dismissConfirm() }
+    }
+
+    override func reapplyKeymap() {
+        let held = rows.indices.contains(selected) ? rowIdentity(at: selected) : nil
+        let heldIndex = selected
+        super.reapplyKeymap()
         reselect(byIdentity: held, near: heldIndex)
     }
 
@@ -86,6 +100,25 @@ final class AgentPickerOverlay: PaletteOverlay {
     }
 
     override func returnAction(at index: Int) -> String? { Self.returnAction }
+
+    override func shortcutHints(at index: Int) -> [HintFooter.Hint] {
+        guard closableAgent(at: index) != nil,
+            let chord = Chord.displayed(.closePane, in: GeneralConfig.current.keymap)
+        else { return [] }
+        return [HintFooter.Hint(keys: chord.displayGlyph, label: Self.closeAction)]
+    }
+
+    override func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+        guard chord == .closePane, let agent = closableAgent(at: selected) else { return false }
+        closing = agent
+        onClose(agent)
+        return true
+    }
+
+    private func closableAgent(at index: Int) -> SurfaceID? {
+        guard rows.indices.contains(index), case .agent(let item) = rows[index], item.canClose else { return nil }
+        return item.id
+    }
 
     override func defaultSelectionIndex() -> Int {
         let selectable = rows.indices.filter { isSelectable(at: $0) }
@@ -187,7 +220,7 @@ final class AgentPickerOverlay: PaletteOverlay {
 
         private let stateGlyph: AgentStateGlyph
         private(set) var item: SidebarAgentItem
-        let isOnScreen: Bool
+        private(set) var isOnScreen: Bool
         var surface: SurfaceID { item.id }
 
         init(_ item: SidebarAgentItem, isOnScreen: Bool = false) {
@@ -202,9 +235,10 @@ final class AgentPickerOverlay: PaletteOverlay {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        func render(_ next: SidebarAgentItem) {
-            guard next != item else { return }
+        func render(_ next: SidebarAgentItem, isOnScreen: Bool) {
+            guard next != item || isOnScreen != self.isOnScreen else { return }
             item = next
+            self.isOnScreen = isOnScreen
             render(Self.content(next, isOnScreen: isOnScreen))
             apply(next)
         }

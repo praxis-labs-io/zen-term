@@ -797,7 +797,11 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   urgent member. The agent picker (⌘⇧O) shows these same items, re-read on every render while it is open, grouped
   under each family head's place in sidebar order. Once a second machine exists, each place's header and search
   name carry its machine, joined as `AgentGroups.placeTitle` joins the ungrouped Agents rows. ↵ is the row's jump,
-  except it never hides a shown float.
+  except it never hides a shown float. The Close Pane shortcut ends the selected agent through
+  `requestClose(agent:over:)`, the sidebar's Close with its confirm over the picker, and the picker stays open.
+  The confirm leaves when its agent does.
+  An agent in a drawer or a tool float cannot close. `zen action close_pane` does nothing there
+  (`ModalKind.ignoresFromZen`).
   A query selects the first row that matches it, never a row kept only because it sits above a match.
 - **The Agents list groups families by machine, in sidebar order.** `AgentGroups` buckets each
   family by its head's machine and keeps urgency order inside a bucket. Once a second machine
@@ -1012,7 +1016,8 @@ New modal surfaces compose the existing primitives.
   Actions where `menuGroups` holds more than Return's item. The search field keeps the keyboard, and its
   ↑/↓ and ↵ drive the open menu. The menu anchors to the footer, whose hint views are replaced. A reload
   keeps the menu while its row stays selected (`reselect`). Typing, a theme or keymap reload, or the panel
-  closing closes it.
+  closing closes it. `presentConfirm(_:onConfirm:)` shows a confirm over the panel and returns the keyboard to
+  its search field.
   The command palette's Change Shortcut… opens a `ShortcutRecorder` over the palette, beside the row. A reload
   while it records keeps the command selected, found by its action, and moves the recorder to the command's new
   row. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
@@ -1041,7 +1046,8 @@ New modal surfaces compose the existing primitives.
   submits, Esc cancels. A card with a single field (rename) submits on Return. Every card is fully
   operable without a mouse.
 - **Every confirm is a `ConfirmCard`**, its copy a `ConfirmPrompt` from one factory per
-  confirm, which the dev gallery renders too. A close or quit (`CloseWarning`) opens through
+  confirm, which the dev gallery renders too. The agent picker's Close confirms over the picker. Any other
+  close or quit (`CloseWarning`) opens through
   `WindowFormsCoordinator.presentConfirm`, in the modal slot, and dies with the tab it answers. A
   tab, workspace or pane focus change cancels it, except a quit confirm or Close Window's
   (`ConfirmScope.window`). An agent can make that change unseen, so that confirm stays up and keeps
@@ -1109,10 +1115,11 @@ and passes; a chord resolves; whatever is left goes to `modeHandler`, then the P
   open card, which stays open. A chord that opens another surface (the palette, the workspace
   picker, Settings, Report Issue, New Tool, a float) replaces the palette, picker or Settings, and
   does nothing over a form. A card is offered every other chord first
-  (`ModalOverlay.handle`, how the workspace form takes the tab shortcuts) and swallows
-  what it declines; a key it `owns` passes `passThroughGuard` to reach it as a key event
+  (`ModalOverlay.handle`, how the workspace form takes the tab shortcuts and the agent picker takes
+  Close Pane) and swallows what it declines; a key it `owns` passes `passThroughGuard` to reach it as a key event
   (⌘↩ in the report, worktree, tool float and workspace forms, and the workspace form's ⌘L). A float raises a notice for pane commands and passes
   reading chords to its own buffer (`modeTarget`).
+  A float closing or a program ending behind a card leaves the keyboard on the card (`isTabCovered`).
 - **Picker chords go through `PickerChordGuard`** (⌥⏎, ⌘⇧⌫), because a bound chord is
   otherwise consumed app-wide and those keys belong to shells and TUIs. A focused sidebar
   row claims ⌥⏎ too.
@@ -1426,7 +1433,7 @@ The workspace `carry` key names ignored files to copy into a new worktree.
   --untracked-files=all -z`), or nil when git cannot be read. Lost commits are
   `rev-list --count HEAD --not --glob=refs/*` plus other worktrees' HEADs, run on every
   removal.
-- **The confirm is `ConfirmCard` over the picker**, hosted by `RepoPickerOverlay`.
+- **The confirm is `ConfirmCard` over the picker**, shown by `PaletteOverlay.presentConfirm`.
   `WorktreeRemovalMessage` builds its items (pure, tested); `ConfirmCardChecklist` and
   `ConfirmCardList` draw them; lists cap at 8 rows via `WorktreeRemovalRollup`. The read
   runs off-main and presents only if the same picker is still up.

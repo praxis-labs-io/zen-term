@@ -75,7 +75,8 @@ final class TabController: NSObject {
         if open, let id = drawers[edge]?.surfaceID { onSurfaceShown?(id) }
     }
 
-    private let isToolFloatOpen: () -> Bool
+    // A tool float, card or confirm over the tab holds the keyboard.
+    private let isCovered: () -> Bool
 
     private enum PanelRef: Equatable {
         case pane
@@ -347,7 +348,7 @@ final class TabController: NSObject {
         key: UUID = UUID(), initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil,
-        isToolFloatOpen: @escaping () -> Bool = { false },
+        isCovered: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         floatMachine: @escaping (String) -> ShellMachine? = { _ in nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
@@ -361,12 +362,12 @@ final class TabController: NSObject {
         self.startSurface = startSurface
         openedCWD = initialCWD
         self.backingScale = backingScale
-        self.isToolFloatOpen = isToolFloatOpen
+        self.isCovered = isCovered
         self.makeSurface = makeSurface
         paneCanvas = PaneCanvasController(
             initialCWD: initialCWD, initialCommand: initialCommand, env: env, restoring: layout,
             focusedPane: focusedPane, mainPane: initialPage == nil ? mainPane : nil, backingScale: backingScale,
-            initialPage: initialPage, isToolFloatOpen: isToolFloatOpen,
+            initialPage: initialPage, isCovered: isCovered,
             machine: machine, makeSurface: makeSurface, startSurface: startSurface)
         paneCanvas.pageFolders = pageFolders
         paneFloats = PaneFloats(
@@ -558,7 +559,10 @@ final class TabController: NSObject {
             host: content, folders: paneCanvas.pageFolders, workspace: openedCWD, favicons: paneCanvas.pageFavicons,
             history: paneCanvas.pageHistory, machine: machine)
         floats.onShown = { [weak self] in self?.yieldFocusToFloat() }
-        floats.onTopClosed = { [weak self] in self?.restoreUnifiedFocus() }
+        floats.onTopClosed = { [weak self] in
+            guard let self, !self.isCovered() else { return }
+            self.restoreUnifiedFocus()
+        }
         floats.onPaneTokensReleased = { [weak self] tokens in self?.onPaneTokensReleased?(tokens) }
         floats.onConfirmPageDownload = { [weak paneCanvas] page, name, site, answer in
             guard let paneCanvas else { return answer(false) }
@@ -958,7 +962,7 @@ final class TabController: NSObject {
     }
 
     func toggleZoom() {
-        guard !isToolFloatOpen() else { return }
+        guard !isCovered() else { return }
         if isZoomed {
             exitZoom()
             return
@@ -1592,7 +1596,7 @@ extension TabController: TerminalSurfaceDelegate {
         setDrawer(edge, open: false)
         relayoutPanels()
         guard focusedPanel == .drawer(edge) else { return }
-        if isToolFloatOpen() || isYieldedToFloat {
+        if isCovered() || isYieldedToFloat {
             focusedPanel = .pane
         } else if holdsKeyFocus {
             paneCanvas.focusActivePane()

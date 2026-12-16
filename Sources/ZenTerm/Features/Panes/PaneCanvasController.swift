@@ -54,7 +54,7 @@ final class PaneCanvasController: NSObject {
 
     private var panesHoldFocus = true
 
-    private let isToolFloatOpen: () -> Bool
+    private let isCovered: () -> Bool
 
     private static let resizeStep: Double = 0.04
 
@@ -173,7 +173,7 @@ final class PaneCanvasController: NSObject {
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil,
-        isToolFloatOpen: @escaping () -> Bool = { false },
+        isCovered: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
@@ -186,7 +186,7 @@ final class PaneCanvasController: NSObject {
         self.workspaceEnv = env
         workspaceFolder = initialCWD
         self.backingScale = backingScale
-        self.isToolFloatOpen = isToolFloatOpen
+        self.isCovered = isCovered
         super.init()
         nextID = 2
         if let layout {
@@ -990,7 +990,7 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
         clearZoomIfLeafGone()
         reconcileAndRender(endingRemovedBy: closer)
         dissolveClosedPane(closing)
-        if !isToolFloatOpen() { registry.surface(for: tree.focusedLeaf)?.focus() }
+        if !isCovered() { registry.surface(for: tree.focusedLeaf)?.focus() }
     }
 
     private func retryStart(_ id: PaneID) {

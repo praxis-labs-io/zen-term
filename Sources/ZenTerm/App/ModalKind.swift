@@ -17,6 +17,11 @@ enum ModalKind {
         }
     }
 
+    // Over the agent picker it would end an agent the person has only selected.
+    func ignoresFromZen(_ action: KeyInterceptor.ReservedChord) -> Bool {
+        self == .agentPicker && action == .closePane
+    }
+
     var isForm: Bool {
         switch self {
         case .repoPicker, .commandPalette, .agentPicker, .settings, .updateNotes: return false
