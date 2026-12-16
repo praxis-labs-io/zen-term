@@ -126,81 +126,79 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     var onNoticeChanged: (() -> Void)?
 
-    // A web pane's path slot is its address field: at rest it shows the short address, a click edits the full one,
-    // Return loads what it holds and Esc puts it back.
-    // Answers whether the address loaded; a refused one keeps the field open with what was typed.
     var onAddressSubmit: ((String) -> Bool)? {
         didSet {
-            let editable = onAddressSubmit != nil
-            pathField.isEditable = editable
-            pathField.isSelectable = editable
-            pathField.focusRingType = .none
-            pathField.delegate = editable ? self : nil
-            pathField.lineBreakMode = .byTruncatingTail
-            pathField.selectsAllOnFocusClick = editable
-            pathField.onFocus = editable ? { [weak self] in self?.beginAddressEdit() } : nil
-            pathField.onEditorDetached = editable ? { [weak self] in self?.endAddressEdit() } : nil
-            addressFill.isActive = editable
-            titleCap.isActive = editable
-            titleRoom.isActive = editable
+            let holds = onAddressSubmit != nil
+            pathField.lineBreakMode = holds ? .byTruncatingTail : .byTruncatingHead
+            addressFill.isActive = holds
+            addressFloor.isActive = holds
+            titleCap.isActive = holds
+            titleRoom.isActive = holds
+            addressWant.isActive = holds
+            addressBox.isField = holds
+            addressBox.onOpenPicker = holds ? { [weak self] in self?.editAddress() } : nil
+            if !holds {
+                addressPicker?.close()
+                addressBox.isPickerOpen = false
+            }
             needsUpdateConstraints = true
-            addressWant.isActive = editable
-            addressBox.isField = editable
         }
     }
 
     var onAddressBegin: (() -> Void)?
     var onAddressEnd: (() -> Void)?
 
-    // The list under the address: it opens as editing begins, typing filters it, and Return takes its highlighted row.
     var addressList: (() -> PageAddressList)? {
-        didSet { addressSuggestions.source = addressList }
+        didSet { addressPicker?.source = addressList }
     }
     var onAddressPick: ((PageAddressList.Pick) -> Void)?
 
-    private lazy var addressSuggestions: AddressSuggestions = {
-        let suggestions = AddressSuggestions(anchor: addressBox)
-        suggestions.onPick = { [weak self] in self?.pickAddress($0) }
-        addressBox.onListRequest = { [weak suggestions] in suggestions?.reopen() }
-        return suggestions
-    }()
+    private var addressPicker: AddressPicker?
 
-    private func pickAddress(_ pick: PageAddressList.Pick) {
-        onAddressEnd?()
-        onAddressPick?(pick)
+    var isAddressPickerOpen: Bool { addressPicker?.isOpen == true }
+    var activeAddressPicker: AddressPicker? { addressPicker }
+
+    func holdsResponder(_ view: NSView) -> Bool {
+        addressPicker?.holdsResponder(view) == true
+    }
+
+    private func ensureAddressPicker() -> AddressPicker {
+        if let addressPicker { return addressPicker }
+        let picker = AddressPicker(anchor: addressBox, boundsView: self)
+        picker.source = addressList
+        picker.onSubmit = { [weak self] typed in self?.onAddressSubmit?(typed) ?? false }
+        picker.onPick = { [weak self] pick in self?.onAddressPick?(pick) }
+        picker.onDismiss = { [weak self] in
+            self?.addressBox.isPickerOpen = false
+            self?.onAddressEnd?()
+        }
+        picker.onFocusLost = { [weak self] in
+            self?.addressBox.isPickerOpen = false
+        }
+        addressPicker = picker
+        return picker
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil, addressList != nil { addressSuggestions.close() }
+        if window == nil {
+            addressPicker?.close()
+            addressBox.isPickerOpen = false
+        }
     }
 
     func editAddress() {
         guard holdsAddress else { return }
-        pathField.window?.makeFirstResponder(pathField)
-    }
-
-    private func beginAddressEdit() {
-        pathField.applyThemedEditor()
-        pathField.font = Self.pathFont
-        pathField.stringValue = content.address?.full ?? content.path ?? ""
-        pathField.currentEditor()?.selectAll(nil)
-        addressBox.isEditing = true
-        needsUpdateConstraints = true
+        if bounds.width == 0 { window?.contentView?.layoutSubtreeIfNeeded() }
+        let picker = ensureAddressPicker()
+        picker.open(address: content.address?.full ?? content.path ?? "")
+        guard picker.isOpen else { return }
+        addressBox.isPickerOpen = true
         onAddressBegin?()
-        addressSuggestions.open()
-    }
-
-    private func endAddressEdit() {
-        addressSuggestions.close()
-        addressBox.isEditing = false
-        applyText()
     }
 
     // A web pane needs its address and its history controls, so its header shows with headers off.
     var holdsAddress: Bool { onAddressSubmit != nil }
-
-    private var isEditingAddress: Bool { onAddressSubmit != nil && pathField.currentEditor() != nil }
 
     private var notice: (process: ProcessIcon, tooltip: String)? {
         Self.linkNotice(for: linkState) ?? sizeOwner.map { (.sizedBy($0), "Type here to fit this pane.") }
@@ -281,17 +279,24 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private let onControl: (Control) -> Void
     private let chip: IconBadge
     private let nameField = NSTextField(labelWithString: "")
-    private let pathField = FocusReportingField(labelWithString: "")
+    private let pathField = NSTextField(labelWithString: "")
     private lazy var addressBox = PaneAddressField(text: pathField, font: Self.pathFont)
     private lazy var pathAfterName = Self.yieldingGap(after: nameField, before: addressBox)
     private lazy var pathLeadsRow = addressBox.leadingAnchor.constraint(
         equalTo: chip.trailingAnchor, constant: ChromeMetrics.Spacing.s8)
-    // An editable field has no intrinsic width, so without this a web pane's address can settle at any width.
+    // Keeps a web pane's address pill stretched to the controls across empty header space.
     private lazy var addressFill: NSLayoutConstraint = {
         let fill = addressBox.trailingAnchor.constraint(
             equalTo: controlStack.leadingAnchor, constant: -ChromeMetrics.Spacing.s8)
         fill.priority = .defaultLow
         return fill
+    }()
+    // Below windowSizeStayPut so it never grows a pane or window, and above titleRoom so the pill keeps its floor.
+    private lazy var addressFloor: NSLayoutConstraint = {
+        let floor = addressBox.widthAnchor.constraint(
+            greaterThanOrEqualToConstant: ChromeMetrics.ControlWidth.paneAddressMin)
+        floor.priority = .defaultLow + 3
+        return floor
     }()
     // It outranks the title's compression resistance, so a narrowing header truncates the title before the address.
     private lazy var addressWant: NSLayoutConstraint = {
@@ -356,9 +361,12 @@ final class PaneHeader: ControlView, ThemeReapplying {
         }
 
         chip.translatesAutoresizingMaskIntoConstraints = false
+        addressBox.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(addressFrameDidChange), name: NSView.frameDidChangeNotification,
+            object: addressBox)
         addressBox.onResize = { [weak self] in
             guard let self, self.content.address != nil else { return }
-            guard !self.isEditingAddress else { return self.addressSuggestions.refit() }
             self.applyText()
         }
         [chip, nameField, addressBox, controlStack].forEach(addSubview)
@@ -403,7 +411,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     func reapplyTheme() {
         addressBox.reapplyTheme()
-        addressSuggestions.reapplyTheme()
+        addressPicker?.reapplyTheme()
         for button in buttons.values where button.superview == nil { button.reapplyTheme() }
         applyText()
     }
@@ -447,16 +455,13 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 readout, font: Self.readoutFont, ink: ink, truncation: .byTruncatingTail)
         } else {
             pathField.isHidden = isFinding || isScrolling || (content.path == nil && content.address == nil)
-            if !isEditingAddress {
-                pathField.attributedStringValue =
-                    content.address.map(shownAddress)
-                    ?? Self.text(
-                        content.path ?? "", font: Self.pathFont, ink: ink,
-                        truncation: onAddressSubmit == nil ? .byTruncatingHead : .byTruncatingTail)
-            }
+            pathField.attributedStringValue =
+                content.address.map(shownAddress)
+                ?? Self.text(
+                    content.path ?? "", font: Self.pathFont, ink: ink,
+                    truncation: onAddressSubmit == nil ? .byTruncatingHead : .byTruncatingTail)
         }
         addressBox.isHidden = pathField.isHidden
-        addressBox.textDidChange()
         needsUpdateConstraints = true
     }
 
@@ -489,7 +494,14 @@ final class PaneHeader: ControlView, ThemeReapplying {
             string: string, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: style])
     }
 
-    @objc private func frameDidChange() { needsUpdateConstraints = true }
+    @objc private func frameDidChange() {
+        needsUpdateConstraints = true
+        if addressPicker?.isOpen == true { addressPicker?.refit() }
+    }
+
+    @objc private func addressFrameDidChange() {
+        if addressPicker?.isOpen == true { addressPicker?.refit() }
+    }
 
     private static func cellWidth(of address: String) -> CGFloat {
         let cell = NSTextFieldCell(textCell: address)
@@ -509,7 +521,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     // A path truncates before the name, a web address after it, and a web title too narrow to read hides.
     override func updateConstraints() {
-        let wholeAddress = isEditingAddress ? pathField.stringValue : content.address?.shown
+        let wholeAddress = content.address?.shown
         addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)
         let hasTitle = !isFinding && !shownName.isEmpty
         let available = controls.filter { !unavailableControls.contains($0) }
@@ -519,13 +531,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
                 title: holdsAddress && !hasTitle ? nil : nameField.intrinsicContentSize.width,
                 address: holdsAddress && !addressBox.isHidden ? addressWant.constant : nil,
                 controls: Self.controlsWidth(available.count),
-                collapsedControls: Self.controlsWidth(available.filter { Self.staysCollapsed($0) }.count),
-                addressAhead: isEditingAddress
-                    ? .infinity
-                    : content.address.map { address in
-                        addressBox.width(
-                            showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown))
-                    }))
+                addressAhead: content.address.map { address in
+                    addressBox.width(
+                        showing: Self.cellWidth(of: address.fitted(within: 0) { Self.cellWidth(of: $0) }.shown))
+                }))
         if row.collapsesControls != isCollapsed {
             isCollapsed = row.collapsesControls
             for (control, button) in buttons { button.isHidden = isControlHidden(control) }
@@ -536,43 +545,5 @@ final class PaneHeader: ControlView, ThemeReapplying {
             applyTitleShown()
         }
         super.updateConstraints()
-    }
-}
-
-extension PaneHeader: NSTextFieldDelegate {
-    func controlTextDidChange(_ notification: Notification) {
-        addressSuggestions.type(pathField.stringValue)
-        needsUpdateConstraints = true
-    }
-
-    // An IME composition owns Return and Esc, as in Find.
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
-        switch sel {
-        case #selector(NSResponder.insertNewline(_:)):
-            guard !textView.hasMarkedText() else { return false }
-            if let pick = addressSuggestions.pick {
-                pickAddress(pick)
-                return true
-            }
-            guard onAddressSubmit?(pathField.stringValue) == true else {
-                NSSound.beep()
-                return true
-            }
-            onAddressEnd?()
-            return true
-        case #selector(NSResponder.cancelOperation(_:)):
-            guard !textView.hasMarkedText() else { return false }
-            if addressSuggestions.isOpen {
-                addressSuggestions.close()
-            } else {
-                onAddressEnd?()
-            }
-            return true
-        case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
-            guard !textView.hasMarkedText() else { return false }
-            return addressSuggestions.keepsArrow(sel == #selector(NSResponder.moveDown(_:)) ? 1 : -1)
-        default:
-            return false
-        }
     }
 }

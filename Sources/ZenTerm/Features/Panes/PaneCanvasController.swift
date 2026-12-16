@@ -760,7 +760,9 @@ final class PaneCanvasController: NSObject {
 
     // A rebuild takes the canvas's views out of the window, which drops a pane's first responder.
     private var holdsKeyFocusInCanvas: Bool {
-        (canvasView.window?.firstResponder as? NSView)?.isDescendant(of: canvasView) == true
+        guard let responder = canvasView.window?.firstResponder as? NSView else { return false }
+        return responder.isDescendant(of: canvasView)
+            || hostByLeaf.values.contains { $0.header?.holdsResponder(responder) == true }
     }
 
     func contains(token: Int) -> Bool { leafID(token: token) != nil }

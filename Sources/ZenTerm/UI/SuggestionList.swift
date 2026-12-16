@@ -4,35 +4,47 @@ import AppKit
 /// list is up. Owners close it from `viewDidMoveToWindow`, as `ListPopover` asks.
 final class SuggestionList {
     var onPick: ((FieldSuggestions.Suggestion) -> Void)?
+    var onSelfClose: (() -> Void)?
 
     private(set) var suggestions: FieldSuggestions
     private let popover: ListPopover
+    private let allowsEmpty: Bool
     private var rowViews: [ListRow] = []
 
     private static let rowHeight: CGFloat = ChromeMetrics.Height.control
 
     var isOpen: Bool { popover.isOpen }
     var pick: FieldSuggestions.Suggestion? { suggestions.pick }
+    var cardFrame: NSRect? { popover.cardFrame }
+    var cardView: NSView? { popover.cardView }
+    var rowCount: Int { rowViews.count }
 
-    init(anchor: NSView, anchorToggles: Bool = false, highlightsFirstMatch: Bool = true) {
+    init(
+        anchor: NSView, anchorToggles: Bool = false, highlightsFirstMatch: Bool = true, allowsEmpty: Bool = false,
+        boundsView: NSView? = nil, boundsInset: CGFloat = 0, maxWidth: CGFloat? = nil, headerView: NSView? = nil
+    ) {
+        self.allowsEmpty = allowsEmpty
         suggestions = FieldSuggestions(highlightsFirstMatch: highlightsFirstMatch)
-        popover = ListPopover(anchor: anchor, anchorToggles: anchorToggles)
+        popover = ListPopover(
+            anchor: anchor, anchorToggles: anchorToggles, boundsView: boundsView, boundsInset: boundsInset,
+            maxWidth: maxWidth, headerView: headerView)
         popover.onSelfClose = { [weak self] in
             self?.suggestions.close()
             self?.rowViews = []
+            self?.onSelfClose?()
         }
     }
 
     func setSections(_ sections: [FieldSuggestions.Section]) { suggestions.setSections(sections) }
 
-    func query(_ text: String) {
+    func query(_ text: String, openIfClosed: Bool = true) {
         suggestions.query(text)
-        show(reload: true)
+        show(reload: true, openIfClosed: openIfClosed)
     }
 
     func keepsArrow(_ delta: Int, query text: String) -> Bool {
         guard suggestions.keepsArrow(delta, query: text) else { return false }
-        show(reload: false)
+        show(reload: false, openIfClosed: true)
         return true
     }
 
@@ -55,7 +67,8 @@ final class SuggestionList {
 
     func reapplyTheme() {
         guard popover.isOpen else { return }
-        show(reload: true)
+        popover.reapplyTheme()
+        show(reload: true, openIfClosed: false)
     }
 
     private func highlightPointed(_ index: Int) {
@@ -63,9 +76,10 @@ final class SuggestionList {
         for (position, row) in rowViews.enumerated() { row.isHighlighted = position == index }
     }
 
-    private func show(reload: Bool) {
-        guard suggestions.isOpen else { return close() }
+    private func show(reload: Bool, openIfClosed: Bool) {
+        guard allowsEmpty || suggestions.isOpen else { return close() }
         if !popover.isOpen {
+            guard openIfClosed else { return }
             popover.open(rows: buildRows())
         } else if reload {
             popover.replace(rows: buildRows())
