@@ -4,6 +4,7 @@ import WorktreeKit
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import ZenTermAppTestSupport
 
 @MainActor
 @Suite(.serialized, .leakChecked, .reducedMotion, .fakeRunner, .scopedAppConfig)
@@ -32,7 +33,7 @@ final class RepoPickerWorktreeReadTests {
         #expect(try lead("beta", in: overlay).read == nil)
         #expect(
             try lead("beta", in: overlay).accessibilityValue() as? String
-                == "on branch main, 2 closed worktrees, folded")
+                == "on branch main, folded")
         #expect(titles(in: overlay) == ["alpha", "beta"])
         #expect(overlay.selected == selected)
     }
@@ -99,7 +100,7 @@ final class RepoPickerWorktreeReadTests {
 
         #expect(
             try lead("alpha", in: overlay).accessibilityValue() as? String
-                == "on branch main, Couldn't read worktrees, 1 closed worktree, folded")
+                == "on branch main, Couldn't read worktrees, folded")
         pressTab(on: overlay)
         #expect(titles(in: overlay) == ["alpha", "Couldn't read worktrees for alpha", "one"])
     }
@@ -194,7 +195,7 @@ final class RepoPickerWorktreeReadTests {
         #expect(try lead("alpha", in: second).read == nil)
     }
 
-    @Test func aClearedSearch_neverLandsOnAnUnfoldedFailure() async throws {
+    @Test func aClearedSearch_goesBackToNewWorkspace() async throws {
         fail("alpha")
         reply(to: "beta")
         let overlay = picker(
@@ -212,7 +213,7 @@ final class RepoPickerWorktreeReadTests {
         type("", into: overlay)
 
         #expect(titles(in: overlay) == ["alpha", "Couldn't read worktrees for alpha", "beta"])
-        #expect(selectedTitle(in: overlay) == "beta")
+        #expect(selectedTitle(in: overlay) == "New Workspace")
     }
 
     private func pickerOnAFailure(_ names: String...) async throws -> RepoPickerOverlay {
@@ -234,6 +235,7 @@ final class RepoPickerWorktreeReadTests {
             onDismiss: {})
         overlay.translatesAutoresizingMaskIntoConstraints = true
         overlay.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
+        overlay.stepOntoAWorkspace()
         return overlay
     }
 

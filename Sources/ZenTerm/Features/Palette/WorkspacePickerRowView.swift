@@ -48,7 +48,7 @@ final class WorkspacePickerRowView: SelectableRowView {
     var onToggleFold: () -> Void = {}
     private let churnLabel: NSTextField
     private let readMark = NSStackView()
-    private let foldCount = AppButton(variant: .quietLink, arrow: .folded)
+    private let foldSlot = FoldSlot()
     private var shownStatus: GitStatus?
     private(set) var statusRendersForTesting = 0
 
@@ -130,15 +130,15 @@ final class WorkspacePickerRowView: SelectableRowView {
         churnLabel = churn
         super.init(
             Content(
-                title: title, titleSuffix: state?.rawValue, leading: .process(style.icon(isOpen: state != nil)),
+                title: title, titleSuffix: state == .current ? state?.rawValue : nil,
+                leading: .process(style.icon(isOpen: state != nil)),
                 ink: style.ink,
                 nesting: style.isChild ? .indented : .none),
-            accessories: { [readMark, foldCount] in [churn, $0, readMark, foldCount] })
+            titleAccessory: foldSlot,
+            accessories: { [readMark] in [readMark, churn, $0] })
         readMark.setHuggingPriority(.required, for: .horizontal)
         readMark.isHidden = true
-        foldCount.alignsByTitle = true
-        foldCount.isHidden = true
-        foldCount.onTap = { [weak self] in self?.onToggleFold() }
+        foldSlot.button.onTap = { [weak self] in self?.onToggleFold() }
         applyGitStatus()
     }
 
@@ -189,27 +189,28 @@ final class WorkspacePickerRowView: SelectableRowView {
     }
 
     private func showFold() {
-        foldCount.isHidden = fold == nil
+        foldSlot.button.isHidden = fold == nil
         if let fold {
-            foldCount.setTitle(fold.count.map(String.init) ?? "")
-            foldCount.arrow = fold.isUnfolded ? .unfolded : .folded
-            foldCount.setAccessibilityHelp(fold.actionTitle)
-            if fold.count == nil { foldCount.setAccessibilityLabel(fold.actionTitle) }
+            foldSlot.button.arrow = fold.isUnfolded ? .unfolded : .folded
+            foldSlot.button.setAccessibilityLabel(fold.actionTitle)
         }
+        placeFoldSlot()
         announce(shownStatus ?? currentStatus)
     }
 
     private func showRead() {
-        readMark.setViews(read.map { [Self.mark($0)] } ?? [], in: .center)
-        readMark.isHidden = read == nil
+        let isLoading = read == .loading
+        foldSlot.spinner.isHidden = !isLoading
+        foldSlot.spinner.isSpinning = isLoading
+        let failed = read != nil && !isLoading
+        readMark.setViews(failed ? [IconBadge(process: .unreadableWorktrees, size: .small)] : [], in: .center)
+        readMark.isHidden = !failed
+        placeFoldSlot()
         announce(shownStatus ?? currentStatus)
     }
 
-    private static func mark(_ read: WorkspacePickerWorktrees.Read) -> NSView {
-        guard read == .loading else { return IconBadge(process: .unreadableWorktrees, size: .small) }
-        let spinner = Spinner()
-        spinner.isSpinning = true
-        return spinner
+    private func placeFoldSlot() {
+        foldSlot.isHidden = fold == nil && read != .loading
     }
 
     private func announce(_ status: GitStatus) {
@@ -217,9 +218,37 @@ final class WorkspacePickerRowView: SelectableRowView {
             status.removed.map { "worktree \($0), \(WorktreeOrigin.removedDetail)" }
             ?? status.head.map { Self.headDescription($0, worktree, isWorktree: style.isChild) }
         let reading = read.map { $0 == .loading ? "Reading worktrees" : "Couldn't read worktrees" }
-        let count = fold?.count.map { "\($0) closed \($0 == 1 ? "worktree" : "worktrees")" }
         let folding = fold.map { $0.isUnfolded ? "unfolded" : "folded" }
-        let parts = [git, state?.rawValue, reading, count, folding].compactMap { $0 }
+        let parts = [git, state?.rawValue, reading, folding].compactMap { $0 }
         setAccessibilityValue(parts.isEmpty ? nil : parts.joined(separator: ", "))
+    }
+
+    // The chevron and the first-load spinner share one square, as tall as the chevron's click target.
+    private final class FoldSlot: NSView {
+        let button = AppButton(variant: .quietLink, arrow: .folded)
+        let spinner = Spinner()
+
+        override var firstBaselineOffsetFromTop: CGFloat { button.firstBaselineOffsetFromTop }
+
+        init() {
+            super.init(frame: .zero)
+            translatesAutoresizingMaskIntoConstraints = false
+            isHidden = true
+            button.isHidden = true
+            spinner.isHidden = true
+            addSubview(button)
+            addSubview(spinner)
+            let side = ChromeMetrics.Height.control
+            NSLayoutConstraint.activate([
+                widthAnchor.constraint(equalToConstant: side), heightAnchor.constraint(equalToConstant: side),
+                button.widthAnchor.constraint(equalTo: widthAnchor),
+                button.centerXAnchor.constraint(equalTo: centerXAnchor),
+                button.centerYAnchor.constraint(equalTo: centerYAnchor),
+                spinner.centerXAnchor.constraint(equalTo: centerXAnchor),
+                spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
+            ])
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
     }
 }

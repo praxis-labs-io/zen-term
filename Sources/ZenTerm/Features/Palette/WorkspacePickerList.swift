@@ -53,8 +53,6 @@ enum WorkspacePickerList {
 
     struct Fold: Equatable {
         let workspace: URL
-        // Nil when a failed read is all there is to show.
-        let count: Int?
         let isUnfolded: Bool
 
         var actionTitle: String { isUnfolded ? "Hide Worktrees" : "Show Worktrees" }
@@ -273,7 +271,7 @@ enum WorkspacePickerList {
         default: return nil
         }
         let workspace = parent.path.standardizedFileURL
-        return Fold(workspace: workspace, count: closed.isEmpty ? nil : closed.count, isUnfolded: isUnfolded(workspace))
+        return Fold(workspace: workspace, isUnfolded: isUnfolded(workspace))
     }
 
     // Ranks within each placement, so a worktree never leaves its parent and an open group never drops below a closed one.

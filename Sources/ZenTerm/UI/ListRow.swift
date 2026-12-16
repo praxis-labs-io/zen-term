@@ -123,6 +123,8 @@ class ListRow: ControlView, ThemeReapplying {
     private let stack = NSStackView()
     // Kept across rebuilds, so a row that re-renders on hover keeps the label its layout and callers hold.
     private let titleLabel = NSTextField(labelWithString: "")
+    // Sits after the title and its suffix on the title's first baseline, so it must report one.
+    private let titleAccessory: NSView?
     // Kept across rebuilds too, or a theme change restarts its animation from the first frame.
     private lazy var spinner: Spinner = {
         let spinner = Spinner()
@@ -153,7 +155,11 @@ class ListRow: ControlView, ThemeReapplying {
         return processBadge
     }
 
-    init(_ content: Content, accessories: [NSView] = [], onChoose: @escaping () -> Void) {
+    init(
+        _ content: Content, accessories: [NSView] = [], titleAccessory: NSView? = nil,
+        onChoose: @escaping () -> Void
+    ) {
+        self.titleAccessory = titleAccessory
         self.content = content
         self.accessoryViews = accessories
         self.onChoose = onChoose
@@ -254,7 +260,7 @@ class ListRow: ControlView, ThemeReapplying {
         title.textColor = content.isDestructive ? chrome.destructive.nsColor : chrome.ink(content.ink)
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let head = content.titleSuffix.map { Self.suffixed(title, with: $0, chrome) } ?? title
+        let head = titleLine(title, chrome)
         guard let subtitle = content.subtitle else { return head }
 
         let line = NSTextField(labelWithString: subtitle)
@@ -275,6 +281,28 @@ class ListRow: ControlView, ThemeReapplying {
         return lines
     }
 
+    // No gap before the accessory: its own padding spaces it and keeps its click target off the text.
+    private func titleLine(_ title: NSTextField, _ chrome: ChromeTheme) -> NSView {
+        let suffix = content.titleSuffix.map { text in
+            let label = NSTextField(labelWithString: text)
+            label.font = ChromeType.font(.caption)
+            label.textColor = chrome.ink(.muted)
+            label.setContentHuggingPriority(.required, for: .horizontal)
+            label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            return label
+        }
+        let after = [suffix, titleAccessory].compactMap { $0 }
+        guard !after.isEmpty else { return title }
+        let line = NSStackView(views: [title] + after)
+        line.orientation = .horizontal
+        line.alignment = .firstBaseline
+        line.spacing = Self.titleLineGap
+        if titleAccessory != nil { line.setCustomSpacing(0, after: suffix ?? title) }
+        line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        line.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return line
+    }
+
     // The second line starts where the title's text does, not under the glyph.
     private static func indented(_ line: NSTextField, past glyph: NSView) -> NSView {
         let inset = NSStackView(views: [line])
@@ -292,21 +320,6 @@ class ListRow: ControlView, ThemeReapplying {
         case .indented: return nestStep
         case .underTitle(let levels): return CGFloat(levels) * ((glyph?.fittingSize.width ?? 0) + titleLineGap)
         }
-    }
-
-    private static func suffixed(_ title: NSTextField, with suffix: String, _ chrome: ChromeTheme) -> NSView {
-        let label = NSTextField(labelWithString: suffix)
-        label.font = ChromeType.font(.caption)
-        label.textColor = chrome.ink(.muted)
-        label.setContentHuggingPriority(.required, for: .horizontal)
-        label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-        let line = NSStackView(views: [title, label])
-        line.orientation = .horizontal
-        line.alignment = .firstBaseline
-        line.spacing = titleLineGap
-        line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        line.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        return line
     }
 
     private static func titleLine(leading glyph: NSView, title: NSView) -> NSView {

@@ -562,8 +562,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   `~/.config/zen-term/workspaces` lists, read with `file.read {on}` and `~` taken as that machine's home. An
   offline machine lists only its open workspaces. A folder names a workspace on one machine, so a row of another
   machine never resolves to this Mac's entries, worktrees or git status.
-  The picker opens on the first open workspace that is not current, else the first closed one, else New Workspace on
-  the machine in focus, and workspaces that load late take the selection from a New row until the user moves it.
+  The picker opens on its first row, New Workspace (on This Mac with a second machine). With no query a refresh
+  keeps the selected row, and leaves the list where it is scrolled until the user moves the selection.
   A query leaves one New Workspace row, for the machine in focus, and shows Add Workspace… only when it matches. It ranks
   within each of a machine's three blocks, never across machines, and selects the row it names in full, else its best match. A query matches a
   row's names: its title, and a worktree's folder and branch or short head. A query that matches another machine's name
@@ -571,15 +571,15 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   when no workspace is listed and the query starts its name. `WorkspacePickerList`
   builds, ranks and names the rows with no view; `RepoPickerOverlay` only renders and acts on them.
   A group is its lead, its open worktrees, and the lead's unopened worktrees, so a workspace
-  is listed once. Its unopened worktrees sit in a fold (`WorkspacePickerList.Fold`): the lead shows their count, and every
-  open of the picker starts folded. `toggleFold(at:)` is Tab and a click on the count. `WorkspacePickerFolds` holds what is
+  is listed once. Its unopened worktrees sit in a fold (`WorkspacePickerList.Fold`): the lead has a chevron after its name and state word, and every
+  open of the picker starts folded. `toggleFold(at:)` is Tab and a click on the chevron. `WorkspacePickerFolds` holds what is
   unfolded, and apart from that what Tab did during the current query, which a new query drops. A query unfolds a group to
   the unopened worktrees it matches. One that matches only the workspace's name leaves it folded, and Tab shows them all.
-  Open worktrees stay outside the fold. Count, fold and read state are not in `rowIdentity`, so a listing that lands under a
+  Open worktrees stay outside the fold. Fold and read state are not in `rowIdentity`, so a listing that lands under a
   fold replaces no row. `WorkspacePickerWorktrees` holds each configured workspace's last listing and the state of its read.
-  The lead shows a spinner until its first listing lands, unless git has said the folder is no repository, and a warning chip
+  The lead shows a spinner where the chevron goes until its first listing lands, unless git has said the folder is no repository, and a warning chip
   after a failed read. A failed read can be unfolded with no worktrees known: its row (`Row.unreadWorktrees`) stands over
-  the worktrees of the last good read, outside their count, and Return on it reads that workspace and its git status again. Only This Mac's
+  the worktrees of the last good read, and Return on it reads that workspace and its git status again. Only This Mac's
   configured workspaces have a read state. The actions menu (`menuGroups`) lists what the selected row can do. Rename Workspace… and Close Workspace
   act only in this window, so a workspace open in another one leaves them out. An open worktree whose folder is gone lists
   Close Workspace alone, and one open in another window gets a toast that says to close it there. A ghost lead is a selectable row that opens its configured entry, unless that
@@ -1036,7 +1036,7 @@ New modal surfaces compose the existing primitives.
   (`PaletteOverlay.actionsPlacement`), pinned to the footer. A reload while it records keeps the command
   selected, found by its action. The palette ends the recording however it goes away, because every window shares one `KeybindCapturing`
   and an armed one takes every key.
-  A row's qualifier (the picker's Current, Open or Other window, an agent's name) goes right after
+  A row's qualifier (the picker's Current, an agent's name) goes right after
   its title in `ListRow.Content.titleSuffix`; the trailing column holds only branch, category and
   shortcut.
 - **Forms share one scaffold.** `FormValidation` collects each field's message through

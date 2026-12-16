@@ -86,6 +86,16 @@
                             row(ListRow.Content(title: "zen-term", titleSuffix: "Current", leading: .symbol("folder")))
                         ]),
                     GallerySection.Row(
+                        label: "Title accessory",
+                        samples: [
+                            sized(
+                                ListRow(
+                                    ListRow.Content(
+                                        title: "zen-term", titleSuffix: "Current", leading: .symbol("folder")),
+                                    titleAccessory: AppButton(variant: .quietLink, arrow: .folded)
+                                ) {})
+                        ]),
+                    GallerySection.Row(
                         label: "Swatch",
                         samples: [
                             row(ListRow.Content(title: "Accent", leading: .swatch(Theme.current.chrome.accent.nsColor)))

@@ -361,19 +361,16 @@ final class PaletteInteractionTests {
             onDismiss: onDismiss)
     }
 
-    @Test func repoPicker_returnOnAnEmptyQuery_opensTheFirstWorkspace_ratherThanMakingOne() throws {
+    @Test func repoPicker_returnOnAnEmptyQuery_makesANewWorkspace() throws {
         var chosen: Workspace?
-        var addOpened = false
         var made = false
         let overlay = makeRepoPicker(
             entries: [workspace("alpha"), workspace("beta")],
-            onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true },
-            onNewWorkspace: { _ in made = true })
+            onChoose: { ws, _ in chosen = ws }, onNewWorkspace: { _ in made = true })
         mount(overlay)
         pressReturn(on: overlay)
-        #expect(chosen?.title == "alpha")
-        #expect(!made, "a workspace leads the selection, not New Workspace")
-        #expect(!addOpened)
+        #expect(made)
+        #expect(chosen == nil)
     }
 
     @Test func repoPicker_returnOnAQueryThatMatchesNothing_stillMakesAWorkspace() throws {
@@ -389,14 +386,27 @@ final class PaletteInteractionTests {
         #expect(chosen == nil)
     }
 
-    @Test func repoPicker_upArrowReachesAddRowAndActivatesIt() throws {
+    @Test func aLeadingSpace_isNoPartOfTheQuery() {
+        let overlay = makeRepoPicker(entries: [workspace("alpha"), workspace("beta")])
+        mount(overlay)
+        send(Self.moveDown, to: overlay)
+        let selected = overlay.selected
+
+        type(" ", into: overlay)
+        #expect(overlay.selected == selected, "a reload would take the selection back to the first row")
+
+        type(" beta", into: overlay)
+        #expect(overlay.currentQuery == "beta")
+    }
+
+    @Test func repoPicker_downArrowReachesAddRowAndActivatesIt() throws {
         var chosen: Workspace?
         var addOpened = false
         let overlay = makeRepoPicker(
             entries: [workspace("alpha")],
             onChoose: { ws, _ in chosen = ws }, onAddWorkspace: { addOpened = true })
         mount(overlay)
-        send(Self.moveUp, to: overlay)
+        send(Self.moveDown, to: overlay)
         pressReturn(on: overlay)
         #expect(addOpened)
         #expect(chosen == nil)

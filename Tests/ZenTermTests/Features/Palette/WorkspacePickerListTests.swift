@@ -292,7 +292,7 @@ struct WorkspacePickerListTests {
             "the fold is on the row Tab can reach")
     }
 
-    @Test func closedWorktreesStartFolded_withTheirCount_andOpenOnesStayOutsideTheFold() {
+    @Test func closedWorktreesStartFolded_andOpenOnesStayOutsideTheFold() {
         let (app, machines) = appWithOneOpenWorktree(closed: "fix-login", "misc")
         var folds = WorkspacePickerFolds()
 
@@ -302,7 +302,7 @@ struct WorkspacePickerListTests {
         #expect(
             folded.map(\.fold)
                 == Array(
-                    repeating: WorkspacePickerList.Fold(workspace: app.path, count: 2, isUnfolded: false), count: 2))
+                    repeating: WorkspacePickerList.Fold(workspace: app.path, isUnfolded: false), count: 2))
 
         folds.toggle(folded[0].fold!)
         #expect(
@@ -316,7 +316,6 @@ struct WorkspacePickerListTests {
 
         let matched = list(machines, query: "login", folds: &folds)
         #expect(shape(matched) == ["open:app", "worktree:fix-login"])
-        #expect(matched[0].fold?.count == 2, "the count is every closed worktree, not the matches")
 
         let named = list(machines, query: "app", folds: &folds)
         #expect(shape(named) == ["open:app", "open:opened"])
@@ -357,14 +356,14 @@ struct WorkspacePickerListTests {
         #expect(shape(unfolded) == ["open:app", "open:opened", "unread:app", "worktree:one", "worktree:two"])
         #expect(
             unfolded.map(\.fold)
-                == Array(repeating: .init(workspace: app.path, count: 2, isUnfolded: true), count: 5))
+                == Array(repeating: .init(workspace: app.path, isUnfolded: true), count: 5))
     }
 
     @Test func aFailedReadWithNoWorktrees_canUnfold_andALoadingOneCannot() {
         var folds = WorkspacePickerFolds()
         let (app, failed) = appWithOneOpenWorktree(read: .retrying)
         let fold = list(failed, query: nil, folds: &folds)[0].fold
-        #expect(fold == .init(workspace: app.path, count: nil, isUnfolded: false))
+        #expect(fold == .init(workspace: app.path, isUnfolded: false))
         folds.toggle(fold!)
         #expect(shape(list(failed, query: nil, folds: &folds)) == ["open:app", "open:opened", "unread:app"])
 

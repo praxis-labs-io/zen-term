@@ -164,16 +164,17 @@ final class RepoPickerOverlay: PaletteOverlay {
     }
 
     // Placement reads `GitRepoStatus.repoRoot`, which arrives off-main, so a late probe re-places rows.
-    // Until the user moves it, the selection leaves a New row for a workspace that arrives, and follows a query's best match.
+    // Until the user moves it, the selection follows a query's best match.
     private func rebuild() {
         let heldIndex = selected
         let isDefault = selectionIsDefault
-        let follows = isDefault && (newWorkspaceName != nil || isNewRow(at: heldIndex))
+        let follows = isDefault && newWorkspaceName != nil
         reload(holding: follows ? nil : rowIdentity(at: heldIndex), near: heldIndex)
         selectionIsDefault = isDefault
         applyGitStatus()
     }
 
+    // Until the user searches or moves the selection, a reload leaves the list where it is scrolled.
     private func reload(holding row: AnyHashable?, near index: Int) {
         let unread = lines.indices.contains(index) ? lines[index].row.unreadWorkspace : nil
         let lead = lines.firstIndex { unread != nil && $0.fold?.workspace == unread }.flatMap(rowIdentity)
@@ -186,13 +187,14 @@ final class RepoPickerOverlay: PaletteOverlay {
         heldRow = held
         defer { heldRow = nil }
         let changesRows = lines.indices.map(rowIdentity) != laidOutIdentities
+        let scrolls = newWorkspaceName != nil || !selectionIsDefault
         if changesRows {
-            refreshRows(animated: true)
+            refreshRows(animated: true, scrolls: scrolls)
         } else {
             for (index, row) in rowViews.enumerated() { updateRow(row, at: index) }
         }
         let next = held ?? rowIdentity(at: defaultSelectionIndex())
-        reselect(byIdentity: next, near: index, scrolls: changesRows || rowIdentity(at: selected) != next)
+        reselect(byIdentity: next, near: index, scrolls: scrolls && (changesRows || rowIdentity(at: selected) != next))
     }
 
     // Takes Tab on every row, so it never moves the keyboard out of the search field.
@@ -255,18 +257,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         }
         let selectable = lines.indices.filter { isSelectable(at: $0) }
         let workspaces = selectable.filter { !isNewRow(at: $0) && lines[$0].row.unreadWorkspace == nil }
-        return newWorkspaceName.map { bestMatch($0, among: workspaces) } ?? likeliestSwitch(among: workspaces)
-    }
-
-    private var selectableNewRows: [Int] { lines.indices.filter { isSelectable(at: $0) && isNewRow(at: $0) } }
-
-    private func likeliestSwitch(among workspaces: [Int]) -> Int {
-        let notCurrent = workspaces.filter { state(at: $0) != .current }
-        if let index = notCurrent.first(where: { state(at: $0) != nil }) ?? notCurrent.first { return index }
-        let inFocus = selectableNewRows.first {
-            if case .newOnMachine(let machine) = lines[$0].row { machine == machineInFocus } else { false }
-        }
-        return inFocus ?? selectableNewRows.first ?? 0
+        return newWorkspaceName.map { bestMatch($0, among: workspaces) } ?? selectable.first ?? 0
     }
 
     // A listed workspace no name matched is there for its machine's name. Add Workspace… fuzzily matches too many names

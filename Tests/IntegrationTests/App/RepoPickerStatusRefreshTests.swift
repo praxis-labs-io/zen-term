@@ -86,7 +86,7 @@ final class RepoPickerStatusRefreshTests {
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let container = present(overlay)
         let field = try searchField(in: overlay)
-        for _ in 0..<20 {
+        for _ in 0..<22 {
             _ = overlay.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         }
         let held = overlay.rowViews[overlay.selected]
@@ -126,7 +126,7 @@ final class RepoPickerStatusRefreshTests {
         let overlay = RepoPickerOverlay(
             entries: entries, onChoose: { _, _ in }, onAddWorkspace: {}, onDismiss: {})
         let container = present(overlay)
-        let held = try #require(overlay.rowViews[overlay.selected] as? WorkspacePickerRowView)
+        let held = try #require(overlay.rowViews[overlay.selected] as? SelectableRowView)
 
         await waitForEveryStatus(in: overlay, showing: everyBranch)
 

@@ -34,7 +34,10 @@ class SelectableRowView: ListRow, PaletteRowView {
         }
     }
 
-    init(_ content: Content, accessories: (_ detail: NSTextField) -> [NSView] = { [$0] }) {
+    init(
+        _ content: Content, titleAccessory: NSView? = nil,
+        accessories: (_ detail: NSTextField) -> [NSView] = { [$0] }
+    ) {
         let label = NSTextField(labelWithString: "")
         label.font = ChromeType.font(.caption)
         label.alignment = .right
@@ -49,7 +52,7 @@ class SelectableRowView: ListRow, PaletteRowView {
         ])
         detailLabel = label
         detailFloor = floor
-        super.init(content, accessories: accessories(label)) {}
+        super.init(content, accessories: accessories(label), titleAccessory: titleAccessory) {}
         applyDetailInk()
     }
 
@@ -84,6 +87,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     private let searchGlyph = NSImageView()
     private let searchField = NSTextField()
+    private var appliedQuery = ""
     private let searchRow = NSStackView()
     private let searchPlaceholder: String
     private let divider = Divider()
@@ -282,7 +286,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         actionsMenu.close()
         for laidOutRow in laidOutRows { laidOutRow.view.removeFromSuperview() }
         laidOutRows = []
-        applyFilter(query: searchField.stringValue)
+        applyFilter(query: currentQuery)
         reloadRows()
     }
 
@@ -343,12 +347,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         activate(index: index, modifiers: [])
     }
 
-    private func reloadRows() {
-        fillSlide.placeInPlace(rebuildRows)
+    private func reloadRows(scrolls: Bool = true) {
+        fillSlide.placeInPlace { rebuildRows(scrolls: scrolls) }
     }
 
     // Reused rows stay arranged: detaching drops the width constraint but keeps the height one, stacking a duplicate.
-    private func rebuildRows() {
+    private func rebuildRows(scrolls: Bool) {
         var reusable: [AnyHashable: LaidOutRow] = [:]
         for row in laidOutRows {
             if let id = row.id { reusable[id] = row }
@@ -390,12 +394,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         laidOutRows = next
 
         emptyLabel.isHidden = count != 0
-        if count == 0 { emptyLabel.stringValue = emptyText(for: searchField.stringValue) }
+        if count == 0 { emptyLabel.stringValue = emptyText(for: currentQuery) }
         setListHeight(count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight))
         selected = defaultSelectionIndex()
         selectionIsDefault = true
         updateHighlight()
-        scrollSelectedToVisible()
+        if scrolls { scrollSelectedToVisible() }
         for row in arrived {
             row.wantsLayer = true
             row.layer?.opacity = 0
@@ -426,12 +430,12 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     var rowViews: [PaletteRowView] { laidOutRows.map(\.view) }
 
-    var currentQuery: String { searchField.stringValue }
+    var currentQuery: String { String(searchField.stringValue.drop(while: \.isWhitespace)) }
 
-    func refreshRows(animated: Bool = false) {
+    func refreshRows(animated: Bool = false, scrolls: Bool = true) {
         let reload = {
             self.animatesNextReload = animated
-            self.reloadRows()
+            self.reloadRows(scrolls: scrolls)
             self.animatesNextReload = false
         }
         #if DEBUG
@@ -595,8 +599,10 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
 extension PaletteOverlay: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
+        guard currentQuery != appliedQuery else { return }
+        appliedQuery = currentQuery
         actionsMenu.close()
-        applyFilter(query: searchField.stringValue)
+        applyFilter(query: appliedQuery)
         reloadRows()
     }
 
