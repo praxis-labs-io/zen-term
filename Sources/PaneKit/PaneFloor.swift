@@ -18,18 +18,6 @@ public enum PaneFloor {
     }
 }
 
-extension PaneTree {
-    /// The ratio nearest `proposed` for `split` that keeps every pane on both its sides at the floor, when the split
-    /// is `extent` long with `gap` between its sides. Nil when `split` is not in the tree or both sides cannot fit.
-    public func ratio(_ proposed: Double, keepingFloorsOf split: SplitID, extent: Double, gap: Double) -> Double? {
-        guard extent > 0, case .split(_, let axis, _, let a, let b)? = root.node(of: split) else { return nil }
-        let lower = (a.minimumExtent(on: axis, gap: gap) + gap / 2) / extent
-        let upper = 1 - (b.minimumExtent(on: axis, gap: gap) + gap / 2) / extent
-        guard lower <= upper else { return nil }
-        return min(max(proposed, lower), upper)
-    }
-}
-
 extension PaneNode {
     /// The least extent on `axis` that keeps every pane at its floor, with `gap` between neighboring panes.
     public func minimumExtent(on axis: SplitAxis, gap: Double) -> Double {
@@ -41,10 +29,5 @@ extension PaneNode {
             let second = b.minimumExtent(on: axis, gap: gap)
             return splitAxis == axis ? first + gap + second : max(first, second)
         }
-    }
-
-    fileprivate func node(of split: SplitID) -> PaneNode? {
-        guard case .split(let id, _, _, let a, let b) = self else { return nil }
-        return id == split ? self : a.node(of: split) ?? b.node(of: split)
     }
 }

@@ -575,6 +575,25 @@ final class PaneCanvasControllerTests {
         #expect(abs(widest - (controller.hostsForTesting[first]?.bounds.width ?? 0) - stepBack) <= 1)
     }
 
+    @Test(.reducedMotion) func aPaneTooNarrowToSplit_stillGrowsIntoThePanePastItsNeighbor() throws {
+        widen()
+        let a = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        layout()
+        let b = try #require(controller.focusedPaneToken)
+        controller.split(.vertical)
+        holdLikeAWindow(controller, NSSize(width: 1232, height: 800))
+        let c = try #require(controller.focusedPaneToken)
+        #expect(!controller.hasRoomToSplit(token: c, axis: .vertical))
+        let before = (a: width(a), c: width(c))
+
+        controller.resize(.left)
+
+        #expect(width(c) > before.c + 20)
+        #expect(abs(width(b) - PaneFloor.width) <= 1)
+        #expect(abs((before.a - width(a)) - (width(c) - before.c)) <= 1)
+    }
+
     @Test(.reducedMotion) func aSplit_refusesWhenEitherNewPaneWouldFallBelowItsFloor() throws {
         controller.split(.vertical)
         layout()

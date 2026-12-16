@@ -297,9 +297,10 @@ reparented rather than rebuilt.
 
 `PaneCanvasController` owns the tree, the registry and per-leaf state, and is every
 pane's `TerminalSurfaceDelegate`. Zoom changes only what `rebuildViews()` mounts at the
-root. Keyboard resize, a divider drag and `pane.resize` share one apply: it sets the ratio in the tree,
-swaps one constraint in place, and clamps it against the split's rendered extent so every pane on both
-sides keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), nested panes included. A split refuses
+root. Keyboard resize, a divider drag and `pane.resize` share one apply, `PaneTree.movingDivider`: every pane
+keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), and a pane at its floor is pushed along, taking room
+from the panes past it, so a divider stops only when every pane on that side is at its floor. It changes
+ratios and swaps their constraints in place. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.

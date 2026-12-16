@@ -333,7 +333,7 @@ final class PaneCanvasController: NSObject {
             root = SplitContainerView(
                 node: tree.root,
                 register: { [weak self] id, v in self?.splitViewByID[id] = v },
-                onDrag: { [weak self] id, axis, ratio in self?.applyRatio(ratio, to: id, axis: axis) },
+                onDrag: { [weak self] id, axis, ratio in self?.moveDivider(of: id, to: ratio, axis: axis) },
                 leafView: { [weak self] id in
                     self?.hostView(for: id) ?? NSView()
                 })
@@ -777,55 +777,55 @@ final class PaneCanvasController: NSObject {
     func resize(_ direction: Direction) {
         let axis: SplitAxis = (direction == .left || direction == .right) ? .vertical : .horizontal
         let positive = (direction == .right || direction == .down)
+        let step = positive ? Self.resizeStep : -Self.resizeStep
         guard zoomedLeaf == nil, let split = tree.edgeSplitID(for: tree.focusedLeaf, axis: axis, positive: positive),
-            let current = fittedRatio(tree.ratio(of: split) ?? 0.5, of: split, axis: axis)
+            let shown = shownSplit(split, axis: axis), moveDivider(of: split, to: shown.ratio + step, axis: axis)
         else {
             NSSound.beep()
             return
         }
-        let step = positive ? Self.resizeStep : -Self.resizeStep
-        guard applyRatio(current + step, to: split, axis: axis) else {
-            NSSound.beep()
-            return
-        }
     }
 
-    // Sets the ratio of the split nearest above the pane on `axis` so the pane spans `size`, as near as the split's
-    // minimums allow. Focus stays. False when the pane has no split on that axis.
+    // Moves the divider nearest above the pane on `axis` so the pane spans `size`, as near as the panes' floors
+    // allow. Focus stays. False when the pane has no split on that axis.
     func resize(token: Int, axis: SplitAxis, to size: PaneExtent) -> Bool {
-        guard zoomedLeaf == nil, let leaf = leafID(token: token),
-            let (split, onSideA) = tree.enclosingSplit(of: leaf, axis: axis), let container = splitViewByID[split]
+        guard zoomedLeaf == nil, !canvasView.bounds.isEmpty, let leaf = leafID(token: token),
+            let (split, onSideA) = tree.enclosingSplit(of: leaf, axis: axis)
         else { return false }
-        let canvas = Double(axis == .vertical ? canvasView.bounds.width : canvasView.bounds.height)
-        let extent = axis == .vertical ? container.bounds.width : container.bounds.height
-        guard extent > 0 else { return false }
+        guard let shown = shownSplit(split, axis: axis) else { return true }
         let span =
             switch size {
-            case .fraction(let fraction): fraction * canvas
+            case .fraction(let fraction): fraction * canvasExtent(on: axis)
             case .points(let points): points
             }
-        let side = (span + Double(ChromeMetrics.panelGap) / 2) / Double(extent)
-        applyRatio(onSideA ? side : 1 - side, to: split, axis: axis)
+        let side = (span + Double(ChromeMetrics.panelGap) / 2) / shown.extent
+        moveDivider(of: split, to: onSideA ? side : 1 - side, axis: axis)
+        return true
+    }
+
+    // Lays out before returning, so the next drag event measures the pointer in a container that has already moved.
+    @discardableResult
+    private func moveDivider(of split: SplitID, to ratio: Double, axis: SplitAxis) -> Bool {
+        guard
+            let moved = tree.movingDivider(
+                of: split, to: ratio, extent: canvasExtent(on: axis), gap: Double(ChromeMetrics.panelGap))
+        else { return false }
+        let before = tree
+        tree = moved
+        for (id, container) in splitViewByID {
+            guard let next = moved.ratio(of: id), next != before.ratio(of: id) else { continue }
+            container.setRatio(next)
+        }
         canvasView.layoutSubtreeIfNeeded()
         return true
     }
 
-    @discardableResult
-    private func applyRatio(_ proposed: Double, to split: SplitID, axis: SplitAxis) -> Bool {
-        guard let stored = tree.ratio(of: split), let shown = fittedRatio(stored, of: split, axis: axis),
-            let next = fittedRatio(proposed, of: split, axis: axis), let container = splitViewByID[split],
-            abs(next - shown) > 1e-6
-        else { return false }
-        tree = tree.settingRatio(split, to: next)
-        container.setRatio(next)
-        return true
+    private func shownSplit(_ split: SplitID, axis: SplitAxis) -> (ratio: Double, extent: Double)? {
+        tree.shownSplit(split, extent: canvasExtent(on: axis), gap: Double(ChromeMetrics.panelGap))
     }
 
-    private func fittedRatio(_ proposed: Double, of split: SplitID, axis: SplitAxis) -> Double? {
-        guard let container = splitViewByID[split] else { return nil }
-        let extent = axis == .vertical ? container.bounds.width : container.bounds.height
-        return tree.ratio(
-            proposed, keepingFloorsOf: split, extent: Double(extent), gap: Double(ChromeMetrics.panelGap))
+    private func canvasExtent(on axis: SplitAxis) -> Double {
+        Double(axis == .vertical ? canvasView.bounds.width : canvasView.bounds.height)
     }
 
     @discardableResult
