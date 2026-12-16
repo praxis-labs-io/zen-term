@@ -16,6 +16,8 @@ final class ShortcutCapture {
     private var backdrop: NSView?
     private var closeTimer: DispatchWorkItem?
     private var listen: (() -> Void)?
+    /// Every window shares one capturer, so a capture ends only listening it started.
+    private var isListening = false
 
     init(capturer: KeybindCapturing?) {
         self.capturer = capturer
@@ -65,6 +67,7 @@ final class ShortcutCapture {
         if let host { showHint(over: host, near: anchor, configure: configure, onDismiss: onDismiss) }
         let listen = { [weak self] in
             guard let self else { return }
+            self.isListening = true
             self.capturer?.beginCapture { [weak self] event in
                 guard let verdict = Self.judge(event, ownAction: ownAction, keymap: GeneralConfig.current.keymap)
                 else { return }
@@ -92,13 +95,16 @@ final class ShortcutCapture {
 
     func stopListening() {
         closeTimer?.cancel()
+        guard isListening else { return }
+        isListening = false
         capturer?.endCapture()
     }
 
-    func listenAgain(after reason: String) {
-        guard let listen else { return }
+    func listenAgain(after reason: String) -> Bool {
+        guard let listen, capturer?.isCapturing == false else { return false }
         showRefusal(reason)
         listen()
+        return true
     }
 
     private func showRefusal(_ reason: String) {
@@ -107,8 +113,7 @@ final class ShortcutCapture {
     }
 
     func end() {
-        closeTimer?.cancel()
-        capturer?.endCapture()
+        stopListening()
         hideHint()
     }
 

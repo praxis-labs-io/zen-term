@@ -8,7 +8,7 @@ import ZenTermTestSupport
 @MainActor
 struct ShortcutRecorderTests {
     private final class Recording {
-        let capturer = FakeKeybindCapturer()
+        let capturer: FakeKeybindCapturer
         private(set) var written: [ShortcutWriter.Edit] = []
         private(set) var events: [String] = []
         private var answers: [ShortcutWriter.Completion] = []
@@ -19,7 +19,8 @@ struct ShortcutRecorderTests {
             self?.answers.append(completion)
         }
 
-        init() {
+        init(capturer: FakeKeybindCapturer = FakeKeybindCapturer()) {
+            self.capturer = capturer
             host.addSubview(anchor)
             begin()
         }
@@ -114,6 +115,25 @@ struct ShortcutRecorderTests {
 
         #expect(!recording.capturer.isArmed, "an armed capturer swallows every key in the app")
         #expect(recording.events == ["closed", "failed: \(Self.failure.message)"])
+    }
+
+    @Test(arguments: [ShortcutWriter.Edit.bind(chord), .clear, .reset], [true, false])
+    func aSaveAnsweredAfterAnotherWindowStartsRecording_leavesThatRecordingAlone(
+        _ edit: ShortcutWriter.Edit, saves: Bool
+    ) throws {
+        let recording = Recording()
+        try make(edit, in: recording)
+        let other = Recording(capturer: recording.capturer)
+
+        recording.answer(saves ? .success(nil) : .failure(Self.failure))
+        recording.recorder.end()
+
+        #expect(recording.events.contains(saves ? "saved" : "failed: \(Self.failure.message)"))
+        #expect(recording.events.contains("closed"))
+        try other.press(Self.chordKey)
+        #expect(other.written == [.bind(Self.chord)], "the next chord is still the other window's")
+        #expect(recording.written == [edit])
+        other.recorder.end()
     }
 
     @Test func oneSaveAtATime() throws {

@@ -51,9 +51,10 @@ final class ShortcutRecorder {
     }
 
     func end() {
-        guard session != nil else { return }
+        guard let session else { return }
+        self.session = nil
         capture.end()
-        close()
+        session.onClose()
     }
 
     func save(
@@ -87,8 +88,9 @@ final class ShortcutRecorder {
             switch result {
             case .success(let displaced): self.finish(edit, displaced: displaced, for: session)
             case .failure(let failure):
-                guard self.session != nil else { return session.onFailedAfterClose(failure) }
-                self.capture.listenAgain(after: failure.message)
+                if self.session != nil, self.capture.listenAgain(after: failure.message) { return }
+                self.end()
+                session.onFailedAfterClose(failure)
             }
         }
     }
@@ -100,13 +102,6 @@ final class ShortcutRecorder {
         }
         session.onSaved(edit, displaced)
         guard self.session != nil else { return }
-        capture.acknowledge(chord, note: "Shortcut saved.") { [weak self] in self?.close() }
-    }
-
-    /// Leaves the capturer alone: by the time a saved recording closes, another window may be using it.
-    private func close() {
-        let closed = session
-        session = nil
-        closed?.onClose()
+        capture.acknowledge(chord, note: "Shortcut saved.") { [weak self] in self?.end() }
     }
 }
