@@ -286,7 +286,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         actionsMenu.close()
         for laidOutRow in laidOutRows { laidOutRow.view.removeFromSuperview() }
         laidOutRows = []
-        applyFilter(query: searchField.stringValue)
+        applyFilter(query: currentQuery)
         reloadRows()
     }
 
@@ -394,7 +394,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         laidOutRows = next
 
         emptyLabel.isHidden = count != 0
-        if count == 0 { emptyLabel.stringValue = emptyText(for: searchField.stringValue) }
+        if count == 0 { emptyLabel.stringValue = emptyText(for: currentQuery) }
         setListHeight(count == 0 ? Self.emptyListHeight : min(total + 2 * listVerticalInset, Self.maxListHeight))
         selected = defaultSelectionIndex()
         selectionIsDefault = true
@@ -430,7 +430,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
     var rowViews: [PaletteRowView] { laidOutRows.map(\.view) }
 
-    var currentQuery: String { searchField.stringValue }
+    var currentQuery: String { String(searchField.stringValue.drop(while: \.isWhitespace)) }
 
     func refreshRows(animated: Bool = false, scrolls: Bool = true) {
         let reload = {
@@ -599,13 +599,6 @@ class PaletteOverlay: ModalShell, ModalOverlay {
 
 extension PaletteOverlay: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
-        if let editor = searchField.currentEditor() as? NSTextView, !editor.hasMarkedText() {
-            let spaces = editor.string.prefix(while: \.isWhitespace).utf16.count
-            if spaces > 0 {
-                editor.replaceCharacters(in: NSRange(location: 0, length: spaces), with: "")
-                editor.undoManager?.removeAllActions()
-            }
-        }
         guard currentQuery != appliedQuery else { return }
         appliedQuery = currentQuery
         actionsMenu.close()
