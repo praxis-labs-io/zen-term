@@ -29,10 +29,6 @@ extension PaneTree {
         return PaneTree(root: result.node, focusedLeaf: newFocus)
     }
 
-    public func settingRatio(_ split: SplitID, to ratio: Double) -> PaneTree {
-        PaneTree(root: PaneNode.setRatio(node: root, split: split, ratio: ratio), focusedLeaf: focusedLeaf)
-    }
-
     /// The divider a resize of `leaf` moves: the grow side first (`positive` is right or down), else the
     /// opposite side. Nil when `leaf` has no ancestor split on `axis`.
     public func edgeSplitID(for leaf: PaneID, axis: SplitAxis, positive: Bool) -> SplitID? {
@@ -125,18 +121,6 @@ extension PaneNode {
         case .split(let sid, _, let r, let a, let b):
             if sid == id { return r }
             return a.ratio(of: id) ?? b.ratio(of: id)
-        }
-    }
-
-    static func setRatio(node: PaneNode, split: SplitID, ratio: Double) -> PaneNode {
-        switch node {
-        case .leaf: return node
-        case .split(let id, let axis, let r, let a, let b):
-            if id == split { return .split(id: id, axis: axis, ratio: ratio, a: a, b: b) }
-            return .split(
-                id: id, axis: axis, ratio: r,
-                a: setRatio(node: a, split: split, ratio: ratio),
-                b: setRatio(node: b, split: split, ratio: ratio))
         }
     }
 }

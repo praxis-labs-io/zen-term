@@ -4,22 +4,6 @@ import XCTest
 @testable import PaneKit
 
 final class PaneKitEdgeCasesTests: XCTestCase {
-    private func splitTree() -> PaneTree {
-        PaneTree(singleLeaf: PaneID(1))
-            .splitting(PaneID(1), axis: .vertical, newLeaf: PaneID(2), newSplit: SplitID(1))
-    }
-
-    func test_settingRatio_storesExtremesVerbatim_pureLayerDoesNotClamp() {
-        XCTAssertEqual(splitTree().settingRatio(SplitID(1), to: 0.0).ratio(of: SplitID(1)), 0.0)
-        XCTAssertEqual(splitTree().settingRatio(SplitID(1), to: 1.0).ratio(of: SplitID(1)), 1.0)
-        XCTAssertEqual(splitTree().settingRatio(SplitID(1), to: 2.5).ratio(of: SplitID(1)), 2.5)
-    }
-
-    func test_settingRatio_unknownSplit_isANoOp() {
-        let tree = splitTree()
-        XCTAssertEqual(tree.settingRatio(SplitID(999), to: 0.1).ratio(of: SplitID(1)), 0.5)
-    }
-
     func test_paneDiff_preservesInputOrder() {
         let diff = paneDiff(from: [PaneID(3), PaneID(1), PaneID(2)], to: [PaneID(2), PaneID(1), PaneID(4)])
         XCTAssertEqual(diff.created, [PaneID(4)], "created follows the NEW list's order")

@@ -83,14 +83,6 @@ final class PaneTreeOpsTests: XCTestCase {
         XCTAssertEqual(out?.focusedLeaf, PaneID(1))
     }
 
-    func test_settingRatio() {
-        let tree = PaneTree(singleLeaf: PaneID(1))
-            .splitting(PaneID(1), axis: .vertical, newLeaf: PaneID(2), newSplit: SplitID(1))
-        let out = tree.settingRatio(SplitID(1), to: 0.3)
-        guard case .split(_, _, let ratio, _, _) = out.root else { return XCTFail() }
-        XCTAssertEqual(ratio, 0.3)
-    }
-
     func test_enclosingSplit_isTheNearestOnTheAxis_fromEitherSide_pastAPerpendicularSplit() throws {
         let tree = PaneTree(singleLeaf: PaneID(1))
             .splitting(PaneID(1), axis: .vertical, newLeaf: PaneID(2), newSplit: SplitID(1))
@@ -165,9 +157,9 @@ final class PaneTreeOpsTests: XCTestCase {
     }
 
     func test_ratioOf_readsSplitRatio() {
-        let tree = PaneTree(singleLeaf: PaneID(1))
-            .splitting(PaneID(1), axis: .vertical, newLeaf: PaneID(2), newSplit: SplitID(1))
-            .settingRatio(SplitID(1), to: 0.3)
+        let tree = PaneTree(
+            root: .split(id: SplitID(1), axis: .vertical, ratio: 0.3, a: .leaf(PaneID(1)), b: .leaf(PaneID(2))),
+            focusedLeaf: PaneID(1))
         XCTAssertEqual(tree.ratio(of: SplitID(1)), 0.3)
         XCTAssertNil(tree.ratio(of: SplitID(99)))
     }

@@ -34,6 +34,8 @@ final class SplitContainerView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    var extent: CGFloat { splitAxis == .horizontal ? bounds.height : bounds.width }
+
     func setGutter(_ next: CGFloat) {
         guard gutter != next else { return }
         gutter = next
