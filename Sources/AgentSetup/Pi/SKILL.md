@@ -124,12 +124,14 @@ zen pane close review           # once you have its result
 - Start helpers in a folder Pi already trusts (the repo, or your own folder).
   An untrusted folder stops a new Pi at its trust prompt, so its task is never
   sent, and answering that prompt is the user's choice.
-- For a plain review by Codex, run it once:
+- For a plain review by Codex, run a one-off `codex review`. It is done when
+  the wait answers `exited`; a `stopped` answer can come earlier:
   `zen pane run --name review --wait --timeout 600 -- codex review --base origin/main`.
-- Start an interactive Codex only for work you or the user need to steer:
+- Open an interactive Codex only when you or the user need to steer it, and
+  close it once you have read its result:
   `zen pane run --name fix --task "Fix the flaky login test." -- codex --no-daemon`.
-  Without the flag it runs on Codex's shared server and can get another pane's
-  identity. Close it once you have its result: each holds about 300 MB.
+  The flag gives the pane its own identity and its own server, about 300 MB
+  while open. On Codex's shared server it can get another pane's identity.
 - Use `--task-file <path>` in place of `--task` to give a helper its first
   message from a local UTF-8 file.
 - With a first task, `zen pane run` answers once the task is sent, or says why not

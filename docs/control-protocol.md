@@ -742,14 +742,6 @@ and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/
 before Codex runs it.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
 `hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
-`zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without
-prompting. Antigravity replaces each permission list that `--settings` names and keeps the others,
-so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/settings.json` plus
-`command(zen)`, for that session only. The user's `ask` and `deny` rules stay in effect. It leaves out `command(zen)` when the user's `ask` rules name
-it. It never writes the file. A missing file passes `command(zen)` alone, and a file it can't read
-or decode stops the launch with an error that names the file. Programs launched in ZenTerm panes run with the pane
-shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
-`agy` and refuses a caller-supplied `--settings`.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this

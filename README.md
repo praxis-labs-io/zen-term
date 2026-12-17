@@ -151,11 +151,6 @@ The helper runs in a float you open from its row, so you can watch it or step in
 and session integration for their agents. Use `--keep-edits` to install missing or outdated integrations.
 For Antigravity, `zen setup agy` installs the zen plugin in `~/.gemini/config/plugins/zen`.
 New Antigravity sessions load the `zen` skill and receive pane context on their first turn.
-Launch Antigravity from a ZenTerm pane with `zen agy` to allow `zen` commands for that session
-without prompting. Your own permission rules still apply, and
-`~/.gemini/antigravity-cli/settings.json` stays unchanged. Programs launched in
-ZenTerm panes run with the pane shell's permissions; Antigravity's own sandbox setting stays
-unchanged.
 Use `zen setup agy --remove` to remove the plugin's shipped files.
 For Codex CLI, open `/hooks` after setup to review and trust the session hook.
 Use `zen setup codex --remove` to uninstall the hook and skill.
