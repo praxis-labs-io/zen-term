@@ -756,9 +756,12 @@ arguments that change the permission context, including `--sandbox`, `--profile`
 and `--cd`.
 Supported options forward their values verbatim. For example, `exec -o update` writes the last
 message to a file named `update`, and `review --base main` reviews changes against `main`.
-`zen agy [arguments...]` launches Antigravity from a pane with an invocation-only `--settings`
-permission rule (`command(zen)`) that allows `zen` commands without prompting or changing
-`~/.gemini/antigravity-cli/settings.json`. Programs launched in ZenTerm panes run with the pane
+`zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without
+prompting. Antigravity replaces each permission list that `--settings` names and keeps the others,
+so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/settings.json` plus
+`command(zen)`, for that session only. The user's `ask` and `deny` rules stay in effect. It leaves out `command(zen)` when the user's `ask` rules name
+it. It never writes the file. A missing file passes `command(zen)` alone, and a file it can't read
+or decode stops the launch with an error that names the file. Programs launched in ZenTerm panes run with the pane
 shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
 `agy` and refuses a caller-supplied `--settings`.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
