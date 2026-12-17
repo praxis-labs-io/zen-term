@@ -28,12 +28,6 @@ struct ConnectionOptions: ParsableArguments {
     func runningApp(
         environment: [String: String] = ProcessInfo.processInfo.environment, directory: URL = ControlEndpoint.directory
     ) throws(ZenFailure) -> (client: ControlClient, view: Result<ViewResult, ZenFailure>?)? {
-        try Self.runningApp(socket: socket, environment: environment, directory: directory)
-    }
-
-    static func runningApp(
-        socket: String?, environment: [String: String], directory: URL = ControlEndpoint.directory
-    ) throws(ZenFailure) -> (client: ControlClient, view: Result<ViewResult, ZenFailure>?)? {
         guard let path = try SocketDiscovery.resolve(explicit: socket, environment: environment, directory: directory)
         else { return nil }
         let client = ControlClient(path: path, caller: Self.caller(for: path, environment: environment))

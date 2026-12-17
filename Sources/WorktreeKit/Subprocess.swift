@@ -44,18 +44,15 @@ public nonisolated enum Subprocess {
         }
     }
 
-    /// Runs a child with bounded waits when a timeout is supplied, and drains both output pipes.
-    /// For a request on stdin, preload the input pipe and supply a predicate that receives each new stdout chunk.
-    /// Returning true closes the input writer while stdout and stderr continue draining.
+    // Drains both pipes before waiting, or a child filling the 64K stderr buffer deadlocks.
     public static func run(
         _ executable: URL, _ args: [String], in dir: URL? = nil, timeout: TimeInterval? = nil,
-        gate: LaunchGate? = nil, input: (pipe: Pipe, closeAfterOutput: @Sendable (Data) -> Bool)? = nil
+        gate: LaunchGate? = nil
     ) -> Result<Output, Error> {
         let process = Process()
         process.executableURL = executable
         process.arguments = args
         if let dir { process.currentDirectoryURL = dir }
-        if let input { process.standardInput = input.pipe }
 
         let out = Pipe()
         let err = Pipe()
@@ -77,7 +74,7 @@ public nonisolated enum Subprocess {
         }
 
         let drained = DispatchGroup()
-        let outDrain = Drain(out, group: drained, input: input)
+        let outDrain = Drain(out, group: drained)
         let errDrain = Drain(err, group: drained)
         let deadline: DispatchTime = timeout.map { .now() + $0 } ?? .distantFuture
         guard drained.wait(timeout: deadline) == .success, exited.wait(timeout: deadline) == .success else {
@@ -107,22 +104,10 @@ public nonisolated enum Subprocess {
     private final class Drain: @unchecked Sendable {
         private(set) var data = Data()
 
-        init(
-            _ pipe: Pipe, group: DispatchGroup, input: (pipe: Pipe, closeAfterOutput: @Sendable (Data) -> Bool)? = nil
-        ) {
+        init(_ pipe: Pipe, group: DispatchGroup) {
             group.enter()
             Thread { [self] in
-                let reader = pipe.fileHandleForReading
-                if let input {
-                    defer { try? input.pipe.fileHandleForWriting.close() }
-                    while true {
-                        let chunk = reader.availableData
-                        guard !chunk.isEmpty else { break }
-                        data.append(chunk)
-                        if input.closeAfterOutput(chunk) { break }
-                    }
-                }
-                data.append(reader.readDataToEndOfFile())
+                data = pipe.fileHandleForReading.readDataToEndOfFile()
                 group.leave()
             }.start()
         }
