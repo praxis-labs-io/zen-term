@@ -34,7 +34,8 @@ extension PaneCommands {
         @Option(
             help: ArgumentHelp(
                 "Open it in this tab's bottom or right drawer, for a page a person hides and shows. It replaces an "
-                    + "idle shell, or the page already there.", valueName: "edge"))
+                    + "idle shell, or the page already there. Outside a pane, replacing either needs --pane.",
+                valueName: "edge"))
         var drawer: ListResult.Drawer?
 
         @Flag(help: "With --drawer, end the program the drawer runs.")

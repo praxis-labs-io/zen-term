@@ -32,6 +32,7 @@ struct ControlResponder {
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         if let error = localPageRefusal(request) { return reply(.failure(error)) }
         if let error = ambiguousPageTarget(request) { return reply(.failure(error)) }
+        if let error = Self.unnamedClose(request) { return reply(.failure(error)) }
         switch request.cmd {
         case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
         case .workspaceOpen: openWorkspace(request, reply: reply)

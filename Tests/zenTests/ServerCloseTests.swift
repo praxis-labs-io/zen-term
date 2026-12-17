@@ -140,7 +140,7 @@ final class ServerCloseTests: XCTestCase {
     func test_aTabClose_endsItsPanesDrawerAndToolFloat_andHelpersInOtherTabs() throws {
         let layout = layout(try family(), caller: "t2")
 
-        let close = ServerClose.tab(try layout.tab(nil), in: layout)
+        let close = try ServerClose.tab(nil, in: layout)
 
         XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"])
         XCTAssertEqual(
@@ -148,10 +148,30 @@ final class ServerCloseTests: XCTestCase {
             "Closing tab \(firstTab.uuidString) would close the window and stop npm run dev, review and Scratch.")
     }
 
+    func test_aTabOrWorkspaceCloseWithNoTarget_outsideAPane_asksForOne() throws {
+        for caller in [nil, "t99"] {
+            let layout = layout(try family(), caller: caller)
+            XCTAssertThrowsError(try ServerClose.tab(nil, in: layout)) {
+                XCTAssertEqual(
+                    $0 as? ZenFailure,
+                    .app("Name the tab to close: outside a pane, zen has no tab of its own. (bad_request)"))
+                XCTAssertEqual(($0 as? ZenFailure)?.exitCode, 1)
+            }
+            XCTAssertThrowsError(try ServerClose.workspace(nil, in: layout)) {
+                XCTAssertEqual(
+                    $0 as? ZenFailure,
+                    .app("Name the workspace to close: outside a pane, zen has no workspace of its own. (bad_request)"))
+            }
+        }
+        let inAPane = layout(try family(), caller: "t4")
+        XCTAssertEqual(try ServerClose.tab(nil, in: inAPane).name, "tab \(secondTab.uuidString)")
+        XCTAssertEqual(try ServerClose.workspace(nil, in: inAPane).name, "workspace app")
+    }
+
     func test_aWorkspaceClose_endsEveryTab_namedByItsTitle() throws {
         let layout = layout(try family())
 
-        let close = ServerClose.workspace(try layout.workspace("/src/app/"), in: layout)
+        let close = try ServerClose.workspace("/src/app/", in: layout)
 
         XCTAssertEqual(Set(close.ending.map(\.address)), ["t1", "t2", "t3", "t4", "t6"])
         XCTAssertTrue(close.refusal?.message.hasPrefix("Closing workspace app would close the window and stop") == true)
@@ -361,7 +381,7 @@ final class ServerCloseTests: XCTestCase {
     func test_aClosedTab_leavesTheDocumentByItsKey_whenItsPaneHasNoLiveTerminal() async throws {
         let layout = layout([])
 
-        let effects = try await run(ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout), in: layout)
+        let effects = try await run(try ServerClose.tab(secondTab.uuidString, in: layout), in: layout)
 
         let tabs = await effects.document.workspaces.flatMap(\.tabs).map(\.key)
         XCTAssertEqual(tabs, [firstTab])
@@ -374,14 +394,14 @@ final class ServerCloseTests: XCTestCase {
             documents: [ServerLayout.Held(machine: nil, document: alone.documents[0].document.removingTab(firstTab))],
             caller: nil)
 
-        let tab = ServerClose.tab(try lastTab.tab(secondTab.uuidString), in: lastTab)
+        let tab = try ServerClose.tab(secondTab.uuidString, in: lastTab)
         let pane = try ServerClose.pane(try lastTab.pane(34), in: lastTab)
-        let workspace = ServerClose.workspace(try alone.workspace("app"), in: alone)
+        let workspace = try ServerClose.workspace("app", in: alone)
 
         XCTAssertEqual(tab.refusal?.message, "Closing tab \(secondTab.uuidString) would close the window.")
         XCTAssertEqual(pane.refusal?.message, "Closing pane t4 would close the window.")
         XCTAssertEqual(workspace.refusal?.message, "Closing workspace app would close the window.")
-        XCTAssertNil(ServerClose.tab(try alone.tab(secondTab.uuidString), in: alone).refusal)
+        XCTAssertNil(try ServerClose.tab(secondTab.uuidString, in: alone).refusal)
         let other = LayoutDocument.Workspace(
             key: UUID(), folder: "/src/api", configured: false, name: nil, pinnedName: nil, worktree: nil,
             tabs: [LayoutDocument.Tab(key: UUID(), name: nil, panes: leaf("t9", 39), drawers: .init(), floats: [])])
@@ -391,7 +411,7 @@ final class ServerCloseTests: XCTestCase {
                 ServerLayout.Held(machine: "air", document: LayoutDocument(workspaces: [other]))
             ],
             caller: nil)
-        XCTAssertNil(ServerClose.workspace(try twoMachines.workspace("app"), in: twoMachines).refusal)
+        XCTAssertNil(try ServerClose.workspace("app", in: twoMachines).refusal)
     }
 
     func test_aTokenIsThisMacs_soAnotherMachinesPaneAndHelpersOfTheSameTokenStay() throws {
@@ -437,7 +457,7 @@ final class ServerCloseTests: XCTestCase {
         var workspace = layout.documents[0].document.workspaces[0]
         workspace.tabs[1].panes = .split(axis: .vertical, ratio: 0.5, a: leaf("t4", 34), b: leaf("t11", 41))
         let stored = LayoutDocument(workspaces: [workspace])
-        let close = ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout)
+        let close = try ServerClose.tab(secondTab.uuidString, in: layout)
 
         do {
             _ = try await run(close, in: layout, stored: ["mac": stored])
@@ -469,8 +489,8 @@ final class ServerCloseTests: XCTestCase {
             documents: [ServerLayout.held(copied, on: nil, ids: LayoutDocument.ServerIDs(core: "mac-core"))],
             caller: nil, core: "mac-core")
 
-        XCTAssertEqual(ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout).ending.map(\.address), [])
-        XCTAssertEqual(ServerClose.tab(try fresh.tab(secondTab.uuidString), in: fresh).ending.map(\.address), ["t4"])
+        XCTAssertEqual(try ServerClose.tab(secondTab.uuidString, in: layout).ending.map(\.address), [])
+        XCTAssertEqual(try ServerClose.tab(secondTab.uuidString, in: fresh).ending.map(\.address), ["t4"])
     }
 
     func test_aHelperAloneInItsTab_emptiesIt_soItsFloatEnds_andTheWindowsLastTabsCount() throws {
@@ -485,7 +505,7 @@ final class ServerCloseTests: XCTestCase {
         let layout = layout(terminals)
 
         let pane = try ServerClose.pane(try layout.pane(31), in: layout)
-        let tab = ServerClose.tab(try layout.tab(firstTab.uuidString), in: layout)
+        let tab = try ServerClose.tab(firstTab.uuidString, in: layout)
 
         XCTAssertEqual(Set(pane.ending.map(\.address)), ["t1", "t4", "t7"])
         XCTAssertNil(pane.refusal)
@@ -510,7 +530,7 @@ final class ServerCloseTests: XCTestCase {
             ],
             caller: nil, core: "mac-core")
 
-        let effects = try await run(ServerClose.tab(try layout.tab(secondTab.uuidString), in: layout), in: layout)
+        let effects = try await run(try ServerClose.tab(secondTab.uuidString, in: layout), in: layout)
 
         let log = await effects.log
         XCTAssertEqual(Array(log.prefix(2)), ["write air", "write mac"])
@@ -518,7 +538,7 @@ final class ServerCloseTests: XCTestCase {
 
     func test_aClosedTabLeavesTheDocument_soAnAppAttachingLaterDoesNotStartItAgain() throws {
         let layout = layout(try family())
-        let close = ServerClose.tab(try layout.tab(firstTab.uuidString), in: layout)
+        let close = try ServerClose.tab(firstTab.uuidString, in: layout)
 
         let closed = close.closedAddresses(in: layout)
         let left = layout.documents[0].document.removingTerminals(closed[nil] ?? [])

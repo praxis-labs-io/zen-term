@@ -39,8 +39,10 @@ struct ServerClose {
         return plan("pane \(argument)", closing: [pane], keyed: nil, spared: spared, in: layout)
     }
 
-    static func tab(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
-        plan(
+    static func tab(_ address: String?, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
+        try refuseUnnamed("tab", address, in: layout)
+        let place = try layout.tab(address)
+        return plan(
             "tab \(place.tab.key.uuidString)", closing: members(of: [place.tab], in: layout),
             keyed: (place.machine, .tab(place.tab.key)), in: layout)
     }
@@ -54,11 +56,18 @@ struct ServerClose {
             keyed: tabs.isEmpty ? nil : (machine, .tabs(Set(tabs.map(\.key)))), in: layout)
     }
 
-    static func workspace(_ place: ServerLayout.Place, in layout: ServerLayout) -> ServerClose {
-        plan(
+    static func workspace(_ address: String?, in layout: ServerLayout) throws(ZenFailure) -> ServerClose {
+        try refuseUnnamed("workspace", address, in: layout)
+        let place = try layout.workspace(address)
+        return plan(
             "workspace \(ServerLayout.title(of: place.workspace))",
             closing: members(of: place.workspace.tabs, in: layout),
             keyed: (place.machine, .workspace(place.workspace.key)), in: layout)
+    }
+
+    private static func refuseUnnamed(_ kind: String, _ address: String?, in layout: ServerLayout) throws(ZenFailure) {
+        guard address == nil, layout.callerTerminal == nil else { return }
+        throw ServerLayout.failure(CloseRefusal.unnamed(kind))
     }
 
     // A helper that was its tab's only pane empties that tab, which closes with its drawers and floats, as in the app.
