@@ -8,13 +8,10 @@ import ZenTermTestSupport
 @MainActor
 struct PageTextWaitTests {
     @Test func waitingForTextStartsADeferredLoad() async throws {
-        let fixture = try await PageFixture("<p>Ready</p>")
+        let fixture = try PageFixture(deferred: "<p>Ready</p>")
         defer { fixture.end() }
-        let page = PageSurface()
-        defer { page.end() }
-        page.load(fixture.folder.appending(path: "index.html"))
-
-        #expect(await page.waitForText("Ready", within: 2))
+        #expect(!fixture.page.hasWebView)
+        #expect(await fixture.page.waitForText("Ready", within: 5))
     }
 
     @Test func textThePageAddsAfterTheWaitBeganAnswers() async throws {
