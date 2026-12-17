@@ -35,18 +35,9 @@ struct PageAddressList: Equatable {
         var pick: Pick
     }
 
-    private struct RowText: Hashable {
+    private struct PageKey: Hashable {
         var name: String
-        var title: String
-        var subtitle: String?
-
-        init(_ content: PaneHeader.Content) {
-            let address = content.address ?? HeaderAddress(full: "")
-            name = PageAddressList.isPlaceholder(content.name) ? "" : content.name
-            title = name.isEmpty ? address.name : name
-            let place = address.badge == .temporary ? address.full : address.shown
-            subtitle = place == title ? nil : place
-        }
+        var address: String?
     }
 
     private(set) var sections: [FieldSuggestions.Section] = []
@@ -63,7 +54,7 @@ struct PageAddressList: Equatable {
                     favicon: entry.favicon, workspace: workspace)
                 return Row(content: content, isFile: entry.file != nil, pick: .history(entry.id))
             }
-            return Self.nearestOfEachLookalike(rows, offsets: history.map(\.offset))
+            return Self.nearestOfEachPage(rows, to: history.firstIndex { $0.offset <= 0 } ?? 0)
         }
         addSection("Open Pages") {
             openPages.map { page in
@@ -107,27 +98,35 @@ struct PageAddressList: Equatable {
     private mutating func addSection(_ caption: String, showing limit: Int = .max, rows: () -> [Row]) {
         let suggestions = rows().map { row in
             picks.append(row.pick)
-            let text = RowText(row.content)
+            let name = Self.name(of: row)
             let address = row.content.address ?? HeaderAddress(full: "")
             return FieldSuggestions.Suggestion(
-                id: picks.count - 1, text: [text.name, address.full].joined(separator: " "),
-                row: Self.content(of: row, showing: text), searchAliases: [address.shown],
+                id: picks.count - 1, text: [name, address.full].joined(separator: " "),
+                row: Self.content(of: row, named: name, at: address), searchAliases: [address.shown],
                 trailingSymbol: row.leavesPane ? "arrow.right" : nil, returnHint: row.hint)
         }
         guard !suggestions.isEmpty else { return }
         sections.append(FieldSuggestions.Section(caption: caption, suggestions: suggestions, shownLimit: limit))
     }
 
-    // `rows` are newest first, so the forward one of two as near the current entry is kept.
-    private static func nearestOfEachLookalike(_ rows: [Row], offsets: [Int]) -> [Row] {
-        let groups = Dictionary(grouping: rows.indices) { RowText(rows[$0].content) }
-        let nearest = groups.values.compactMap { $0.min { abs(offsets[$0]) < abs(offsets[$1]) } }
+    // `rows` are newest first, so the forward one of two as near `current` is kept.
+    private static func nearestOfEachPage(_ rows: [Row], to current: Int) -> [Row] {
+        let pages = Dictionary(grouping: rows.indices) { index in
+            PageKey(name: name(of: rows[index]), address: rows[index].content.address?.full)
+        }
+        let nearest = pages.values.compactMap { $0.min { abs($0 - current) < abs($1 - current) } }
         return nearest.sorted().map { rows[$0] }
     }
 
-    private static func content(of row: Row, showing text: RowText) -> ListRow.Content {
-        ListRow.Content(
-            title: text.title, subtitle: text.subtitle,
+    private static func name(of row: Row) -> String {
+        isPlaceholder(row.content.name) ? "" : row.content.name
+    }
+
+    private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
+        let title = name.isEmpty ? address.name : name
+        let place = address.badge == .temporary ? address.full : address.shown
+        return ListRow.Content(
+            title: title, subtitle: place == title ? nil : place,
             subtitleTruncation: row.isFile ? .byTruncatingMiddle : .byTruncatingTail,
             leading: .process(row.content.process), ink: row.isOffline ? .faint : .normal, leadingOnTitleLine: true)
     }

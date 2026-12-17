@@ -60,7 +60,7 @@ struct PageAddressListRecentTests {
             file: URL(fileURLWithPath: "/work/button.html"))
     }
 
-    @Test func historyRowsThatLookAlike_areOneRow_thatPicksTheCurrentEntry() throws {
+    @Test func aFilesHistoryEntries_areOneRow_thatPicksTheCurrentEntry() throws {
         let history = [
             try fileEntry(1, "#c=3"), try fileEntry(0, "?v=2#c=2"), try fileEntry(-1, "#c=1"), try fileEntry(-2, ""),
         ]
@@ -68,7 +68,7 @@ struct PageAddressListRecentTests {
         #expect(try picks(of: history) == [.history(history[1].id)])
     }
 
-    @Test func historyRowsThatLookAlike_pickTheNearestEntry_andKeepItsPlace() throws {
+    @Test func aFilesHistoryRow_picksTheNearestEntry_andKeepsItsPlace() throws {
         let current = PageHistoryEntry(offset: 0, url: try url("https://a.com/"), title: "A")
         let back = [current, try fileEntry(-1, "#c=2"), try fileEntry(-2, "#c=1")]
         let forward = [try fileEntry(2, "#c=2"), try fileEntry(1, "#c=1"), current, try fileEntry(-2, "")]
@@ -79,27 +79,24 @@ struct PageAddressListRecentTests {
         #expect(try picks(of: tied) == [.history(tied[0].id), .history(current.id)])
     }
 
-    @Test func historyRowsThatLookDifferent_keepTheirOwnRows() throws {
+    @Test func historyEntriesOfDifferentAddressesOrTitles_keepTheirOwnRows() throws {
         let history = [
             PageHistoryEntry(offset: 0, url: try url("http://localhost:3000/#/users"), title: "App"),
             PageHistoryEntry(offset: -1, url: try url("http://localhost:3000/#/settings"), title: "App"),
-            try fileEntry(-2, "#c=1", title: "Saved"),
-            try fileEntry(-3, "#c=1"),
+            PageHistoryEntry(offset: -2, url: try url("http://127.0.0.1:3000/#/settings"), title: "App"),
+            PageHistoryEntry(offset: -3, url: try url("https://example.com/docs"), title: "Docs"),
+            PageHistoryEntry(offset: -4, url: try url("https://www.example.com/docs"), title: "Docs"),
+            try fileEntry(-5, "#c=1", title: "Saved"),
+            try fileEntry(-6, "#c=1"),
         ]
 
         #expect(try picks(of: history) == history.map { .history($0.id) })
     }
 
-    @Test func recentLeavesOutAHistoryPage_whoseRowIsFoldedIntoAnother() throws {
-        let history = [
-            PageHistoryEntry(offset: 0, url: try url("https://example.com/docs"), title: "Docs"),
-            PageHistoryEntry(offset: -1, url: try url("https://www.example.com/docs"), title: "Docs"),
-        ]
+    @Test func aFilesHistoryRow_picksThePageAFailureCovers_overAForwardEntry() throws {
+        let history = [try fileEntry(1, "#c=3"), try fileEntry(-1, "#c=2"), try fileEntry(-2, "#c=1")]
 
-        let sections = list([try recent("https://www.example.com/docs", "Docs")], history: history).sections
-
-        #expect(sections.map(\.caption) == ["This Pane"])
-        #expect(sections.first?.suggestions.count == 1)
+        #expect(try picks(of: history) == [.history(history[1].id)])
     }
 
     @Test func anotherMachinesPageNamesIt_andIsNotThePaneOfThisMacsSameAddress() throws {
