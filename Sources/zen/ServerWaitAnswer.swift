@@ -19,24 +19,23 @@ enum ServerWaitAnswer {
             pane: panes.listing(terminal))
     }
 
-    // Leaves out a pane an agent closed, except from the news that ended an `any` wait: zen-server counts the caller's
-    // own closes as seen, so a closed pane there is one another agent closed.
+    // Marks a pane an agent closed, except in the news that ended an `any` wait: zen-server counts the caller's own
+    // closes as seen, so a closed pane there is one another agent closed.
     static func children(
         _ wait: ServerWait, _ mode: WaitChildren, in panes: ServerPanes, exitText: (String) async throws -> String
     ) async throws(ZenFailure) -> WaitResult {
         let isNews = mode == .any && wait.reason == "children"
         var children: [WaitResult.Child] = []
         for child in wait.children {
-            guard let terminal = panes.terminal(at: child.terminal),
-                isNews || terminal.reason != "killed" || terminal.endedByUser != nil
-            else { continue }
+            guard let terminal = panes.terminal(at: child.terminal) else { continue }
             let reason = childReason(child.reason)
             let exited = reason == .exited
             children.append(
                 WaitResult.Child(
                     reason: reason, exitCode: exited ? child.exitCode.map(Int.init) : nil,
                     text: exited ? try await read(child.terminal, exitText) : nil,
-                    endedByUser: exited ? child.endedByUser?.rawValue : nil, pane: panes.listing(terminal)))
+                    endedByUser: exited ? child.endedByUser?.rawValue : nil, pane: panes.listing(terminal),
+                    closedByAgent: !isNews && terminal.reason == "killed" && terminal.endedByUser == nil))
         }
         return WaitResult(
             reason: childrenReason(wait.reason, mode, children), from: wait.from, fromName: senderName(wait, in: panes),

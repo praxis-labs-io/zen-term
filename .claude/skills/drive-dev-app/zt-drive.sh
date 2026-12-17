@@ -276,7 +276,7 @@ cmd_launch() {
     local worktree t rc=0 response pane="" wait_for_exit=false log child
     local deadline remaining pause windows startup_pid="" failure=""
     local timeout=120
-    local exited_reason='reason"?[[:space:]]*:[[:space:]]*"?exited'
+    local exited_reason='"reason"[[:space:]]*:[[:space:]]*"exited"'
     worktree=$(pwd -P) || die "could not resolve the worktree path"
     t=$(target_pid) || rc=$?
     [[ "$rc" -ne 0 ]] || die "this worktree's dev build is already running (pid $t)"

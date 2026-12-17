@@ -104,7 +104,7 @@ struct PaneCommands: ParsableCommand {
 
         @Flag(
             help: ArgumentHelp(
-                "Then wait until the pane's program stops, exits or prints --output, and print why as zen wait does. With "
+                "Then wait until the pane's program stops, exits or prints --output, and print why as JSON. With "
                     + "--keep, only an agent's stop, --output or a message ends it, and zen exits 1 once a program "
                     + "that is no agent leaves the pane at its shell."))
         var wait = false
@@ -114,8 +114,8 @@ struct PaneCommands: ParsableCommand {
                 "With --wait, seconds to wait before answering timeout, capped at \(ControlWire.longestPaneWait)."))
         var timeout: Int = ControlWire.defaultPaneWait
 
-        @Flag(help: WaitAnswer.jsonHelp)
-        var json = false
+        @Flag(help: WaitAnswer.prettyHelp)
+        var pretty = false
 
         @Option(
             help: ArgumentHelp(
@@ -211,9 +211,9 @@ struct PaneCommands: ParsableCommand {
                 print("zen: \(machine) reports no home folder, so the pane runs there unshown.", to: &standardError)
             }
             if let answer = ran.wait {
-                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), json: json)
+                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), pretty: pretty)
             } else {
-                print(try wait && !json ? WaitSummary.text(ran.pane) : JSONOutput.text(ran.pane))
+                print(try wait && pretty ? WaitSummary.text(ran.pane) : JSONOutput.text(ran.pane))
                 if ran.leftAtShell { throw Self.leftAtShell }
             }
         }
@@ -454,7 +454,7 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Send it to an agent that is waiting on the user.")
         var force = false
 
-        @Flag(help: "Then wait on the pane as zen wait does, and print why.")
+        @Flag(help: "Then wait on the pane as zen wait does, and print why as JSON.")
         var wait = false
 
         @Option(
@@ -462,8 +462,8 @@ struct PaneCommands: ParsableCommand {
                 "With --wait, seconds to wait before answering timeout, capped at \(ControlWire.longestPaneWait)."))
         var timeout: Int = ControlWire.defaultPaneWait
 
-        @Flag(help: WaitAnswer.jsonHelp)
-        var json = false
+        @Flag(help: WaitAnswer.prettyHelp)
+        var pretty = false
 
         func validate() throws {
             if trailing != nil, paneOption != nil { throw PaneTarget.namedTwice }
@@ -492,7 +492,7 @@ struct PaneCommands: ParsableCommand {
             let sent = try await verbs.send(
                 message, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
             if let answer = sent.wait {
-                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), json: json)
+                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), pretty: pretty)
             } else if sent.queued {
                 print(try JSONOutput.text(PaneSendResult(queued: true)))
             }

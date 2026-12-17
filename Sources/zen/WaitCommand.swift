@@ -7,14 +7,15 @@ struct WaitCommand: AsyncParsableCommand {
         commandName: "wait",
         abstract:
             "Wait until a pane's agent stops, its program exits, text appears, or it sends this pane something, "
-            + "and print why. --children waits on the helpers this pane started instead, and --url waits "
+            + "and print why as JSON. --children waits on the helpers this pane started instead, and --url waits "
             + "for a page's URL.",
         discussion:
             "Exits 0 when the program exited 0, the text appeared, the agent stopped or the page reached the URL, 4 "
             + "when the program exited with another code or none, or the page closed first, 5 on timeout and 6 "
-            + "on a message. Prints one key: value line per fact, such as reason, from, pane, status, says, exit code "
-            + "and output file, then the last lines a program printed. from is who sent the message, which arrives as "
-            + "your input. A page's value is JSON on one line. --children leaves out a pane an agent closed.")
+            + "on a message. --pretty prints one key: value line per fact, such as reason, from, pane, status, says, "
+            + "exit code and output file, then the last lines a program printed. from is who sent the message, which "
+            + "arrives as your input. A page's value is JSON on one line. A pane an agent closed is counted, not "
+            + "listed.")
 
     @OptionGroup var connection: ConnectionOptions
 
@@ -43,8 +44,8 @@ struct WaitCommand: AsyncParsableCommand {
                 + "The default answers under the 2-minute default of agents' shell tools."))
     var timeout: Int = ControlWire.defaultPaneWait
 
-    @Flag(help: "Print the whole answer as JSON.")
-    var json = false
+    @Flag(help: "Print a short answer as lines instead of JSON.")
+    var pretty = false
 
     func validate() throws {
         switch (pane, children) {
@@ -71,7 +72,7 @@ struct WaitCommand: AsyncParsableCommand {
             } else {
                 try await waitForPane()
             }
-        try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), json: json)
+        try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), pretty: pretty)
     }
 
     // zen-server caps each `app.call` at 120 seconds, so relayed waits run in shorter slices up to the total timeout.

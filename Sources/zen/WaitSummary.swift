@@ -1,6 +1,6 @@
 import ControlProtocol
 
-// A wait's answer as `zen wait` prints it without --json: one `key: value` line per fact, and anything a program or a
+// A wait's answer as `zen wait --pretty` prints it: one `key: value` line per fact, and anything a program or a
 // page wrote kept to one line or indented, so it never reads as a key.
 enum WaitSummary {
     static let longest = 9
@@ -21,7 +21,7 @@ enum WaitSummary {
         if let text = result.text {
             lines += output(text, savedIn: result.outputFile, of: result.pane, room: longest - lines.count)
         }
-        if let children = result.children, !children.isEmpty { lines += self.lines(children) }
+        if let children = result.children { lines += self.lines(children) }
         return lines.joined(separator: "\n")
     }
 
@@ -63,8 +63,11 @@ enum WaitSummary {
     }
 
     private static func lines(_ children: [WaitResult.Child]) -> [String] {
+        let closed = children.count { $0.closedByAgent }
+        let children = children.filter { !$0.closedByAgent }
         let wrote = children.contains { $0.text?.contains { !$0.isWhitespace } == true }
-        return ["children:"] + children.map { "  \(label($0.pane)): \(news(of: $0))" }
+        return (children.isEmpty ? [] : ["children:"]) + children.map { "  \(label($0.pane)): \(news(of: $0))" }
+            + (closed > 0 ? ["closed by an agent: \(closed)"] : [])
             + (wrote ? ["more output: \(read("<pane>"))"] : [])
     }
 

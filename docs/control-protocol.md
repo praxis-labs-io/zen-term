@@ -713,7 +713,7 @@ and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":
 order, like `90s`, `45m`, `2h` or `1h30m`, a week at most, and a number without a unit is a usage
 error. `zen wait <pane>` waits on a pane, taking
 `--output` and `--timeout`, or `--url` on a page (or no `--url` on a page to wait for a
-`window.zen.send` message), and prints the answer as lines, or with `--json` as JSON. Wait answer lines, below, lists them.
+`window.zen.send` message), and prints the answer as JSON, or with `--pretty` as the lines Short wait answers, below, lists.
 With `ZEN_ASKPASS_TOKEN` set, exactly one argument and a parent named `ssh`, `zen` is ssh's askpass: it sends the
 argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's pid, prints
 the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm` it exits 1
@@ -766,7 +766,7 @@ it. It never writes the file. A missing file passes `command(zen)` alone, and a 
 or decode stops the launch with an error that names the file. Programs launched in ZenTerm panes run with the pane
 shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
 `agy` and refuses a caller-supplied `--settings`.
-A command that returns something prints it as JSON, except `zen pane read`, which prints text, and a wait, which prints lines without `--json`. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
+A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this
 pane without one. `zen pane send` reads two arguments as the pane and the text, and one as the text.
@@ -774,7 +774,7 @@ It reads UTF-8 text from standard input when the text argument is `-`, or when t
 argument and standard input is not a terminal. Use `--pane` to target a pane with no text argument.
 Empty standard input is a usage error. Reads stop when standard input or a task file exceeds
 16 MiB. The same limit applies to the encoded JSON request.
-`zen pane send --wait` and `zen pane run --wait` take `--timeout` and `--json` and print the answer as
+`zen pane send --wait` and `zen pane run --wait` take `--timeout` and `--pretty` and print the answer as
 `zen wait` does. `zen pane send` without `--wait` prints `{"queued":true}` when the send was queued,
 and nothing when it arrived. `zen pane run --wait` also takes `--output`.
 `zen pane split` splits to the right unless `--dir down` says otherwise.
@@ -891,9 +891,7 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   print as `stopped`, `exit` as `exited` with `exitCode`, the last 40 lines as `text` and the
   server's `ended_by_user` as `endedByUser`, and `output`, `timeout` and `message` as themselves. The server's `from`
   prints as `from`, with the sender's pane name as `fromName`. `--children any|all` waits on the caller's
-  children, each listed with its `pane`. It leaves out a child whose `reason` is `killed` with no
-  `ended_by_user`, a pane an agent closed, except from the news that ends an `any` wait. A child whose program
-  exited stays listed while the server keeps its record. `any` answers with the news of the child that had it,
+  children, each listed with its `pane`; `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. A child the caller closed with
   `zen pane close` is no news, even to a wait already running: once a `dry_run` of `pane.close`
   succeeds, zen sends `terminal.kill` with the caller, then closes the pane by its token. It needs
@@ -915,10 +913,11 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `HC_TERMINAL_SOCKET`, waiting up to 300 ms, before it exits. It never starts a server to send
   it. A posted Cmd-Q, AppleScript, an updater and a logout send nothing.
 
-### Wait answer lines
+### Short wait answers
 
-A wait prints one `key: value` line per fact it has, in this order. A line a program or page wrote is
-kept to one line or indented two spaces, so it never reads as a key.
+With `--pretty`, a wait prints one `key: value` line per fact it has, in this order. Text a program or
+page wrote is kept to one line or indented two spaces, so it never reads as a key. The exit code is the
+same as without it.
 
 | Key | Holds |
 | --- | --- |
@@ -934,11 +933,13 @@ kept to one line or indented two spaces, so it never reads as a key.
 | `ended by user` | `quit` or `close` |
 | `timeout capped` | on `timeout`, the seconds waited when the asked timeout was longer |
 | `output file` | the file `zen pane run --wait` saved |
-| `more output` | with no file, the `zen pane read` that prints more than the lines shown |
+| `more output` | the `zen pane read` that prints more, when there is no file |
 | `last lines` | the program's last lines that are not blank, below it |
 | `children` | below it, one line per child: its pane, then its news or status |
+| `closed by an agent` | how many children it left out, each a pane killed with no `ended_by_user` |
 
-A wait on one pane prints nine lines at most.
+A wait on one pane prints nine lines at most. The news that ends an `any` wait lists every child, closed
+ones too.
 
 ### `zen pane snapshot`
 
@@ -1075,8 +1076,8 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   `--output`, and prints the answer as `zen wait` does. While the launch task is pending, the wait
   follows it and does not answer on the program's startup report. The answer's `pane` carries
   `first_task`. With `--keep`, and without `--output`, the wait ends when the terminal's own
-  shell is in front and its program never sent an OSC 7501 report: `zen` prints the run's answer, as `pane` and
-  `first task` lines or with `--json` as JSON, then why on stderr, and exits 1. The pane stays open. The server does not report a kept `nu` pane with
+  shell is in front and its program never sent an OSC 7501 report: `zen` prints the run's answer, with `--pretty` as
+  `pane` and `first task` lines, then why on stderr, and exits 1. The pane stays open. The server does not report a kept `nu` pane with
   its shell integration as at its shell, so that wait ends on its timeout. On `exited` without `--keep`, `outputFile` is the path of the terminal's last
   2,000 lines, saved in `~/Library/Caches/ZenTerm/run-output` and readable only by the user. When
   earlier output was cut, the file's first line says so. The 64 most recent files are kept.

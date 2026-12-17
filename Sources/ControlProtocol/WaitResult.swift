@@ -103,10 +103,12 @@ public struct WaitResult: ControlPayload, Equatable {
         public let outputFile: String?
         public let endedByUser: String?
         public let pane: ListResult.Pane
+        /// Whether an agent closed the pane, for the short form. The JSON leaves it out.
+        public private(set) var closedByAgent = false
 
         public init(
             reason: WaitReason? = nil, exitCode: Int? = nil, text: String? = nil, outputFile: String? = nil,
-            endedByUser: String? = nil, pane: ListResult.Pane
+            endedByUser: String? = nil, pane: ListResult.Pane, closedByAgent: Bool = false
         ) {
             self.reason = reason
             self.exitCode = exitCode
@@ -114,6 +116,11 @@ public struct WaitResult: ControlPayload, Equatable {
             self.outputFile = outputFile
             self.endedByUser = endedByUser
             self.pane = pane
+            self.closedByAgent = closedByAgent
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case reason, exitCode, text, outputFile, endedByUser, pane
         }
     }
 }

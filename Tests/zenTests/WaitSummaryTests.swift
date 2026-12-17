@@ -110,6 +110,7 @@ struct WaitSummaryTests {
                 WaitResult.Child(reason: .stopped, pane: Self.pane("t8", name: "review", agent: done)),
                 WaitResult.Child(pane: Self.pane("t9", name: nil, agent: working)),
                 WaitResult.Child(pane: Self.pane("t10", name: "dev")),
+                WaitResult.Child(reason: .exited, pane: Self.pane("t11", name: "old"), closedByAgent: true),
             ])
 
         #expect(
@@ -120,6 +121,7 @@ struct WaitSummaryTests {
                   t8 review: stopped, done
                   t9: working
                   t10 dev: running
+                closed by an agent: 1
                 more output: zen pane read <pane> --lines 40
                 """)
     }
@@ -130,14 +132,15 @@ struct WaitSummaryTests {
         #expect(try WaitSummary.text(result) == "reason: timeout\npane: t7 tests\ntimeout capped: 600 seconds")
     }
 
-    @Test func everyWaitTakesJSON() throws {
-        #expect(try (Zen.parseAsRoot(["wait", "34", "--json"]) as? WaitCommand)?.json == true)
-        #expect(try (Zen.parseAsRoot(["wait", "34"]) as? WaitCommand)?.json == false)
-        let run = ["pane", "run", "--wait", "--json", "--", "swift", "test", "--json"]
-        #expect(try (Zen.parseAsRoot(run) as? PaneCommands.Run)?.json == true)
-        let plain = try Zen.parseAsRoot(["pane", "run", "--wait", "--", "jq", "--json"]) as? PaneCommands.Run
-        #expect(plain?.json == false)
+    @Test func everyWaitPrintsJSONUnlessAskedForPretty() throws {
+        #expect(try (Zen.parseAsRoot(["wait", "34", "--pretty"]) as? WaitCommand)?.pretty == true)
+        #expect(try (Zen.parseAsRoot(["wait", "34"]) as? WaitCommand)?.pretty == false)
+        let run = ["pane", "run", "--wait", "--pretty", "--", "swift", "test", "--pretty"]
+        #expect(try (Zen.parseAsRoot(run) as? PaneCommands.Run)?.pretty == true)
+        let plain = try Zen.parseAsRoot(["pane", "run", "--wait", "--", "jq", "--pretty"]) as? PaneCommands.Run
+        #expect(plain?.pretty == false)
         #expect(
-            try (Zen.parseAsRoot(["pane", "send", "34", "hi", "--wait", "--json"]) as? PaneCommands.Send)?.json == true)
+            try (Zen.parseAsRoot(["pane", "send", "34", "hi", "--wait", "--pretty"]) as? PaneCommands.Send)?.pretty
+                == true)
     }
 }
