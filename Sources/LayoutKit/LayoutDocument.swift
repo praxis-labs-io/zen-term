@@ -147,16 +147,31 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
 
         public let servedFolders: [URL: URL]?
         public let agentID: String?
+        /// The last address an agent sent the page to, which every Mac showing the page loads once. `url` alone moves no
+        /// other Mac's page, since a person's browsing changes it too.
+        public let agentNavigation: AgentNavigation?
 
         public init(
             url: String, token: Int?, sessionState: Data? = nil, servedFolders: [URL: URL]? = nil,
-            agentID: String? = nil
+            agentID: String? = nil, agentNavigation: AgentNavigation? = nil
         ) {
             self.url = url
             self.token = token
             self.sessionState = sessionState
             self.servedFolders = servedFolders
             self.agentID = agentID
+            self.agentNavigation = agentNavigation
+        }
+    }
+
+    /// One navigation an agent made, told from the next by its id.
+    public struct AgentNavigation: Codable, Equatable, Sendable {
+        public let id: UUID
+        public let url: URL
+
+        public init(id: UUID, url: URL) {
+            self.id = id
+            self.url = url
         }
     }
 

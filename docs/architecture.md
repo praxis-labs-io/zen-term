@@ -476,11 +476,20 @@ draws a page with no window, through `PageSurface.drawnImage`.
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot
 and mints the stored token when it is free. A page whose parent has no live terminal closes at
 restore, as it would have when its parent closed. Another writer's tree matches a page leaf by
-its token, so the page keeps its history and the URL shown here. A drawer's page is stored in its
+its token, so the page keeps its history and the URL shown here until an agent navigates it. A drawer's page is stored in its
 edge and restores there, open or closed as it was. A page in another machine's
 workspace loads its URL on the Mac that shows it. A document with an agent-owned page uses schema
 4 so older clients cannot reopen the page in the person's website store or remove its ownership.
 A document with other pages uses schema 3. A document without pages uses schema 2.
+
+**A page follows an agent's navigation on every Mac, and a person's on none.** Both change the leaf's
+`url`, so `url` moves no other Mac's page. `page.navigate` with an address, back or forward, and `page.open` over a
+drawer's page, also set `agentNavigation`: the address with a new id. A Mac applying the document loads that address
+when its page holds another id, then holds that id, so it never answers with a navigation of its own.
+A follow asks before it saves a download. `LayoutMerge` takes the other writer's page
+when only that writer's `agentNavigation` changed, so browsing not yet written here never undoes it. A
+document without the field moves no page, and the field leaves the schema as it is, so an older app
+reads the document and drops the field when it writes.
 
 **A restored page keeps its history and scroll.** The page leaf also stores `sessionState`,
 `WKWebView.interactionState`, read whenever the layout is captured. It is opaque and tied to
@@ -1925,7 +1934,7 @@ reports none.
   A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
   hidden as a restore opens it, and a drawer's terminal only into an empty slot. It attaches as an adoption does, so a terminal
   gone meanwhile ends it rather than starting a fresh shell. A page the document adds to a drawer takes the
-  edge from a shell, which detaches, and a drawer's page the document dropped closes. Whether one shows stays per Mac.
+  edge from a shell, which detaches, and a drawer's page the document dropped closes. Whether one shows stays per Mac, so a page that replaces another in an open drawer shows.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
   base, so the change is never written back. A change of this Mac's not yet written stays
   unwritten through the apply and writes merged onto it. A document readied for a slot that was

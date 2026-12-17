@@ -42,8 +42,14 @@ nonisolated enum LayoutMerge {
         let before = base.pagesByToken
         let local = mine.pagesByToken
         let remote = stored.pagesByToken
+        let navigatedElsewhere = stored.pageTerminalsByToken.filter { token, terminal in
+            guard let theirs = terminal.page?.agentNavigation else { return false }
+            return theirs != before[token]?.agentNavigation
+                && local[token]?.agentNavigation == before[token]?.agentNavigation
+        }
         return layout.mapTerminals { terminal in
             guard let page = terminal.page, let token = page.token else { return terminal }
+            if let navigated = navigatedElsewhere[token], navigated.page?.agentID == page.agentID { return navigated }
             let localPage = local[token]
             let remotePage = remote[token]
             var terminal = terminal

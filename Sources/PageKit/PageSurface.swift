@@ -95,6 +95,8 @@ public final class PageSurface: NSObject, ServedPage {
     private var observations: [NSKeyValueObservation] = []
 
     public let agentID: String?
+    /// The last navigation an agent made, here or on another Mac. A person's own browsing never changes it.
+    public var agentNavigation: PageAgentNavigation?
 
     /// A page that saves its downloads in `downloadsFolder`, the user's Downloads folder unless given. `folders`
     /// serves the folder of a file the page loads; without one, a file loads as a file URL. With `markdown`, a
@@ -214,6 +216,14 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     public func load(_ url: URL) { load(url, downloadPolicy: .automatic) }
+
+    /// Loads an agent's `navigation` and keeps it as `agentNavigation`. One `followed` from another Mac asks before it
+    /// saves a download, since that Mac has saved it.
+    public func load(_ navigation: PageAgentNavigation, followed: Bool = false) {
+        agentNavigation = navigation
+        load(navigation.url, downloadPolicy: followed ? .confirm : .automatic)
+        delegate?.pageDidChange(self)
+    }
 
     /// Loads the address the last load failed at again, asking before it saves a download, since a link may have
     /// started it.
@@ -430,6 +440,20 @@ public final class PageSurface: NSObject, ServedPage {
     @discardableResult
     public func goForward() -> Bool {
         follow(webView.goForward())
+    }
+
+    /// `goBack` for an agent, which keeps the address it goes to as `agentNavigation`.
+    public func goBackForAgent() -> Bool { keepAsAgentNavigation(moved: goBack()) }
+
+    /// `goForward` for an agent, which keeps the address it goes to as `agentNavigation`.
+    public func goForwardForAgent() -> Bool { keepAsAgentNavigation(moved: goForward()) }
+
+    // WebKit can skip entries, and its `url` names the one it chose as soon as the move starts.
+    private func keepAsAgentNavigation(moved: Bool) -> Bool {
+        guard moved, let savedAddress else { return moved }
+        agentNavigation = PageAgentNavigation(url: savedAddress)
+        delegate?.pageDidChange(self)
+        return true
     }
 
     @discardableResult

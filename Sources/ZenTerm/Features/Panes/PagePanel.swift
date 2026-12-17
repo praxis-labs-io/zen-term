@@ -67,6 +67,7 @@ extension PageSurface {
     ) {
         theme = PageTheme.variables()
         tunnel = machine.name.map { PageForwards.shared.tunnel(on: $0) }
+        agentNavigation = stored?.agentNavigation.map { PageAgentNavigation(id: $0.id, url: $0.url) }
         if stored != nil { prepareCover { await images.image(for: token) } }
         if !restore(address, folder: folder, from: stored) { try? load(address, folder: folder) }
     }
@@ -88,6 +89,16 @@ extension PageSurface {
     func stored(token: Int?) -> LayoutDocument.Page {
         LayoutDocument.Page(
             url: savedAddress?.absoluteString ?? "", token: token, sessionState: sessionState,
-            servedFolders: servedFolders.isEmpty ? nil : servedFolders, agentID: agentID)
+            servedFolders: servedFolders.isEmpty ? nil : servedFolders, agentID: agentID,
+            agentNavigation: agentNavigation.map { LayoutDocument.AgentNavigation(id: $0.id, url: $0.url) })
+    }
+
+    // Loads an agent's navigation this page has not made, under its own id, so no Mac answers another's load with one.
+    @discardableResult
+    func follow(_ stored: LayoutDocument.Page) -> Bool {
+        guard agentID == stored.agentID, let navigation = stored.agentNavigation, navigation.id != agentNavigation?.id
+        else { return false }
+        load(PageAgentNavigation(id: navigation.id, url: navigation.url), followed: true)
+        return true
     }
 }
