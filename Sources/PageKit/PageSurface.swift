@@ -443,21 +443,15 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// `goBack` for an agent, which keeps the address it goes to as `agentNavigation`.
-    public func goBackForAgent() -> Bool {
-        let target = coversCommittedPage ? pageURL : webView.backForwardList.backItem?.url
-        return keepAsAgentNavigation(target, moved: goBack())
-    }
+    public func goBackForAgent() -> Bool { keepAsAgentNavigation(moved: goBack()) }
 
     /// `goForward` for an agent, which keeps the address it goes to as `agentNavigation`.
-    public func goForwardForAgent() -> Bool {
-        let target = webView.backForwardList.forwardItem?.url
-        return keepAsAgentNavigation(target, moved: goForward())
-    }
+    public func goForwardForAgent() -> Bool { keepAsAgentNavigation(moved: goForward()) }
 
-    private func keepAsAgentNavigation(_ target: URL?, moved: Bool) -> Bool {
-        guard moved, let target else { return moved }
-        let shown = tunnel?.remote(target) ?? target
-        agentNavigation = PageAgentNavigation(url: file(showing: shown) ?? shown)
+    // WebKit can skip entries, and its `url` names the one it chose as soon as the move starts.
+    private func keepAsAgentNavigation(moved: Bool) -> Bool {
+        guard moved, let savedAddress else { return moved }
+        agentNavigation = PageAgentNavigation(url: savedAddress)
         delegate?.pageDidChange(self)
         return true
     }

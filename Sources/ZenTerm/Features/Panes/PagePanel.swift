@@ -93,8 +93,7 @@ extension PageSurface {
             agentNavigation: agentNavigation.map { LayoutDocument.AgentNavigation(id: $0.id, url: $0.url) })
     }
 
-    // True when `stored` holds an agent's navigation this page has not made, which it then loads. Loading keeps that
-    // navigation's id and mints none, so no Mac answers another's load with a load.
+    // Loads an agent's navigation this page has not made, under its own id, so no Mac answers another's load with one.
     @discardableResult
     func follow(_ stored: LayoutDocument.Page) -> Bool {
         guard agentID == stored.agentID, let navigation = stored.agentNavigation, navigation.id != agentNavigation?.id
