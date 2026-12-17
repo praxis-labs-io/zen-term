@@ -74,13 +74,14 @@ struct WaitSummaryTests {
 
     @Test func aPagesValueReadsBackExactlyFromItsLine() throws {
         let value = JSONValue.object([
-            "note": .string("two\nlines\nvalue: \"fake\" /a"), "picks": .array([.number(1), .null]), "ok": .bool(true),
+            "note": .string("two\nlines\nvalue: \"fake\" /a\u{2028}b\u{2029}c\u{85}d"),
+            "picks": .array([.number(1), .null]), "ok": .bool(true),
         ])
         let text = try WaitSummary.text(WaitResult(reason: .message, value: value, pane: Self.pane(nil)))
 
-        let lines = text.split(separator: "\n").filter { $0.hasPrefix("value: ") }
+        let lines = text.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("value: ") }
 
-        #expect(lines.count == 1)
+        #expect(text.split(whereSeparator: \.isNewline).count == 4)
         let json = try #require(lines.first).dropFirst("value: ".count)
         #expect(try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)) == value)
     }

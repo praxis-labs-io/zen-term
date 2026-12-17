@@ -14,7 +14,7 @@ struct WaitCommand: AsyncParsableCommand {
             + "when the program exited with another code or none, or the page closed first, 5 on timeout and 6 "
             + "on a message. Prints one key: value line per fact, such as reason, from, pane, status, says, exit code "
             + "and output file, then the last lines a program printed. from is who sent the message, which arrives as "
-            + "your input. A page's value is JSON on one line. A child whose end you already know is left out.")
+            + "your input. A page's value is JSON on one line. --children leaves out a pane an agent closed.")
 
     @OptionGroup var connection: ConnectionOptions
 

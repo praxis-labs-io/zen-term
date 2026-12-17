@@ -891,8 +891,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   print as `stopped`, `exit` as `exited` with `exitCode`, the last 40 lines as `text` and the
   server's `ended_by_user` as `endedByUser`, and `output`, `timeout` and `message` as themselves. The server's `from`
   prints as `from`, with the sender's pane name as `fromName`. `--children any|all` waits on the caller's
-  children, each listed with its `pane`. It leaves out a child that ended before the wait began when
-  the caller knew, by its `news`, `seen` and `noted`, and one killed with no `ended_by_user`. `any` answers with the news of the child that had it,
+  children, each listed with its `pane`. It leaves out a child whose `reason` is `killed` with no
+  `ended_by_user`, a pane an agent closed, except from the news that ends an `any` wait. A child whose program
+  exited stays listed while the server keeps its record. `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. A child the caller closed with
   `zen pane close` is no news, even to a wait already running: once a `dry_run` of `pane.close`
   succeeds, zen sends `terminal.kill` with the caller, then closes the pane by its token. It needs

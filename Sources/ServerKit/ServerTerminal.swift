@@ -29,15 +29,6 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     /// What runs in front now, nil when the server has not read it or the program ended.
     public let foreground: TerminalForeground?
 
-    /// How many times it stopped, blocked or ended.
-    public let news: UInt64
-    /// How many of those its parent saw by acting on it, and how many a note told its parent.
-    public let seen: UInt64
-    public let noted: UInt64
-
-    /// Whether it ended and its parent knows.
-    public var endIsHeard: Bool { !isLive && news <= max(seen, noted) }
-
     public var isLive: Bool { state == "live" }
 
     /// Whether the program exited or was killed. False while it runs, and for one the server lost and never kept.
@@ -53,7 +44,6 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case address, name, state, pid, argv, cwd, labels, parent, rows, title, reason, signal, status, turn, foreground
-        case news, seen, noted
         case columns = "cols"
         case exitCode = "exit_code"
         case endedByUser = "ended_by_user"
@@ -78,9 +68,6 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         endedByUser = try c.decodeIfPresent(String.self, forKey: .endedByUser).flatMap(ServerUserEnd.init(rawValue:))
         status = try c.decodeIfPresent(ServerProgramStatus.Report.self, forKey: .status)
         turn = try c.decodeIfPresent(UInt64.self, forKey: .turn) ?? 0
-        news = try c.decodeIfPresent(UInt64.self, forKey: .news) ?? 0
-        seen = try c.decodeIfPresent(UInt64.self, forKey: .seen) ?? 0
-        noted = try c.decodeIfPresent(UInt64.self, forKey: .noted) ?? 0
         foreground = try c.decodeIfPresent(TerminalForeground.self, forKey: .foreground)
     }
 }

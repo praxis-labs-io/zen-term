@@ -106,7 +106,7 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(none.reason, .noChildren)
     }
 
-    func test_childrenLeaveOutAnEndTheCallerKnewAndAPaneAnAgentClosed_andKeepOneAPersonClosed() async throws {
+    func test_childrenLeaveOutAPaneAnAgentClosed_unlessItsCloseIsTheNewsThatEndedTheWait() async throws {
         let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
         func child(_ address: String, _ fields: [String: Any]) throws -> ServerTerminal {
             let base: [String: Any] = ["address": address, "state": "finished", "parent": "t1"]
@@ -116,29 +116,25 @@ final class ServerWaitAnswerTests: XCTestCase {
             [
                 parent, child("t2", ["reason": "exited", "exit_code": 1]), child("t3", ["reason": "killed"]),
                 child("t4", ["reason": "killed", "ended_by_user": "close"]),
-                child("t5", ["reason": "exited", "exit_code": 0]),
             ], caller: "t1")
-        let ends = ["t2", "t3", "t4", "t5"].map { address -> [String: Any] in
-            ["terminal": address, "ended": true, "reason": "exit", "exit_code": 0, "children": []]
+        func ended(_ addresses: [String], _ reason: String = "children") throws -> ServerWait {
+            let children = addresses.map { ["terminal": $0, "ended": true, "reason": "exit", "children": []] }
+            return try wait(["terminal": "t1", "reason": reason, "children": children])
         }
-        let ended = try wait(["terminal": "t1", "reason": "children", "children": ends])
+        func answer(_ wait: ServerWait, _ mode: WaitChildren) async throws -> WaitResult {
+            try await ServerWaitAnswer.children(wait, mode, in: all, exitText: { _ in "" })
+        }
 
-        let some = try await ServerWaitAnswer.children(ended, .all, heard: ["t2"], in: all, exitText: { _ in "" })
-        let none = try await ServerWaitAnswer.children(
-            ended, .all, heard: ["t2", "t4", "t5"], in: all, exitText: noText)
+        let every = try await answer(ended(["t2", "t3", "t4"]), .all)
+        let closed = try await answer(ended(["t3"]), .all)
+        let news = try await answer(ended(["t3"]), .any)
+        let message = try await answer(ended(["t2", "t3"], "message"), .any)
 
-        XCTAssertEqual(some.children?.map(\.pane.address), ["t4", "t5"])
-        XCTAssertEqual(none.reason, .noChildren)
-        XCTAssertEqual(WaitAnswer.exitCode(for: none), 0)
-    }
-
-    func test_anEndIsHeardOnceItsParentSawItOrANoteToldIt() throws {
-        func heard(_ fields: [String: Any]) throws -> Bool { try ServerTerminal.fixture(fields).endIsHeard }
-
-        XCTAssertFalse(try heard(["state": "finished", "news": 2, "seen": 1, "noted": 1]))
-        XCTAssertTrue(try heard(["state": "finished", "news": 2, "seen": 2, "noted": 0]))
-        XCTAssertTrue(try heard(["state": "finished", "news": 2, "seen": 0, "noted": 2]))
-        XCTAssertFalse(try heard(["state": "live", "news": 2, "seen": 2, "noted": 0]))
+        XCTAssertEqual(every.children?.map(\.pane.address), ["t2", "t4"])
+        XCTAssertEqual(closed.reason, .noChildren)
+        XCTAssertEqual(WaitAnswer.exitCode(for: closed), 0)
+        XCTAssertEqual(news.children?.map(\.pane.address), ["t3"])
+        XCTAssertEqual(message.children?.map(\.pane.address), ["t2"])
     }
 
     func test_aMessageCarriesItsSendersAddressAndName() async throws {
