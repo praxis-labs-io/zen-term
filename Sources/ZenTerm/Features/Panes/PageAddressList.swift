@@ -35,6 +35,11 @@ struct PageAddressList: Equatable {
         var pick: Pick
     }
 
+    private struct PageKey: Hashable {
+        var name: String
+        var address: String?
+    }
+
     private(set) var sections: [FieldSuggestions.Section] = []
     private var picks: [Pick] = []
 
@@ -43,12 +48,13 @@ struct PageAddressList: Equatable {
         history: [PageHistoryEntry], openPages: [OpenPage], recent: [RecentPage], workspace: URL?, machine: String?
     ) {
         addSection("This Pane") {
-            history.map { entry in
+            let rows = history.map { entry in
                 let content = PaneCanvasController.pageHeaderContent(
                     title: entry.title, url: entry.url, file: entry.file, contentType: entry.contentType,
                     favicon: entry.favicon, workspace: workspace)
                 return Row(content: content, isFile: entry.file != nil, pick: .history(entry.id))
             }
+            return Self.nearestOfEachPage(rows, to: history.firstIndex { $0.offset <= 0 } ?? 0)
         }
         addSection("Open Pages") {
             openPages.map { page in
@@ -92,7 +98,7 @@ struct PageAddressList: Equatable {
     private mutating func addSection(_ caption: String, showing limit: Int = .max, rows: () -> [Row]) {
         let suggestions = rows().map { row in
             picks.append(row.pick)
-            let name = Self.isPlaceholder(row.content.name) ? "" : row.content.name
+            let name = Self.name(of: row)
             let address = row.content.address ?? HeaderAddress(full: "")
             return FieldSuggestions.Suggestion(
                 id: picks.count - 1, text: [name, address.full].joined(separator: " "),
@@ -101,6 +107,19 @@ struct PageAddressList: Equatable {
         }
         guard !suggestions.isEmpty else { return }
         sections.append(FieldSuggestions.Section(caption: caption, suggestions: suggestions, shownLimit: limit))
+    }
+
+    // `rows` are newest first, so the forward one of two as near `current` is kept.
+    private static func nearestOfEachPage(_ rows: [Row], to current: Int) -> [Row] {
+        let pages = Dictionary(grouping: rows.indices) { index in
+            PageKey(name: name(of: rows[index]), address: rows[index].content.address?.full)
+        }
+        let nearest = pages.values.compactMap { $0.min { abs($0 - current) < abs($1 - current) } }
+        return nearest.sorted().map { rows[$0] }
+    }
+
+    private static func name(of row: Row) -> String {
+        isPlaceholder(row.content.name) ? "" : row.content.name
     }
 
     private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
