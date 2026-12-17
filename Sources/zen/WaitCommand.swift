@@ -12,10 +12,10 @@ struct WaitCommand: AsyncParsableCommand {
         discussion:
             "Exits 0 when the program exited 0, the text appeared, the agent stopped or the page reached the URL, 4 "
             + "when the program exited with another code or none, or the page closed first, 5 on timeout and 6 "
-            + "on a message. --pretty prints one key: value line per fact, such as reason, from, pane, status, says, "
-            + "exit code and output file, then the last lines a program printed. from is who sent the message, which "
-            + "arrives as your input. A page's value is JSON on one line. A pane an agent closed is counted, not "
-            + "listed.")
+            + "on a message. --pretty prints one key: value line per fact, such as reason, from, pane, status, "
+            + "status text, program exit code and output file, then the last lines a program printed. from is who sent "
+            + "the message, which arrives as your input. status text is from the agent's status report, not the "
+            + "message. A page's value is JSON on one line. A pane an agent closed is counted, not listed.")
 
     @OptionGroup var connection: ConnectionOptions
 

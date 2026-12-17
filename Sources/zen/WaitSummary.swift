@@ -6,13 +6,13 @@ enum WaitSummary {
     static let longest = 9
 
     static func text(_ result: WaitResult) throws -> String {
-        var lines = ["reason: \(result.reason.rawValue)"]
+        var lines = ["reason: \(reason(of: result))"]
         if let sender = sender(of: result) { lines.append("from: \(sender)") }
         if let value = result.value { lines.append("value: \(try JSONOutput.line(value))") }
         if let url = result.url { lines.append("url: \(oneLine(url))") }
         if let pane = result.pane { lines += facts(of: pane) }
         if result.reason == .exited, result.children == nil {
-            lines.append("exit code: \(exitCode(result.exitCode))")
+            lines.append("program exit code: \(exitCode(result.exitCode))")
             if let end = result.endedByUser { lines.append("ended by user: \(end)") }
         }
         if result.reason == .timeout, let capped = result.timeoutCapped {
@@ -29,6 +29,12 @@ enum WaitSummary {
         (["pane: \(run.address)"] + firstTask(run.firstTask)).joined(separator: "\n")
     }
 
+    // A page's message is the value printed here. Any other reaches the caller's pane as input.
+    private static func reason(of result: WaitResult) -> String {
+        let arrives = result.reason == .message && result.value == nil
+        return result.reason.rawValue + (arrives ? ", arrives as your input" : "")
+    }
+
     // A message with no sender is one a person typed, except a page's, which has a value.
     private static func sender(of result: WaitResult) -> String? {
         if let from = result.from { return label(from, result.fromName) }
@@ -40,7 +46,7 @@ enum WaitSummary {
         var lines = ["pane: \(label(pane))"] + firstTask(pane.firstTask)
         if let agent = pane.agent {
             lines.append("status: \(status(of: agent))")
-            if let says = says(agent) { lines.append("says: \(says)") }
+            if let text = statusText(agent) { lines.append("status text: \(text)") }
         }
         return lines
     }
@@ -80,19 +86,19 @@ enum WaitSummary {
     private static func news(of child: WaitResult.Child) -> String {
         if child.reason == .exited {
             let end = child.endedByUser.map { ", ended by user: \($0)" } ?? ""
-            return "exited, exit code \(exitCode(child.exitCode))\(end)"
+            return "exited, program exit code \(exitCode(child.exitCode))\(end)"
         }
         let agent = child.pane.agent
         let words = [child.reason?.rawValue, agent.map(status)].compactMap { $0 }
         let facts = (words.isEmpty ? ["running"] : words) + firstTask(child.pane.firstTask).prefix(1)
-        return facts.joined(separator: ", ") + (agent.flatMap(says).map { ", says: \($0)" } ?? "")
+        return facts.joined(separator: ", ") + (agent.flatMap(statusText).map { ", status text: \($0)" } ?? "")
     }
 
     private static func status(of agent: ListResult.Agent) -> String {
         (agent.status?.rawValue ?? agent.state.rawValue) + (agent.kind.map { " on \($0.rawValue)" } ?? "")
     }
 
-    private static func says(_ agent: ListResult.Agent) -> String? {
+    private static func statusText(_ agent: ListResult.Agent) -> String? {
         agent.msg.map(oneLine).flatMap { $0.isEmpty ? nil : $0 }
     }
 
