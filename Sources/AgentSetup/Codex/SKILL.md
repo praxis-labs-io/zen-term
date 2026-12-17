@@ -33,14 +33,6 @@ edited, newer, or current integration.
 - `zen context` prints where you run: your pane, your machine, and as a helper,
   your parent and how to report to it. A trusted SessionStart hook loads this
   context when Codex starts inside ZenTerm.
-- Codex's sandbox blocks `zen` from reaching ZenTerm. Ask for approval to run
-  it outside the sandbox. If it still can't reach ZenTerm once approved, your
-  permission profile keeps it sandboxed: tell the user.
-- A session on Codex's shared server can get another pane's identity. Check the
-  pane `zen context` names against what you know, such as your folder and task,
-  and name every target explicitly instead of relying on the default. A target
-  doesn't change who a helper reports to: on a mismatch, start none and tell
-  the user.
 - `$HC_TERMINAL_ID` is the terminal ID on the server where your shell runs.
   `$ZEN_PANE`, when set, is the local integer nav token. An optional pane
   target defaults to your pane.
@@ -121,8 +113,11 @@ Hand work to helper agents in panes, not built-in subagents, so the user can
 watch and steer them. Keep built-in subagents for quick lookups.
 
 Use an agent configured with the zen skill and session integration. This
-example uses Pi. Use an agent that reports readiness for automatic first-task
-delivery with `--task` or `--task-file`.
+example uses Pi. Start a Codex helper that needs `zen` with
+`codex --no-daemon`: on Codex's shared server it can get another pane's
+identity. A one-off `codex review` needs no flag. Use an agent that reports
+readiness for automatic first-task delivery with `--task` or `--task-file`.
+Codex does not.
 
 ```sh
 zen pane run --name review --task "Review src/auth for token leaks. Report findings only, change nothing." pi
@@ -137,14 +132,6 @@ zen pane close review           # once you have its result
 - Start helpers in a folder Pi already trusts (the repo, or your own folder).
   An untrusted folder stops a new Pi at its trust prompt, so its task is never
   sent, and answering that prompt is the user's choice.
-- For a plain review by Codex, run a one-off `codex review`. It is done when
-  the wait answers `exited`; a `stopped` answer can come earlier:
-  `zen pane run --name review --wait --timeout 600 -- codex review --base origin/main`.
-- Open an interactive Codex only when you or the user need to steer it, and
-  close it once you have read its result:
-  `zen pane run --name fix --task "Fix the flaky login test." -- codex --no-daemon`.
-  The flag gives the pane its own identity and its own server, about 300 MB
-  while open. On Codex's shared server it can get another pane's identity.
 - Use `--task-file <path>` in place of `--task` to give a helper its first
   message from a local UTF-8 file.
 - With a first task, `zen pane run` answers once the task is sent, or says why not
