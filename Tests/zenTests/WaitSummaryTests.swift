@@ -26,7 +26,7 @@ struct WaitSummaryTests {
             try WaitSummary.text(result) == """
                 reason: exited
                 pane: t7 tests
-                exit code: 3
+                program exit code: 3
                 output file: /out/1-34.txt
                 last lines:
                   line 37
@@ -44,7 +44,7 @@ struct WaitSummaryTests {
         let lines = try WaitSummary.text(result).split(separator: "\n")
 
         #expect(lines.count == 9)
-        #expect(lines.contains("exit code: unknown"))
+        #expect(lines.contains("program exit code: unknown"))
         #expect(lines.contains("ended by user: close"))
         #expect(lines.contains("first task: not sent, blocked"))
         #expect(lines.last == "  line 40")
@@ -56,7 +56,7 @@ struct WaitSummaryTests {
         let whole = try WaitSummary.text(WaitResult(reason: .exited, exitCode: 0, text: "ok", pane: Self.pane()))
 
         #expect(cut.contains("\nmore output: zen pane read t7 --lines 40\n"))
-        #expect(whole == "reason: exited\npane: t7 tests\nexit code: 0\nlast lines:\n  ok")
+        #expect(whole == "reason: exited\npane: t7 tests\nprogram exit code: 0\nlast lines:\n  ok")
     }
 
     @Test func aMessageNamesWhoSentIt() throws {
@@ -66,10 +66,36 @@ struct WaitSummaryTests {
             reason: .message, value: .bool(true), pane: Self.pane(nil, token: 41, name: "options"))
         let news = WaitResult(reason: .exited, from: "t9", children: [])
 
-        #expect(try WaitSummary.text(agent).contains("\nfrom: air/t9 review\n"))
-        #expect(try WaitSummary.text(person).contains("\nfrom: the user\n"))
+        #expect(try WaitSummary.text(agent).contains("\nfrom: air/t9 review, message arrives as your input\n"))
+        #expect(try WaitSummary.text(person).contains("\nfrom: the user, message arrives as your input\n"))
         #expect(try WaitSummary.text(page).contains("\nfrom: 41 options\n"))
-        #expect(try WaitSummary.text(news).contains("\nfrom: t9"))
+        #expect(try WaitSummary.text(news).contains("\nfrom: t9, message arrives as your input"))
+    }
+
+    @Test func aMessageSaysItArrivesAsInput_apartFromTheSendersStatusText() throws {
+        let agent = ListResult.Agent(name: "claude", state: .waiting, status: .done, msg: "Waiting for your input")
+        let review = Self.pane("t9", name: "review", agent: agent)
+        let one = WaitResult(reason: .message, from: "t9", fromName: "review", pane: review)
+        let any = WaitResult(
+            reason: .message, from: "t9", fromName: "review", children: [WaitResult.Child(pane: review)])
+        let page = WaitResult(reason: .message, value: .bool(true), pane: Self.pane(nil, token: 41, name: "options"))
+
+        #expect(
+            try WaitSummary.text(one) == """
+                reason: message
+                from: t9 review, message arrives as your input
+                pane: t9 review
+                status: done
+                status text: Waiting for your input
+                """)
+        #expect(
+            try WaitSummary.text(any) == """
+                reason: message
+                from: t9 review, message arrives as your input
+                children:
+                  t9 review: done, status text: Waiting for your input
+                """)
+        #expect(try WaitSummary.text(page) == "reason: message\nfrom: 41 options\nvalue: true\npane: 41 options")
     }
 
     @Test func aPagesValueReadsBackExactlyFromItsLine() throws {
@@ -96,7 +122,7 @@ struct WaitSummaryTests {
                 reason: stopped
                 pane: t7 tests
                 status: blocked on question
-                says: Which port? reason: exited
+                status text: Which port? reason: exited
                 """)
     }
 
@@ -117,7 +143,7 @@ struct WaitSummaryTests {
             try WaitSummary.text(result) == """
                 reason: exited
                 children:
-                  t7 tests: exited, exit code 1
+                  t7 tests: exited, program exit code 1
                   t8 review: stopped, done
                   t9: working
                   t10 dev: running

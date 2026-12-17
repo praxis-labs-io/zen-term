@@ -923,21 +923,21 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
 ### Short wait answers
 
 With `--pretty`, a wait prints one `key: value` line per fact it has, in this order. Text a program or
-page wrote is kept to one line or indented two spaces, so it never reads as a key. The exit code is the
-same as without it.
+page wrote is kept to one line or indented two spaces, so it never reads as a key. `zen` exits with
+the same code as without it.
 
 | Key | Holds |
 | --- | --- |
 | `reason` | the answer's `reason` |
-| `from` | for a message, the sender's address and name, or `the user` |
+| `from` | for a message, the sender's address and name, or `the user`, and unless it has a `value`, that it arrives as your input |
 | `value` | a page's message as JSON on one line |
 | `url` | the URL a page went to |
 | `pane` | the pane's address, or its token when it has none, and its name |
 | `first task` | only when it was not sent: `kept` and the `first_task` reason while the server keeps it, else `not sent` and why |
 | `screen` | below it, the `first_task` `text` of a kept task |
 | `status` | the agent's status, with what it waits on: `blocked on question` |
-| `says` | the message in the agent's own report |
-| `exit code` | on `exited`, the program's code, or `unknown` |
+| `status text` | the `msg` in the agent's own status report, never the message that ended the wait |
+| `program exit code` | on `exited`, the program's code, or `unknown` |
 | `ended by user` | `quit` or `close` |
 | `timeout capped` | on `timeout`, the seconds waited when the asked timeout was longer |
 | `output file` | the file `zen pane run --wait` saved |
