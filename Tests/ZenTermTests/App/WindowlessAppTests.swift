@@ -68,6 +68,22 @@ struct WindowlessAppTests {
         #expect(error.code == .refused)
     }
 
+    @Test(
+        arguments: [
+            (ControlCommand.tabClose, "tab"), (.workspaceClose, "workspace"), (.paneClose, "pane"),
+        ], [nil, true])
+    func aCloseWithNoTargetOutsideAPane_asksForOne(_ close: (cmd: ControlCommand, kind: String), _ force: Bool?) {
+        guard case .failure(let error) = respond(close.cmd, ControlArgs(force: force)) else {
+            Issue.record("\(close.cmd.rawValue) closed something with no target")
+            return
+        }
+        #expect(
+            error
+                == ControlError(
+                    .badRequest,
+                    "Name the \(close.kind) to close: outside a pane, zen has no \(close.kind) of its own."))
+    }
+
     @Test func placingNeedsATerminalAddress() {
         guard case .failure(let error) = respond(.panePlace, ControlArgs(pane: .token(4))) else {
             Issue.record("pane.place took a token")

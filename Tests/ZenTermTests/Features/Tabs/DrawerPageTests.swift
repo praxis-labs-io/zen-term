@@ -171,13 +171,19 @@ final class DrawerPageTests {
     }
 
     @Test func aDrawerGivesWayToNoPageItsOwnPaneOpens_andToARelayedCallerOnlyForAPageItOpened() throws {
-        func refusal(_ held: PaneHandle, _ caller: ControlCaller) -> ControlErrorCode? {
-            ControlResponder.replacementRefusal(of: held, at: .right, for: caller)?.code
+        func refusal(
+            _ held: PaneHandle, _ caller: ControlCaller?, pane: ControlAddress.Pane? = nil
+        ) -> ControlErrorCode? {
+            let request = ControlRequest(
+                id: 1, cmd: .pageOpen, args: ControlArgs(force: true, pane: pane, drawer: .right), caller: caller)
+            return ControlResponder.replacementRefusal(of: held, at: .right, for: request)?.code
         }
         tab.toggleDrawer(.right)
         let shell = try #require(tab.drawerHandle(.right))
         #expect(refusal(shell, ControlCaller(pane: shell.token, cwd: nil)) == .refused)
         #expect(refusal(shell, ControlCaller(pane: 5, cwd: nil)) == nil)
+        #expect(refusal(shell, nil) == .badRequest, "a page replaced the front tab's drawer from outside a pane")
+        #expect(refusal(shell, nil, pane: .token(5)) == nil)
         #expect(refusal(shell, ControlCaller(pane: 5, cwd: nil, terminal: "air/t7")) == .refused)
 
         _ = tab.openDrawerPage(.init(address: "", record: .init(parent: 5)), at: .right, cwd: nil)
