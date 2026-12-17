@@ -66,10 +66,10 @@ struct WaitSummaryTests {
             reason: .message, value: .bool(true), pane: Self.pane(nil, token: 41, name: "options"))
         let news = WaitResult(reason: .exited, from: "t9", children: [])
 
-        #expect(try WaitSummary.text(agent).contains("\nfrom: air/t9 review\n"))
-        #expect(try WaitSummary.text(person).contains("\nfrom: the user\n"))
+        #expect(try WaitSummary.text(agent).contains("\nfrom: air/t9 review, message arrives as your input\n"))
+        #expect(try WaitSummary.text(person).contains("\nfrom: the user, message arrives as your input\n"))
         #expect(try WaitSummary.text(page).contains("\nfrom: 41 options\n"))
-        #expect(try WaitSummary.text(news).contains("\nfrom: t9"))
+        #expect(try WaitSummary.text(news).contains("\nfrom: t9, message arrives as your input"))
     }
 
     @Test func aMessageSaysItArrivesAsInput_apartFromTheSendersStatusText() throws {
@@ -82,16 +82,16 @@ struct WaitSummaryTests {
 
         #expect(
             try WaitSummary.text(one) == """
-                reason: message, arrives as your input
-                from: t9 review
+                reason: message
+                from: t9 review, message arrives as your input
                 pane: t9 review
                 status: done
                 status text: Waiting for your input
                 """)
         #expect(
             try WaitSummary.text(any) == """
-                reason: message, arrives as your input
-                from: t9 review
+                reason: message
+                from: t9 review, message arrives as your input
                 children:
                   t9 review: done, status text: Waiting for your input
                 """)

@@ -4,9 +4,10 @@ import ControlProtocol
 // page wrote kept to one line or indented, so it never reads as a key.
 enum WaitSummary {
     static let longest = 9
+    private static let arrives = ", message arrives as your input"
 
     static func text(_ result: WaitResult) throws -> String {
-        var lines = ["reason: \(reason(of: result))"]
+        var lines = ["reason: \(result.reason.rawValue)"]
         if let sender = sender(of: result) { lines.append("from: \(sender)") }
         if let value = result.value { lines.append("value: \(try JSONOutput.line(value))") }
         if let url = result.url { lines.append("url: \(oneLine(url))") }
@@ -29,17 +30,11 @@ enum WaitSummary {
         (["pane: \(run.address)"] + firstTask(run.firstTask)).joined(separator: "\n")
     }
 
-    // A page's message is the value printed here. Any other reaches the caller's pane as input.
-    private static func reason(of result: WaitResult) -> String {
-        let arrives = result.reason == .message && result.value == nil
-        return result.reason.rawValue + (arrives ? ", arrives as your input" : "")
-    }
-
-    // A message with no sender is one a person typed, except a page's, which has a value.
+    // A message with no sender is one a person typed, except a page's, which has a value. Only a page's is printed here.
     private static func sender(of result: WaitResult) -> String? {
-        if let from = result.from { return label(from, result.fromName) }
+        if let from = result.from { return label(from, result.fromName) + arrives }
         guard result.reason == .message else { return nil }
-        return result.value == nil ? "the user" : result.pane.map(label)
+        return result.value == nil ? "the user" + arrives : result.pane.map(label)
     }
 
     private static func facts(of pane: ListResult.Pane) -> [String] {

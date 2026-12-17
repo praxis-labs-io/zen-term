@@ -928,8 +928,8 @@ the same code as without it.
 
 | Key | Holds |
 | --- | --- |
-| `reason` | the answer's `reason`, and for a message with no `value`, that it arrives as your input |
-| `from` | for a message, the sender's address and name, or `the user` |
+| `reason` | the answer's `reason` |
+| `from` | for a message, the sender's address and name, or `the user`, and unless it has a `value`, that it arrives as your input |
 | `value` | a page's message as JSON on one line |
 | `url` | the URL a page went to |
 | `pane` | the pane's address, or its token when it has none, and its name |
