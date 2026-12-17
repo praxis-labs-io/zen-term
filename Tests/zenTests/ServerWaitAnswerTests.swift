@@ -106,6 +106,56 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(none.reason, .noChildren)
     }
 
+    func test_onlyTheShortFormLeavesOutAPaneAnAgentClosed_unlessItsCloseIsTheNewsThatEndedTheWait() async throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
+        func child(_ address: String, _ fields: [String: Any]) throws -> ServerTerminal {
+            let base: [String: Any] = ["address": address, "state": "finished", "parent": "t1"]
+            return try ServerTerminal.fixture(base.merging(fields) { $1 })
+        }
+        let all = try panes(
+            [
+                parent, child("t2", ["reason": "exited", "exit_code": 1]), child("t3", ["reason": "killed"]),
+                child("t4", ["reason": "killed", "ended_by_user": "close"]),
+            ], caller: "t1")
+        func ended(_ addresses: [String], _ reason: String = "children") throws -> ServerWait {
+            let children = addresses.map { ["terminal": $0, "ended": true, "reason": "exit", "children": []] }
+            return try wait(["terminal": "t1", "reason": reason, "children": children])
+        }
+        func answer(_ wait: ServerWait, _ mode: WaitChildren) async throws -> WaitResult {
+            try await ServerWaitAnswer.children(wait, mode, in: all, exitText: { _ in "" })
+        }
+
+        let every = try await answer(ended(["t2", "t3", "t4"]), .all)
+        let closed = try await answer(ended(["t3"]), .all)
+        let news = try await answer(ended(["t3"]), .any)
+        let message = try await answer(ended(["t2", "t3"], "message"), .any)
+
+        func shown(_ result: WaitResult) -> [String?]? {
+            result.children?.filter { !$0.closedByAgent }.map(\.pane.address)
+        }
+
+        XCTAssertEqual(every.children?.map(\.pane.address), ["t2", "t3", "t4"])
+        XCTAssertEqual(shown(every), ["t2", "t4"])
+        XCTAssertEqual(closed.reason, .stopped)
+        XCTAssertEqual(WaitAnswer.exitCode(for: closed), ZenFailure.programFailedCode)
+        XCTAssertEqual(try WaitSummary.text(closed), "reason: stopped\nclosed by an agent: 1")
+        XCTAssertEqual(shown(news), ["t3"])
+        XCTAssertEqual(shown(message), ["t2"])
+        XCTAssertFalse(try JSONOutput.text(every).contains("closedByAgent"))
+    }
+
+    func test_aMessageCarriesItsSendersAddressAndName() async throws {
+        let waited = try ServerTerminal.fixture(["address": "t7", "labels": ["zen.pane": "7"]])
+        let sender = try ServerTerminal.fixture(["address": "t9", "labels": ["zen.pane": "9", "zen.name": "review"]])
+        let message = try wait(["ended": false, "reason": "message", "from": "t9"])
+
+        let pane = try await ServerWaitAnswer.pane(message, in: panes([waited, sender]), exitText: noText)
+        let children = try await ServerWaitAnswer.children(message, .any, in: panes([sender]), exitText: noText)
+
+        XCTAssertEqual([pane.from, pane.fromName], ["t9", "review"])
+        XCTAssertEqual([children.from, children.fromName], ["t9", "review"])
+    }
+
     func test_anEndedPaneAnswersToItsTokenOrName_untilALiveOneTakesIt_theCallersFirst() throws {
         let caller = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
         let theirs = try ServerTerminal.fixture([

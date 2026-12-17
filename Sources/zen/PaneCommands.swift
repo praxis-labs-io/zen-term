@@ -114,6 +114,9 @@ struct PaneCommands: ParsableCommand {
                 "With --wait, seconds to wait before answering timeout, capped at \(ControlWire.longestPaneWait)."))
         var timeout: Int = ControlWire.defaultPaneWait
 
+        @Flag(help: WaitAnswer.prettyHelp)
+        var pretty = false
+
         @Option(
             help: ArgumentHelp(
                 "With --wait, answer once this text appears in the pane's output, matched as the pane opens, "
@@ -208,9 +211,9 @@ struct PaneCommands: ParsableCommand {
                 print("zen: \(machine) reports no home folder, so the pane runs there unshown.", to: &standardError)
             }
             if let answer = ran.wait {
-                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
+                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), pretty: pretty)
             } else {
-                print(try JSONOutput.text(ran.pane))
+                print(try wait && pretty ? WaitSummary.text(ran.pane) : JSONOutput.text(ran.pane))
                 if ran.leftAtShell { throw Self.leftAtShell }
             }
         }
@@ -459,6 +462,9 @@ struct PaneCommands: ParsableCommand {
                 "With --wait, seconds to wait before answering timeout, capped at \(ControlWire.longestPaneWait)."))
         var timeout: Int = ControlWire.defaultPaneWait
 
+        @Flag(help: WaitAnswer.prettyHelp)
+        var pretty = false
+
         func validate() throws {
             if trailing != nil, paneOption != nil { throw PaneTarget.namedTwice }
             guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
@@ -486,7 +492,7 @@ struct PaneCommands: ParsableCommand {
             let sent = try await verbs.send(
                 message, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
             if let answer = sent.wait {
-                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
+                try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), pretty: pretty)
             } else if sent.queued {
                 print(try JSONOutput.text(PaneSendResult(queued: true)))
             }

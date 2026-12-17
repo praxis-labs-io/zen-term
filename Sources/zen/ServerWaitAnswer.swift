@@ -14,12 +14,17 @@ enum ServerWaitAnswer {
         return WaitResult(
             reason: reason, exitCode: exited ? wait.exitCode.map(Int.init) : nil,
             text: exited ? try await read(wait.terminal, exitText) : nil,
-            endedByUser: exited ? wait.endedByUser?.rawValue : nil, pane: panes.listing(terminal))
+            endedByUser: exited ? wait.endedByUser?.rawValue : nil, from: wait.from,
+            fromName: senderName(wait, in: panes),
+            pane: panes.listing(terminal))
     }
 
+    // Marks a pane an agent closed, except in the news that ended an `any` wait: zen-server counts the caller's own
+    // closes as seen, so a closed pane there is one another agent closed.
     static func children(
         _ wait: ServerWait, _ mode: WaitChildren, in panes: ServerPanes, exitText: (String) async throws -> String
     ) async throws(ZenFailure) -> WaitResult {
+        let isNews = mode == .any && wait.reason == "children"
         var children: [WaitResult.Child] = []
         for child in wait.children {
             guard let terminal = panes.terminal(at: child.terminal) else { continue }
@@ -29,9 +34,16 @@ enum ServerWaitAnswer {
                 WaitResult.Child(
                     reason: reason, exitCode: exited ? child.exitCode.map(Int.init) : nil,
                     text: exited ? try await read(child.terminal, exitText) : nil,
-                    endedByUser: exited ? child.endedByUser?.rawValue : nil, pane: panes.listing(terminal)))
+                    endedByUser: exited ? child.endedByUser?.rawValue : nil, pane: panes.listing(terminal),
+                    closedByAgent: !isNews && terminal.reason == "killed" && terminal.endedByUser == nil))
         }
-        return WaitResult(reason: childrenReason(wait.reason, mode, children), children: children)
+        return WaitResult(
+            reason: childrenReason(wait.reason, mode, children), from: wait.from, fromName: senderName(wait, in: panes),
+            children: children)
+    }
+
+    private static func senderName(_ wait: ServerWait, in panes: ServerPanes) -> String? {
+        wait.from.flatMap(panes.terminal(at:)).flatMap { panes.listing($0).name }
     }
 
     // The last lines of a terminal's text, as the app reported a program's exit.
