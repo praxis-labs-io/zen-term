@@ -51,8 +51,6 @@ final class CommandCatalogTests: XCTestCase {
                 "Toggle Bottom Drawer", "Toggle Right Drawer",
                 "Close Tab",
                 "Split Horizontally", "Split Vertically",
-                "New Web Pane in New Tab", "New Web Pane Left", "New Web Pane Right", "New Web Pane Up",
-                "New Web Pane Down", "Page: Clear History",
                 "Focus Pane Left", "Focus Pane Down", "Focus Pane Up", "Focus Pane Right",
                 "Focus Previous Pane", "Focus Next Pane",
                 "Resize Pane Left", "Resize Pane Down", "Resize Pane Up", "Resize Pane Right",
@@ -62,6 +60,8 @@ final class CommandCatalogTests: XCTestCase {
                 "Jump to Previous Prompt", "Jump to Next Prompt", "Scroll to Selection",
                 "Clear Screen", "Paste Selection", "Write Screen to File",
                 "Write Screen to File, Copy Path", "Write Screen to File and Open",
+                "New Web Pane in New Tab", "New Web Pane Left", "New Web Pane Right", "New Web Pane Up",
+                "New Web Pane Down", "Page: Clear History",
                 "New Tool Float…",
                 "Fill Screen", "Toggle Sidebar", "Focus Sidebar", "Peek Sidebar", "Close Window",
                 "Settings…", "Reload Config", "Check for Updates",
@@ -95,7 +95,7 @@ final class CommandCatalogTests: XCTestCase {
             XCTAssertFalse(seen.contains(category), "category \(category) is not contiguous")
             seen.append(category)
         }
-        XCTAssertEqual(seen, ["Workspaces", "Tabs", "Panes", "Terminal", "Tools", "Window", "App"])
+        XCTAssertEqual(seen, ["Workspaces", "Tabs", "Panes", "Terminal", "Web", "Tools", "Window", "App"])
     }
 
     func test_selectTab_expandsPerTab() {
@@ -256,11 +256,11 @@ final class CommandCatalogTests: XCTestCase {
         }
     }
 
-    func test_webPaneCommands_arePaneCommands_withNoDefaultShortcut() {
+    func test_webPaneCommands_areWebCommands_withNoDefaultShortcut() {
         for placement in WebPanePlacement.allCases {
             let chord = ReservedChord.newWebPane(placement)
             let spec = CommandCatalog.spec(for: chord)
-            XCTAssertEqual(spec.category, .panes, spec.title)
+            XCTAssertEqual(spec.category, .web, spec.title)
             XCTAssertEqual(spec.icon, .web, spec.title)
             XCTAssertEqual(spec.shortcut, "", spec.title)
             XCTAssertTrue(chord.isEditableInSettings, spec.title)
@@ -271,6 +271,7 @@ final class CommandCatalogTests: XCTestCase {
     func test_clearPageHistory_isAPaletteCommand_withNoDefaultShortcut() {
         let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .clearPageHistory }
 
+        XCTAssertEqual(entry?.category, .web)
         XCTAssertEqual(entry?.title, "Page: Clear History")
         XCTAssertEqual(entry?.shortcut, "")
         XCTAssertEqual(ReservedChord(token: "clear_page_history"), .clearPageHistory)
@@ -300,7 +301,7 @@ final class CommandCatalogTests: XCTestCase {
             ])
         XCTAssertEqual(
             rows.map(\.action), WebPanePlacement.allCases.map { .openPage(address: "linear.app", placement: $0) })
-        XCTAssertTrue(rows.allSatisfy { $0.shortcut.isEmpty && $0.icon == .web })
+        XCTAssertTrue(rows.allSatisfy { $0.category == .web && $0.shortcut.isEmpty && $0.icon == .web })
     }
 
     func test_aRemotePathListsOpenRowsWithoutLookingOnThisMac() async {

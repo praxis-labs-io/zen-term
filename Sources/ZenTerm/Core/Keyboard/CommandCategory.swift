@@ -1,5 +1,5 @@
 enum CommandCategory: CaseIterable {
-    case workspaces, tabs, panes, terminal, tools, window, app
+    case workspaces, tabs, panes, terminal, web, tools, window, app
 
     var title: String {
         switch self {
@@ -7,6 +7,7 @@ enum CommandCategory: CaseIterable {
         case .tabs: return "Tabs"
         case .panes: return "Panes"
         case .terminal: return "Terminal"
+        case .web: return "Web"
         case .window: return "Window"
         case .tools: return "Tools"
         case .app: return "App"
@@ -19,6 +20,7 @@ enum CommandCategory: CaseIterable {
         case .tabs: return .tab
         case .panes: return .pane
         case .terminal: return .terminal
+        case .web: return .web
         case .window: return .window
         case .tools: return .tool
         case .app: return .app
