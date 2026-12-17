@@ -67,15 +67,9 @@ struct PaneSnapshotCaptureTests {
         #expect(error.code == .refused)
     }
 
-    @Test func aSizeThatDiffers_isTheLockedScreen_orAWindowThatMoved() throws {
-        let window = CGSize(width: 900, height: 560)
-        let captured = CGSize(width: 810, height: 504)
-        #expect(throws: PaneSnapshot.ScreenLocked.self) {
-            try PaneSnapshot.checkSize(captured, of: window, isScreenLocked: true)
-        }
-        #expect(throws: ControlError.self) {
-            try PaneSnapshot.checkSize(captured, of: window, isScreenLocked: false)
-        }
-        try PaneSnapshot.checkSize(window, of: window, isScreenLocked: true)
+    @Test func aFailedWindowCapture_isTheLockedScreen_elseItsOwnError() {
+        let moved = ControlError(.failed, "The window moved while it was captured.")
+        #expect(PaneSnapshot.cause(of: moved, isScreenLocked: true) is PaneSnapshot.ScreenLocked)
+        #expect((PaneSnapshot.cause(of: moved, isScreenLocked: false) as? ControlError)?.message == moved.message)
     }
 }

@@ -404,13 +404,13 @@ refused over its work. An agent that quits while its pane stays open closes noth
 
 Writes a PNG of the pane as it shows, a terminal or a page, header and corners included, at the
 window's backing scale, and answers `capture: "window"`. A page in a tab or drawer that is not showing,
-or any page while the screen is locked, is drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
+or whose window macOS will not capture because the screen is locked, is drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
 one showing a failed load is `failed` with the error, and so is one in a drawer that has not opened since
 the app launched, which has no size to draw at.
 It writes to `path`, which must be absolute, or else to a new file in
 `Caches/ZenTerm/snapshots`, which keeps the newest 64 automatic saves, readable only by the user.
 A terminal in a tab that is not showing is `refused`, naming the tab, and so are a pane covered by a
-float and any terminal while the screen is locked. A refused snapshot writes nothing.
+float and a terminal whose window macOS will not capture because the screen is locked. A refused snapshot writes nothing.
 
 ```json
 {"address":"t7","capture":"window","pane":55,"path":"/Users/me/Library/Caches/ZenTerm/snapshots/55-1797057879000.png","width":1100,"height":2200,"scale":2}

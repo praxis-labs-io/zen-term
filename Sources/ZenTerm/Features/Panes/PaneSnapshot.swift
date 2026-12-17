@@ -90,7 +90,13 @@ enum PaneSnapshot {
             throw notShowing(token)
         }
         let rect = chrome.convert(chrome.bounds, to: nil)
-        let (image, scale) = try await capture(window)
+        let image: CGImage
+        let scale: CGFloat
+        do {
+            (image, scale) = try await capture(window)
+        } catch {
+            throw cause(of: error, isScreenLocked: isScreenLocked())
+        }
         guard isInShownTab(), isShowing(chrome, in: window) else { throw notShowing(token) }
         guard PaneGeometry.chrome(of: content) === chrome, chrome.convert(chrome.bounds, to: nil) == rect else {
             throw ControlError(.failed, "Pane \(token) moved while it was captured.")
@@ -127,10 +133,8 @@ enum PaneSnapshot {
     }
 
     // On a locked screen whose display sleeps, macOS reports every window at 90% of its size and captures none.
-    static func checkSize(_ captured: CGSize, of window: CGSize, isScreenLocked: Bool) throws {
-        guard captured != window else { return }
-        if isScreenLocked { throw ScreenLocked() }
-        throw ControlError(.failed, "The window moved while it was captured.")
+    static func cause(of failure: any Error, isScreenLocked: Bool) -> any Error {
+        isScreenLocked ? ScreenLocked() : failure
     }
 
     // AppKit reports no lock state, and CoreGraphics exports no constant for this key.
@@ -147,7 +151,9 @@ enum PaneSnapshot {
             throw ControlError(.failed, "The window could not be captured.")
         }
         let filter = SCContentFilter(desktopIndependentWindow: shared)
-        try checkSize(filter.contentRect.size, of: window.frame.size, isScreenLocked: isScreenLocked())
+        guard filter.contentRect.size == window.frame.size else {
+            throw ControlError(.failed, "The window moved while it was captured.")
+        }
         let scale = CGFloat(filter.pointPixelScale)
         let configuration = SCStreamConfiguration()
         configuration.width = Int(filter.contentRect.width * scale)
