@@ -7,9 +7,17 @@ final class PageFixture {
     let page: PageSurface
     let folder: URL
 
-    init(
+    convenience init(
         _ html: String, files: [String: String] = [:], downloadsFolder: URL? = nil, size: NSSize = .zero
     ) async throws {
+        try self.init(deferred: html, files: files, downloadsFolder: downloadsFolder, size: size)
+        let load = await page.settled(within: 10)
+        if let error = load.error { throw FixtureError(reason: error) }
+    }
+
+    init(
+        deferred html: String, files: [String: String] = [:], downloadsFolder: URL? = nil, size: NSSize = .zero
+    ) throws {
         folder = FileManager.default.temporaryDirectory.appending(path: "PageKitTests-\(UUID().uuidString)")
         page = PageSurface(downloadsFolder: downloadsFolder ?? folder.appending(path: "Downloads"))
         page.view.setFrameSize(size)
@@ -20,8 +28,6 @@ final class PageFixture {
         let file = folder.appending(path: "index.html")
         try html.write(to: file, atomically: true, encoding: .utf8)
         page.load(file)
-        let load = await page.settled(within: 10)
-        if let error = load.error { throw FixtureError(reason: error) }
     }
 
     func end() {
