@@ -124,9 +124,11 @@ struct ServerPaneVerbs {
             throw ServerLayout.failure(.badRequest, "pane.wait waits on children from a pane.")
         }
         return try await server.call { connection in
+            let heard = try await connection.terminals(includingFinished: true).filter(\.endIsHeard).map(\.address)
             let wait = try await connection.wait(on: nil, children: mode.rawValue, seconds: seconds, caller: caller)
             let panes = try await ServerPanes.read(connection, caller: caller, shown: freshlyShown())
-            return try await ServerWaitAnswer.children(wait, mode, in: panes, exitText: exitText(connection))
+            return try await ServerWaitAnswer.children(
+                wait, mode, heard: Set(heard), in: panes, exitText: exitText(connection))
         }
     }
 

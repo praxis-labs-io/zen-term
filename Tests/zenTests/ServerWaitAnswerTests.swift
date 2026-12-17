@@ -106,6 +106,53 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertEqual(none.reason, .noChildren)
     }
 
+    func test_childrenLeaveOutAnEndTheCallerKnewAndAPaneAnAgentClosed_andKeepOneAPersonClosed() async throws {
+        let parent = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
+        func child(_ address: String, _ fields: [String: Any]) throws -> ServerTerminal {
+            let base: [String: Any] = ["address": address, "state": "finished", "parent": "t1"]
+            return try ServerTerminal.fixture(base.merging(fields) { $1 })
+        }
+        let all = try panes(
+            [
+                parent, child("t2", ["reason": "exited", "exit_code": 1]), child("t3", ["reason": "killed"]),
+                child("t4", ["reason": "killed", "ended_by_user": "close"]),
+                child("t5", ["reason": "exited", "exit_code": 0]),
+            ], caller: "t1")
+        let ends = ["t2", "t3", "t4", "t5"].map { address -> [String: Any] in
+            ["terminal": address, "ended": true, "reason": "exit", "exit_code": 0, "children": []]
+        }
+        let ended = try wait(["terminal": "t1", "reason": "children", "children": ends])
+
+        let some = try await ServerWaitAnswer.children(ended, .all, heard: ["t2"], in: all, exitText: { _ in "" })
+        let none = try await ServerWaitAnswer.children(
+            ended, .all, heard: ["t2", "t4", "t5"], in: all, exitText: noText)
+
+        XCTAssertEqual(some.children?.map(\.pane.address), ["t4", "t5"])
+        XCTAssertEqual(none.reason, .noChildren)
+        XCTAssertEqual(WaitAnswer.exitCode(for: none), 0)
+    }
+
+    func test_anEndIsHeardOnceItsParentSawItOrANoteToldIt() throws {
+        func heard(_ fields: [String: Any]) throws -> Bool { try ServerTerminal.fixture(fields).endIsHeard }
+
+        XCTAssertFalse(try heard(["state": "finished", "news": 2, "seen": 1, "noted": 1]))
+        XCTAssertTrue(try heard(["state": "finished", "news": 2, "seen": 2, "noted": 0]))
+        XCTAssertTrue(try heard(["state": "finished", "news": 2, "seen": 0, "noted": 2]))
+        XCTAssertFalse(try heard(["state": "live", "news": 2, "seen": 2, "noted": 0]))
+    }
+
+    func test_aMessageCarriesItsSendersAddressAndName() async throws {
+        let waited = try ServerTerminal.fixture(["address": "t7", "labels": ["zen.pane": "7"]])
+        let sender = try ServerTerminal.fixture(["address": "t9", "labels": ["zen.pane": "9", "zen.name": "review"]])
+        let message = try wait(["ended": false, "reason": "message", "from": "t9"])
+
+        let pane = try await ServerWaitAnswer.pane(message, in: panes([waited, sender]), exitText: noText)
+        let children = try await ServerWaitAnswer.children(message, .any, in: panes([sender]), exitText: noText)
+
+        XCTAssertEqual([pane.from, pane.fromName], ["t9", "review"])
+        XCTAssertEqual([children.from, children.fromName], ["t9", "review"])
+    }
+
     func test_anEndedPaneAnswersToItsTokenOrName_untilALiveOneTakesIt_theCallersFirst() throws {
         let caller = try ServerTerminal.fixture(["address": "t1", "labels": ["zen.pane": "1"]])
         let theirs = try ServerTerminal.fixture([

@@ -14,15 +14,22 @@ enum ServerWaitAnswer {
         return WaitResult(
             reason: reason, exitCode: exited ? wait.exitCode.map(Int.init) : nil,
             text: exited ? try await read(wait.terminal, exitText) : nil,
-            endedByUser: exited ? wait.endedByUser?.rawValue : nil, pane: panes.listing(terminal))
+            endedByUser: exited ? wait.endedByUser?.rawValue : nil, from: wait.from,
+            fromName: senderName(wait, in: panes),
+            pane: panes.listing(terminal))
     }
 
+    // `heard` names the children whose end the caller knew as the wait began. One closed without the user, by its
+    // parent or another agent, is no news either.
     static func children(
-        _ wait: ServerWait, _ mode: WaitChildren, in panes: ServerPanes, exitText: (String) async throws -> String
+        _ wait: ServerWait, _ mode: WaitChildren, heard: Set<String> = [], in panes: ServerPanes,
+        exitText: (String) async throws -> String
     ) async throws(ZenFailure) -> WaitResult {
         var children: [WaitResult.Child] = []
         for child in wait.children {
-            guard let terminal = panes.terminal(at: child.terminal) else { continue }
+            guard let terminal = panes.terminal(at: child.terminal), !heard.contains(child.terminal),
+                !(terminal.reason == "killed" && terminal.endedByUser == nil)
+            else { continue }
             let reason = childReason(child.reason)
             let exited = reason == .exited
             children.append(
@@ -31,7 +38,13 @@ enum ServerWaitAnswer {
                     text: exited ? try await read(child.terminal, exitText) : nil,
                     endedByUser: exited ? child.endedByUser?.rawValue : nil, pane: panes.listing(terminal)))
         }
-        return WaitResult(reason: childrenReason(wait.reason, mode, children), children: children)
+        return WaitResult(
+            reason: childrenReason(wait.reason, mode, children), from: wait.from, fromName: senderName(wait, in: panes),
+            children: children)
+    }
+
+    private static func senderName(_ wait: ServerWait, in panes: ServerPanes) -> String? {
+        wait.from.flatMap(panes.terminal(at:)).flatMap { panes.listing($0).name }
     }
 
     // The last lines of a terminal's text, as the app reported a program's exit.

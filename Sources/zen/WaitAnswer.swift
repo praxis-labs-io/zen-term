@@ -1,9 +1,12 @@
+import ArgumentParser
 import ControlProtocol
 
 // A wait prints its answer whatever it was, and its exit code says whether the thing waited on went as hoped.
 enum WaitAnswer {
-    static func print(_ result: WaitResult) throws {
-        Swift.print(try JSONOutput.text(result))
+    static let jsonHelp: ArgumentHelp = "With --wait, print the whole answer as JSON."
+
+    static func print(_ result: WaitResult, json: Bool) throws {
+        Swift.print(try json ? JSONOutput.text(result) : WaitSummary.text(result))
         let code = exitCode(for: result)
         if code != 0 { throw ZenFailure.answered(code) }
     }

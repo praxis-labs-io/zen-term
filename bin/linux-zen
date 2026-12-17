@@ -127,7 +127,7 @@ test "$claude" = "Skipped Claude Code setup: current. The installed integration 
 test "$pi" = "Skipped Pi setup: current. The installed integration matches this build."
 test -s /root/.claude/hooks/zenterm-context.sh
 test -s /root/.pi/agent/extensions/zenterm.js
-answer="$(zen pane run --wait --timeout 30 --cwd /root -- printf zen-smoke)"
+answer="$(zen pane run --wait --json --timeout 30 --cwd /root -- printf zen-smoke)"
 printf '%s\n' "$answer"
 printf '%s\n' "$answer" | grep -Eq '"text"[[:space:]]*:[[:space:]]*"zen-smoke"'
 SMOKE
