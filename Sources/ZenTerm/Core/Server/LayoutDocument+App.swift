@@ -55,13 +55,13 @@ nonisolated extension LayoutDocument.Tab {
         }
     }
 
-    var pagesByToken: [Int: LayoutDocument.Page] {
+    var pageTerminalsByToken: [Int: LayoutDocument.Terminal] {
         Dictionary(
-            terminals.compactMap { terminal in
-                terminal.page.flatMap { page in page.token.map { ($0, page) } }
-            }
+            terminals.compactMap { terminal in terminal.page?.token.map { ($0, terminal) } }
         ) { first, _ in first }
     }
+
+    var pagesByToken: [Int: LayoutDocument.Page] { pageTerminalsByToken.compactMapValues(\.page) }
 }
 
 nonisolated extension LayoutDocument {

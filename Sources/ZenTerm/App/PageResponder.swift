@@ -87,7 +87,8 @@ struct PageResponder {
                 let targetFolder = place.window.controller(place.tab)?.sessionCWD
                 let callerFolder = request.caller?.cwd.map { URL(fileURLWithPath: $0, isDirectory: true) }
                 let folder = local ? callerFolder ?? targetFolder : targetFolder
-                page.load(try PageAddress.url(from: address, folder: folder, local: local, requiringFile: true))
+                let url = try PageAddress.url(from: address, folder: folder, local: local, requiringFile: true)
+                page.load(PageAgentNavigation(url: url))
             } catch {
                 return reply(.failure(ControlError(.badRequest, error.message)))
             }
@@ -103,6 +104,7 @@ struct PageResponder {
                                 .refused, "Page \(place.pane.token) has nothing to go \(direction) to.")))
                 }
                 answerSettled(place.pane.token, waitingFor: request.args.waitFor, reply: reply)
+                if await page.settled(within: waits.settle).error == nil { page.keepShownAsAgentNavigation() }
             }
             return
         case (nil, .reload?):

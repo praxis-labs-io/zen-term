@@ -212,6 +212,30 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertNil(legacy.agentID)
     }
 
+    func test_anAgentsNavigationRoundTrips_andLeavesTheSchemaAnOlderAppReads() throws {
+        let url = try XCTUnwrap(URL(string: "http://localhost:3000/b"))
+        let navigation = LayoutDocument.AgentNavigation(id: UUID(), url: url)
+        func document(_ navigation: LayoutDocument.AgentNavigation?) -> LayoutDocument {
+            let page = LayoutDocument.Page(
+                url: "http://localhost:3000/a", token: 12, agentID: "server/t9", agentNavigation: navigation)
+            let tab = LayoutDocument.Tab(
+                key: UUID(), name: nil, panes: .leaf(.init(cwd: nil, page: page)), drawers: .init(), floats: [])
+            return LayoutDocument(workspaces: [
+                .init(
+                    key: UUID(), folder: "/repo", configured: false, name: nil, pinnedName: nil, worktree: nil,
+                    tabs: [tab])
+            ])
+        }
+        let written = document(navigation)
+
+        XCTAssertEqual(try LayoutDocument.decode(written.encoded()), written)
+        XCTAssertEqual(written.schema, document(nil).schema)
+        XCTAssertNil(
+            try JSONDecoder().decode(
+                LayoutDocument.Page.self, from: json(#"{"url":"https://example.com","token":18}"#)
+            ).agentNavigation)
+    }
+
     func test_aDrawersPageKeepsItsSessionState_acrossADocumentWrittenWithoutThem() {
         let page = LayoutDocument.Terminal(
             cwd: "/repo",

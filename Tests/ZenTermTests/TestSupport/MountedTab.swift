@@ -17,11 +17,11 @@ final class MountedTab {
     private(set) var toasts: [ToastContent] = []
     private(set) var headerChords: [ReservedChord] = []
 
-    init(size: NSSize = NSSize(width: 1200, height: 700)) {
+    init(key: UUID = UUID(), size: NSSize = NSSize(width: 1200, height: 700)) {
         Motion.isReduceMotionEnabled = { true }
         let spawns = spawns
         tab = TabController(
-            initialCWD: nil,
+            key: key, initialCWD: nil,
             makeSurface: {
                 let surface = RecordingSurface()
                 spawns.all.append(surface)

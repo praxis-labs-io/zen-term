@@ -607,12 +607,22 @@ final class PaneCanvasController: NSObject {
         guard case .page(let address, let agentID)? = registry.opening(for: id) else { return nil }
         return LayoutDocument.Page(
             url: address, token: tokenByLeaf[id], sessionState: storedPagesByLeaf[id]?.sessionState,
-            servedFolders: storedPagesByLeaf[id]?.servedFolders, agentID: agentID)
+            servedFolders: storedPagesByLeaf[id]?.servedFolders, agentID: agentID,
+            agentNavigation: storedPagesByLeaf[id]?.agentNavigation)
     }
 
     // Another writer's tree: a pane whose address stays keeps its surface, and one that left detaches before it goes.
-    // A page has no address, so its token matches it, and it keeps the address it shows here.
+    // A page has no terminal, so its token matches it, and it keeps the URL it shows here until an agent navigates it.
     func apply(
+        _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+    ) {
+        applyTree(layout, address: address, detach: detach)
+        for stored in layout.terminals.compactMap(\.page) {
+            stored.token.flatMap(leafID(token:)).flatMap(registry.page(for:))?.follow(stored)
+        }
+    }
+
+    private func applyTree(
         _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
     ) {
         guard Self.shape(of: layout) != Self.shape(of: self.layout(address: address)) else { return }

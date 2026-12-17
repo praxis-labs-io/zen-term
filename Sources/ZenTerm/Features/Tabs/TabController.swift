@@ -466,7 +466,13 @@ final class TabController: NSObject {
         let stored: [(DrawerEdge, LayoutDocument.Terminal?)] = [
             (.bottom, tab.drawers.bottom), (.right, tab.drawers.right),
         ]
-        for (edge, stored) in stored where !keepsDrawer(edge, for: stored) {
+        var replacedWhileOpen: Set<DrawerEdge> = []
+        for (edge, stored) in stored {
+            if keepsDrawer(edge, for: stored) {
+                followDrawerPage(edge, stored)
+                continue
+            }
+            if drawers[edge]?.page != nil, openDrawers.contains(edge) { replacedWhileOpen.insert(edge) }
             drawers[edge]?.surface.map { detach([$0]) }
             closeDrawer(edge, by: .agent)
         }
@@ -477,7 +483,8 @@ final class TabController: NSObject {
         }
         for (edge, stored) in stored where drawers[edge] == nil {
             if stored?.page != nil {
-                restoreDrawer(edge, stored, open: false)
+                restoreDrawer(edge, stored, open: replacedWhileOpen.contains(edge))
+                if replacedWhileOpen.contains(edge) { relayoutPanels() }
             } else if let terminal = unshown(stored) {
                 restoreDrawer(edge, adopting(terminal), open: false)
             }
@@ -494,6 +501,21 @@ final class TabController: NSObject {
         guard let drawer = drawers[edge] else { return true }
         guard let page = drawer.page else { return stored?.page == nil }
         return drawer.token == stored?.page?.token && page.agentID == stored?.page?.agentID
+    }
+
+    private func followDrawerPage(_ edge: DrawerEdge, _ stored: LayoutDocument.Terminal?) {
+        guard let stored, let navigated = stored.page, let page = drawers[edge]?.page, page.follow(navigated) else {
+            return
+        }
+        var record = PaneRecord()
+        stored.record?.apply(to: &record)
+        takeDrawerPage(edge, record: record, folder: stored.cwd.map { URL(fileURLWithPath: $0) })
+    }
+
+    private func takeDrawerPage(_ edge: DrawerEdge, record: PaneRecord, folder: URL?) {
+        if drawers[edge]?.record.parent != record.parent { drawers[edge]?.page?.messages.endPending() }
+        drawers[edge]?.pageFolder = folder
+        drawers[edge]?.record = record
     }
 
     func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
@@ -738,10 +760,10 @@ final class TabController: NSObject {
         let token: Int
         if let drawer = drawers[edge], let page = drawer.page, page.agentID == launch.agentID {
             token = drawer.token
-            if drawer.record.parent != launch.record.parent { page.messages.endPending() }
-            drawers[edge]?.pageFolder = folder
-            drawers[edge]?.record = launch.record
-            try? page.load(launch.address, folder: folder)
+            takeDrawerPage(edge, record: launch.record, folder: folder)
+            if let url = try? PageAddress.url(from: launch.address, folder: folder, local: page.tunnel == nil) {
+                page.load(PageAgentNavigation(url: url))
+            }
         } else {
             if drawers[edge] != nil { closeDrawer(edge, by: .agent) }
             token = startDrawerPage(edge, opening: launch, in: folder)
