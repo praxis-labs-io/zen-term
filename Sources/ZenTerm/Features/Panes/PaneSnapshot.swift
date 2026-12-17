@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 // ScreenCaptureKit on the app's own window: it needs no Screen Recording permission and keeps the terminal's Metal
 // layer, which `cacheDisplay` draws black.
 enum PaneSnapshot {
+    struct ScreenLocked: Error {}
+
     nonisolated static let kept = 64
     private nonisolated static let automaticSaveAttribute = "com.zenterm.automatic-snapshot"
 
@@ -17,6 +19,13 @@ enum PaneSnapshot {
 
     static func notShowing(_ token: Int) -> ControlError {
         ControlError(.refused, "Pane \(token) is not showing, so nothing draws it.")
+    }
+
+    static func screenLocked(_ token: Int) -> ControlError {
+        ControlError(
+            .refused,
+            "This Mac's screen is locked, so nothing draws pane \(token). Only a page can be captured until it is "
+                + "unlocked.")
     }
 
     // A hidden tab or drawer draws nothing into the window, but WebKit draws a page with no window, so only a page
@@ -117,6 +126,19 @@ enum PaneSnapshot {
             scale: Double(drawn.scale))
     }
 
+    // On a locked screen whose display sleeps, macOS reports every window at 90% of its size and captures none.
+    static func checkSize(_ captured: CGSize, of window: CGSize, isScreenLocked: Bool) throws {
+        guard captured != window else { return }
+        if isScreenLocked { throw ScreenLocked() }
+        throw ControlError(.failed, "The window moved while it was captured.")
+    }
+
+    // AppKit reports no lock state, and CoreGraphics exports no constant for this key.
+    private static func isScreenLocked() -> Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    }
+
     private static func capture(_ window: NSWindow) async throws -> (CGImage, CGFloat) {
         let content = try await SCShareableContent.currentProcess
         guard let number = CGWindowID(exactly: window.windowNumber),
@@ -125,9 +147,7 @@ enum PaneSnapshot {
             throw ControlError(.failed, "The window could not be captured.")
         }
         let filter = SCContentFilter(desktopIndependentWindow: shared)
-        guard filter.contentRect.size == window.frame.size else {
-            throw ControlError(.failed, "The window moved while it was captured.")
-        }
+        try checkSize(filter.contentRect.size, of: window.frame.size, isScreenLocked: isScreenLocked())
         let scale = CGFloat(filter.pointPixelScale)
         let configuration = SCStreamConfiguration()
         configuration.width = Int(filter.contentRect.width * scale)

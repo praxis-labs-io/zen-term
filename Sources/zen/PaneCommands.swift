@@ -274,8 +274,8 @@ struct PaneCommands: ParsableCommand {
             abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
             discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
                 + "width divided by scale is the image's width in points. A page in a tab that is not "
-                + "showing is drawn from its page, without the header, and answers capture \"page\". A terminal "
-                + "in such a tab answers an error naming the tab and writes no file.")
+                + "showing, or any page while the screen is locked, is drawn from its page, without the header, "
+                + "and answers capture \"page\". A terminal in either case answers an error and writes no file.")
 
         @OptionGroup var connection: ConnectionOptions
 
