@@ -40,8 +40,7 @@ enum PageRoute {
             if case .local = self { return try local() }
             if case .localPage = self {
                 let verbs = try local()
-                if try WebPane.find(pane, in: verbs.shown, caller: verbs.app?.caller?.pane, ownedByCaller: true) != nil
-                {
+                if try Page.find(pane, in: verbs.shown, caller: verbs.app?.caller?.pane, ownedByCaller: true) != nil {
                     return verbs
                 }
             }
@@ -77,7 +76,7 @@ enum PageRoute {
         _ cmd: ControlCommand, _ args: ControlArgs, expecting: Payload.Type, waitingForText: Bool = false
     ) async throws(ZenFailure) -> Result<Payload, ControlError> {
         try await answer(
-            cmd, args, expecting: Payload.self, within: WebPane.replyTimeout(waitingForText: waitingForText))
+            cmd, args, expecting: Payload.self, within: Page.replyTimeout(waitingForText: waitingForText))
     }
 
     func answer<Payload: ControlPayload>(

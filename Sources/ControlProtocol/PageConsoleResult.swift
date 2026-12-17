@@ -1,4 +1,4 @@
-/// `page.console`'s answer: the web pane's token and its console entries, oldest first.
+/// `page.console`'s answer: the page's token and its console entries, oldest first.
 public struct PageConsoleResult: ControlPayload, Equatable {
     public struct Entry: Codable, Equatable, Sendable {
         public enum Kind: String, Codable, Sendable {

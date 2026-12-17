@@ -1,8 +1,8 @@
 import ControlProtocol
 import Foundation
 
-// A pane that shows a web page lives only in the app, so zen finds it in the app's view, never on the server.
-enum WebPane {
+// A pane that shows a page lives only in the app, so zen finds it in the app's view, never on the server.
+enum Page {
     // The app reads a path against its caller's folder, which a `--socket` call does not send, so zen sends it whole.
     // Text shaped like a path names a file, so a missing one is refused rather than searched for.
     static func absolute(
@@ -18,10 +18,10 @@ enum WebPane {
         return address
     }
 
-    static let kind = "web"
+    static let kind = "page"
 
     // A name reaches the caller's own page, then its own terminal, then another session's terminal before its page, as
-    // the app resolves it, so a web pane never takes a name a terminal answered to before.
+    // the app resolves it, so a page never takes a name a terminal answered to before.
     static func find(
         _ address: ControlAddress.Pane?, in view: ViewResult?, caller: Int?, ownedByCaller: Bool = false
     ) throws(ZenFailure) -> ListResult.Pane? {
@@ -51,7 +51,7 @@ enum WebPane {
 
     static func refusal(_ page: ListResult.Pane, command: String) -> ZenFailure {
         .app(
-            "Pane \(page.argument) shows a web page, so `\(command)` does not apply. "
+            "Pane \(page.argument) shows a page, so `\(command)` does not apply. "
                 + "Use `zen pane navigate` to load another page, or `zen pane read` to read it.")
     }
 
@@ -90,12 +90,12 @@ enum WebPane {
 }
 
 extension ServerPaneVerbs {
-    func webPane(_ address: ControlAddress.Pane?) throws(ZenFailure) -> (app: ControlClient, page: ListResult.Pane)? {
-        guard let app, let page = try WebPane.find(address, in: shown, caller: app.caller?.pane) else { return nil }
+    func page(_ address: ControlAddress.Pane?) throws(ZenFailure) -> (app: ControlClient, page: ListResult.Pane)? {
+        guard let app, let page = try Page.find(address, in: shown, caller: app.caller?.pane) else { return nil }
         return (app, page)
     }
 
-    func refuseWebPane(_ address: ControlAddress.Pane?, command: String) throws(ZenFailure) {
-        if let (_, page) = try? webPane(address) { throw WebPane.refusal(page, command: command) }
+    func refusePage(_ address: ControlAddress.Pane?, command: String) throws(ZenFailure) {
+        if let (_, page) = try? page(address) { throw Page.refusal(page, command: command) }
     }
 }

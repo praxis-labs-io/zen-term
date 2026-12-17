@@ -1,4 +1,4 @@
-/// A web pane after a `page.*` command: its token, the page it shows once the load settled with its HTTP status, why
+/// A page after a `page.*` command: its token, its address and title once the load settled with its HTTP status, why
 /// the load failed, and for `page.read` its text, its links when asked for, its downloads and its sideways overflow.
 public struct PageResult: ControlPayload, Equatable {
     /// A visible link: its text and the absolute URL it loads.

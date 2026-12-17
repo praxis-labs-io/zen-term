@@ -264,7 +264,7 @@ struct PaneCommands: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Save a PNG of a pane as it shows, header and corners included, and print the file as JSON.",
             discussion: "Without --out, the file goes in ZenTerm's caches folder, which keeps the last 64. "
-                + "width divided by scale is the image's width in points. A web pane in a tab that is not "
+                + "width divided by scale is the image's width in points. A page in a tab that is not "
                 + "showing is drawn from its page, without the header, and answers capture \"page\". A terminal "
                 + "in such a tab answers an error naming the tab and writes no file.")
 
@@ -372,7 +372,7 @@ struct PaneCommands: ParsableCommand {
                 local: { () throws(ZenFailure) in
                     try ServerPaneVerbs.showing(connection)
                 })
-            if let (app, page) = try verbs.webPane(pane), let token = page.token {
+            if let (app, page) = try verbs.page(pane), let token = page.token {
                 let args = ControlArgs(force: force ? true : nil, pane: .token(token))
                 _ = try app.send(.paneClose, args, expecting: NoPayload.self)
                 return
@@ -473,7 +473,7 @@ struct PaneCommands: ParsableCommand {
         func run() async throws {
             let message = try message()
             let verbs = try ServerPaneVerbs.showing(connection)
-            try verbs.refuseWebPane(pane, command: "zen pane send")
+            try verbs.refusePage(pane, command: "zen pane send")
             let sent = try await verbs.send(
                 message, to: pane, enter: enter, force: force, waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil)
             if let answer = sent.wait {
@@ -519,7 +519,7 @@ struct PaneCommands: ParsableCommand {
 
         func run() async throws {
             let verbs = try ServerPaneVerbs.showing(connection)
-            try verbs.refuseWebPane(pane, command: "zen pane keys")
+            try verbs.refusePage(pane, command: "zen pane keys")
             try await verbs.press(keys, in: pane, force: force)
         }
     }
@@ -538,7 +538,7 @@ struct PaneCommands: ParsableCommand {
 
         func run() async throws {
             let verbs = try ServerPaneVerbs.showing(connection)
-            try verbs.refuseWebPane(pane, command: "zen pane interrupt")
+            try verbs.refusePage(pane, command: "zen pane interrupt")
             try await verbs.interrupt(pane)
         }
     }
@@ -566,7 +566,7 @@ struct PaneCommands: ParsableCommand {
                     + "cursor was on as the task arrived."))
         var sinceTask = false
 
-        @Flag(help: "On a web pane, also print its visible links after its text, one per line: text, a tab, the URL.")
+        @Flag(help: "On a page, also print its visible links after its text, one per line: text, a tab, the URL.")
         var links = false
 
         func validate() throws {
@@ -586,16 +586,16 @@ struct PaneCommands: ParsableCommand {
                 local: { () throws(ZenFailure) in
                     try ServerPaneVerbs.showing(connection)
                 })
-            if let (app, page) = try verbs.webPane(pane), let token = page.token {
+            if let (app, page) = try verbs.page(pane), let token = page.token {
                 if sinceTask {
                     throw ZenFailure.app(
-                        "Pane \(page.argument) shows a web page, which takes no task. Read it without --since-task.")
+                        "Pane \(page.argument) shows a page, which takes no task. Read it without --since-task.")
                 }
                 let args = ControlArgs(pane: .token(token), links: links ? true : nil)
                 return try Self.printPage(
-                    try WebPane.client(app).send(.pageRead, args, expecting: PageResult.self), lines: lines)
+                    try Page.client(app).send(.pageRead, args, expecting: PageResult.self), lines: lines)
             }
-            if links { throw ZenFailure.app("`--links` applies to a web pane.") }
+            if links { throw ZenFailure.app("`--links` applies to a page.") }
             let read = try await verbs.read(pane, lines: lines, sinceTask: sinceTask)
             print(read.text)
             guard read.truncated == true else { return }
@@ -607,9 +607,9 @@ struct PaneCommands: ParsableCommand {
 
         private static func printPage(_ read: PageResult, lines: Int?) throws {
             Swift.print(ServerWaitAnswer.lastLines(read.text ?? "", count: lines ?? Int.max))
-            if let found = read.links, !found.isEmpty { Swift.print("\n" + WebPane.linkLines(found)) }
-            if let saved = read.downloads, !saved.isEmpty { Swift.print("\n" + WebPane.downloadLines(saved)) }
-            if let overflow = read.overflow { Swift.print("\n" + WebPane.overflowLine(overflow)) }
+            if let found = read.links, !found.isEmpty { Swift.print("\n" + Page.linkLines(found)) }
+            if let saved = read.downloads, !saved.isEmpty { Swift.print("\n" + Page.downloadLines(saved)) }
+            if let overflow = read.overflow { Swift.print("\n" + Page.overflowLine(overflow)) }
             guard let error = read.error else { return }
             Zen.printError("zen: \(error)")
             throw ZenFailure.answered(ZenFailure.appErrorCode)
@@ -633,7 +633,7 @@ struct PaneCommands: ParsableCommand {
         func run() async throws {
             let verbs = try ServerPaneVerbs.showing(connection)
             let shown: ListResult.Pane
-            if let (_, page) = try verbs.webPane(pane) { shown = page } else { shown = try await verbs.get(pane) }
+            if let (_, page) = try verbs.page(pane) { shown = page } else { shown = try await verbs.get(pane) }
             if pretty {
                 print(ListTree.text(shown))
             } else {

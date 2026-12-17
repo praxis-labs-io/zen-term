@@ -5,11 +5,11 @@ import XCTest
 
 @testable import zen
 
-final class WebPaneCommandTests: XCTestCase {
+final class PageCommandTests: XCTestCase {
     private var folder: URL!
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appending(path: "WebPaneCommandTests-\(UUID().uuidString)")
+        folder = FileManager.default.temporaryDirectory.appending(path: "PageCommandTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
@@ -20,7 +20,7 @@ final class WebPaneCommandTests: XCTestCase {
     private static func page(_ token: Int, name: String? = nil, parent: Int? = nil) -> ListResult.Pane {
         ListResult.Pane(
             token: token, drawer: nil, title: "Page", cwd: nil, busy: false, agent: nil, name: name, parent: parent,
-            kind: WebPane.kind, url: "http://localhost:3000/")
+            kind: Page.kind, url: "http://localhost:3000/")
     }
 
     private static func view(_ panes: [ListResult.Pane]) -> ViewResult {
@@ -35,18 +35,18 @@ final class WebPaneCommandTests: XCTestCase {
         try Data().write(to: folder.appending(path: "report.html"))
 
         XCTAssertEqual(
-            try WebPane.absolute("report.html", folder: folder.path),
+            try Page.absolute("report.html", folder: folder.path),
             folder.appending(path: "report.html").standardizedFileURL.path)
-        XCTAssertEqual(try WebPane.absolute("http://localhost:3000/a", folder: folder.path), "http://localhost:3000/a")
-        XCTAssertEqual(try WebPane.absolute("localhost:3000/docs", folder: folder.path), "localhost:3000/docs")
-        XCTAssertEqual(try WebPane.absolute("swift concurrency", folder: folder.path), "swift concurrency")
+        XCTAssertEqual(try Page.absolute("http://localhost:3000/a", folder: folder.path), "http://localhost:3000/a")
+        XCTAssertEqual(try Page.absolute("localhost:3000/docs", folder: folder.path), "localhost:3000/docs")
+        XCTAssertEqual(try Page.absolute("swift concurrency", folder: folder.path), "swift concurrency")
     }
 
     func test_aLocalhostPathIsAnAddress_andAFolderIsNoFile() throws {
         try FileManager.default.createDirectory(at: folder.appending(path: "docs"), withIntermediateDirectories: true)
 
-        XCTAssertEqual(try WebPane.absolute("localhost/index.html", folder: folder.path), "localhost/index.html")
-        XCTAssertEqual(try WebPane.absolute("docs", folder: folder.path), "docs")
+        XCTAssertEqual(try Page.absolute("localhost/index.html", folder: folder.path), "localhost/index.html")
+        XCTAssertEqual(try Page.absolute("docs", folder: folder.path), "docs")
     }
 
     func test_aNameATerminalAnswersToNeverReachesAPage_unlessThePageIsTheCallers() {
@@ -56,52 +56,52 @@ final class WebPaneCommandTests: XCTestCase {
         }
         let others = Self.page(40, name: "preview", parent: 7)
 
-        XCTAssertNil(try WebPane.find(.name("preview"), in: Self.view([others, terminal(3)]), caller: 3))
-        XCTAssertNil(try WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: 3))
-        XCTAssertNil(try WebPane.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: nil))
+        XCTAssertNil(try Page.find(.name("preview"), in: Self.view([others, terminal(3)]), caller: 3))
+        XCTAssertNil(try Page.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: 3))
+        XCTAssertNil(try Page.find(.name("preview"), in: Self.view([others, terminal(5)]), caller: nil))
         let own = Self.page(41, name: "preview", parent: 3)
-        XCTAssertEqual(try WebPane.find(.name("preview"), in: Self.view([terminal(5), own]), caller: 3)?.token, 41)
-        XCTAssertEqual(try WebPane.find(.name("preview"), in: Self.view([terminal(3), own]), caller: 3)?.token, 41)
-        XCTAssertEqual(try WebPane.find(.name("preview"), in: Self.view([own, terminal(3)]), caller: 3)?.token, 41)
+        XCTAssertEqual(try Page.find(.name("preview"), in: Self.view([terminal(5), own]), caller: 3)?.token, 41)
+        XCTAssertEqual(try Page.find(.name("preview"), in: Self.view([terminal(3), own]), caller: 3)?.token, 41)
+        XCTAssertEqual(try Page.find(.name("preview"), in: Self.view([own, terminal(3)]), caller: 3)?.token, 41)
     }
 
-    func test_aWebPaneNameThatMatchesATerminalAddressIsAmbiguous() {
+    func test_aPageNameThatMatchesATerminalAddressIsAmbiguous() {
         let terminal = ListResult.Pane(
             token: 9, address: "t7", drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
         let view = Self.view([Self.page(40, name: "t7", parent: 3), terminal])
 
-        XCTAssertThrowsError(try WebPane.find(.name("t7"), in: view, caller: 3)) { error in
+        XCTAssertThrowsError(try Page.find(.name("t7"), in: view, caller: 3)) { error in
             XCTAssertEqual(
                 error as? ZenFailure, .app("t7 is the name of pane 40 and the address of pane 9. (ambiguous)"))
         }
-        XCTAssertEqual(try WebPane.find(.token(40), in: view, caller: 3)?.token, 40)
+        XCTAssertEqual(try Page.find(.token(40), in: view, caller: 3)?.token, 40)
     }
 
     func test_aMissingFileIsRefusedRatherThanSearchedFor() {
         for address in ["./missing.html", "/nowhere/missing.html", "missing.html"] {
-            XCTAssertThrowsError(try WebPane.absolute(address, folder: folder.path), address)
+            XCTAssertThrowsError(try Page.absolute(address, folder: folder.path), address)
         }
     }
 
     func test_aDestinationPathPassesThroughWithoutLocalValidationOrExpansion() throws {
         try Data().write(to: folder.appending(path: "notes.md"))
         for address in ["./missing.html", "/nowhere/missing.html", "~/notes.html", "notes.md"] {
-            XCTAssertEqual(try WebPane.absolute(address, folder: folder.path, checkingFile: false), address)
+            XCTAssertEqual(try Page.absolute(address, folder: folder.path, checkingFile: false), address)
         }
     }
 
     func test_aNameReachesTheCallersPageBeforeAnotherPanes() {
         let view = Self.view([Self.page(40, name: "app", parent: 7), Self.page(41, name: "app", parent: 3)])
 
-        XCTAssertEqual(try WebPane.find(.name("app"), in: view, caller: 3)?.token, 41)
-        XCTAssertEqual(try WebPane.find(.name("app"), in: view, caller: nil)?.token, 40)
-        XCTAssertEqual(try WebPane.find(.token(41), in: view, caller: nil)?.token, 41)
+        XCTAssertEqual(try Page.find(.name("app"), in: view, caller: 3)?.token, 41)
+        XCTAssertEqual(try Page.find(.name("app"), in: view, caller: nil)?.token, 40)
+        XCTAssertEqual(try Page.find(.token(41), in: view, caller: nil)?.token, 41)
     }
 
-    func test_aTerminalPaneIsNoWebPane() {
+    func test_aTerminalPaneIsNoPage() {
         let terminal = ListResult.Pane(token: 9, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: "app")
 
-        XCTAssertNil(try WebPane.find(.name("app"), in: Self.view([terminal]), caller: nil))
+        XCTAssertNil(try Page.find(.name("app"), in: Self.view([terminal]), caller: nil))
     }
 
     func test_openSendsANewTabWithoutSplit_andTakesOneOfSplitOrTab() throws {
@@ -123,7 +123,7 @@ final class WebPaneCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "--back", "--forward"]))
     }
 
-    func test_aWebPaneListsAsWebWithItsURL() {
+    func test_aPageListsAsPageWithItsURL() {
         let list = ListResult(windows: [
             .init(
                 id: "w1", key: true,
@@ -136,13 +136,13 @@ final class WebPaneCommandTests: XCTestCase {
 
         XCTAssertEqual(
             ListTree.text(list).split(separator: "\n").last,
-            "      40  web  named spec  Page  http://localhost:3000/")
+            "      40  page  named spec  Page  http://localhost:3000/")
     }
 
     func test_aMissingPageResolvesAgainstItsFolderAsAFolder() {
         let folder = "/zen-missing-\(UUID().uuidString)/app"
 
-        XCTAssertThrowsError(try WebPane.absolute("./page.html", folder: folder)) {
+        XCTAssertThrowsError(try Page.absolute("./page.html", folder: folder)) {
             XCTAssertEqual($0 as? ZenFailure, .app("No file at \(folder)/page.html."))
         }
     }
@@ -158,12 +158,12 @@ final class WebPaneCommandTests: XCTestCase {
             PageResult.Link(text: "Docs", url: "http://localhost:3000/docs"),
             PageResult.Link(text: "", url: "file:///tmp/a%20b.html"),
         ]
-        XCTAssertEqual(WebPane.linkLines(links), "Docs\thttp://localhost:3000/docs\n\tfile:///tmp/a%20b.html")
+        XCTAssertEqual(Page.linkLines(links), "Docs\thttp://localhost:3000/docs\n\tfile:///tmp/a%20b.html")
     }
 
     func test_overflowLineGivesBothWidths() {
         XCTAssertEqual(
-            WebPane.overflowLine(PageResult.Overflow(document: 1029, viewport: 1000)),
+            Page.overflowLine(PageResult.Overflow(document: 1029, viewport: 1000)),
             "Overflow: the page is 1029 px wide in a 1000 px viewport, so it scrolls sideways.")
     }
 
@@ -175,7 +175,7 @@ final class WebPaneCommandTests: XCTestCase {
                 path: "/Users/a/Downloads/gone.zip", state: .failed, error: "The network connection was lost."),
         ]
         XCTAssertEqual(
-            WebPane.downloadLines(downloads),
+            Page.downloadLines(downloads),
             "Downloads:\n/Users/a/Downloads/ZenTerm 2.dmg\tdone\n/Users/a/Downloads/big.zip\tin progress\n"
                 + "/Users/a/Downloads/gone.zip\tfailed\tThe network connection was lost.")
     }
@@ -241,8 +241,8 @@ final class WebPaneCommandTests: XCTestCase {
 
     func test_aLoadThatWaitsForTextOutwaitsTheSettleAndTheTextWait() {
         let client = ControlClient(path: "/nowhere", caller: nil)
-        XCTAssertEqual(WebPane.client(client).replyTimeout, 30)
-        XCTAssertEqual(WebPane.client(client, waitingForText: true).replyTimeout, 45)
+        XCTAssertEqual(Page.client(client).replyTimeout, 30)
+        XCTAssertEqual(Page.client(client, waitingForText: true).replyTimeout, 45)
     }
 
     func test_evalTakesAPaneAndAScript() throws {

@@ -73,7 +73,7 @@ struct MixedPaneRouteTests {
         let app = ControlClient(path: "/app.sock", caller: ControlCaller(pane: 31))
         let page = ListResult.Pane(
             token: 41, drawer: nil, title: "", cwd: nil, busy: false, agent: nil, name: "fixture", parent: owner,
-            kind: "web")
+            kind: "page")
         let terminal = ListResult.Pane(
             token: 31, address: terminalAddress, drawer: nil, title: "", cwd: nil, busy: false, agent: nil)
         let tab = ViewResult.Tab(key: UUID(), id: "w1.t1", title: "", active: true, panes: [page, terminal])

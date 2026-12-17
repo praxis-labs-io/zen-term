@@ -65,7 +65,7 @@ final class WindowControlCoordinator {
         listing(of: pane, tabNamed: owner.controller(tab)?.pinnedTitle != nil)
     }
 
-    // A web pane has no folder, program or agent, and its tab's name says nothing about it.
+    // A page has no folder, program or agent, and its tab's name says nothing about it.
     private func listing(of pane: PaneHandle, tabNamed: Bool) -> ListResult.Pane {
         let parent = pane.record.parent.flatMap { NavRegistry.shared.isLive(token: $0) ? $0 : nil }
         let parentAddress = parent.flatMap(familyPane(token:))?.pane.surface.flatMap {
@@ -84,7 +84,7 @@ final class WindowControlCoordinator {
             return ListResult.Pane(
                 token: pane.token, drawer: pane.drawer.map(ListResult.drawer), float: float, title: page.title,
                 cwd: nil, busy: false, agent: nil, name: pane.record.name, parent: parent,
-                parentAddress: parentAddress, kind: "web", url: page.url?.absoluteString)
+                parentAddress: parentAddress, kind: "page", url: page.url?.absoluteString)
         }
     }
 
@@ -277,7 +277,7 @@ final class WindowControlCoordinator {
     }
 
     // Async: a release lands mid-rebuild of the canvas it came from, which may hold a child too.
-    // A web pane lives only in this app, so the app closes it with its parent even where the server closes terminals.
+    // A page lives only in this app, so the app closes it with its parent even where the server closes terminals.
     private func closeChildren(of parents: [Int], terminals: Bool) {
         guard !owner.didTearDown else { return }
         let parents = Set(parents)

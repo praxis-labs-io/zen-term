@@ -122,9 +122,9 @@ public struct ListResult: ControlPayload, Equatable {
         public let parentAddress: String?
         public let firstTask: FirstTask?
         public let tabNamed: Bool?
-        /// `web` for a web pane, absent for a terminal.
+        /// `page` for a page, absent for a terminal.
         public let kind: String?
-        /// The page a web pane shows.
+        /// The URL the page shows.
         public let url: String?
         public let bounds: Bounds?
         public let boundsIn: BoundsSpace?

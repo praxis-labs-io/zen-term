@@ -8,10 +8,10 @@ struct WaitCommand: AsyncParsableCommand {
         abstract:
             "Wait until a pane's agent stops, its program exits, text appears, or it sends this pane something, "
             + "and print why as JSON. --children waits on the helpers this pane started instead, and --url waits "
-            + "for a web pane's page URL.",
+            + "for a page's URL.",
         discussion:
             "Exits 0 when the program exited 0, the text appeared, the agent stopped or the page reached the URL, 4 "
-            + "when the program exited with another code or none, or the web pane closed first, 5 on timeout and 6 "
+            + "when the program exited with another code or none, or the page closed first, 5 on timeout and 6 "
             + "on a message.")
 
     @OptionGroup var connection: ConnectionOptions
@@ -31,7 +31,7 @@ struct WaitCommand: AsyncParsableCommand {
 
     @Option(
         help: ArgumentHelp(
-            "Answer once the web pane's page goes to a URL that contains this text, such as a login's callback, "
+            "Answer once the page goes to a URL that contains this text, such as a login's callback, "
                 + "even if it went there before the wait began.", valueName: "text"))
     var url: String?
 
@@ -49,7 +49,7 @@ struct WaitCommand: AsyncParsableCommand {
         default: break
         }
         if children != nil, output != nil { throw ValidationError("--output takes a pane, not --children.") }
-        if children != nil, url != nil { throw ValidationError("--url takes a web pane, not --children.") }
+        if children != nil, url != nil { throw ValidationError("--url takes a page, not --children.") }
         if output != nil, url != nil { throw ValidationError("Pass --output or --url, not both.") }
         if url?.isEmpty == true { throw ValidationError("--url must not be empty.") }
         guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
@@ -112,7 +112,7 @@ struct WaitCommand: AsyncParsableCommand {
                 })
         }
         let verbs = try ServerPaneVerbs.showing(connection)
-        try verbs.refuseWebPane(pane, command: "zen wait --output")
+        try verbs.refusePage(pane, command: "zen wait --output")
         if let children { return try await verbs.wait(onChildren: children, seconds: seconds) }
         return try await verbs.wait(on: pane, output: output, seconds: seconds)
     }
@@ -141,7 +141,7 @@ struct WaitCommand: AsyncParsableCommand {
             let relayed = try await relay()
             if let answer = relayed.page { return answer }
         }
-        if let (app, page) = try verbs.webPane(pane), let token = page.token {
+        if let (app, page) = try verbs.page(pane), let token = page.token {
             return try waitPage(app, token)
         }
         return try await waitTerminal()
@@ -158,7 +158,7 @@ struct WaitCommand: AsyncParsableCommand {
         return try send(client, ControlArgs(pane: .token(token), timeout: seconds))
     }
 
-    // A web pane lives only in the app, so the app holds the wait, past the seconds it waits by its own margin.
+    // A page lives only in the app, so the app holds the wait, past the seconds it waits by its own margin.
     private func waitForURL(_ url: String) async throws(ZenFailure) -> WaitResult {
         let seconds = WaitAnswer.seconds(timeout)
         let route = try await PageRoute.pick(connection, command: "zen wait --url")
@@ -170,7 +170,7 @@ struct WaitCommand: AsyncParsableCommand {
                 {
                 case .success(let result): return result
                 case .failure(let error) where error.code == .notFound:
-                    throw .app("\(error.message) --url waits on a web pane. A terminal pane takes --output.")
+                    throw .app("\(error.message) --url waits on a page. A terminal pane takes --output.")
                 case .failure(let error): throw ControlClient.failure(error)
                 }
             }
@@ -182,7 +182,7 @@ struct WaitCommand: AsyncParsableCommand {
         switch answer {
         case .success(let result): return result
         case .failure(let error) where error.code == .notFound:
-            throw .app("\(error.message) --url waits on a web pane. A terminal pane takes --output.")
+            throw .app("\(error.message) --url waits on a page. A terminal pane takes --output.")
         case .failure(let error): throw ControlClient.failure(error)
         }
     }
