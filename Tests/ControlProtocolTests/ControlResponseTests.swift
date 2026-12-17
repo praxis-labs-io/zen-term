@@ -200,6 +200,9 @@ final class ControlResponseTests: XCTestCase {
             "{\"address\":\"t7\",\"pane\":34}\n")
         XCTAssertEqual(
             text(try ControlWire.line(FirstTask.held(.notReady))), "{\"reason\":\"not_ready\",\"sent\":false}\n")
+        XCTAssertEqual(
+            text(try ControlWire.line(FirstTask(sent: false, reason: .blocked, kept: true, text: "Trust?"))),
+            "{\"kept\":true,\"reason\":\"blocked\",\"sent\":false,\"text\":\"Trust?\"}\n")
 
         let pane = ListResult.Pane(
             token: 34, drawer: nil, title: "", cwd: nil, busy: true, agent: nil, name: "review", parent: 31,

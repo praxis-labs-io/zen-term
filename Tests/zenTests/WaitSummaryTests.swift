@@ -126,6 +126,33 @@ struct WaitSummaryTests {
                 """)
     }
 
+    @Test func aKeptFirstTaskSaysNotToSendItAgain_withThePromptThatHoldsIt() throws {
+        let kept = FirstTask(sent: false, reason: .blocked, kept: true, text: "Trust this folder?\n\n 1. Yes\n 2. No")
+        let line = "first task: kept, blocked, sent once the agent is ready: don't send it again"
+
+        #expect(
+            WaitSummary.text(PaneRunResult(pane: 34, address: "t7", firstTask: kept)) == """
+                pane: t7
+                \(line)
+                screen:
+                  Trust this folder?
+                   1. Yes
+                   2. No
+                """)
+        #expect(
+            try WaitSummary.text(
+                WaitResult(reason: .timeout, children: [WaitResult.Child(pane: Self.pane(firstTask: kept))]))
+                == "reason: timeout\nchildren:\n  t7 tests: running, \(line)")
+    }
+
+    @Test func aFirstTaskTheServerGaveUpSaysWhy() throws {
+        let dropped = FirstTask(sent: false, reason: .blocked, why: "it worked on something else first")
+
+        #expect(
+            try WaitSummary.text(WaitResult(reason: .stopped, pane: Self.pane(firstTask: dropped)))
+                == "reason: stopped\npane: t7 tests\nfirst task: not sent, it worked on something else first")
+    }
+
     @Test func aTimeoutPrintsTheCapItHeld() throws {
         let result = WaitResult(reason: .timeout, pane: Self.pane()).capped(at: 600)
 

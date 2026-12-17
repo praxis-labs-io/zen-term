@@ -105,7 +105,7 @@ public struct ListResult: ControlPayload, Equatable {
     /// with no `zen.pane` label. `address` is its terminal's (`t7`, `air/t7`), absent for a pane with no terminal.
     /// `drawer` is set for a drawer, `float` for a float pane, and `tabNamed` when its tab carries a name someone gave
     /// it. `process` is absent when the program cannot be read. `name`, `parent` (the live pane that ran it, by token
-    /// and by `parentAddress`) and `firstTask` are set by `pane.run`. `bounds` is its frame in its tab's canvas, or in
+    /// and by `parentAddress`) are set by `pane.run`, and `firstTask` by its answer, or while its task was not sent in time. `bounds` is its frame in its tab's canvas, or in
     /// the window when `boundsIn` says so, absent when nothing draws it. `canvas` is its tab's canvas, set by `pane get`.
     public struct Pane: ControlPayload, Equatable {
         public let token: Int?

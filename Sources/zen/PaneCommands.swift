@@ -58,7 +58,11 @@ struct PaneCommands: ParsableCommand {
         @Option(help: "A name for the pane, unique among the panes this pane starts. It works anywhere a token does.")
         var name: String?
 
-        @Option(help: "A first message to send the program once it reports it is ready. Excludes --task-file.")
+        @Option(
+            help: ArgumentHelp(
+                "A first message to send the program once it reports it is ready. If it stops at a prompt first, the "
+                    + "answer's first_task has the prompt's text and kept: the task goes in once the prompt is "
+                    + "answered, so don't send it again. Excludes --task-file."))
         var task: String?
 
         @Option(

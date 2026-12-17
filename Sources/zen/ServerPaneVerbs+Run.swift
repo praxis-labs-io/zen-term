@@ -28,13 +28,15 @@ extension ServerPaneVerbs {
                 _ = try app.send(
                     .paneCanSplit, ControlArgs(pane: .name(besideAddress), dir: direction), expecting: NoPayload.self)
             }
-            let started = try await connection.started(plan.request)
-            let address = started.terminal.address
+            let anyMessage = waitSeconds == nil ? false : try await callerReadsBetweenCommands(connection)
+            let started = try await connection.run(plan.request)
+            let address = started.address
             let waiting = waitSeconds.map { seconds in
                 Task {
                     let wait = { (seconds: Int) in
                         try await connection.wait(
-                            on: address, output: output, fromStart: true, seconds: seconds, caller: server.caller)
+                            on: address, output: output, fromStart: true, anyMessage: anyMessage, seconds: seconds,
+                            caller: server.caller)
                     }
                     guard options.keep, output == nil else { return KeptRunWait.answered(try await wait(seconds)) }
                     return try await KeptRunWait.run(
@@ -52,7 +54,7 @@ extension ServerPaneVerbs {
                 _ = try? await connection.kill(address, caller: server.caller, byUser: false)
                 throw error
             }
-            let firstTask = started.firstTask.map(Self.firstTask)
+            let firstTask = started.firstTask.map(FirstTask.init)
             let token = placedToken ?? plan.request.labels[ServerLabel.pane].flatMap(Int.init) ?? 0
             let ran = PaneRunResult(
                 pane: plan.token(placedAs: placedToken), address: address, firstTask: firstTask,
@@ -71,7 +73,8 @@ extension ServerPaneVerbs {
             let carried = WaitResult(
                 reason: answer.reason, exitCode: answer.exitCode, text: answer.text, outputFile: saved?.path,
                 endedByUser: answer.endedByUser, from: answer.from, fromName: answer.fromName,
-                pane: answer.pane?.carrying(firstTask: firstTask) ?? after.listing(started.terminal))
+                pane: answer.pane.map { $0.carrying(firstTask: Self.firstTask(firstTask, now: $0.firstTask)) }
+                    ?? after.listing(started))
             return Ran(pane: ran, wait: carried, unshown: unshown, unplacedOn: unplacedOn)
         }
     }
@@ -148,8 +151,21 @@ extension ServerPaneVerbs {
             shows: { try app.send(.view, expecting: ViewResult.self).pane(address: $0) != nil })
     }
 
-    private static func firstTask(_ sent: ServerRun.FirstTask) -> FirstTask {
-        guard !sent.sent else { return .delivered }
-        return .held(sent.kind.flatMap(FirstTask.Reason.init(rawValue:)) ?? .notReady)
+    // The task may go in or be given up during the wait. While it is still kept, the run's answer has the prompt.
+    static func firstTask(_ ran: FirstTask?, now: FirstTask?) -> FirstTask? {
+        now == nil || now?.kept == true ? ran : now
+    }
+}
+
+extension FirstTask {
+    init(_ task: ServerTerminal.FirstTask) {
+        guard !task.sent else {
+            self = .delivered
+            return
+        }
+        let kept = task.kept == true
+        self.init(
+            sent: false, reason: task.kind.flatMap(Reason.init(rawValue:)) ?? .notReady, kept: kept ? true : nil,
+            why: kept ? nil : task.reason, text: task.text)
     }
 }

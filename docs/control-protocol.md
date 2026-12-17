@@ -267,8 +267,9 @@ or a server `zen` can't read, keeps the app's fields.
   `msg` and `title` are the report's text, each absent when it sent none.
 - `name`, `parent`: present for a pane `zen pane run` started, when it was given a name or run
   from a pane. `parent` is the token of the pane that ran it and `parent_address` its terminal
-  address, each absent once that pane has closed. `first_task` is present only in the answer of
-  `zen pane run --wait`, as the run's answer about its task.
+  address, each absent once that pane has closed. `first_task` is present in the answer of
+  `zen pane run --wait`, and in `zen pane get` and `zen wait` for a pane whose task was not sent in
+  time, with what became of it since.
 - `tab_named`: `true` when the pane's tab has a name someone gave it, with Rename Tab,
   `tab.rename` or `tab = <name>` in the workspaces file. Absent while the tab's title follows its panes.
 - `size`: a tab's canvas, the area its split panes share, in points. A drawer takes its width or
@@ -881,7 +882,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   as carriage returns. It replaces unsafe control bytes, such as Escape, with spaces in either mode.
 - `zen pane keys` sends `terminal.keys`, each key named as the server names it, `shift+tab` and
   `ctrl+c` for `shift-tab` and `ctrl-c`. `zen pane interrupt` sends `terminal.interrupt`: Esc to
-  a program that reports its status, Ctrl-C to any other. An agent the app lists that reports no
+  a program that reports its status, Ctrl-C to any other, with the caller, so an exit that its parent's interrupt causes
+  sends that parent no note. An agent the app lists that reports no
   status gets Esc through `terminal.keys`.
 - Into an agent blocked on the user, a send or keys without `--force` is `refused`:
   "Pane 34's agent is waiting on the user for permission, and that decision is the user's.
@@ -891,7 +893,11 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   waits 600 and the answer carries `timeoutCapped: 600`. The server's `status` and `not_started`
   print as `stopped`, `exit` as `exited` with `exitCode`, the last 40 lines as `text` and the
   server's `ended_by_user` as `endedByUser`, and `output`, `timeout` and `message` as themselves. The server's `from`
-  prints as `from`, with the sender's pane name as `fromName`. `--children any|all` waits on the caller's
+  prints as `from`, with the sender's pane name as `fromName`. A wait on a pane ends for a message
+  from that pane only. From a pane whose agent reports itself as `pi`, `zen wait` and
+  `zen pane run --wait` send `any_message: true`, so a message from any pane ends it: Pi reads one only
+  once the command it runs has ended. That does not reach a wait on another machine's pane, since
+  messages arrive at the caller's own server. `--children any|all` waits on the caller's
   children, each listed with its `pane`; `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. A child the caller closed with
   `zen pane close` is no news, even to a wait already running: once a `dry_run` of `pane.close`
@@ -927,7 +933,8 @@ same as without it.
 | `value` | a page's message as JSON on one line |
 | `url` | the URL a page went to |
 | `pane` | the pane's address, or its token when it has none, and its name |
-| `first task` | `not sent` and the `first_task` reason, only when it was not sent |
+| `first task` | only when it was not sent: `kept` and the `first_task` reason while the server keeps it, else `not sent` and why |
+| `screen` | below it, the `first_task` `text` of a kept task |
 | `status` | the agent's status, with what it waits on: `blocked on question` |
 | `says` | the message in the agent's own report |
 | `exit code` | on `exited`, the program's code, or `unknown` |
@@ -1043,9 +1050,14 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   Both pass the text as `terminal.run`'s `task`. The server sends it in the caller's envelope
   once the program's first OSC 7501 report says it is ready, `idle` or `done`, and answers
   `first_task: {"sent":true}`.
-  Otherwise the task is not sent and `reason` says why: `blocked` when the first report was
+  Otherwise `sent` is `false` and `reason` says why: `blocked` when the first report was
   `blocked`, `not_ready` when it was `working` or `error` or the program ended first, and
-  `no_status` when no report came in 60 seconds. The task is sent at most once. A task with a
+  `no_status` when no report came in 60 seconds. `text` is the last 20 lines on the screen, such as
+  the prompt it waits at. With `kept: true` the server keeps the task and sends it once the
+  program reports `idle` or `done`, so it must not be sent again. The server never answers the
+  prompt. It gives the task up when the program works on something else first, ends, returns to its
+  shell or is not ready within an hour, and `why` says which. Its note tells the parent when a kept
+  task goes in or is given up. Without `kept` the task is not sent. A task with a
   `<zen` or `</zen` tag, in any case, is a `bad_request`.
 - With the app answering, a split first asks `pane.can_split`, `--replace` closes through
   `pane.close`, and the started terminal goes to `pane.place` with `--focus`. A `pane.place`
