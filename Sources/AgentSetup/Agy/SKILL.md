@@ -141,14 +141,15 @@ zen pane close review                           # once you have its result
 - With a first task, `zen pane run` answers once the task is sent, or says why not
   in `first_task`. With `kept: true`, don't send it again: it goes in once the
   helper is ready, and a note tells you when it does or is dropped. Without
-  `kept`, or once dropped, `why` gives the reason. Read the pane: if the helper
-  runs, send the task with `zen pane send`, else start it again.
+  `kept`, or once dropped, `reason` or `why` says what stopped it. Read the
+  pane: if the helper runs, send the task with `zen pane send`, else start it
+  again.
 - Start a Codex helper that needs `zen` with `-- zen codex --workspace-access`.
   Each interactive Codex pane holds 300 to 500 MB, so open one only when you or
   the user need to steer it, and close it once you have read its result.
 - For a plain Codex review, run `codex review` in a named pane, which frees its
   memory when it exits:
-  `zen pane run --name codex-review --wait --pretty --timeout 600 -- codex review --base main`.
+  `zen pane run --name codex-review --wait --pretty --timeout 600 -- codex review --base origin/main`.
   Only `exited` means it finished. A wait can answer `stopped` while it still
   runs: its exit then reaches you as a message.
 - When a helper fails to launch, tell the user what failed before you use a
