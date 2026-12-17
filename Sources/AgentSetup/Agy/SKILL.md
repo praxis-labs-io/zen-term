@@ -451,6 +451,8 @@ and exit 3 without it: `zen pane focus`, `resize`, `drawer`, `scratch`, `open`,
 `navigate`, `eval`, `console` and `snapshot`, `zen tab select`,
 `zen workspace switch`, `zen workspace open` and `zen action`. A web pane
 lives only in the app, so `read`, `get` and `close` on one need it too.
+In a pane a Mac's app started on another machine, `open`, `navigate`, `eval`,
+`console` and `snapshot` use that Mac's app, so they need none on this machine.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,
