@@ -17,15 +17,17 @@ public enum ServerSocketCall {
         } catch {
             throw .malformedReply("unwritable request: \(error)")
         }
+        let deadline = Date(timeIntervalSinceNow: timeout)
         let fd: Int32
         do {
-            fd = try UnixSocket.connect(to: socket)
+            fd = try UnixSocket.connect(to: socket, within: timeout)
+        } catch .connect(EAGAIN) {
+            throw .timedOut(method: method, seconds: timeout)
         } catch {
             throw .disconnected
         }
         defer { close(fd) }
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        UnixSocket.setTimeout(SO_SNDTIMEO, to: timeout, on: fd)
+        UnixSocket.setTimeout(SO_SNDTIMEO, to: max(0.001, deadline.timeIntervalSinceNow), on: fd)
         guard UnixSocket.writeAll(request + Data("\n".utf8), to: fd) else { throw .disconnected }
         return try reply(to: method, readingFrom: fd, until: deadline, timeout: timeout)
     }

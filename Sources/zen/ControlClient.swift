@@ -13,7 +13,9 @@ struct ControlClient {
 
     init(
         path: String, caller: ControlCaller?, replyTimeout: time_t = 10,
-        connect: @escaping (String) throws(UnixSocket.ConnectError) -> Int32 = UnixSocket.connect,
+        connect: @escaping (String) throws(UnixSocket.ConnectError) -> Int32 = {
+            path throws(UnixSocket.ConnectError) in try UnixSocket.connect(to: path)
+        },
         receive: @escaping UnixSocket.LineReader.Receive = read
     ) {
         self.path = path
