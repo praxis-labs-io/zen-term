@@ -7,52 +7,39 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 struct KeptRunWaitTests {
     private static let stopped = ServerWait(terminal: "t7", ended: true, reason: "status", status: "done")
+    private static let timeout = ServerWait(terminal: "t7", ended: false, reason: "timeout")
 
-    private let shell = AsyncStream.makeStream(of: Void.self)
-    private let server = AsyncStream.makeStream(of: ServerWait.self)
-
-    private func waiting() -> Task<ServerWait, Error> {
-        Task { [server] in
-            for await answer in server.stream { return answer }
-            throw ServerError.disconnected
-        }
+    // Plays a pane whose shell comes to the front before wait `shellAt`, and whose waits answer as `answers` says.
+    private func run(
+        seconds: Int, shellAt: Int = .max, answers: [Int: ServerWait] = [:]
+    ) async throws -> (ending: KeptRunWait, waits: [Int]) {
+        var waits: [Int] = []
+        let ending = try await KeptRunWait.run(
+            seconds: seconds, isAtShell: { waits.count >= shellAt },
+            wait: { seconds in
+                defer { waits.append(seconds) }
+                return answers[waits.count] ?? Self.timeout
+            })
+        return (ending, waits)
     }
 
     @Test func aProgramThatNeverReportedEndsTheWaitOnceItsPaneIsAtTheShell() async throws {
-        shell.continuation.yield()
+        let run = try await run(seconds: 600, shellAt: 2)
 
-        let ending = try await KeptRunWait.first(of: waiting(), shellReturned: shell.stream, everReported: { false })
-
-        #expect(ending == .leftAtShell)
-        server.continuation.finish()
+        #expect(run.ending == .leftAtShell)
+        #expect(run.waits == [1, 1, 0])
     }
 
-    @Test func anAgentThatReportedKeepsItsAnswerWhenItsExitReachesTheShellFirst() async throws {
-        shell.continuation.yield()
+    @Test func anAgentThatStoppedAndExitedBetweenSlicesKeepsItsAnswer() async throws {
+        let run = try await run(seconds: 600, shellAt: 1, answers: [1: Self.stopped])
 
-        let ending = try await KeptRunWait.first(
-            of: waiting(), shellReturned: shell.stream,
-            everReported: { [server] in
-                server.continuation.yield(Self.stopped)
-                return true
-            })
-
-        #expect(ending == .answered(Self.stopped))
+        #expect(run.ending == .answered(Self.stopped))
     }
 
-    @Test func aWaitAnswersWhileTheProgramStillRuns() async throws {
-        server.continuation.yield(Self.stopped)
+    @Test func aProgramStillRunningAtTheTimeoutAnswersTimeout() async throws {
+        let run = try await run(seconds: 3)
 
-        let ending = try await KeptRunWait.first(of: waiting(), shellReturned: shell.stream, everReported: { false })
-
-        #expect(ending == .answered(Self.stopped))
-    }
-
-    @Test func aServerThatHangsUpFailsTheWait() async {
-        server.continuation.finish()
-
-        await #expect(throws: ServerError.self) {
-            try await KeptRunWait.first(of: waiting(), shellReturned: shell.stream, everReported: { false })
-        }
+        #expect(run.ending == .answered(Self.timeout))
+        #expect(run.waits == [1, 1, 1])
     }
 }

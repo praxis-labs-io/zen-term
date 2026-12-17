@@ -1046,7 +1046,8 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
   follows it and does not answer on the program's startup report. The answer's `pane` carries
   `first_task`. With `--keep`, and without `--output`, the wait ends when the terminal's own
   shell is in front and its program never sent an OSC 7501 report: `zen` prints the run's answer, then
-  why on stderr, and exits 1. The pane stays open. On `exited` without `--keep`, `outputFile` is the path of the terminal's last
+  why on stderr, and exits 1. The pane stays open. The server does not report a kept `nu` pane with
+  its shell integration as at its shell, so that wait ends on its timeout. On `exited` without `--keep`, `outputFile` is the path of the terminal's last
   2,000 lines, saved in `~/Library/Caches/ZenTerm/run-output` and readable only by the user. When
   earlier output was cut, the file's first line says so. The 64 most recent files are kept.
 

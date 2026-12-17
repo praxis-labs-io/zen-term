@@ -6,42 +6,23 @@ enum KeptRunWait: Equatable {
     case answered(ServerWait)
     case leftAtShell
 
-    // The wait takes no cancellation, so whichever ends first answers and the other is left to the connection's close.
-    static func first(
-        of waiting: Task<ServerWait, Error>, shellReturned: AsyncStream<Void>,
-        everReported: @escaping @Sendable () async throws -> Bool
+    // zen-server holds a wait to its timeout after its client hangs up, taking the caller's messages meanwhile, so
+    // this waits in slices and stops between them.
+    static let slice = 1
+
+    // At the shell, a wait of no seconds still answers for a program that reported a status before it ended.
+    static func run(
+        seconds: Int, isAtShell: () async throws -> Bool, wait: (Int) async throws -> ServerWait
     ) async throws -> KeptRunWait {
-        let (endings, continuation) = AsyncStream.makeStream(of: Result<KeptRunWait, Error>.self)
-        let answering = Task { continuation.yield(await waiting.result.map(KeptRunWait.answered)) }
-        let watching = Task {
-            for await _ in shellReturned {
-                if try await !everReported() { continuation.yield(.success(.leftAtShell)) }
-                return
-            }
+        var remaining = seconds
+        while true {
+            let atShell = try await isAtShell()
+            let held = atShell ? 0 : min(remaining, slice)
+            let answer = try await wait(held)
+            remaining -= held
+            if answer.reason != "timeout" { return .answered(answer) }
+            if atShell { return .leftAtShell }
+            if remaining <= 0 { return .answered(answer) }
         }
-        defer {
-            answering.cancel()
-            watching.cancel()
-        }
-        for await ending in endings { return try ending.get() }
-        throw CancellationError()
-    }
-}
-
-extension ServerConnection {
-    // Yields once the terminal's own shell is in front, at once when it already is.
-    func shellReturns(in address: String) -> AsyncStream<Void> {
-        let (returns, continuation) = AsyncStream.makeStream(of: Void.self)
-        watchTerminals(
-            .init(onForeground: { changed, foreground in
-                if changed == address, foreground?.shell == true { continuation.yield() }
-            }))
-        return returns
-    }
-
-    // A wait on a program that reported a status and is not working answers at once, and one on a program that never
-    // reported holds until its timeout, here none. It names no caller, so it takes none of the caller's messages.
-    func hasReported(_ address: String) async throws -> Bool {
-        try await wait(on: address, seconds: 0, caller: nil).ended
     }
 }

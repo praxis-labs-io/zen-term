@@ -32,8 +32,14 @@ extension ServerPaneVerbs {
             let address = started.terminal.address
             let waiting = waitSeconds.map { seconds in
                 Task {
-                    try await connection.wait(
-                        on: address, output: output, fromStart: true, seconds: seconds, caller: server.caller)
+                    let wait = { (seconds: Int) in
+                        try await connection.wait(
+                            on: address, output: output, fromStart: true, seconds: seconds, caller: server.caller)
+                    }
+                    guard options.keep, output == nil else { return KeptRunWait.answered(try await wait(seconds)) }
+                    return try await KeptRunWait.run(
+                        seconds: seconds,
+                        isAtShell: { try await connection.terminal(address).foreground?.shell == true }, wait: wait)
                 }
             }
             var placedToken: Int?
@@ -53,17 +59,8 @@ extension ServerPaneVerbs {
                 unshown: unplacedOn == nil ? nil : true)
             let unshown = focus && app == nil && unplacedOn == nil
             guard let waiting else { return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn) }
-            let wait: ServerWait
-            if options.keep, output == nil {
-                let ending = try await KeptRunWait.first(
-                    of: waiting, shellReturned: connection.shellReturns(in: address),
-                    everReported: { try await connection.hasReported(address) })
-                guard case .answered(let answer) = ending else {
-                    return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn, leftAtShell: true)
-                }
-                wait = answer
-            } else {
-                wait = try await waiting.value
+            guard case .answered(let wait) = try await waiting.value else {
+                return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn, leftAtShell: true)
             }
             let after = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             let answer = try await ServerWaitAnswer.pane(wait, in: after, exitText: exitText(connection))
