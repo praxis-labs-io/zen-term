@@ -57,11 +57,11 @@ final class ControlPaneTests: WindowTestCase {
     }
 
     private func send(
-        _ cmd: ControlCommand, _ args: ControlArgs
+        _ cmd: ControlCommand, _ args: ControlArgs, from caller: ControlCaller? = nil
     ) throws -> ControlReply {
         var reply: ControlReply?
         responder.respond(
-            to: ControlRequest(id: 1, cmd: cmd, args: args)
+            to: ControlRequest(id: 1, cmd: cmd, args: args, caller: caller)
         ) { reply = $0 }
         return try XCTUnwrap(reply, "\(cmd.rawValue) never answered")
     }
@@ -135,6 +135,24 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(try surface(opened.pane).closer, .agent, "an agent's close never reads as the user's")
     }
 
+    func test_aCloseWithNoTarget_closesTheCallersTabOrWorkspace_andNothingOutsideAPane() throws {
+        let c = makeWindow()
+        let callers = ControlCaller(pane: try token(of: XCTUnwrap(spawned.first)))
+        c.handle(.newTab)
+        let front = try XCTUnwrap(panes(c).first?.token)
+        XCTAssertNotEqual(front, callers.pane, "the caller's tab must sit behind the one showing")
+
+        for cmd in [ControlCommand.tabClose, .workspaceClose, .paneClose] {
+            for force in [nil, true] {
+                XCTAssertEqual(try error(send(cmd, ControlArgs(force: force))).code, .badRequest)
+            }
+        }
+        XCTAssertEqual(c.listing().workspaces.map(\.tabs.count), [2])
+
+        XCTAssertTrue(try send(.tabClose, ControlArgs(), from: callers).isSuccess)
+        XCTAssertEqual(c.listing().workspaces.map(\.tabs.count), [1])
+        XCTAssertEqual(panes(c).map(\.token), [front])
+    }
 }
 
 extension Result {

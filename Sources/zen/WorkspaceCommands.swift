@@ -102,7 +102,7 @@ struct WorkspaceCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: "A folder, or a title. This pane's workspace by default.")
+        @Argument(help: "A folder, or a title. This pane's workspace by default. Required outside a pane.")
         var workspace: String?
 
         @Flag(help: "Close it anyway.")
@@ -117,8 +117,7 @@ struct WorkspaceCommands: ParsableCommand {
             case .server(let server):
                 try await server.call { connection in
                     let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
-                    let place = try layout.workspace(address)
-                    try await ServerClose.workspace(place, in: layout).run(on: connection, in: layout, force: force)
+                    try await ServerClose.workspace(address, in: layout).run(on: connection, in: layout, force: force)
                 }
             }
         }

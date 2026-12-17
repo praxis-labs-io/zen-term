@@ -142,7 +142,7 @@ extension ControlResponder {
     ) -> Result<(WindowController, TabID, Int), ControlError> {
         openOverTab(address, cwd: cwd, for: request) { place, controller, address, folder in
             let held = controller.drawerHandle(edge)
-            if let held, let refusal = Self.replacementRefusal(of: held, at: edge, for: request.caller) {
+            if let held, let refusal = Self.replacementRefusal(of: held, at: edge, for: request) {
                 return .failure(refusal)
             }
             if let held, let refusal = localPageScope(for: request)?.refusal(of: .paneClose, targeting: held) {
@@ -159,9 +159,16 @@ extension ControlResponder {
 
     // Closing the caller's own pane would close the page it opened, and a relayed caller reaches only pages it opened.
     static func replacementRefusal(
-        of held: PaneHandle, at edge: DrawerEdge, for caller: ControlCaller?
+        of held: PaneHandle, at edge: DrawerEdge, for request: ControlRequest
     ) -> ControlError? {
+        let caller = request.caller
         let name = CloseWarning.drawerName(edge)
+        if caller?.pane == nil, request.args.pane == nil {
+            return ControlError(
+                .badRequest,
+                "A page in \(name) would replace what it holds. Name a pane of the tab with --pane: outside a pane, "
+                    + "zen has no tab of its own.")
+        }
         if held.page == nil, held.token == caller?.pane {
             return ControlError(
                 .refused, "This pane is \(name), so a page there would end it. Open the page in the other drawer.")

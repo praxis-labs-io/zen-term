@@ -21,6 +21,17 @@ struct CallerContext {
 }
 
 extension ControlResponder {
+    // `caller` falls back to what the person has in front, which a close must never end.
+    static func unnamedClose(_ request: ControlRequest) -> ControlError? {
+        guard request.caller?.pane == nil else { return nil }
+        switch request.cmd {
+        case .workspaceClose where request.args.workspace == nil: return CloseRefusal.unnamed("workspace")
+        case .tabClose where request.args.tab == nil: return CloseRefusal.unnamed("tab")
+        case .paneClose where request.args.pane == nil: return CloseRefusal.unnamed("pane")
+        default: return nil
+        }
+    }
+
     func caller(_ request: ControlRequest) -> Result<CallerContext, ControlError> {
         if let token = request.caller?.pane {
             guard let found = locate(pane: token), let workspace = found.window.workspaceID(of: found.tab) else {

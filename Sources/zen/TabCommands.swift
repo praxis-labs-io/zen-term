@@ -80,7 +80,7 @@ struct TabCommands: ParsableCommand {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: "A tab address like w1.t3. This pane's tab by default.")
+        @Argument(help: "A tab address like w1.t3. This pane's tab by default. Required outside a pane.")
         var tab: String?
 
         @Flag(help: "Close it anyway.")
@@ -93,7 +93,7 @@ struct TabCommands: ParsableCommand {
             case .server(let server):
                 try await server.call { connection in
                     let layout = try await ServerLayout.read(connection, caller: server.caller, offline: true)
-                    try await ServerClose.tab(try layout.tab(tab), in: layout).run(
+                    try await ServerClose.tab(tab, in: layout).run(
                         on: connection, in: layout, force: force)
                 }
             }

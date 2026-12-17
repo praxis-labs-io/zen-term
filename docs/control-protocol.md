@@ -178,6 +178,12 @@ When no terminal window is key, because the app is in the background or a window
 About is in front, it acts on the frontmost terminal window. A `caller.pane` that names no
 pane is `not_found`.
 
+A close never falls back to the key window. Without a caller, `workspace.close`, `tab.close` and
+`pane.close` with no target, and `page.open` with a `drawer` that holds something and no `pane`,
+are a `bad_request` with or without `force`, and close nothing. `zen tab close` and
+`zen workspace close` refuse the same way while no app runs. An `action` such as `close_tab` takes
+no target, so it still acts on the key window, as its shortcut does.
+
 Without `focus`, a command that opens something leaves the screen as it is: a new tab joins
 its workspace's tab bar behind the active one, a new workspace joins the sidebar, and no
 modal card, confirm, tool float or scroll mode closes. `workspace.switch`, `tab.select`
@@ -454,7 +460,8 @@ With `drawer`, either `right` or `bottom`, it opens in that drawer of the tab of
 without taking focus. An existing page in the caller's website store loads `address`, keeps its token, and takes the
 new `name`, `parent` and `outlive_parent`. A local agent can replace only a page it can reach. A shell caller opening a drawer with
 an agent's page replaces it with a new page in the shell caller's store. An idle shell there closes. One running a program is `refused`, naming what would end, unless `force` is
-true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. In a
+true. The caller's own drawer is `refused` even with `force`, since the page would close with its caller. Without a caller, a drawer that
+holds anything needs a `pane`. In a
 tab in Focus Mode on another pane, the drawer shows once Focus Mode ends, or at once with `focus`. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
 `bad_request`.
 
