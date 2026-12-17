@@ -127,7 +127,7 @@ watch and steer them. Keep built-in subagents for quick lookups.
 zen pane run --name review --task "Review src/auth for token leaks. Report findings only, change nothing." -- zen agy
 zen wait review --pretty --timeout 600          # answers when it stops, exits or sends you something
 zen wait --children all --pretty --timeout 600  # one wait for all, once nothing you started is working
-zen pane read --pane review --since-task        # only what it printed since its task
+zen pane read --pane review --since-task        # what it printed since its task, or a full-screen agent's screen
 zen pane close review                           # once you have its result
 ```
 

@@ -281,9 +281,11 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// The terminal's screen and up to `lines` of history above it as plain text, also after its program ended.
-    public func read(_ address: String, lines: Int) async throws -> String {
-        struct Read: Decodable { let text: String }
-        return try await call("terminal.read", ["terminal": address, "lines": lines], as: Read.self).text
+    /// With `lines`, `fullScreen` when a full-screen program is showing, which leaves blank rows it did not draw on.
+    public func read(_ address: String, lines: Int) async throws -> (text: String, fullScreen: Bool) {
+        struct Read: Decodable { let text: String, how: String? }
+        let read = try await call("terminal.read", ["terminal": address, "lines": lines], as: Read.self)
+        return (read.text, lines > 0 && (read.how == "stitched" || read.how == "screen"))
     }
 
     /// The terminal's text from the row its last task or send with Enter went in on. `truncated` when that row is no

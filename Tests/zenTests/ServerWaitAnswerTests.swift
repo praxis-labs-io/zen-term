@@ -338,4 +338,18 @@ final class ServerWaitAnswerTests: XCTestCase {
     func test_lastLinesDropsTrailingBlankLinesBeforeCounting() {
         XCTAssertEqual(ServerWaitAnswer.lastLines("a\nb\nc\n\n  \n", count: 2), "b\nc")
     }
+
+    func test_lastLinesOfAFullScreenProgramCountsOnlyLinesWithText_andKeepsTheBlankOnesBetween() {
+        let screen = "banner\nanswer\n\n\nend\n" + String(repeating: "  \n", count: 9) + "> \nstatus\n"
+        let padding = String(repeating: "  \n", count: 9)
+
+        XCTAssertEqual(
+            ServerWaitAnswer.lastLines(screen, count: 4, countingBlank: false),
+            "answer\n\n\nend\n" + padding + "> \nstatus")
+        XCTAssertEqual(
+            ServerWaitAnswer.lastLines(screen, count: 40, countingBlank: false),
+            "banner\nanswer\n\n\nend\n" + padding + "> \nstatus")
+        XCTAssertEqual(ServerWaitAnswer.lastLines("\n \n", count: 4, countingBlank: false), "")
+        XCTAssertEqual(ServerWaitAnswer.lastLines(screen, count: 4), "  \n  \n> \nstatus")
+    }
 }

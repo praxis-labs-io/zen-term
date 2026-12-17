@@ -27,7 +27,7 @@ final class ServerPaneReadTests: ServerSuite {
         await waitUntil("the server to take \(rows) rows", timeout: Self.serverTimeout) {
             (try? await self.connection.terminal(terminal.address).rows) == rows
         }
-        return try await connection.read(terminal.address, lines: 0).components(separatedBy: "\n")
+        return try await connection.read(terminal.address, lines: 0).text.components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
@@ -38,5 +38,26 @@ final class ServerPaneReadTests: ServerSuite {
         let shown = try await screen(after: 10, terminal, attachment)
 
         #expect(shown == (52...60).map(String.init) + ["CURSOR"])
+    }
+
+    @Test func aFullScreenProgramReadsAsItsScreen_sinceItsTaskAndWithLines() async throws {
+        let draw = #"""
+            stty -echo; printf '\033[?1049h\033[24;1H> \033]7501;state=idle\033\\'; read task; \
+            printf '\033[1;1Hgot %s\033[24;3H\033]7501;state=done\033\\' "$task"; exec sleep 100
+            """#
+        var request = TerminalRunRequest(argv: ["/bin/sh", "-c", draw], cwd: "/tmp", columns: 80, rows: 24)
+        request.task = "review"
+        let run = try await connection.run(request)
+        await waitUntil("the answer", timeout: Self.serverTimeout) {
+            (try? await self.connection.read(run.address, lines: 0).text)?.contains("got review") == true
+        }
+
+        let since = try await connection.readSinceTask(run.address)
+        let lines = try await connection.read(run.address, lines: 40)
+
+        #expect(since.text.hasPrefix("got review"), Comment(rawValue: since.text))
+        #expect(since.truncated)
+        #expect(lines.text.hasPrefix("got review"), Comment(rawValue: lines.text))
+        #expect(lines.fullScreen)
     }
 }

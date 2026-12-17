@@ -884,7 +884,7 @@ public final class TerminalServer {
 
     // A program that ends before its pane attaches leaves its text, which the pane shows above its ending.
     private func finishedBeforeAttach(_ address: String, in link: ServerTerminalLink) async {
-        let read = try? await connection.read(address, lines: Self.attachHistory)
+        let read = try? await connection.read(address, lines: Self.attachHistory).text
         let left = read.map { String($0.reversed().drop { $0.isWhitespace }.reversed()) }
         let record = try? await connection.terminal(address)
         guard links[link.key] === link else { return }

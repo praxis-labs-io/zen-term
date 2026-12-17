@@ -53,8 +53,10 @@ struct ServerPaneVerbs {
                 let read = try await connection.readSinceTask(terminal.address)
                 return PaneText(text: read.text, truncated: read.truncated ? true : nil)
             }
-            let text = try await connection.read(terminal.address, lines: lines ?? 0)
-            return PaneText(text: ServerWaitAnswer.lastLines(text, count: lines ?? Int.max))
+            let read = try await connection.read(terminal.address, lines: lines ?? 0)
+            return PaneText(
+                text: ServerWaitAnswer.lastLines(
+                    read.text, count: lines ?? Int.max, countingBlank: !read.fullScreen))
         }
     }
 
@@ -155,7 +157,7 @@ struct ServerPaneVerbs {
     func exitText(_ connection: ServerConnection) -> (String) async throws -> String {
         { address in
             ServerWaitAnswer.lastLines(
-                try await connection.read(address, lines: ControlWire.exitLines), count: ControlWire.exitLines)
+                try await connection.read(address, lines: ControlWire.exitLines).text, count: ControlWire.exitLines)
         }
     }
 
