@@ -23,10 +23,10 @@ this machine, or this machine's ZenTerm Server can't be reached.
 
 ## Agent setup
 
-`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
-and its session integration. Add `--keep-edits` to install missing or outdated
-integrations. The command reports why it skips an edited, newer, or current
-integration.
+`zen setup claude`, `zen setup codex`, `zen setup pi` and `zen setup agy`
+install the zen skill and its session integration. Add `--keep-edits` to
+install missing or outdated integrations. The command reports why it skips an
+edited, newer, or current integration.
 
 ## Where you are
 
@@ -433,10 +433,10 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 ## Verbs that need the app
 
 These change what the user sees, so they need ZenTerm running on this Mac,
-and exit 3 without it: `zen pane focus`, `zen pane open`,
-`zen pane navigate`, `zen pane snapshot`, `zen tab select`, `zen workspace switch`,
-`zen workspace open` and `zen action`. A web pane lives only in the app, so
-`read`, `get` and `close` on one need it too.
+and exit 3 without it: `zen pane focus`, `resize`, `drawer`, `scratch`, `open`,
+`navigate`, `eval`, `console` and `snapshot`, `zen tab select`,
+`zen workspace switch`, `zen workspace open` and `zen action`. A web pane
+lives only in the app, so `read`, `get` and `close` on one need it too.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,
@@ -460,7 +460,6 @@ zen workspace open ~/code/app
 ```
 
 Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a web page refuses until that page closes.
-
 
 ## Worktrees
 
