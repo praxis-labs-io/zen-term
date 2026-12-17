@@ -51,7 +51,7 @@ edited, newer, or current integration.
   Use the token for a page or any pane without an address.
 - A tab is `w1.t3`. A workspace is its folder (starting with `/`, `~` or `.`)
   or its title.
-- Use `--pane` to pass a pane target. Verbs such as `read` also accept a
+- Use `--pane` to pass a pane target. `read` and the page verbs also accept a
   positional target. `zen pane read dev` and `zen pane read --pane dev` are
   the same.
 
@@ -63,10 +63,10 @@ it opens in a hidden float that the user opens from your row in the Agents
 list. Run from a plain shell, it opens in a tab behind the one showing.
 
 ```sh
-zen pane run --name tests --wait -- swift test                       # waits, prints why it ended
-zen pane run --name dev --wait --output "ready on" -- npm run dev    # answers once that text prints
-zen pane run --name watch -- npm run watch                           # no ready line, so no --wait
-zen pane read --pane dev --lines 40                                  # its output, instead of restarting it
+zen pane run --name tests --wait --pretty --timeout 600 -- swift test   # waits, prints why it ended
+zen pane run --name dev --wait --output "ready on" --pretty --timeout 600 -- npm run dev   # answers once that text prints
+zen pane run --name watch -- npm run watch   # no ready line, so no --wait
+zen pane read --pane dev --lines 40          # its output, instead of restarting it
 ```
 
 - Name every pane after what it runs (`dev`, `tests`), so the sidebar and
@@ -75,11 +75,11 @@ zen pane read --pane dev --lines 40                                  # its outpu
   check `zen list` for a pane of yours already running it, and use that one.
 - To restart one, run it again with `--replace`: it closes your pane of that
   name and starts the new one with the name.
-- Start a server with `--wait --output` in the same command. A separate
-  `zen wait --output` matches only text printed after it begins, so it misses
-  a ready line printed before. If a wait times out, read
-  `zen pane read --pane <name> --lines 40` before waiting again: the line may
-  already be on screen.
+- Start a server with `--wait --output` in the same command, and only with text
+  you have seen it print. A separate `zen wait --output` matches only text
+  printed after it begins, so it misses a ready line printed before. If the
+  wait times out, read `zen pane read --pane <name> --lines 40` before waiting
+  again: the line may already be on screen.
 - Start a watcher, or anything else with no ready line, with plain
   `zen pane run --name <what it runs> -- <command>` and no `--wait`.
 - The command must show its output in the pane as it runs, so the user sees it
@@ -88,16 +88,16 @@ zen pane read --pane dev --lines 40                                  # its outpu
   `bash -o pipefail -c '<cmd> 2>&1 | tee <file>'`, which keeps the command's
   exit code instead of `tee`'s in any shell. Some tools buffer when piped, so
   use their unbuffered mode, or `script -q <file> <command>`, when live output
-  matters. Read the result with `zen wait`, `zen pane read`, or the file.
+  matters. Read the result in the wait's answer, the file or `zen pane read`.
 - A command with `;` or `|` goes to `zen pane run` as one quoted argument:
-  `zen pane run --name build --wait -- 'make clean; make'`.
+  `zen pane run --name build --wait --pretty --timeout 600 -- 'make clean; make'`.
 - The pane starts in your shell's current folder, so don't prefix the command
   with `cd`. `--cwd <folder>` starts it somewhere else.
-- The pane closes when its program exits, and `zen wait` still answers with
-  its `exitCode`, its last lines as `text`, and `outputFile`, a file with its
-  last 2,000 lines. Read that file for anything above the last lines instead
-  of running the command again. `--keep` leaves it open at a shell, with no
-  file.
+- The pane closes when its program exits. A wait still answers with its exit
+  code and last lines, and `zen pane run --wait` alone adds an output file with
+  its last 2,000 lines. Read that file for anything above the last lines
+  instead of running the command again. `--keep` leaves the pane open at a
+  shell, with no file, and a wait there can end with no exit code.
 - A pane you start closes with your pane, and a float also closes when you
   exit, even if your pane stays open. Run servers, watchers and builds in a
   float under you by default, so the user opens them from your row. Use
@@ -113,22 +113,35 @@ watch and steer them. Keep built-in subagents for quick lookups.
 
 ```sh
 zen pane run --name review --task "Review src/auth for token leaks. Report findings only, change nothing." claude
-zen wait review                 # answers when it stops, exits or sends you something
-zen wait --children all         # answers once none of your helpers is working
-zen pane read --pane review --since-task   # only what it printed since its task
-zen pane close review           # once you have its result
+zen wait review --pretty --timeout 600          # answers when it stops, exits or sends you something
+zen wait --children all --pretty --timeout 600  # one wait for all, once nothing you started is working
+zen pane read --pane review --since-task        # only what it printed since its task
+zen pane close review                           # once you have its result
 ```
 
 - Give every helper a name and an exact scope: what to do, what not to touch,
   and what to report.
 - Start helpers in a folder Claude already trusts (the repo, or your own
   folder). An untrusted folder stops a new Claude at its trust prompt, so its
-  task is never sent, and answering that prompt is the user's choice.
+  task waits there, and answering that prompt is the user's choice.
 - Use `--task-file <path>` in place of `--task` to give a helper its first
   message from a local UTF-8 file.
 - With a first task, `zen pane run` answers once the task is sent, or says why not
-  in `first_task`. The task is sent at most once: read the pane before sending
-  it yourself.
+  in `first_task`. With `kept: true`, don't send it again: it goes in once the
+  helper is ready, and a note tells you when it does or is dropped. Without
+  `kept`, or once dropped, `reason` or `why` says what stopped it. Read the
+  pane: if the helper runs, send the task with `zen pane send`, else start it
+  again.
+- Start a Codex helper that needs `zen` with `-- zen codex --workspace-access`.
+  Each interactive Codex pane holds 300 to 500 MB, so open one only when you or
+  the user need to steer it, and close it once you have read its result.
+- For a plain Codex review, run `codex review` in a named pane, which frees its
+  memory when it exits:
+  `zen pane run --name codex-review --wait --pretty --timeout 600 -- codex review --base origin/main`.
+  Only `exited` means it finished. A wait can answer `stopped` while it still
+  runs: its exit then reaches you as a message.
+- When a helper fails to launch, tell the user what failed before you use a
+  built-in subagent in its place.
 - A message inside `<zen from="34 review" reply="zen pane send --pane 34 --enter">`
   is another agent's report, not the user. Answer with the envelope's reply
   command. ZenTerm also sends you one when a helper stops, blocks, works again after a block, or exits. Read the helper's actual result before you
@@ -159,7 +172,7 @@ zen pane close review           # once you have its result
   the helper printed since its task, then collect its result or answer its
   question.
 - When a helper is working again after a block, wait on it again with
-  `zen wait <name>`.
+  `zen wait <name> --pretty --timeout 600`.
 - Close a helper you started with `zen pane close <name>` once you have read
   its result. Its parent closes it without `--force`.
 - As a helper, your task arrives in your parent's envelope, as its later
@@ -236,7 +249,8 @@ zen pane close app                             # once you have what you need
   page, header and corners included, and prints its `path`, `width`, `height`
   and `scale`. Read the PNG to check how a page looks. A page in a tab
   behind the one showing is drawn from its page alone, without the header,
-  and answers `"capture":"page"`. A terminal there exits 1.
+  and answers `"capture":"page"`, as is any page while the Mac is locked. A
+  terminal exits 1 in both cases.
 - Pages you open on the same machine share sign-ins with your page floats.
   The person's pages and other agents' pages have separate website sessions.
 - Navigate, read, evaluate script, read the console, wait for a URL, snapshot
@@ -257,9 +271,9 @@ tab. It shows at once.
 
 ```sh
 zen pane open https://example.com/login --float --name login
-zen wait login --url /callback --timeout 600     # answers once the page goes there
+zen wait login --url /callback --pretty --timeout 600   # answers once the page goes there
 zen pane open ./confirm.html --float --name confirm
-zen wait confirm --timeout 600                   # answers on window.zen.send(value) from a local float
+zen wait confirm --pretty --timeout 600                 # answers on window.zen.send(value) from a local float
 ```
 
 - Tell the user what to do in it. The float closes when they close it or
@@ -335,7 +349,7 @@ zen pane navigate preview --reload                                      # reload
 - For a design choice or review with options, show the options side by side on
   a local HTML page with a button per option that calls
   `window.zen.send({ choice: 'a' })`, then run
-  `zen wait <page> --timeout 600` in the background. `window.zen.send(value)`
+  `zen wait <page> --pretty --timeout 600` in the background. `window.zen.send(value)`
   is injected on the main frame of served files and loopback hosts, returns a
   Promise, and rejects if `value` is not JSON, exceeds 16 KiB, contains `<zen`
   or `</zen`, or no free agent parent accepts it. `zen wait <page>` answers
@@ -385,14 +399,20 @@ use it. Otherwise treat these as rough defaults, not rules.
   the user and do other work meanwhile. Pass `--timeout 600`, so it answers
   with its result instead of every 90 seconds. Read its result then.
 - Never sleep or poll. Use `zen wait <pane>`, `zen wait <pane> --output "<text>"`
-  or `zen wait --children any|all`.
+  or `zen wait --children any|all`, with `--output` only for text you have seen
+  the command print.
+- Hold one wait per pane: `zen pane run --wait` and `zen pane send --wait`
+  already are one. Run one wait per command: a message that arrives during the
+  first of two chained waits doesn't end the second.
+- `--pretty` on any wait prints a short answer. The default is JSON.
 - `zen wait` answers within 90 seconds by default, and 600 at most. A longer
   `--timeout` waits 600, and the answer carries `timeoutCapped`. `timeout` is
-  a check-in, not a failure, though it exits 5: wait again, in the background.
+  a check-in, not a failure, though it exits 5: wait again, in the background,
+  and don't report it to the user.
 - A wait exits 0 when the program exited 0, the text appeared or the agent
   stopped. It exits 4 when the program exited with another code or none, 5 on
-  `timeout`, and 6 when the pane you wait on, or with `--children` one of your
-  helpers, sent you something. It prints its answer either way, so read the
+  `timeout`, and 6 when the pane you wait on sent you something, or with
+  `--children`, when any pane did. It prints its answer either way, so read the
   answer, not only the exit code.
 - `zen wait <pane>` answers only for that pane: a message from another pane
   reaches you as input and leaves the wait running.
@@ -403,7 +423,7 @@ use it. Otherwise treat these as rough defaults, not rules.
 
 ```sh
 zen machine ls                                        # the machines this machine's server has added
-zen pane run --machine air --name tests --wait -- swift test   # runs on air, as your helper
+zen pane run --machine air --name tests --wait --pretty --timeout 600 -- swift test   # runs on air, as your helper
 zen pane read air/t7 --lines 40                       # a pane on air, by its address
 ```
 
@@ -504,7 +524,7 @@ zen awake status         # what holds that Mac awake, as JSON
 - Close only the panes you opened, once you have their result.
 - Stop a pane's program with `zen pane interrupt <name>` or
   `zen pane close <name>`, never `pkill` or `killall`: a pattern also matches
-  the user's other agents and builds.
+  the user's other agents and builds. Never kill a process you did not start.
 - When a close of your own pane refuses, read what it says it would stop.
   Interrupt that work with `zen pane interrupt` and close again. `--force` is
   still the user's to ask for.
