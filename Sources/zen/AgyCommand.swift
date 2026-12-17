@@ -6,8 +6,9 @@ struct AgyCommand: ParsableCommand {
         commandName: "agy",
         abstract: "Launch Antigravity with access to this pane's ZenTerm sockets.",
         discussion: """
-            Run inside a ZenTerm pane. Passes an invocation-only --settings permission rule (command(zen)) \
-            so Antigravity can run zen commands without prompting or editing ~/.gemini/antigravity-cli/settings.json. \
+            Run inside a ZenTerm pane. Passes the permission rules in ~/.gemini/antigravity-cli/settings.json plus \
+            command(zen) through --settings, for this session only, so Antigravity can run zen commands without \
+            prompting. The file is never edited. Refuses to launch when the file exists and can't be read. \
             Programs launched in ZenTerm panes run with the pane shell's permissions; Antigravity's own sandbox \
             setting stays unchanged. Arguments pass through to agy, except --settings.
             """)
@@ -30,7 +31,7 @@ struct AgyCommand: ParsableCommand {
                 #"zen agy passes --settings for command(zen). Run agy with your --settings and include "command(zen)" in permissions.allow."#
             )
         }
-        let settings = try Self.encodedSettings()
+        let settings = try Self.sessionSettings(environment: environment)
         return ["--settings", settings] + forwarded
     }
 
@@ -41,12 +42,14 @@ struct AgyCommand: ParsableCommand {
             environment: environment)
     }
 
-    private struct Settings: Encodable {
-        struct Permissions: Encodable {
-            let allow: [String]
+    private struct Settings: Codable {
+        struct Permissions: Codable {
+            var allow: [String]?
+            var ask: [String]?
+            var deny: [String]?
         }
 
-        let permissions: Permissions
+        var permissions: Permissions?
     }
 
     private static let valueTakingFlags: Set<String> = [
@@ -69,10 +72,29 @@ struct AgyCommand: ParsableCommand {
         return false
     }
 
-    private static func encodedSettings() throws -> String {
+    // Antigravity replaces each permission list named in --settings, so the user's own rules go in with zen's.
+    private static func sessionSettings(environment: [String: String]) throws -> String {
+        let zenRule = "command(zen)"
+        var permissions = try userSettings(environment: environment).permissions ?? .init()
+        let placed = (permissions.allow ?? []) + (permissions.ask ?? [])
+        if !placed.contains(zenRule) { permissions.allow = (permissions.allow ?? []) + [zenRule] }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(Settings(permissions: .init(allow: ["command(zen)"])))
-        return String(decoding: data, as: UTF8.self)
+        return String(decoding: try encoder.encode(Settings(permissions: permissions)), as: UTF8.self)
+    }
+
+    private static func userSettings(environment: [String: String]) throws -> Settings {
+        let home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
+        let file = URL(fileURLWithPath: home).appendingPathComponent(".gemini/antigravity-cli/settings.json")
+        do {
+            return try JSONDecoder().decode(Settings.self, from: Data(contentsOf: file))
+        } catch CocoaError.fileReadNoSuchFile {
+            return Settings()
+        } catch is DecodingError {
+            throw ZenFailure.app(
+                "Couldn't read the permission rules in \(file.path). Fix its JSON, then run zen agy again.")
+        } catch {
+            throw ZenFailure.app("Couldn't read \(file.path): \(error.localizedDescription)")
+        }
     }
 }

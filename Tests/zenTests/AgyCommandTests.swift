@@ -3,10 +3,78 @@ import XCTest
 @testable import zen
 
 final class AgyCommandTests: XCTestCase {
-    private let paneEnvironment = [
-        "HC_TERMINAL_ID": "t7",
-        "HC_TERMINAL_SOCKET": "/tmp/server.sock",
-    ]
+    private let home = FileManager.default.temporaryDirectory.appendingPathComponent("agy-\(UUID().uuidString)")
+    private var settingsFile: URL { home.appendingPathComponent(".gemini/antigravity-cli/settings.json") }
+    private var paneEnvironment: [String: String] {
+        ["HC_TERMINAL_ID": "t7", "HC_TERMINAL_SOCKET": "/tmp/server.sock", "HOME": home.path]
+    }
+
+    override func setUpWithError() throws {
+        try FileManager.default.createDirectory(
+            at: settingsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: home)
+    }
+
+    private func passedSettings() throws -> String {
+        let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"]) as? AgyCommand)
+        let arguments = try command.launchArguments(environment: paneEnvironment)
+        XCTAssertEqual(arguments.first, "--settings")
+        return try XCTUnwrap(arguments.dropFirst().first)
+    }
+
+    func test_launchKeepsTheUsersPermissionRules() throws {
+        let saved = Data(
+            #"""
+            {"model": "m", "trustedWorkspaces": ["/w"], "permissions": {
+              "allow": ["command(gh)", "mcp(linear/get_issue)"],
+              "ask": ["command(gh pr merge)"],
+              "deny": ["command(rm)"]
+            }}
+            """#.utf8)
+        try saved.write(to: settingsFile)
+
+        XCTAssertEqual(
+            try passedSettings(),
+            #"{"permissions":{"allow":["command(gh)","mcp(linear/get_issue)","command(zen)"],"#
+                + #""ask":["command(gh pr merge)"],"deny":["command(rm)"]}}"#)
+        XCTAssertEqual(try Data(contentsOf: settingsFile), saved)
+    }
+
+    func test_launchLeavesAUsersOwnZenRuleInPlace() throws {
+        for permissions in [#"{"allow":["command(zen)","command(gh)"]}"#, #"{"ask":["command(zen)"]}"#] {
+            let settings = #"{"permissions":\#(permissions)}"#
+            try Data(settings.utf8).write(to: settingsFile)
+            XCTAssertEqual(try passedSettings(), settings)
+        }
+    }
+
+    func test_launchAllowsOnlyZenWhenTheUserHasNoRules() throws {
+        let zenOnly = #"{"permissions":{"allow":["command(zen)"]}}"#
+        XCTAssertEqual(try passedSettings(), zenOnly, "missing file")
+        for settings in ["{}", #"{"permissions":null}"#, #"{"permissions":{}}"#] {
+            try Data(settings.utf8).write(to: settingsFile)
+            XCTAssertEqual(try passedSettings(), zenOnly, settings)
+        }
+    }
+
+    func test_launchRefusesSettingsItCannotRead() throws {
+        for settings in ["", #"{"permissions":{"allow":["#, #"{"permissions":{"deny":"command(rm)"}}"#] {
+            try Data(settings.utf8).write(to: settingsFile)
+            XCTAssertThrowsError(try passedSettings(), settings) { error in
+                let message = (error as? ZenFailure)?.message ?? ""
+                XCTAssertTrue(message.contains(settingsFile.path), settings)
+            }
+        }
+
+        try FileManager.default.removeItem(at: settingsFile)
+        try FileManager.default.createDirectory(at: settingsFile, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try passedSettings(), "unreadable") { error in
+            XCTAssertTrue((error as? ZenFailure)?.message.contains(settingsFile.path) == true)
+        }
+    }
 
     func test_launchEncodesCommandZenAllowRuleAndForwardsArguments() throws {
         let forwarded = ["--mode=auto", "-p", "check my pane"]
@@ -45,7 +113,7 @@ final class AgyCommandTests: XCTestCase {
                 XCTAssertEqual((error as? ZenFailure)?.message, "Run zen agy inside a ZenTerm pane.")
             }
         }
-        let arguments = try command.launchArguments(environment: ["HC_TERMINAL_ID": "t7"])
+        let arguments = try command.launchArguments(environment: ["HC_TERMINAL_ID": "t7", "HOME": home.path])
         XCTAssertEqual(arguments.first, "--settings")
     }
 
