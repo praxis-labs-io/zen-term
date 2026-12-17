@@ -116,17 +116,21 @@ extension PaneCommands {
     struct Navigate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Load another address in a page, or move back, forward or reload, and print the page as JSON.",
-            usage: "zen pane navigate <pane> (<address> | --back | --forward | --reload)",
+            usage: "zen pane navigate [<pane>] (<address> | --back | --forward | --reload) [<options>]",
             discussion: "zen answers once the page has loaded, and exits 1 with the reason when it could not, or when "
                 + "the text --wait-for names did not show.")
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: ArgumentHelp("The page's token or name.", valueName: "pane"))
-        var pane: ControlAddress.Pane
+        @Argument(help: ArgumentHelp("The page's token or name, unless --pane names it.", valueName: "pane"))
+        var leading: String?
 
-        @Argument(help: "What to load: a URL, a file, a host, or words to search for.")
-        var address: String?
+        @Argument(
+            help: ArgumentHelp("What to load: a URL, a file, a host, or words to search for.", valueName: "address"))
+        var trailing: String?
+
+        @Option(name: .customLong("pane"), help: "The pane, as an option instead of an argument.")
+        var paneOption: ControlAddress.Pane?
 
         @Flag(exclusivity: .exclusive, help: "Move through its history, or load its page again.")
         var navigation: PageNavigation?
@@ -136,15 +140,21 @@ extension PaneCommands {
 
         func validate() throws {
             try Page.validate(waitFor: waitFor)
+            let address = try target().word
             if (address == nil) == (navigation == nil) {
                 throw ValidationError("Name an address, or pass one of --back, --forward or --reload.")
             }
         }
 
+        func target() throws -> (pane: ControlAddress.Pane, word: String?) {
+            try PaneTarget.split(leading, trailing, option: paneOption)
+        }
+
         func run() async throws {
+            let (pane, address) = try target()
             let route = try await PageRoute.pick(connection, command: "zen pane navigate")
-            let address = try address.map { try Page.absolute($0, checkingFile: route.isRelay) }
-            let args = ControlArgs(pane: pane, address: address, navigation: navigation, waitFor: waitFor)
+            let absolute = try address.map { try Page.absolute($0, checkingFile: route.isRelay) }
+            let args = ControlArgs(pane: pane, address: absolute, navigation: navigation, waitFor: waitFor)
             try Page.print(
                 try await route.send(.pageNavigate, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }
@@ -155,6 +165,7 @@ extension PaneCommands {
     struct Eval: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Run a script in a page and print what it returns as JSON.",
+            usage: "zen pane eval [<pane>] <script> [<options>]",
             discussion: "The script is the body of an async function in the page's own world, so it reads the "
                 + "page's globals and can await. zen prints {\"pane\":…,\"value\":…}, with null for a script that "
                 + "returns nothing, and exits 1 with the reason when the script throws, returns a value JSON cannot "
@@ -162,17 +173,29 @@ extension PaneCommands {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: ArgumentHelp("The page's token or name.", valueName: "pane"))
-        var pane: ControlAddress.Pane
+        @Argument(help: ArgumentHelp("The page's token or name, unless --pane names it.", valueName: "pane"))
+        var leading: String?
 
-        @Argument(help: "The script: the body of an async function, whose `return` gives the value.")
-        var script: String
+        @Argument(
+            help: ArgumentHelp(
+                "The script: the body of an async function, whose `return` gives the value.", valueName: "script"))
+        var trailing: String?
 
-        func validate() throws {
-            if script.allSatisfy(\.isWhitespace) { throw ValidationError("Name a script to run.") }
+        @Option(name: .customLong("pane"), help: "The pane, as an option instead of an argument.")
+        var paneOption: ControlAddress.Pane?
+
+        func target() throws -> (pane: ControlAddress.Pane, script: String) {
+            let (pane, script) = try PaneTarget.split(leading, trailing, option: paneOption)
+            guard let script, !script.allSatisfy(\.isWhitespace) else {
+                throw ValidationError("Name a script to run.")
+            }
+            return (pane, script)
         }
 
+        func validate() throws { _ = try target() }
+
         func run() async throws {
+            let (pane, script) = try target()
             let route = try await PageRoute.pick(connection, command: "zen pane eval")
             let args = ControlArgs(pane: pane, script: script)
             let answer = try await route.send(.pageEval, args, expecting: PageEvalResult.self)
@@ -191,13 +214,15 @@ extension PaneCommands {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: ArgumentHelp("The page's token or name.", valueName: "pane"))
-        var pane: ControlAddress.Pane
+        @OptionGroup var target: PaneTarget
+
+        var pane: ControlAddress.Pane? { target.pane }
 
         @Option(help: ArgumentHelp("Print only the entries past this sequence number.", valueName: "seq"))
         var after: Int?
 
         func validate() throws {
+            _ = try target.required()
             if let after, after < 0 { throw ValidationError("--after must be 0 or more.") }
         }
 

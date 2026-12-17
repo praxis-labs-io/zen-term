@@ -12,6 +12,8 @@ extension ServerPaneVerbs {
         let unshown: Bool
         // The machine the pane runs on unshown, since it has no folder to open a workspace at there.
         var unplacedOn: String?
+        // Whether the wait was given up, its program ended and the pane left at a shell.
+        var leftAtShell = false
     }
 
     // An app answering shows the pane at once, and a refusal there ends the terminal, so nothing runs that no pane
@@ -30,8 +32,14 @@ extension ServerPaneVerbs {
             let address = started.terminal.address
             let waiting = waitSeconds.map { seconds in
                 Task {
-                    try await connection.wait(
-                        on: address, output: output, fromStart: true, seconds: seconds, caller: server.caller)
+                    let wait = { (seconds: Int) in
+                        try await connection.wait(
+                            on: address, output: output, fromStart: true, seconds: seconds, caller: server.caller)
+                    }
+                    guard options.keep, output == nil else { return KeptRunWait.answered(try await wait(seconds)) }
+                    return try await KeptRunWait.run(
+                        seconds: seconds,
+                        isAtShell: { try await connection.terminal(address).foreground?.shell == true }, wait: wait)
                 }
             }
             var placedToken: Int?
@@ -51,7 +59,9 @@ extension ServerPaneVerbs {
                 unshown: unplacedOn == nil ? nil : true)
             let unshown = focus && app == nil && unplacedOn == nil
             guard let waiting else { return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn) }
-            let wait = try await waiting.value
+            guard case .answered(let wait) = try await waiting.value else {
+                return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn, leftAtShell: true)
+            }
             let after = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             let answer = try await ServerWaitAnswer.pane(wait, in: after, exitText: exitText(connection))
             let saved =

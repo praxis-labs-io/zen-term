@@ -22,4 +22,16 @@ struct PaneTarget: ParsableArguments {
         guard let pane else { throw Self.unnamed }
         return pane
     }
+
+    // For a verb that takes one more word after the pane: with --pane, the first word is that one.
+    static func split(
+        _ leading: String?, _ trailing: String?, option: ControlAddress.Pane?
+    ) throws -> (pane: ControlAddress.Pane, word: String?) {
+        if let option {
+            if trailing != nil { throw namedTwice }
+            return (option, leading)
+        }
+        guard let leading else { throw unnamed }
+        return (ControlAddress.Pane(leading), trailing)
+    }
 }
