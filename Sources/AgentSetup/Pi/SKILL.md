@@ -23,10 +23,10 @@ this machine, or this machine's ZenTerm Server can't be reached.
 
 ## Agent setup
 
-`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
-and its session integration. Add `--keep-edits` to install missing or outdated
-integrations. The command reports why it skips an edited, newer, or current
-integration.
+`zen setup claude`, `zen setup codex`, `zen setup pi` and `zen setup agy`
+install the zen skill and its session integration. Add `--keep-edits` to
+install missing or outdated integrations. The command reports why it skips an
+edited, newer, or current integration.
 
 ## Where you are
 
@@ -168,8 +168,8 @@ zen pane close review           # once you have its result
   `zen pane send --pane <parent> --enter "<result>"`, then stop. Without
   `--enter` the report is pasted but never submitted.
 - As a helper, put a question about your task to your parent the same way,
-  then end your turn: the answer arrives as your next message. Do not use
-  AskUserQuestion: the parent set the task and answers first.
+  then end your turn: the answer arrives as your next message. Do not use a
+  user question tool: the parent set the task and answers first.
 
 ## Look at a web page
 
@@ -259,18 +259,18 @@ tab. It shows at once.
 zen pane open https://example.com/login --float --name login
 zen wait login --url /callback --timeout 600     # answers once the page goes there
 zen pane open ./confirm.html --float --name confirm
-zen wait confirm --timeout 600                   # answers on window.zen.send(value) from a local float
 ```
 
 - Tell the user what to do in it. The float closes when they close it or
   click outside it.
 - `zen wait <page> --url <text>` answers once the page goes to a URL that
   contains the text, with that `url`, even if the user got there before the
-  wait began. Without `--url`, `zen wait <page>` waits for a message from
-  `window.zen.send(value)` on a local file or loopback page and exits 6 with
-  its JSON `value`; start that wait before asking the user to click, since
-  messages sent earlier are not replayed. Either wait exits 4 when the float
-  closes first, and 5 on timeout. Run it in the background, as any wait.
+  wait began. It exits 4 when the float closes first, and 5 on timeout. Tell
+  the user what to do before you start it, and pass `--timeout 600`.
+- For a click on a local file or loopback page that calls
+  `window.zen.send(value)`, don't start a wait: it holds your turn, and a click
+  made before it is not replayed. Ask the user to click, then end your turn.
+  The click arrives as a `<zen from="...">...</zen>` message.
 - While the float is open, `zen pane read`, `eval` and `snapshot` refuse it,
   since a script could read what the user types, and `snapshot` refuses the
   other panes of its tab, which it covers. `navigate` and `close` work.
@@ -334,13 +334,13 @@ zen pane navigate preview --reload                                      # reload
   URL with `--split right` (or in a new tab if it needs full width).
 - For a design choice or review with options, show the options side by side on
   a local HTML page with a button per option that calls
-  `window.zen.send({ choice: 'a' })`, then run
-  `zen wait <page> --timeout 600` in the background. `window.zen.send(value)`
+  `window.zen.send({ choice: 'a' })`. Name the pane, ask the user to choose,
+  and end your turn without a `zen wait`. The click arrives in your pane as
+  `<zen from="...">...</zen>` while your agent is free. `window.zen.send(value)`
   is injected on the main frame of served files and loopback hosts, returns a
   Promise, and rejects if `value` is not JSON, exceeds 16 KiB, contains `<zen`
   or `</zen`, or no free agent parent accepts it. `zen wait <page>` answers
-  with exit 6 and `value`. Without a `zen wait`, a click delivers
-  `<zen from="...">...</zen>` to your pane while your agent is free.
+  with exit 6 and `value` for a message sent while it runs.
 - To ask for review without buttons, name the pane in your reply, say what to
   try, ask one concrete question, and end your turn.
 
@@ -381,12 +381,14 @@ use it. Otherwise treat these as rough defaults, not rules.
 ## Waiting
 
 - Pass `--timeout 600` to every `zen wait` and `zen pane run --wait`, so it
-  answers with its result instead of every 90 seconds. Read its result then.
+  answers with its result instead of every 90 seconds. Your shell tool has no
+  background mode, so the call holds your turn until it answers: do your other
+  work first.
 - Never sleep or poll. Use `zen wait <pane>`, `zen wait <pane> --output "<text>"`
   or `zen wait --children any|all`.
 - `zen wait` answers within 90 seconds by default, and 600 at most. A longer
   `--timeout` waits 600, and the answer carries `timeoutCapped`. `timeout` is
-  a check-in, not a failure, though it exits 5: wait again, in the background.
+  a check-in, not a failure, though it exits 5: wait again.
 - A wait exits 0 when the program exited 0, the text appeared or the agent
   stopped. It exits 4 when the program exited with another code or none, 5 on
   `timeout`, and 6 when the pane you wait on, or with `--children` one of your
@@ -431,10 +433,12 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 ## Verbs that need the app
 
 These change what the user sees, so they need ZenTerm running on this Mac,
-and exit 3 without it: `zen pane focus`, `zen pane open`,
-`zen pane navigate`, `zen pane snapshot`, `zen tab select`, `zen workspace switch`,
-`zen workspace open` and `zen action`. A web pane lives only in the app, so
-`read`, `get` and `close` on one need it too.
+and exit 3 without it: `zen pane focus`, `resize`, `drawer`, `scratch`, `open`,
+`navigate`, `eval`, `console` and `snapshot`, `zen tab select`,
+`zen workspace switch`, `zen workspace open` and `zen action`. A web pane
+lives only in the app, so `read`, `get` and `close` on one need it too.
+In a pane a Mac's app started on another machine, `open`, `navigate`, `eval`,
+`console` and `snapshot` use that Mac's app, so they need none on this machine.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,
@@ -459,7 +463,6 @@ zen workspace open ~/code/app
 
 Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a web page refuses until that page closes.
 
-
 ## Worktrees
 
 ```sh
@@ -470,6 +473,25 @@ zen worktree remove my-branch
 
 - They work on the workspace of the machine your pane runs on. For a
   workspace on another machine, run them in a pane there.
+
+## Keep the Mac awake
+
+```sh
+zen awake on --for 2h    # hold the Mac your pane runs on awake, never the display
+zen awake off            # end it as soon as the work is done
+zen awake status         # what holds that Mac awake, as JSON
+```
+
+- Hold it before long work that runs while the user is away: a build, a test suite,
+  a migration, or helpers you wait on. Skip it for work that ends in a few minutes.
+- Pass `--for` with a generous estimate, so a hold you forget still ends. Without it
+  the hold lasts until `off` or your pane exits.
+- The hold is on the machine your pane runs on, and lasts with no ZenTerm window
+  open. Only a Mac takes one: on Linux or Windows `on` refuses.
+- Run `zen awake off` when the work ends, before you report. Your pane closing ends
+  the hold too, and the user turning Keep Awake off on that Mac ends its holds. A
+  `--keep` pane stays open after its program exits, so it holds until `off`.
+- `on` refuses below the battery stop the user set. Don't retry it; carry on.
 
 ## Rules
 
@@ -509,6 +531,6 @@ zen worktree remove my-branch
 - Never run servers, watchers, builds or helpers with `&` or `nohup`: they go
   in panes with `zen pane run`. A wait is the only shell call that should stay
   open while another pane works.
-- For worktree work, use `zen worktree` instead of `git worktree` or
-  EnterWorktree, so the worktree gets the workspace's files and the user can
-  open it from the workspace picker. Pass `--open` only when asked to open it.
+- For worktree work, use `zen worktree` instead of `git worktree`, so the
+  worktree gets the workspace's files and the user can open it from the
+  workspace picker. Pass `--open` only when asked to open it.
