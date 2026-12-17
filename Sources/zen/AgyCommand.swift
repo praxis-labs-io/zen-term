@@ -6,7 +6,7 @@ struct AgyCommand: ParsableCommand {
         commandName: "agy",
         abstract: "Launch Antigravity with access to this pane's ZenTerm sockets.",
         discussion: """
-            Run inside a ZenTerm pane. Passes the permission rules in ~/.gemini/antigravity-cli/settings.json plus \
+            Run inside a ZenTerm pane. Passes the allow rules in ~/.gemini/antigravity-cli/settings.json plus \
             command(zen) through --settings, for this session only, so Antigravity can run zen commands without \
             prompting. The file is never edited. Refuses to launch when the file exists and can't be read. \
             Programs launched in ZenTerm panes run with the pane shell's permissions; Antigravity's own sandbox \
@@ -46,7 +46,6 @@ struct AgyCommand: ParsableCommand {
         struct Permissions: Codable {
             var allow: [String]?
             var ask: [String]?
-            var deny: [String]?
         }
 
         var permissions: Permissions?
@@ -72,12 +71,13 @@ struct AgyCommand: ParsableCommand {
         return false
     }
 
-    // Antigravity replaces each permission list named in --settings, so the user's own rules go in with zen's.
+    // Antigravity replaces each permission list --settings names and keeps the rest, so only allow goes in.
     private static func sessionSettings(environment: [String: String]) throws -> String {
         let zenRule = "command(zen)"
         var permissions = try userSettings(environment: environment).permissions ?? .init()
         let placed = (permissions.allow ?? []) + (permissions.ask ?? [])
         if !placed.contains(zenRule) { permissions.allow = (permissions.allow ?? []) + [zenRule] }
+        permissions.ask = nil
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return String(decoding: try encoder.encode(Settings(permissions: permissions)), as: UTF8.self)

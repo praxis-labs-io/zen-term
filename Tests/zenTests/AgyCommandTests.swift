@@ -25,7 +25,7 @@ final class AgyCommandTests: XCTestCase {
         return try XCTUnwrap(arguments.dropFirst().first)
     }
 
-    func test_launchKeepsTheUsersPermissionRules() throws {
+    func test_launchAddsZenToTheUsersAllowRulesAndNamesNoOtherList() throws {
         let saved = Data(
             #"""
             {"model": "m", "trustedWorkspaces": ["/w"], "permissions": {
@@ -38,16 +38,18 @@ final class AgyCommandTests: XCTestCase {
 
         XCTAssertEqual(
             try passedSettings(),
-            #"{"permissions":{"allow":["command(gh)","mcp(linear/get_issue)","command(zen)"],"#
-                + #""ask":["command(gh pr merge)"],"deny":["command(rm)"]}}"#)
+            #"{"permissions":{"allow":["command(gh)","mcp(linear/get_issue)","command(zen)"]}}"#)
         XCTAssertEqual(try Data(contentsOf: settingsFile), saved)
     }
 
     func test_launchLeavesAUsersOwnZenRuleInPlace() throws {
-        for permissions in [#"{"allow":["command(zen)","command(gh)"]}"#, #"{"ask":["command(zen)"]}"#] {
-            let settings = #"{"permissions":\#(permissions)}"#
-            try Data(settings.utf8).write(to: settingsFile)
-            XCTAssertEqual(try passedSettings(), settings)
+        for (saved, passed) in [
+            (#"{"allow":["command(zen)","command(gh)"]}"#, #"{"allow":["command(zen)","command(gh)"]}"#),
+            (#"{"allow":["command(gh)"],"ask":["command(zen)"]}"#, #"{"allow":["command(gh)"]}"#),
+            (#"{"ask":["command(zen)"]}"#, "{}"),
+        ] {
+            try Data(#"{"permissions":\#(saved)}"#.utf8).write(to: settingsFile)
+            XCTAssertEqual(try passedSettings(), #"{"permissions":\#(passed)}"#)
         }
     }
 
@@ -61,7 +63,7 @@ final class AgyCommandTests: XCTestCase {
     }
 
     func test_launchRefusesSettingsItCannotRead() throws {
-        for settings in ["", #"{"permissions":{"allow":["#, #"{"permissions":{"deny":"command(rm)"}}"#] {
+        for settings in ["", #"{"permissions":{"allow":["#, #"{"permissions":{"allow":"command(rm)"}}"#] {
             try Data(settings.utf8).write(to: settingsFile)
             XCTAssertThrowsError(try passedSettings(), settings) { error in
                 let message = (error as? ZenFailure)?.message ?? ""

@@ -757,9 +757,9 @@ and `--cd`.
 Supported options forward their values verbatim. For example, `exec -o update` writes the last
 message to a file named `update`, and `review --base main` reviews changes against `main`.
 `zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without
-prompting. Antigravity replaces each permission list that `--settings` names, so the launcher passes
-the `allow`, `ask` and `deny` rules from `~/.gemini/antigravity-cli/settings.json` plus
-`command(zen)`, for that session only. It leaves out `command(zen)` when the user's `ask` rules name
+prompting. Antigravity replaces each permission list that `--settings` names and keeps the others,
+so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/settings.json` plus
+`command(zen)`, for that session only. The user's `ask` and `deny` rules stay in effect. It leaves out `command(zen)` when the user's `ask` rules name
 it. It never writes the file. A missing file passes `command(zen)` alone, and a file it can't read
 or decode stops the launch with an error that names the file. Programs launched in ZenTerm panes run with the pane
 shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
