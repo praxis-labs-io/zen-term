@@ -41,7 +41,8 @@ struct SetupCommands: ParsableCommand {
             abstract: "Install or update the zen skill and session hook for Codex.",
             discussion: """
                 Installs skills/zen/SKILL.md and registers a SessionStart hook in hooks.json in \
-                $CODEX_HOME (default ~/.codex). Open /hooks in Codex to review and trust the hook.
+                $CODEX_HOME (default ~/.codex). Open /hooks in Codex to review and trust the hook. \
+                This command replaces an unedited copy from any ZenTerm build, and refuses when a file has edits.
                 """)
 
         @OptionGroup var options: Options
@@ -69,7 +70,7 @@ struct SetupCommands: ParsableCommand {
             abstract: "Install or update the zen plugin for Antigravity.",
             discussion: """
                 Installs the zen skill and SessionStart hook in ~/.gemini/config/plugins/zen.
-                Setup preserves local edits and newer installs.
+                This command replaces an unedited copy from any ZenTerm build, and refuses when a file has edits.
                 """)
 
         @OptionGroup var options: Options
@@ -104,10 +105,11 @@ extension AgentSetupCommand {
                 let changes = try setup.remove()
                 return changes.isEmpty ? ["Nothing to remove: zen isn't set up for \(agent.displayName)."] : changes
             }
-            if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason {
+            if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason(for: agent) {
                 return ["Skipped \(agent.displayName) setup: \(reason)"]
             }
-            let changes = try setup.install(preservingLegacySkill: options.keepEdits)
+            let changes = try setup.install(
+                preservingLegacySkill: options.keepEdits, replacingAnyBuild: !options.keepEdits)
             let result = changes.isEmpty ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes
             if agent == .codex {
                 return result + ["In Codex, open /hooks to review and trust the ZenTerm session hook."]
@@ -120,11 +122,13 @@ extension AgentSetupCommand {
 }
 
 extension AgentSetupState {
-    fileprivate var skipReason: String? {
+    fileprivate func skipReason(for agent: ManagedAgent) -> String? {
         switch self {
         case .notInstalled, .outdated: nil
         case .edited: "edited. Files or hook settings differ from the shipped integration."
-        case .newer: "newer. A newer ZenTerm build installed this integration."
+        case .newer:
+            "newer. A newer ZenTerm build installed this integration. "
+                + "Run `zen setup \(agent.rawValue)` to replace it."
         case .current: "current. The installed integration matches this build."
         }
     }

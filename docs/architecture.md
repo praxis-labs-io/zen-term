@@ -797,7 +797,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   shares `execv` and `PATH` prepending between `zen codex` and `zen agy`.
   `zen setup <agent> --keep-edits` applies the same rule from the CLI: it installs a missing or
   untouched outdated integration, skips an edited, newer or current one with a line saying why,
-  and exits 0 when it skips.
+  and exits 0 when it skips. Without the flag, the command replaces an untouched copy from any
+  build. Nothing that runs on its own does, so two builds never replace each other's copies in turn.
 - **The Agents list is an agent queue: only agents are top-level, and it lists only what an
   agent owns.** `AgentFamilies` reads each row's `PaneRecord` parent and climbs through every
   live pane, rows or not (an agent, a shell or a program), to the topmost agent. A child lists
