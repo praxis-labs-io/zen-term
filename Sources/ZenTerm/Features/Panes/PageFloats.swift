@@ -2,7 +2,7 @@ import AppKit
 import PageKit
 import PaneKit
 
-/// A tab's web floats: pages a person acts on, such as a login, shown over the tab until they close. The layout
+/// A tab's page floats: pages a person acts on, such as a login, shown over the tab until they close. The layout
 /// keeps none, since each is done once the person is.
 @MainActor
 final class PageFloats: NSObject {

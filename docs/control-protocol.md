@@ -39,11 +39,11 @@ machine, shared by its split, tab, drawer and float pages. A restored pane reope
 
 A local caller with a live agent in its pane or an ancestor pane can use `page.navigate`,
 `page.read`, `page.eval`, `page.console`, `page.wait`, `pane.snapshot` and `pane.close` only on
-web panes its pane or a descendant opened in that agent's session. Other web panes return
-`not_found`. Local shell callers without an agent keep access to every web pane. These rules
+pages its pane or a descendant opened in that agent's session. Other pages return
+`not_found`. Local shell callers without an agent keep access to every page. These rules
 apply to the claimed caller pane, which processes of the same user can supply.
 
-For a web float, `page.read`, `page.eval` and `pane.snapshot` refuse while it is open. `pane.snapshot` refuses every other pane of the tab the float covers, so no caller reads
+For a page float, `page.read`, `page.eval` and `pane.snapshot` refuse while it is open. `pane.snapshot` refuses every other pane of the tab the float covers, so no caller reads
 what the person types into it.
 
 ZenTerm Server relays a request from a terminal on another machine with `caller.terminal`, the
@@ -62,9 +62,9 @@ rebinding page, and any path above the folder, a symlink out of it included. Any
 the URL reads every file below the folder while it is served. A folder on another machine listens
 on that machine's `127.0.0.1`, and reaches this Mac through the page's forward, as below.
 
-A forward for a web pane on another machine listens on this Mac's localhost, so any process of any
+A forward for a page on another machine listens on this Mac's localhost, so any process of any
 user here reaches that machine's port while the forward is up. It carries only a loopback port there
-that a person or an agent loaded in a web pane.
+that a person or an agent loaded in a page.
 
 ## Discovery
 
@@ -162,7 +162,7 @@ answers within 5 minutes, except `ssh.askpass`, within 10 minutes 5 seconds.
 ## Addressing
 
 Use the terminal address for a pane when it has one. Pane targets accept terminal addresses,
-names and numeric tokens. A web pane or a pane with no terminal address uses its token.
+names and numeric tokens. A page or a pane with no terminal address uses its token.
 The terminal address survives an app relaunch when the server keeps the terminal.
 
 | Thing  | Address                           | Notes                                         |
@@ -233,7 +233,7 @@ or a server `zen` can't read, keeps the app's fields.
   Absent for a workspace on this Mac.
 - A workspace's `title` is its current name: a rename's while one is set, else its config
   title, else the name it opened with. An unnamed workspace uses the focused terminal's folder
-  in its active tab, or the workspace's own folder if that pane is a web pane or has no folder.
+  in its active tab, or the workspace's own folder if that pane is a page or has no folder.
 - `worktree`: present when the workspace was opened from a worktree. `parent` is
   the folder of the workspace it belongs to.
 - `token`: the pane's `$ZEN_PANE` token, from its terminal's `zen.pane` label. Absent for a
@@ -242,9 +242,9 @@ or a server `zen` can't read, keeps the app's fields.
   machine's. Absent for a pane with no server terminal.
 - `drawer`: `bottom` or `right`, absent for a pane.
 - `float`: `true` for a float pane, a pane its tab owns that shows in the window's float card
-  instead of the split tree, or a web float. Absent otherwise. A float pane closes with its tab
+  instead of the split tree, or a page float. Absent otherwise. A float pane closes with its tab
   and its parent like any pane, and with the agent above it (`zen pane run`), never splits, and
-  `pane.close` on it leaves its tab open. A web float is listed with `kind: "web"` while it is
+  `pane.close` on it leaves its tab open. A page float is listed with `kind: "page"` while it is
   open, and has no `bounds`.
 - `title`: the title the program last set. A pane started with a command is titled with
   that command until its program sets one. Empty when nothing set one.
@@ -274,10 +274,10 @@ or a server `zen` can't read, keeps the app's fields.
   `bounds_in: "window"`. In Focus Mode only the pane shown has `bounds`, the whole canvas for a
   split pane. A float pane that is hidden, a drawer that is closed, and any drawer or float pane
   of a tab that is not showing have none.
-- `kind`: `web` for a web pane, a pane that shows a web page instead of a terminal. Absent for a
-  terminal. A web pane has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
+- `kind`: `page` for a page, a pane that shows a `WKWebView` instead of a terminal. Absent for a
+  terminal. A page has a `token`, `title`, `name` and `parent`, `busy` false, and `url`, the
   page it shows. It has no `address`, `cwd`, `process` or `agent`, since no server terminal backs it.
-  With no app, `zen list` lists a web pane from the layout document, with its `name` and the last
+  With no app, `zen list` lists a page from the layout document, with its `name` and the last
   `url` the app saved, and no `token`.
 
 ### `workspace.open`
@@ -349,7 +349,7 @@ Without it, an empty drawer starts its configured command or a shell, and empty 
 A new pane starts hidden. `focus` shows it, focuses it and raises the window. A pane that already
 exists keeps its visibility unless `focus` is true. With no `command`, the reply gives that
 pane's address and token. With a `command`, the reply is `refused` and the existing pane stays
-as it was. A drawer holding a web page is `refused` until that page closes. The app must be
+as it was. A drawer holding a page is `refused` until that page closes. The app must be
 running and the pane must have a server terminal.
 
 ```json
@@ -365,7 +365,7 @@ running and the pane must have a server terminal.
 `args`: `pane`, `force`, `dry_run`. `refused` without `force` when the pane is running something. From
 the pane's `parent`, the pane's own program and the children that close with it are not
 refused over; anything else the close would end still is. The last pane of a tab closes the
-tab, refused as `tab.close` would be. A drawer's terminal is not closed, and a drawer's web page is.
+tab, refused as `tab.close` would be. A drawer's terminal is not closed, and a drawer's page is.
 With `dry_run`, it answers as the close would and closes nothing.
 
 ### `pane.place`
@@ -396,8 +396,8 @@ refused over its work. An agent that quits while its pane stays open closes noth
 
 `args`: `pane` (required), `path`.
 
-Writes a PNG of the pane as it shows, a terminal or a web pane, header and corners included, at the
-window's backing scale, and answers `capture: "window"`. A web pane in a tab or drawer that is not showing is
+Writes a PNG of the pane as it shows, a terminal or a page, header and corners included, at the
+window's backing scale, and answers `capture: "window"`. A page in a tab or drawer that is not showing is
 drawn from its page instead, at its page's size without the header, and answers `capture: "page"`;
 one showing a failed load is `failed` with the error, and so is one in a drawer that has not opened since
 the app launched, which has no size to draw at.
@@ -438,13 +438,13 @@ prints the answer.
 `args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `force`, `name`, `focus`, `wait_for`,
 `width`, `height`, `outlive_parent`.
 
-Opens a web pane and loads `address` in it: a URL with a scheme, a file that exists, a host (a
+Opens a page and loads `address` in it: a URL with a scheme, a file that exists, a host (a
 loopback host loads over http, any other over https), or else a web search for the text. A
 relative file is read against the caller's `cwd`. An address that is empty, holds a control character
 such as a line break, or is an http or https URL with no host answers `bad_request` with the reason,
 and `page.navigate` refuses it the same way. With a `dir` it splits `pane` toward `dir`;
 with no `dir`, or with `new_tab`, it opens in a new tab behind the active one, in `pane`'s
-workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. With `outlive_parent: true`, the web pane does not close when its parent closes, while keeping `parent` while the parent is live. A drawer page still closes when its tab closes, including when its parent was the tab's last pane. `focus` shows
+workspace. `pane` defaults to the caller's. A drawer or float `pane` can't be split, and answers `refused`. `name` names the pane, and the caller is its `parent`. With `outlive_parent: true`, the page does not close when its parent closes, while keeping `parent` while the parent is live. A drawer page still closes when its tab closes, including when its parent was the tab's last pane. `focus` shows
 it. `width` with `dir` `right`, or `height` with `dir` `down`, sizes the new pane as `pane.resize` does, and the
 answer then carries the `bounds` it reached; a size with any other `dir`, or with `new_tab`, is a `bad_request`,
 and in a tab in Focus Mode it is `refused` before anything opens. `zen pane open <page> --split right --width
@@ -458,35 +458,35 @@ true. The caller's own drawer is `refused` even with `force`, since the page wou
 tab in Focus Mode on another pane, the drawer shows once Focus Mode ends, or at once with `focus`. A drawer keeps its edge's size, so `drawer` with `dir`, `new_tab`, `float`, `width` or `height` is a
 `bad_request`.
 
-With `float: true` it opens a web float over the tab of `pane` instead: a page a person acts on,
+With `float: true` it opens a page float over the tab of `pane` instead: a page a person acts on,
 such as a login, an OAuth consent or a config page. The float shows at once, with no `focus`, since
 the person has to act on it, and shows the tab under it. It closes when the person closes it, clicks
 outside it or its tab closes, and with its parent, and the layout keeps none. While it is open,
 `page.read`, `page.eval` and `pane.snapshot` on it are `refused`, and so is `pane.snapshot` on any
 other pane of its tab, since the float covers them: a caller could read what the person types.
-`page.navigate`, `page.console`, `page.wait` and `pane.close` work on it as on any web pane. Its
+`page.navigate`, `page.console`, `page.wait` and `pane.close` work on it as on any page. Its
 sign-ins land in the caller's website store for the tab's machine. A float covers its tab at the float's size, so
-`float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`. `float` with `outlive_parent` is a `bad_request`, since a web float closes with its tab and parent. To wait for a float, use
+`float` with `dir`, `new_tab`, `width` or `height` is a `bad_request`. `float` with `outlive_parent` is a `bad_request`, since a page float closes with its tab and parent. To wait for a float, use
 `page.wait` with a URL, or without `url` to wait for a message from `window.zen.send(value)`.
 Opening one with `wait_for` is a `bad_request`, and navigating one with `wait_for` is `refused`.
 
 A file loads over http, never as a `file:` URL. ZenTerm Server serves the file's folder, or a folder
 named itself, on `127.0.0.1`, so the page has a real origin and its `fetch`, XHR and module scripts
 load files beside it. The answer's `url` is that http URL, while the pane's header and its saved
-layout keep the file's path. A folder loads its `index.html`. Every web pane loading files from
+layout keep the file's path. A folder loads its `index.html`. Every page loading files from
 one folder shares its server, which stops when the last of them closes or leaves the folder's
-history. A web pane showing a file of a served folder reloads when a file its pages have requested
+history. A page showing a file of a served folder reloads when a file its pages have requested
 changes, is deleted or appears, at its scroll position, once for a burst of writes. The watch
 reads only the files pages have requested from the folder, so a write to any other file reloads nothing. A folder the server cannot serve answers `error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
 `page.read` returns the rendered text.
 
-A web pane belongs to the machine of the tab it opens in. In a tab on another machine, an http
+A page belongs to the machine of the tab it opens in. In a tab on another machine, an http
 address to a loopback host is that machine's: the page loads it through a forward ZenTerm Server
 adds on the machine's shared ssh login, opening one with keys or an agent when none is up. The
 forward keeps the port on this Mac when it is free, else takes another, and `url`, the layout and
 `page.read` keep the machine's address. A load or reload after the login ended adds the forward
 again. A machine added with a command has no shared login, so its load answers `error` with why.
-The forward ends with the last web pane that loaded through it. A file path there is the
+The forward ends with the last page that loaded through it. A file path there is the
 machine's too, read without looking at this Mac's disk: its server serves the folder on its own
 `127.0.0.1`, and the page loads it through a forward. A path there can't start with `~`, since this
 Mac does not know that machine's home.
@@ -514,7 +514,7 @@ With `wait_for`, an answer to a load that settled waits until the page's visible
 `args`: `pane` (required), and `address` or `navigation` (`back`, `forward` or `reload`),
 `wait_for`.
 
-Loads `address` in the web pane, read as `page.open` reads it, or moves through its history.
+Loads `address` in the page, read as `page.open` reads it, or moves through its history.
 Answers as `page.open` does once the load settles, and waits for `wait_for` as it does.
 
 ### `page.read`
@@ -550,11 +550,11 @@ attribute can save to `~/Downloads`. ZenTerm blocks downloads from subframes. An
 download saves on its own. For a download the page requests, a confirmation names the file and
 site. Download saves the file. Cancel keeps the page open. A name already taken on disk or by
 a download in progress takes the lowest free number before its extension, `app 2.dmg`.
-A web pane keeps its downloads for as long as it is open.
+A page keeps its downloads for as long as it is open.
 
 A rendered link has a box: one under `display: none` or `visibility: hidden` is left out, and
-one scrolled out of view is kept. Only `http`, `https` and `file` URLs are listed, the ones a web
-pane loads, so `page.navigate` takes any listed `url` as it is. A link's text is its visible
+one scrolled out of view is kept. Only `http`, `https` and `file` URLs are listed, the ones a page
+loads, so `page.navigate` takes any listed `url` as it is. A link's text is its visible
 text, else its `aria-label`, else its `title`, else its image's `alt`.
 
 A page that has not answered the read within 10 seconds of settling, as when its script holds it
@@ -584,21 +584,21 @@ With `url`, answers once the page's main frame goes to a URL that contains `url`
 with the `pane.wait` answer's shape, as `pane.get` reports the pane:
 
 ```json
-{"reason":"url","url":"http://localhost:8765/callback?code=4f2a","pane":{"token":41,"kind":"web",…}}
+{"reason":"url","url":"http://localhost:8765/callback?code=4f2a","pane":{"token":41,"kind":"page",…}}
 ```
 
 A URL the page went to before the wait began counts, so a person who finished first still
 answers. So do a URL a script pushes, a redirect, and one whose scheme the page cannot load, such
 as a native app's callback.
 
-Without `url`, only the web pane's recorded open `parent` pane can wait (`refused` otherwise). It
+Without `url`, only the page's recorded open `parent` pane can wait (`refused` otherwise). It
 holds until the page calls `window.zen.send(value)`, answering `message` with that JSON `value`:
 
 ```json
-{"reason":"message","value":{"choice":"a"},"pane":{"token":41,"kind":"web",…}}
+{"reason":"message","value":{"choice":"a"},"pane":{"token":41,"kind":"page",…}}
 ```
 
-Either wait answers `closed` when the web pane closes first, and `timeout` after `timeout` seconds,
+Either wait answers `closed` when the page closes first, and `timeout` after `timeout` seconds,
 90 by default and 600 at most. Reopening a drawer page under a new `parent` ends any message waits
 held by the former parent with `closed`. The app holds its answer past `longestReplyWait`, up to
 605 seconds; relayed waits from another machine run in 30-second slices to stay under `app.call`'s
@@ -628,7 +628,7 @@ elements that failed to load. `after` answers only the entries past that sequenc
 ```
 
 `kind` is `warning`, `error`, `exception` or `load`. `source` is a script's file and line, or
-the URL that did not load. A web pane keeps its last 200 entries across loads, and `seq` keeps
+the URL that did not load. A page keeps its last 200 entries across loads, and `seq` keeps
 counting past the ones it drops. A script in the page's world forwards them, so only the main
 frame's are kept. A `fetch` or XHR that fails is not an entry unless the page logs it.
 
@@ -705,7 +705,7 @@ and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":
 "batteryStop":10}`, with `pane` the caller's own hold. `--for` takes hours, minutes and seconds in that
 order, like `90s`, `45m`, `2h` or `1h30m`, a week at most, and a number without a unit is a usage
 error. `zen wait <pane>` waits on a pane, taking
-`--output` and `--timeout`, or `--url` on a web pane (or no `--url` on a web pane to wait for a
+`--output` and `--timeout`, or `--url` on a page (or no `--url` on a page to wait for a
 `window.zen.send` message), and prints the answer as JSON.
 With `ZEN_ASKPASS_TOKEN` set, exactly one argument and a parent named `ssh`, `zen` is ssh's askpass: it sends the
 argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's pid, prints
@@ -904,15 +904,15 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
 
 `zen pane snapshot <pane> [--out <file>]` sends `pane.snapshot`, with `--out` resolved against
 the current folder as `path`, and prints the answer. It needs the app, and exits 3 without it.
-Relayed from another machine, as Web pane verbs says, it writes the answer's `png` to `--out`, or
+Relayed from another machine, as Page verbs says, it writes the answer's `png` to `--out`, or
 else to a new file in that machine's temporary folder, and prints that file as `path`.
 
-### Web pane verbs
+### Page verbs
 
 `zen pane open <address> [--split right|down | --tab | --float | --drawer right|bottom [--force]] [--pane] [--name] [--focus] [--wait-for <text>]
 [--width <size> | --height <size>] [--outlive-parent]` sends `page.open`, with `new_tab: true` unless `--split` names a
 direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and prints the answer. `--outlive-parent` sends
-`outlive_parent: true`, so the web pane does not close with its parent; a drawer page still closes with its tab. `--float` takes no `--outlive-parent`. `--force` sends
+`outlive_parent: true`, so the page does not close with its parent; a drawer page still closes with its tab. `--float` takes no `--outlive-parent`. `--force` sends
 `force` and needs `--drawer`, which takes no `--split`, `--tab`, `--float`, `--width` or `--height`. `--width` needs `--split right` and
 `--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
 such as `0.3` or points such as `440pt`.
@@ -920,11 +920,11 @@ such as `0.3` or points such as `440pt`.
 `page.navigate`. `--wait-for` sends `wait_for`, and empty text is a usage error.
 `zen pane eval <pane> <script>` sends `page.eval` and prints the answer, and a blank script is a
 usage error. `zen pane console <pane> [--after <seq>]` sends `page.console` and prints the answer. Each needs the app, and exits 3 without it. An answer with `error` prints in full,
-then the error on stderr, and exits 1. Each, and `zen pane read` on a web pane, waits 30 seconds
+then the error on stderr, and exits 1. Each, and `zen pane read` on a page, waits 30 seconds
 for the app's answer, and 45 with `--wait-for`.
 
-A web pane lives only in the app. When the app answers and its `view` lists a pane with
-`kind: "web"` at the address `zen` was given, by its token, else by its name among the
+A page lives only in the app. When the app answers and its `view` lists a pane with
+`kind: "page"` at the address `zen` was given, by its token, else by its name among the
 caller's children first, then any pane's:
 
 - `zen pane read` sends `page.read` and prints its `text`, the last `--lines` lines with that
@@ -945,7 +945,7 @@ caller's children first, then any pane's:
   exits 0 on `url`, 4 on `closed` and 5 on `timeout`. Both waits wait for the app's answer 10 seconds
   past `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 
-`zen list --pretty` prints `web` and the `url` on a web pane's line.
+`zen list --pretty` prints `page` and the `url` on a page's line.
 
 `--socket` names the app to use. For `zen pane open`, `navigate`, `eval`, `console`, `wait`
 and `snapshot`, the local app takes precedence when it shows the calling terminal. Otherwise
@@ -956,7 +956,7 @@ the relay app is unavailable or no longer shows the caller.
 
 Without `--socket`, `zen pane read` and `close` with a target try the starter relay first.
 If the relay has no matching page for the caller or cannot reach an app showing the caller,
-`zen` tries a matching local web pane opened by the caller. The caller's server resolves the
+`zen` tries a matching local page opened by the caller. The caller's server resolves the
 terminal when neither route finds a page.
 
 ### `zen pane run`

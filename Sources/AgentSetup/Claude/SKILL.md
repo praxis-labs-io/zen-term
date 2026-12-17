@@ -1,6 +1,6 @@
 ---
 name: zen
-description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, open, navigate and read web pages in web panes, run helpers on another machine, and create or remove worktrees. Use when a session runs inside ZenTerm ($HC_TERMINAL_ID is set), when handing work to helper agents the user can watch, when looking at a web page, a local dev server, a local HTML file or a web search, or when asked to control ZenTerm panes, tabs, workspaces, machines or worktrees.
+description: Use ZenTerm's zen CLI to see and control the terminal you run in. Start helper agents and long-running commands in panes and wait on them, list windows, workspaces, tabs and panes, read a pane's text, open panes, tabs and workspaces, type into a pane, open, navigate and read web pages in panes, run helpers on another machine, and create or remove worktrees. Use when a session runs inside ZenTerm ($HC_TERMINAL_ID is set), when handing work to helper agents the user can watch, when looking at a web page, a local dev server, a local HTML file or a web search, or when asked to control ZenTerm panes, tabs, workspaces, machines or worktrees.
 ---
 
 # zen (ZenTerm)
@@ -48,7 +48,7 @@ edited, newer, or current integration.
   the panes beside it allow, and keeps focus where it is.
 - A terminal address is `t7` here or `air/t7` as this machine reaches it on
   `air`. Pane targets also accept a name (`tests`) or a numeric token (`31`).
-  Use the token for a web pane or any pane without an address.
+  Use the token for a page or any pane without an address.
 - A tab is `w1.t3`. A workspace is its folder (starting with `/`, `~` or `.`)
   or its title.
 - Use `--pane` to pass a pane target. Verbs such as `read` also accept a
@@ -228,23 +228,23 @@ zen pane close app                             # once you have what you need
 - `zen pane console <page>` prints the page's errors, warnings, uncaught
   exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
   newer ones, so check it after each change to a page you are building.
-- A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
+- A page runs no program, so `zen pane send`, `keys`, `interrupt` and
   `zen wait --output` refuse it. `zen wait <page>` waits for a message from
   `window.zen.send(value)` and exits 6 with its JSON `value`, or pass `--url`
-  for a URL. `zen pane get` and `zen list` show it as `web`, with its `url`.
+  for a URL. `zen pane get` and `zen list` show it as `page`, with its `url`.
 - `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
-  web, header and corners included, and prints its `path`, `width`, `height`
-  and `scale`. Read the PNG to check how a page looks. A web pane in a tab
+  page, header and corners included, and prints its `path`, `width`, `height`
+  and `scale`. Read the PNG to check how a page looks. A page in a tab
   behind the one showing is drawn from its page alone, without the header,
   and answers `"capture":"page"`. A terminal there exits 1.
-- Pages you open on the same machine share sign-ins with your web floats.
+- Pages you open on the same machine share sign-ins with your page floats.
   The person's pages and other agents' pages have separate website sessions.
 - Navigate, read, evaluate script, read the console, wait for a URL, snapshot
   or close only pages you opened or pages opened by a descendant in your
   agent session. Other pages return `not_found`.
 - Name every page you open. Close one you opened to read once you have its
   content, as you close a helper. Leave one you showed the user open.
-- A web pane you open closes when your pane closes. Pass `--outlive-parent`
+- A page you open closes when your pane closes. Pass `--outlive-parent`
   when a page should stay open after your pane closes, such as a tracker, doc
   or report the user keeps. A drawer page still closes when its tab closes.
   `--float` does not take `--outlive-parent`.
@@ -279,7 +279,7 @@ zen wait confirm --timeout 600                   # answers on window.zen.send(va
 ## Show work that reads better formatted
 
 Show a spec, a tracker, a diagram, worked examples, a comparison or a page you
-are building in a web pane when the user would scan it rather than read it top
+are building in a page when the user would scan it rather than read it top
 to bottom. Keep answers, short lists and status in chat.
 
 ```sh
@@ -435,7 +435,7 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 These change what the user sees, so they need ZenTerm running on this Mac,
 and exit 3 without it: `zen pane focus`, `resize`, `drawer`, `scratch`, `open`,
 `navigate`, `eval`, `console` and `snapshot`, `zen tab select`,
-`zen workspace switch`, `zen workspace open` and `zen action`. A web pane
+`zen workspace switch`, `zen workspace open` and `zen action`. A page
 lives only in the app, so `read`, `get` and `close` on one need it too.
 In a pane a Mac's app started on another machine, `open`, `navigate`, `eval`,
 `console` and `snapshot` use that Mac's app, so they need none on this machine.
@@ -461,7 +461,7 @@ zen tab new
 zen workspace open ~/code/app
 ```
 
-Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a web page refuses until that page closes.
+Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a page refuses until that page closes.
 
 ## Worktrees
 

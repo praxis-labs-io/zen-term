@@ -6,7 +6,7 @@ import WorktreeKit
 struct PaletteCommand {
     enum Action: Equatable {
         case chord(ReservedChord)
-        case openPage(address: String, placement: WebPanePlacement)
+        case openPage(address: String, placement: PagePlacement)
         case editToolFloat(ToolFloat)
         case setFavorite(ReservedChord, Bool)
         case addMachine
@@ -139,8 +139,8 @@ enum CommandCatalog {
         case .keepAwakeUntilAgentsFinish: return app("Keep Awake Until Agents Finish", glyph, chord)
         case .keepAwakeForOneHour: return app("Keep Awake for 1 Hour", glyph, chord)
         case .keepAwakeWithDisplay: return app("Keep Mac and Display Awake", glyph, chord)
-        case .clearPageHistory: return web("Page: Clear History", glyph, chord)
-        case .newWebPane(let placement): return web(placement.commandTitle, glyph, chord)
+        case .clearPageHistory: return page("Page: Clear History", glyph, chord)
+        case .newPage(let placement): return page(placement.commandTitle, glyph, chord)
         }
     }
 
@@ -178,7 +178,7 @@ enum CommandCatalog {
             .clearScreen, .pasteSelection, .writeScreenFile,
             .copyScreenFilePath, .openScreenFile,
         ]
-        chords += WebPanePlacement.allCases.map { .newWebPane($0) } + [.clearPageHistory]
+        chords += PagePlacement.allCases.map { .newPage($0) } + [.clearPageHistory]
         chords += ToolFloatCatalog.all.map { .toggleToolFloat($0.id) }
         chords += [.newTool]
         chords += [.fillScreen, .toggleSidebar, .focusSidebar, .peekSidebar, .closeWindow]
@@ -197,9 +197,9 @@ enum CommandCatalog {
     static func pageCommands(for query: String, folder: URL?, local: Bool = true) async -> [PaletteCommand] {
         let address = query.trimmingCharacters(in: .whitespaces)
         guard await namesPage(address, folder: folder, local: local) else { return [] }
-        return WebPanePlacement.allCases.map {
+        return PagePlacement.allCases.map {
             PaletteCommand(
-                title: $0.openTitle(address), shortcut: "", category: .web,
+                title: $0.openTitle(address), shortcut: "", category: .pages,
                 action: .openPage(address: address, placement: $0))
         }
     }
@@ -225,10 +225,10 @@ enum CommandCatalog {
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .terminal, chord: chord, ownIcon: icon)
     }
-    private static func web(
+    private static func page(
         _ title: String, _ shortcut: String, _ chord: ReservedChord
     ) -> PaletteCommand {
-        .init(title: title, shortcut: shortcut, category: .web, chord: chord)
+        .init(title: title, shortcut: shortcut, category: .pages, chord: chord)
     }
     private static func tab(
         _ title: String, _ shortcut: String, _ chord: ReservedChord

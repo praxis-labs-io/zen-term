@@ -3,7 +3,7 @@ import AppLog
 import LayoutKit
 import PageKit
 
-// The panel a web page shows in, as a pane or a drawer: its header, its address field and the host around its view.
+// The panel a page shows in, as a pane or a drawer: its header, its address field and the host around its view.
 struct PagePanel {
     let controls: [PaneHeader.Control]
     // The tab's folder, which the header's file address reads relative to.

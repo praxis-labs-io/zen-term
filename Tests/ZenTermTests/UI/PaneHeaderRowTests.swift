@@ -10,7 +10,7 @@ struct PaneHeaderRowTests {
     private let drawerControls: CGFloat = 108
     private let floatControls: CGFloat = 64
 
-    private func webRow(
+    private func pageRow(
         _ row: CGFloat, title: CGFloat?, address: CGFloat, controls: CGFloat = 130, chip: CGFloat = 16
     ) -> PaneHeaderRow {
         PaneHeaderRow.fitting(
@@ -28,31 +28,31 @@ struct PaneHeaderRowTests {
         #expect(PaletteOverlay.width == ChromeMetrics.Modal.palette)
     }
 
-    @Test func aNarrowWebRow_hidesItsTitleBeforeCollapsingControls_andProtectsAddressFloor() {
+    @Test func aNarrowPageRow_hidesItsTitleBeforeCollapsingControls_andProtectsAddressFloor() {
         let floor = ChromeMetrics.ControlWidth.paneTitleMin
         let addressMin = ChromeMetrics.ControlWidth.paneAddressMin
         let fitsWithTitle = 16 + 8 + floor + 8 + addressMin + 8 + tiledControls
         let fitsWithoutTitle = 16 + 8 + addressMin + 8 + tiledControls
 
         #expect(
-            webRow(fitsWithTitle, title: 200, address: 145)
+            pageRow(fitsWithTitle, title: 200, address: 145)
                 == PaneHeaderRow(collapsesControls: false, showsTitle: true, titleWidth: floor))
         #expect(
-            webRow(fitsWithTitle - 1, title: 200, address: 145)
+            pageRow(fitsWithTitle - 1, title: 200, address: 145)
                 == PaneHeaderRow(collapsesControls: false, showsTitle: false, titleWidth: nil),
             "title hides before controls collapse")
         #expect(
-            webRow(fitsWithoutTitle, title: 200, address: 145)
+            pageRow(fitsWithoutTitle, title: 200, address: 145)
                 == PaneHeaderRow(collapsesControls: false, showsTitle: false, titleWidth: nil),
             "controls stay intact while paneAddressMin fits")
         #expect(
-            webRow(fitsWithoutTitle - 1, title: 200, address: 145)
+            pageRow(fitsWithoutTitle - 1, title: 200, address: 145)
                 == PaneHeaderRow(collapsesControls: true, showsTitle: false, titleWidth: nil),
             "controls collapse only once paneAddressMin can no longer fit alongside them")
     }
 
-    @Test func aMinimumWidthTiledWebPane_keepsControlsAndAddressFloor() {
-        let row = webRow(300, title: 200, address: 240, controls: tiledControls)
+    @Test func aMinimumWidthTiledPage_keepsControlsAndAddressFloor() {
+        let row = pageRow(300, title: 200, address: 240, controls: tiledControls)
 
         #expect(!row.collapsesControls)
         #expect(!row.showsTitle)
@@ -65,10 +65,10 @@ struct PaneHeaderRowTests {
         let whole = 16 + 8 + 33.5 + 8 + addressMin + 8 + tiledControls
 
         #expect(
-            webRow(whole, title: 33.5, address: 145)
+            pageRow(whole, title: 33.5, address: 145)
                 == PaneHeaderRow(collapsesControls: false, showsTitle: true, titleWidth: 33.5))
         #expect(
-            webRow(whole - 1, title: 33.5, address: 145) == PaneHeaderRow(collapsesControls: false, showsTitle: false))
+            pageRow(whole - 1, title: 33.5, address: 145) == PaneHeaderRow(collapsesControls: false, showsTitle: false))
     }
 
     @Test func aShortAddress_stillProtectsPaneAddressMinAheadOfTitleGrowth() {
@@ -76,7 +76,7 @@ struct PaneHeaderRowTests {
         let addressMin = ChromeMetrics.ControlWidth.paneAddressMin
         let fitsWithTitle = 16 + 8 + floor + 8 + addressMin + 8 + tiledControls
 
-        let row = webRow(fitsWithTitle, title: 200, address: 60)
+        let row = pageRow(fitsWithTitle, title: 200, address: 60)
 
         #expect(row == PaneHeaderRow(collapsesControls: false, showsTitle: true, titleWidth: floor))
         let pillRoom = fitsWithTitle - 16 - 8 - floor - 8 - 8 - tiledControls
@@ -88,12 +88,12 @@ struct PaneHeaderRowTests {
         let cap = ChromeMetrics.ControlWidth.paneTitleMax
         let wholeAddress = 16 + 8 + floor + 8 + 450 + 8 + tiledControls
 
-        #expect(!webRow(wholeAddress - 200, title: 300, address: 450).collapsesControls)
-        #expect(webRow(wholeAddress - 200, title: 300, address: 450).titleWidth == floor)
-        #expect(webRow(wholeAddress, title: 300, address: 450).titleWidth == floor)
-        #expect(webRow(wholeAddress + 30, title: 300, address: 450).titleWidth == floor + 30)
-        #expect(webRow(wholeAddress + cap - floor, title: 300, address: 450).titleWidth == cap)
-        #expect(webRow(wholeAddress + cap - floor + 50, title: 300, address: 450).titleWidth == cap)
+        #expect(!pageRow(wholeAddress - 200, title: 300, address: 450).collapsesControls)
+        #expect(pageRow(wholeAddress - 200, title: 300, address: 450).titleWidth == floor)
+        #expect(pageRow(wholeAddress, title: 300, address: 450).titleWidth == floor)
+        #expect(pageRow(wholeAddress + 30, title: 300, address: 450).titleWidth == floor + 30)
+        #expect(pageRow(wholeAddress + cap - floor, title: 300, address: 450).titleWidth == cap)
+        #expect(pageRow(wholeAddress + cap - floor + 50, title: 300, address: 450).titleWidth == cap)
     }
 
     @Test func aFilesFolders_takeRoomOnlyOnceTheTitleReachesItsCap() {
@@ -119,7 +119,7 @@ struct PaneHeaderRowTests {
 
     @Test func theFieldShowsNoEmptySpace_whileTheTitleIsTruncated() {
         for width in stride(from: CGFloat(100), through: 900, by: 1) {
-            let row = webRow(width, title: 300, address: 450)
+            let row = pageRow(width, title: 300, address: 450)
             guard row.showsTitle, let title = row.titleWidth else { continue }
             let rowControls = row.collapsesControls ? ChromeMetrics.Height.xs : tiledControls
             let field = width - 16 - 8 - title - 8 - 8 - rowControls
@@ -131,7 +131,7 @@ struct PaneHeaderRowTests {
 
     @Test func aShortTitle_showsWhole_whereverItShows() {
         for width in stride(from: CGFloat(100), through: 900, by: 1) {
-            let row = webRow(width, title: 33.5, address: 450)
+            let row = pageRow(width, title: 33.5, address: 450)
             #expect(!row.showsTitle || row.titleWidth == 33.5, "the title truncated at \(width)")
         }
     }
@@ -139,9 +139,9 @@ struct PaneHeaderRowTests {
     @Test(arguments: [33.5, 200] as [CGFloat], [60, 145, 240, 450] as [CGFloat])
     func aWideningRow_neverHidesItsTitleOrBringsBackControlsItLaterDrops(title: CGFloat, address: CGFloat) {
         for controls in [tiledControls, drawerControls, floatControls] {
-            var previous = webRow(100, title: title, address: address, controls: controls)
+            var previous = pageRow(100, title: title, address: address, controls: controls)
             for width in stride(from: CGFloat(101), through: 900, by: 1) {
-                let row = webRow(width, title: title, address: address, controls: controls)
+                let row = pageRow(width, title: title, address: address, controls: controls)
                 #expect(
                     row.showsTitle || !previous.showsTitle,
                     "the title hid as the row widened to \(width) with controls \(controls)")
@@ -218,7 +218,7 @@ struct PaneHeaderRowTests {
         #expect(header.visibleControlsForTesting == [.close], "bringing both back collapses the narrow row again")
     }
 
-    @Test func aWebPaneHeader_hasReadOnlyAddressPill_noChevron_andNoTextFieldDelegate() throws {
+    @Test func aPageHeader_hasReadOnlyAddressPill_noChevron_andNoTextFieldDelegate() throws {
         let url = try #require(URL(string: "https://linear.app/zenterm/issue/ZEN-1363"))
         let header = PaneHeader(
             content: .init(process: .web, name: "ZEN-1363", address: HeaderAddress.site(url)),

@@ -80,7 +80,7 @@ extension ReservedChord {
         case .renameWorkspace: return "rename_workspace"
         case .nextWaitingAgent: return "next_waiting_agent"
         case .toggleAgentPicker: return "toggle_agent_picker"
-        case .newWebPane(let placement): return placement.actionToken
+        case .newPage(let placement): return placement.actionToken
         }
     }
 
@@ -107,7 +107,7 @@ extension ReservedChord {
             .dismissToast, .dismissAllToasts,
             .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
             .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
-            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newWebPane, .clearPageHistory:
+            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory:
             return false
         }
     }
@@ -203,8 +203,8 @@ extension ReservedChord {
         case "keep_awake_for_1_hour": self = .keepAwakeForOneHour
         case "keep_awake_display": self = .keepAwakeWithDisplay
         default:
-            if let placement = WebPanePlacement.allCases.first(where: { $0.actionToken == token }) {
-                self = .newWebPane(placement)
+            if let placement = PagePlacement.allCases.first(where: { $0.actionToken == token }) {
+                self = .newPage(placement)
             } else if let rest = token.dropPrefixIfPresent("select_tab_"), let n = Int(rest), (1...9).contains(n) {
                 self = .selectTab(n)
             } else if let rest = token.dropPrefixIfPresent("select_workspace_"), let n = Int(rest), (1...9).contains(n)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a web pane's page reports to its host.
+/// What a page reports to its host.
 @MainActor
 public protocol PageSurfaceDelegate: AnyObject {
     /// The URL, title, loading state or history changed.

@@ -1,6 +1,6 @@
 import WebKit
 
-/// Renders a Markdown file a web pane shows as plain text, in a content world of its own so the page's scripts never
+/// Renders a Markdown file a page shows as plain text, in a content world of its own so the page's scripts never
 /// see the renderer. The host supplies the parser, the code highlighter, the renderer and its stylesheet, which reads
 /// the theme's `--zen-*` variables.
 public struct PageMarkdown: Sendable {

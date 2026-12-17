@@ -103,7 +103,7 @@ final class CloseCommandTests: WindowTestCase {
         XCTAssertNil(kept.closer)
     }
 
-    func test_closingAnIdleParentWithAChildWebPane_asksAndClosesOnConfirm() throws {
+    func test_closingAnIdleParentWithAChildPage_asksAndClosesOnConfirm() throws {
         let c = onScreen()
         c.newTabForTesting()
         let tab = try XCTUnwrap(c.activeTabIDs.last)

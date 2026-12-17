@@ -183,7 +183,7 @@ struct PageMessageDeliveryTests {
 
         let pane = ListResult.Pane(
             token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "opt", parent: 31,
-            kind: "web", url: "http://127.0.0.1:4555/tok/index.html")
+            kind: "page", url: "http://127.0.0.1:4555/tok/index.html")
         #expect(
             PageResponder.messageWaitResult(.message(.object(["choice": .string("a")])), pane: pane)
                 == WaitResult(reason: .message, value: .object(["choice": .string("a")]), pane: pane))

@@ -1,7 +1,7 @@
 import AppKit
 import PageKit
 
-// What a web pane shows in place of its page when a load fails: why, and Show in Finder for a file gone from its folder.
+// What a page's pane shows when a load fails: why, and Show in Finder for a file gone from its folder.
 final class PageFailureView: NSView, ThemeReapplying {
     private let badge = IconBadge(process: .notConnected, size: .regular)
     private let titleLabel = NSTextField(labelWithString: "")

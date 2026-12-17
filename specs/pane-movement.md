@@ -12,13 +12,13 @@ terminals as splits, tabs or floats. It cannot move an existing live pane to a n
 place. It cannot promote a tab-owned float into a tiled pane or tab.
 
 Movement must be a transfer of an existing surface, not a close followed by a new
-launch. A running shell, web page, agent, scrollback, title, token and process
+launch. A running shell, page, agent, scrollback, title, token and process
 lifecycle must survive the move.
 
 ## Decisions
 
 1. **Move preserves identity.** A successful move keeps the pane token, terminal
-   address, live terminal or web surface, process, scrollback, title, agent state,
+   address, live terminal or page surface, process, scrollback, title, agent state,
    parent relationship and attention state.
 2. **Focus and move are separate.** Existing directional commands remain named
    `Focus Pane Left`, `Focus Pane Right`, `Focus Pane Up` and `Focus Pane Down`.
@@ -207,7 +207,7 @@ records must agree before the move is reported as successful.
 
 ## Creation surfaces for zen
 
-The current `zen` CLI can open split panes, tabs and web panes, but it cannot create
+The current `zen` CLI can open split panes, tabs and pages, but it cannot create
 or run a program in a bottom or right drawer. It can toggle configured actions, but
 it has no first-class Scratch command or a way to create Scratch for a specific tab.
 Movement and agent workflows need these surfaces as explicit destinations.
@@ -280,7 +280,7 @@ as unsupported rather than partially applied.
 - invalid trees and insufficient space refuse without mutation;
 - source and destination cannot be the same pane;
 - moving a running terminal preserves surface identity and parent;
-- moving a web pane preserves page identity and history;
+- moving a page preserves page identity and history;
 - moving a float promotes the same surface and removes the float only after commit;
 - an empty source tab is refused;
 - Focus Mode is refused;
@@ -323,7 +323,7 @@ VoiceOver labels, shortcut lookup, and disabled states.
 ### Slice 1: same-tab pane moves
 
 Done when directional swaps, destination picker swaps and edge-drop insertion work
-for tiled terminal and web panes, preserve identity, save correctly and pass the
+for tiled terminals and pages, preserve identity, save correctly and pass the
 window wiring tests.
 
 ### Slice 2: cross-tab moves and float promotion

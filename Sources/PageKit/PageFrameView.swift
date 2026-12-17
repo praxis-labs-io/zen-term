@@ -1,6 +1,6 @@
 import AppKit
 
-// A web pane's view: it makes its web view the first time it enters a window, so a hidden tab costs none.
+// A page's view: it makes its web view the first time it enters a window, so a hidden tab costs none.
 final class PageFrameView: NSView {
     var onWindow: (() -> Void)?
 

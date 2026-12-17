@@ -26,7 +26,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var sshPID: Int?
     /// Answer as the command would, and change nothing. Sent as `dry_run`.
     public var dryRun: Bool?
-    /// What a web pane loads: a URL, a file, a host or a search, as `page.open` and `page.navigate` read it.
+    /// What a page loads: a URL, a file, a host or a search, as `page.open` and `page.navigate` read it.
     public var address: String?
     /// A history move for `page.navigate`.
     public var navigation: PageNavigation?
@@ -56,7 +56,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var drawer: ListResult.Drawer?
     public var cwd: String?
     public var command: String?
-    /// `page.open` keeps the web pane open after its parent closes. Sent as `outlive_parent`.
+    /// `page.open` keeps the page open after its parent closes. Sent as `outlive_parent`.
     public var outliveParent: Bool?
 
     public init(

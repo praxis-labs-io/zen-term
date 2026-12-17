@@ -105,7 +105,7 @@
 # buttons to split, enter Focus Mode, hide a drawer or Scratch, minimize a float,
 # and close.
 # Off = no headers; every one of those actions keeps its shortcut, except a float's
-# close, which ends its program (⌘W only hides a float). A web pane keeps its
+# close, which ends its program (⌘W only hides a float). A page keeps its
 # header, which holds its address.
 # In-app Settings edit: applies live.
 # pane-headers = true                 # true | false
@@ -449,8 +449,8 @@
 #   next_waiting_agent  toggle_agent_picker
 #   keep_awake  keep_awake_off  keep_awake_until_agents_finish  keep_awake_for_1_hour
 #   keep_awake_display  (no default binding; also in the command palette)
-#   new_web_pane_tab  new_web_pane_left  new_web_pane_right  new_web_pane_up
-#   new_web_pane_down   (no default binding; also in the command palette)
+#   new_page_tab  new_page_left  new_page_right  new_page_up
+#   new_page_down   (no default binding; also in the command palette)
 #   clear_page_history  (no default binding; also in the command palette and Edit menu)
 #
 # Defaults (uncomment to change; these are what ships):
@@ -560,10 +560,10 @@
 #   keep_awake_until_agents_finish   holds it until the working agents finish
 #   keep_awake_for_1_hour            holds it for an hour
 #   keep_awake_display   holds the display awake too, keeping the hold's end
-#   new_web_pane_tab     opens a web pane in a new tab, its address ready to type
-#   new_web_pane_left    opens one to the left of the focused pane; _right, _up
+#   new_page_tab         opens a page in a new tab, its address ready to type
+#   new_page_left        opens one to the left of the focused pane; _right, _up
 #                        and _down open it on that side
-#   clear_page_history   clears the recent pages a web pane's address field lists
+#   clear_page_history   clears the recent pages the address field lists
 #
 # The first two are menu-bar errands; the rest are things you do once in a while, so they
 # spend no chord by default. All are in the command palette, and take a chord here if you

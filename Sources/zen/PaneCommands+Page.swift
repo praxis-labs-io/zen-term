@@ -5,7 +5,7 @@ import Foundation
 extension PaneCommands {
     struct Open: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Open a web page in a new pane, out of sight, and print the pane and its page as JSON.",
+            abstract: "Open a page in a new pane, out of sight, and print the pane and its page as JSON.",
             discussion: "The address is a URL, a file, a host such as localhost:3000, or else words to search for. "
                 + "A relative file is read from this folder. Without --split, --drawer or --float, the page opens in a "
                 + "tab behind this one. --width or --height sizes the split as zen pane resize does, and the answer "
@@ -52,7 +52,7 @@ extension PaneCommands {
         @Flag(help: "Show it.")
         var focus = false
 
-        @Option(help: WebPane.waitForHelp)
+        @Option(help: Page.waitForHelp)
         var waitFor: String?
 
         @Option(help: PaneSizeHelp.width)
@@ -61,11 +61,11 @@ extension PaneCommands {
         @Option(help: PaneSizeHelp.height)
         var height: PaneExtent?
 
-        @Flag(help: "Keep the web pane open after this pane closes. Otherwise it closes with it.")
+        @Flag(help: "Keep the page open after this pane closes. Otherwise it closes with it.")
         var outliveParent = false
 
         func validate() throws {
-            try WebPane.validate(waitFor: waitFor)
+            try Page.validate(waitFor: waitFor)
             if split != nil, tab { throw ValidationError("Pass --split or --tab, not both.") }
             if float, split != nil || tab || width != nil || height != nil {
                 throw ValidationError(
@@ -73,7 +73,7 @@ extension PaneCommands {
             }
             if float, outliveParent {
                 throw ValidationError(
-                    "--float takes no --outlive-parent: a web float closes with its tab and parent.")
+                    "--float takes no --outlive-parent: a page float closes with its tab and parent.")
             }
             if drawer != nil, split != nil || tab || float || width != nil || height != nil {
                 throw ValidationError(
@@ -81,7 +81,7 @@ extension PaneCommands {
             }
             if force, drawer == nil { throw ValidationError("--force ends what a drawer runs, so it needs --drawer.") }
             if float, waitFor != nil {
-                throw ValidationError("A web float waits for its URL with zen wait --url.")
+                throw ValidationError("A page float waits for its URL with zen wait --url.")
             }
             if width != nil, height != nil { throw ValidationError("Pass --width or --height, not both.") }
             if width != nil, split != .right {
@@ -106,22 +106,22 @@ extension PaneCommands {
 
         func run() async throws {
             let route = try await PageRoute.pick(connection, command: "zen pane open")
-            let args = args(loading: try WebPane.absolute(address, checkingFile: route.isRelay))
-            try WebPane.print(
+            let args = args(loading: try Page.absolute(address, checkingFile: route.isRelay))
+            try Page.print(
                 try await route.send(.pageOpen, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }
     }
 
     struct Navigate: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Load another page in a web pane, or move back, forward or reload, and print its page as JSON.",
+            abstract: "Load another address in a page, or move back, forward or reload, and print the page as JSON.",
             usage: "zen pane navigate <pane> (<address> | --back | --forward | --reload)",
             discussion: "zen answers once the page has loaded, and exits 1 with the reason when it could not, or when "
                 + "the text --wait-for names did not show.")
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: ArgumentHelp("The web pane's token or name.", valueName: "pane"))
+        @Argument(help: ArgumentHelp("The page's token or name.", valueName: "pane"))
         var pane: ControlAddress.Pane
 
         @Argument(help: "What to load: a URL, a file, a host, or words to search for.")
@@ -130,11 +130,11 @@ extension PaneCommands {
         @Flag(exclusivity: .exclusive, help: "Move through its history, or load its page again.")
         var navigation: PageNavigation?
 
-        @Option(help: WebPane.waitForHelp)
+        @Option(help: Page.waitForHelp)
         var waitFor: String?
 
         func validate() throws {
-            try WebPane.validate(waitFor: waitFor)
+            try Page.validate(waitFor: waitFor)
             if (address == nil) == (navigation == nil) {
                 throw ValidationError("Name an address, or pass one of --back, --forward or --reload.")
             }
@@ -142,9 +142,9 @@ extension PaneCommands {
 
         func run() async throws {
             let route = try await PageRoute.pick(connection, command: "zen pane navigate")
-            let address = try address.map { try WebPane.absolute($0, checkingFile: route.isRelay) }
+            let address = try address.map { try Page.absolute($0, checkingFile: route.isRelay) }
             let args = ControlArgs(pane: pane, address: address, navigation: navigation, waitFor: waitFor)
-            try WebPane.print(
+            try Page.print(
                 try await route.send(.pageNavigate, args, expecting: PageResult.self, waitingForText: waitFor != nil))
         }
     }
@@ -153,7 +153,7 @@ extension PaneCommands {
 extension PaneCommands {
     struct Eval: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Run a script in a web pane's page and print what it returns as JSON.",
+            abstract: "Run a script in a page and print what it returns as JSON.",
             discussion: "The script is the body of an async function in the page's own world, so it reads the "
                 + "page's globals and can await. zen prints {\"pane\":…,\"value\":…}, with null for a script that "
                 + "returns nothing, and exits 1 with the reason when the script throws, returns a value JSON cannot "
@@ -161,7 +161,7 @@ extension PaneCommands {
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: ArgumentHelp("The web pane's token or name.", valueName: "pane"))
+        @Argument(help: ArgumentHelp("The page's token or name.", valueName: "pane"))
         var pane: ControlAddress.Pane
 
         @Argument(help: "The script: the body of an async function, whose `return` gives the value.")
@@ -183,14 +183,14 @@ extension PaneCommands {
 extension PaneCommands {
     struct Console: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Print a web pane's console as JSON: its warnings, errors, uncaught exceptions and failed loads.",
+            abstract: "Print a page's console as JSON: its warnings, errors, uncaught exceptions and failed loads.",
             discussion: "Entries come oldest first, each with a sequence number. The pane keeps its last 200 across "
                 + "loads. --after prints only the entries past a sequence number, so passing the last one printed "
                 + "shows only what is new.")
 
         @OptionGroup var connection: ConnectionOptions
 
-        @Argument(help: ArgumentHelp("The web pane's token or name.", valueName: "pane"))
+        @Argument(help: ArgumentHelp("The page's token or name.", valueName: "pane"))
         var pane: ControlAddress.Pane
 
         @Option(help: ArgumentHelp("Print only the entries past this sequence number.", valueName: "seq"))
@@ -209,7 +209,7 @@ extension PaneCommands {
     }
 }
 
-extension WebPane {
+extension Page {
     static let waitForHelp = ArgumentHelp(
         "Answer once the page's visible text contains this, 15 seconds at most after it loads. "
             + "For a page that renders after it loads.", valueName: "text")

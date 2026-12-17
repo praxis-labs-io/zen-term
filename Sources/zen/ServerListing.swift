@@ -172,7 +172,7 @@ enum ServerListing {
         return ListResult.Pane(
             token: nil, address: stored.terminal, drawer: placement.drawer, float: placement.float ? true : nil,
             title: "", cwd: stored.page == nil ? stored.cwd : nil, busy: false, agent: nil, name: stored.record?.name,
-            tabNamed: placement.tabNamed ? true : nil, kind: stored.page.map { _ in WebPane.kind },
+            tabNamed: placement.tabNamed ? true : nil, kind: stored.page.map { _ in Page.kind },
             url: stored.page?.url)
     }
 

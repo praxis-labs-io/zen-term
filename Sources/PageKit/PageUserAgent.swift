@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// The application name a web pane adds to WebKit's user agent, so a site that checks for Safari serves the page.
+/// The application name a page adds to WebKit's user agent, so a site that checks for Safari serves the page.
 public enum PageUserAgent {
     static let fallbackVersion = "18.0"
 

@@ -40,7 +40,7 @@ extension TabPlace {
                 return .failure(
                     ControlError(
                         .refused,
-                        "The drawer holds web pane \(existing.token), so no shell can start there. Close it first."))
+                        "The drawer holds page \(existing.token), so no shell can start there. Close it first."))
             }
             guard args.command == nil else {
                 return .failure(ControlError(.refused, "Pane \(existing.token) is already running."))

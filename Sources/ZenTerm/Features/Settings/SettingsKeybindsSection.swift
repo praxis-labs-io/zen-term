@@ -6,7 +6,7 @@ final class SettingsKeybindsSection: SettingsSection {
 
     static let groups: [(String, [ReservedChord])] = [
         ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom]),
-        ("Web Panes", WebPanePlacement.allCases.map { .newWebPane($0) }),
+        ("Pages", PagePlacement.allCases.map { .newPage($0) }),
         (
             "Scrollback",
             [

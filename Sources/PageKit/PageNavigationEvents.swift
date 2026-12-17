@@ -148,7 +148,7 @@ extension PageNavigationEvents: WKDownloadDelegate {
 }
 
 extension PageNavigationEvents: WKUIDelegate {
-    // A link that asks for a new window loads here, since a web pane has no windows of its own.
+    // A link that asks for a new window loads here, since a page has no windows of its own.
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures

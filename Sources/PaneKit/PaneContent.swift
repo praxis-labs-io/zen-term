@@ -1,7 +1,7 @@
 import PageKit
 import TerminalKit
 
-/// What a leaf shows: a terminal surface or a web page.
+/// What a leaf shows: a terminal surface or a page.
 @MainActor
 public enum PaneContent {
     case terminal(TerminalSurface)

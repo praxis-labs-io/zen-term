@@ -31,7 +31,7 @@ struct ControlResponder {
 
     private func dispatch(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         if let error = localPageRefusal(request) { return reply(.failure(error)) }
-        if let error = ambiguousWebTarget(request) { return reply(.failure(error)) }
+        if let error = ambiguousPageTarget(request) { return reply(.failure(error)) }
         switch request.cmd {
         case .view: reply(ViewResult.answer(request.args.pane, in: windows()))
         case .workspaceOpen: openWorkspace(request, reply: reply)
@@ -48,7 +48,7 @@ struct ControlResponder {
             if let closed = pages.closePageIfAddressed(request) {
                 reply(closed)
             } else if request.caller?.terminal != nil {
-                reply(.failure(ControlError(.notFound, "The web pane is closed.")))
+                reply(.failure(ControlError(.notFound, "The page is closed.")))
             } else {
                 reply(closePane(request))
             }
@@ -68,7 +68,7 @@ struct ControlResponder {
         }
     }
 
-    func ambiguousWebTarget(_ request: ControlRequest) -> ControlError? {
+    func ambiguousPageTarget(_ request: ControlRequest) -> ControlError? {
         switch request.cmd {
         case .paneFocus, .paneClose, .paneSnapshot, .paneResize, .pageNavigate, .pageRead, .pageEval, .pageConsole,
             .pageWait:

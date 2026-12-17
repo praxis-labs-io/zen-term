@@ -18,7 +18,7 @@ struct PagePlace {
     }
 }
 
-// Answers the `page.*` commands, and `pane.focus` and `pane.close` when they address a web pane.
+// Answers the `page.*` commands, and `pane.focus` and `pane.close` when they address a page.
 @MainActor
 struct PageResponder {
     struct Waits {
@@ -46,8 +46,8 @@ struct PageResponder {
         return nil
     }
 
-    // A name reaches the caller's own web pane first, and another web pane only when no terminal answers to it, so a
-    // web pane never takes a name a terminal answered to before.
+    // A name reaches the caller's own page first, and another page only when no terminal answers to it, so a
+    // page never takes a name a terminal answered to before.
     func page(_ address: ControlAddress.Pane?, for request: ControlRequest) -> PagePlace? {
         switch address {
         case .token(let token)?:
@@ -76,7 +76,7 @@ struct PageResponder {
 
     func navigatePage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         guard let place = page(request.args.pane, for: request) else {
-            return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
+            return reply(.failure(ControlError(.notFound, "No page answers to that address.")))
         }
         if request.args.waitFor != nil, let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
         let page = place.page
@@ -100,7 +100,7 @@ struct PageResponder {
                     return reply(
                         .failure(
                             ControlError(
-                                .refused, "Web pane \(place.pane.token) has no page to go \(direction) to.")))
+                                .refused, "Page \(place.pane.token) has nothing to go \(direction) to.")))
                 }
                 answerSettled(place.pane.token, waitingFor: request.args.waitFor, reply: reply)
             }
@@ -118,13 +118,13 @@ struct PageResponder {
         guard place.pane.location == .float else { return nil }
         return ControlError(
             .refused,
-            "Web pane \(place.pane.token) is a float a person acts on, so zen does not read it, run script in it or "
+            "Page \(place.pane.token) is a float a person acts on, so zen does not read it, run script in it or "
                 + "capture it while it is open. A script could read what they type.")
     }
 
     func readPage(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
         guard let place = page(request.args.pane, for: request) else {
-            return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
+            return reply(.failure(ControlError(.notFound, "No page answers to that address.")))
         }
         if let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
         let token = place.pane.token
@@ -180,7 +180,7 @@ struct PageResponder {
             return reply(.failure(ControlError(.badRequest, "page.eval needs a script.")))
         }
         guard let place = page(request.args.pane, for: request) else {
-            return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
+            return reply(.failure(ControlError(.notFound, "No page answers to that address.")))
         }
         if let refusal = Self.floatRefusal(place) { return reply(.failure(refusal)) }
         let token = place.pane.token
@@ -210,7 +210,7 @@ struct PageResponder {
             return reply(.failure(ControlError(.badRequest, "page.wait needs a non-empty url to wait for.")))
         }
         guard let place = page(request.args.pane, for: request) else {
-            return reply(.failure(ControlError(.notFound, "No web pane answers to that address.")))
+            return reply(.failure(ControlError(.notFound, "No page answers to that address.")))
         }
         let seconds = min(max(request.args.timeout ?? ControlWire.defaultPaneWait, 1), ControlWire.longestPaneWait)
         let token = place.pane.token
@@ -243,10 +243,10 @@ struct PageResponder {
 
     static func messageWaitRefusal(for token: Int, parent: Int?, caller: Int?, parentExists: Bool) -> ControlError? {
         guard let parent else {
-            return ControlError(.refused, "Web pane \(token) has no parent pane.")
+            return ControlError(.refused, "Page \(token) has no parent pane.")
         }
         guard caller == parent, parentExists else {
-            return ControlError(.refused, "Only web pane \(token)'s parent pane can wait for messages from it.")
+            return ControlError(.refused, "Only page \(token)'s parent pane can wait for messages from it.")
         }
         return nil
     }
@@ -274,7 +274,7 @@ struct PageResponder {
     // Answers at once without waiting for a load: the console is what the page has logged so far.
     func consolePage(_ request: ControlRequest) -> ControlReply {
         guard let place = page(request.args.pane, for: request) else {
-            return .failure(ControlError(.notFound, "No web pane answers to that address."))
+            return .failure(ControlError(.notFound, "No page answers to that address."))
         }
         let entries = place.page.console.entries(after: request.args.after ?? 0).map { entry in
             PageConsoleResult.Entry(
@@ -328,7 +328,7 @@ struct PageResponder {
         reply: @escaping (ControlReply) -> Void
     ) {
         guard let place = locate(page: token) else {
-            return reply(.failure(ControlError(.notFound, "Web pane \(token) closed before its page loaded.")))
+            return reply(.failure(ControlError(.notFound, "Page \(token) closed before it loaded.")))
         }
         let page = place.page
         let waits = waits

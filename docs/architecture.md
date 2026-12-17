@@ -312,26 +312,26 @@ Each split container owns the `SplitDivider` over its own gutter, stacked above 
 children, so a nested split needs nothing extra. `launchByLeaf` keeps the spawn config
 for `retryStart`.
 
-**A leaf can be a web pane.** `PageKit` holds `PageSurface`, a `WKWebView` with its history, and
+**A leaf can be a page.** `PageKit` holds `PageSurface`, a `WKWebView` with its history, and
 `PageAddress`, which reads typed text as a URL, an existing file, a host (loopback over http) or a
 search. `PaneSurfaceRegistry` holds each leaf's `PaneContent`, a terminal surface or a page, made
 from what the leaf opens as (`PaneContent.Opening`), so each call site that reads a leaf says what a
-page means there. `PaneHandle` carries the same content to the control socket. A web pane has a nav token and a
-`PaneRecord`, closes with its parent, and lists as `kind: web`. Its header holds back and
+page means there. `PaneHandle` carries the same content to the control socket. A page has a nav token and a
+`PaneRecord`, closes with its parent, and lists as `kind: page`. Its header holds back and
 reload, and clicking its read-only address pill opens the pane-width address picker. The control socket reaches it through
 `page.open`, `page.navigate`, `page.read`, `page.eval`, `page.console` and `page.wait`, which
-`PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a web pane.
+`PageResponder` answers, as it answers `pane.focus` and `pane.close` addressed to a page.
 `PageBridgeRelay` injects `window.zen.send(value)` on main frames under served folders or loopback
 hosts, validating JSON, a 16 KiB UTF-8 cap, and `<zen`/`</zen` tag safety; it resolves a held
 `PageMessages` wait for `page.wait` (`reason: "message"`), or else `PageMessageDelivery` wraps the
 JSON without a `reply` attribute and sends it through `TerminalServer.send` to the page's running,
 unblocked `PaneRecord.parent` agent.
 
-**A drawer can hold a web page.** `TabController` keeps one `Drawer` per edge: its `PaneContent`, panel and
+**A drawer can hold a page.** `TabController` keeps one `Drawer` per edge: its `PaneContent`, panel and
 token. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
 
-**A web pane loads any http page.** The bundle's Info.plist, which `bin/package-app` writes, sets
+**A page loads any http address.** The bundle's Info.plist, which `bin/package-app` writes, sets
 `NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's
 own connections, Sparkle's among them, keep it. `PageFavicons` fetches through its own session, so a
 plain-http site other than bare `localhost` shows the Web chip. A `swift run` build has no bundle, so ATS never
@@ -344,7 +344,7 @@ its folder answers 404 for the file, or when its folder is missing or its machin
 (`PageFailure.missing`). `PageFolders` asks for a refused folder again while a page holds it, and the
 page loads once it is served, as the folder's watch reloads a 404 once the file appears.
 
-**The address field lists what every web pane has shown.** `PageHistory.shared` holds the newest 200
+**The address field lists the pages shown in any pane.** `PageHistory.shared` holds the newest 200
 pages as `RecentPage`s: the file or URL a page loads from again, never a served URL or a temporary file, and the id of its
 machine. A pane records the page it shows once the load ends. A reload leaves its place, and so does a new title,
 which is kept once it has stood for a second. The history reads and writes `page-history.<flavor>.json` beside the control socket, off the main
@@ -361,7 +361,7 @@ site for the app's run. A site with no usable icon is asked again when its page 
 machine for a loopback page on another machine, whose fetch goes to this Mac's end of the page's
 forward. A page showing a file has no site, so it fetches nothing.
 
-**A web float is a page a person acts on.** `PageFloats`, which each `TabController` owns, shows
+**A page float holds a page a person acts on.** `PageFloats`, which each `TabController` owns, shows
 one in a `SurfaceFloatOverlay` inside the tab's own view, so a tab switch hides it with its tab,
 and it never passes through `ToolFloatController`, which holds only terminals. Its `PaneHandle` is
 a float, so `PageResponder` refuses to read it, run script in it or capture it, a snapshot of
@@ -396,7 +396,7 @@ Forward reaches one of the old addresses. The server polls rather than watching 
 platform's own file events, so it needs no dependency and works the same on every machine.
 
 **A Markdown file renders in place.** ZenTerm Server sends a `.md` or `.markdown` file as plain text, and the
-web pane loads it at its own URL like any served file, so history, reload on change and restore and a
+page loads it at its own URL like any served file, so history, reload on change and restore and a
 forward need nothing of their own. A user script in the `markdown` content world, which the page's
 scripts cannot reach, runs markdown-it over the text at `DOMContentLoaded` and replaces the body
 with the rendering. `PageSurface` adds that script only when a main-frame load's URL, or its
@@ -424,7 +424,7 @@ page's own rules win. A page host's `reapplyTheme`, a pane's `PanelHostView` or 
 sets `theme`, which restyles the shown page in place and replaces the user script for later loads.
 Each commit applies `theme` again, since a page Back restores from WebKit's page cache runs no user script.
 
-**A web pane on another machine reaches its loopback through a forward.** A page in a tab whose
+**A page on another machine reaches its loopback through a forward.** A page in a tab whose
 machine is another one gets a `MachinePageTunnel`, and `PageSurface` sends each http load to a
 loopback host, a followed main-frame link to one, and a reload, through it. The tunnel asks
 `PageForwards.shared`, which calls ZenTerm Server's `machine.forward`: the server adds `ssh -O
@@ -440,7 +440,7 @@ without looking at this Mac's disk, `PageFolders` keys each folder by its machin
 `folder.serve`, `folder.watch` and `folder.stop` with `on` naming it, and the page loads the
 served URL through its tunnel.
 
-**Web panes have separate website stores by machine and agent.** `PageSurface` uses WebKit's
+**Pages have separate website stores by machine and agent.** `PageSurface` uses WebKit's
 default store for the person's pages on this Mac. The person's remote pages use a persistent
 `WKWebsiteDataStore` identified by their machine's stable ID. An agent's pages use a persistent
 store identified by the page's machine and the nearest live agent's terminal identity at open.
@@ -448,10 +448,10 @@ This lets a sign-in in the agent's float carry to its split, tab and drawer page
 keeps that identity, so a restored page reopens its store. A terminal run without ZenTerm Server
 uses its pane token with an app instance ID.
 
-`PageCallerScope` limits page commands and web pane snapshots and closes made by local
+`PageCallerScope` limits page commands and page snapshots and closes made by local
 agent callers. It checks that a page belongs to the caller's agent and that its recorded
 opener is the caller or a descendant. Local callers without a live agent in their pane or
-an ancestor retain access to all web panes.
+an ancestor retain access to all pages.
 
 **zen on another machine reaches this Mac's app through both servers.** The app registers its
 control socket with its own server (`app.register`) at launch. A pane this app started on another
@@ -469,10 +469,10 @@ its `PanelHostView`, or a float's card. The other paths fail: `cacheDisplay` dra
 Metal layer black, `WKWebView.takeSnapshot` has no header or clip, and `CGWindowListCreateImage` is
 unavailable to Swift. A pane must be in the listing's active tab and drawn in the window, because a
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
-draws nothing into the window, so a web pane there is drawn by `WKWebView.takeSnapshot`, which
+draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
 draws a page with no window, through `PageSurface.drawnImage`.
 
-**A web pane survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
+**A page survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot
 and mints the stored token when it is free. A page whose parent has no live terminal closes at
 restore, as it would have when its parent closed. Another writer's tree matches a page leaf by
@@ -493,15 +493,15 @@ next write includes the scroll shown here. A page with no web view yet keeps the
 given, and applies it when it makes one.
 
 **A restored page shows its last image until it paints.** `PageSurface` makes its `WKWebView` the
-first time its view enters a window or a call reads the page, so a web pane in a tab that is not
+first time its view enters a window or a call reads the page, so a page in a tab that is not
 showing costs no web view, and a load asked for before then waits for it. `PageImageStore` keeps
-each web pane's last image by token in the caches folder. Only the instance holding its build
+each page's last image by token in the caches folder. Only the instance holding its build
 flavor's control socket uses the cache. A page saves one after each finished load, and quit saves
 each showing page's before it tears the panes down. Restore reads the image before starting
 navigation and draws it top left at its own size. A client-world script removes the image two
 animation frames after the document is parsed. A failed load clears the image, and a finished
 load with no paint report clears it after a second. The image never goes in a server document, which each write rewrites whole.
-Closing a web pane deletes its image. The images stay when the app keeps the layout for reopening.
+Closing a page deletes its image. The images stay when the app keeps the layout for reopening.
 
 ## Windows, workspaces and tabs
 
@@ -518,7 +518,7 @@ Its `WindowControlCoordinator` builds control socket listings, finds panes and p
 tracks which child panes close with their parents, and snapshots and restores window
 layouts. It also adopts running terminals that have no open pane.
 `WorkspaceController` owns one workspace: a `TabList`, its `TabController`s and their titles. `TabController` owns one tab: a
-`PaneCanvasController`, two drawers, its float panes (`PaneFloats`) and its web floats
+`PaneCanvasController`, two drawers, its float panes (`PaneFloats`) and its page floats
 (`PageFloats`).
 
 The launch window opens at the frame `WindowFrameMemory` holds, clamped into the display it
@@ -532,7 +532,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   (`WindowController.activeWorkspace`). A workspace without a
   config entry is named for its active tab's focused terminal's folder, live, by
   `PathDisplay.folderName` (so at home it reads as the home folder's name). It uses the
-  workspace's own folder if the focused pane is a web pane or has no folder.
+  workspace's own folder if the focused pane is a page or has no folder.
   New Workspace uses the ⌘P query when chosen with one (its row reads `New Workspace “<query>”`).
   Two can share a name. A name change re-reads every picker (`refreshWorkspaceNames`).
   Rename Workspace pins a session name over that given name (`pinnedName ?? givenName`), the
@@ -1044,7 +1044,7 @@ New modal surfaces compose the existing primitives.
   `ModalShell.submitButton` is the primary button, bound to ⌘Return. A failed submit
   or delete (a config write, git, the browser) shows in a `FormErrorLabel` above the action
   bar, never a toast.
-- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a web pane's header, `RowMenu` on a sidebar row
+- **Popovers:** `ListPopover` is every anchored list (dropdowns, the collapsed lead, `SuggestionList` under a `SuggestionField`, `AddressPicker` under a page's header, `RowMenu` on a sidebar row
   or in a palette, the icon grid). A list grows to 500 points or the room beside its anchor, whichever is less, and never
   below 260; `growsToRoom` takes all the room. It owns its dismissal: a local event monitor closes it on Esc
   or a click outside the card, and when the window resizes, resigns key or closes. A click
@@ -2140,7 +2140,7 @@ reports none.
 
 ## What does not exist
 
-- Restore does not refocus a web pane. No built-in floats
+- Restore does not refocus a page. No built-in floats
   besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
 - No smooth scroll, no drag-to-reorder in the tab bar.

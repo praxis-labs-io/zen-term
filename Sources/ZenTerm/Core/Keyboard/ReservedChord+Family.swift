@@ -14,7 +14,7 @@ extension ReservedChord {
             pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectWorkspace,
             prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, nextWaitingAgent, toggleAgentPicker,
             keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay,
-            newWebPane, clearPageHistory
+            newPage, clearPageHistory
 
         nonisolated struct Surfaces: OptionSet {
             let rawValue: Int
@@ -37,7 +37,7 @@ extension ReservedChord {
                 .jumpToNextPrompt, .dismissToast, .dismissAllToasts, .selectWorkspace, .prevWorkspace,
                 .nextWorkspace, .closeWorkspace, .renameWorkspace, .nextWaitingAgent, .toggleAgentPicker,
                 .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour,
-                .keepAwakeWithDisplay, .newWebPane:
+                .keepAwakeWithDisplay, .newPage:
                 return .everywhere
             case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
                 return [.settings, .zen]
@@ -128,7 +128,7 @@ extension ReservedChord {
             case .keepAwakeUntilAgentsFinish: return [.keepAwakeUntilAgentsFinish]
             case .keepAwakeForOneHour: return [.keepAwakeForOneHour]
             case .keepAwakeWithDisplay: return [.keepAwakeWithDisplay]
-            case .newWebPane: return WebPanePlacement.allCases.map { .newWebPane($0) }
+            case .newPage: return PagePlacement.allCases.map { .newPage($0) }
             }
         }
     }
@@ -212,7 +212,7 @@ extension ReservedChord {
         case .keepAwakeUntilAgentsFinish: return .keepAwakeUntilAgentsFinish
         case .keepAwakeForOneHour: return .keepAwakeForOneHour
         case .keepAwakeWithDisplay: return .keepAwakeWithDisplay
-        case .newWebPane: return .newWebPane
+        case .newPage: return .newPage
         }
     }
 

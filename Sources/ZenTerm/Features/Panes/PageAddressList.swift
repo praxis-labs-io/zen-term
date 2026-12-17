@@ -2,8 +2,8 @@ import AppKit
 import PageKit
 import TerminalKit
 
-// What a web pane's address list holds: the pane's own history, the pages open in other tabs and workspaces, then the
-// pages any web pane has shown.
+// What a page's address list holds: the pane's own history, the pages open in other tabs and workspaces, then the
+// pages shown before in any pane.
 struct PageAddressList: Equatable {
     enum Pick: Equatable {
         case history(UUID)

@@ -27,7 +27,7 @@ final class PaneCanvasController: NSObject {
     private var startupCommandByLeaf: [PaneID: PaneProgram] = [:]
     private var mainLeaf: PaneID?
     private var recordByLeaf: [PaneID: PaneRecord] = [:]
-    // A restored web pane's leaf before its page exists: the history and scroll it comes back to.
+    // A restored page's leaf before its `PageSurface` exists: the history and scroll it comes back to.
     private var storedPagesByLeaf: [PaneID: LayoutDocument.Page] = [:]
     var pageImages = PageImageStore.shared
     var pageHistory = PageHistory.shared
@@ -35,7 +35,7 @@ final class PaneCanvasController: NSObject {
     var pageFavicons: PageFavicons? = PaneCanvasController.chipFavicons
     static let chipFavicons = PageFavicons(side: IconBadge.Size.regular.imageSide)
     var workspaceEnv: [String: String]
-    // The tab's folder, which a web pane's file address reads relative to.
+    // The tab's folder, which a page's file address reads relative to.
     let workspaceFolder: URL?
     private let machine: () -> ShellMachine
     private let backingScale: CGFloat?
@@ -611,7 +611,7 @@ final class PaneCanvasController: NSObject {
     }
 
     // Another writer's tree: a pane whose address stays keeps its surface, and one that left detaches before it goes.
-    // A web pane has no address, so its token matches it, and it keeps the page it shows here.
+    // A page has no address, so its token matches it, and it keeps the address it shows here.
     func apply(
         _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
     ) {

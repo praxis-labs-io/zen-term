@@ -4,7 +4,7 @@ import ImageIO
 import ServerKit
 import UniformTypeIdentifiers
 
-// Each web pane's last image, by its token, so a relaunch shows it until the page paints. Per build flavor, since
+// Each page's last image, by its token, so a relaunch shows it until the page paints. Per build flavor, since
 // two builds mint the same tokens. The PNG's DPI carries its pixels per point.
 actor PageImageStore {
     static let persistent = PageImageStore(

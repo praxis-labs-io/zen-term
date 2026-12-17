@@ -5,10 +5,10 @@ import Foundation
 public struct LayoutDocument: Codable, Equatable, Sendable {
     /// The server document's name.
     public static let name = "zenterm"
-    /// The schema a layout with agent-owned web panes uses.
+    /// The schema a layout with agent-owned pages uses.
     public static let currentSchema = 4
-    private static let webPageSchema = 3
-    /// The schema a document without a web pane is written in. An app that predates web panes reads a page leaf as a
+    private static let pageSchema = 3
+    /// The schema a document without a page is written in. An app that predates pages reads a page leaf as a
     /// pane with no terminal and writes a new shell over it, so a document holding a page is written newer than it reads.
     public static let pagelessSchema = 2
 
@@ -118,7 +118,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         public init(pane: Terminal) { self.pane = pane }
     }
 
-    /// One pane: its folder, its server terminal's address or the web page it shows, and the pane's `$ZEN_PANE` token,
+    /// One pane: its folder, its server terminal's address or the page it shows, and the pane's `$ZEN_PANE` token,
     /// which is never stored for a terminal.
     public struct Terminal: Codable, Equatable, Sendable {
         public let cwd: String?
@@ -138,7 +138,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         }
     }
 
-    /// A web pane's last URL and its token, which only the document holds, since a page has no terminal to label.
+    /// A page's last URL and its token, which only the document holds, since a page has no terminal to label.
     public struct Page: Codable, Equatable, Sendable {
         public let url: String
         public let token: Int?
@@ -208,7 +208,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
     public var schema: Int {
         let pages = workspaces.lazy.flatMap(\.tabs).flatMap(\.terminals).compactMap(\.page)
         if pages.contains(where: { $0.agentID != nil }) { return Self.currentSchema }
-        return pages.isEmpty ? Self.pagelessSchema : Self.webPageSchema
+        return pages.isEmpty ? Self.pagelessSchema : Self.pageSchema
     }
 
     private enum CodingKeys: String, CodingKey { case schema, workspaces, core }
@@ -243,7 +243,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         }
         let current: Data
         switch header.schema {
-        case pagelessSchema?, webPageSchema?, currentSchema?: current = data
+        case pagelessSchema?, pageSchema?, currentSchema?: current = data
         case 1?: current = try migratingSchemaOne(data)
         case let schema? where schema > currentSchema: throw Unreadable.newer(schema)
         default: throw Unreadable.schema(header.schema)

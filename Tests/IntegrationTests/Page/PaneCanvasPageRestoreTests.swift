@@ -21,7 +21,7 @@ struct PaneCanvasPageRestoreTests {
         return controller
     }
 
-    @Test func aRestoredWebPaneComesBackToItsHistory_andAScrollChangesNoLayout() async throws {
+    @Test func aRestoredPageComesBackToItsHistory_andAScrollChangesNoLayout() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("restored-history-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -45,7 +45,7 @@ struct PaneCanvasPageRestoreTests {
         #expect(layoutChanges == 0, "a scroll changed the layout")
 
         guard case .leaf(let saved) = original.layout(address: { _ in nil }) else {
-            Issue.record("the web pane was not a leaf")
+            Issue.record("the page was not a leaf")
             return
         }
         let state = try #require(saved.page?.sessionState, "the layout stored no session state")

@@ -27,7 +27,7 @@ final class WorkspaceControllerTests: XCTestCase {
         return controller
     }
 
-    func test_anUnnamedWorkspaceReadsItsTerminalsFolder_butNotAWebPanesFolder() {
+    func test_anUnnamedWorkspaceReadsItsTerminalsFolder_butNotAPagesFolder() {
         let opener = FileManager.default.temporaryDirectory.appendingPathComponent("scratchpad-\(UUID().uuidString)")
         let workspace = WorkspaceController(
             id: WorkspaceID(raw: 1), isConfigured: false, name: nil, folder: URL(fileURLWithPath: "/work/app"),

@@ -365,7 +365,7 @@ MIC_USAGE="$(/usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$
 WEB_CONTENT_LOADS="$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' "$STAGE/Contents/Info.plist" 2>/dev/null || true)"
 [[ "$WEB_CONTENT_LOADS" == "true" ]] || {
     echo "✗ the signed app's Info.plist lacks NSAllowsArbitraryLoadsInWebContent set to true" >&2
-    echo "  without it a web pane refuses every plain-http page but bare localhost" >&2
+    echo "  without it a page refuses every plain-http site but bare localhost" >&2
     exit 1
 }
 

@@ -1,7 +1,7 @@
 /// Why `pane.wait` answered, with `pane` as `pane.get` reports it or the caller's `children`. On `exited`, when known:
 /// `exitCode`, the last lines as `text`, `outputFile`, the path of a `zen pane run` pane's saved output, and
 /// `endedByUser`, `quit` or `close` when a person ended the program. `timeoutCapped` is the seconds waited when the
-/// asked timeout was longer. `page.wait` answers `url` with the `url` the web pane went to, `message` with the JSON
+/// asked timeout was longer. `page.wait` answers `url` with the `url` the page went to, `message` with the JSON
 /// `value` the page sent, or `closed` when it closed first.
 public struct WaitResult: ControlPayload, Equatable {
     public let reason: WaitReason
@@ -10,9 +10,9 @@ public struct WaitResult: ControlPayload, Equatable {
     public let outputFile: String?
     public let endedByUser: String?
     public let pane: ListResult.Pane?
-    /// The URL a web pane went to, for `url`.
+    /// The URL a page went to, for `url`.
     public let url: String?
-    /// The JSON value a web pane sent, for `message`.
+    /// The JSON value a page sent, for `message`.
     public let value: JSONValue?
     public let children: [Child]?
     public private(set) var timeoutCapped: Int?

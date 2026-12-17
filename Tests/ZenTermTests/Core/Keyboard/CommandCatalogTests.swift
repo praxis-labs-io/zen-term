@@ -60,8 +60,8 @@ final class CommandCatalogTests: XCTestCase {
                 "Jump to Previous Prompt", "Jump to Next Prompt", "Scroll to Selection",
                 "Clear Screen", "Paste Selection", "Write Screen to File",
                 "Write Screen to File, Copy Path", "Write Screen to File and Open",
-                "New Web Pane in New Tab", "New Web Pane Left", "New Web Pane Right", "New Web Pane Up",
-                "New Web Pane Down", "Page: Clear History",
+                "New Page in New Tab", "New Page Left", "New Page Right", "New Page Up",
+                "New Page Down", "Page: Clear History",
                 "New Tool Float…",
                 "Fill Screen", "Toggle Sidebar", "Focus Sidebar", "Peek Sidebar", "Close Window",
                 "Settings…", "Reload Config", "Check for Updates",
@@ -95,7 +95,7 @@ final class CommandCatalogTests: XCTestCase {
             XCTAssertFalse(seen.contains(category), "category \(category) is not contiguous")
             seen.append(category)
         }
-        XCTAssertEqual(seen, ["Workspaces", "Tabs", "Panes", "Terminal", "Web", "Tools", "Window", "App"])
+        XCTAssertEqual(seen, ["Workspaces", "Tabs", "Panes", "Terminal", "Pages", "Tools", "Window", "App"])
     }
 
     func test_selectTab_expandsPerTab() {
@@ -167,7 +167,7 @@ final class CommandCatalogTests: XCTestCase {
             ReservedChord.keepAwakeWithDisplay.actionToken,
         ]
         let unbound = listed.union(
-            WebPanePlacement.allCases.map { ReservedChord.newWebPane($0).actionToken })
+            PagePlacement.allCases.map { ReservedChord.newPage($0).actionToken })
         for command in CommandCatalog.commands(
             tabCount: 9, workspaceCount: 9, keepAwakeIsOn: true, agentsWorking: true)
         {
@@ -256,11 +256,11 @@ final class CommandCatalogTests: XCTestCase {
         }
     }
 
-    func test_webPaneCommands_areWebCommands_withNoDefaultShortcut() {
-        for placement in WebPanePlacement.allCases {
-            let chord = ReservedChord.newWebPane(placement)
+    func test_pageCommands_arePageCommands_withNoDefaultShortcut() {
+        for placement in PagePlacement.allCases {
+            let chord = ReservedChord.newPage(placement)
             let spec = CommandCatalog.spec(for: chord)
-            XCTAssertEqual(spec.category, .web, spec.title)
+            XCTAssertEqual(spec.category, .pages, spec.title)
             XCTAssertEqual(spec.icon, .web, spec.title)
             XCTAssertEqual(spec.shortcut, "", spec.title)
             XCTAssertTrue(chord.isEditableInSettings, spec.title)
@@ -271,23 +271,23 @@ final class CommandCatalogTests: XCTestCase {
     func test_clearPageHistory_isAPaletteCommand_withNoDefaultShortcut() {
         let entry = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .clearPageHistory }
 
-        XCTAssertEqual(entry?.category, .web)
+        XCTAssertEqual(entry?.category, .pages)
         XCTAssertEqual(entry?.title, "Page: Clear History")
         XCTAssertEqual(entry?.shortcut, "")
         XCTAssertEqual(ReservedChord(token: "clear_page_history"), .clearPageHistory)
     }
 
-    func test_aWebPaneCommand_showsTheShortcutTheKeymapBindsIt() {
+    func test_aPageCommand_showsTheShortcutTheKeymapBindsIt() {
         var config = GeneralConfig.builtIn
-        config.keymap[Chord(command: true, option: true, key: "w")] = .newWebPane(.right)
+        config.keymap[Chord(command: true, option: true, key: "w")] = .newPage(.right)
         GeneralConfig.setCurrentForTesting(config)
 
-        let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .newWebPane(.right) }
+        let right = CommandCatalog.commands(tabCount: 1, workspaceCount: 1).first { $0.chord == .newPage(.right) }
         XCTAssertEqual(right?.shortcut, "⌘⌥W")
     }
 
     func test_eachPlacementOpensOnItsSide_andTheTabPlacementOnNone() {
-        XCTAssertEqual(WebPanePlacement.allCases.map(\.side), [nil, .left, .right, .up, .down])
+        XCTAssertEqual(PagePlacement.allCases.map(\.side), [nil, .left, .right, .up, .down])
     }
 
     func test_aQueryThatNamesAPage_listsOpenRowsForEveryPlacement_tabFirst() async {
@@ -300,8 +300,8 @@ final class CommandCatalogTests: XCTestCase {
                 "Open linear.app in New Pane Up", "Open linear.app in New Pane Down",
             ])
         XCTAssertEqual(
-            rows.map(\.action), WebPanePlacement.allCases.map { .openPage(address: "linear.app", placement: $0) })
-        XCTAssertTrue(rows.allSatisfy { $0.category == .web && $0.shortcut.isEmpty && $0.icon == .web })
+            rows.map(\.action), PagePlacement.allCases.map { .openPage(address: "linear.app", placement: $0) })
+        XCTAssertTrue(rows.allSatisfy { $0.category == .pages && $0.shortcut.isEmpty && $0.icon == .web })
     }
 
     func test_aRemotePathListsOpenRowsWithoutLookingOnThisMac() async {

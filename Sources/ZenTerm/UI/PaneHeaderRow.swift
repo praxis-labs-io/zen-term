@@ -1,6 +1,6 @@
 import AppKit
 
-// How a pane header's row spends its width: whether every control but close drops out, and how wide a web pane's title shows.
+// How a pane header's row spends its width: whether every control but close drops out, and how wide a page's title shows.
 struct PaneHeaderRow: Equatable {
     var collapsesControls: Bool
     var showsTitle: Bool

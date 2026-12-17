@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a web pane reports it shows: the page's address, title and response, or, while a failed load covers the
+/// What a page reports it shows: the page's address, title and response, or, while a failed load covers the
 /// page, the failed address and nothing of the page beneath it.
 public struct PageShown: Equatable, Sendable {
     public let url: URL?

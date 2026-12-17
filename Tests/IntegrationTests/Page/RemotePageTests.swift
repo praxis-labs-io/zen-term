@@ -40,7 +40,7 @@ struct RemotePageTests {
             startSurface: { _, _, _, _ in })
     }
 
-    @Test func aWebPaneOnAnotherMachineLoadsItsLoopbackThroughAForward() async throws {
+    @Test func aPageOnAnotherMachineLoadsItsLoopbackThroughAForward() async throws {
         let site = try await LoopbackSite(["/": .init(status: 200, html: "<p>from rohan</p>")])
         defer { site.stop() }
         let forwards = Forwards()

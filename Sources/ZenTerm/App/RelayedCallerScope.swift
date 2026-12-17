@@ -20,11 +20,11 @@ enum RelayedCallerScope {
         guard pageCommands.contains(cmd) else {
             return ControlError(
                 .refused,
-                "From another machine, zen reaches only the web pages its pane opened: open, navigate, read, eval, "
+                "From another machine, zen reaches only the pages its pane opened: open, navigate, read, eval, "
                     + "console, wait, snapshot and close.")
         }
         guard pane != nil, targetParent == caller else {
-            return ControlError(.notFound, "\(named(pane)) is not a web page this pane opened.")
+            return ControlError(.notFound, "\(named(pane)) is not a page this pane opened.")
         }
         return nil
     }

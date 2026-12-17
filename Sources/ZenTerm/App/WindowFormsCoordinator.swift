@@ -586,7 +586,7 @@ final class WindowFormsCoordinator {
         case .chord(let chord): runCommand(chord)
         case .openPage(let address, let placement):
             owner.closeModal()
-            owner.openWebPane(address, at: placement)
+            owner.openPage(address, at: placement)
         case .editToolFloat(let float): openToolFloatForm(editing: float, returnTo: .none)
         case .setFavorite(let command, let isFavorite):
             FavoriteCommands.save(command, isFavorite: isFavorite) { [weak owner] in owner?.showToast($0) }

@@ -30,7 +30,7 @@ struct PaneHandle {
     func closes(with closing: Set<Int>) -> Bool { record.closes(with: closing) }
 }
 
-// A web pane a tab opens with: what it loads, and the name and parent `zen` gave it.
+// A page a tab opens with: what it loads, and the name and parent `zen` gave it.
 struct PageLaunch {
     let address: String
     var record = PaneRecord()

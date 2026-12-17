@@ -14,7 +14,7 @@ extension ControlResponder {
         if request.cmd == .pageOpen,
             shown.window.controller(shown.tab)?.machine().name.map(MachineNames.name) != machine
         {
-            return .failure(ControlError(.refused, "Open the web pane from a tab on this terminal's machine."))
+            return .failure(ControlError(.refused, "Open the page from a tab on this terminal's machine."))
         }
         let caller = ControlCaller(pane: shown.pane.token, cwd: nil, terminal: terminal)
         let relayed = ControlRequest(id: request.id, cmd: request.cmd, args: request.args, caller: caller, v: request.v)
@@ -28,7 +28,7 @@ extension ControlResponder {
         {
             return .failure(refusal)
         }
-        if let error = ambiguousWebTarget(relayed) { return .failure(error) }
+        if let error = ambiguousPageTarget(relayed) { return .failure(error) }
         var args = request.args
         args.workspace = nil
         args.pane = target.map { .token($0.pane.token) }

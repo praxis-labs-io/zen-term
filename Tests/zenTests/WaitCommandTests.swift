@@ -59,7 +59,7 @@ final class WaitCommandTests: XCTestCase {
         XCTAssertEqual(ControlWire.answerWait(for: .pageWait), ControlWire.longestPaneWait + 5)
     }
 
-    func test_waitOnAWebPaneWithoutURLSendsPageWaitWithNilURLAndAnswersMessageExit6() throws {
+    func test_waitOnAPageWithoutURLSendsPageWaitWithNilURLAndAnswersMessageExit6() throws {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["wait", "options", "--timeout", "120"]) as? WaitCommand)
         XCTAssertEqual(command.pane, .name("options"))
         XCTAssertNil(command.url)
@@ -67,7 +67,7 @@ final class WaitCommandTests: XCTestCase {
 
         let pane = ListResult.Pane(
             token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "options", parent: 31,
-            kind: "web", url: "http://127.0.0.1:4555/tok/index.html")
+            kind: "page", url: "http://127.0.0.1:4555/tok/index.html")
         let expected = WaitResult(reason: .message, value: .object(["choice": .string("left")]), pane: pane)
 
         var capturedClient: ControlClient?
@@ -88,12 +88,12 @@ final class WaitCommandTests: XCTestCase {
         XCTAssertEqual(WaitAnswer.exitCode(for: result), 6)
     }
 
-    func test_resolvePaneWaitPrefersLocalAppShowingCallerOrNamedSocket_andChecksLocalWebPaneBeforeTerminalWait()
+    func test_resolvePaneWaitPrefersLocalAppShowingCallerOrNamedSocket_andChecksLocalPageBeforeTerminalWait()
         async throws
     {
         let page = ListResult.Pane(
             token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "options", parent: 31,
-            kind: WebPane.kind, url: "http://127.0.0.1:4555/tok/index.html")
+            kind: Page.kind, url: "http://127.0.0.1:4555/tok/index.html")
         let tab = ViewResult.Tab(key: UUID(), id: "w1.t1", title: "", active: true, panes: [page])
         let workspace = ViewResult.Workspace(
             key: UUID(), title: "app", folder: "/src/app", machine: nil, configured: false, worktree: nil,
@@ -116,7 +116,7 @@ final class WaitCommandTests: XCTestCase {
                 return localAnswer
             },
             waitTerminal: {
-                XCTFail("terminal wait should not run for a web pane")
+                XCTFail("terminal wait should not run for a page")
                 return WaitResult(reason: .timeout, pane: page)
             })
         XCTAssertEqual(pickedLocal, localAnswer)
@@ -144,7 +144,7 @@ final class WaitCommandTests: XCTestCase {
                 return localAnswer
             },
             waitTerminal: {
-                XCTFail("local web pane should be checked before terminal wait")
+                XCTFail("local page should be checked before terminal wait")
                 return WaitResult(reason: .timeout, pane: page)
             })
         XCTAssertEqual(pickedLocalAfterRelayMiss, localAnswer)
@@ -153,7 +153,7 @@ final class WaitCommandTests: XCTestCase {
     func test_waitRelayedSlicesLongTimeoutsAndStopsEarlyOnMessageOrClose() async throws {
         let page = ListResult.Pane(
             token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, name: "options", parent: 31,
-            kind: WebPane.kind, url: "http://127.0.0.1:4555/tok/index.html")
+            kind: Page.kind, url: "http://127.0.0.1:4555/tok/index.html")
 
         var slices: [Int] = []
         let timedOut = try await WaitCommand.waitRelayed(timeout: 100, sliceLimit: 30) { slice in

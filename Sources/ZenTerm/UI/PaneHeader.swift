@@ -197,7 +197,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         onAddressBegin?()
     }
 
-    // A web pane needs its address and its history controls, so its header shows with headers off.
+    // A page needs its address and its history controls, so its header shows with headers off.
     var holdsAddress: Bool { onAddressSubmit != nil }
 
     private var notice: (process: ProcessIcon, tooltip: String)? {
@@ -284,7 +284,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
     private lazy var pathAfterName = Self.yieldingGap(after: nameField, before: addressBox)
     private lazy var pathLeadsRow = addressBox.leadingAnchor.constraint(
         equalTo: chip.trailingAnchor, constant: ChromeMetrics.Spacing.s8)
-    // Keeps a web pane's address pill stretched to the controls across empty header space.
+    // Keeps a page's address pill stretched to the controls across empty header space.
     private lazy var addressFill: NSLayoutConstraint = {
         let fill = addressBox.trailingAnchor.constraint(
             equalTo: controlStack.leadingAnchor, constant: -ChromeMetrics.Spacing.s8)
@@ -519,7 +519,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
         unavailableControls.contains(control) || (isCollapsed && !Self.staysCollapsed(control))
     }
 
-    // A path truncates before the name, a web address after it, and a web title too narrow to read hides.
+    // A path truncates before the name, a web address after it, and a page title too narrow to read hides.
     override func updateConstraints() {
         let wholeAddress = content.address?.shown
         addressWant.constant = addressBox.width(showing: wholeAddress.map { Self.cellWidth(of: $0) } ?? 0)

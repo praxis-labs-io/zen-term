@@ -1,6 +1,6 @@
 import Foundation
 
-// The kind of file a web pane shows, which picks its chip: by extension, else by the type the server sent.
+// The kind of file a page shows, which picks its chip: by extension, else by the type the server sent.
 nonisolated enum PageFileKind: Equatable {
     case markdown, html, json, image, video, document
 

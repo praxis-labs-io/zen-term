@@ -1,7 +1,7 @@
 import ControlProtocol
 import Foundation
 
-/// Turns what a person or agent types into the URL a web pane loads.
+/// Turns what a person or agent types into the URL a page loads.
 public enum PageAddress {
     /// The search a query that names no page runs, with `%s` where the query goes.
     public static let searchTemplate = "https://duckduckgo.com/?q=%s"

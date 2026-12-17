@@ -9,7 +9,7 @@ extension Notification.Name {
     static let pageHistoryFilesDidChange = Notification.Name("ZenTerm.pageHistoryFilesDidChange")
 }
 
-// The pages every web pane has shown, newest first, kept in one file per build flavor since two builds would overwrite
+// The pages shown in any pane, newest first, kept in one file per build flavor since two builds would overwrite
 // each other's.
 @MainActor
 final class PageHistory {

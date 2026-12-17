@@ -120,7 +120,7 @@ final class PaneCanvasControllerTests {
         #expect(restored.paneHandles.first?.token == token, "the page took the token the terminal reattaches by")
     }
 
-    @Test func aRestoredWebPaneShowsItsPageWithItsTokenAndRecord_andAnotherWritersSplitKeepsIt() throws {
+    @Test func aRestoredPageShowsItsPageWithItsTokenAndRecord_andAnotherWritersSplitKeepsIt() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("restored-page-\(UUID()).html")
         try Data("<p>spec</p>".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -134,7 +134,7 @@ final class PaneCanvasControllerTests {
         let terminal = try #require(restored.surface(for: restored.orderedLeafIDs[0]))
         addresses[ObjectIdentifier(terminal)] = "t1"
 
-        let page = try #require(restored.pageHandles.first, "the web pane came back as a shell")
+        let page = try #require(restored.pageHandles.first, "the page came back as a shell")
         #expect(page.token == token)
         #expect(page.record.name == "spec" && page.record.parent == 3)
         let stored = restored.layout(address: address).mapTerminals { terminal in
@@ -159,7 +159,7 @@ final class PaneCanvasControllerTests {
         #expect(restored.pageHandles.isEmpty, "a page another writer closed stayed open")
     }
 
-    @Test func aRestoredWebPaneShowsItsLastImageWithNoWebViewOutOfWindow_andClosingItDeletesTheImage() async throws {
+    @Test func aRestoredPageShowsItsLastImageWithNoWebViewOutOfWindow_andClosingItDeletesTheImage() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "restored-images-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = PageImageStore(folder: folder)
@@ -225,7 +225,7 @@ final class PaneCanvasControllerTests {
         #expect(leaf.page != nil, "the page is on the wrong side")
     }
 
-    @Test func aThemeChangeReachesAWebPanesTheme() throws {
+    @Test func aThemeChangeReachesAPagesTheme() throws {
         let canvas = PaneCanvasController(
             restoring: Self.pageLeaf("about:blank", token: 90_000 + Int.random(in: 0..<10_000)),
             makeSurface: { RecordingSurface() }, startSurface: { _, _, _, _ in })
@@ -233,7 +233,7 @@ final class PaneCanvasControllerTests {
         mount(canvas)
         defer { canvas.shutdown(by: .agent) }
         let page = try #require(canvas.pageHandles.first?.page)
-        #expect(page.theme == PageTheme.variables(), "a new web pane took no theme")
+        #expect(page.theme == PageTheme.variables(), "a new page took no theme")
         var terminal = Theme.zenInk
         terminal.background = TerminalColor(red: 250, green: 248, blue: 240)
         terminal.foreground = TerminalColor(red: 20, green: 20, blue: 30)
@@ -242,7 +242,7 @@ final class PaneCanvasControllerTests {
         canvas.canvasView.reapplyThemeTree()
 
         #expect(page.theme["--zen-background"] == Theme.current.chrome.background.hex)
-        #expect(page.theme == PageTheme.variables(), "the theme change never reached the web pane")
+        #expect(page.theme == PageTheme.variables(), "the theme change never reached the page")
     }
 
     @Test func aBlankPageIsStoredAsAPage_andRestoresBlank() throws {

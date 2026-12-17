@@ -1,7 +1,7 @@
 import Foundation
 import PageKit
 
-// One web pane's way to its machine's loopback ports, through the forwards `PageForwards` counts.
+// One page's way to its machine's loopback ports, through the forwards `PageForwards` counts.
 @MainActor
 final class MachinePageTunnel: PageTunnel {
     let machine: String

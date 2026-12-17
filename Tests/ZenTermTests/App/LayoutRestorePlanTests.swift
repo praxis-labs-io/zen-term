@@ -293,7 +293,7 @@ final class LayoutRestorePlanTests: XCTestCase {
             page: Doc.Page(url: "http://localhost:3000/\(name)", token: 40))
     }
 
-    func test_aWebPaneWhoseParentEndedCloses_andEveryOtherKeepsItsURLAndRecord() throws {
+    func test_aPageWhoseParentEndedCloses_andEveryOtherKeepsItsURLAndRecord() throws {
         let app = try folder("app")
         var pages = tab(
             .split(
@@ -320,11 +320,11 @@ final class LayoutRestorePlanTests: XCTestCase {
         let tabs = try XCTUnwrap(restore.windows.first?.workspaces.first?.layout.tabs)
         XCTAssertEqual(
             tabs.map(\.key), [pages.key, survivingTab.key, withDrawers.key],
-            "a tab outlived its only web pane, whose parent ended, or an outlive-parent tab did not survive")
+            "a tab outlived its only page, whose parent ended, or an outlive-parent tab did not survive")
         let restored = try XCTUnwrap(tabs.first)
         XCTAssertEqual(
             restored.panes.terminals.map(\.record?.name), [nil, "child", "free", "outlives"],
-            "a web pane whose parent ended stayed, or one that should stay lost its record")
+            "a page whose parent ended stayed, or one that should stay lost its record")
         XCTAssertEqual(
             restored.panes.terminals.compactMap(\.page?.url),
             ["child", "free", "outlives"].map { "http://localhost:3000/\($0)" })

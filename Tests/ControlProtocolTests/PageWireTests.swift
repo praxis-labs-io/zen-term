@@ -38,14 +38,14 @@ final class PageWireTests: XCTestCase {
             try JSONDecoder().decode(PageResult.self, from: try ControlWire.line(read)), read)
     }
 
-    func test_aWebPaneListsItsKindAndURL() throws {
+    func test_aPageListsItsKindAndURL() throws {
         let pane = ListResult.Pane(
-            token: 41, drawer: nil, title: "App", cwd: nil, busy: false, agent: nil, kind: "web",
+            token: 41, drawer: nil, title: "App", cwd: nil, busy: false, agent: nil, kind: "page",
             url: "http://localhost:3000/")
 
         let line = text(try ControlWire.line(pane))
 
-        XCTAssertTrue(line.contains(#""kind":"web""#), line)
+        XCTAssertTrue(line.contains(#""kind":"page""#), line)
         XCTAssertEqual(try JSONDecoder().decode(ListResult.Pane.self, from: Data(line.utf8)), pane)
     }
 
@@ -59,7 +59,7 @@ final class PageWireTests: XCTestCase {
         XCTAssertEqual(request.args.timeout, 30)
 
         let pane = ListResult.Pane(
-            token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, kind: "web",
+            token: 41, drawer: nil, title: "Options", cwd: nil, busy: false, agent: nil, kind: "page",
             url: "http://127.0.0.1:4555/tok/index.html")
         let choice = WaitResult(reason: .message, value: .object(["choice": .string("b")]), pane: pane)
         let choiceLine = try ControlWire.line(choice)

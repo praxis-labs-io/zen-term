@@ -19,7 +19,7 @@ extension ControlResponder {
             target = (place.pane.token, place.page.view, place.page, place.window, place.tab)
         } else {
             guard request.caller?.terminal == nil else {
-                return reply(.failure(ControlError(.notFound, "The web pane is closed.")))
+                return reply(.failure(ControlError(.notFound, "The page is closed.")))
             }
             switch pane(request.args.pane, for: request) {
             case .failure(let error): return reply(.failure(error))
@@ -86,6 +86,6 @@ extension ControlResponder {
     private static func underFloat(_ token: Int) -> ControlError {
         ControlError(
             .refused,
-            "Pane \(token) is under a web float a person acts on, so zen does not capture it while the float is open.")
+            "Pane \(token) is under a page float a person acts on, so zen does not capture it while the float is open.")
     }
 }
