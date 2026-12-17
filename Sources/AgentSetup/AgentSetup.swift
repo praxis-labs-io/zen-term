@@ -120,10 +120,12 @@ public struct AgentSetup: Sendable {
         private static let macOSAliases = ["/etc": "private/etc", "/tmp": "private/tmp", "/var": "private/var"]
     #endif
 
-    public func install(preservingLegacySkill: Bool = false) throws(AgentSetupError) -> [String] {
+    public func install(
+        preservingLegacySkill: Bool = false, replacingAnyBuild: Bool = false
+    ) throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)
         let legacy = try preservingLegacySkill ? nil : installedLegacySkill(registration: registration)
-        if !agent.permitsReplacingEdits { try checkProtectedCopies() }
+        if !agent.permitsReplacingEdits { try checkProtectedCopies(replacingAnyBuild: replacingAnyBuild) }
         var changes: [String] = []
         for copy in copies {
             if let verb = try place(copy.contents, at: copy.url) {
@@ -203,14 +205,15 @@ public struct AgentSetup: Sendable {
         return legacySkill
     }
 
-    private func checkProtectedCopies() throws(AgentSetupError) {
+    private func checkProtectedCopies(replacingAnyBuild: Bool) throws(AgentSetupError) {
         let installed = try installedCopies()
         let plugin = try readPluginStamp()
-        if try isFromNewerBuild(installed, plugin: plugin.stamp) {
+        if !replacingAnyBuild, try isFromNewerBuild(installed, plugin: plugin.stamp) {
             throw AgentSetupError(
                 message: "A newer ZenTerm installed this \(agent.displayName) integration. Run setup with that version."
             )
         }
+        if replacingAnyBuild, agent != .agy, try installedBuild(for: installed) != nil { return }
         let editedCopy = zip(installed, copies).first { data, copy in
             data != nil && !recognizes(data, copy, plugin: plugin.stamp)
         }
@@ -232,7 +235,10 @@ public struct AgentSetup: Sendable {
     }
 
     private func isFromNewerBuild(_ installed: [Data?], plugin: PluginStamp? = nil) throws(AgentSetupError) -> Bool {
-        if agent == .agy { return (plugin?.build ?? 0) > (files.build ?? 0) }
+        if agent == .agy {
+            let unedited = zip(installed, copies).allSatisfy { $0 == nil || recognizes($0, $1, plugin: plugin) }
+            return unedited && (plugin?.build ?? 0) > (files.build ?? 0)
+        }
         guard let running = files.build, let installer = try installedBuild(for: installed) else { return false }
         return installer > running
     }

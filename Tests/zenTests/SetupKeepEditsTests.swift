@@ -60,6 +60,7 @@ struct SetupKeepEditsTests {
         case .edited, .newer, .current:
             #expect(result.count == 1)
             #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: \(state). ") == true)
+            #expect(result.first?.contains("Run `zen setup \(agent.rawValue)`") == (state == .newer))
             #expect(try installedPaths(in: root) == paths)
             #expect(try paths.map { try Data(contentsOf: $0) } == original)
         }
@@ -72,7 +73,7 @@ struct SetupKeepEditsTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try prepare(state, for: agent, in: root)
         let skillPath = root.appendingPathComponent("skills/zen/SKILL.md")
-        if agent == .codex, state == .edited || state == .newer {
+        if agent == .codex, state == .edited {
             let paths = try installedPaths(in: root)
             let original = try paths.map { try Data(contentsOf: $0) }
             #expect(throws: ZenFailure.self) { try setup(agent, in: root, build: 10, skill: skill) }
@@ -88,6 +89,39 @@ struct SetupKeepEditsTests {
             #expect(result.first?.hasPrefix(prefix) == true)
             #expect(try Data(contentsOf: skillPath) == skill)
         }
+    }
+
+    @Test
+    func antigravityReplacesANewerCopyOnlyWhenAskedAndUnedited() throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent(".gemini/config/plugins/zen/skills/zen/SKILL.md")
+        func setup(build: Int, skill: Data, _ arguments: String...) throws -> String? {
+            let rest = ["script", "hooks", "manifest"].map { Data($0.utf8) }
+            let files = BundledAgentFiles([Data("digests".utf8), skill] + rest, build: build)
+            let command = try #require(
+                try Zen.parseAsRoot(["setup", "agy"] + arguments) as? any AgentSetupCommand)
+            return try command.changes(environment: ["HOME": root.path], files: files).first
+        }
+        let newer = Data("newer skill".utf8)
+        _ = try setup(build: 11, skill: newer)
+
+        let skipped = try setup(build: 10, skill: skill, "--keep-edits")
+        #expect(skipped?.hasPrefix("Skipped Antigravity setup: newer. ") == true)
+        #expect(skipped?.contains("Run `zen setup agy`") == true)
+        #expect(try Data(contentsOf: path) == newer)
+
+        let edited = Data("my skill".utf8)
+        try edited.write(to: path)
+        let skippedEdit = try setup(build: 10, skill: skill, "--keep-edits")
+        #expect(skippedEdit?.hasPrefix("Skipped Antigravity setup: edited. ") == true)
+        #expect(throws: ZenFailure.self) { try setup(build: 10, skill: skill) }
+        #expect(try Data(contentsOf: path) == edited)
+
+        try newer.write(to: path)
+        #expect(try setup(build: 10, skill: skill) == "Updated the zen skill at \(path.path)")
+        #expect(try Data(contentsOf: path) == skill)
     }
 
     @Test

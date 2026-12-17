@@ -736,7 +736,8 @@ Input without both ids gets the message.
 `zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` install a user skill and session
 integration for their agent. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
-newer, or current integration and exits successfully. Codex uses `skills/zen/SKILL.md`
+newer, or current integration and exits successfully. Without it, the command replaces
+an unedited copy from any build. Codex uses `skills/zen/SKILL.md`
 and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/hooks`
 before Codex runs it.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's

@@ -120,6 +120,19 @@ final class CodexSetupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: legacy), edit)
     }
 
+    func test_onlyARequestedInstallReplacesANewerBuild() throws {
+        let home = root.appendingPathComponent("codex")
+        let newer = BundledAgentFiles([Data("new skill".utf8), Data("new hook".utf8)], build: 20)
+        _ = try setup(in: home, files: newer).install()
+        let older = setup(in: home)
+
+        XCTAssertThrowsError(try older.install())
+        XCTAssertEqual(try older.state(), .newer)
+
+        XCTAssertEqual(try older.install(replacingAnyBuild: true).count, 2)
+        XCTAssertEqual(try older.state(), .current)
+    }
+
     func test_olderBuildCanRemoveANewerVerifiedInstallation() throws {
         let home = root.appendingPathComponent("codex")
         let settingsURL = home.appendingPathComponent("hooks.json")
