@@ -259,19 +259,18 @@ tab. It shows at once.
 zen pane open https://example.com/login --float --name login
 zen wait login --url /callback --timeout 600     # answers once the page goes there
 zen pane open ./confirm.html --float --name confirm
-zen wait confirm --timeout 600                   # answers on window.zen.send(value) from a local float
 ```
 
 - Tell the user what to do in it. The float closes when they close it or
   click outside it.
 - `zen wait <page> --url <text>` answers once the page goes to a URL that
   contains the text, with that `url`, even if the user got there before the
-  wait began. Without `--url`, `zen wait <page>` waits for a message from
-  `window.zen.send(value)` on a local file or loopback page and exits 6 with
-  its JSON `value`. Ask the user to click in the same message that starts
-  the wait, since a click before it is not replayed. Either wait exits 4 when
-  the float closes first, and 5 on timeout. Pass `--timeout 600`, as with any
-  wait.
+  wait began. It exits 4 when the float closes first, and 5 on timeout. Tell
+  the user what to do before you start it, and pass `--timeout 600`.
+- For a click on a local file or loopback page that calls
+  `window.zen.send(value)`, don't start a wait: it holds your turn, and a click
+  made before it is not replayed. Ask the user to click, then end your turn.
+  The click arrives as a `<zen from="...">...</zen>` message.
 - While the float is open, `zen pane read`, `eval` and `snapshot` refuse it,
   since a script could read what the user types, and `snapshot` refuses the
   other panes of its tab, which it covers. `navigate` and `close` work.
@@ -335,13 +334,13 @@ zen pane navigate preview --reload                                      # reload
   URL with `--split right` (or in a new tab if it needs full width).
 - For a design choice or review with options, show the options side by side on
   a local HTML page with a button per option that calls
-  `window.zen.send({ choice: 'a' })`, then run
-  `zen wait <page> --timeout 600`. `window.zen.send(value)`
+  `window.zen.send({ choice: 'a' })`. Name the pane, ask the user to choose,
+  and end your turn without a `zen wait`. The click arrives in your pane as
+  `<zen from="...">...</zen>` while your agent is free. `window.zen.send(value)`
   is injected on the main frame of served files and loopback hosts, returns a
   Promise, and rejects if `value` is not JSON, exceeds 16 KiB, contains `<zen`
   or `</zen`, or no free agent parent accepts it. `zen wait <page>` answers
-  with exit 6 and `value`. Without a `zen wait`, a click delivers
-  `<zen from="...">...</zen>` to your pane while your agent is free.
+  with exit 6 and `value` for a message sent while it runs.
 - To ask for review without buttons, name the pane in your reply, say what to
   try, ask one concrete question, and end your turn.
 
