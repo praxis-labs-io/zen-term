@@ -20,7 +20,7 @@ final class AgyCommandTests: XCTestCase {
 
     private func passedSettings() throws -> String {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"]) as? AgyCommand)
-        let arguments = try command.launchArguments(environment: paneEnvironment)
+        let arguments = try command.launchArguments(environment: paneEnvironment, checkServer: { _, _ in })
         XCTAssertEqual(arguments.first, "--settings")
         return try XCTUnwrap(arguments.dropFirst().first)
     }
@@ -82,7 +82,7 @@ final class AgyCommandTests: XCTestCase {
         let forwarded = ["--mode=auto", "-p", "check my pane"]
         let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"] + forwarded) as? AgyCommand)
 
-        let arguments = try command.launchArguments(environment: paneEnvironment)
+        let arguments = try command.launchArguments(environment: paneEnvironment, checkServer: { _, _ in })
         XCTAssertEqual(arguments.first, "--settings")
         let json = try XCTUnwrap(arguments.dropFirst().first)
         XCTAssertEqual(json, #"{"permissions":{"allow":["command(zen)"]}}"#)
@@ -95,7 +95,7 @@ final class AgyCommandTests: XCTestCase {
 
     func test_launchStripsLeadingPassthroughSeparator() throws {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["agy", "--", "--help"]) as? AgyCommand)
-        let arguments = try command.launchArguments(environment: paneEnvironment)
+        let arguments = try command.launchArguments(environment: paneEnvironment, checkServer: { _, _ in })
         XCTAssertEqual(Array(arguments.dropFirst(2)), ["--help"])
     }
 
@@ -110,13 +110,27 @@ final class AgyCommandTests: XCTestCase {
 
     func test_launchRequiresAPane() throws {
         let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"]) as? AgyCommand)
-        for environment in [[:], ["HC_TERMINAL_ID": ""]] {
-            XCTAssertThrowsError(try command.launchArguments(environment: environment)) { error in
-                XCTAssertEqual((error as? ZenFailure)?.message, "Run zen agy inside a ZenTerm pane.")
+        let withoutServer = ["HC_TERMINAL_ID": "t7", "HOME": home.path]
+        for environment in [[:], ["HC_TERMINAL_ID": ""], withoutServer] {
+            XCTAssertThrowsError(try command.launchArguments(environment: environment, checkServer: { _, _ in })) {
+                error in
+                XCTAssertEqual(
+                    (error as? ZenFailure)?.message,
+                    "Run zen agy inside a ZenTerm pane with a server socket. Run plain `agy` to go on without zen.")
             }
         }
-        let arguments = try command.launchArguments(environment: ["HC_TERMINAL_ID": "t7", "HOME": home.path])
-        XCTAssertEqual(arguments.first, "--settings")
+    }
+
+    func test_anUnreachableServerStopsTheLaunch() throws {
+        let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"]) as? AgyCommand)
+        let environment = ["HC_TERMINAL_ID": "t7", "HC_TERMINAL_SOCKET": Zen.unreachableSocket, "HOME": home.path]
+        XCTAssertThrowsError(try command.launchArguments(environment: environment)) { error in
+            XCTAssertEqual(
+                error as? ZenFailure,
+                .noInstance(
+                    "Couldn't reach this pane's ZenTerm Server at \(Zen.unreachableSocket). "
+                        + "Run plain `agy` to go on without zen."))
+        }
     }
 
     func test_launchRejectsCallerSuppliedSettingsFlags() throws {
@@ -132,7 +146,9 @@ final class AgyCommandTests: XCTestCase {
             ["--mode=auto", "--settings", "{}"],
         ] {
             let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"] + forwarded) as? AgyCommand)
-            XCTAssertThrowsError(try command.launchArguments(environment: paneEnvironment), "\(forwarded)") { error in
+            XCTAssertThrowsError(
+                try command.launchArguments(environment: paneEnvironment, checkServer: { _, _ in }), "\(forwarded)"
+            ) { error in
                 let message = (error as? ZenFailure)?.message ?? ""
                 XCTAssertTrue(message.contains("--settings"), "\(forwarded)")
                 XCTAssertTrue(message.contains("command(zen)"), "\(forwarded)")
@@ -146,7 +162,7 @@ final class AgyCommandTests: XCTestCase {
             ["plugin", "list", "--settings"],
         ] {
             let command = try XCTUnwrap(try Zen.parseAsRoot(["agy"] + allowed) as? AgyCommand)
-            let arguments = try command.launchArguments(environment: paneEnvironment)
+            let arguments = try command.launchArguments(environment: paneEnvironment, checkServer: { _, _ in })
             XCTAssertEqual(Array(arguments.dropFirst(2)), allowed)
         }
     }

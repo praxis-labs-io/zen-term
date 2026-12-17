@@ -18,4 +18,8 @@ struct ZenFailure: Error, Equatable {
     static func noInstance(_ message: String) -> ZenFailure {
         ZenFailure(exitCode: noInstanceCode, message: message)
     }
+
+    func suggesting(plain program: String) -> ZenFailure {
+        ZenFailure(exitCode: exitCode, message: "\(message) Run plain `\(program)` to go on without zen.")
+    }
 }

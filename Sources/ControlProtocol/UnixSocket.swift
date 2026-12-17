@@ -82,11 +82,13 @@ public enum UnixSocket {
         return addr
     }
 
-    /// Returns a connected descriptor with `SIGPIPE` off, which the caller closes.
-    public static func connect(to path: String) throws(ConnectError) -> Int32 {
+    /// Returns a connected descriptor with `SIGPIPE` off, which the caller closes. `timeout` also becomes its send
+    /// timeout. On Linux a server whose queue stays full past it throws `connect` with `EAGAIN`.
+    public static func connect(to path: String, within timeout: TimeInterval? = nil) throws(ConnectError) -> Int32 {
         guard var addr = address(for: path) else { throw .pathTooLong }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw .socket(errno: errno) }
+        if let timeout { setTimeout(SO_SNDTIMEO, to: timeout, on: fd) }
         let connected = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 connectDescriptor(fd, to: $0, length: socklen_t(MemoryLayout<sockaddr_un>.size))

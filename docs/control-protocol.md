@@ -752,6 +752,11 @@ Profiles with an active network proxy keep their existing network rules. The lau
 the effective socket rules after resolving profile inheritance. It refuses conflicting rules
 and other custom network settings without an active proxy.
 With no configured profile, the opt-in uses the built-in workspace profile.
+Before it reads that configuration, the launcher asks the server at `HC_TERMINAL_SOCKET` for the pane's
+`terminal.get`, over a plain socket call that never starts a server and gives up after 2 seconds. With
+no answer it exits 3, and with a refusal 1, and starts no Codex. A closed app doesn't stop the launch.
+Every refusal names plain `codex` as the way on without `zen`.
+`zen codex --help` prints `zen`'s help, and `zen codex --workspace-access --help` prints Codex's.
 Codex runs with `--no-daemon` so its local server inherits the pane's identity.
 If Codex skipped project configuration because the project is untrusted, the launcher requires
 the project to be trusted in Codex before it adds socket access. The launcher refuses legacy
@@ -767,7 +772,8 @@ so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/setting
 it. It never writes the file. A missing file passes `command(zen)` alone, and a file it can't read
 or decode stops the launch with an error that names the file. Programs launched in ZenTerm panes run with the pane
 shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
-`agy` and refuses a caller-supplied `--settings`.
+`agy` and refuses a caller-supplied `--settings`. It makes the same server check as `zen codex` before
+it starts Antigravity, and names plain `agy` when that check fails.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this
