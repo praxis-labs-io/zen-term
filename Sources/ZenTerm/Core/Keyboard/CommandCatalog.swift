@@ -139,11 +139,8 @@ enum CommandCatalog {
         case .keepAwakeUntilAgentsFinish: return app("Keep Awake Until Agents Finish", glyph, chord)
         case .keepAwakeForOneHour: return app("Keep Awake for 1 Hour", glyph, chord)
         case .keepAwakeWithDisplay: return app("Keep Mac and Display Awake", glyph, chord)
-        case .clearPageHistory:
-            return .init(
-                title: "Page: Clear History", shortcut: glyph, category: .panes, chord: chord, ownIcon: .web)
-        case .newWebPane(let placement):
-            return .init(title: placement.commandTitle, shortcut: glyph, category: .panes, chord: chord, ownIcon: .web)
+        case .clearPageHistory: return web("Page: Clear History", glyph, chord)
+        case .newWebPane(let placement): return web(placement.commandTitle, glyph, chord)
         }
     }
 
@@ -170,9 +167,6 @@ enum CommandCatalog {
         chords += [.moveTabLeft, .moveTabRight, .renameTab, .toggleBottomDrawer, .toggleRightDrawer, .closeTab]
         chords += [
             .splitHorizontal, .splitVertical,
-        ]
-        chords += WebPanePlacement.allCases.map { .newWebPane($0) } + [.clearPageHistory]
-        chords += [
             .navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane,
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
             .toggleZoom, .closePane,
@@ -184,6 +178,7 @@ enum CommandCatalog {
             .clearScreen, .pasteSelection, .writeScreenFile,
             .copyScreenFilePath, .openScreenFile,
         ]
+        chords += WebPanePlacement.allCases.map { .newWebPane($0) } + [.clearPageHistory]
         chords += ToolFloatCatalog.all.map { .toggleToolFloat($0.id) }
         chords += [.newTool]
         chords += [.fillScreen, .toggleSidebar, .focusSidebar, .peekSidebar, .closeWindow]
@@ -204,8 +199,8 @@ enum CommandCatalog {
         guard await namesPage(address, folder: folder, local: local) else { return [] }
         return WebPanePlacement.allCases.map {
             PaletteCommand(
-                title: $0.openTitle(address), shortcut: "", category: .panes,
-                action: .openPage(address: address, placement: $0), ownIcon: .web)
+                title: $0.openTitle(address), shortcut: "", category: .web,
+                action: .openPage(address: address, placement: $0))
         }
     }
 
@@ -229,6 +224,11 @@ enum CommandCatalog {
         _ title: String, _ shortcut: String, _ chord: ReservedChord, icon: ProcessIcon? = nil
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .terminal, chord: chord, ownIcon: icon)
+    }
+    private static func web(
+        _ title: String, _ shortcut: String, _ chord: ReservedChord
+    ) -> PaletteCommand {
+        .init(title: title, shortcut: shortcut, category: .web, chord: chord)
     }
     private static func tab(
         _ title: String, _ shortcut: String, _ chord: ReservedChord
