@@ -1,7 +1,7 @@
 import Foundation
 import PageKit
 
-// What a web pane's address field holds: the full address it edits, and the short form it shows at rest.
+// What a page's address field holds: the full address it edits, and the short form it shows at rest.
 struct HeaderAddress: Equatable {
     enum Glyph: Equatable {
         case secure, loopback

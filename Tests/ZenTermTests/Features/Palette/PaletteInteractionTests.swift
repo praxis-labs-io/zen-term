@@ -218,11 +218,11 @@ final class PaletteInteractionTests {
         let overlay = catalogPalette()
         mount(overlay)
 
-        type("web pane", into: overlay)
+        type("new page", into: overlay)
         overlay.layoutSubtreeIfNeeded()
 
         #expect(rows(in: overlay).allSatisfy { !$0.title.hasPrefix("Open ") || $0.title.hasPrefix("Open Workspace") })
-        #expect(rows(in: overlay).first?.title.hasPrefix("New Web Pane") == true)
+        #expect(rows(in: overlay).first?.title.hasPrefix("New Page") == true)
     }
 
     private func catalogPalette() -> CommandPaletteOverlay {

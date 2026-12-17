@@ -1,7 +1,7 @@
 import AppLog
 import PageKit
 
-// The Markdown renderer a web pane runs, its stylesheet built on the page theme's base.
+// The Markdown renderer a page runs, its stylesheet built on the theme's base.
 enum MarkdownPage {
     static let renderer: PageMarkdown? = {
         guard let parser = read("markdown-it.min", "js"), let highlighter = read("prism.min", "js"),

@@ -3,7 +3,7 @@ import Foundation
 import PageKit
 import TerminalKit
 
-// One per app, so web panes in every window share a folder's server and its origin.
+// One per app, so pages in every window share a folder's server and its origin.
 @MainActor
 final class PageFolders: PageFolderServer {
     static let shared = PageFolders()

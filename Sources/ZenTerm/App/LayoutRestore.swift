@@ -286,7 +286,7 @@ nonisolated struct LayoutRestore {
         }
     }
 
-    // A running app closes a pane when its program exits, and a web pane with its parent, so a relaunch does too.
+    // A running app closes a pane when its program exits, and a page with its parent, so a relaunch does too.
     private static func closingEnded(
         _ workspace: LayoutDocument.Workspace, _ ended: Set<String>, liveTokens: Set<Int>
     ) -> Survivors {

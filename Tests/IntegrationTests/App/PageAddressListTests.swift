@@ -238,7 +238,7 @@ struct PageAddressListTests {
         }
     }
 
-    @Test func openingBlankWebPaneCommand_opensPickerWithEmptyInputAndPlaceholder() async throws {
+    @Test func openingBlankPageCommand_opensPickerWithEmptyInputAndPlaceholder() async throws {
         try await withBareWindow(size: NSSize(width: 700, height: 600)) { window in
             let contentView = try #require(window.contentView)
             let tab = TabController(initialCWD: nil, makeSurface: { RecordingSurface() })
@@ -249,23 +249,23 @@ struct PageAddressListTests {
             tab.start()
             contentView.layoutSubtreeIfNeeded()
 
-            tab.openWebPane("", toward: .right)
+            tab.openPage("", toward: .right)
             contentView.layoutSubtreeIfNeeded()
 
-            let webHeader = try #require(Self.headers(in: tab.view).first { $0.holdsAddress })
-            let picker = try #require(webHeader.activeAddressPicker)
+            let pageHeader = try #require(Self.headers(in: tab.view).first { $0.holdsAddress })
+            let picker = try #require(pageHeader.activeAddressPicker)
             #expect(picker.isOpen)
             #expect(picker.inputField.stringValue == "")
             #expect(picker.inputField.placeholderAttributedString?.string == AddressPicker.placeholder)
             #expect(window.firstResponder === picker.inputField.currentEditor())
 
-            let webToken = try #require(tab.pageHandles.first?.token)
+            let pageToken = try #require(tab.pageHandles.first?.token)
             let terminal = try #require(tab.paneHandles.first { $0.surface != nil }?.surface as? RecordingSurface)
-            tab.close(pane: webToken, by: .agent)
+            tab.close(pane: pageToken, by: .agent)
             contentView.layoutSubtreeIfNeeded()
 
             #expect(!picker.isOpen)
-            #expect(window.firstResponder === terminal.view, "closing the web pane refocuses the surviving terminal")
+            #expect(window.firstResponder === terminal.view, "closing the page refocuses the surviving terminal")
         }
     }
 

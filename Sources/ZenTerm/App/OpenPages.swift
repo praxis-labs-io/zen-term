@@ -1,7 +1,7 @@
 import AppKit
 import TabKit
 
-// The web panes open across the app's windows, as a web pane's address list offers them.
+// The pages open across the app's windows, as a page's address list offers them.
 @MainActor
 enum OpenPages {
     static func connect(_ tab: TabController, in window: WindowController) {

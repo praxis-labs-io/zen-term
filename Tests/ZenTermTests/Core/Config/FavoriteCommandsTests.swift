@@ -79,7 +79,7 @@ struct FavoriteCommandsTests {
     }
 
     @Test func theWrittenLine_readsBackAsTheSameList() {
-        let favorites: [ReservedChord] = [.newWebPane(.newTab), Self.lazygit, .selectTab(3)]
+        let favorites: [ReservedChord] = [.newPage(.newTab), Self.lazygit, .selectTab(3)]
         let line = "\(FavoriteCommands.key) = \(FavoriteCommands.configValue(favorites) ?? "")"
 
         #expect(GeneralConfigParser.parse(line, fallback: .builtIn).favoriteCommands == favorites)

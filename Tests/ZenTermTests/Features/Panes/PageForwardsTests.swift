@@ -151,7 +151,7 @@ final class PageForwardsCanvasTests {
             startSurface: { _, _, _, _ in })
     }
 
-    @Test func aWebPaneOnThisMacLoadsItsLoopbackDirectly() throws {
+    @Test func aPageOnThisMacLoadsItsLoopbackDirectly() throws {
         let canvas = canvas(on: .thisMac)
         canvas.start()
         defer { canvas.shutdown(by: .agent) }

@@ -32,7 +32,7 @@ enum PaneSnapshot {
             ControlError(
                 .refused,
                 "Pane \(token) is in tab \"\(tab.title)\" (\(tab.id)), which is not showing, so nothing draws it. "
-                    + "Only a web pane in a hidden tab can be captured."))
+                    + "Only a page in a hidden tab can be captured."))
     }
 
     // A tab slid out of an occluded window stays in it, moved only by its layer, until the slide's completion runs.
@@ -103,12 +103,12 @@ enum PaneSnapshot {
         await page.waitForCover()
         let load = await page.settled(within: settle)
         if let failure = page.failure {
-            throw ControlError(.failed, "Web pane \(token) shows a failed load, not a page: \(failure.message)")
+            throw ControlError(.failed, "Page \(token) shows a failed load: \(failure.message)")
         }
         guard let drawn = await page.drawnImage(beneathCover: load.error == nil) else {
             let reason = load.error.map { " \($0)" } ?? ""
             throw ControlError(
-                .failed, "Web pane \(token) has drawn no page yet, so there is nothing to capture.\(reason)")
+                .failed, "Page \(token) has drawn nothing yet, so there is nothing to capture.\(reason)")
         }
         if let refusal = isAllowed() { throw refusal }
         let destination = try await write(drawn.image, token: token, to: path)

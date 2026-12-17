@@ -16,7 +16,7 @@ struct ChildStakesTests {
             isBusy: isBusy, isVisible: isVisible)
     }
 
-    @Test func splitWebChildIsCountedAsCascaded() {
+    @Test func splitPageChildIsCountedAsCascaded() {
         let stakes = FamilyStakes.compute(
             windows: [.init(id: 1, tabs: [TabID(1), TabID(2)])], owner: 1,
             panes: [
@@ -31,7 +31,7 @@ struct ChildStakesTests {
         #expect(!stakes.closesOwnerWindow)
     }
 
-    @Test func drawerWebChildIsCountedEvenWhenParentIsOnlyTreePane() {
+    @Test func drawerPageChildIsCountedEvenWhenParentIsOnlyTreePane() {
         let stakes = FamilyStakes.compute(
             windows: [.init(id: 1, tabs: [TabID(1), TabID(2)])], owner: 1,
             panes: [
@@ -123,7 +123,7 @@ struct ChildStakesTests {
         #expect(stakes.cascadedTokens.isEmpty)
     }
 
-    @Test func outlivesParentExcludesDrawerAndOtherTabWebChildrenFromCascade() {
+    @Test func outlivesParentExcludesDrawerAndOtherTabPageChildrenFromCascade() {
         let stakes = FamilyStakes.compute(
             windows: [.init(id: 1, tabs: [TabID(1), TabID(2), TabID(3)])], owner: 1,
             panes: [

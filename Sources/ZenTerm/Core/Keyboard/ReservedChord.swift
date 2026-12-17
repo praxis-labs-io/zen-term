@@ -47,5 +47,5 @@ nonisolated enum ReservedChord: Hashable, Sendable {
     case nextWaitingAgent
     case toggleAgentPicker
     case keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay
-    case newWebPane(WebPanePlacement)
+    case newPage(PagePlacement)
 }

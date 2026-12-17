@@ -167,7 +167,7 @@ final class LayoutDocumentTests: XCTestCase {
             "a labeled terminal's record stayed")
     }
 
-    func test_aWebPaneStoresItsURLTokenAndSessionState_andOlderLeavesAndPagesDecodeWithout() throws {
+    func test_aPageStoresItsURLTokenAndSessionState_andOlderLeavesAndPagesDecodeWithout() throws {
         let page = LayoutDocument.Terminal(
             cwd: "/repo", record: PaneRecord(name: "spec", parent: 4),
             page: LayoutDocument.Page(url: "http://localhost:3000/a", token: 12, sessionState: Data([0, 1, 255])))
@@ -229,7 +229,7 @@ final class LayoutDocumentTests: XCTestCase {
         XCTAssertEqual(stored.withoutPageSessionStates.takingPageSessionStates(from: stored), stored)
     }
 
-    func test_aDocumentHoldingAPage_isWrittenInASchemaAnAppBeforeWebPanesRefuses_andOneWithoutStaysReadable() throws {
+    func test_aDocumentHoldingAPage_isWrittenInASchemaAnAppBeforePagesRefuses_andOneWithoutStaysReadable() throws {
         func written(_ document: LayoutDocument) throws -> Int? {
             let object = try JSONSerialization.jsonObject(with: document.encoded()) as? [String: Any]
             return object?["schema"] as? Int

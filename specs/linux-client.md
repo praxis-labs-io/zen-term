@@ -9,7 +9,7 @@ Only the Mac a terminal runs on may decide that the tab a float or split waits f
 A first fix let every app decide from the machine's document and reopen the tab under one hashed key, with `LayoutMerge` keeping one tab and handing the terminals back when a late save lands. Review found it loses panes on the handback:
 
 - A late save of the original tab can drop a pane another app added to the reopened tab, because `LayoutMerge.mergedList` cannot tell a handback from a tab close.
-- A handback can close a child web pane: `TabController.applyLayout` closes the old float or drawer, which frees its pane token, and `WindowController.closeChildren` removes its child pages though the terminal is reattached.
+- A handback can close a child page: `TabController.applyLayout` closes the old float or drawer, which frees its pane token, and `WindowController.closeChildren` removes its child pages though the terminal is reattached.
 
 Decide first: model a pane moving between tabs as distinct from a pane closing, in the merge and in the layout apply path. Then rebuild the fix on it.
 

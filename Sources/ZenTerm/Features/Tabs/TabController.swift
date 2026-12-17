@@ -146,7 +146,7 @@ final class TabController: NSObject {
     var pinnedTitle: String?
     var title: String { pinnedTitle ?? liveTitle }
     var liveTitle: String { paneCanvas.title }
-    // The folder the tab's name reads, which a focused drawer or web pane does not change: a page's folder only resolves its addresses.
+    // The folder the tab's name reads, which a focused drawer or page does not change: a page's folder only resolves its addresses.
     var paneFolder: URL? { paneCanvas.focusesPage ? nil : paneCanvas.focusedCWD }
     // Falls back to the pane, because nil reads downstream as "no repository".
     var focusedCWD: URL? { focusedDrawer?.surface?.currentDirectory ?? paneCanvas.focusedCWD }
@@ -590,8 +590,8 @@ final class TabController: NSObject {
         paneCanvas.focus(token: token)
     }
 
-    func openWebPane(_ address: String, toward side: Direction) {
-        if isZoomed { return toastZoomBlocked("open a web pane") }
+    func openPage(_ address: String, toward side: Direction) {
+        if isZoomed { return toastZoomBlocked("open a page") }
         guard let anchor = paneCanvas.focusedPaneToken,
             let token = paneCanvas.openPage(
                 .init(address: address), beside: anchor, toward: side, cwd: nil)

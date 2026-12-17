@@ -13,14 +13,14 @@ extension ControlResponder {
         let args = request.args
         if args.float == true, args.waitFor != nil {
             return reply(
-                .failure(ControlError(.badRequest, "A web float waits for its URL with page.wait.")))
+                .failure(ControlError(.badRequest, "A page float waits for its URL with page.wait.")))
         }
         if args.float == true, args.outliveParent == true {
             return reply(
                 .failure(
                     ControlError(
                         .badRequest,
-                        "page.open takes float without outlive_parent: a web float closes with its tab and parent.")))
+                        "page.open takes float without outlive_parent: a page float closes with its tab and parent.")))
         }
         if args.float == true, args.dir != nil || args.newTab == true || args.width != nil || args.height != nil {
             return reply(
@@ -195,7 +195,7 @@ extension ControlResponder {
         }
     }
 
-    // A page splits beside a terminal pane or a web pane alike, and `heldIn` names a drawer or float it can't split.
+    // A page splits beside a terminal or another page alike, and `heldIn` names a drawer or float it can't split.
     private func splitAnchor(
         _ request: ControlRequest
     ) -> Result<(window: WindowController, tab: TabID, token: Int, cwd: URL?, heldIn: String?), ControlError> {

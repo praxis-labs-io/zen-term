@@ -30,7 +30,7 @@ struct PageCallerScope {
                 opener = parentOf(token)
             }
         }
-        return ControlError(.notFound, "No web pane answers to that address.")
+        return ControlError(.notFound, "No page answers to that address.")
     }
 
     @MainActor

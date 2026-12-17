@@ -3,7 +3,7 @@ import Foundation
 import TerminalKit
 import WorktreeKit
 
-// The forwards web panes on other machines ride, counted per pane, so the last pane to close ends each one.
+// The forwards pages on other machines ride, counted per pane, so the last pane to close ends each one.
 @MainActor
 final class PageForwards {
     struct Transport {

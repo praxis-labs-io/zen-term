@@ -140,19 +140,19 @@ final class PaneHeaderControlsTests {
         #expect(isEnabled(.splitVertical, on: narrow) == true)
     }
 
-    @Test func aSinglePaneWebTab_hidesBackAndFocusMode_withoutForward() throws {
-        let webTab = TabController(
+    @Test func aSinglePanePageTab_hidesBackAndFocusMode_withoutForward() throws {
+        let pageTab = TabController(
             initialCWD: nil, initialPage: PageLaunch(address: "", record: PaneRecord()),
             makeSurface: { RecordingSurface() })
-        defer { webTab.shutdown(by: .agent) }
+        defer { pageTab.shutdown(by: .agent) }
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 700))
-        webTab.view.frame = root.bounds
-        webTab.view.autoresizingMask = [.width, .height]
-        root.addSubview(webTab.view)
-        webTab.start()
+        pageTab.view.frame = root.bounds
+        pageTab.view.autoresizingMask = [.width, .height]
+        root.addSubview(pageTab.view)
+        pageTab.start()
         root.layoutSubtreeIfNeeded()
 
-        let header = try #require(Self.headers(in: webTab.view).first)
+        let header = try #require(Self.headers(in: pageTab.view).first)
         #expect(header.controlsForTesting == [.back, .reload, .splitHorizontal, .splitVertical, .focusMode, .close])
         #expect(header.visibleControlsForTesting == [.reload, .splitHorizontal, .splitVertical, .close])
         #expect(header.buttonForTesting(.back)?.isHidden == true)
@@ -161,7 +161,7 @@ final class PaneHeaderControlsTests {
         #expect(header.buttonForTesting(.focusMode)?.isEnabled == false)
     }
 
-    @Test func aTiledAndDrawerWebPane_omitForward_andHideBackWithNoHistory() throws {
+    @Test func aTiledAndDrawerPage_omitForward_andHideBackWithNoHistory() throws {
         mounted.resize(to: NSSize(width: 1600, height: 700))
         let anchor = try #require(tab.paneHandles.first?.token)
         run { _ = tab.openPage(.init(address: "", record: .init()), beside: anchor, toward: .right, cwd: nil) }

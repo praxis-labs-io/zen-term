@@ -1,6 +1,6 @@
 import PaneKit
 
-nonisolated enum WebPanePlacement: CaseIterable, Hashable, Sendable {
+nonisolated enum PagePlacement: CaseIterable, Hashable, Sendable {
     case newTab, left, right, up, down
 
     var side: Direction? {
@@ -15,21 +15,21 @@ nonisolated enum WebPanePlacement: CaseIterable, Hashable, Sendable {
 
     var actionToken: String {
         switch self {
-        case .newTab: return "new_web_pane_tab"
-        case .left: return "new_web_pane_left"
-        case .right: return "new_web_pane_right"
-        case .up: return "new_web_pane_up"
-        case .down: return "new_web_pane_down"
+        case .newTab: return "new_page_tab"
+        case .left: return "new_page_left"
+        case .right: return "new_page_right"
+        case .up: return "new_page_up"
+        case .down: return "new_page_down"
         }
     }
 
     var commandTitle: String {
         switch self {
-        case .newTab: return "New Web Pane in New Tab"
-        case .left: return "New Web Pane Left"
-        case .right: return "New Web Pane Right"
-        case .up: return "New Web Pane Up"
-        case .down: return "New Web Pane Down"
+        case .newTab: return "New Page in New Tab"
+        case .left: return "New Page Left"
+        case .right: return "New Page Right"
+        case .up: return "New Page Up"
+        case .down: return "New Page Down"
         }
     }
 

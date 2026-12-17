@@ -1,7 +1,7 @@
 import Foundation
 import PageKit
 
-// The words a web pane shows for a load that failed, in ZenTerm's voice rather than the system's.
+// The words a page shows for a load that failed, in ZenTerm's voice rather than the system's.
 nonisolated struct PageFailureCopy: Equatable {
     let title: String
     let message: String
@@ -62,7 +62,7 @@ nonisolated struct PageFailureCopy: Equatable {
             message = "No file at \(url.map { Self.unbroken($0.path) } ?? "this address")."
         case .badURL?, .unsupportedURL?:
             title = "Can't Open This Address"
-            message = "A web pane can't load \(url.map { Self.unbroken($0.absoluteString) } ?? "this address")."
+            message = "A page can't load \(url.map { Self.unbroken($0.absoluteString) } ?? "this address")."
         case nil:
             title = "Page Didn't Load"
             message = failure.message

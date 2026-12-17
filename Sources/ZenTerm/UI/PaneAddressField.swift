@@ -1,6 +1,6 @@
 import AppKit
 
-// A pane header's path slot. In a web pane it is a clickable read-only pill around the address, its glyph and its badge.
+// A pane header's path slot. In a page it is a clickable read-only pill around the address, its glyph and its badge.
 final class PaneAddressField: ControlView {
     let text: NSTextField
     private let glyph = GlyphView()

@@ -97,8 +97,8 @@ struct HeaderAddressTests {
             title: "web-pane.md", url: nil, file: path, workspace: workspace)
         #expect(repeated.name.isEmpty)
         let titled = PaneCanvasController.pageHeaderContent(
-            title: "Web pane", url: nil, file: path, workspace: workspace)
-        #expect(titled.name == "Web pane")
+            title: "Page", url: nil, file: path, workspace: workspace)
+        #expect(titled.name == "Page")
     }
 
     @MainActor @Test func aFilesTitleThatStartsWithItsName_givesWay_andOneThatNamesItLaterStays() throws {

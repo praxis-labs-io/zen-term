@@ -2,7 +2,7 @@ import AppKit
 import ControlProtocol
 import WebKit
 
-/// A web pane's page: a WKWebView, its history and the reads an agent makes of it. The WKWebView is made the first
+/// A page: a WKWebView, its history and the reads an agent makes of it. The WKWebView is made the first
 /// time `view` enters a window or a call reads the page, and a load asked for before then starts once it is.
 @MainActor
 public final class PageSurface: NSObject, ServedPage {
@@ -562,7 +562,7 @@ public final class PageSurface: NSObject, ServedPage {
     }
 
     /// The page's rendered links in document order, each with an http, https or file URL, the ones that
-    /// load in a web pane. Throws `PageScriptError.timedOut` past `seconds`.
+    /// load in a page. Throws `PageScriptError.timedOut` past `seconds`.
     public func links(within seconds: Double) async throws -> [PageLink] { try await reads.links(within: seconds) }
 
     /// The document's width past the viewport's, in CSS pixels, nil when it fits. Throws `PageScriptError.timedOut`

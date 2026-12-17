@@ -4,7 +4,7 @@ import PageKit
 import PaneKit
 import TerminalKit
 
-// What one drawer edge of a tab holds: a shell or a web page, with the panel it shows in and its token.
+// What one drawer edge of a tab holds: a shell or a page, with the panel it shows in and its token.
 struct Drawer {
     let content: PaneContent
     let panel: PanelHostView

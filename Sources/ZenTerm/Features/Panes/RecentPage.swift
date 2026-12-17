@@ -1,6 +1,6 @@
 import Foundation
 
-// One page a web pane showed: the file or URL it loads from again, and the id of the machine it loads through, nil
+// One page a pane showed: the file or URL it loads from again, and the id of the machine it loads through, nil
 // for this Mac.
 nonisolated struct RecentPage: Codable, Equatable, Identifiable, Sendable {
     let address: URL

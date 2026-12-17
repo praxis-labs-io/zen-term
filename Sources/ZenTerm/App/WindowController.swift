@@ -1482,10 +1482,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     // An empty address opens a blank page with its address field taking the keyboard.
-    func openWebPane(_ address: String, at placement: WebPanePlacement) {
+    func openPage(_ address: String, at placement: PagePlacement) {
         if let side = placement.side {
             if floats.isOpen { return toastFloatBlocked() }
-            activeController?.openWebPane(address, toward: side)
+            activeController?.openPage(address, toward: side)
             return
         }
         guard let opened = openPageTab(in: activeWorkspace.id, page: .init(address: address), cwd: sessionCWD)
@@ -1633,14 +1633,14 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
                 .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
-                .nextWaitingAgent, .newWebPane:
+                .nextWaitingAgent, .newPage:
                 break
             default:
                 return
             }
         }
         switch chord {
-        case .newWebPane(let placement): openWebPane("", at: placement)
+        case .newPage(let placement): openPage("", at: placement)
         case .splitVertical:
             Log.info("pane split (vertical)", category: .panes)
             if !offline.refuses(activeWorkspace, .split) { active?.split(.vertical) }
