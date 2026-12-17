@@ -92,7 +92,7 @@ extension ServerPaneVerbs {
 
     // An app shows the pane at once, and its refusal ends the terminal, so nothing runs that no pane shows.
     private func open(_ plan: PaneOpenPlan, focus: Bool, on connection: ServerConnection) async throws -> Opened {
-        let address = try await connection.started(plan.request).terminal.address
+        let address = try await connection.run(plan.request).address
         var token = plan.token
         do {
             if let placed = try await placed(address, focus: focus, on: connection) { token = placed }

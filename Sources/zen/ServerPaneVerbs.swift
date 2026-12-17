@@ -103,7 +103,7 @@ struct ServerPaneVerbs {
             if terminal.status == nil, panes.listing(terminal).agent != nil {
                 try await connection.press(["esc"], in: terminal.address, force: false, caller: server.caller)
             } else {
-                try await connection.interrupt(terminal.address)
+                try await connection.interrupt(terminal.address, caller: server.caller)
             }
         }
     }
@@ -112,7 +112,8 @@ struct ServerPaneVerbs {
         try await server.call { connection in
             let terminal = try await pane(address, on: connection)
             let wait = try await connection.wait(
-                on: terminal.address, output: output, seconds: seconds, caller: server.caller)
+                on: terminal.address, output: output, anyMessage: try await callerReadsBetweenCommands(connection),
+                seconds: seconds, caller: server.caller)
             let panes = try await ServerPanes.read(
                 connection, caller: server.caller, shown: freshlyShown(), reaching: address)
             return try await ServerWaitAnswer.pane(wait, in: panes, exitText: exitText(connection))
@@ -129,6 +130,14 @@ struct ServerPaneVerbs {
             return try await ServerWaitAnswer.children(wait, mode, in: panes, exitText: exitText(connection))
         }
     }
+
+    // Pi reads a message only once the command it runs has ended, so a wait it holds must end for one from any pane.
+    func callerReadsBetweenCommands(_ connection: ServerConnection) async throws -> Bool {
+        guard let caller = server.caller else { return false }
+        return Self.readsBetweenCommands(try await connection.terminal(caller))
+    }
+
+    static func readsBetweenCommands(_ terminal: ServerTerminal) -> Bool { agent(of: terminal) == "pi" }
 
     // A wait's panes as the app shows them once it answers, not as they were when it began.
     func freshlyShown() -> ViewResult? {

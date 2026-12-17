@@ -29,6 +29,32 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     /// What runs in front now, nil when the server has not read it or the program ended.
     public let foreground: TerminalForeground?
 
+    /// How its first task went, from the run that started it, and later only for one that was not sent in time.
+    public let firstTask: FirstTask?
+
+    /// Whether a first task went in, and why not when it did not.
+    public struct FirstTask: Decodable, Equatable, Sendable {
+        public let sent: Bool
+        /// `blocked`, `not_ready` or `no_status` when it was not sent in time.
+        public let kind: String?
+        /// The server's words for why it was not sent, or gave it up.
+        public let reason: String?
+        /// True while the server keeps it to send once the program is ready.
+        public let kept: Bool?
+        /// The last lines on the screen, only in the answer of the run that did not send it.
+        public let text: String?
+
+        public init(
+            sent: Bool, kind: String? = nil, reason: String? = nil, kept: Bool? = nil, text: String? = nil
+        ) {
+            self.sent = sent
+            self.kind = kind
+            self.reason = reason
+            self.kept = kept
+            self.text = text
+        }
+    }
+
     public var isLive: Bool { state == "live" }
 
     /// Whether the program exited or was killed. False while it runs, and for one the server lost and never kept.
@@ -47,6 +73,7 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         case columns = "cols"
         case exitCode = "exit_code"
         case endedByUser = "ended_by_user"
+        case firstTask = "first_message"
     }
 
     public init(from decoder: Decoder) throws {
@@ -69,5 +96,6 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         status = try c.decodeIfPresent(ServerProgramStatus.Report.self, forKey: .status)
         turn = try c.decodeIfPresent(UInt64.self, forKey: .turn) ?? 0
         foreground = try c.decodeIfPresent(TerminalForeground.self, forKey: .foreground)
+        firstTask = try c.decodeIfPresent(FirstTask.self, forKey: .firstTask)
     }
 }

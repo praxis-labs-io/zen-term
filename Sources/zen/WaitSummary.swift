@@ -47,7 +47,13 @@ enum WaitSummary {
 
     private static func firstTask(_ task: FirstTask?) -> [String] {
         guard let task, !task.sent else { return [] }
-        return ["first task: not sent" + (task.reason.map { ", \($0.rawValue)" } ?? "")]
+        let reason = task.reason.map { ", \($0.rawValue)" } ?? ""
+        guard task.kept == true else {
+            return ["first task: not sent" + (task.why.map { ", \(oneLine($0))" } ?? reason)]
+        }
+        let screen = (task.text ?? "").split(whereSeparator: \.isNewline).map { "  \($0)" }
+        return ["first task: kept\(reason), sent once the agent is ready: don't send it again"]
+            + (screen.isEmpty ? [] : ["screen:"] + screen)
     }
 
     private static func output(
@@ -78,8 +84,8 @@ enum WaitSummary {
         }
         let agent = child.pane.agent
         let words = [child.reason?.rawValue, agent.map(status)].compactMap { $0 }
-        return (words.isEmpty ? "running" : words.joined(separator: ", "))
-            + (agent.flatMap(says).map { ", says: \($0)" } ?? "")
+        let facts = (words.isEmpty ? ["running"] : words) + firstTask(child.pane.firstTask).prefix(1)
+        return facts.joined(separator: ", ") + (agent.flatMap(says).map { ", says: \($0)" } ?? "")
     }
 
     private static func status(of agent: ListResult.Agent) -> String {

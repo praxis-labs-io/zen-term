@@ -239,13 +239,9 @@ public final class ServerConnection: @unchecked Sendable {
         guard await linkEnd() else { throw expired }
     }
 
+    /// Runs the request's program and answers with its terminal, and with how its first task went when it had one.
     public func run(_ request: TerminalRunRequest) async throws -> ServerTerminal {
-        try await started(request).terminal
-    }
-
-    /// Runs the request's program and answers with its terminal, how its first task went, and how its wait ended.
-    public func started(_ request: TerminalRunRequest) async throws -> ServerRun {
-        try await call("terminal.run", request.params, as: ServerRun.self)
+        try await call("terminal.run", request.params, as: ServerTerminal.self)
     }
 
     /// Live terminals carrying every one of `labels`, and with `includingFinished` the finished ones the server
@@ -321,14 +317,15 @@ public final class ServerConnection: @unchecked Sendable {
     /// it too.
     /// `fromStart` matches `output` against what the program printed before the wait began too.
     public func wait(
-        on address: String?, children: String? = nil, output: String? = nil, fromStart: Bool = false, seconds: Int,
-        caller: String?
+        on address: String?, children: String? = nil, output: String? = nil, fromStart: Bool = false,
+        anyMessage: Bool = false, seconds: Int, caller: String?
     ) async throws -> ServerWait {
         var params: [String: Any] = ["timeout": Double(seconds)]
         params["terminal"] = address
         params["children"] = children
         params["output"] = output
         if fromStart { params["from_start"] = true }
+        if anyMessage { params["any_message"] = true }
         params["caller"] = caller
         return try await call("terminal.wait", params, as: ServerWait.self)
     }
@@ -500,9 +497,11 @@ public final class ServerConnection: @unchecked Sendable {
     }
 
     /// Sends the terminal's program the server's stop key: Esc to one that reports status, else Ctrl-C. Answers
-    /// at once instead of watching for an effect.
-    public func interrupt(_ address: String) async throws {
-        _ = try await call("terminal.interrupt", ["terminal": address, "timeout": 0])
+    /// at once instead of watching for an effect. When `caller` is its parent, an exit the key causes sends no note.
+    public func interrupt(_ address: String, caller: String?) async throws {
+        var params: [String: Any] = ["terminal": address, "timeout": 0]
+        params["caller"] = caller
+        _ = try await call("terminal.interrupt", params)
     }
 
     /// Document `name` on machine `on`, or on this server when nil.

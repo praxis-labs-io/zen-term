@@ -1077,7 +1077,7 @@ public final class TerminalServer {
     func interrupt(_ address: String, _ done: @escaping (Bool) -> Void) {
         Task { [connection] in
             do {
-                try await connection.interrupt(address)
+                try await connection.interrupt(address, caller: nil)
                 done(true)
             } catch {
                 Log.warning("server terminal \(address) not interrupted: \(error)", category: .surface)

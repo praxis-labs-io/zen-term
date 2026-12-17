@@ -58,8 +58,10 @@ struct ServerPanes {
     }
 
     func listing(_ terminal: ServerTerminal) -> ListResult.Pane {
-        guard let app = shown?.pane(address: terminal.address) else { return ServerListing.served(terminal, in: live) }
-        return ServerListing.pane(app, serving: terminal, in: live)
+        let pane =
+            shown?.pane(address: terminal.address).map { ServerListing.pane($0, serving: terminal, in: live) }
+            ?? ServerListing.served(terminal, in: live)
+        return terminal.firstTask.map { pane.carrying(firstTask: FirstTask($0)) } ?? pane
     }
 
     func terminal(at address: String) -> ServerTerminal? {

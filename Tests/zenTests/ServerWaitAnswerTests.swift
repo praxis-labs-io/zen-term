@@ -65,6 +65,42 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertNil(plain.endedByUser)
     }
 
+    func test_aWaitAnswersWhatBecameOfATaskThatWasNotSentInTime() async throws {
+        func answer(_ task: [String: Any]?) async throws -> FirstTask? {
+            let terminal = try ServerTerminal.fixture(task.map { ["first_message": $0] } ?? [:])
+            return try await ServerWaitAnswer.pane(wait([:]), in: panes([terminal]), exitText: noText).pane?.firstTask
+        }
+        let ran = FirstTask(
+            try XCTUnwrap(
+                ServerTerminal.fixture([
+                    "first_message": [
+                        "sent": false, "kind": "blocked", "reason": "it is blocked", "kept": true, "text": "Trust it?",
+                    ]
+                ]).firstTask))
+
+        let kept = try await answer(["sent": false, "kind": "blocked", "reason": "it is blocked", "kept": true])
+        let sent = try await answer(["sent": true, "kind": "blocked", "turn": 1])
+        let dropped = try await answer(["sent": false, "kind": "blocked", "reason": "its program ended first"])
+        let inTime = try await answer(nil)
+
+        XCTAssertEqual(ran, FirstTask(sent: false, reason: .blocked, kept: true, text: "Trust it?"))
+        XCTAssertEqual(kept, FirstTask(sent: false, reason: .blocked, kept: true))
+        XCTAssertEqual(sent, .delivered)
+        XCTAssertEqual(dropped, FirstTask(sent: false, reason: .blocked, why: "its program ended first"))
+        XCTAssertNil(inTime)
+        XCTAssertEqual(ServerPaneVerbs.firstTask(ran, now: kept), ran, "the prompt's text was lost")
+        XCTAssertEqual(ServerPaneVerbs.firstTask(ran, now: sent), .delivered)
+        XCTAssertEqual(ServerPaneVerbs.firstTask(.delivered, now: inTime), .delivered)
+    }
+
+    func test_onlyPiReadsAMessageOnlyBetweenItsCommands() throws {
+        for (app, isPi) in [("pi", true), ("claude-code", false), ("codex", false)] {
+            let terminal = try ServerTerminal.fixture(["status": ["state": "working", "app": app]])
+            XCTAssertEqual(ServerPaneVerbs.readsBetweenCommands(terminal), isPi, app)
+        }
+        XCTAssertFalse(ServerPaneVerbs.readsBetweenCommands(try ServerTerminal.fixture([:])))
+    }
+
     func test_eachServerReasonAnswersInZensWord_withItsExitCode() async throws {
         let live = try ServerTerminal.fixture(["labels": ["zen.pane": "34"]])
         let cases: [(String, WaitReason, Int32)] = [

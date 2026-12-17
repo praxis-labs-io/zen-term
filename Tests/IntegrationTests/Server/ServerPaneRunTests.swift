@@ -31,6 +31,7 @@ final class ServerPaneRunTests: ServerSuite {
         let lead = try await parent()
         try await checkKilledChild(of: lead)
         try await checkFirstTask(of: lead)
+        try await checkKeptTask(of: lead)
         try await checkRemoteChildren(of: lead)
     }
 
@@ -41,21 +42,42 @@ final class ServerPaneRunTests: ServerSuite {
             columns: 80, rows: 24)
         request.setParent(lead.address)
         request.task = task
-        let run = try await connection.started(request)
+        let run = try await connection.run(request)
 
         let waiting = Task { [connection] in
-            try await connection.wait(on: run.terminal.address, seconds: Self.waitSeconds, caller: lead.address)
+            try await connection.wait(on: run.address, seconds: Self.waitSeconds, caller: lead.address)
         }
         defer { waiting.cancel() }
-        #expect(run.firstTask == ServerRun.FirstTask(sent: true))
-        let read = try await connection.readSinceTask(run.terminal.address)
+        #expect(run.firstTask?.sent == true)
+        let read = try await connection.readSinceTask(run.address)
         #expect(read.text.contains(task), Comment(rawValue: read.text))
-        _ = try await connection.send(TerminalSendRequest(text: "go", enter: true), to: run.terminal.address)
+        _ = try await connection.send(TerminalSendRequest(text: "go", enter: true), to: run.address)
 
         let done = try await waiting.value
         #expect(done.reason == "status")
         #expect(
             done.status == "done", "the wait ended on the helper's startup report: \(String(describing: done.status))")
+    }
+
+    private func checkKeptTask(of lead: ServerTerminal) async throws {
+        let prompt = #"""
+            echo 'trust this folder?'; printf '\033]7501;state=blocked\033\\'; read answer; \
+            printf '\033]7501;state=idle\033\\'; read task; echo "got $task"; printf '\033]7501;state=working\033\\'; \
+            printf '\033]7501;state=done\033\\'; exec cat
+            """#
+        var request = TerminalRunRequest(argv: ["/bin/sh", "-c", prompt], cwd: "/tmp", columns: 80, rows: 24)
+        request.setParent(lead.address)
+        request.task = "review"
+        let run = try await connection.run(request)
+
+        #expect(run.firstTask?.kept == true)
+        #expect(run.firstTask?.text?.contains("trust this folder?") == true)
+        var answer = TerminalSendRequest(text: "yes", enter: true)
+        answer.force = true
+        _ = try await connection.send(answer, to: run.address)
+        await waitUntil("the kept task", timeout: Self.serverTimeout) {
+            (try? await self.connection.terminal(run.address))?.firstTask?.sent == true
+        }
     }
 
     private func checkRemoteChildren(of lead: ServerTerminal) async throws {
