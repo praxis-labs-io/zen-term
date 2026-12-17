@@ -61,6 +61,8 @@ final class AgySetupTests: XCTestCase {
         }
         let skill = root.appendingPathComponent("skills/zen/SKILL.md")
         XCTAssertEqual(try Data(contentsOf: skill), updated)
+        try Data("local skill".utf8).write(to: skill)
+        XCTAssertEqual(try first.state(), .edited)
         try FileManager.default.removeItem(at: skill)
         XCTAssertEqual(try first.state(), .newer)
         XCTAssertThrowsError(try first.install())
