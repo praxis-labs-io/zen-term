@@ -12,6 +12,8 @@ extension ServerPaneVerbs {
         let unshown: Bool
         // The machine the pane runs on unshown, since it has no folder to open a workspace at there.
         var unplacedOn: String?
+        // Whether the wait was given up, its program ended and the pane left at a shell.
+        var leftAtShell = false
     }
 
     // An app answering shows the pane at once, and a refusal there ends the terminal, so nothing runs that no pane
@@ -51,7 +53,18 @@ extension ServerPaneVerbs {
                 unshown: unplacedOn == nil ? nil : true)
             let unshown = focus && app == nil && unplacedOn == nil
             guard let waiting else { return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn) }
-            let wait = try await waiting.value
+            let wait: ServerWait
+            if options.keep, output == nil {
+                let ending = try await KeptRunWait.first(
+                    of: waiting, shellReturned: connection.shellReturns(in: address),
+                    everReported: { try await connection.hasReported(address) })
+                guard case .answered(let answer) = ending else {
+                    return Ran(pane: ran, wait: nil, unshown: unshown, unplacedOn: unplacedOn, leftAtShell: true)
+                }
+                wait = answer
+            } else {
+                wait = try await waiting.value
+            }
             let after = try await ServerPanes.read(connection, caller: server.caller, shown: freshlyShown())
             let answer = try await ServerWaitAnswer.pane(wait, in: after, exitText: exitText(connection))
             let saved =

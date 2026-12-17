@@ -117,10 +117,47 @@ final class PageCommandTests: XCTestCase {
         XCTAssertEqual(back.navigation, .back)
         let load = try XCTUnwrap(
             try Zen.parseAsRoot(["pane", "navigate", "app", "localhost:3000"]) as? PaneCommands.Navigate)
-        XCTAssertEqual(load.address, "localhost:3000")
+        XCTAssertEqual(try load.target().word, "localhost:3000")
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "localhost:3000", "--reload"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "navigate", "app", "--back", "--forward"]))
+    }
+
+    func test_navigateEvalAndConsoleTakeThePaneAsAnArgumentOrAnOption() throws {
+        for words in [
+            ["app", "localhost:3000"], ["--pane", "app", "localhost:3000"], ["localhost:3000", "--pane", "app"],
+        ] {
+            let load = try XCTUnwrap(try Zen.parseAsRoot(["pane", "navigate"] + words) as? PaneCommands.Navigate)
+            XCTAssertEqual(try load.target().pane, .name("app"))
+            XCTAssertEqual(try load.target().word, "localhost:3000")
+        }
+        for words in [["app", "--reload"], ["--pane", "app", "--reload"]] {
+            let reload = try XCTUnwrap(try Zen.parseAsRoot(["pane", "navigate"] + words) as? PaneCommands.Navigate)
+            XCTAssertEqual(try reload.target().pane, .name("app"))
+            XCTAssertNil(try reload.target().word)
+        }
+        for words in [["40", "return 1"], ["--pane", "40", "return 1"]] {
+            let eval = try XCTUnwrap(try Zen.parseAsRoot(["pane", "eval"] + words) as? PaneCommands.Eval)
+            XCTAssertEqual(try eval.target().pane, .token(40))
+            XCTAssertEqual(try eval.target().script, "return 1")
+        }
+        for words in [["app"], ["--pane", "app"]] {
+            let console = try XCTUnwrap(try Zen.parseAsRoot(["pane", "console"] + words) as? PaneCommands.Console)
+            XCTAssertEqual(console.pane, .name("app"))
+        }
+    }
+
+    func test_aPageVerbRefusesNoPaneAndAPaneNamedTwice() {
+        for words in [
+            ["navigate", "--reload"], ["navigate", "--pane", "app"],
+            ["navigate", "app", "localhost:3000", "--pane", "app"],
+            ["navigate", "--pane", "app", "localhost:3000", "--reload"],
+            ["eval"], ["eval", "app"], ["eval", "--pane", "app"], ["eval", "--pane", "app", " "],
+            ["eval", "app", "return 1", "--pane", "app"],
+            ["console"], ["console", "app", "--pane", "app"],
+        ] {
+            XCTAssertEqual(Zen.exitCode(parsing: ["pane"] + words), 2, words.joined(separator: " "))
+        }
     }
 
     func test_aPageListsAsPageWithItsURL() {
@@ -247,8 +284,8 @@ final class PageCommandTests: XCTestCase {
 
     func test_evalTakesAPaneAndAScript() throws {
         let eval = try XCTUnwrap(try Zen.parseAsRoot(["pane", "eval", "app", "return 1"]) as? PaneCommands.Eval)
-        XCTAssertEqual(eval.pane, .name("app"))
-        XCTAssertEqual(eval.script, "return 1")
+        XCTAssertEqual(try eval.target().pane, .name("app"))
+        XCTAssertEqual(try eval.target().script, "return 1")
         XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "eval", "app", " "]))
     }
 

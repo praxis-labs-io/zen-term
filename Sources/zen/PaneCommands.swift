@@ -102,7 +102,11 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Close the pane this pane started with --name, and start this one in its place.")
         var replace = false
 
-        @Flag(help: "Then wait until the pane's program stops, exits or prints --output, and print why as JSON.")
+        @Flag(
+            help: ArgumentHelp(
+                "Then wait until the pane's program stops, exits or prints --output, and print why as JSON. With "
+                    + "--keep, only an agent's stop, --output or a message ends it, and zen exits 1 once a program "
+                    + "that is no agent leaves the pane at its shell."))
         var wait = false
 
         @Option(
@@ -207,8 +211,13 @@ struct PaneCommands: ParsableCommand {
                 try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout))
             } else {
                 print(try JSONOutput.text(ran.pane))
+                if ran.leftAtShell { throw Self.leftAtShell }
             }
         }
+
+        static let leftAtShell = ZenFailure.app(
+            "The command ended and --keep left its pane open at a shell, so nothing would end this wait. Leave out "
+                + "--keep to wait for the exit, or pass --output to wait for text.")
     }
 
     struct Split: AsyncParsableCommand {

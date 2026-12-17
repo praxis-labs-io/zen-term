@@ -926,10 +926,11 @@ direction, `--float` sends `float: true` or `--drawer` sends `drawer`, and print
 `force` and needs `--drawer`, which takes no `--split`, `--tab`, `--float`, `--width` or `--height`. `--width` needs `--split right` and
 `--height` `--split down`, and `--float` takes neither, else it is a usage error; a size is a fraction
 such as `0.3` or points such as `440pt`.
-`zen pane navigate <pane> (<address> | --back | --forward | --reload) [--wait-for <text>]` sends
+`zen pane navigate [<pane>] (<address> | --back | --forward | --reload) [--wait-for <text>] [--pane <pane>]` sends
 `page.navigate`. `--wait-for` sends `wait_for`, and empty text is a usage error.
-`zen pane eval <pane> <script>` sends `page.eval` and prints the answer, and a blank script is a
-usage error. `zen pane console <pane> [--after <seq>]` sends `page.console` and prints the answer. Each needs the app, and exits 3 without it. An answer with `error` prints in full,
+`zen pane eval [<pane>] <script> [--pane <pane>]` sends `page.eval` and prints the answer, and a blank script is a
+usage error. `zen pane console [<pane>] [--after <seq>] [--pane <pane>]` sends `page.console` and prints the answer. Each takes
+the pane as an argument or with `--pane`, and neither or both is a usage error. Each needs the app, and exits 3 without it. An answer with `error` prints in full,
 then the error on stderr, and exits 1. Each, and `zen pane read` on a page, waits 30 seconds
 for the app's answer, and 45 with `--wait-for`.
 
@@ -1043,7 +1044,9 @@ not the app runs, and prints `{"pane":34,"address":"t7"}`, with `first_task` whe
 - `--wait` sends `terminal.wait` on the new terminal from its start, with `--timeout` and
   `--output`, and prints the answer as `zen wait` does. While the launch task is pending, the wait
   follows it and does not answer on the program's startup report. The answer's `pane` carries
-  `first_task`. On `exited` without `--keep`, `outputFile` is the path of the terminal's last
+  `first_task`. With `--keep`, and without `--output`, the wait ends when the terminal's own
+  shell is in front and its program never sent an OSC 7501 report: `zen` prints the run's answer, then
+  why on stderr, and exits 1. The pane stays open. On `exited` without `--keep`, `outputFile` is the path of the terminal's last
   2,000 lines, saved in `~/Library/Caches/ZenTerm/run-output` and readable only by the user. When
   earlier output was cut, the file's first line says so. The 64 most recent files are kept.
 
