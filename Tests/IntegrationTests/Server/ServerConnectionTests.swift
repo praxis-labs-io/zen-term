@@ -39,14 +39,23 @@ final class ServerConnectionTests: ServerSuite {
         return (attachment, log)
     }
 
+    @concurrent
+    private static func serverPID(_ endpoint: ServerEndpoint) async throws -> Int32 {
+        try endpoint.status().pid
+    }
+
     @Test func aTerminalExchangesBytesResizesAndReattachesAfterTheServerRestarts() async throws {
-        let future = ServerConnection(endpoint: root.endpoint, generation: ServerConnection.generation + 1)
+        let originalPID = try await Self.serverPID(root.endpoint)
+        let future = ServerConnection(
+            endpoint: root.endpoint, generation: ServerConnection.generation + 1, restartsServer: false)
         defer { future.close() }
         await #expect(throws: ServerError.unsupportedGeneration(app: ServerConnection.generation + 1, server: 1)) {
             try await future.connect()
         }
 
         let terminal = try await runProgram()
+        let currentPID = try await Self.serverPID(root.endpoint)
+        #expect(currentPID == originalPID)
         #expect(terminal.isLive)
         #expect(terminal.labels["owner"] == "zen-899-tests")
         let (attachment, log) = try await attach(terminal)
