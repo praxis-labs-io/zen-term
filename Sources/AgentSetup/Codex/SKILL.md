@@ -112,8 +112,11 @@ zen pane read --pane dev --lines 40          # its output, instead of restarting
 Hand work to helper agents in panes, not built-in subagents, so the user can
 watch and steer them. Keep built-in subagents for quick lookups.
 
+Use an agent configured with the zen skill and session integration. This
+example uses Pi.
+
 ```sh
-zen pane run --name review --task "Review src/auth for token leaks. Report findings only, change nothing." -- zen codex --workspace-access
+zen pane run --name review --task "Review src/auth for token leaks. Report findings only, change nothing." pi
 zen wait review --pretty --timeout 600          # answers when it stops, exits or sends you something
 zen wait --children all --pretty --timeout 600  # one wait for all, once nothing you started is working
 zen pane read --pane review --since-task        # only what it printed since its task
@@ -122,10 +125,9 @@ zen pane close review                           # once you have its result
 
 - Give every helper a name and an exact scope: what to do, what not to touch,
   and what to report.
-- Start helpers in a folder Codex already trusts (the repo, or your own
-  folder). An untrusted folder stops a new Codex at its trust prompt, so its
-  task waits there, or fails the launch when the folder has its own Codex
-  config. Trusting the folder is the user's choice.
+- Start helpers in a folder Pi already trusts (the repo, or your own folder).
+  An untrusted folder stops a new Pi at its trust prompt, so its task waits
+  there, and answering that prompt is the user's choice.
 - Use `--task-file <path>` in place of `--task` to give a helper its first
   message from a local UTF-8 file.
 - With a first task, `zen pane run` answers once the task is sent, or says why not
@@ -135,6 +137,8 @@ zen pane close review                           # once you have its result
   pane: if the helper runs, send the task with `zen pane send`, else start it
   again.
 - Start a Codex helper that needs `zen` with `-- zen codex --workspace-access`.
+  An untrusted folder stops it at Codex's trust prompt, or fails the launch
+  when the folder has its own Codex config.
   Each interactive Codex pane holds 300 to 500 MB, so open one only when you or
   the user need to steer it, and close it once you have read its result.
 - For a plain Codex review, run `codex review` in a named pane, which frees its
