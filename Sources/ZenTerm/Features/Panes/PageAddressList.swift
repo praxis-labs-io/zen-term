@@ -35,6 +35,20 @@ struct PageAddressList: Equatable {
         var pick: Pick
     }
 
+    private struct RowText: Hashable {
+        var name: String
+        var title: String
+        var subtitle: String?
+
+        init(_ content: PaneHeader.Content) {
+            let address = content.address ?? HeaderAddress(full: "")
+            name = PageAddressList.isPlaceholder(content.name) ? "" : content.name
+            title = name.isEmpty ? address.name : name
+            let place = address.badge == .temporary ? address.full : address.shown
+            subtitle = place == title ? nil : place
+        }
+    }
+
     private(set) var sections: [FieldSuggestions.Section] = []
     private var picks: [Pick] = []
 
@@ -43,12 +57,13 @@ struct PageAddressList: Equatable {
         history: [PageHistoryEntry], openPages: [OpenPage], recent: [RecentPage], workspace: URL?, machine: String?
     ) {
         addSection("This Pane") {
-            history.map { entry in
+            let rows = history.map { entry in
                 let content = PaneCanvasController.pageHeaderContent(
                     title: entry.title, url: entry.url, file: entry.file, contentType: entry.contentType,
                     favicon: entry.favicon, workspace: workspace)
                 return Row(content: content, isFile: entry.file != nil, pick: .history(entry.id))
             }
+            return Self.nearestOfEachLookalike(rows, offsets: history.map(\.offset))
         }
         addSection("Open Pages") {
             openPages.map { page in
@@ -92,22 +107,27 @@ struct PageAddressList: Equatable {
     private mutating func addSection(_ caption: String, showing limit: Int = .max, rows: () -> [Row]) {
         let suggestions = rows().map { row in
             picks.append(row.pick)
-            let name = Self.isPlaceholder(row.content.name) ? "" : row.content.name
+            let text = RowText(row.content)
             let address = row.content.address ?? HeaderAddress(full: "")
             return FieldSuggestions.Suggestion(
-                id: picks.count - 1, text: [name, address.full].joined(separator: " "),
-                row: Self.content(of: row, named: name, at: address), searchAliases: [address.shown],
+                id: picks.count - 1, text: [text.name, address.full].joined(separator: " "),
+                row: Self.content(of: row, showing: text), searchAliases: [address.shown],
                 trailingSymbol: row.leavesPane ? "arrow.right" : nil, returnHint: row.hint)
         }
         guard !suggestions.isEmpty else { return }
         sections.append(FieldSuggestions.Section(caption: caption, suggestions: suggestions, shownLimit: limit))
     }
 
-    private static func content(of row: Row, named name: String, at address: HeaderAddress) -> ListRow.Content {
-        let title = name.isEmpty ? address.name : name
-        let place = address.badge == .temporary ? address.full : address.shown
-        return ListRow.Content(
-            title: title, subtitle: place == title ? nil : place,
+    // `rows` are newest first, so the forward one of two as near the current entry is kept.
+    private static func nearestOfEachLookalike(_ rows: [Row], offsets: [Int]) -> [Row] {
+        let groups = Dictionary(grouping: rows.indices) { RowText(rows[$0].content) }
+        let nearest = groups.values.compactMap { $0.min { abs(offsets[$0]) < abs(offsets[$1]) } }
+        return nearest.sorted().map { rows[$0] }
+    }
+
+    private static func content(of row: Row, showing text: RowText) -> ListRow.Content {
+        ListRow.Content(
+            title: text.title, subtitle: text.subtitle,
             subtitleTruncation: row.isFile ? .byTruncatingMiddle : .byTruncatingTail,
             leading: .process(row.content.process), ink: row.isOffline ? .faint : .normal, leadingOnTitleLine: true)
     }
