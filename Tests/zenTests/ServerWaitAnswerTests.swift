@@ -338,4 +338,46 @@ final class ServerWaitAnswerTests: XCTestCase {
     func test_lastLinesDropsTrailingBlankLinesBeforeCounting() {
         XCTAssertEqual(ServerWaitAnswer.lastLines("a\nb\nc\n\n  \n", count: 2), "b\nc")
     }
+
+    func test_lastLinesOfAFullScreenProgramCountsOnlyLinesWithText_andKeepsTheBlankOnesBetween() {
+        let screen = "banner\nanswer\n\n\nend\n" + String(repeating: "  \n", count: 9) + "> \nstatus\n"
+        let padding = String(repeating: "  \n", count: 9)
+
+        XCTAssertEqual(
+            ServerWaitAnswer.lastLines(screen, count: 4, countingBlank: false),
+            "answer\n\n\nend\n" + padding + "> \nstatus")
+        XCTAssertEqual(
+            ServerWaitAnswer.lastLines(screen, count: 40, countingBlank: false),
+            "banner\nanswer\n\n\nend\n" + padding + "> \nstatus")
+        XCTAssertEqual(ServerWaitAnswer.lastLines("\n \n", count: 4, countingBlank: false), "")
+        XCTAssertEqual(ServerWaitAnswer.lastLines(screen, count: 4), "  \n  \n> \nstatus")
+    }
+
+    func test_linesOfAFullScreenProgramAskFurtherBackUntilEnoughRowsHoldText() async throws {
+        let history = (1...10).flatMap { ["row \($0)", "", ""] }
+        var asked: [Int] = []
+        let read: (Int) -> (text: String, fullScreen: Bool) = { lines in
+            asked.append(lines)
+            return (history.suffix(lines).joined(separator: "\n"), true)
+        }
+
+        let some = try await ServerPaneVerbs.lastLines(3) { read($0) }
+        XCTAssertEqual(some, "row 8\n\n\nrow 9\n\n\nrow 10")
+        XCTAssertEqual(asked, [3, 6, 12])
+
+        asked = []
+        let all = try await ServerPaneVerbs.lastLines(20) { read($0) }
+        XCTAssertTrue(all.hasPrefix("row 1\n") && all.hasSuffix("row 10"), all)
+        XCTAssertEqual(asked, [20, 40, 80], "it stops once a read brings nothing more")
+    }
+
+    func test_linesOfAPlainProgramAreReadOnce() async throws {
+        var asked: [Int] = []
+        let text = try await ServerPaneVerbs.lastLines(3) {
+            asked.append($0)
+            return ("a\n\n\nb\n", false)
+        }
+        XCTAssertEqual(text, "\n\nb")
+        XCTAssertEqual(asked, [3])
+    }
 }

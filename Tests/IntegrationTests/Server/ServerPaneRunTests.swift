@@ -102,10 +102,10 @@ final class ServerPaneRunTests: ServerSuite {
         #expect(wait.exitCode == 3)
         let unwaitedThere = try #require(unwaited.split(separator: "/").last.map(String.init))
         await waitUntil("the note from the helper on air", timeout: Self.serverTimeout) {
-            (try? await self.connection.read(lead.address, lines: 200))?.contains(unwaitedThere) == true
+            (try? await self.connection.read(lead.address, lines: 200).text)?.contains(unwaitedThere) == true
         }
         let waitedThere = try #require(waited.split(separator: "/").last.map(String.init))
-        let screen = try await connection.read(lead.address, lines: 200)
+        let screen = try await connection.read(lead.address, lines: 200).text
         #expect(!screen.contains("\(waitedThere) "), Comment(rawValue: screen))
     }
 

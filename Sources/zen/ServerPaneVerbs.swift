@@ -53,9 +53,26 @@ struct ServerPaneVerbs {
                 let read = try await connection.readSinceTask(terminal.address)
                 return PaneText(text: read.text, truncated: read.truncated ? true : nil)
             }
-            let text = try await connection.read(terminal.address, lines: lines ?? 0)
-            return PaneText(text: ServerWaitAnswer.lastLines(text, count: lines ?? Int.max))
+            return PaneText(
+                text: try await Self.lastLines(lines) { try await connection.read(terminal.address, lines: $0) })
         }
+    }
+
+    // The server counts blank rows, so a full-screen read short of `lines` rows with text asks further back until
+    // nothing more comes.
+    static func lastLines(
+        _ lines: Int?, read: (Int) async throws -> (text: String, fullScreen: Bool)
+    ) async throws -> String {
+        guard let lines else { return ServerWaitAnswer.lastLines(try await read(0).text, count: Int.max) }
+        var (text, fullScreen) = try await read(lines)
+        var asked = lines
+        while fullScreen, ServerWaitAnswer.rowsWithText(text) < lines {
+            asked *= 2
+            let further = try await read(asked).text
+            guard further.count > text.count else { break }
+            text = further
+        }
+        return ServerWaitAnswer.lastLines(text, count: lines, countingBlank: !fullScreen)
     }
 
     // A send queued for a person answers `queued`; a send that waits answers how the turn it started ended.
@@ -155,7 +172,7 @@ struct ServerPaneVerbs {
     func exitText(_ connection: ServerConnection) -> (String) async throws -> String {
         { address in
             ServerWaitAnswer.lastLines(
-                try await connection.read(address, lines: ControlWire.exitLines), count: ControlWire.exitLines)
+                try await connection.read(address, lines: ControlWire.exitLines).text, count: ControlWire.exitLines)
         }
     }
 

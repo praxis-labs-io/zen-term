@@ -874,8 +874,9 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   `parent` and `parent_address` from the server, as `zen list` does. Such a pane also
   carries `canvas`, its tab's `size`.
 - `zen pane read` sends `terminal.read`: the rows the server's screen shows, or with `--lines`
-  the last that many lines of the screen and the history above it. `--since-task` sends
-  `since: "task"`.
+  the last that many lines of the screen and the history above it. When `how` says a full-screen
+  program is showing, only rows with text count, and the blank rows between them still print.
+  `--since-task` sends `since: "task"`, which on a full-screen program reads the screen showing.
 - `zen pane send` sends `terminal.send` with `queue: true`, and `caller` from
   `$HC_TERMINAL_ID`. Into Claude Code, text with `--enter` other than a slash command also sends
   `set_aside: "ctrl+s"`. Text containing `<zen` or `</zen`, in any case, is a `bad_request`, since

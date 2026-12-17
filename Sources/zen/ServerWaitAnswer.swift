@@ -46,11 +46,17 @@ enum ServerWaitAnswer {
         wait.from.flatMap(panes.terminal(at:)).flatMap { panes.listing($0).name }
     }
 
-    // The last lines of a terminal's text, as the app reported a program's exit.
-    static func lastLines(_ text: String, count: Int) -> String {
+    // A full-screen program leaves blank rows between its text and its prompt, so its reads count only rows with text.
+    static func lastLines(_ text: String, count: Int, countingBlank: Bool = true) -> String {
         var lines = text.components(separatedBy: "\n")
         while let last = lines.last, last.allSatisfy(\.isWhitespace) { lines.removeLast() }
-        return lines.suffix(count).joined(separator: "\n")
+        if countingBlank { return lines.suffix(count).joined(separator: "\n") }
+        let first = lines.indices.filter { !lines[$0].allSatisfy(\.isWhitespace) }.suffix(count).first
+        return lines[(first ?? lines.endIndex)...].joined(separator: "\n")
+    }
+
+    static func rowsWithText(_ text: String) -> Int {
+        text.components(separatedBy: "\n").count { !$0.allSatisfy(\.isWhitespace) }
     }
 
     private static func read(_ address: String, _ exitText: (String) async throws -> String) async throws(ZenFailure)

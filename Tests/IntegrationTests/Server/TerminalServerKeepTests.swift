@@ -71,7 +71,7 @@ final class TerminalServerKeepTests: ServedSurfaceSuite {
         #expect(answered != nil, "\(screen(grid).joined(separator: "\n"))")
         #expect(!recorder.exited)
         await waitUntil("the saved recipe to resume", timeout: Self.serverTimeout) {
-            (try? await self.connection.read(resuming.address, lines: 100))?.contains("RESUMED-42") == true
+            (try? await self.connection.read(resuming.address, lines: 100).text)?.contains("RESUMED-42") == true
         }
         #expect(try String(contentsOf: proof, encoding: .utf8) == "two words\n")
         if let bash { try await expectRecoveredBash(bash) }

@@ -11,7 +11,7 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class ServerPaneSendTests: ServerSuite {
     private func screen(_ address: String) async throws -> String {
-        try await connection.read(address, lines: 0)
+        try await connection.read(address, lines: 0).text
     }
 
     @Test func aSendIntoAnAgentWhileAnotherViewerTypesADraft_isQueued_andGoesInAfterTheDraft() async throws {

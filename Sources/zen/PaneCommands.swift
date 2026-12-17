@@ -575,14 +575,17 @@ struct PaneCommands: ParsableCommand {
 
         var pane: ControlAddress.Pane? { target.pane }
 
-        @Option(help: "Print the last this many lines, scrollback included.")
+        @Option(
+            help: ArgumentHelp(
+                "Print the last this many lines, scrollback included. On a full-screen program, only lines with text "
+                    + "count."))
         var lines: Int?
 
         @Flag(
             help: ArgumentHelp(
                 "Print from the row where the pane's last task or message sent with --enter began, its echo included. "
-                    + "Cells as they stand, not a log. A full-screen program already showing reads from the row its "
-                    + "cursor was on as the task arrived."))
+                    + "Cells as they stand, not a log. A full-screen program reads as the screen showing, which can "
+                    + "start before the task."))
         var sinceTask = false
 
         @Flag(help: "On a page, also print its visible links after its text, one per line: text, a tab, the URL.")
@@ -620,7 +623,8 @@ struct PaneCommands: ParsableCommand {
             guard read.truncated == true else { return }
             var standardError = StandardError()
             print(
-                "zen: where the task began is no longer readable, so this reads from the oldest row or the screen showing.",
+                "zen: where the task began is not readable, so this reads from the oldest row or the screen showing. "
+                    + "If a full-screen program is idle, --lines may read further back.",
                 to: &standardError)
         }
 

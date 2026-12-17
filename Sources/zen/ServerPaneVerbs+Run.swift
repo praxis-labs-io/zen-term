@@ -68,7 +68,7 @@ extension ServerPaneVerbs {
             let answer = try await ServerWaitAnswer.pane(wait, in: after, exitText: exitText(connection))
             let saved =
                 answer.reason == .exited && !options.keep
-                ? (try? await connection.read(address, lines: RunOutput.savedLines + 1))
+                ? (try? await connection.read(address, lines: RunOutput.savedLines + 1).text)
                     .flatMap { RunOutput.save($0, token: token) } : nil
             let carried = WaitResult(
                 reason: answer.reason, exitCode: answer.exitCode, text: answer.text, outputFile: saved?.path,
