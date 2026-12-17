@@ -10,7 +10,8 @@ struct AgyCommand: ParsableCommand {
             command(zen) through --settings, for this session only, so Antigravity can run zen commands without \
             prompting. The file is never edited. Refuses to launch when the file exists and can't be read. \
             Programs launched in ZenTerm panes run with the pane shell's permissions; Antigravity's own sandbox \
-            setting stays unchanged. Arguments pass through to agy, except --settings.
+            setting stays unchanged. Arguments pass through to agy, except --settings. Stops before Antigravity \
+            starts when the pane's ZenTerm Server doesn't answer. Run plain agy to go on without zen.
             """)
 
     @Argument(parsing: .captureForPassthrough, help: "Arguments to pass to Antigravity.")
@@ -21,15 +22,25 @@ struct AgyCommand: ParsableCommand {
         if let first = arguments.first, ["--help", "-h"].contains(first) { throw CleanExit.helpRequest(self) }
     }
 
-    func launchArguments(environment: [String: String]) throws -> [String] {
-        guard let pane = environment[MachineServer.callerKey], !pane.isEmpty else {
-            throw ZenFailure.app("Run zen agy inside a ZenTerm pane.")
+    func launchArguments(
+        environment: [String: String],
+        checkServer: (_ terminal: String, _ socket: String) throws(ZenFailure) -> Void = PaneServer.check
+    ) throws -> [String] {
+        guard let pane = environment[MachineServer.callerKey], !pane.isEmpty,
+            let server = environment[PaneServer.socketKey], server.hasPrefix("/")
+        else {
+            throw ZenFailure.app("Run zen agy inside a ZenTerm pane with a server socket.").suggesting(plain: "agy")
         }
         let forwarded = arguments.first == "--" ? Array(arguments.dropFirst()) : arguments
         if Self.passesSettingsFlag(forwarded) {
             throw ZenFailure.app(
                 #"zen agy passes --settings for command(zen). Run agy with your --settings and include "command(zen)" in permissions.allow."#
             )
+        }
+        do {
+            try checkServer(pane, server)
+        } catch {
+            throw error.suggesting(plain: "agy")
         }
         let settings = try Self.sessionSettings(environment: environment)
         return ["--settings", settings] + forwarded

@@ -8,7 +8,9 @@ struct CodexCommand: ParsableCommand {
         discussion: """
             Run inside a ZenTerm pane. Adds the pane’s sockets to the configured Codex permission profile and \
             uses a dedicated Codex server. With no configured permission profile, opts in to workspace write access. \
-            Legacy sandbox settings and arguments that change the permission context are unsupported.
+            Legacy sandbox settings and arguments that change the permission context are unsupported. Stops before \
+            Codex starts when the pane's ZenTerm Server doesn't answer. Run plain codex to go on without zen. \
+            For Codex's own help, run zen codex --workspace-access --help.
             """)
 
     @Flag(help: "Let Codex control ZenTerm panes under its configured permission profile.")
@@ -17,9 +19,17 @@ struct CodexCommand: ParsableCommand {
     @Argument(parsing: .captureForPassthrough, help: "Arguments to pass to Codex.")
     var arguments: [String] = []
 
+    // Passthrough capture takes a leading `--help` as a Codex argument, so handle it here.
+    func validate() throws {
+        if !workspaceAccess, let first = arguments.first, ["--help", "-h"].contains(first) {
+            throw CleanExit.helpRequest(self)
+        }
+    }
+
     func launchArguments(
         resolveSocketPath: (String) -> String,
         environment: [String: String],
+        checkServer: (_ terminal: String, _ socket: String) throws -> Void = PaneServer.check,
         readConfiguration: ([String: String]) throws -> CodexConfiguration = CodexConfiguration.read,
         resolveAppSocket: ([String: String]) throws -> String? = {
             let app = try ConnectionOptions.runningApp(socket: nil, environment: $0)
@@ -27,23 +37,29 @@ struct CodexCommand: ParsableCommand {
             return client.path
         }
     ) throws -> [String] {
-        guard workspaceAccess else {
-            throw ZenFailure.app("Use zen codex --workspace-access to grant pane control.")
-        }
-        guard let pane = environment[MachineServer.callerKey], !pane.isEmpty,
-            let server = environment["HC_TERMINAL_SOCKET"], server.hasPrefix("/")
-        else {
-            throw ZenFailure.app("Run zen codex inside a ZenTerm pane with a server socket.")
-        }
+        do {
+            guard workspaceAccess else {
+                throw ZenFailure.app("Use zen codex --workspace-access to grant pane control.")
+            }
+            guard let pane = environment[MachineServer.callerKey], !pane.isEmpty,
+                let server = environment[PaneServer.socketKey], server.hasPrefix("/")
+            else {
+                throw ZenFailure.app("Run zen codex inside a ZenTerm pane with a server socket.")
+            }
 
-        try validateArguments()
-        let configuration = try readConfiguration(environment)
-        var sockets = [server]
-        if let app = try? resolveAppSocket(environment), app.hasPrefix("/"), app != server {
-            sockets.append(app)
+            try validateArguments()
+            try checkServer(pane, server)
+            let configuration = try readConfiguration(environment)
+            var sockets = [server]
+            if let app = try? resolveAppSocket(environment), app.hasPrefix("/"), app != server {
+                sockets.append(app)
+            }
+            return try permissionArguments(
+                configuration, environment: environment, sockets: sockets, resolveSocketPath: resolveSocketPath)
+                + arguments
+        } catch let failure as ZenFailure {
+            throw failure.suggesting(plain: "codex")
         }
-        return try permissionArguments(
-            configuration, environment: environment, sockets: sockets, resolveSocketPath: resolveSocketPath) + arguments
     }
 
     private func permissionArguments(
@@ -144,8 +160,7 @@ struct CodexCommand: ParsableCommand {
                 case .review: false
                 }
             guard !unsupported, !argument.hasPrefix("-") || argument == "-" || flags.contains(String(flag)) else {
-                throw ZenFailure.app(
-                    "This Codex argument is unsupported by zen codex. Use Codex directly for other invocation modes.")
+                throw ZenFailure.app("This Codex argument is unsupported by zen codex.")
             }
             if argument == "review" { invocation = .review }
             if invocation == .root, argument == "exec" || argument == "e" { invocation = .exec }
