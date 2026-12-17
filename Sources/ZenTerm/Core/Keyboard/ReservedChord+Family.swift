@@ -1,6 +1,6 @@
 import Foundation
 
-extension KeyInterceptor.ReservedChord {
+extension ReservedChord {
     // ReservedChord cannot be CaseIterable (payloads), so Family lists the cases and says where each appears.
     enum Family: CaseIterable {
         case splitVertical, splitHorizontal, navLeft, navRight, navUp, navDown, prevPane, nextPane, closePane, closeTab,
@@ -49,7 +49,7 @@ extension KeyInterceptor.ReservedChord {
             }
         }
 
-        var chords: [KeyInterceptor.ReservedChord] {
+        var chords: [ReservedChord] {
             switch self {
             case .selectTab: return (1...9).map { .selectTab($0) }
             case .selectWorkspace: return (1...9).map { .selectWorkspace($0) }
@@ -222,5 +222,5 @@ extension KeyInterceptor.ReservedChord {
         return surfaces
     }
 
-    static var everyAction: [KeyInterceptor.ReservedChord] { Family.allCases.flatMap(\.chords) }
+    static var everyAction: [ReservedChord] { Family.allCases.flatMap(\.chords) }
 }

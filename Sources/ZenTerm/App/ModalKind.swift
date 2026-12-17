@@ -4,7 +4,7 @@ enum ModalKind {
     case repoPicker, commandPalette, agentPicker, workspaceForm, settings, toolFloatForm, reportIssue
     case renameTab, renameWorkspace, worktreeForm, machineForm, updateNotes
 
-    var selfToggle: KeyInterceptor.ReservedChord? {
+    var selfToggle: ReservedChord? {
         switch self {
         case .repoPicker: return .toggleRepoPicker
         case .commandPalette: return .toggleCommandPalette
@@ -18,7 +18,7 @@ enum ModalKind {
     }
 
     // Over the agent picker it would end an agent the person has only selected.
-    func ignoresFromZen(_ action: KeyInterceptor.ReservedChord) -> Bool {
+    func ignoresFromZen(_ action: ReservedChord) -> Bool {
         self == .agentPicker && action == .closePane
     }
 

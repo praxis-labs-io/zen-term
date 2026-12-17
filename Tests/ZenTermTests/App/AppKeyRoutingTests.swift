@@ -10,14 +10,14 @@ import ZenTermTestSupport
 struct AppKeyRoutingTests {
     private final class RecordingKeyTarget: KeyTarget {
         var passesEveryChord = false
-        var handled: [KeyInterceptor.ReservedChord] = []
+        var handled: [ReservedChord] = []
         var reachedFocus: [NSEvent] = []
 
         var isModalOverlayOpen: Bool { false }
         var isConfirmOpen: Bool { false }
         var sessionCWD: URL? { nil }
-        func handle(_ chord: KeyInterceptor.ReservedChord) { handled.append(chord) }
-        func passesThrough(_ chord: Chord, as action: KeyInterceptor.ReservedChord, firstResponder: NSResponder?)
+        func handle(_ chord: ReservedChord) { handled.append(chord) }
+        func passesThrough(_ chord: Chord, as action: ReservedChord, firstResponder: NSResponder?)
             -> Bool
         {
             passesEveryChord

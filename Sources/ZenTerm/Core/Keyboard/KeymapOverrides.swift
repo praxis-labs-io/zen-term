@@ -2,31 +2,31 @@ import Foundation
 
 /// Records deliberate unbinds, which a `[Chord: Action]` map cannot tell apart from defaults.
 nonisolated struct KeymapOverrides: Equatable, Sendable {
-    var binds: [Chord: KeyInterceptor.ReservedChord]
-    var unbound: Set<KeyInterceptor.ReservedChord>
+    var binds: [Chord: ReservedChord]
+    var unbound: Set<ReservedChord>
 
-    init(binds: [Chord: KeyInterceptor.ReservedChord] = [:], unbound: Set<KeyInterceptor.ReservedChord> = []) {
+    init(binds: [Chord: ReservedChord] = [:], unbound: Set<ReservedChord> = []) {
         self.binds = binds
         self.unbound = unbound
     }
 
-    mutating func bind(_ action: KeyInterceptor.ReservedChord, to chords: some Sequence<Chord>) {
+    mutating func bind(_ action: ReservedChord, to chords: some Sequence<Chord>) {
         binds = binds.filter { $0.value != action }
         for chord in chords { binds[chord] = action }
         unbound.remove(action)
     }
 
-    mutating func unbind(_ action: KeyInterceptor.ReservedChord) {
+    mutating func unbind(_ action: ReservedChord) {
         binds = binds.filter { $0.value != action }
         unbound.insert(action)
     }
 
-    mutating func clearOverride(_ action: KeyInterceptor.ReservedChord) {
+    mutating func clearOverride(_ action: ReservedChord) {
         binds = binds.filter { $0.value != action }
         unbound.remove(action)
     }
 
-    func chords(of action: KeyInterceptor.ReservedChord) -> Set<Chord> {
+    func chords(of action: ReservedChord) -> Set<Chord> {
         Set(binds.filter { $0.value == action }.map(\.key))
     }
 
@@ -34,14 +34,14 @@ nonisolated struct KeymapOverrides: Equatable, Sendable {
         self.init(binds: Self.reserved(in: config.keymap), unbound: config.unboundActions)
     }
 
-    init(defaults: [Chord: KeyInterceptor.ReservedChord]) {
+    init(defaults: [Chord: ReservedChord]) {
         self.init(binds: Self.reserved(in: defaults))
     }
 
     /// Keeps user float toggles out: their chord lives on the `float =` line.
     private static func reserved(
-        in map: [Chord: KeyInterceptor.ReservedChord]
-    ) -> [Chord: KeyInterceptor.ReservedChord] {
+        in map: [Chord: ReservedChord]
+    ) -> [Chord: ReservedChord] {
         map.filter {
             if case .toggleToolFloat(let id) = $0.value { return ToolFloat.isBuiltIn(id) }
             return true

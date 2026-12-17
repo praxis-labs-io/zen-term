@@ -596,7 +596,7 @@ final class WindowFormsCoordinator {
         }
     }
 
-    private func runCommand(_ chord: KeyInterceptor.ReservedChord) {
+    private func runCommand(_ chord: ReservedChord) {
         owner.closeModal()
         owner.handle(chord)
     }

@@ -330,7 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keys.setKeymap(GeneralConfig.current.keymap)
     }
 
-    private func route(_ chord: KeyInterceptor.ReservedChord, in target: (any KeyTarget)?) {
+    private func route(_ chord: ReservedChord, in target: (any KeyTarget)?) {
         target?.markUsed()
         if case .newWindow = chord, windows.isEmpty { return reopenWindows() }
         if case .newWindow = chord {
@@ -385,7 +385,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     static func keepAwakeStart(
-        for chord: KeyInterceptor.ReservedChord
+        for chord: ReservedChord
     ) -> (until: KeepAwake.Until?, display: Bool?)? {
         switch chord {
         case .keepAwake: return (.turnedOff, nil)

@@ -114,7 +114,7 @@ final class WorkspaceFormOverlay: ConfigFormOverlay, ModalOverlay {
 
     func owns(_ chord: Chord) -> Bool { chord == Self.submitChord || chord == Self.launchFocusChord }
 
-    func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+    func handle(_ chord: ReservedChord) -> Bool {
         guard !isBusy else { return true }
         if chord != .renameTab { tabStrip.commitRename() }
         switch chord {

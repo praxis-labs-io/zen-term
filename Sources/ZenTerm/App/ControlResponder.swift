@@ -13,7 +13,7 @@ struct ControlResponder {
     var isInFront: (WindowController) -> Bool = { _ in false }
     var loadWorkspaces: (@escaping ([Workspace]) -> Void) -> Void = { ConfigLoader.loadWorkspaces(completion: $0) }
     var worktreeRemovals = WorktreeRemovalTracker()
-    var runAction: (KeyInterceptor.ReservedChord) -> Void = { _ in }
+    var runAction: (ReservedChord) -> Void = { _ in }
     var machineLogins = MachineLogins()
     var terminalAddress: (TerminalSurface) -> String? = { _ in nil }
     var placeTerminal: (String, WindowController?, @escaping () -> Void) -> Void = { $2() }
@@ -233,8 +233,8 @@ struct ControlResponder {
         guard let name = request.args.name else {
             return .failure(ControlError(.badRequest, "action needs the name of a keymap action."))
         }
-        let actions = KeyInterceptor.ReservedChord.everyAction.filter { $0.surfaces.contains(.zen) }
-        guard let action = KeyInterceptor.ReservedChord(token: name), actions.contains(action) else {
+        let actions = ReservedChord.everyAction.filter { $0.surfaces.contains(.zen) }
+        guard let action = ReservedChord(token: name), actions.contains(action) else {
             let names = actions.map(\.actionToken).joined(separator: ", ")
             return .failure(ControlError(.notFound, "There is no action named \(name). The actions are \(names)."))
         }

@@ -12,7 +12,7 @@ final class SidebarFooter: NSStackView {
     let keepAwakeIndicator = KeepAwakeIndicator {}
 
     static func button(
-        _ symbol: String, _ label: String, _ action: KeyInterceptor.ReservedChord, _ onClick: @escaping () -> Void
+        _ symbol: String, _ label: String, _ action: ReservedChord, _ onClick: @escaping () -> Void
     ) -> IconButton {
         IconButton(
             symbol: symbol, size: buttonSize, pointSize: ChromeMetrics.Icon.sm,

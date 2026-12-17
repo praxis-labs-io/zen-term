@@ -195,7 +195,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     lazy var search = SearchController(scrollMode: scrollMode, clock: Self.clock)
 
     // A palette pick reaches `handle` directly, past `AppDelegate.route`, so app-global chords come back through here.
-    var onAppGlobalCommand: ((KeyInterceptor.ReservedChord) -> Void)?
+    var onAppGlobalCommand: ((ReservedChord) -> Void)?
 
     var onClosedByRemovalAtPath: ((URL) -> ClosedByRemoval)?
 
@@ -295,7 +295,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func modalOwns(_ chord: Chord) -> Bool { modal?.overlay.owns(chord) == true }
 
     func passesThrough(
-        _ chord: Chord, as action: KeyInterceptor.ReservedChord, firstResponder: NSResponder?
+        _ chord: Chord, as action: ReservedChord, firstResponder: NSResponder?
     ) -> Bool {
         if TextEditingChords.owns(chord, firstResponder: firstResponder) { return true }
         if modalOwns(chord) { return true }
@@ -1308,7 +1308,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         attentionCoordinator.renderAttention()
     }
 
-    private func togglesRunningFloat(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+    private func togglesRunningFloat(_ chord: ReservedChord) -> Bool {
         guard case .toggleToolFloat(let id) = chord else { return false }
         return floats.surfaceID(id) != nil
             && (floats.activeID == id || attentionCoordinator.floatAttention(id) >= .completed)
@@ -1579,7 +1579,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controlCoordinator.layoutView(address: address)
     }
 
-    func handle(_ chord: KeyInterceptor.ReservedChord) {
+    func handle(_ chord: ReservedChord) {
         markUsed()
         if activeWorkspace.activeID == nil { return }
         forms.closingModalKind = nil

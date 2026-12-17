@@ -7,13 +7,13 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct ShortcutCaptureTests {
-    private let keymap: [Chord: KeyInterceptor.ReservedChord] = [
+    private let keymap: [Chord: ReservedChord] = [
         Chord(command: true, key: "t"): .newTab,
         Chord(command: true, shift: true, key: "="): .increaseFontSize,
     ]
 
     private func judge(
-        _ key: TypedKey, ownAction: KeyInterceptor.ReservedChord? = nil
+        _ key: TypedKey, ownAction: ReservedChord? = nil
     ) throws -> ShortcutCapture.Verdict? {
         ShortcutCapture.judge(try key.event(), ownAction: ownAction, keymap: keymap)
     }

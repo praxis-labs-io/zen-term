@@ -9,7 +9,7 @@ import ZenTermTestSupport
 @MainActor
 final class TextEditingChordRoutingTests {
     private var firstResponder: NSResponder?
-    private var fired: [KeyInterceptor.ReservedChord] = []
+    private var fired: [ReservedChord] = []
 
     private func interceptor(inRepoPicker: Bool = false) -> KeyInterceptor {
         let keys = KeyInterceptor.passingTextEdits(to: { [unowned self] in firstResponder }, inRepoPicker: inRepoPicker)

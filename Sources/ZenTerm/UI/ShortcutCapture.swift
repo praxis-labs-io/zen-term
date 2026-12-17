@@ -13,7 +13,7 @@ final class ShortcutCapture {
     static let requiredMessage = "A tool float needs a shortcut."
     static let unwritableMessage = "This key can't be a shortcut."
 
-    static func takenMessage(_ chord: Chord, by owner: KeyInterceptor.ReservedChord) -> String {
+    static func takenMessage(_ chord: Chord, by owner: ReservedChord) -> String {
         "\(chord.displayGlyph) is already bound to \(CommandCatalog.title(for: owner))."
     }
 
@@ -34,7 +34,7 @@ final class ShortcutCapture {
 
     // Forward-delete always clears: `Chord` has no name for ⌦, so a recorded one could not reach the config.
     static func judge(
-        _ event: NSEvent, ownAction: KeyInterceptor.ReservedChord?, keymap: [Chord: KeyInterceptor.ReservedChord],
+        _ event: NSEvent, ownAction: ReservedChord?, keymap: [Chord: ReservedChord],
         canRemove: Bool = true
     ) -> Verdict? {
         if event.type == .flagsChanged { return .preview(Chord.modifierGlyph(event.modifierFlags)) }
@@ -52,7 +52,7 @@ final class ShortcutCapture {
     private static let forwardDeleteKeyCode: UInt16 = 117
 
     static func refusal(
-        of chord: Chord, ownAction: KeyInterceptor.ReservedChord?, keymap: [Chord: KeyInterceptor.ReservedChord]
+        of chord: Chord, ownAction: ReservedChord?, keymap: [Chord: ReservedChord]
     ) -> String? {
         guard chord.command || chord.shift || chord.option || chord.control else {
             return "Add at least one modifier (⌘ ⇧ ⌥ ⌃)."
@@ -69,7 +69,7 @@ final class ShortcutCapture {
 
     func begin(
         over host: NSView?, near anchor: NSView, placement: ListPopover.Placement = .besideAnchor,
-        ownAction: KeyInterceptor.ReservedChord?, canRemove: Bool = true,
+        ownAction: ReservedChord?, canRemove: Bool = true,
         configure: (KeybindHintBubble) -> Void = { _ in }, onDismiss: @escaping () -> Void,
         onVerdict: @escaping (Verdict) -> Void
     ) {

@@ -5,14 +5,14 @@ import WorktreeKit
 
 struct PaletteCommand {
     enum Action: Equatable {
-        case chord(KeyInterceptor.ReservedChord)
+        case chord(ReservedChord)
         case openPage(address: String, placement: WebPanePlacement)
         case editToolFloat(ToolFloat)
-        case setFavorite(KeyInterceptor.ReservedChord, Bool)
+        case setFavorite(ReservedChord, Bool)
         case addMachine
         case machine(MachineAction)
 
-        var chord: KeyInterceptor.ReservedChord? {
+        var chord: ReservedChord? {
             guard case .chord(let chord) = self else { return nil }
             return chord
         }
@@ -30,7 +30,7 @@ struct PaletteCommand {
     var ownIcon: ProcessIcon?
 
     init(
-        title: String, shortcut: String, category: CommandCategory, chord: KeyInterceptor.ReservedChord,
+        title: String, shortcut: String, category: CommandCategory, chord: ReservedChord,
         ownIcon: ProcessIcon? = nil
     ) {
         self.init(title: title, shortcut: shortcut, category: category, action: .chord(chord), ownIcon: ownIcon)
@@ -44,19 +44,19 @@ struct PaletteCommand {
         self.ownIcon = ownIcon
     }
 
-    var chord: KeyInterceptor.ReservedChord? { action.chord }
+    var chord: ReservedChord? { action.chord }
 
     var icon: ProcessIcon { ownIcon ?? category.icon }
 }
 
 enum CommandCatalog {
     // Skips `spec`'s icon, which for a tool float can read an SVG from the bundle on the main thread.
-    static func title(for chord: KeyInterceptor.ReservedChord) -> String {
+    static func title(for chord: ReservedChord) -> String {
         if case .toggleToolFloat(let id) = chord { return ToolFloatCatalog.byID(id)?.title ?? id }
         return spec(for: chord).title
     }
 
-    static func spec(for chord: KeyInterceptor.ReservedChord) -> PaletteCommand {
+    static func spec(for chord: ReservedChord) -> PaletteCommand {
         let glyph = displayGlyph(for: chord)
         switch chord {
         case .splitHorizontal: return pane("Split Horizontally", glyph, chord)
@@ -147,7 +147,7 @@ enum CommandCatalog {
         }
     }
 
-    private static func displayGlyph(for chord: KeyInterceptor.ReservedChord) -> String {
+    private static func displayGlyph(for chord: ReservedChord) -> String {
         Chord.displayed(chord, in: GeneralConfig.current.keymap)?.displayGlyph ?? ""
     }
 
@@ -156,7 +156,7 @@ enum CommandCatalog {
         tabCount: Int, workspaceCount: Int, keepAwakeIsOn: Bool = false,
         agentsWorking: Bool = false, machines: [TerminalKit.Machine]? = nil
     ) -> [PaletteCommand] {
-        var chords: [KeyInterceptor.ReservedChord] = [
+        var chords: [ReservedChord] = [
             .toggleRepoPicker, .newWorkspace, .prevWorkspace, .nextWorkspace,
         ]
         if workspaceCount > 0 {
@@ -221,37 +221,37 @@ enum CommandCatalog {
     }
 
     private static func pane(
-        _ title: String, _ shortcut: String, _ chord: KeyInterceptor.ReservedChord
+        _ title: String, _ shortcut: String, _ chord: ReservedChord
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .panes, chord: chord)
     }
     private static func terminal(
-        _ title: String, _ shortcut: String, _ chord: KeyInterceptor.ReservedChord, icon: ProcessIcon? = nil
+        _ title: String, _ shortcut: String, _ chord: ReservedChord, icon: ProcessIcon? = nil
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .terminal, chord: chord, ownIcon: icon)
     }
     private static func tab(
-        _ title: String, _ shortcut: String, _ chord: KeyInterceptor.ReservedChord
+        _ title: String, _ shortcut: String, _ chord: ReservedChord
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .tabs, chord: chord)
     }
     private static func window(
-        _ title: String, _ shortcut: String, _ chord: KeyInterceptor.ReservedChord
+        _ title: String, _ shortcut: String, _ chord: ReservedChord
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .window, chord: chord)
     }
     private static func tool(
-        _ title: String, _ shortcut: String, _ chord: KeyInterceptor.ReservedChord
+        _ title: String, _ shortcut: String, _ chord: ReservedChord
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .tools, chord: chord)
     }
     private static func app(
-        _ title: String, _ shortcut: String, _ chord: KeyInterceptor.ReservedChord
+        _ title: String, _ shortcut: String, _ chord: ReservedChord
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .app, chord: chord)
     }
     private static func workspace(
-        _ title: String, _ shortcut: String, _ chord: KeyInterceptor.ReservedChord
+        _ title: String, _ shortcut: String, _ chord: ReservedChord
     ) -> PaletteCommand {
         .init(title: title, shortcut: shortcut, category: .workspaces, chord: chord)
     }

@@ -9,7 +9,7 @@ final class SettingsKeybindGroupsTests: XCTestCase {
 
     func test_everyEditableActionHasARow() {
         let editable = Set(
-            KeyInterceptor.ReservedChord.everyAction.filter(\.isEditableInSettings).map(\.actionToken))
+            ReservedChord.everyAction.filter(\.isEditableInSettings).map(\.actionToken))
 
         XCTAssertEqual(
             editable.subtracting(listed), [],

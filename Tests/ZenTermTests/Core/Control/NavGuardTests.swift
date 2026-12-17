@@ -4,7 +4,7 @@ import XCTest
 
 final class NavGuardTests: XCTestCase {
     func test_ctrlNavOverVimPane_passesThrough() {
-        for action in [KeyInterceptor.ReservedChord.navLeft, .navRight, .navUp, .navDown] {
+        for action in [ReservedChord.navLeft, .navRight, .navUp, .navDown] {
             XCTAssertTrue(
                 NavGuard.shouldPassThrough(
                     chord: Chord(control: true, key: "h"), action: action, focusedPaneIsVim: true,
@@ -42,7 +42,7 @@ final class NavGuardTests: XCTestCase {
     }
 
     func test_ctrlNavOverToolFloat_passesThrough() {
-        for action in [KeyInterceptor.ReservedChord.navLeft, .navRight, .navUp, .navDown] {
+        for action in [ReservedChord.navLeft, .navRight, .navUp, .navDown] {
             XCTAssertTrue(
                 NavGuard.shouldPassThrough(
                     chord: Chord(control: true, key: "h"), action: action, focusedPaneIsVim: false,
@@ -67,7 +67,7 @@ final class NavGuardTests: XCTestCase {
 }
 
 final class KeyInterceptorResolveTests: XCTestCase {
-    private func interceptor(guard g: ((Chord, KeyInterceptor.ReservedChord) -> Bool)? = nil)
+    private func interceptor(guard g: ((Chord, ReservedChord) -> Bool)? = nil)
         -> KeyInterceptor
     {
         let interceptor = KeyInterceptor()

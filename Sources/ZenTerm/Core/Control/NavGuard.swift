@@ -1,7 +1,7 @@
 enum NavGuard {
     /// An open float passes Ctrl-nav through regardless of vim: pane nav is swallowed while a modal float is up.
     static func shouldPassThrough(
-        chord: Chord, action: KeyInterceptor.ReservedChord, focusedPaneIsVim: Bool,
+        chord: Chord, action: ReservedChord, focusedPaneIsVim: Bool,
         toolFloatIsOpen: Bool
     ) -> Bool {
         guard focusedPaneIsVim || toolFloatIsOpen, chord.control, !chord.command else { return false }

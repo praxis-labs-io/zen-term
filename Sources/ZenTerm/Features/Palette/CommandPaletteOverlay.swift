@@ -215,7 +215,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
         return [items]
     }
 
-    private func changeShortcut(of chord: KeyInterceptor.ReservedChord) {
+    private func changeShortcut(of chord: ReservedChord) {
         guard !isDismissing, action(at: selected) == .chord(chord) else { return }
         recorder.begin(
             over: self, near: footer, placement: Self.actionsPlacement, action: chord, namesDisplaced: true,
@@ -268,7 +268,7 @@ final class CommandPaletteOverlay: PaletteOverlay {
     private static let favoritesHeading = "Favorites"
 
     private static func grouped(
-        _ commands: [PaletteCommand], favorites: [KeyInterceptor.ReservedChord]
+        _ commands: [PaletteCommand], favorites: [ReservedChord]
     ) -> [Row] {
         let leading = favorites.compactMap { favorite in commands.first { $0.chord == favorite } }
         var rows: [Row] = leading.isEmpty ? [] : [.header(favoritesHeading)] + leading.map { .command($0) }

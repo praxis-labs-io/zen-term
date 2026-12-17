@@ -31,7 +31,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             }
         }
 
-        var chord: KeyInterceptor.ReservedChord? {
+        var chord: ReservedChord? {
             switch self {
             case .splitHorizontal: return .splitHorizontal
             case .splitVertical: return .splitVertical

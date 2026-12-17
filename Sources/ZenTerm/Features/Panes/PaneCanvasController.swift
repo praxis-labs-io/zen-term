@@ -94,7 +94,7 @@ final class PaneCanvasController: NSObject {
 
     var onZoomEnded: (() -> Void)?
 
-    var onHeaderControl: ((KeyInterceptor.ReservedChord) -> Void)?
+    var onHeaderControl: ((ReservedChord) -> Void)?
 
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) }
 

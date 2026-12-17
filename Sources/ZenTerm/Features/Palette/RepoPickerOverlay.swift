@@ -483,7 +483,7 @@ final class RepoPickerOverlay: PaletteOverlay {
         RowMenu.Item(title: title, shortcut: shortcut, isDestructive: isDestructive) { [weak self] in self.map(run) }
     }
 
-    override func handle(_ chord: KeyInterceptor.ReservedChord) -> Bool {
+    override func handle(_ chord: ReservedChord) -> Bool {
         guard chord == .createWorktree || chord == .removeWorktree else { return false }
         closeActionsMenu()
         if chord == .createWorktree { onCreateWorktree() } else { onRemoveWorktree() }

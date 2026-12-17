@@ -27,7 +27,7 @@ final class ToggleDock: NSView {
         self.onToolFloat = onToolFloat
         self.hiddenButtons = hiddenButtons
         func button(
-            _ symbol: String, _ label: String, _ action: KeyInterceptor.ReservedChord,
+            _ symbol: String, _ label: String, _ action: ReservedChord,
             _ onClick: @escaping () -> Void
         ) -> IconButton {
             IconButton(

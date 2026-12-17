@@ -7,13 +7,11 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .reducedMotion, .scopedAppConfig)
 struct CommandPaletteFavoritesTests {
-    private typealias Command = KeyInterceptor.ReservedChord
-
     private final class Runs { var actions: [PaletteCommand.Action] = [] }
 
-    private static let chords: [Command] = [.newTab, .renameTab, .closeTab, .closePane, .newTool]
+    private static let chords: [ReservedChord] = [.newTab, .renameTab, .closeTab, .closePane, .newTool]
 
-    private func setFavorites(_ favorites: [Command]) {
+    private func setFavorites(_ favorites: [ReservedChord]) {
         var config = GeneralConfig.builtIn
         config.favoriteCommands = favorites
         GeneralConfig.setCurrentForTesting(config)
@@ -52,8 +50,8 @@ struct CommandPaletteFavoritesTests {
             ])
     }
 
-    @Test(arguments: [[], [KeyInterceptor.ReservedChord.selectWorkspace(5)]])
-    func withNoFavoriteAvailable_thereIsNoHeading(_ favorites: [KeyInterceptor.ReservedChord]) {
+    @Test(arguments: [[], [ReservedChord.selectWorkspace(5)]])
+    func withNoFavoriteAvailable_thereIsNoHeading(_ favorites: [ReservedChord]) {
         setFavorites(favorites)
         #expect(titles(palette()).filter { $0.hasPrefix("#") } == ["# Tabs", "# Panes", "# Tools"])
     }
@@ -99,12 +97,12 @@ struct CommandPaletteFavoritesTests {
     }
 
     @Test(arguments: [
-        ([KeyInterceptor.ReservedChord.newTool, .closePane, .renameTab], "Rename Tab…"),
+        ([ReservedChord.newTool, .closePane, .renameTab], "Rename Tab…"),
         ([.newTool, .renameTab, .closePane], "Rename Tab…"),
         ([.closePane], "New Tab"),
     ])
     func anUnfavoritedCommand_leavesTheSelectionWhereItWas(
-        _ favorites: [KeyInterceptor.ReservedChord], _ selected: String
+        _ favorites: [ReservedChord], _ selected: String
     ) throws {
         setFavorites(favorites)
         let overlay = palette()

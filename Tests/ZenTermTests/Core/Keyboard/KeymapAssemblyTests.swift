@@ -12,7 +12,7 @@ final class KeymapAssemblyTests: XCTestCase {
 
     private func assemble(
         floats: [ToolFloat] = [], keybinds: [KeybindParser.Line] = []
-    ) -> [Chord: KeyInterceptor.ReservedChord] {
+    ) -> [Chord: ReservedChord] {
         KeymapAssembler.assemble(floats: floats, keybinds: keybinds).map
     }
 
@@ -88,7 +88,7 @@ final class KeymapAssemblyTests: XCTestCase {
     }
 
     func test_everyActionShipsOneChord_exceptIncrease() {
-        var counts: [KeyInterceptor.ReservedChord: Int] = [:]
+        var counts: [ReservedChord: Int] = [:]
         for action in assemble().values { counts[action, default: 0] += 1 }
         XCTAssertEqual(
             counts.filter { $0.value > 1 }.map(\.key), [.increaseFontSize],

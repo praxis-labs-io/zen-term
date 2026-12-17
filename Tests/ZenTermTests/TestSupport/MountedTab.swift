@@ -15,7 +15,7 @@ final class MountedTab {
     private let spawns = Spawns()
     private let originalReduceMotion = Motion.isReduceMotionEnabled
     private(set) var toasts: [ToastContent] = []
-    private(set) var headerChords: [KeyInterceptor.ReservedChord] = []
+    private(set) var headerChords: [ReservedChord] = []
 
     init(size: NSSize = NSSize(width: 1200, height: 700)) {
         Motion.isReduceMotionEnabled = { true }

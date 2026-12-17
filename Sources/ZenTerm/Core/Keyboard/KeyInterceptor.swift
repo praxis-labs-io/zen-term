@@ -11,58 +11,6 @@ protocol KeyModeHosting: AnyObject {
 }
 
 final class KeyInterceptor {
-    nonisolated enum ReservedChord: Hashable, Sendable {
-        case splitVertical, splitHorizontal
-        case navLeft, navRight, navUp, navDown
-        case prevPane, nextPane
-        case closePane
-        case closeTab, closeWindow
-        case newTab, newWindow
-        case selectTab(Int)
-        case prevTab, nextTab
-        case moveTabLeft, moveTabRight
-        case renameTab
-        case resizeLeft, resizeRight, resizeUp, resizeDown
-        case toggleBottomDrawer
-        case toggleRightDrawer
-        case toggleZoom
-        case fillScreen
-        case toggleSidebar
-        case focusSidebar
-        case peekSidebar
-        case toggleToolFloat(String)
-        case toggleRepoPicker
-        case newWorkspace
-        case createWorktree
-        case removeWorktree
-        case toggleCommandPalette
-        case openSettings
-        case reloadConfig
-        case checkForUpdates
-        case reportIssue
-        case clearPageHistory
-        case newTool
-        // App-wide: libghostty binds the same chords but applies each to the focused surface only.
-        case increaseFontSize, decreaseFontSize, resetFontSize
-        case toggleScrollMode
-        case toggleSearch
-        case scrollToTop, scrollToBottom, scrollPageUp, scrollPageDown
-        case findNext, findPrevious, searchSelection
-        case clearScreen, scrollToSelection
-        // Three acts because the backend writes the file and disposes of the path in one call.
-        case writeScreenFile, copyScreenFilePath, openScreenFile
-        case selectAll, pasteSelection
-        case jumpToPreviousPrompt, jumpToNextPrompt
-        case dismissToast, dismissAllToasts
-        case selectWorkspace(Int)
-        case prevWorkspace, nextWorkspace
-        case closeWorkspace, renameWorkspace
-        case nextWaitingAgent
-        case toggleAgentPicker
-        case keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay
-        case newWebPane(WebPanePlacement)
-    }
-
     var onReservedChord: ((ReservedChord) -> Void)?
 
     var passThroughGuard: ((Chord, ReservedChord) -> Bool)?

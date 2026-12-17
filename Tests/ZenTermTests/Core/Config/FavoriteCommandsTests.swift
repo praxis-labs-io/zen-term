@@ -7,7 +7,7 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 struct FavoriteCommandsTests {
-    private static let lazygit = KeyInterceptor.ReservedChord.toggleToolFloat("lazygit")
+    private static let lazygit = ReservedChord.toggleToolFloat("lazygit")
 
     private func makeRoot(_ config: String) throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("favorites-\(UUID().uuidString)")
@@ -23,7 +23,7 @@ struct FavoriteCommandsTests {
             toggle: Chord(command: true, control: true, key: "p"))
     }
 
-    private func save(_ command: KeyInterceptor.ReservedChord, isFavorite: Bool, in root: URL) async -> [ToastContent] {
+    private func save(_ command: ReservedChord, isFavorite: Bool, in root: URL) async -> [ToastContent] {
         var toasts: [ToastContent] = []
         FavoriteCommands.save(command, isFavorite: isFavorite) { toasts.append($0) }
         await withCheckedContinuation { finished in
@@ -68,7 +68,7 @@ struct FavoriteCommandsTests {
     }
 
     @Test func adding_goesLast_andRemoving_keepsTheOrder() {
-        let start: [KeyInterceptor.ReservedChord] = [.reloadConfig, .selectWorkspace(9), Self.lazygit]
+        let start: [ReservedChord] = [.reloadConfig, .selectWorkspace(9), Self.lazygit]
 
         #expect(FavoriteCommands.setting(.newTab, isFavorite: true, in: start) == start + [.newTab])
         #expect(FavoriteCommands.setting(Self.lazygit, isFavorite: true, in: start) == start)
@@ -79,7 +79,7 @@ struct FavoriteCommandsTests {
     }
 
     @Test func theWrittenLine_readsBackAsTheSameList() {
-        let favorites: [KeyInterceptor.ReservedChord] = [.newWebPane(.newTab), Self.lazygit, .selectTab(3)]
+        let favorites: [ReservedChord] = [.newWebPane(.newTab), Self.lazygit, .selectTab(3)]
         let line = "\(FavoriteCommands.key) = \(FavoriteCommands.configValue(favorites) ?? "")"
 
         #expect(GeneralConfigParser.parse(line, fallback: .builtIn).favoriteCommands == favorites)

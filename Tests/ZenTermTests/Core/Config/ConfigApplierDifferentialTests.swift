@@ -24,8 +24,8 @@ final class ConfigApplierDifferentialTests: XCTestCase {
     }
 
     private final class SinkDoubles {
-        var keymap: [Chord: KeyInterceptor.ReservedChord]
-        var shadowKeymap: [Chord: KeyInterceptor.ReservedChord]
+        var keymap: [Chord: ReservedChord]
+        var shadowKeymap: [Chord: ReservedChord]
         var motion: GeneralConfig.ReduceMotion
         var autoChecks: Bool
         var menuBarWithWindows: Bool

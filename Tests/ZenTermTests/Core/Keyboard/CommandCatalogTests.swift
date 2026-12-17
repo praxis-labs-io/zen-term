@@ -153,21 +153,21 @@ final class CommandCatalogTests: XCTestCase {
 
     func test_everyEntry_hasTitle_andShortcut() {
         let listed: Set<String> = [
-            KeyInterceptor.ReservedChord.checkForUpdates.actionToken,
-            KeyInterceptor.ReservedChord.reportIssue.actionToken,
-            KeyInterceptor.ReservedChord.clearPageHistory.actionToken,
-            KeyInterceptor.ReservedChord.newTool.actionToken,
-            KeyInterceptor.ReservedChord.renameTab.actionToken,
-            KeyInterceptor.ReservedChord.renameWorkspace.actionToken,
-            KeyInterceptor.ReservedChord.focusSidebar.actionToken,
-            KeyInterceptor.ReservedChord.keepAwake.actionToken,
-            KeyInterceptor.ReservedChord.turnOffKeepAwake.actionToken,
-            KeyInterceptor.ReservedChord.keepAwakeUntilAgentsFinish.actionToken,
-            KeyInterceptor.ReservedChord.keepAwakeForOneHour.actionToken,
-            KeyInterceptor.ReservedChord.keepAwakeWithDisplay.actionToken,
+            ReservedChord.checkForUpdates.actionToken,
+            ReservedChord.reportIssue.actionToken,
+            ReservedChord.clearPageHistory.actionToken,
+            ReservedChord.newTool.actionToken,
+            ReservedChord.renameTab.actionToken,
+            ReservedChord.renameWorkspace.actionToken,
+            ReservedChord.focusSidebar.actionToken,
+            ReservedChord.keepAwake.actionToken,
+            ReservedChord.turnOffKeepAwake.actionToken,
+            ReservedChord.keepAwakeUntilAgentsFinish.actionToken,
+            ReservedChord.keepAwakeForOneHour.actionToken,
+            ReservedChord.keepAwakeWithDisplay.actionToken,
         ]
         let unbound = listed.union(
-            WebPanePlacement.allCases.map { KeyInterceptor.ReservedChord.newWebPane($0).actionToken })
+            WebPanePlacement.allCases.map { ReservedChord.newWebPane($0).actionToken })
         for command in CommandCatalog.commands(
             tabCount: 9, workspaceCount: 9, keepAwakeIsOn: true, agentsWorking: true)
         {
@@ -183,7 +183,7 @@ final class CommandCatalogTests: XCTestCase {
                 CommandCatalog.commands(tabCount: 9, workspaceCount: 9, keepAwakeIsOn: $0, agentsWorking: true)
             }
             .compactMap(\.chord))
-        let claimed = Set(KeyInterceptor.ReservedChord.everyAction.filter { $0.surfaces.contains(.palette) })
+        let claimed = Set(ReservedChord.everyAction.filter { $0.surfaces.contains(.palette) })
 
         XCTAssertEqual(
             claimed.subtracting(listed).map(\.actionToken).sorted(), [],
@@ -227,11 +227,11 @@ final class CommandCatalogTests: XCTestCase {
     }
 
     func test_keepAwake_listsOnWhileOff_offWhileOn_andUntilAgentsFinishOnlyWhileOneWorks() {
-        func chords(on: Bool, working: Bool) -> [KeyInterceptor.ReservedChord] {
+        func chords(on: Bool, working: Bool) -> [ReservedChord] {
             CommandCatalog.commands(tabCount: 1, workspaceCount: 1, keepAwakeIsOn: on, agentsWorking: working)
                 .compactMap(\.chord)
         }
-        let always: [KeyInterceptor.ReservedChord] = [.keepAwakeForOneHour, .keepAwakeWithDisplay]
+        let always: [ReservedChord] = [.keepAwakeForOneHour, .keepAwakeWithDisplay]
 
         XCTAssertTrue(Set(always).isSubset(of: chords(on: false, working: false)))
         XCTAssertTrue(Set(always).isSubset(of: chords(on: true, working: false)))
@@ -244,7 +244,7 @@ final class CommandCatalogTests: XCTestCase {
     }
 
     func test_keepAwakeCommands_areAppCommands_withNoDefaultShortcut() {
-        let chords: [KeyInterceptor.ReservedChord] = [
+        let chords: [ReservedChord] = [
             .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour, .keepAwakeWithDisplay,
         ]
         for chord in chords {
@@ -252,19 +252,19 @@ final class CommandCatalogTests: XCTestCase {
             XCTAssertEqual(spec.category, .app, spec.title)
             XCTAssertEqual(spec.shortcut, "", spec.title)
             XCTAssertTrue(chord.isEditableInSettings, spec.title)
-            XCTAssertEqual(KeyInterceptor.ReservedChord(token: chord.actionToken), chord, spec.title)
+            XCTAssertEqual(ReservedChord(token: chord.actionToken), chord, spec.title)
         }
     }
 
     func test_webPaneCommands_arePaneCommands_withNoDefaultShortcut() {
         for placement in WebPanePlacement.allCases {
-            let chord = KeyInterceptor.ReservedChord.newWebPane(placement)
+            let chord = ReservedChord.newWebPane(placement)
             let spec = CommandCatalog.spec(for: chord)
             XCTAssertEqual(spec.category, .panes, spec.title)
             XCTAssertEqual(spec.icon, .web, spec.title)
             XCTAssertEqual(spec.shortcut, "", spec.title)
             XCTAssertTrue(chord.isEditableInSettings, spec.title)
-            XCTAssertEqual(KeyInterceptor.ReservedChord(token: chord.actionToken), chord, spec.title)
+            XCTAssertEqual(ReservedChord(token: chord.actionToken), chord, spec.title)
         }
     }
 
@@ -273,7 +273,7 @@ final class CommandCatalogTests: XCTestCase {
 
         XCTAssertEqual(entry?.title, "Page: Clear History")
         XCTAssertEqual(entry?.shortcut, "")
-        XCTAssertEqual(KeyInterceptor.ReservedChord(token: "clear_page_history"), .clearPageHistory)
+        XCTAssertEqual(ReservedChord(token: "clear_page_history"), .clearPageHistory)
     }
 
     func test_aWebPaneCommand_showsTheShortcutTheKeymapBindsIt() {

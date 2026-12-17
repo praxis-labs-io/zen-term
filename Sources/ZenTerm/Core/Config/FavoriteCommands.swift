@@ -1,15 +1,13 @@
 nonisolated enum FavoriteCommands {
-    typealias Command = KeyInterceptor.ReservedChord
-
     static let key = "favorite-commands"
 
-    static func parse(_ value: String) -> (favorites: [Command], ignored: [String]) {
-        var favorites: [Command] = []
+    static func parse(_ value: String) -> (favorites: [ReservedChord], ignored: [String]) {
+        var favorites: [ReservedChord] = []
         var ignored: [String] = []
         for raw in value.split(separator: ",") {
             let token = raw.trimmingCharacters(in: .whitespaces)
             guard !token.isEmpty else { continue }
-            guard let command = Command(token: token), canList(command) else {
+            guard let command = ReservedChord(token: token), canList(command) else {
                 ignored.append(token)
                 continue
             }
@@ -19,16 +17,16 @@ nonisolated enum FavoriteCommands {
     }
 
     // A float's id is a slug, so any other spelling names no float.
-    private static func canList(_ command: Command) -> Bool {
+    private static func canList(_ command: ReservedChord) -> Bool {
         if case .toggleToolFloat(let id) = command { return ToolFloatParser.slug(forTitle: id) == id }
         return command.surfaces.contains(.palette)
     }
 
-    static func configValue(_ favorites: [Command]) -> String? {
+    static func configValue(_ favorites: [ReservedChord]) -> String? {
         favorites.isEmpty ? nil : favorites.map(\.actionToken).joined(separator: ", ")
     }
 
-    static func setting(_ command: Command, isFavorite: Bool, in favorites: [Command]) -> [Command] {
+    static func setting(_ command: ReservedChord, isFavorite: Bool, in favorites: [ReservedChord]) -> [ReservedChord] {
         guard isFavorite else { return favorites.filter { $0 != command } }
         return favorites.contains(command) ? favorites : favorites + [command]
     }
@@ -49,7 +47,7 @@ nonisolated enum FavoriteCommands {
     }
 
     @MainActor
-    static func save(_ command: Command, isFavorite: Bool, onFailure: @escaping (ToastContent) -> Void) {
+    static func save(_ command: ReservedChord, isFavorite: Bool, onFailure: @escaping (ToastContent) -> Void) {
         AppConfig.write {
             try ConfigWriter.apply(
                 edits: [key: { configValue(setting(command, isFavorite: isFavorite, in: parse($0 ?? "").favorites)) }],

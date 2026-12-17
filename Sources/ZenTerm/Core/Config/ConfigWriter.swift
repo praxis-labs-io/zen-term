@@ -128,7 +128,7 @@ nonisolated enum ConfigWriter {
     }
 
     private static func chords(
-        of action: KeyInterceptor.ReservedChord, in map: [Chord: KeyInterceptor.ReservedChord]
+        of action: ReservedChord, in map: [Chord: ReservedChord]
     ) -> Set<Chord> {
         Set(map.filter { $0.value == action }.map(\.key))
     }

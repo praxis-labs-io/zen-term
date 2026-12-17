@@ -3,7 +3,7 @@ import XCTest
 @testable import ZenTerm
 
 final class PickerChordGuardTests: XCTestCase {
-    private static let pickerOnly: [KeyInterceptor.ReservedChord] = [.createWorktree, .removeWorktree]
+    private static let pickerOnly: [ReservedChord] = [.createWorktree, .removeWorktree]
 
     func test_pickerChords_reachTheTerminalWhenThePickerIsClosed() {
         for action in Self.pickerOnly {
@@ -29,7 +29,7 @@ final class PickerChordGuardTests: XCTestCase {
     }
 
     func test_everyOtherAction_isNeverPassedThrough() {
-        for action in KeyInterceptor.ReservedChord.everyAction where !Self.pickerOnly.contains(action) {
+        for action in ReservedChord.everyAction where !Self.pickerOnly.contains(action) {
             for pickerIsOpen in [true, false] {
                 XCTAssertFalse(
                     PickerChordGuard.shouldPassThrough(

@@ -84,7 +84,7 @@ final class PaneCycleRingTests {
     }
 
     @Test func neitherRepeatsOnAHeldKey() {
-        #expect(!KeyInterceptor.ReservedChord.prevPane.shouldRepeat)
-        #expect(!KeyInterceptor.ReservedChord.nextPane.shouldRepeat)
+        #expect(!ReservedChord.prevPane.shouldRepeat)
+        #expect(!ReservedChord.nextPane.shouldRepeat)
     }
 }
