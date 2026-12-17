@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 // ScreenCaptureKit on the app's own window: it needs no Screen Recording permission and keeps the terminal's Metal
 // layer, which `cacheDisplay` draws black.
 enum PaneSnapshot {
+    struct ScreenLocked: Error {}
+
     nonisolated static let kept = 64
     private nonisolated static let automaticSaveAttribute = "com.zenterm.automatic-snapshot"
 
@@ -17,6 +19,13 @@ enum PaneSnapshot {
 
     static func notShowing(_ token: Int) -> ControlError {
         ControlError(.refused, "Pane \(token) is not showing, so nothing draws it.")
+    }
+
+    static func screenLocked(_ token: Int) -> ControlError {
+        ControlError(
+            .refused,
+            "This Mac's screen is locked, so nothing draws pane \(token). Only a page can be captured until it is "
+                + "unlocked.")
     }
 
     // A hidden tab or drawer draws nothing into the window, but WebKit draws a page with no window, so only a page
@@ -81,7 +90,13 @@ enum PaneSnapshot {
             throw notShowing(token)
         }
         let rect = chrome.convert(chrome.bounds, to: nil)
-        let (image, scale) = try await capture(window)
+        let image: CGImage
+        let scale: CGFloat
+        do {
+            (image, scale) = try await capture(window)
+        } catch {
+            throw cause(of: error, isScreenLocked: isScreenLocked())
+        }
         guard isInShownTab(), isShowing(chrome, in: window) else { throw notShowing(token) }
         guard PaneGeometry.chrome(of: content) === chrome, chrome.convert(chrome.bounds, to: nil) == rect else {
             throw ControlError(.failed, "Pane \(token) moved while it was captured.")
@@ -115,6 +130,17 @@ enum PaneSnapshot {
         return SnapshotResult(
             pane: token, path: destination.path, capture: .page, width: drawn.image.width, height: drawn.image.height,
             scale: Double(drawn.scale))
+    }
+
+    // On a locked screen whose display sleeps, macOS reports every window at 90% of its size and captures none.
+    static func cause(of failure: any Error, isScreenLocked: Bool) -> any Error {
+        isScreenLocked ? ScreenLocked() : failure
+    }
+
+    // AppKit reports no lock state, and CoreGraphics exports no constant for this key.
+    private static func isScreenLocked() -> Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool ?? false
     }
 
     private static func capture(_ window: NSWindow) async throws -> (CGImage, CGFloat) {

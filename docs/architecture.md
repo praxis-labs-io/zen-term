@@ -470,7 +470,9 @@ Metal layer black, `WKWebView.takeSnapshot` has no header or clip, and `CGWindow
 unavailable to Swift. A pane must be in the listing's active tab and drawn in the window, because a
 tab that slid out of an occluded window stays in it until the slide's completion runs. A hidden tab
 draws nothing into the window, so a page there is drawn by `WKWebView.takeSnapshot`, which
-draws a page with no window, through `PageSurface.drawnImage`.
+draws a page with no window, through `PageSurface.drawnImage`. While the screen is locked and its display sleeps, macOS
+reports every window at 90% of its size and captures none, so a page is drawn the same way and a
+terminal is refused.
 
 **A page survives a relaunch.** Its layout leaf stores `page`, its last URL and its token,
 beside its record, since a page has no terminal to label. Restore loads the URL in the same slot

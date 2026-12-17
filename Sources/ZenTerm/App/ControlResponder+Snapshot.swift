@@ -66,12 +66,22 @@ extension ControlResponder {
         Task { @MainActor in
             do {
                 let relayed = request.caller?.terminal != nil
-                let result = try await PaneSnapshot.take(
-                    token: target.token, address: address, content: target.content, window: target.window.window,
-                    path: relayed ? nil : request.args.path
-                ) {
-                    PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
-                        && PageFloats.snapshotRevision(in: target.window.window) == floatRevision && !isUnderFloat()
+                let path = relayed ? nil : request.args.path
+                let result: SnapshotResult
+                do {
+                    result = try await PaneSnapshot.take(
+                        token: target.token, address: address, content: target.content, window: target.window.window,
+                        path: path
+                    ) {
+                        PaneSnapshot.isInShownTab(target.token, of: target.window.listing())
+                            && PageFloats.snapshotRevision(in: target.window.window) == floatRevision
+                            && !isUnderFloat()
+                    }
+                } catch is PaneSnapshot.ScreenLocked {
+                    guard let page = target.page else { throw PaneSnapshot.screenLocked(target.token) }
+                    result = try await PaneSnapshot.takePage(
+                        token: target.token, page: page, settle: pages.waits.settle, path: path
+                    ) { isUnderFloat() ? Self.underFloat(target.token) : nil }
                 }
                 reply(.success(relayed ? try await PaneSnapshot.carryingBytes(result) : result))
             } catch let error as ControlError {

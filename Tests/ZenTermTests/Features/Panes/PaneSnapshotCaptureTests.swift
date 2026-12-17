@@ -66,4 +66,10 @@ struct PaneSnapshotCaptureTests {
         }
         #expect(error.code == .refused)
     }
+
+    @Test func aFailedWindowCapture_isTheLockedScreen_elseItsOwnError() {
+        let moved = ControlError(.failed, "The window moved while it was captured.")
+        #expect(PaneSnapshot.cause(of: moved, isScreenLocked: true) is PaneSnapshot.ScreenLocked)
+        #expect((PaneSnapshot.cause(of: moved, isScreenLocked: false) as? ControlError)?.message == moved.message)
+    }
 }
