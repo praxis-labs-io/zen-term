@@ -21,6 +21,7 @@ or how something used to be.
 | `docs/nvim-theme-protocol.md`     | the published theme contract                                       |
 | `docs/config/*`                   | the reference config files users open                              |
 | `docs/release-notes/*`            | one curated file per version                                       |
+| `docs/linux-client.md`            | the Linux client research report, a dated exception to the rule above |
 | `docs/CONTRIBUTING.md`            | what an outside contributor reads: setup, the gate, the boundaries |
 
 **Internal docs accumulate stale detail, so they hold only what is load-bearing now.**
