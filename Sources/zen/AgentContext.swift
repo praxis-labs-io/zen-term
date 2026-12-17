@@ -37,10 +37,11 @@ struct AgentContext: Equatable {
             case .codex: "the `$zen` skill"
             default: "the `zen` skill"
             }
+        let list = agent == .agy ? "`zen list --pretty` with `BypassSandbox: true`" : "`zen list --pretty`"
         return """
             This session runs in ZenTerm pane \(pane), the user's terminal\(machine). The `zen` CLI controls it.\(helperLines(agent))
 
-            Your first action after the user's first prompt: load \(skill), then run `zen list --pretty` to see what \
+            Your first action after the user's first prompt: load \(skill), then run \(list) to see what \
             is already running before you start anything.
 
             Show work that reads better formatted than as chat text in a page: \

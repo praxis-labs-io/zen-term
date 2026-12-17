@@ -90,6 +90,32 @@ final class AgentContextTests: XCTestCase {
         XCTAssertTrue(helper.text(for: .agy).contains("ask_question"))
     }
 
+    func test_antigravityRunsItsFirstListOutsideTheSandbox() {
+        let context = resolvedContext(pane: pane(token: 31, address: "t7"), machine: "air")
+
+        XCTAssertTrue(
+            context.text(for: .agy).contains("then run `zen list --pretty` with `BypassSandbox: true` to see"))
+        for agent in [AgentContext.Agent.claude, .codex, .pi] {
+            XCTAssertFalse(context.text(for: agent).contains("BypassSandbox"), agent.rawValue)
+        }
+    }
+
+    func test_onlyHookInputNamingAnotherRootConversationStartsASubagent() {
+        let subagent = #"{"conversationId":"b","hookEventName":"SessionStart","rootConversationId":"a"}"#
+        XCTAssertTrue(ContextCommand.startsSubagent(Data(subagent.utf8)))
+
+        XCTAssertFalse(ContextCommand.startsSubagent(nil))
+        for root in [
+            #"{"conversationId":"a","rootConversationId":"a"}"#,
+            #"{"conversationId":"a"}"#, #"{"rootConversationId":"a"}"#,
+            #"{"conversationId":"a","rootConversationId":""}"#,
+            #"{"conversationId":"","rootConversationId":"a"}"#,
+            "{}", "", "not JSON",
+        ] {
+            XCTAssertFalse(ContextCommand.startsSubagent(Data(root.utf8)), root)
+        }
+    }
+
     func test_hookJSONRequiresAntigravity() {
         XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--hook-json"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--agent", "codex", "--hook-json"]))

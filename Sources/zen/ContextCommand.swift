@@ -15,7 +15,11 @@ struct ContextCommand: AsyncParsableCommand {
     @Option(help: "Word it for this agent: claude, codex, pi or agy.")
     var agent: AgentContext.Agent?
 
-    @Flag(help: "Return SessionStart hook JSON. Requires --agent agy.")
+    @Flag(
+        help: """
+            Return SessionStart hook JSON, reading the hook's input from standard input. Prints nothing in a \
+            built-in subagent. Requires --agent agy.
+            """)
     var hookJSON = false
 
     mutating func validate() throws {
@@ -23,7 +27,24 @@ struct ContextCommand: AsyncParsableCommand {
     }
 
     func run() async throws {
+        if hookJSON, isatty(STDIN_FILENO) == 0,
+            Self.startsSubagent(try? FileHandle.standardInput.readToEnd())
+        {
+            return
+        }
         print(try output(for: await Self.context(connection)))
+    }
+
+    // Input that names no root counts as a root session, so a changed hook format never drops its message.
+    static func startsSubagent(_ hookInput: Data?) -> Bool {
+        struct Conversation: Decodable {
+            let conversationId: String
+            let rootConversationId: String
+        }
+        guard let hookInput, let conversation = try? JSONDecoder().decode(Conversation.self, from: hookInput),
+            !conversation.conversationId.isEmpty, !conversation.rootConversationId.isEmpty
+        else { return false }
+        return conversation.conversationId != conversation.rootConversationId
     }
 
     func output(for context: AgentContext) throws -> String {
