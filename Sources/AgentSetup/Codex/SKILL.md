@@ -23,10 +23,10 @@ this machine, or this machine's ZenTerm Server can't be reached.
 
 ## Agent setup
 
-`zen setup claude`, `zen setup codex`, and `zen setup pi` install the zen skill
-and its session integration. Add `--keep-edits` to install missing or outdated
-integrations. The command reports why it skips an edited, newer, or current
-integration.
+`zen setup claude`, `zen setup codex`, `zen setup pi` and `zen setup agy`
+install the zen skill and its session integration. Add `--keep-edits` to
+install missing or outdated integrations. The command reports why it skips an
+edited, newer, or current integration.
 
 ## Where you are
 
@@ -41,6 +41,12 @@ integration.
   pane `you`. In JSON from `zen list` or `zen pane get`, use `address` before
   `token`. For a helper's parent use `parent_address` before `parent`.
   `zen pane get` also shows the helper's `name`.
+- Sizes are in points. `zen list` gives each tab its canvas `size`, and each
+  pane on screen its `bounds` in that canvas, origin top left, or in the window
+  for a drawer or float (`bounds_in`). `zen pane get` adds its tab's `canvas`.
+- `zen pane resize <pane> --width 0.25` sizes a pane to a quarter of its tab's
+  canvas, and `--width 440pt` to 440 points (`--height` for down), as far as
+  the panes beside it allow, and keeps focus where it is.
 - A terminal address is `t7` here or `air/t7` as this machine reaches it on
   `air`. Pane targets also accept a name (`tests`) or a numeric token (`31`).
   Use the token for a web pane or any pane without an address.
@@ -104,10 +110,12 @@ zen pane read --pane dev --lines 40                                  # its outpu
 ## Delegate to a helper
 
 Hand work to helper agents in panes, not built-in subagents, so the user can
-watch and steer them. Use an agent configured with the zen skill and session
-integration. This example uses Pi. To launch an interactive Codex session with
-ZenTerm access, use `zen codex --workspace-access`. Use an agent that reports
-readiness for automatic first-task delivery with `--task` or `--task-file`.
+watch and steer them. Keep built-in subagents for quick lookups.
+
+Use an agent configured with the zen skill and session integration. This
+example uses Pi. To launch an interactive Codex session with ZenTerm access,
+use `zen codex --workspace-access`. Use an agent that reports readiness for
+automatic first-task delivery with `--task` or `--task-file`. Codex does not.
 
 ```sh
 zen pane run --name review --task "Review src/auth for token leaks. Report findings only, change nothing." pi
@@ -166,8 +174,8 @@ zen pane close review           # once you have its result
   `zen pane send --pane <parent> --enter "<result>"`, then stop. Without
   `--enter` the report is pasted but never submitted.
 - As a helper, put a question about your task to your parent the same way,
-  then end your turn: the answer arrives as your next message. Do not use
-  AskUserQuestion: the parent set the task and answers first.
+  then end your turn: the answer arrives as your next message. Do not use a
+  user question tool: the parent set the task and answers first.
 
 ## Look at a web page
 
@@ -180,6 +188,7 @@ zen pane open localhost:3000 --name app        # a dev server; loopback hosts lo
 zen pane open ./report.html --name report      # a file, read from your folder
 zen pane open "swift structured concurrency"   # words that name no page search the web
 zen pane read app --lines 80                   # the page's text
+zen pane eval app 'return innerWidth'          # run script in the page, print its value as JSON
 zen pane navigate app localhost:3000/settings  # load another page in it
 zen pane navigate app --reload                 # or --back, --forward
 zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
@@ -187,24 +196,53 @@ zen pane close app                             # once you have what you need
 ```
 
 - `open` and `navigate` answer once the page has loaded, with its `pane`,
-  `url` and `title` as JSON. When the load fails they exit 1 and still print
-  the pane, so close it.
-- A local file opens over HTTP through ZenTerm Server. The server watches the
-  files pages have requested from the file's folder and reloads the page when
-  one of them changes or appears. Other writes in that folder don't reload it.
+  `url`, `title` and HTTP `status` as JSON. When the load fails they exit 1
+  and still print the pane, so close it. A 404 or 500 page loads, so they
+  exit 0: read `status` to tell. A missing file is a failed load.
+- A page that renders after it loads, such as a dev server's app, needs
+  `--wait-for "<text>"` on `open` or `navigate`: they answer once its text
+  shows, or exit 1 after 15 seconds.
+- A file opens over http: ZenTerm Server serves its folder, so the page can
+  `fetch` the files beside it and import their modules. Don't start an http
+  server for it. `url` is the served address; the header shows the file.
+  The page reloads on its own when a file it requested changes or appears,
+  keeping its scroll position. The watch covers only the files pages have
+  requested from that folder, so other writes there don't reload it.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
+- A page split beside a pane on another machine (`--split` with `--pane`)
+  belongs to that machine, so `localhost` is that machine's. It loads through
+  a forward on the machine's ssh login, and its `url` keeps the machine's
+  address. A machine added with a command has no ssh login, so that load
+  fails and says why.
 - `zen pane read` prints the page's text, not its HTML. `--lines` keeps the
   last lines; `--since-task` does not apply to a page.
+- `zen pane read <page> --links` also prints its visible links, one per line:
+  text, a tab, the URL. Pass a URL to `zen pane navigate` to follow it.
+- A download the app requests saves to `~/Downloads`. A download the page
+  requests needs the person to confirm it. Downloads from subframes are
+  blocked. The page stays. `zen pane read` prints `Downloads:` after the text,
+  one line per file: its path, a tab, and `in progress`, `done` or `failed`
+  with the reason.
+- When the page is wider than its pane, `zen pane read` ends with an
+  `Overflow:` line giving both widths in CSS pixels: the page scrolls
+  sideways, which its overlay scroll bars hide until it scrolls.
+- `zen pane eval <page> '<script>'` runs the script as an async function's
+  body in the page, with its globals, and prints what it returns. Use it to
+  measure or check a page you are building.
+- `zen pane console <page>` prints the page's errors, warnings, uncaught
+  exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
+  newer ones, so check it after each change to a page you are building.
 - A web pane runs no program, so `zen pane send`, `keys`, `interrupt` and
   `zen wait --output` refuse it. `zen wait <page>` waits for a message from
   `window.zen.send(value)` and exits 6 with its JSON `value`, or pass `--url`
   for a URL. `zen pane get` and `zen list` show it as `web`, with its `url`.
-- `zen pane snapshot` saves a PNG of a pane that is showing, header
-  included, and prints its `path`, `width`, `height` and `scale`. A web pane
-  in a tab behind the one showing is drawn from its page alone, without the
-  header, and answers `"capture":"page"`. A terminal there exits 1.
+- `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
+  web, header and corners included, and prints its `path`, `width`, `height`
+  and `scale`. Read the PNG to check how a page looks. A web pane in a tab
+  behind the one showing is drawn from its page alone, without the header,
+  and answers `"capture":"page"`. A terminal there exits 1.
 - Pages you open on the same machine share sign-ins with your web floats.
   The person's pages and other agents' pages have separate website sessions.
 - Navigate, read, evaluate script, read the console, wait for a URL, snapshot
@@ -303,12 +341,12 @@ zen pane navigate preview --reload                                      # reload
 - For a design choice or review with options, show the options side by side on
   a local HTML page with a button per option that calls
   `window.zen.send({ choice: 'a' })`, then run
-  `zen wait <page> --timeout 600`. `window.zen.send(value)` is injected on the
-  main frame of served files and loopback hosts, returns a Promise, and rejects
-  if `value` is not JSON, exceeds 16 KiB, contains `<zen` or `</zen`, or no
-  free agent parent accepts it. `zen wait <page>` answers with exit 6 and
-  `value`. Without a `zen wait`, a click delivers `<zen from="...">...</zen>` to
-  your pane while your agent is free.
+  `zen wait <page> --timeout 600`. `window.zen.send(value)`
+  is injected on the main frame of served files and loopback hosts, returns a
+  Promise, and rejects if `value` is not JSON, exceeds 16 KiB, contains `<zen`
+  or `</zen`, or no free agent parent accepts it. `zen wait <page>` answers
+  with exit 6 and `value`. Without a `zen wait`, a click delivers
+  `<zen from="...">...</zen>` to your pane while your agent is free.
 - To ask for review without buttons, name the pane in your reply, say what to
   try, ask one concrete question, and end your turn.
 
@@ -348,14 +386,15 @@ use it. Otherwise treat these as rough defaults, not rules.
 
 ## Waiting
 
-- Pass `--timeout 600` to `zen wait` and `zen pane run --wait`. If the shell
-  tool returns a running session, keep that session and read its result when
-  it finishes.
+- Pass `--timeout 600` to every `zen wait` and `zen pane run --wait`, so it
+  answers with its result instead of every 90 seconds. If the shell tool
+  returns a running session, keep that session and read its result when it
+  finishes.
 - Never sleep or poll. Use `zen wait <pane>`, `zen wait <pane> --output "<text>"`
   or `zen wait --children any|all`.
 - `zen wait` answers within 90 seconds by default, and 600 at most. A longer
   `--timeout` waits 600, and the answer carries `timeoutCapped`. `timeout` is
-  a check-in, not a failure, though it exits 5: wait again, in the background.
+  a check-in, not a failure, though it exits 5: wait again.
 - A wait exits 0 when the program exited 0, the text appeared or the agent
   stopped. It exits 4 when the program exited with another code or none, 5 on
   `timeout`, and 6 when the pane you wait on, or with `--children` one of your
@@ -389,14 +428,21 @@ zen pane read air/t7 --lines 40                       # a pane on air, by its ad
 - A helper on another machine is still yours: `zen wait`, `zen pane read`,
   `zen pane send` and its notes work as for a helper here. It reports to you
   by your address as its machine reaches you, which its `zen context` names.
+- In a pane a Mac's app started on another machine, `zen pane open` opens
+  the page in that Mac's app, even when that machine runs an app of its own, beside your pane or in a
+  tab behind it, and `localhost` is your machine's, through a forward. A
+  file is your machine's too: its server serves the folder.
+  `navigate`, `read`, `eval`, `console`, `snapshot` and `close` reach the
+  pages your pane opened, and a snapshot lands in your machine's temporary
+  folder unless `--out` names a file.
 
 ## Verbs that need the app
 
 These change what the user sees, so they need ZenTerm running on this Mac,
-and exit 3 without it: `zen pane focus`, `zen pane open`,
-`zen pane navigate`, `zen tab select`, `zen workspace switch`,
-`zen workspace open` and `zen action`. A web pane lives only in the app, so
-`read`, `get` and `close` on one need it too.
+and exit 3 without it: `zen pane focus`, `resize`, `drawer`, `scratch`, `open`,
+`navigate`, `eval`, `console` and `snapshot`, `zen tab select`,
+`zen workspace switch`, `zen workspace open` and `zen action`. A web pane
+lives only in the app, so `read`, `get` and `close` on one need it too.
 
 The rest run on this machine's server, with or without a window:
 `zen pane run`, `split`, `send`, `keys`, `interrupt`, `read` and `get`,
@@ -420,7 +466,6 @@ zen workspace open ~/code/app
 ```
 
 Use `zen pane drawer bottom`, `zen pane drawer right`, or `zen pane scratch` to start or reuse the slot in a tab. They require the ZenTerm app and return the terminal address. Pass `--tab <id>` or `--workspace <id>` to pick the tab, and `--focus` to show the pane. Pass a command after `--` only when the slot is empty. A drawer holding a web page refuses until that page closes.
-
 
 ## Worktrees
 
@@ -490,6 +535,6 @@ zen awake status         # what holds that Mac awake, as JSON
 - Never run servers, watchers, builds or helpers with `&` or `nohup`: they go
   in panes with `zen pane run`. A wait is the only shell call that should stay
   open while another pane works.
-- For worktree work, use `zen worktree` instead of `git worktree` or
-  EnterWorktree, so the worktree gets the workspace's files and the user can
-  open it from the workspace picker. Pass `--open` only when asked to open it.
+- For worktree work, use `zen worktree` instead of `git worktree`, so the
+  worktree gets the workspace's files and the user can open it from the
+  workspace picker. Pass `--open` only when asked to open it.
