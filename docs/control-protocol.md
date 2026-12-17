@@ -730,7 +730,9 @@ those verbs naming it fetch it from that Mac. It reads this machine's server alo
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
 `zen context --agent agy --hook-json` returns the same message as Antigravity SessionStart
-JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`.
+JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads the hook's input from
+stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
+Input without both ids gets the message.
 `zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` install a user skill and session
 integration for their agent. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
