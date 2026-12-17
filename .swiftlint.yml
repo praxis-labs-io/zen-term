@@ -291,6 +291,21 @@ custom_rules:
     match_kinds: [identifier, typeidentifier]
     message: "Inject dependencies through the initializer."
     severity: error
+  for_testing_call_in_tests:
+    name: "ForTesting hook used in a test"
+    included: "Tests/.*\\.swift"
+    regex: "\\b\\w*ForTesting\\w*\\b"
+    match_kinds: [identifier, typeidentifier]
+    message: "Use public or injected interfaces (or @Suite(.leakChecked, .scopedAppConfig) in ZenTermTests) instead of calling a legacy ForTesting hook."
+    severity: error
+  view_layout_in_unit_tests:
+    name: "AppKit view layout or subview walk in a unit test"
+    included: "Tests/.*\\.swift"
+    excluded: "Tests/IntegrationTests/.*"
+    regex: "\\b(?:layoutSubtreeIfNeeded|layoutIfNeeded|displayIfNeeded)\\s*\\(|\\.subviews\\b"
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "Test pure state and model logic in unit tests; leave AppKit layout and view placement to the runbook."
+    severity: error
   # A file that must show a bare window goes in an excluded: here, for a nil-target action, sendEvent, text entry or a live libghostty surface.
   shown_window_in_tests:
     name: "Shown window in a test"
