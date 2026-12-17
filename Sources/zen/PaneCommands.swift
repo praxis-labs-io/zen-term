@@ -624,7 +624,7 @@ struct PaneCommands: ParsableCommand {
             var standardError = StandardError()
             print(
                 "zen: where the task began is not readable, so this reads from the oldest row or the screen showing. "
-                    + "On a full-screen program, --lines reads further back.",
+                    + "If a full-screen program is idle, --lines may read further back.",
                 to: &standardError)
         }
 

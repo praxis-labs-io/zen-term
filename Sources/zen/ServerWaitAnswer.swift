@@ -55,6 +55,10 @@ enum ServerWaitAnswer {
         return lines[(first ?? lines.endIndex)...].joined(separator: "\n")
     }
 
+    static func rowsWithText(_ text: String) -> Int {
+        text.components(separatedBy: "\n").count { !$0.allSatisfy(\.isWhitespace) }
+    }
+
     private static func read(_ address: String, _ exitText: (String) async throws -> String) async throws(ZenFailure)
         -> String
     {
