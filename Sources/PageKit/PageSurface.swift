@@ -225,13 +225,6 @@ public final class PageSurface: NSObject, ServedPage {
         delegate?.pageDidChange(self)
     }
 
-    /// Keeps the address shown as an agent's navigation, for an agent's move through the page's history.
-    public func keepShownAsAgentNavigation() {
-        guard let savedAddress else { return }
-        agentNavigation = PageAgentNavigation(url: savedAddress)
-        delegate?.pageDidChange(self)
-    }
-
     /// Loads the address the last load failed at again, asking before it saves a download, since a link may have
     /// started it.
     public func retryFailedLoad() {
@@ -447,6 +440,26 @@ public final class PageSurface: NSObject, ServedPage {
     @discardableResult
     public func goForward() -> Bool {
         follow(webView.goForward())
+    }
+
+    /// `goBack` for an agent, which keeps the address it goes to as `agentNavigation`.
+    public func goBackForAgent() -> Bool {
+        let target = coversCommittedPage ? pageURL : webView.backForwardList.backItem?.url
+        return keepAsAgentNavigation(target, moved: goBack())
+    }
+
+    /// `goForward` for an agent, which keeps the address it goes to as `agentNavigation`.
+    public func goForwardForAgent() -> Bool {
+        let target = webView.backForwardList.forwardItem?.url
+        return keepAsAgentNavigation(target, moved: goForward())
+    }
+
+    private func keepAsAgentNavigation(_ target: URL?, moved: Bool) -> Bool {
+        guard moved, let target else { return moved }
+        let shown = tunnel?.remote(target) ?? target
+        agentNavigation = PageAgentNavigation(url: file(showing: shown) ?? shown)
+        delegate?.pageDidChange(self)
+        return true
     }
 
     @discardableResult

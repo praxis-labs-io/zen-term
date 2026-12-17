@@ -96,7 +96,7 @@ struct PageResponder {
             let back = request.args.navigation == .back
             Task {
                 await page.waitForCover()
-                guard back ? page.goBack() : page.goForward() else {
+                guard back ? page.goBackForAgent() : page.goForwardForAgent() else {
                     let direction = back ? "back" : "forward"
                     return reply(
                         .failure(
@@ -104,7 +104,6 @@ struct PageResponder {
                                 .refused, "Page \(place.pane.token) has nothing to go \(direction) to.")))
                 }
                 answerSettled(place.pane.token, waitingFor: request.args.waitFor, reply: reply)
-                if await page.settled(within: waits.settle).error == nil { page.keepShownAsAgentNavigation() }
             }
             return
         case (nil, .reload?):

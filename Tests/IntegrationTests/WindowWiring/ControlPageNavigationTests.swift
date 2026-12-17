@@ -71,7 +71,7 @@ final class ControlPageNavigationTests: WindowTestCase {
 
         let back = await send(.pageNavigate, ControlArgs(pane: .token(token), navigation: .back))
         XCTAssertTrue(back.isSuccess)
-        await waitUntil("the move back to be recorded") { page.agentNavigation != second }
+        XCTAssertNotEqual(page.agentNavigation, second)
         XCTAssertEqual(page.agentNavigation?.url.lastPathComponent, "two.html")
     }
 }
