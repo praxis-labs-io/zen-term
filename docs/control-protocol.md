@@ -896,7 +896,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   prints as `from`, with the sender's pane name as `fromName`. A wait on a pane ends for a message
   from that pane only. From a pane whose agent reports itself as `pi`, `zen wait` and
   `zen pane run --wait` send `any_message: true`, so a message from any pane ends it: Pi reads one only
-  once the command it runs has ended. `--children any|all` waits on the caller's
+  once the command it runs has ended. That does not reach a wait on another machine's pane, since
+  messages arrive at the caller's own server. `--children any|all` waits on the caller's
   children, each listed with its `pane`; `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. A child the caller closed with
   `zen pane close` is no news, even to a wait already running: once a `dry_run` of `pane.close`

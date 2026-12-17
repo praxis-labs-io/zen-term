@@ -134,7 +134,11 @@ struct ServerPaneVerbs {
     // Pi reads a message only once the command it runs has ended, so a wait it holds must end for one from any pane.
     func callerReadsBetweenCommands(_ connection: ServerConnection) async throws -> Bool {
         guard let caller = server.caller else { return false }
-        return Self.readsBetweenCommands(try await connection.terminal(caller))
+        do {
+            return Self.readsBetweenCommands(try await connection.terminal(caller))
+        } catch ServerError.refused(kind: "not_found", _, _) {
+            return false
+        }
     }
 
     static func readsBetweenCommands(_ terminal: ServerTerminal) -> Bool { agent(of: terminal) == "pi" }

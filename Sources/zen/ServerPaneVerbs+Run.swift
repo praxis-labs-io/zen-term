@@ -28,9 +28,9 @@ extension ServerPaneVerbs {
                 _ = try app.send(
                     .paneCanSplit, ControlArgs(pane: .name(besideAddress), dir: direction), expecting: NoPayload.self)
             }
+            let anyMessage = waitSeconds == nil ? false : try await callerReadsBetweenCommands(connection)
             let started = try await connection.run(plan.request)
             let address = started.address
-            let anyMessage = waitSeconds == nil ? false : try await callerReadsBetweenCommands(connection)
             let waiting = waitSeconds.map { seconds in
                 Task {
                     let wait = { (seconds: Int) in
