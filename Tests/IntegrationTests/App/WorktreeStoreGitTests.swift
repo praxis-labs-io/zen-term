@@ -3,6 +3,7 @@ import XCTest
 import ZenTermTestSupport
 
 @testable import ZenTerm
+@testable import zen
 
 // WorktreeStore against real git, one test per git command it runs; WorktreeStoreTests holds the decisions.
 nonisolated final class WorktreeStoreGitTests: XCTestCase {
@@ -22,6 +23,28 @@ nonisolated final class WorktreeStoreGitTests: XCTestCase {
         WorktreeStore.rootOverrideForTesting = nil
         try? FileManager.default.removeItem(at: root)
         try super.tearDownWithError()
+    }
+
+    @concurrent
+    func test_create_fromABranchNamedDefault() async throws {
+        try GitFixture.run(["branch", "default"], in: repo)
+        try GitFixture.run(["checkout", "default"], in: repo)
+        try GitFixture.write("two\n", to: repo.appendingPathComponent("tracked.txt"))
+        try GitFixture.run(["commit", "-am", "second"], in: repo)
+        try GitFixture.run(["checkout", "main"], in: repo)
+        let expected = try GitFixture.run(["rev-parse", "default"], in: repo)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let create = try XCTUnwrap(
+            try Zen.parseAsRoot(["worktree", "create", "from-default", "--base", "default"])
+                as? WorktreeCommands.Create)
+
+        let made = try WorktreeStore.make(
+            create.request, from: Workspace(title: "Repo", path: repo, tabs: [], env: [:]), repo: repo,
+            on: .thisMac)
+
+        XCTAssertEqual(made.worktree.head, expected)
+        XCTAssertEqual(
+            try String(contentsOf: made.worktree.path.appendingPathComponent("tracked.txt"), encoding: .utf8), "two\n")
     }
 
     @concurrent

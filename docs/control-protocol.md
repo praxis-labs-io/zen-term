@@ -785,8 +785,8 @@ written; several are each quoted, so `-- sh -c 'sleep 1'` arrives as typed. A le
 `-h` prints the help, and `-- --help` runs `--help`. A pane argument,
 `zen wait`'s included, is a token when it is all digits and a name otherwise.
 `zen workspace new` takes its folder and `--title`, and `zen workspace rename <title>` takes the workspace
-as `--workspace`. `zen worktree create <branch>` takes `--base default|current|<branch or commit>` or `--existing`, not both, and
-opens a workspace on it only with `--open` or `--focus`.
+as `--workspace`. `zen worktree create <branch>` takes `--base <branch or commit>`, `--current` or
+`--existing`, one at most, and opens a workspace on it only with `--open` or `--focus`.
 `zen worktree remove` takes a folder when it starts with `/`, `~` or `.`, and a branch or a
 folder's name otherwise. The worktree verbs run in `zen` itself, as Worktree verbs says. `zen` sends
 folders as absolute paths, read against its own folder, and refuses a `pane run --cwd` or
@@ -814,9 +814,9 @@ this Mac, and without one exit 3 before anything is made.
 - **`list`** prints the worktrees of the entry's repo, its main checkout left out:
   `{"worktrees":[{"path":"...","branch":"feat/x","head":"4f1c...","locked":false}]}`. `branch` is
   absent for a detached checkout.
-- **`create`** makes a worktree on a new branch cut from `--base`: `default`, the default branch,
-  unless `current` cuts it from what the entry's checkout is on. Any other base is a branch or
-  commit, and one git can't find fails. `--existing` checks out a branch that already exists. It
+- **`create`** makes a worktree on a new branch cut from the default branch. `--current` cuts it
+  from what the entry's checkout is on instead. `--base` names a branch or commit, including a
+  branch named `default` or `current`, and one git can't find fails. `--existing` checks out a branch that already exists. It
   copies the entry's `carry` into the worktree and writes no layout. `--open` then sends
   `worktree.open`, which adds the workspace to the layout. It prints
   `{"path":"...","carry":{"carried":[".env"],"skipped":[...]}}`, plus `window` and `workspace` when
