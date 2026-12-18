@@ -7,6 +7,8 @@ struct ServerPaneVerbs {
     let server: MachineServer
     var app: ControlClient?
     var shown: ViewResult?
+    // zen runs in a pane of another server, so this one can't say whether an agent called.
+    var callerIsElsewhere = false
 
     // With an app answering, the server is the one its view names, so `--socket` picks the instance and the view's
     // panes carry that server's addresses. The shell's terminal is the caller only on its own instance's server.
@@ -35,7 +37,10 @@ struct ServerPaneVerbs {
                 caller: client.caller != nil || ConnectionOptions.isSession(here.endpoint.session, of: $0)
                     ? here.caller : nil)
         }
-        return ServerPaneVerbs(server: server ?? here, app: client, shown: shown)
+        let serving = server ?? here
+        return ServerPaneVerbs(
+            server: serving, app: client, shown: shown,
+            callerIsElsewhere: here.caller != nil && serving.caller == nil)
     }
 
     func get(_ address: ControlAddress.Pane?) async throws(ZenFailure) -> ListResult.Pane {
@@ -75,7 +80,8 @@ struct ServerPaneVerbs {
         return ServerWaitAnswer.lastLines(text, count: lines, countingBlank: !fullScreen)
     }
 
-    // A send queued for a person answers `queued`; a send that waits answers how the turn it started ended.
+    // A send queued for a person answers `queued`; a send that waits answers how the turn it started ended. A held send
+    // keeps its force whatever the agent waits on by then, so an agent's forced one is never held.
     func send(
         _ text: String, to address: ControlAddress.Pane?, enter: Bool, force: Bool, waitSeconds: Int?
     ) async throws(ZenFailure) -> (queued: Bool, wait: WaitResult?) {
@@ -86,10 +92,12 @@ struct ServerPaneVerbs {
         return try await server.call { connection in
             let terminal = try await pane(address, on: connection)
             var request = TerminalSendRequest(text: text, enter: enter)
-            let caller = try await callerTerminal(connection)
-            request.force = force && Self.mayForce(into: terminal, from: caller)
-            request.queue = true
-            request.setAside = PaneSendRules.setAsideKey(text: text, enter: enter, agent: Self.agent(of: terminal))
+            let limited = force ? try await forcesOnlyQuestions(connection) : false
+            request.force = force && Self.mayForce(into: terminal, limited: limited)
+            request.queue = !(limited && request.force)
+            if request.queue {
+                request.setAside = PaneSendRules.setAsideKey(text: text, enter: enter, agent: Self.agent(of: terminal))
+            }
             request.caller = server.caller
             request.waitSeconds = waitSeconds
             let sent = try await refusingBlocked(
@@ -107,13 +115,13 @@ struct ServerPaneVerbs {
     func press(_ keys: [PaneKey], in address: ControlAddress.Pane?, force: Bool) async throws(ZenFailure) {
         try await server.call { connection in
             let terminal = try await pane(address, on: connection)
-            let caller = try await callerTerminal(connection)
-            let mayForce = Self.mayForce(into: terminal, from: caller)
+            let limited = force ? try await forcesOnlyQuestions(connection) : false
+            let mayForce = force && Self.mayForce(into: terminal, limited: limited)
             try await refusingBlocked(
                 terminal, startedOn: connection.coreID, nothing: "pressed", forced: force
             ) {
                 try await connection.press(
-                    keys.map(\.serverName), in: terminal.address, force: force && mayForce, caller: server.caller)
+                    keys.map(\.serverName), in: terminal.address, force: mayForce, caller: server.caller)
             }
         }
     }
@@ -169,10 +177,26 @@ struct ServerPaneVerbs {
         }
     }
 
-    // An agent can pass `--force` itself, or from a pane it starts, so from either it reaches only a question.
-    static func mayForce(into terminal: ServerTerminal, from caller: ServerTerminal?) -> Bool {
-        guard let caller, caller.parent != nil || runsAgent(caller) else { return true }
-        return terminal.status?.kind == "question"
+    private func forcesOnlyQuestions(_ connection: ServerConnection) async throws -> Bool {
+        guard let caller = server.caller else { return callerIsElsewhere }
+        return Self.forcesOnlyQuestions(
+            from: caller, among: try await connection.terminals(includingFinished: false))
+    }
+
+    static func mayForce(into terminal: ServerTerminal, limited: Bool) -> Bool {
+        !limited || terminal.status?.kind == "question"
+    }
+
+    // True for an agent's pane and any pane below one, and for a pane whose own record or parent's is gone, since an
+    // agent may have started it.
+    static func forcesOnlyQuestions(from caller: String, among live: [ServerTerminal]) -> Bool {
+        var seen: Set<String> = []
+        var address: String? = caller
+        while let next = address, seen.insert(next).inserted {
+            guard let terminal = live.first(where: { $0.address == next }), !runsAgent(terminal) else { return true }
+            address = terminal.parent
+        }
+        return false
     }
 
     private static func runsAgent(_ terminal: ServerTerminal) -> Bool {
@@ -180,6 +204,7 @@ struct ServerPaneVerbs {
             ListResult.Process.named(pid: $0.pid, name: $0.name, argv: $0.argv)?.program
         }
         return terminal.status != nil || AgentKey.of(program) != nil
+            || program.flatMap(AgentContext.Agent.init(rawValue:)) != nil
     }
 
     static func readsBetweenCommands(_ terminal: ServerTerminal) -> Bool { agent(of: terminal) == "pi" }

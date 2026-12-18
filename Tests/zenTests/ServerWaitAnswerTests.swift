@@ -101,25 +101,37 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertFalse(ServerPaneVerbs.readsBetweenCommands(try ServerTerminal.fixture([:])))
     }
 
-    func test_forceFromAnAgentReachesAQuestion_andNeverAPermissionOrALogin() throws {
-        let shell = try ServerTerminal.fixture([
-            "foreground": ["pid": 41, "name": "zsh", "argv": ["-zsh"], "cwd": "", "shell": true]
-        ])
-        let reporting = try ServerTerminal.fixture(["status": ["state": "working", "app": "pi"]])
-        let silent = try ServerTerminal.fixture([
-            "foreground": ["pid": 52, "name": "2.1.37", "argv": ["claude"], "cwd": "/repo", "shell": false]
-        ])
-        let started = try ServerTerminal.fixture(["parent": "t1"])
+    func test_limitedForceReachesAQuestion_andNeverAPermissionOrALogin() throws {
         for (kind, reaches) in [("question", true), ("permission", false), ("auth", false), (nil, false)] {
             var status = ["state": "blocked", "app": "claude-code"]
             status["kind"] = kind
             let target = try ServerTerminal.fixture(["address": "t9", "status": status])
-            let name = kind ?? "no kind"
-            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, from: reporting), reaches, name)
-            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, from: silent), reaches, name)
-            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, from: started), reaches, name)
-            XCTAssertTrue(ServerPaneVerbs.mayForce(into: target, from: shell), name)
-            XCTAssertTrue(ServerPaneVerbs.mayForce(into: target, from: nil), name)
+            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, limited: true), reaches, kind ?? "no kind")
+            XCTAssertTrue(ServerPaneVerbs.mayForce(into: target, limited: false), kind ?? "no kind")
+        }
+    }
+
+    func test_forceIsLimitedFromAnAgentsPaneAndBelow_notFromAPaneAPersonStarted() throws {
+        func pane(_ address: String, runs program: String = "zsh", parent: String? = nil) throws -> ServerTerminal {
+            var fields: [String: Any] = [
+                "address": address,
+                "foreground": ["pid": 52, "name": "2.1.37", "argv": [program], "cwd": "/repo", "shell": false],
+            ]
+            fields["parent"] = parent
+            return try .fixture(fields)
+        }
+        let live = [
+            try pane("t1"), try pane("t2", parent: "t1"),
+            try pane("t3", runs: "claude"), try pane("t4", parent: "t3"), try pane("t5", parent: "t4"),
+            try pane("t6", runs: "pi"), try pane("t7", runs: "agy"),
+            try pane("t8", parent: "t90"), try pane("t9", parent: "air/t1"),
+            try .fixture(["address": "t10", "status": ["state": "working", "app": "grok"]]),
+        ]
+        for address in ["t1", "t2"] {
+            XCTAssertFalse(ServerPaneVerbs.forcesOnlyQuestions(from: address, among: live), address)
+        }
+        for address in ["t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t91"] {
+            XCTAssertTrue(ServerPaneVerbs.forcesOnlyQuestions(from: address, among: live), address)
         }
     }
 
