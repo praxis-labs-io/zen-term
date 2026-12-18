@@ -698,8 +698,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **Closing the last tab closes its workspace, and the last workspace closes the window.** A
   close that takes the window with it confirms first, so the window never goes unannounced.
   `closeWorkspace` is the single path a workspace goes through: ⌘⌃W closes each of its tabs,
-  background ones first so nothing it closes is mounted, and the last tab's close lands on the
-  row that takes its place in `navigable`.
+  background ones first so nothing it closes is mounted. Closing the active workspace prefers
+  the next row on its machine, then the previous one there, before crossing machine sections.
 - **Window stack, back to front:** canvas, tool float, tab bar, dock and sidebar, toast
   stack, modal card. Toasts sit above floats so a toast about a float, such as a chord it blocks, stays
   visible; a card sits above toasts because it owns the keyboard. `closeModal()` in
