@@ -705,8 +705,9 @@ versions.
 Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close`,
 `zen tab new|select|rename|close`, `zen pane run|split|drawer|scratch|open|navigate|eval|console|focus|close|send|keys|interrupt|read|get|snapshot` and
 `zen worktree list|create|remove`, with `--focus` and `--force` for those fields.
-`zen machine ls` prints this machine's server's `machine.list` answer as JSON: the machines it has
-added, each with its name, state and facts. Add Machine in the app adds and removes them.
+`zen machine ls` prints the server's `machine.list` JSON with `here` set to the local machine name
+from the server handshake when available. `machines` lists added machines with their names, states
+and facts. Add Machine in the app adds and removes them.
 `zen action <name>` runs a keymap action. `zen awake on [--for <duration>]|off|status` goes to this
 machine's server, never the app: `on` and `off` hold and release the machine the caller's pane runs on,
 and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":"build","remaining":2700}],
@@ -730,8 +731,8 @@ taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reac
 those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
-It ends with how that agent should run a wait, and without `--agent`, how any agent should. Pi's plain text leaves
-that out, since its installed skill has it. `zen context --agent pi --native` is for an extension that adds
+It ends with how that agent should run a wait, and without `--agent`, how any agent should. Pi's plain text is for
+the extension and skill earlier builds installed, and leaves that out, since that skill has it. `zen context --agent pi --native` is for an extension that adds
 `zen guide skill` itself: it carries addresses and Pi's facts, with no names and no step to load the skill.
 `zen guide [<topic>]` prints Markdown that ships with `zen`: how to do one kind of work (`run`, `helpers`, `pages`,
 `show`, `machines`, `awake`, `layout`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
@@ -740,11 +741,12 @@ that out, since its installed skill has it. `zen context --agent pi --native` is
 JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads the hook's input from
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
 Input without both ids gets the message.
-`zen setup claude`, `zen setup pi`, and `zen setup agy` install a user skill and session
-integration for their agent. Each takes `--remove`. Use `--keep-edits` to install
+`zen setup claude`, `zen setup pi`, and `zen setup agy` install zen's integration for
+their agent: a skill and a session hook, or for Pi an extension alone. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
 newer, or current integration and exits successfully. Without it, the command replaces
-an unedited copy from any build.
+an unedited copy from any build. `zen setup pi` removes an untouched `skills/zen/SKILL.md` that an earlier build
+installed, names one it keeps, and says to run `/reload` in open Pi sessions after a change.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
 `hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
 `zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without

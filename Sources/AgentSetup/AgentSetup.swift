@@ -24,10 +24,15 @@ public struct AgentSetup: Sendable {
         }
     }
 
+    private enum RetiredSkill: Equatable {
+        case absent, shipped, unrecognized
+    }
+
     private let agent: ManagedAgent
     private let configRoot: URL
     private let copies: [OwnedCopy]
     private let stampURL: URL
+    private let retiredSkillURL: URL?
     public let files: BundledAgentFiles
 
     public init(
@@ -46,13 +51,14 @@ public struct AgentSetup: Sendable {
                 label: file.label, pruneParent: file.pruneParent)
         }
         stampURL = root.appendingPathComponent(agent.stampPath)
+        retiredSkillURL = agent.retiredSkillPath.map(root.appendingPathComponent)
     }
 
     public func state() throws(AgentSetupError) -> AgentSetupState {
         try state(forStartup: false)
     }
 
-    // Startup treats unrecognized files as edits even when Settings reports that setup owns nothing.
+    // Startup treats unrecognized owned files as edits even when Settings reports that setup owns nothing.
     public func startupState(preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
         try state(forStartup: true, preservingLinks: preservingLinks)
     }
@@ -69,12 +75,20 @@ public struct AgentSetup: Sendable {
             return .edited
         }
         let installed = try installedCopies()
+        let retired = try retiredSkill()
         let plugin = try readPluginStamp()
         let protectEdits = !agent.permitsReplacingEdits
         let recognized = zip(installed, copies).map { recognizes($0, $1, plugin: plugin.stamp) }
         if protectEdits, try isFromNewerBuild(installed, plugin: plugin.stamp) { return .newer }
         if registration?.hasOwnEntry() != true {
-            if installed.allSatisfy({ $0 == nil }) { return forStartup && plugin.edited ? .edited : .notInstalled }
+            if installed.allSatisfy({ $0 == nil }) {
+                switch retired {
+                case .absent: return forStartup && plugin.edited ? .edited : .notInstalled
+                case .unrecognized where try contents(of: stampURL) == nil:
+                    return .notInstalled
+                case .shipped, .unrecognized: break
+                }
+            }
             if agent == .agy, plugin.stamp == nil, !recognized.contains(true) {
                 return forStartup ? .edited : .notInstalled
             }
@@ -84,16 +98,57 @@ public struct AgentSetup: Sendable {
         guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
             if preservingLinks,
                 registration?.hasOwnEntry() != true || registrationIsCurrent,
-                zip(installed, recognized).allSatisfy({ $0.0 == nil || $0.1 }),
+                zip(installed, recognized).allSatisfy({ $0.0 == nil || $0.1 }), retired != .unrecognized,
                 (try? contents(of: stampURL) == nil) == true
             {
                 return .outdated
             }
             return .edited
         }
-        if installed == files.contents.map(Optional.some) { return .current }
+        let matchesBuild = installed == files.contents.map(Optional.some)
+        if matchesBuild, retired == .absent { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
-        return recognized.allSatisfy { $0 } ? .outdated : .edited
+        if matchesBuild { return retired == .shipped ? .outdated : .conflict }
+        let recognizedOldCopies = recognized.allSatisfy { $0 }
+        let ownedStampMatches: Bool
+        if recognizedOldCopies, retired == .unrecognized {
+            ownedStampMatches = try stampMatchesOwnedCopies(installed)
+        } else {
+            ownedStampMatches = false
+        }
+        if recognizedOldCopies, retired != .unrecognized || ownedStampMatches { return .outdated }
+        return .edited
+    }
+
+    private func stampMatchesOwnedCopies(_ installed: [Data?]) throws(AgentSetupError) -> Bool {
+        let data = installed.compactMap { $0 }
+        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return false }
+        let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        return fields.count == 2 && BundledAgentFiles.version(of: data) == fields[1]
+    }
+
+    /// The zen skill where an earlier setup put one, when it has edits, is a link or never shipped. Setup keeps it.
+    public func keptSkill() throws(AgentSetupError) -> URL? {
+        try retiredSkill() == .unrecognized ? retiredSkillURL : nil
+    }
+
+    private func retiredSkill() throws(AgentSetupError) -> RetiredSkill {
+        guard let url = retiredSkillURL else { return .absent }
+        if isSymbolicLink(url) { return .unrecognized }
+        let data: Data
+        do {
+            guard let contents = try contents(of: url) else { return .absent }
+            data = contents
+        } catch {
+            return .unrecognized
+        }
+        let folder = url.deletingLastPathComponent()
+        if isSymbolicLink(folder) || isSymbolicLink(folder.deletingLastPathComponent()) { return .unrecognized }
+        return files.isShipped(data) ? .shipped : .unrecognized
+    }
+
+    private func isSymbolicLink(_ url: URL) -> Bool {
+        (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
     }
 
     private func followsSymbolicLink(_ url: URL) -> Bool {
@@ -121,6 +176,7 @@ public struct AgentSetup: Sendable {
         var changes: [String] = []
         for copy in copies {
             if let verb = try place(copy.contents, at: copy.url) {
+                guard try contents(of: copy.url) == copy.contents else { throw .unverified(copy.url) }
                 changes.append("\(verb) \(copy.label) at \(copy.url.path)")
             }
         }
@@ -139,7 +195,14 @@ public struct AgentSetup: Sendable {
         } else if let build = files.build {
             _ = try place(Data("\(build) \(files.version)\n".utf8), at: stampURL)
         }
+        if let removed = try deleteRetiredSkill() { changes.append(removed) }
         return changes
+    }
+
+    private func deleteRetiredSkill() throws(AgentSetupError) -> String? {
+        guard let url = retiredSkillURL, try retiredSkill() == .shipped, try delete(url) else { return nil }
+        _ = rmdir(url.deletingLastPathComponent().path)
+        return "Removed the zen skill from \(url.path)"
     }
 
     public func remove() throws(AgentSetupError) -> [String] {
@@ -161,6 +224,7 @@ public struct AgentSetup: Sendable {
             if copy.pruneParent, agent != .agy { _ = rmdir(copy.url.deletingLastPathComponent().path) }
             changes.append("Removed \(copy.label) from \(copy.url.path)")
         }
+        if let removed = try deleteRetiredSkill() { changes.append(removed) }
         let removedStamp = plugin.edited ? false : try delete(stampURL)
         if agent == .agy, removedStamp || !changes.isEmpty {
             for copy in copies where copy.pruneParent {
@@ -216,7 +280,10 @@ public struct AgentSetup: Sendable {
         let data = installed.compactMap { $0 }
         guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return nil }
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
-        guard fields.count == 2, fields[1] == BundledAgentFiles.version(of: data) else { return nil }
+        guard fields.count == 2 else { return nil }
+        var layouts = [data]
+        if let url = retiredSkillURL, let skill = try? contents(of: url) { layouts.append([skill] + data) }
+        guard layouts.contains(where: { BundledAgentFiles.version(of: $0) == fields[1] }) else { return nil }
         return Int(fields[0])
     }
 

@@ -799,12 +799,15 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **What an agent knows about zen lives in the `zen` binary.** `ZenGuide` reads `Sources/AgentSetup/Shared`: one
   short skill with the rules an agent must know before it acts, which Claude and Antigravity install and
   `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
-  What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi still installs a skill of its own.
+  What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi installs an extension and no skill.
 - **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
   `ManagedAgent` (`claude`, `pi`, `agy`) by owned files, edit policy
   and optional JSON hook registration (`HookRegistration`). Each integration tracks
   ownership with shipped SHA-256 digests (`shipped-digests.txt`) and a build stamp so auto-updates
-  never overwrite local edits or downgrade a newer build. `AgentCodeSetup`, `AgentSetupOffer`,
+  never overwrite local edits or downgrade a newer build. Pi's setup also removes the skill earlier builds
+  installed (`ManagedAgent.retiredSkillPath`), once the extension and stamp are in place and only when its digest
+  shipped. It keeps an edited or linked one, which reads as `.conflict` beside a current extension.
+  `AgentCodeSetup`, `AgentSetupOffer`,
   `AgentSetupToasts` and `SettingsGeneralSection` drive Settings rows, once-per-launch offers and
   silent updates for untouched outdated installs across all three agents. In `zen`, `AgentLauncher`
   puts the folder `zen` runs from first on `PATH` and replaces `zen` with the agent for `zen agy`.

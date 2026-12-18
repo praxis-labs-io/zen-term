@@ -11,13 +11,18 @@ struct SetupKeepEditsTests {
 
     private let skill = Data("current skill".utf8)
 
+    private func mainFile(of agent: ManagedAgent) -> (path: String, label: String) {
+        agent == .pi ? ("extensions/zenterm.js", "the Pi extension") : ("skills/zen/SKILL.md", "the zen skill")
+    }
+
     private func setup(
         _ agent: ManagedAgent, in root: URL, build: Int, skill: Data, arguments: [String] = []
     ) throws -> [String] {
         let configKey = try #require(agent.configEnvironmentKey)
         let environment = ["HOME": root.path, configKey: root.path]
         let digests: Set<String> = ["b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"]
-        let files = BundledAgentFiles([skill, Data("session integration".utf8)], shippedDigests: digests, build: build)
+        let contents = agent == .pi ? [skill] : [skill, Data("session integration".utf8)]
+        let files = BundledAgentFiles(contents, shippedDigests: digests, build: build)
         let command = try #require(
             try Zen.parseAsRoot(["setup", agent.rawValue] + arguments) as? any AgentSetupCommand)
         return try command.changes(environment: environment, files: files)
@@ -36,9 +41,9 @@ struct SetupKeepEditsTests {
         case .outdated: _ = try setup(agent, in: root, build: 9, skill: Data("older skill".utf8))
         case .edited:
             _ = try setup(agent, in: root, build: 10, skill: skill)
-            try Data([0xff, 0x00, 0x0a]).write(to: root.appendingPathComponent("skills/zen/SKILL.md"))
+            try Data([0xff, 0x00, 0x0a]).write(to: root.appendingPathComponent(mainFile(of: agent).path))
         case .newer: _ = try setup(agent, in: root, build: 11, skill: Data("newer skill".utf8))
-        case .current: _ = try setup(agent, in: root, build: 10, skill: skill)
+        case .current, .conflict: _ = try setup(agent, in: root, build: 10, skill: skill)
         }
     }
 
@@ -48,16 +53,16 @@ struct SetupKeepEditsTests {
             .appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try prepare(state, for: agent, in: root)
-        let skillPath = root.appendingPathComponent("skills/zen/SKILL.md")
+        let skillPath = root.appendingPathComponent(mainFile(of: agent).path)
         let paths = try installedPaths(in: root)
         let original = try paths.map { try Data(contentsOf: $0) }
         let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
         switch state {
         case .notInstalled, .outdated:
             let verb = state == .notInstalled ? "Installed" : "Updated"
-            #expect(result.first == "\(verb) the zen skill at \(skillPath.path)")
+            #expect(result.first == "\(verb) \(mainFile(of: agent).label) at \(skillPath.path)")
             #expect(try Data(contentsOf: skillPath) == skill)
-        case .edited, .newer, .current:
+        case .edited, .newer, .conflict, .current:
             #expect(result.count == 1)
             #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: \(state). ") == true)
             #expect(result.first?.contains("Run `zen setup \(agent.rawValue)`") == (state == .newer))
@@ -72,12 +77,12 @@ struct SetupKeepEditsTests {
             .appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try prepare(state, for: agent, in: root)
-        let skillPath = root.appendingPathComponent("skills/zen/SKILL.md")
+        let skillPath = root.appendingPathComponent(mainFile(of: agent).path)
         let result = try setup(agent, in: root, build: 10, skill: skill)
         let prefix =
             switch state {
             case .notInstalled: "Installed"
-            case .current: "Nothing to change:"
+            case .conflict, .current: "Nothing to change:"
             case .outdated, .edited, .newer: "Updated"
             }
         #expect(result.first?.hasPrefix(prefix) == true)
@@ -117,11 +122,12 @@ struct SetupKeepEditsTests {
         #expect(try Data(contentsOf: path) == skill)
     }
 
-    @Test(arguments: agents)
-    func setupResumesWhenOnlyTheShippedSkillWasWritten(agent: ManagedAgent) throws {
+    @Test
+    func setupResumesWhenOnlyTheShippedSkillWasWritten() throws {
+        let agent = ManagedAgent.claude
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let path = root.appendingPathComponent("skills/zen/SKILL.md")
+        let path = root.appendingPathComponent(mainFile(of: agent).path)
         try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try skill.write(to: path)
 
@@ -183,7 +189,7 @@ struct SetupKeepEditsTests {
     func setupPreservesSymbolicLinks(agent: ManagedAgent, targetExists: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let path = root.appendingPathComponent("skills/zen/SKILL.md")
+        let path = root.appendingPathComponent(mainFile(of: agent).path)
         let target = root.appendingPathComponent("managed-skill.md")
         if targetExists {
             try prepare(.outdated, for: agent, in: root)
@@ -207,7 +213,8 @@ struct SetupKeepEditsTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try prepare(.outdated, for: agent, in: root)
-        let folder = root.appendingPathComponent("skills/zen")
+        let file = root.appendingPathComponent(mainFile(of: agent).path)
+        let folder = file.deletingLastPathComponent()
         let target = root.appendingPathComponent("managed-skill")
         try FileManager.default.moveItem(at: folder, to: target)
         try FileManager.default.createSymbolicLink(at: folder, withDestinationURL: target)
@@ -216,7 +223,7 @@ struct SetupKeepEditsTests {
 
         #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: folder.path) == target.path)
-        #expect(try Data(contentsOf: target.appendingPathComponent("SKILL.md")) == Data("older skill".utf8))
+        #expect(try Data(contentsOf: target.appendingPathComponent(file.lastPathComponent)) == Data("older skill".utf8))
     }
 
     @Test(arguments: agents, [false, true])
@@ -234,7 +241,8 @@ struct SetupKeepEditsTests {
 
         #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == target.path)
-        #expect(try Data(contentsOf: config.appendingPathComponent("skills/zen/SKILL.md")) == Data("older skill".utf8))
+        #expect(
+            try Data(contentsOf: config.appendingPathComponent(mainFile(of: agent).path)) == Data("older skill".utf8))
     }
 
     @Test(arguments: [false, true])
@@ -253,6 +261,47 @@ struct SetupKeepEditsTests {
         #expect(result.first?.hasPrefix("Skipped Claude Code setup: edited. ") == true)
         #expect(try Data(contentsOf: target) == malformed)
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("skills/zen/SKILL.md").path))
+    }
+
+    @Test
+    func piReplacesAnUntouchedPriorPairAndKeepsAnEditedSkill() throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let oldSkill = root.appendingPathComponent("skills/zen/SKILL.md")
+        let extensionFile = root.appendingPathComponent("extensions/zenterm.js")
+        func writePair(skill: String) throws {
+            for (url, text) in [(oldSkill, skill), (extensionFile, "older skill")] {
+                try FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: url)
+            }
+        }
+        func keepEdits() throws -> [String] {
+            try setup(.pi, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+        }
+
+        try writePair(skill: "older skill")
+        let reload = "Run /reload in each open Pi session to apply this."
+        #expect(
+            try keepEdits() == [
+                "Updated the Pi extension at \(extensionFile.path)", "Removed the zen skill from \(oldSkill.path)",
+                reload,
+            ])
+        #expect(
+            try keepEdits() == ["Skipped Pi setup: current. The installed integration matches this build."])
+
+        try writePair(skill: "my skill")
+        let skipped = try keepEdits()
+        #expect(skipped.first?.hasPrefix("Skipped Pi setup: edited. ") == true)
+        #expect(skipped.last?.hasPrefix("Kept the skill at \(oldSkill.path)") == true)
+        #expect(try Data(contentsOf: extensionFile) == Data("older skill".utf8))
+
+        let replaced = try setup(.pi, in: root, build: 10, skill: skill)
+        #expect(replaced.contains(reload))
+        #expect(replaced.last?.hasPrefix("Kept the skill at \(oldSkill.path)") == true)
+        #expect(try Data(contentsOf: oldSkill) == Data("my skill".utf8))
+        #expect(try keepEdits().first?.hasPrefix("Skipped Pi setup: conflict. ") == true)
     }
 
     @Test(arguments: agents)

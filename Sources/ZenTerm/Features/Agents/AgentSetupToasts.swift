@@ -30,7 +30,7 @@ final class AgentSetupToasts {
         let message =
             switch agent {
             case .claude: "New Claude sessions load the zen skill."
-            case .pi: "New Pi sessions load the zen skill."
+            case .pi: "New Pi sessions know how to use zen.\nRun /reload in open ones."
             case .agy: "New Antigravity sessions\nload the zen skill."
             }
         return ToastContent(variant: .positive, title: "\(agent.displayName) Can Use zen", message: message)
@@ -40,10 +40,17 @@ final class AgentSetupToasts {
         let message =
             switch agent {
             case .claude: "New Claude sessions load it."
-            case .pi: "New Pi sessions load it."
+            case .pi: "New Pi sessions load it.\nRun /reload in open ones."
             case .agy: "New Antigravity sessions load it."
             }
         return ToastContent(variant: .info, title: "Updated zen for \(agent.displayName)", message: message)
+    }
+
+    static func keptSkillToast() -> ToastContent {
+        ToastContent(
+            variant: .warning, title: "Pi Has Another zen Skill",
+            message:
+                "The extension is installed. Move\nskills/zen/SKILL.md aside, then run\n/reload in open Pi sessions.")
     }
 
     static func failureToast(title: String, reason: String) -> ToastContent {
@@ -51,11 +58,12 @@ final class AgentSetupToasts {
     }
 
     static func setupPrompt(for agent: ManagedAgent, in folder: String) -> AgentSetupPrompt {
-        let integration = agent == .pi ? "a Pi extension" : "a session hook"
         let message =
-            agent == .agy
-            ? "Install the zen skill and session hook\nin Antigravity's plugin folder."
-            : "The zen skill and \(integration),\nin \(folder)"
+            switch agent {
+            case .claude: "The zen skill and a session hook,\nin \(folder)"
+            case .pi: "A Pi extension, in \(folder)"
+            case .agy: "Install the zen skill and session hook\nin Antigravity's plugin folder."
+            }
         return AgentSetupPrompt(
             title: "Teach \(agent.displayName) to Use zen?", message: message,
             confirm: "Set Up", decline: "Don't Ask Again")
@@ -64,7 +72,9 @@ final class AgentSetupToasts {
     static func updatePrompt(for agent: ManagedAgent) -> AgentSetupPrompt {
         AgentSetupPrompt(
             title: "Update zen for \(agent.displayName)?",
-            message: "Your zen setup has changes, and\nupdating replaces them.",
+            message: agent == .pi
+                ? "Your zen setup has changes. Updating\nreplaces the extension and keeps\na skill you edited."
+                : "Your zen setup has changes, and\nupdating replaces them.",
             confirm: "Update", decline: "Skip This Version")
     }
 
@@ -101,6 +111,8 @@ final class AgentSetupToasts {
                 toast.map { self?.toasts()?.dismiss($0) }
                 AgentCodeSetup.refresh(agent, applying: .install) { [weak self] result in
                     switch result {
+                    case .success(.conflict):
+                        _ = self?.showSticky(Self.keptSkillToast(), actions: [])
                     case .success:
                         self?.toasts()?.show(updating ? Self.updatedToast(for: agent) : Self.setUpToast(for: agent))
                     case .failure(let error):

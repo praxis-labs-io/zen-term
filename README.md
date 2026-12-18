@@ -37,8 +37,8 @@ sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 ```
 
 `zen setup claude`, `zen setup pi`, and `zen setup agy` teach these agents to use `zen`.
-Each installs a zen skill plus its agent integration. Use `--keep-edits` to skip
-edited, newer, or current integrations, or `--remove` to uninstall. The skill shows the agent how to start helpers and
+Claude Code and Antigravity get a zen skill and a session hook, and Pi gets an extension. Use `--keep-edits` to skip
+edited, newer, or current integrations, or `--remove` to uninstall. Each shows its agent how to start helpers and
 long-running commands in panes and wait on them. ZenTerm offers setup when it
 sees one of these agents start in a pane, and Settings > General installs or removes each setup.
 The Antigravity offer uses the profile ZenTerm started the pane with.
@@ -149,8 +149,8 @@ on you or finished its turn.
 
 An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
 The helper runs in a float you open from its row, so you can watch it or step in.
-`zen setup claude`, `zen setup pi`, and `zen setup agy` install the zen skill
-and session integration for their agents. Use `--keep-edits` to install missing or outdated integrations.
+`zen setup claude`, `zen setup pi`, and `zen setup agy` install zen's
+integration for their agents. Use `--keep-edits` to install missing or outdated integrations.
 For Antigravity, `zen setup agy` installs the zen plugin in `~/.gemini/config/plugins/zen`.
 New Antigravity sessions load the `zen` skill and receive pane context on their first turn.
 Launch Antigravity from a ZenTerm pane with `zen agy` to allow `zen` commands for that session

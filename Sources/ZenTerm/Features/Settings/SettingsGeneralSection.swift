@@ -135,7 +135,9 @@ final class SettingsGeneralSection: SettingsFormSection {
         }
         switch agent {
         case .claude: return "Skill and session hook in \(folder)"
-        case .pi: return "Skill and extension in \(folder)"
+        case .pi:
+            return state == .conflict
+                ? "Move skills/zen/SKILL.md out of \(folder)" : "Extension in \(folder)"
         case .agy: return "Plugin in \(folder)"
         }
     }
@@ -144,10 +146,12 @@ final class SettingsGeneralSection: SettingsFormSection {
         switch state {
         case .outdated: "An older version is installed"
         case .edited:
-            agent.permitsReplacingEdits
-                ? "Updating replaces your edits"
-                : "Move any edited files aside, then update"
-        case .notInstalled, .newer, .current: nil
+            switch agent {
+            case .claude: "Updating replaces your edits"
+            case .pi: "Updating replaces the extension"
+            case .agy: "Move any edited files aside, then update"
+            }
+        case .notInstalled, .newer, .conflict, .current: nil
         }
     }
 

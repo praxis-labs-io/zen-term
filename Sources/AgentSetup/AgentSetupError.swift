@@ -23,6 +23,10 @@ public struct AgentSetupError: Error, Equatable, Sendable {
         AgentSetupError(message: "Couldn't write \(url.path): \(error.localizedDescription)")
     }
 
+    static func unverified(_ url: URL) -> AgentSetupError {
+        AgentSetupError(message: "\(url.path) changed while setup wrote it. Run setup again.")
+    }
+
     static func unreadable(_ url: URL, _ error: Error) -> AgentSetupError {
         AgentSetupError(message: "Couldn't read \(url.path): \(error.localizedDescription)")
     }

@@ -15,12 +15,11 @@ final class AuxiliaryPaneSkillTests: XCTestCase {
         return skill
     }
 
-    func test_everyBundledSkillAcceptsItsDigest_andClaudeAndAntigravityShareTheOneZenGuidePrints() throws {
+    func test_claudeAndAntigravityShipTheSkillZenGuidePrints() throws {
         let shared = Data(try XCTUnwrap(ZenGuide.skill.text(beside: zen)).utf8)
 
         XCTAssertEqual(try skill(for: .claude), shared)
         XCTAssertEqual(try skill(for: .agy), shared)
-        XCTAssertTrue(try skill(for: .pi).starts(with: Data("---\nname: zen\n".utf8)))
     }
 
     func test_everyGuideHasText_andTheSkillNamesEachOneAnAgentReadsBeforeItWorks() throws {

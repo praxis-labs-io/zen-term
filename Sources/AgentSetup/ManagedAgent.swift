@@ -54,11 +54,10 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
 
     var ownedFiles: [OwnedFile] {
         let skill = OwnedFile(
-            path: "skills/zen/SKILL.md", label: "the zen skill", pruneParent: true,
-            resourceFolder: self == .pi ? nil : ZenGuide.resourceFolder)
+            path: Self.skillPath, label: "the zen skill", pruneParent: true, resourceFolder: ZenGuide.resourceFolder)
         switch self {
         case .claude: return [skill, OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook")]
-        case .pi: return [skill, OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
+        case .pi: return [OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]
         case .agy:
             return [
                 OwnedFile(path: BundledAgentFiles.shippedDigestsFileName, label: "the shipped digests"),
@@ -69,6 +68,10 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
             ]
         }
     }
+
+    var retiredSkillPath: String? { self == .pi ? Self.skillPath : nil }
+
+    private static let skillPath = "skills/zen/SKILL.md"
 
     var stampPath: String {
         switch self {

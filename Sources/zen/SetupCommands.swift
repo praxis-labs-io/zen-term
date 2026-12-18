@@ -39,11 +39,12 @@ struct SetupCommands: ParsableCommand {
     struct PiAgent: AgentSetupCommand {
         static let configuration = CommandConfiguration(
             commandName: "pi",
-            abstract: "Install or update the zen skill and extension for Pi, and print what changed.",
+            abstract: "Install or update the zen extension for Pi, and print what changed.",
             discussion: """
-                Writes skills/zen/SKILL.md and extensions/zenterm.js in $PI_CODING_AGENT_DIR, or ~/.pi/agent \
-                when it is unset. ZenTerm updates both when Pi starts after an app update, and asks first when \
-                either has edits. This command replaces them without asking.
+                Writes extensions/zenterm.js in $PI_CODING_AGENT_DIR, or ~/.pi/agent when it is unset, and \
+                removes the skills/zen/SKILL.md an earlier ZenTerm installed. ZenTerm updates the extension when \
+                Pi starts after an app update, and asks first when it has edits. This command replaces it \
+                without asking. It keeps a skill that has edits or is a link, and says so.
                 """)
 
         @OptionGroup var options: Options
@@ -89,16 +90,32 @@ extension AgentSetupCommand {
         do {
             if options.remove {
                 let changes = try setup.remove()
-                return changes.isEmpty ? ["Nothing to remove: zen isn't set up for \(agent.displayName)."] : changes
+                if changes.isEmpty { return ["Nothing to remove: zen isn't set up for \(agent.displayName)."] }
+                return changes + reloadNotice + keptSkillNotice(try setup.keptSkill())
             }
             if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason(for: agent) {
-                return ["Skipped \(agent.displayName) setup: \(reason)"]
+                return ["Skipped \(agent.displayName) setup: \(reason)"] + keptSkillNotice(try setup.keptSkill())
             }
             let changes = try setup.install(replacingAnyBuild: !options.keepEdits)
-            return changes.isEmpty ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes
+            let lines =
+                changes.isEmpty
+                ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes + reloadNotice
+            return lines + keptSkillNotice(try setup.keptSkill())
         } catch {
             throw .app(error.message)
         }
+    }
+
+    private var reloadNotice: [String] {
+        Self.agent == .pi ? ["Run /reload in each open Pi session to apply this."] : []
+    }
+
+    private func keptSkillNotice(_ url: URL?) -> [String] {
+        guard let url else { return [] }
+        return [
+            "Kept the skill at \(url.path): it has edits, is a link or came from another build. "
+                + "Pi loads it until you move it aside."
+        ]
     }
 }
 
@@ -110,6 +127,7 @@ extension AgentSetupState {
         case .newer:
             "newer. A newer ZenTerm build installed this integration. "
                 + "Run `zen setup \(agent.rawValue)` to replace it."
+        case .conflict: "conflict. The extension matches this build, and an unrecognized zen skill is beside it."
         case .current: "current. The installed integration matches this build."
         }
     }

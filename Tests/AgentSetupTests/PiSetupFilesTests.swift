@@ -20,7 +20,6 @@ final class PiSetupFilesTests: XCTestCase {
         let contents = root.appendingPathComponent("ZenTerm.app/Contents")
         let pi = contents.appendingPathComponent("Resources/\(BundledAgentFiles.bundleName).bundle/Pi")
         try FileManager.default.createDirectory(at: pi, withIntermediateDirectories: true)
-        try Data("skill".utf8).write(to: pi.appendingPathComponent("SKILL.md"))
         try Data("extension".utf8).write(to: pi.appendingPathComponent("zenterm.js"))
         try Data("aaa\nbbb\n".utf8).write(to: pi.appendingPathComponent(BundledAgentFiles.shippedDigestsFileName))
         try Data(
@@ -42,67 +41,11 @@ final class PiSetupFilesTests: XCTestCase {
         BundledAgentFiles.bundled(for: .pi, beside: buildFolder.appendingPathComponent("zen"))
     }
 
-    private func runExtension(environment: [String: String]) throws -> [String: String] {
-        let extensionFile = root.appendingPathComponent("zenterm.mjs")
-        try XCTUnwrap(shipped).contents[1].write(to: extensionFile)
-        let harness = root.appendingPathComponent("harness.mjs")
-        try Data(
-            """
-            import { pathToFileURL } from "node:url";
-            const handlers = new Map();
-            const pi = { on(name, handler) { handlers.set(name, handler); } };
-            const module = await import(pathToFileURL(process.argv[2]).href);
-            module.default(pi);
-            await handlers.get("session_start")({}, {});
-            const event = { systemPromptOptions: { sections: {} } };
-            await handlers.get("before_agent_start")(event, {});
-            console.log(JSON.stringify(event.systemPromptOptions.sections));
-            """.utf8
-        ).write(to: harness)
-        let bin = root.appendingPathComponent("bin")
-        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        let zen = bin.appendingPathComponent("zen")
-        try Data(
-            """
-            #!/bin/bash
-            case "$*" in
-              "context --agent pi") [ -n "$ZEN_TEST_CONTEXT" ] || exit 1; printf '%s\n' "$ZEN_TEST_CONTEXT" ;;
-              *) exit 1 ;;
-            esac
-            """.utf8
-        ).write(to: zen)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: zen.path)
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["node", harness.path, extensionFile.path]
-        var processEnvironment = ProcessInfo.processInfo.environment
-        processEnvironment["HC_TERMINAL_ID"] = nil
-        processEnvironment["ZEN_TEST_CONTEXT"] = nil
-        processEnvironment.merge(environment) { _, new in new }
-        processEnvironment["PATH"] = "\(bin.path):\(processEnvironment["PATH"] ?? "/usr/bin:/bin")"
-        process.environment = processEnvironment
-        let output = Pipe()
-        let errors = Pipe()
-        process.standardOutput = output
-        process.standardError = errors
-        do {
-            try process.run()
-        } catch {
-            throw XCTSkip("Node is needed to execute the shipped Pi extension: \(error.localizedDescription)")
-        }
-        process.waitUntilExit()
-        let errorText = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        XCTAssertEqual(process.terminationStatus, 0, errorText)
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: String])
-    }
-
     func test_readsTheFilesInTheAppsResources() throws {
         XCTAssertEqual(
             BundledAgentFiles.bundled(for: .pi, beside: try makeApp()),
             BundledAgentFiles(
-                [Data("skill".utf8), Data("extension".utf8)],
+                [Data("extension".utf8)],
                 shippedDigests: ["aaa", "bbb"], build: 412))
     }
 
@@ -118,48 +61,47 @@ final class PiSetupFilesTests: XCTestCase {
     func test_aBuildFromSourceReadsTheBundleBesideIt() throws {
         let files = try XCTUnwrap(shipped)
 
-        XCTAssertTrue(String(decoding: files.contents[0], as: UTF8.self).hasPrefix("---\nname: zen\n"))
-        XCTAssertTrue(String(decoding: files.contents[1], as: UTF8.self).contains("before_agent_start"))
+        XCTAssertEqual(files.contents.count, 1)
+        XCTAssertTrue(String(decoding: files.contents[0], as: UTF8.self).contains("before_agent_start"))
     }
 
-    func test_theShippedListNamesTheSkillAndExtensionThisBuildShips() throws {
+    func test_theShippedListNamesTheExtensionThisBuildShips() throws {
         let files = try XCTUnwrap(shipped)
 
-        for (name, data) in [("SKILL.md", files.contents[0]), ("zenterm.js", files.contents[1])] {
-            let digest = BundledAgentFiles.digest(of: data)
-            XCTAssertTrue(
-                files.isShipped(data),
-                "\(name) changed. Add the line \(digest) to Sources/AgentSetup/Pi/"
-                    + "\(BundledAgentFiles.shippedDigestsFileName), so the next build can replace this copy.")
-        }
+        let digest = BundledAgentFiles.digest(of: files.contents[0])
+        XCTAssertTrue(
+            files.isShipped(files.contents[0]),
+            "zenterm.js changed. Add the line \(digest) to Sources/AgentSetup/Pi/"
+                + "\(BundledAgentFiles.shippedDigestsFileName), so the next build can replace this copy.")
     }
 
-    func test_theExtensionSaysNothingOutsideAPane() throws {
-        XCTAssertTrue(try runExtension(environment: ["ZEN_TEST_CONTEXT": "context"]).isEmpty)
+    func test_theShippedListStillNamesTheLastSkillPiInstalled() throws {
+        let lastSkill = "cafbb82058115559fb9a467be1998de9c3bebf74faaf923159a811148af6e5a0"
+
+        XCTAssertTrue(try XCTUnwrap(shipped).shippedDigests.contains(lastSkill))
     }
 
-    func test_theExtensionInjectsZensContext_inAPaneWithNoAppSocket() throws {
-        let sections = try runExtension(
-            environment: ["HC_TERMINAL_ID": "t7", "ZEN_TEST_CONTEXT": "This session runs in ZenTerm pane t7."])
+    func test_theBootstrapPassesItsNodeTests() throws {
+        let repository = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["node", "--test", "bin/tests/pi-bootstrap.mjs"]
+        process.currentDirectoryURL = repository
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
 
-        XCTAssertEqual(sections["zenterm"], "This session runs in ZenTerm pane t7.")
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+
+        XCTAssertEqual(process.terminationStatus, 0, text)
     }
 
-    func test_theExtensionSaysNothingWhenZenHasNoContext() throws {
-        XCTAssertTrue(try runExtension(environment: ["HC_TERMINAL_ID": "t7"]).isEmpty)
-    }
-
-    func test_theExtensionReadsNoPaneJSON() throws {
-        let extensionFile = String(decoding: try XCTUnwrap(shipped).contents[1], as: UTF8.self)
-
-        XCTAssertFalse(extensionFile.contains("JSON.parse"))
-        XCTAssertFalse(extensionFile.contains("ZEN_CONTROL_SOCK"))
-    }
-
-    func test_shippedCopiesHaveNoEmDashes() throws {
+    func test_theShippedExtensionHasNoEmDashes() throws {
         let files = try XCTUnwrap(shipped)
 
         XCTAssertFalse(String(decoding: files.contents[0], as: UTF8.self).contains("\u{2014}"))
-        XCTAssertFalse(String(decoding: files.contents[1], as: UTF8.self).contains("\u{2014}"))
     }
 }

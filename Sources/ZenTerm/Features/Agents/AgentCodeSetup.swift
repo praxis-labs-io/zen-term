@@ -46,7 +46,7 @@ enum AgentCodeSetup {
             switch try setup.startupState() {
             case .notInstalled: return .notInstalled
             case .edited: return agent.permitsReplacingEdits ? .edited(version: setup.files.version) : .current
-            case .current, .newer: return .current
+            case .current, .newer, .conflict: return .current
             case .outdated:
                 do throws(AgentSetupError) {
                     _ = try setup.install()
