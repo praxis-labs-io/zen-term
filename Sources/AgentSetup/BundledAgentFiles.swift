@@ -38,27 +38,19 @@ public struct BundledAgentFiles: Equatable, Sendable {
     public static func bundled(
         for agent: ManagedAgent, beside executable: URL? = Bundle.main.executableURL
     ) -> Self? {
-        guard let folder = executable?.resolvingSymlinksInPath().deletingLastPathComponent() else { return nil }
-        let contents = folder.deletingLastPathComponent()
-        let candidates = [
-            contents.appendingPathComponent("Resources/\(bundleName).bundle"),
-            folder.appendingPathComponent("\(bundleName).bundle"),
-        ]
-        for candidate in candidates {
-            guard let resources = Bundle(url: candidate)?.resourceURL?.appendingPathComponent(agent.resourceFolder),
-                let copies = try? agent.ownedFiles.map({
-                    try Data(contentsOf: resources.appendingPathComponent(($0.path as NSString).lastPathComponent))
+        for (bundle, infoFolder) in bundles(beside: executable) {
+            let resources = bundle.appendingPathComponent(agent.resourceFolder)
+            guard
+                let copies = try? agent.ownedFiles.map({ file in
+                    let folder = file.resourceFolder.map(bundle.appendingPathComponent) ?? resources
+                    return try Data(
+                        contentsOf: folder.appendingPathComponent((file.path as NSString).lastPathComponent))
                 }),
                 let digests = try? String(
                     contentsOf: resources.appendingPathComponent(shippedDigestsFileName), encoding: .utf8)
             else { continue }
             let shipped = Set(
                 digests.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
-            #if os(Linux)
-                let infoFolder = candidate
-            #else
-                let infoFolder = contents
-            #endif
             let data = try? Data(contentsOf: infoFolder.appendingPathComponent("Info.plist"))
             let info = data.flatMap {
                 try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any]
@@ -67,5 +59,22 @@ public struct BundledAgentFiles: Equatable, Sendable {
             return Self(copies, shippedDigests: shipped, build: build)
         }
         return nil
+    }
+
+    static func bundles(beside executable: URL?) -> [(resources: URL, infoFolder: URL)] {
+        guard let folder = executable?.resolvingSymlinksInPath().deletingLastPathComponent() else { return [] }
+        let contents = folder.deletingLastPathComponent()
+        let candidates = [
+            contents.appendingPathComponent("Resources/\(bundleName).bundle"),
+            folder.appendingPathComponent("\(bundleName).bundle"),
+        ]
+        return candidates.compactMap { candidate in
+            guard let resources = Bundle(url: candidate)?.resourceURL else { return nil }
+            #if os(Linux)
+                return (resources, candidate)
+            #else
+                return (resources, contents)
+            #endif
+        }
     }
 }

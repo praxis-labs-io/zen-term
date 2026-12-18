@@ -113,6 +113,9 @@ struct PaneCommands: ParsableCommand {
                     + "that is no agent leaves the pane at its shell."))
         var wait = false
 
+        @Flag(help: ArgumentHelp("With --wait, keep waiting when another pane sends this one a message."))
+        var targetOnly = false
+
         @Option(
             help: ArgumentHelp(
                 "With --wait, seconds to wait before answering timeout, capped at \(ControlWire.longestPaneWait)."))
@@ -153,6 +156,7 @@ struct PaneCommands: ParsableCommand {
             }
             guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
             if output != nil, !wait { throw ValidationError("--output needs --wait.") }
+            if targetOnly, !wait { throw ValidationError("--target-only needs --wait.") }
             if output?.isEmpty == true { throw ValidationError("--output must not be empty.") }
             if output?.contains(where: \.isNewline) == true {
                 throw ValidationError("--output matches within one line, so it takes no newline.")
@@ -205,7 +209,7 @@ struct PaneCommands: ParsableCommand {
             let ran = try await ServerPaneVerbs.showing(connection).run(
                 plan, beside: pane, focus: focus,
                 waitSeconds: wait ? WaitAnswer.seconds(timeout) : nil,
-                output: output
+                output: output, targetOnly: targetOnly
             ) { Self.launch($0, environment: environment, folder: folder, zen: ServerIdentity.build) }
             var standardError = StandardError()
             if ran.unshown {

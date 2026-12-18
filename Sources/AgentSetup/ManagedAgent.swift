@@ -49,10 +49,13 @@ public enum ManagedAgent: String, CaseIterable, Sendable {
         let path: String
         let label: String
         var pruneParent = false
+        var resourceFolder: String?
     }
 
     var ownedFiles: [OwnedFile] {
-        let skill = OwnedFile(path: "skills/zen/SKILL.md", label: "the zen skill", pruneParent: true)
+        let skill = OwnedFile(
+            path: "skills/zen/SKILL.md", label: "the zen skill", pruneParent: true,
+            resourceFolder: self == .pi ? nil : ZenGuide.resourceFolder)
         switch self {
         case .claude: return [skill, OwnedFile(path: "hooks/zenterm-context.sh", label: "the session hook")]
         case .pi: return [skill, OwnedFile(path: "extensions/zenterm.js", label: "the Pi extension")]

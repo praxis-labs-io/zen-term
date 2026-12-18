@@ -140,11 +140,14 @@ struct ServerPaneVerbs {
         }
     }
 
-    func wait(on address: ControlAddress.Pane?, output: String?, seconds: Int) async throws(ZenFailure) -> WaitResult {
+    func wait(
+        on address: ControlAddress.Pane?, output: String?, targetOnly: Bool, seconds: Int
+    ) async throws(ZenFailure) -> WaitResult {
         try await server.call { connection in
             let terminal = try await pane(address, on: connection)
             let wait = try await connection.wait(
-                on: terminal.address, output: output, anyMessage: try await callerReadsBetweenCommands(connection),
+                on: terminal.address, output: output,
+                anyMessage: targetOnly ? false : try await callerReadsBetweenCommands(connection),
                 seconds: seconds, caller: server.caller)
             let panes = try await ServerPanes.read(
                 connection, caller: server.caller, shown: freshlyShown(), reaching: address)

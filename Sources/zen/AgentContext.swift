@@ -17,6 +17,12 @@ struct AgentContext: Equatable {
     let machine: String?
     let helper: Helper?
 
+    private init(pane: String, machine: String?, helper: Helper?) {
+        self.pane = pane
+        self.machine = machine
+        self.helper = helper
+    }
+
     // A parent address goes into a command the agent runs, so one that isn't a plain address is left out.
     init(pane: ListResult.Pane, machine: String?, parentAddressResolves: (String) -> Bool) {
         self.pane = pane.argument
@@ -29,7 +35,20 @@ struct AgentContext: Equatable {
         }
     }
 
-    func text(for agent: Agent?) -> String {
+    func text(for agent: Agent?, native: Bool = false) -> String {
+        native ? nativeText(for: agent) : sessionText(for: agent)
+    }
+
+    // For an extension that loads the skill text itself. A name another program chose could read as an instruction
+    // there, so it carries addresses alone.
+    private func nativeText(for agent: Agent?) -> String {
+        let context = AgentContext(
+            pane: pane, machine: nil, helper: helper.map { Helper(name: nil, parent: $0.parent) })
+        return "This session runs in ZenTerm pane \(pane), the user's terminal. The `zen` CLI controls it."
+            + context.helperLines(agent) + "\n\n" + Self.facts(for: agent ?? .pi)
+    }
+
+    private func sessionText(for agent: Agent?) -> String {
         let machine = machine.map { ", on the machine `\($0)`" } ?? ""
         let skill = agent == .claude ? "the /zen skill" : "the `zen` skill"
         let list = agent == .agy ? "`zen list --pretty` with `BypassSandbox: true`" : "`zen list --pretty`"
@@ -42,7 +61,40 @@ struct AgentContext: Equatable {
             Show work that reads better formatted than as chat text in a page: \
             `zen pane open <file or URL> --drawer right` when free for specs, trackers and notes, or \
             `--split right` for live previews and examples. Keep ordinary replies in chat.
+            """ + (agent == .pi ? "" : "\n\n" + Self.facts(for: agent))
+    }
+
+    private static func facts(for agent: Agent?) -> String {
+        switch agent {
+        case .claude:
             """
+            Run every `zen wait` and `zen pane run --wait` in your Bash tool's background mode: you are notified when \
+            it answers. Run nothing else there, since your session reads as working until it ends. Use `zen worktree` \
+            instead of EnterWorktree.
+            """
+        case .agy:
+            """
+            Run `zen` with `BypassSandbox: true`, since it talks to local sockets outside your sandbox, and with \
+            `WaitMsBeforeAsync: 1500`. That moves `zen wait` and `zen pane run --wait` to the background, and you are \
+            notified when they answer. Leave nothing else there. If another call goes async, collect its result \
+            before you retry. Start an Antigravity helper with `-- zen agy`. A workspace trust prompt is the user's: \
+            ask with `ask_question`, and leave their `trustedWorkspaces` settings to them.
+            """
+        case .pi:
+            """
+            Your bash tool has no background mode, so a `zen wait` holds your turn until it answers. Do your other \
+            work first, then tell the user what you wait for. Wait this way for helpers, commands and a sign-in \
+            page's `--url`. For a page that calls `window.zen.send`, start no wait: ask the user to click, then end \
+            your turn. The click arrives as your next message.
+            """
+        case nil:
+            """
+            If your shell tool can run a command in the background and notify you when it ends, run `zen wait` and \
+            `zen pane run --wait` there, and nothing else. If it can't, a wait holds your turn until it answers, so \
+            do your other work first. For a page that calls `window.zen.send`, ask the user to click, then wait on the \
+            page the same way.
+            """
+        }
     }
 
     private func helperLines(_ agent: Agent?) -> String {

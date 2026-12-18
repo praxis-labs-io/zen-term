@@ -20,7 +20,7 @@ extension ServerPaneVerbs {
     // shows. With no app, the terminal runs until an app next attaches and places it.
     func run(
         _ options: PaneRunPlan.Options, beside address: ControlAddress.Pane?, focus: Bool, waitSeconds: Int?,
-        output: String?, launch: (ServerMachineFacts?) -> PaneRunPlan.Launch
+        output: String?, targetOnly: Bool, launch: (ServerMachineFacts?) -> PaneRunPlan.Launch
     ) async throws(ZenFailure) -> Ran {
         try await server.call { connection in
             let plan = try await planned(options, beside: address, launch: launch, on: connection)
@@ -28,7 +28,7 @@ extension ServerPaneVerbs {
                 _ = try app.send(
                     .paneCanSplit, ControlArgs(pane: .name(besideAddress), dir: direction), expecting: NoPayload.self)
             }
-            let anyMessage = waitSeconds == nil ? false : try await callerReadsBetweenCommands(connection)
+            let anyMessage = waitSeconds == nil || targetOnly ? false : try await callerReadsBetweenCommands(connection)
             let started = try await connection.run(plan.request)
             let address = started.address
             let waiting = waitSeconds.map { seconds in

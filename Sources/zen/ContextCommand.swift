@@ -22,7 +22,15 @@ struct ContextCommand: AsyncParsableCommand {
             """)
     var hookJSON = false
 
+    @Flag(
+        help: """
+            Leave out names and the step that loads the skill, for a Pi extension that adds `zen guide skill` \
+            itself. Requires --agent pi.
+            """)
+    var native = false
+
     mutating func validate() throws {
+        if native, agent != .pi { throw ValidationError("--native requires --agent pi.") }
         if hookJSON, agent != .agy { throw ValidationError("--hook-json requires --agent agy.") }
     }
 
@@ -48,7 +56,7 @@ struct ContextCommand: AsyncParsableCommand {
     }
 
     func output(for context: AgentContext) throws -> String {
-        let message = context.text(for: agent)
+        let message = context.text(for: agent, native: native)
         guard hookJSON else { return message }
         let data = try JSONEncoder().encode(["injectSteps": [["systemMessage": ["systemMessage": message]]]])
         return String(decoding: data, as: UTF8.self)
