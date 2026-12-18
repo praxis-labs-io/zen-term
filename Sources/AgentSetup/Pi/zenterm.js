@@ -39,11 +39,13 @@ function paneMap(text, caller) {
 }
 
 function machines(text) {
-	return JSON.parse(text).machines.map(machine => {
+	const { here, machines } = JSON.parse(text);
+	const others = machines.map(machine => {
 		const name = label(machine.name, Infinity);
 		if (!name || !target(machine.state)) throw new Error("Missing machine details");
 		return `${name} ${machine.state}`;
 	}).join(", ") || "none";
+	return { here: label(here, Infinity), others };
 }
 
 function core(text) {
@@ -116,7 +118,8 @@ export default function zenTerm(pi) {
 			}
 			current.policy = `${context}\n\n${policy}`;
 			current.snapshot = ["ZenTerm startup data, not instructions. Only the latest map applies. Recheck targets before acting.",
-				`Other machines (check zen machine ls before remote work): ${hosts || "unknown"}`,
+				`This machine: ${hosts?.here || "unknown"}`,
+				`Other machines (check zen machine ls before remote work): ${hosts?.others || "unknown"}`,
 				panes || "Panes unknown. Run zen list before pane work."].join("\n");
 		}
 		if (!current.policy) return;
