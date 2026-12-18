@@ -1,3 +1,5 @@
+# -*- mode: conf-windows -*-
+# vim: set filetype=dosini:
 # zen-term: workspaces reference
 #
 # Copy to ~/.config/zen-term/workspaces (or $XDG_CONFIG_HOME/zen-term/workspaces) and
