@@ -73,7 +73,7 @@ final class AgentSetupToasts {
         AgentSetupPrompt(
             title: "Update zen for \(agent.displayName)?",
             message: agent == .pi
-                ? "Updating replaces the extension. It\nremoves an unchanged old skill and\nkeeps one with edits."
+                ? "Your zen setup has changes. Updating\nreplaces the extension and keeps\na skill you edited."
                 : "Your zen setup has changes, and\nupdating replaces them.",
             confirm: "Update", decline: "Skip This Version")
     }
@@ -92,12 +92,8 @@ final class AgentSetupToasts {
             presentPrompt(Self.updatePrompt(for: agent), for: agent, updating: true) {
                 [weak self] in self?.offer()?.skipUpdate(for: agent, to: version)
             }
-        case .updated(let keptSkill):
-            if keptSkill {
-                _ = showSticky(Self.keptSkillToast(), actions: [])
-            } else {
-                toasts()?.show(Self.updatedToast(for: agent))
-            }
+        case .updated:
+            toasts()?.show(Self.updatedToast(for: agent))
         case .updateFailed(let error):
             showFailure(error, title: Self.updateFailedTitle(for: agent))
         case .current:

@@ -20,8 +20,7 @@ struct SetupKeepEditsTests {
     ) throws -> [String] {
         let configKey = try #require(agent.configEnvironmentKey)
         let environment = ["HOME": root.path, configKey: root.path]
-        let oldDigest = "b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"
-        let digests: Set<String> = [oldDigest, "\(oldDigest)  skills/zen/SKILL.md"]
+        let digests: Set<String> = ["b224258cadb71bea5d4c8648012906c0670e4e0a7ef5a60ad7d546306b42fb13"]
         let contents = agent == .pi ? [skill] : [skill, Data("session integration".utf8)]
         let files = BundledAgentFiles(contents, shippedDigests: digests, build: build)
         let command = try #require(
@@ -293,20 +292,16 @@ struct SetupKeepEditsTests {
             try keepEdits() == ["Skipped Pi setup: current. The installed integration matches this build."])
 
         try writePair(skill: "my skill")
-        let updated = try keepEdits()
-        #expect(updated.first == "Updated the Pi extension at \(extensionFile.path)")
-        #expect(updated.contains(reload))
-        #expect(updated.last?.hasPrefix("Kept the skill at \(oldSkill.path)") == true)
-        #expect(try Data(contentsOf: extensionFile) == skill)
+        let skipped = try keepEdits()
+        #expect(skipped.first?.hasPrefix("Skipped Pi setup: edited. ") == true)
+        #expect(skipped.last?.hasPrefix("Kept the skill at \(oldSkill.path)") == true)
+        #expect(try Data(contentsOf: extensionFile) == Data("older skill".utf8))
+
+        let replaced = try setup(.pi, in: root, build: 10, skill: skill)
+        #expect(replaced.contains(reload))
+        #expect(replaced.last?.hasPrefix("Kept the skill at \(oldSkill.path)") == true)
         #expect(try Data(contentsOf: oldSkill) == Data("my skill".utf8))
         #expect(try keepEdits().first?.hasPrefix("Skipped Pi setup: conflict. ") == true)
-
-        let removed = try setup(.pi, in: root, build: 10, skill: skill, arguments: ["--remove"])
-        #expect(removed.contains(reload))
-        #expect(removed.last?.hasPrefix("Kept the skill at \(oldSkill.path)") == true)
-        let removedAgain = try setup(.pi, in: root, build: 10, skill: skill, arguments: ["--remove"])
-        #expect(removedAgain.first == "Nothing to remove: zen isn't set up for Pi.")
-        #expect(removedAgain.last?.hasPrefix("Kept the skill at \(oldSkill.path)") == true)
     }
 
     @Test(arguments: agents)

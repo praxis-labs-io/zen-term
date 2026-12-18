@@ -76,15 +76,6 @@ final class AgentContextTests: XCTestCase {
         XCTAssertTrue(context.text(for: nil).contains("If your shell tool can run a command in the background"))
     }
 
-    func test_machineListNamesThisMachineBesideTheAddedOnes() throws {
-        let text = try MachineCommands.List.text(
-            Data(#"{"machines":[{"name":"desk","state":"connected"}]}"#.utf8), here: "air")
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
-
-        XCTAssertEqual(object["here"] as? String, "air")
-        XCTAssertEqual((object["machines"] as? [[String: String]])?.first?["name"], "desk")
-    }
-
     func test_nativeIsForPi() {
         XCTAssertNoThrow(try Zen.parseAsRoot(["context", "--agent", "pi", "--native"]))
         XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--native"]))

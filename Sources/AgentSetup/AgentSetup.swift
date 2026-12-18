@@ -85,7 +85,7 @@ public struct AgentSetup: Sendable {
                 switch retired {
                 case .absent: return forStartup && plugin.edited ? .edited : .notInstalled
                 case .unrecognized where try contents(of: stampURL) == nil:
-                    return .notInstalled
+                    return forStartup ? .edited : .notInstalled
                 case .shipped, .unrecognized: break
                 }
             }
@@ -96,7 +96,6 @@ public struct AgentSetup: Sendable {
         if plugin.edited { return .edited }
         let registrationIsCurrent = registration?.isRegistered() != false
         guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
-            if agent == .pi, installed.allSatisfy({ $0 == nil }), retired == .shipped { return .outdated }
             if preservingLinks,
                 registration?.hasOwnEntry() != true || registrationIsCurrent,
                 zip(installed, recognized).allSatisfy({ $0.0 == nil || $0.1 }), retired != .unrecognized,
@@ -110,7 +109,7 @@ public struct AgentSetup: Sendable {
         if matchesBuild, retired == .absent { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         if matchesBuild { return retired == .shipped ? .outdated : .conflict }
-        return recognized.allSatisfy { $0 } ? .outdated : .edited
+        return recognized.allSatisfy { $0 } && retired != .unrecognized ? .outdated : .edited
     }
 
     /// The zen skill where an earlier setup put one, when it has edits, is a link or never shipped. Setup keeps it.
@@ -119,18 +118,12 @@ public struct AgentSetup: Sendable {
     }
 
     private func retiredSkill() throws(AgentSetupError) -> RetiredSkill {
-        guard let path = agent.retiredSkillPath, let url = retiredSkillURL else { return .absent }
+        guard let url = retiredSkillURL else { return .absent }
         if isSymbolicLink(url) { return .unrecognized }
-        guard FileManager.default.fileExists(atPath: url.path) else { return .absent }
-        if followsSymbolicLink(url) { return .unrecognized }
-        let data: Data
-        do {
-            guard let contents = try contents(of: url) else { return .absent }
-            data = contents
-        } catch {
-            return .unrecognized
-        }
-        return files.isShipped(data, at: path) ? .shipped : .unrecognized
+        guard let data = try contents(of: url) else { return .absent }
+        let folder = url.deletingLastPathComponent()
+        if isSymbolicLink(folder) || isSymbolicLink(folder.deletingLastPathComponent()) { return .unrecognized }
+        return files.isShipped(data) ? .shipped : .unrecognized
     }
 
     private func isSymbolicLink(_ url: URL) -> Bool {
@@ -267,13 +260,10 @@ public struct AgentSetup: Sendable {
         guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return nil }
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
         guard fields.count == 2 else { return nil }
-        if BundledAgentFiles.version(of: data) == fields[1] { return Int(fields[0]) }
-        if let url = retiredSkillURL, let skill = try? contents(of: url),
-            BundledAgentFiles.version(of: [skill] + data) == fields[1]
-        {
-            return Int(fields[0])
-        }
-        return nil
+        var layouts = [data]
+        if let url = retiredSkillURL, let skill = try contents(of: url) { layouts.append([skill] + data) }
+        guard layouts.contains(where: { BundledAgentFiles.version(of: $0) == fields[1] }) else { return nil }
+        return Int(fields[0])
     }
 
     private func readPluginStamp() throws(AgentSetupError) -> (stamp: PluginStamp?, edited: Bool) {

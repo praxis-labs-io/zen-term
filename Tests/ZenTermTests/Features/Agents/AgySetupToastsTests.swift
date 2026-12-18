@@ -61,7 +61,7 @@ final class AgySetupToastsTests {
         let nextLaunch = AgentSetupOffer(defaults: defaults)
         nextLaunch.identified("agy") { _, startup in startups.append(startup) }
         await drainSetupQueue()
-        #expect(startups == [.notInstalled, .updated(keptSkill: false)])
+        #expect(startups == [.notInstalled, .updated])
         #expect(try AgentSetup(.agy, files: replacement, environment: environment).state() == .current)
     }
 

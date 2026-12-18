@@ -9,10 +9,7 @@ final class PiSetupTests: XCTestCase {
     private var root: URL!
     private let files = BundledAgentFiles(
         [Data("extension v2\n".utf8)],
-        shippedDigests: [
-            BundledAgentFiles.digestEntry(of: oldSkill, at: "skills/zen/SKILL.md"),
-            BundledAgentFiles.digest(of: oldExtension),
-        ], build: 20)
+        shippedDigests: Set([oldSkill, oldExtension].map(BundledAgentFiles.digest(of:))), build: 20)
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -110,31 +107,11 @@ final class PiSetupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: skillURL), Self.oldSkill)
     }
 
-    func test_extensionBytesAtTheRetiredSkillPathAreNotOwnedAsASkill() throws {
-        try installPriorPair(skill: Self.oldExtension)
-
-        _ = try setup.install()
-
-        XCTAssertEqual(try Data(contentsOf: skillURL), Self.oldExtension)
-        XCTAssertEqual(try setup.state(), .conflict)
-    }
-
-    func test_anUnreadableRetiredSkillDoesNotBlockTheExtensionUpdate() throws {
-        try installPriorPair()
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: skillURL.path)
-
-        XCTAssertEqual(try setup.state(), .outdated)
-        _ = try setup.install()
-
-        XCTAssertTrue(exists(skillURL))
-        XCTAssertEqual(try setup.state(), .conflict)
-    }
-
-    func test_anEditedOldSkillIsKeptWhileRecognizedExtensionsUpdate() throws {
+    func test_anEditedOldSkillIsKeptAndReportedAsAConflict() throws {
         try installPriorPair()
         let edited = Data("my own skill\n".utf8)
         try write(edited, to: skillURL)
-        XCTAssertEqual(try setup.state(), .outdated)
+        XCTAssertEqual(try setup.state(), .edited)
 
         XCTAssertEqual(try setup.install(), ["Updated the Pi extension at \(extensionURL.path)"])
 
@@ -143,17 +120,8 @@ final class PiSetupTests: XCTestCase {
         XCTAssertEqual(try setup.keptSkill(), skillURL)
         XCTAssertEqual(try setup.install(), [])
 
-        let newerFiles = BundledAgentFiles(
-            [Data("extension v3\n".utf8)],
-            shippedDigests: files.shippedDigests.union([BundledAgentFiles.digest(of: files.contents[0])]), build: 30)
-        let newer = setup(with: newerFiles)
-        XCTAssertEqual(try newer.startupState(preservingLinks: true), .outdated)
-        XCTAssertEqual(try newer.install(), ["Updated the Pi extension at \(extensionURL.path)"])
-        XCTAssertEqual(try Data(contentsOf: skillURL), edited)
-        XCTAssertEqual(try newer.state(), .conflict)
-
         try FileManager.default.removeItem(at: skillURL)
-        XCTAssertEqual(try newer.state(), .current)
+        XCTAssertEqual(try setup.state(), .current)
     }
 
     func test_aLinkedOldSkillIsKept_evenWhenItsContentsShipped() throws {
@@ -164,57 +132,13 @@ final class PiSetupTests: XCTestCase {
             let target = root.appendingPathComponent("managed")
             try FileManager.default.moveItem(at: link, to: target)
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-            XCTAssertEqual(try setup.state(), .outdated, linked)
+            XCTAssertEqual(try setup.state(), .edited, linked)
 
             _ = try setup.install()
 
             XCTAssertEqual(try Data(contentsOf: skillURL), Self.oldSkill, linked)
             XCTAssertEqual(try setup.state(), .conflict, linked)
         }
-    }
-
-    func test_aDanglingRetiredSkillLinkIsReportedAndKept() throws {
-        try FileManager.default.createDirectory(
-            at: skillURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-            at: skillURL, withDestinationURL: root.appendingPathComponent("missing-skill"))
-
-        _ = try setup.install()
-
-        XCTAssertEqual(try setup.keptSkill(), skillURL)
-        XCTAssertEqual(try setup.state(), .conflict)
-    }
-
-    func test_aSkillBehindALinkedConfigRootIsKept() throws {
-        let link = root!
-        let target = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-            .appendingPathComponent("zt-pi-target-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: target) }
-        root = target
-        try installPriorPair()
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        root = link
-
-        XCTAssertEqual(try setup.startupState(preservingLinks: true), .edited)
-        _ = try setup.install()
-
-        XCTAssertEqual(try Data(contentsOf: skillURL), Self.oldSkill)
-        XCTAssertEqual(try setup.state(), .conflict)
-    }
-
-    func test_anEmptyLinkedConfigRootDoesNotInventARetiredSkill() throws {
-        let link = root!
-        let target = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-            .appendingPathComponent("zt-pi-empty-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: target) }
-        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
-        root = link
-
-        _ = try setup.install()
-
-        XCTAssertEqual(try setup.state(), .current)
-        XCTAssertNil(try setup.keptSkill())
     }
 
     func test_aPairANewerBuildInstalledIsLeftAlone() throws {
@@ -228,18 +152,6 @@ final class PiSetupTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: skillURL), newerSkill)
     }
 
-    func test_anExtensionOnlyNewerBuildDoesNotReadAnUnreadableRetiredSkillLink() throws {
-        let newer = setup(with: BundledAgentFiles([Data("extension v3\n".utf8)], build: 30))
-        _ = try newer.install()
-        let target = root.appendingPathComponent("unreadable-skill")
-        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(
-            at: skillURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: skillURL, withDestinationURL: target)
-
-        XCTAssertEqual(try setup.state(), .newer)
-    }
-
     func test_anExtensionANewerBuildInstalledIsLeftAlone() throws {
         let newer = setup(with: BundledAgentFiles([Data("extension v3\n".utf8)], build: 30))
         _ = try newer.install()
@@ -249,34 +161,18 @@ final class PiSetupTests: XCTestCase {
         XCTAssertEqual(try setup.state(), .edited)
     }
 
-    func test_aDanglingExtensionLinkRequiresConfirmationBeforeRepair() throws {
+    func test_aMissingExtensionBesideAStampedPairReadsAsEdited() throws {
         try installPriorPair()
         try FileManager.default.removeItem(at: extensionURL)
-        try FileManager.default.createSymbolicLink(
-            at: extensionURL, withDestinationURL: root.appendingPathComponent("missing-extension"))
 
         XCTAssertEqual(try setup.startupState(preservingLinks: true), .edited)
     }
 
-    func test_aMissingExtensionBesideAStampedShippedSkillIsRepaired() throws {
-        try installPriorPair()
-        try FileManager.default.removeItem(at: extensionURL)
-
-        XCTAssertEqual(try setup.startupState(preservingLinks: true), .outdated)
-        XCTAssertEqual(
-            try setup.install(),
-            [
-                "Installed the Pi extension at \(extensionURL.path)",
-                "Removed the zen skill from \(skillURL.path)",
-            ])
-        XCTAssertEqual(try setup.state(), .current)
-    }
-
-    func test_aSkillOfTheUsersOwnReadsAsNotInstalledAtStartup() throws {
+    func test_aSkillOfTheUsersOwnReadsAsNotInstalled_andAsEditedAtStartup() throws {
         try write(Data("my own skill\n".utf8), to: skillURL)
 
         XCTAssertEqual(try setup.state(), .notInstalled)
-        XCTAssertEqual(try setup.startupState(), .notInstalled)
+        XCTAssertEqual(try setup.startupState(), .edited)
         XCTAssertEqual(try setup.remove(), [])
         XCTAssertTrue(exists(skillURL))
     }
@@ -301,7 +197,6 @@ final class PiSetupTests: XCTestCase {
         XCTAssertEqual(try setup.remove(), ["Removed the Pi extension from \(extensionURL.path)"])
         XCTAssertTrue(exists(skillURL))
         XCTAssertEqual(try setup.state(), .notInstalled)
-        XCTAssertEqual(try setup.startupState(), .notInstalled)
     }
 
     func test_configRootFollowsPiCodingAgentDirThenHome() {

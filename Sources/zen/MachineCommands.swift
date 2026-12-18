@@ -15,16 +15,12 @@ struct MachineCommands: ParsableCommand {
         @OptionGroup var connection: ConnectionOptions
 
         func run() async throws {
-            let server = try ServerPaneVerbs.showing(connection).server
-            let (reply, here) = try await server.call { (try await $0.machineList(), $0.machineName) }
-            print(try Self.text(reply, here: here))
+            let reply = try await ServerPaneVerbs.showing(connection).server.call { try await $0.machineList() }
+            print(try Self.text(reply))
         }
 
-        static func text(_ reply: Data, here: String?) throws -> String {
-            guard var object = try JSONSerialization.jsonObject(with: reply) as? [String: Any] else {
-                throw ValidationError("The server returned an invalid machine list.")
-            }
-            object["here"] = here
+        static func text(_ reply: Data) throws -> String {
+            let object = try JSONSerialization.jsonObject(with: reply)
             let data = try JSONSerialization.data(
                 withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             return String(decoding: data, as: UTF8.self)

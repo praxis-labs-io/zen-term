@@ -6,7 +6,7 @@ enum AgentCodeSetup {
 
     enum Startup: Equatable {
         case notInstalled
-        case updated(keptSkill: Bool)
+        case updated
         case updateFailed(AgentSetupError)
         case edited(version: String)
         case current
@@ -43,16 +43,14 @@ enum AgentCodeSetup {
         _ agent: ManagedAgent, completion: @escaping (Result<Startup, AgentSetupError>) -> Void
     ) {
         perform(agent, completion: completion) { setup throws(AgentSetupError) in
-            let state = try setup.startupState()
-            let guardedState = state == .outdated ? try setup.startupState(preservingLinks: true) : state
-            switch guardedState {
+            switch try setup.startupState() {
             case .notInstalled: return .notInstalled
             case .edited: return agent.permitsReplacingEdits ? .edited(version: setup.files.version) : .current
             case .current, .newer, .conflict: return .current
             case .outdated:
                 do throws(AgentSetupError) {
                     _ = try setup.install()
-                    return .updated(keptSkill: try setup.keptSkill() != nil)
+                    return .updated
                 } catch {
                     return .updateFailed(error)
                 }

@@ -75,23 +75,13 @@ final class PiSetupFilesTests: XCTestCase {
                 + "\(BundledAgentFiles.shippedDigestsFileName), so the next build can replace this copy.")
     }
 
-    func test_theShippedListNamesThePiSkillsTheMigrationCanRetire() throws {
-        let digests = try XCTUnwrap(shipped).shippedDigests
-        for skill in [
-            "cafbb82058115559fb9a467be1998de9c3bebf74faaf923159a811148af6e5a0",
-            "bf7a35d2e5be1def2604e86b12dbf1ee71a2f26ddf7600ad5d60966a34f9af0b",
-        ] {
-            XCTAssertTrue(digests.contains("\(skill)  skills/zen/SKILL.md"), skill)
-        }
+    func test_theShippedListStillNamesTheLastSkillPiInstalled() throws {
+        let lastSkill = "cafbb82058115559fb9a467be1998de9c3bebf74faaf923159a811148af6e5a0"
+
+        XCTAssertTrue(try XCTUnwrap(shipped).shippedDigests.contains(lastSkill))
     }
 
     func test_theBootstrapPassesItsNodeTests() throws {
-        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
-        let hasNode = path.split(separator: ":").contains { folder in
-            let executable = URL(fileURLWithPath: String(folder)).appendingPathComponent("node")
-            return FileManager.default.isExecutableFile(atPath: executable.path)
-        }
-        guard hasNode else { throw XCTSkip("Node is not installed") }
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let process = Process()

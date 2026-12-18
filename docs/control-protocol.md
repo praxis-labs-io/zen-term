@@ -705,9 +705,8 @@ versions.
 Each command is `zen <noun> <verb>`: `zen workspace open|new|switch|rename|close`,
 `zen tab new|select|rename|close`, `zen pane run|split|drawer|scratch|open|navigate|eval|console|focus|close|send|keys|interrupt|read|get|snapshot` and
 `zen worktree list|create|remove`, with `--focus` and `--force` for those fields.
-`zen machine ls` prints JSON with `here`, this machine's name from the server's hello, and `machines`,
-the server's `machine.list` entries for the machines it has added, each with its name, state and facts.
-Add Machine in the app adds and removes them.
+`zen machine ls` prints this machine's server's `machine.list` answer as JSON: the machines it has
+added, each with its name, state and facts. Add Machine in the app adds and removes them.
 `zen action <name>` runs a keymap action. `zen awake on [--for <duration>]|off|status` goes to this
 machine's server, never the app: `on` and `off` hold and release the machine the caller's pane runs on,
 and need a pane. Each prints `{"on":…,"pane":…,"panes":[{"pane":"t5","name":"build","remaining":2700}],
