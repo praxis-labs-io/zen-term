@@ -44,9 +44,9 @@ final class AgySetupToastsTests {
         await drainSetupQueue()
         #expect(startups.isEmpty)
 
-        let customCodex = RecordingSurface()
-        launcher.startDirect(customCodex, .init(environment: ["CODEX_HOME": root.path]))
-        offer.identified("antigravity", profile: launcher.agentSetupProfile(for: customCodex)) { _, startup in
+        let local = RecordingSurface()
+        launcher.startDirect(local, .init())
+        offer.identified("antigravity", profile: launcher.agentSetupProfile(for: local)) { _, startup in
             startups.append(startup)
         }
         await drainSetupQueue()

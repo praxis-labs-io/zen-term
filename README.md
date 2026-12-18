@@ -36,13 +36,13 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 ```
 
-`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` teach these agents to use `zen`.
+`zen setup claude`, `zen setup pi`, and `zen setup agy` teach these agents to use `zen`.
 Each installs a zen skill plus its agent integration. Use `--keep-edits` to skip
 edited, newer, or current integrations, or `--remove` to uninstall. The skill shows the agent how to start helpers and
 long-running commands in panes and wait on them. ZenTerm offers setup when it
 sees one of these agents start in a pane, and Settings > General installs or removes each setup.
-Codex and Antigravity offers use the profile ZenTerm started the pane with.
-For a reattached pane, another machine, or a profile set inside the shell, run that agent's setup command in its environment.
+The Antigravity offer uses the profile ZenTerm started the pane with.
+For a reattached pane, another machine, or a profile set inside the shell, run `zen setup agy` in its environment.
 
 The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
 
@@ -147,7 +147,7 @@ on you or finished its turn.
 
 An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
 The helper runs in a float you open from its row, so you can watch it or step in.
-`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` install the zen skill
+`zen setup claude`, `zen setup pi`, and `zen setup agy` install the zen skill
 and session integration for their agents. Use `--keep-edits` to install missing or outdated integrations.
 For Antigravity, `zen setup agy` installs the zen plugin in `~/.gemini/config/plugins/zen`.
 New Antigravity sessions load the `zen` skill and receive pane context on their first turn.
@@ -157,16 +157,6 @@ without prompting. Your own permission rules still apply, and
 ZenTerm panes run with the pane shell's permissions; Antigravity's own sandbox setting stays
 unchanged.
 Use `zen setup agy --remove` to remove the plugin's shipped files.
-For Codex CLI, open `/hooks` after setup to review and
-trust the session hook. Launch Codex from a ZenTerm pane with
-`zen codex --workspace-access` to add ZenTerm pane control to the configured
-Codex permission profile. With no configured profile, the flag opts in to
-workspace writes. Codex uses a local server for each pane. Programs launched in
-ZenTerm panes run with the pane shell's permissions. Profiles with default
-networking keep external destinations blocked. Profiles that use the Codex network
-proxy keep their rules. The launcher rejects legacy sandbox settings and
-arguments that change the permission context. Use `zen setup codex --remove`
-to uninstall the hook and skill.
 
 ![The Keep Awake popover from the sidebar footer, holding the Mac awake until the working agent finishes](docs/images/keep-awake.png)
 

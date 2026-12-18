@@ -8,7 +8,7 @@ final class AgentSetupOffer {
     typealias StartupCheck = @MainActor (ManagedAgent, @escaping StartupCompletion) -> Void
 
     enum Profile {
-        case app, customCodex, external
+        case app, external
     }
 
     private let defaults: UserDefaults
@@ -43,7 +43,6 @@ final class AgentSetupOffer {
         show: @escaping (AgentCodeSetup.Startup) -> Void
     ) {
         guard !checked.contains(agent) else { return }
-        if agent == .codex, profile != .app { return }
         if agent == .agy, profile == .external { return }
         guard inFlight.insert(agent).inserted else { return }
         checkStartup(agent) { [weak self] result in

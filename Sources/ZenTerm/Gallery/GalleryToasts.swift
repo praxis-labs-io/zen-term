@@ -76,7 +76,6 @@ import WorktreeKit
                 ),
                 ("Favorites", [FavoriteCommands.failedToast(reason: "The file is read-only.")]),
                 setupNotices(.claude),
-                setupNotices(.codex),
                 setupNotices(.pi),
                 (
                     "Agents",

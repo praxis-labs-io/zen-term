@@ -26,13 +26,10 @@ final class AgentSetupToasts {
         }
     }
 
-    private static let codexTrustMessage = "Open /hooks in Codex to review\nand trust the session hook."
-
     static func setUpToast(for agent: ManagedAgent) -> ToastContent {
         let message =
             switch agent {
             case .claude: "New Claude sessions load the zen skill."
-            case .codex: codexTrustMessage
             case .pi: "New Pi sessions load the zen skill."
             case .agy: "New Antigravity sessions\nload the zen skill."
             }
@@ -43,7 +40,6 @@ final class AgentSetupToasts {
         let message =
             switch agent {
             case .claude: "New Claude sessions load it."
-            case .codex: codexTrustMessage
             case .pi: "New Pi sessions load it."
             case .agy: "New Antigravity sessions load it."
             }

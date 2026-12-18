@@ -720,7 +720,7 @@ argument as `ssh.askpass`'s `prompt`, with `$ZEN_CONTROL_SOCK` and its parent's 
 the answer, and exits 0. It never reads stdin. With `SSH_ASKPASS_PROMPT=confirm` it exits 1
 without asking, which ssh reads as no; with `none`, a notice, it exits 0. Any failure exits 1,
 or 3 without an instance, and prints neither prompt nor answer.
-`zen context [--agent claude|codex|pi|agy]` prints, as text, what an agent in this pane is told when its
+`zen context [--agent claude|pi|agy]` prints, as text, what an agent in this pane is told when its
 session starts. It gives the pane's terminal address, or its token when it has no address,
 and its machine's name from the server's hello. For a helper it gives the parent's address
 and the `zen pane send` command that reaches it, with the parent's token if the address is missing
@@ -734,37 +734,13 @@ The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
 JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads the hook's input from
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
 Input without both ids gets the message.
-`zen setup claude`, `zen setup codex`, `zen setup pi`, and `zen setup agy` install a user skill and session
+`zen setup claude`, `zen setup pi`, and `zen setup agy` install a user skill and session
 integration for their agent. Each takes `--remove`. Use `--keep-edits` to install
 missing or outdated integrations. The command reports why it skipped an edited,
 newer, or current integration and exits successfully. Without it, the command replaces
-an unedited copy from any build. Codex uses `skills/zen/SKILL.md`
-and `hooks.json` under `$CODEX_HOME` (default `~/.codex`). Review the hook in `/hooks`
-before Codex runs it.
+an unedited copy from any build.
 Antigravity discovers the `zen` plugin under `~/.gemini/config/plugins/zen`. The plugin's
 `hooks.json` registers the SessionStart hook, and `skills/zen/SKILL.md` registers the `zen` skill.
-`zen codex --workspace-access [arguments...]` reads Codex's merged configuration for the current
-directory and adds the pane's ZenTerm Server socket and the discovered app socket for this
-invocation. Codex resolves the project configuration relative to the launcher process's working
-directory. A custom profile keeps its name and filesystem rules. Profiles with default
-networking get a proxy that permits the ZenTerm sockets and denies external destinations.
-Profiles with an active network proxy keep their existing network rules. The launcher checks
-the effective socket rules after resolving profile inheritance. It refuses conflicting rules
-and other custom network settings without an active proxy.
-With no configured profile, the opt-in uses the built-in workspace profile.
-Before it reads that configuration, the launcher asks the server at `HC_TERMINAL_SOCKET` for the pane's
-`terminal.get`, over a plain socket call that never starts a server and gives up after 2 seconds. With
-no answer it exits 3, and with a refusal 1, and starts no Codex. A closed app doesn't stop the launch.
-Every refusal names plain `codex` as the way on without `zen`.
-`zen codex --help` prints `zen`'s help, and `zen codex --workspace-access --help` prints Codex's.
-Codex runs with `--no-daemon` so its local server inherits the pane's identity.
-If Codex skipped project configuration because the project is untrusted, the launcher requires
-the project to be trusted in Codex before it adds socket access. The launcher refuses legacy
-sandbox settings, managed sandbox or network settings, and
-arguments that change the permission context, including `--sandbox`, `--profile`, `--config`,
-and `--cd`.
-Supported options forward their values verbatim. For example, `exec -o update` writes the last
-message to a file named `update`, and `review --base main` reviews changes against `main`.
 `zen agy [arguments...]` launches Antigravity from a pane and allows `zen` commands without
 prompting. Antigravity replaces each permission list that `--settings` names and keeps the others,
 so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/settings.json` plus
@@ -772,8 +748,10 @@ so the launcher passes the `allow` rules from `~/.gemini/antigravity-cli/setting
 it. It never writes the file. A missing file passes `command(zen)` alone, and a file it can't read
 or decode stops the launch with an error that names the file. Programs launched in ZenTerm panes run with the pane
 shell's permissions; Antigravity's own sandbox setting stays unchanged. It forwards arguments to
-`agy` and refuses a caller-supplied `--settings`. It makes the same server check as `zen codex` before
-it starts Antigravity, and names plain `agy` when that check fails.
+`agy` and refuses a caller-supplied `--settings`. Before it starts Antigravity, it asks the server
+at `HC_TERMINAL_SOCKET` for the pane's `terminal.get`, over a plain socket call that never starts a server and
+gives up after 2 seconds. With no answer it exits 3, and with a refusal 1, and starts no Antigravity. Either
+message names plain `agy` as the way on without `zen`. A closed app doesn't stop the launch.
 A command that returns something prints it as JSON, except `zen pane read`, which prints text. `zen pane read --since-task` sends `since: "task"`, and says on stderr when the
 answer is `truncated`. Every `zen pane` verb but `run`, and `zen wait`, takes its pane as an
 argument or as `--pane`, and both is a usage error. `split`, `send`, `read` and `get` act on this

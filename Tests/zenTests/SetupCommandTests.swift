@@ -39,50 +39,6 @@ final class SetupCommandTests: XCTestCase {
             ["Nothing to remove: zen isn't set up for Claude Code."])
     }
 
-    func test_codexSetupPreservesOtherHooksAndUsesItsOwnSkillFolder() throws {
-        let config = root.appendingPathComponent("codex")
-        let settings = config.appendingPathComponent("hooks.json")
-        let skill = config.appendingPathComponent("skills/zen/SKILL.md")
-        let environment = ["HOME": root.path, "CODEX_HOME": config.path]
-        let existing: [String: Any] = [
-            "hooks": ["SessionStart": [["hooks": [["type": "command", "command": "echo other"]]]]]
-        ]
-        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
-        try JSONSerialization.data(withJSONObject: existing).write(to: settings)
-        let install = try XCTUnwrap(try Zen.parseAsRoot(["setup", "codex"]) as? SetupCommands.Codex)
-        let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "codex", "--remove"]) as? SetupCommands.Codex)
-
-        XCTAssertTrue(try install.changes(environment: environment, files: files).last?.contains("/hooks") == true)
-        XCTAssertEqual(try Data(contentsOf: skill), files.contents[0])
-        let installed = try Data(contentsOf: settings)
-        XCTAssertTrue(String(decoding: installed, as: UTF8.self).contains("zenterm-codex-context.sh"))
-        XCTAssertTrue(String(decoding: installed, as: UTF8.self).contains("echo other"))
-        XCTAssertEqual(try install.changes(environment: environment, files: files).count, 2)
-        XCTAssertEqual(try Data(contentsOf: settings), installed)
-
-        XCTAssertEqual(try remove.changes(environment: environment, files: files).count, 3)
-        let remaining = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: settings)) as? NSDictionary)
-        XCTAssertEqual(remaining, existing as NSDictionary)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: skill.path))
-    }
-
-    func test_codexSetupLeavesAnExistingUserSkillIntact() throws {
-        let skill = root.appendingPathComponent(".codex/skills/zen/SKILL.md")
-        try FileManager.default.createDirectory(
-            at: skill.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let userSkill = Data("user skill".utf8)
-        try userSkill.write(to: skill)
-        let install = try XCTUnwrap(try Zen.parseAsRoot(["setup", "codex"]) as? SetupCommands.Codex)
-        let remove = try XCTUnwrap(try Zen.parseAsRoot(["setup", "codex", "--remove"]) as? SetupCommands.Codex)
-
-        XCTAssertThrowsError(try install.changes(environment: ["HOME": root.path], files: files))
-        XCTAssertEqual(
-            try remove.changes(environment: ["HOME": root.path], files: files),
-            ["Nothing to remove: zen isn't set up for Codex."])
-        XCTAssertEqual(try Data(contentsOf: skill), userSkill)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".codex/hooks.json").path))
-    }
-
     func test_piSetupThenRerunThenRemove() throws {
         let environment = ["PI_CODING_AGENT_DIR": root.path]
 

@@ -53,15 +53,6 @@ final class AgentContextTests: XCTestCase {
         XCTAssertTrue(text.contains("load the `zen` skill"))
     }
 
-    func test_codexContextNamesTheSkillAndPreservesTheParentAddress() {
-        let context = resolvedContext(pane: pane(address: "t2", parentAddress: "studio/t1"), machine: "air")
-
-        let text = context.text(for: .codex)
-        XCTAssertTrue(text.contains("load the `$zen` skill"))
-        XCTAssertTrue(text.contains(#"`zen pane send --pane studio/t1 --enter "<result>"`"#))
-        XCTAssertFalse(text.contains("Claude Code"))
-    }
-
     func test_aParentThatIsNoPlainAddress_givesNoHelperLine_andNamesCannotBreakTheirQuotes() {
         let context = resolvedContext(
             pane: pane(token: 34, name: "x`y", parentAddress: "31; rm -rf ~"), machine: "a`b\nc")
@@ -95,7 +86,7 @@ final class AgentContextTests: XCTestCase {
 
         XCTAssertTrue(
             context.text(for: .agy).contains("then run `zen list --pretty` with `BypassSandbox: true` to see"))
-        for agent in [AgentContext.Agent.claude, .codex, .pi] {
+        for agent in [AgentContext.Agent.claude, .pi] {
             XCTAssertFalse(context.text(for: agent).contains("BypassSandbox"), agent.rawValue)
         }
     }
@@ -118,7 +109,7 @@ final class AgentContextTests: XCTestCase {
 
     func test_hookJSONRequiresAntigravity() {
         XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--hook-json"]))
-        XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--agent", "codex", "--hook-json"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["context", "--agent", "pi", "--hook-json"]))
     }
 
     func test_contextOutsideAPaneFailsWithAppExitCode() async {

@@ -20,12 +20,7 @@ enum AgentCodeSetup {
     private static let queue = DispatchQueue(label: "com.zenterm.agent-setup", qos: .userInitiated)
 
     static func folderName(for agent: ManagedAgent) -> String {
-        let environment = environment(for: agent)
-        if agent == .codex, let key = agent.configEnvironmentKey {
-            let folder = environment[key].flatMap { $0.isEmpty ? nil : $0 }
-            return PathDisplay.abbreviatingHome(folder ?? agent.defaultConfigFolder)
-        }
-        return PathDisplay.abbreviatingHome(agent.configRoot(environment: environment).path)
+        PathDisplay.abbreviatingHome(agent.configRoot(environment: environment(for: agent)).path)
     }
 
     static func refresh(
@@ -54,7 +49,7 @@ enum AgentCodeSetup {
             case .current, .newer: return .current
             case .outdated:
                 do throws(AgentSetupError) {
-                    _ = try setup.install(preservingLegacySkill: true)
+                    _ = try setup.install()
                     return .updated
                 } catch {
                     return .updateFailed(error)

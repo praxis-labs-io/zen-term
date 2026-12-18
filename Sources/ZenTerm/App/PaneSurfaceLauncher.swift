@@ -1,4 +1,3 @@
-import AgentSetup
 import Foundation
 import ServerKit
 import TerminalKit
@@ -7,7 +6,7 @@ import TerminalKit
 final class PaneSurfaceLauncher {
     private weak var terminalServer: TerminalServer?
     private weak var reattachments: PaneReattachments?
-    private let appProfileSurfaces = NSMapTable<AnyObject, NSNumber>.weakToStrongObjects()
+    private let appProfileSurfaces = NSHashTable<AnyObject>.weakObjects()
     private let onProfileReady: (SurfaceID) -> Void
 
     init(
@@ -20,13 +19,11 @@ final class PaneSurfaceLauncher {
     }
 
     func agentSetupProfile(for surface: TerminalSurface?) -> AgentSetupOffer.Profile {
-        guard let surface, surface.isStarted, let codexOverride = appProfileSurfaces.object(forKey: surface) else {
-            return .external
-        }
+        guard let surface, surface.isStarted, appProfileSurfaces.contains(surface) else { return .external }
         if let terminalServer, terminalServer.serves(surface), terminalServer.address(of: surface) == nil {
             return .external
         }
-        return codexOverride.boolValue ? .customCodex : .app
+        return .app
     }
 
     func startDirect(_ surface: TerminalSurface, _ launch: TerminalSurfaceConfig) {
@@ -62,7 +59,7 @@ final class PaneSurfaceLauncher {
                 if agentSetupProfile(for: surface) != .external { onProfileReady(id) }
             }
             if let address = kept ?? pane.flatMap({ self.reattachments?.take(token: $0) }) {
-                appProfileSurfaces.removeObject(forKey: surface)
+                appProfileSurfaces.remove(surface)
                 let isAdoption = reattachments?.takeAdoption(of: address) == true
                 terminalServer.reattach(
                     surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption,
@@ -77,10 +74,9 @@ final class PaneSurfaceLauncher {
 
     private func recordProfile(for surface: TerminalSurface, launch: TerminalSurfaceConfig) {
         if launch.machine == nil, launch.environment["HOME"] == nil {
-            let codexOverride = ManagedAgent.codex.configEnvironmentKey.flatMap { launch.environment[$0] } != nil
-            appProfileSurfaces.setObject(NSNumber(value: codexOverride), forKey: surface)
+            appProfileSurfaces.add(surface)
         } else {
-            appProfileSurfaces.removeObject(forKey: surface)
+            appProfileSurfaces.remove(surface)
         }
     }
 }
