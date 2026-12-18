@@ -15,8 +15,24 @@ final class ReferenceConfigTests: XCTestCase {
             .appendingPathComponent("docs/config", isDirectory: true)
     }
 
+    func test_referenceConfig_hasEditorModelines() throws {
+        let reference = docsConfig.appendingPathComponent("config")
+        let contents = try String(contentsOf: reference, encoding: .utf8)
+
+        XCTAssertTrue(contents.hasPrefix("# -*- mode: conf-unix -*-\n# vim: set filetype=conf:\n"))
+    }
+
     func test_referenceConfig_isAllCommented_yieldingBuiltIn() {
         XCTAssertEqual(ConfigLoader.loadGeneralConfig(configRoot: docsConfig), .builtIn)
+    }
+
+    func test_referenceWorkspaces_hasEditorModelines() throws {
+        let reference = docsConfig.appendingPathComponent("workspaces")
+        let contents = try String(contentsOf: reference, encoding: .utf8)
+
+        XCTAssertTrue(
+            contents.hasPrefix(
+                "# -*- mode: conf-unix -*-\n# vim: set filetype=dosini commentstring=#\\ %s:\n\n"))
     }
 
     func test_referenceWorkspaces_isAllCommented_yieldingEmpty() {

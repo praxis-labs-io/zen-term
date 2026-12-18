@@ -1,3 +1,5 @@
+# -*- mode: conf-unix -*-
+# vim: set filetype=conf:
 # zen-term: general config reference
 #
 # Copy to ~/.config/zen-term/config (or $XDG_CONFIG_HOME/zen-term/config) and
