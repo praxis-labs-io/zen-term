@@ -28,7 +28,8 @@ symlink resolves. Moving or renaming the binary breaks every installed link.
 `Contents/Resources/ZenTerm_AgentSetup.bundle`, found the same way. Each setup records
 the app's `CFBundleVersion` and uses its `shipped-digests.txt` to recognize earlier copies.
 The app updates untouched older setups when their agents start. It asks before updating
-Claude and Pi setups with edits. Antigravity setup refuses to overwrite edited files
+Claude and Pi setups with edits. `Pi/shipped-digests.txt` also keeps the digests of the skills
+earlier builds installed, so setup can remove an untouched one: never drop them. Antigravity setup refuses to overwrite edited files
 and leaves them in place on removal. An older app build leaves a newer build's untouched copies alone.
 `zen setup <agent>` without `--keep-edits` replaces an untouched copy from any build.
 Antigravity records the build and each installed file's digest in its build stamp. Its shipped digest list

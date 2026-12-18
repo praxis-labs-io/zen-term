@@ -162,6 +162,7 @@ import WorktreeKit
                     ].map {
                         sticky($0.content, $0.actions(confirmed: {}, declined: {}), showsClose: true)
                     }),
+                row("Pi skill kept", AgentSetupToasts.keptSkillToast(), [], showsClose: true),
                 row(
                     "Pi failed",
                     AgentSetupToasts.failureToast(

@@ -13,9 +13,10 @@ final class AgentSetupToastsTests {
     private static let updateTitle = "Update zen for Pi?"
     private static let updatedTitle = "Updated zen for Pi"
     private let files = BundledAgentFiles(
-        [Data("skill".utf8), Data("extension".utf8)],
+        [Data("extension".utf8)],
         shippedDigests: [
-            BundledAgentFiles.digest(of: Data("older".utf8)), BundledAgentFiles.digest(of: Data("extension".utf8)),
+            BundledAgentFiles.digest(of: Data("older".utf8)),
+            BundledAgentFiles.digest(of: Data("older extension".utf8)),
         ])
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-setup-\(UUID().uuidString)")
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
@@ -53,10 +54,13 @@ final class AgentSetupToastsTests {
         view.subviews + view.subviews.flatMap { descendants(of: $0) }
     }
 
-    private func install(skill: Data) throws {
-        let setup = AgentSetup(.pi, files: files, environment: ["PI_CODING_AGENT_DIR": root.path])
-        _ = try setup.install()
-        try skill.write(to: root.appendingPathComponent("skills/zen/SKILL.md"))
+    private func installPriorPair(skill: Data) throws {
+        for (path, data) in [("skills/zen/SKILL.md", skill), ("extensions/zenterm.js", Data("older extension".utf8))] {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
     }
 
     @Test func setUpInstallsAndConfirms() async throws {
@@ -73,7 +77,7 @@ final class AgentSetupToastsTests {
     }
 
     @Test func anOlderShippedSetupIsUpdatedInPlace() async throws {
-        try install(skill: Data("older".utf8))
+        try installPriorPair(skill: Data("older".utf8))
 
         piStarted()
 
@@ -84,11 +88,22 @@ final class AgentSetupToastsTests {
 
     @Test func anEditedSetupIsOfferedAndLeftAsItIs() async throws {
         let edited = Data("my own skill".utf8)
-        try install(skill: edited)
+        try installPriorPair(skill: edited)
 
         piStarted()
 
         await waitUntil("the Pi update offer") { toast(titled: Self.updateTitle) != nil }
+        #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == edited)
+
+        let offered = try #require(toast(titled: Self.updateTitle))
+        let update = try #require(
+            descendants(of: offered).compactMap { $0 as? AppButton }.first { $0.title == "Update" })
+        update.performClick(nil)
+
+        await withCheckedContinuation { continuation in
+            AgentCodeSetup.refresh(.pi) { _ in continuation.resume() }
+        }
+        #expect(toast(titled: AgentSetupToasts.keptSkillToast().title) != nil)
         #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == edited)
     }
 }

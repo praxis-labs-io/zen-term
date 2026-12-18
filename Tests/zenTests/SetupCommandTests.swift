@@ -6,7 +6,7 @@ import XCTest
 final class SetupCommandTests: XCTestCase {
     private var root: URL!
     private let files = BundledAgentFiles([Data("skill".utf8), Data("hook".utf8)])
-    private let piFiles = BundledAgentFiles([Data("skill".utf8), Data("extension".utf8)])
+    private let piFiles = BundledAgentFiles([Data("extension".utf8)])
 
     override func setUpWithError() throws {
         try super.setUpWithError()
