@@ -685,10 +685,12 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   tab's chip changes.
 - **A tab reads what its focused pane reports** (`PaneIdentity.tabTitle`): the terminal title,
   which ghostty's shell integration sets to the prompt path or the command line it runs, and a
-  program may set itself. A leading status glyph or `[ ! ] ` mark an agent adds is dropped, and a
-  title that is a path reads as its folder, so a tab never shows a full path. With no title, the
-  folder. `PathDisplay.folderName` is the one name for a folder, so the home folder reads as its
-  own name, never a lone `~`. Rename Tab's `pinnedTitle` outranks all of it.
+  program may set itself. For an agent that reports OSC 7501 it is the task in that title
+  (`AgentPanes.reportedTask`), when it names one. Otherwise a leading status
+  glyph or `[ ! ] ` mark an agent adds is dropped, and a title that is a path reads as its
+  folder, so a tab never shows a full path. With no title, the folder. `PathDisplay.folderName`
+  is the one name for a folder, so the home folder reads as its own name, never a lone `~`.
+  Rename Tab's `pinnedTitle` outranks all of it.
 - **A pane's header says what runs there and where** (`PaneIdentity.header`): its process chip,
   its `zen pane run --name`, else the agent's own name, else its program, then its folder. A
   tool float reads as its float's title with no folder; Scratch is a shell, so its folder shows.
@@ -781,10 +783,15 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   The Agents rows join it with `agentWait(of:)` and sort blocked and done together (oldest
   first), then working, then idle, ties in sidebar order. Pi and Antigravity report OSC 7501
   themselves, so they need no screen-reading state rules. A row's title is its 7501 title,
-  else, for Claude, Codex and Antigravity until they exit, the task in their pane title (`AgentRules.taskTitle`:
-  Claude's and Antigravity's without a status glyph, Codex's between its prompt and its folder; any other pane
-  title is the shell's), else its name. Never its message, which stays in the tooltip and follows
-  the title in the accessibility label, and never a state word. Its second line is its workspace
+  else, until the agent exits, the task in its pane title, else its name. Claude, Codex and Antigravity title
+  their pane with their task with or without a report (`AgentRules.taskTitle`: Claude's and Antigravity's without
+  a status glyph, Codex's between its prompt and its folder). Any other agent's title counts once it
+  reports OSC 7501 (`AgentTaskTitle`, which names no agent): the agent's name, program and folder and any path are
+  dropped from either end. In a working title (`⠸ - Thinking - Fix login - grok`) the separator after the spinner
+  is the only one that divides it, and the first segment is activity. The task of the last title with no spinner
+  (`AgentStateTracker.restingTitle`) is shown while a working title still ends with it, whole or cut. The
+  foreground program's own command line, which the shell titles the pane with, and a title with nothing left name no
+  task. Never its message, which stays in the tooltip and follows the title in the accessibility label, and never a state word. Its second line is its workspace
   alone. It leads
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.

@@ -97,6 +97,7 @@ final class PaneCanvasController: NSObject {
     var onHeaderControl: ((ReservedChord) -> Void)?
 
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) }
+    var reportedTask: (SurfaceID, TerminalSurface) -> String? = { _, _ in nil }
 
     var onSurfaceStartFailed: ((_ retry: @escaping () -> Void, _ close: @escaping () -> Void) -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
@@ -150,6 +151,7 @@ final class PaneCanvasController: NSObject {
     var title: String {
         if let page = registry.page(for: tree.focusedLeaf) { return page.title }
         let surface = registry.surface(for: tree.focusedLeaf)
+        if let surface, let id = surfaceIDByLeaf[tree.focusedLeaf], let task = reportedTask(id, surface) { return task }
         return PaneIdentity.tabTitle(
             title: surface?.title, directory: surface?.currentDirectory ?? cwdByLeaf[tree.focusedLeaf])
     }

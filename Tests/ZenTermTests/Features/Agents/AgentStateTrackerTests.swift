@@ -1,3 +1,4 @@
+import TerminalKit
 import XCTest
 import ZenTermTestSupport
 
@@ -14,6 +15,19 @@ final class AgentStateTrackerTests: XCTestCase {
 
     private func working(_ rule: String = "codex_title_working") -> AgentStateEngine.Outcome {
         .matched(.working, ruleID: rule)
+    }
+
+    func test_theRestingTitle_outlastsAWorkingOne_untilTheAgentLeaves() {
+        let tracker = makeTracker()
+        tracker.noteTitle("Fix login - foo", of: id)
+        tracker.noteTitle("⠸ - Thinking - Fix login - foo", of: id)
+        XCTAssertEqual(tracker.restingTitle(of: id), "Fix login - foo")
+
+        tracker.noteTitle("foo", of: id)
+        XCTAssertEqual(tracker.restingTitle(of: id), "foo", "a new session has no task yet")
+
+        tracker.drop(id)
+        XCTAssertNil(tracker.restingTitle(of: id))
     }
 
     func test_anUnchangedState_publishesNothing_howeverManyEventsArrive() {

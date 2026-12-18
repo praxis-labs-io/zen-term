@@ -65,7 +65,8 @@ import WorktreeKit
         private static func processChips() -> GallerySection {
             let icons: [ProcessIcon] = [
                 ProcessIcon.forAgent("claude"), ProcessIcon.forAgent("codex"), ProcessIcon.forAgent("gemini"),
-                ProcessIcon.forAgent("pi"), ProcessIcon.forProgram("docker"), .shell, .unknownAgent, .worktree,
+                ProcessIcon.forAgent("pi"), ProcessIcon.forAgent("cursor"), ProcessIcon.forAgent("grok"),
+                ProcessIcon.forProgram("docker"), .shell, .unknownAgent, .worktree,
             ]
             let kinds = [
                 "ssh", "sleep", "make", "pip", "pytest", "yazi", "rg", "less", "tail", "top", "curl", "zellij",

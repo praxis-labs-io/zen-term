@@ -34,13 +34,14 @@ enum PaneIdentity {
         return foreground.atShell ? "shell" : "program"
     }
 
-    // An agent leads its title with a word of bare symbols (`✳`, a spinner frame) or a bracketed mark; a command's `./` is its own.
-    private static func withoutStatus(_ title: String) -> String {
+    // An agent leads its title with words of bare symbols (`✳`, `[ ! ]`, a spinner frame and its `-`); a command's `./` is its own.
+    static func withoutStatus(_ title: String) -> String {
         var shown = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        for mark in ["[ ! ] ", "[ . ] "] where shown.hasPrefix(mark) { shown.removeFirst(mark.count) }
-        let words = shown.split(separator: " ", maxSplits: 1)
-        if words.count == 2, !words[0].contains(where: { $0.isLetter || $0.isNumber }) { shown = String(words[1]) }
-        for mark in ["[ ! ] ", "[ . ] "] where shown.hasPrefix(mark) { shown.removeFirst(mark.count) }
+        while case let words = shown.split(separator: " ", maxSplits: 1), words.count == 2,
+            !words[0].contains(where: { $0.isLetter || $0.isNumber })
+        {
+            shown = String(words[1])
+        }
         return shown.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -49,7 +50,7 @@ enum PaneIdentity {
     }
 
     // A shell titles its prompt with the folder and a running job with its command line, which can start with a path too.
-    private static func isPath(_ title: String, in directory: URL?) -> Bool {
+    static func isPath(_ title: String, in directory: URL?) -> Bool {
         let start = pathStart(title).trimmingCharacters(in: .whitespacesAndNewlines)
         guard start.hasPrefix("~") || start.hasPrefix("/") else { return false }
         guard start.contains(where: \.isWhitespace) else { return true }
