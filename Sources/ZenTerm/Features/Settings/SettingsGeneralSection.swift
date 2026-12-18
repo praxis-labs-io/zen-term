@@ -112,7 +112,7 @@ final class SettingsGeneralSection: SettingsFormSection {
             switch result {
             case .success(let state):
                 setupStates[agent] = state
-                row.showMessage(nil)
+                row.showMessage(agent == .pi && change != nil ? "Run /reload in open Pi sessions." : nil)
             case .failure(let error):
                 row.showMessage(error.message)
             }

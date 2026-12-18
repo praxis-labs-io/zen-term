@@ -90,8 +90,11 @@ extension AgentSetupCommand {
         do {
             if options.remove {
                 let changes = try setup.remove()
-                if changes.isEmpty { return ["Nothing to remove: zen isn't set up for \(agent.displayName)."] }
-                return changes + reloadNotice + keptSkillNotice(try setup.keptSkill())
+                let kept = keptSkillNotice(try setup.keptSkill())
+                if changes.isEmpty {
+                    return ["Nothing to remove: zen isn't set up for \(agent.displayName)."] + kept
+                }
+                return changes + reloadNotice + kept
             }
             if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason(for: agent) {
                 return ["Skipped \(agent.displayName) setup: \(reason)"] + keptSkillNotice(try setup.keptSkill())

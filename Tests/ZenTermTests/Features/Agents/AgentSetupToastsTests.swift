@@ -15,7 +15,7 @@ final class AgentSetupToastsTests {
     private let files = BundledAgentFiles(
         [Data("extension".utf8)],
         shippedDigests: [
-            BundledAgentFiles.digest(of: Data("older".utf8)),
+            BundledAgentFiles.digestEntry(of: Data("older".utf8), at: "skills/zen/SKILL.md"),
             BundledAgentFiles.digest(of: Data("older extension".utf8)),
         ])
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("pi-setup-\(UUID().uuidString)")
@@ -86,24 +86,19 @@ final class AgentSetupToastsTests {
         #expect(toast(titled: Self.updateTitle) == nil)
     }
 
-    @Test func anEditedSetupIsOfferedAndLeftAsItIs() async throws {
+    @Test func anEditedOldSkillIsKeptAndReportedWhileTheExtensionUpdates() async throws {
         let edited = Data("my own skill".utf8)
         try installPriorPair(skill: edited)
 
-        piStarted()
-
-        await waitUntil("the Pi update offer") { toast(titled: Self.updateTitle) != nil }
-        #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == edited)
-
-        let offered = try #require(toast(titled: Self.updateTitle))
-        let update = try #require(
-            descendants(of: offered).compactMap { $0 as? AppButton }.first { $0.title == "Update" })
-        update.performClick(nil)
-
         await withCheckedContinuation { continuation in
-            AgentCodeSetup.refresh(.pi) { _ in continuation.resume() }
+            offer.started(.pi) { [agentSetup] startup in
+                agentSetup.showStartup(startup, for: .pi)
+                continuation.resume()
+            }
         }
+        #expect(toast(titled: Self.updateTitle) == nil)
         #expect(toast(titled: AgentSetupToasts.keptSkillToast().title) != nil)
         #expect(try Data(contentsOf: root.appendingPathComponent("skills/zen/SKILL.md")) == edited)
+        #expect(try Data(contentsOf: root.appendingPathComponent("extensions/zenterm.js")) == files.contents[0])
     }
 }

@@ -68,7 +68,6 @@
 {"file":"Tests/ZenTermTests/Features/Agents/AgentSetupToastsTests.swift","text":"        await waitUntil(\"the Pi setup confirmation\") { toast(titled: \"Pi Can Use zen\") != nil }","character":15},
 {"file":"Tests/ZenTermTests/Features/Agents/AgentSetupToastsTests.swift","text":"        await waitUntil(\"the Pi setup offer\") { toast(titled: Self.offerTitle) != nil }","character":15},
 {"file":"Tests/ZenTermTests/Features/Agents/AgentSetupToastsTests.swift","text":"        await waitUntil(\"the Pi update notice\") { toast(titled: Self.updatedTitle) != nil }","character":15},
-{"file":"Tests/ZenTermTests/Features/Agents/AgentSetupToastsTests.swift","text":"        await waitUntil(\"the Pi update offer\") { toast(titled: Self.updateTitle) != nil }","character":15},
 {"file":"Tests/ZenTermTests/Features/Agents/ClaudeSetupToastsTests.swift","text":"        await waitUntil(\"the confirmation\") { toastTexts.contains(\"Claude Code Can Use zen\") }","character":15},
 {"file":"Tests/ZenTermTests/Features/Agents/ClaudeSetupToastsTests.swift","text":"        await waitUntil(\"the failure\") { toastTexts.contains(AgentSetupToasts.updateFailedTitle(for: .claude)) }","character":15},
 {"file":"Tests/ZenTermTests/Features/Agents/ClaudeSetupToastsTests.swift","text":"        await waitUntil(\"the setup offer\") { toast(titled: Self.offerTitle) != nil }","character":15},
