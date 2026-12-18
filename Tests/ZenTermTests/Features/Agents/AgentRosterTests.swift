@@ -67,10 +67,15 @@ final class AgentRosterTests: XCTestCase {
     }
 
     func test_builtInAgentsAreRecognizedWithoutConfig() {
-        for name in ["agy", "antigravity", "gemini", "cursor-agent", "cursor", "grok"] {
+        for name in ["agy", "antigravity", "gemini", "cursor-agent", "grok"] {
             XCTAssertEqual(AgentRoster.agentName(launching: "/opt/bin/\(name) --resume", listed: []), name)
             XCTAssertEqual(AgentRoster.agentName(notifying: "\(name.capitalized) is waiting", listed: []), name)
         }
+    }
+
+    func test_theWordCursor_isNoAgent_sinceItIsAlsoTheEditorsCommand() {
+        XCTAssertNil(AgentRoster.agentName(notifying: "Move the cursor", listed: []))
+        XCTAssertNil(AgentRoster.agentName(launching: "cursor .", listed: []))
     }
 
     func test_antigravityReportKeepsAgyLaunchIdentity() {

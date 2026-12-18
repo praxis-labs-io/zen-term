@@ -16,7 +16,7 @@ final class AgentRoster {
     }
 
     static let knownAgents: Set<String> = [
-        "claude", "codex", "pi", "agy", "antigravity", "gemini", "cursor-agent", "cursor", "grok",
+        "claude", "codex", "pi", "agy", "antigravity", "gemini", "cursor-agent", "grok",
     ]
 
     static let unnamed = "agent"
