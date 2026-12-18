@@ -292,8 +292,8 @@ global rules for this repo:
   the suites the change covers, then push and let CI run the rest. `bin/check` is for
   Drew and `bin/release`.
 - **Review before the first push.** Run `codex review --base origin/main` beside the
-  headless `/code-review`, triage both in one table, fix, then run codex once more on
-  the fix. Push once. No review pass starts after the PR opens.
+  headless `/code-review` once each. Triage both in one table, fix, then push once.
+  No review pass starts after the PR opens.
 - **Wait with `bin/wait-ci`** from the branch's worktree, right after the push. It
   waits until the PR's head is your `HEAD`, then on its required checks, and exits 2 at
   once on a conflict, which starts no CI. `bin/wait-ci <pr> <sha>` names both.
