@@ -15,7 +15,7 @@ enum KeepAwakeSummary {
 
     static func sentence(hold: KeepAwake.Hold, keepsDisplayOn: Bool, activeCount: Int, now: Date) -> String {
         let subject = keepsDisplayOn ? "Awake and display on" : "Awake"
-        let display = keepsDisplayOn ? "" : " The display can still sleep."
+        let display = keepsDisplayOn ? "" : " The display can sleep."
         if let graceEndsAt = hold.graceEndsAt {
             return "Agents finished. \(subject) for \(longRemaining(until: graceEndsAt, from: now)).\(display)"
         }
@@ -43,7 +43,7 @@ enum KeepAwakeSummary {
     static func panesSentence(count: Int, alone: Bool) -> String? {
         guard count > 0 else { return nil }
         let panes = count == 1 ? "1 pane holds" : "\(count) panes hold"
-        return alone ? "Awake while \(panes) it. The display can still sleep." : "\(panes) it too."
+        return alone ? "Awake while \(panes) it. The display can sleep." : "\(panes) it too."
     }
 
     static func endHoldsTitle(count: Int) -> String { count == 1 ? "End 1 Hold" : "End \(count) Holds" }

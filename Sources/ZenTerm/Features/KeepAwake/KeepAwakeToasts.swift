@@ -7,8 +7,8 @@ enum KeepAwakeToasts {
         let after: String
         switch panesHolding {
         case 0: after = "Your Mac can sleep again."
-        case 1: after = "A pane still holds your Mac awake."
-        default: after = "\(panesHolding) panes still hold your Mac awake."
+        case 1: after = "A pane holds your Mac awake."
+        default: after = "\(panesHolding) panes hold your Mac awake."
         }
         switch release {
         case .agentsFinished:
@@ -24,7 +24,7 @@ enum KeepAwakeToasts {
     }
 
     static func endFailed(machine: String?) -> ToastContent {
-        let message = machine.map { "The panes on \($0) still hold it awake." } ?? "Panes still hold this Mac awake."
+        let message = machine.map { "The panes on \($0) hold it awake." } ?? "Panes hold this Mac awake."
         return ToastContent(variant: .warning, title: "Keep Awake Didn't End", message: message)
     }
 

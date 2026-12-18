@@ -105,7 +105,7 @@ struct KeepAwakeControlsTests {
         keepAwake.paneHoldsChanged(["t1"])
 
         #expect(controls.isOn)
-        #expect(controls.status(now: clock.now) == "Awake while 1 pane holds it. The display can still sleep.")
+        #expect(controls.status(now: clock.now) == "Awake while 1 pane holds it. The display can sleep.")
         #expect(controls.rows.map(\.isCurrent) == [false, false, false, false, false], "no row of yours is on")
 
         controls.flip(false)
@@ -120,6 +120,6 @@ struct KeepAwakeControlsTests {
 
         #expect(
             controls.status(now: clock.now)
-                == "Awake until you turn it off. The display can still sleep. 2 panes hold it too.")
+                == "Awake until you turn it off. The display can sleep. 2 panes hold it too.")
     }
 }

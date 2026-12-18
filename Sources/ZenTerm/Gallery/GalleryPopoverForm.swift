@@ -12,7 +12,7 @@
                 ])
         }
 
-        static let onStatus = "Awake until 3 working agents finish. The display can still sleep."
+        static let onStatus = "Awake until 3 working agents finish. The display can sleep."
 
         static func rows(current: Int?, agentsWorking: Bool) -> [PopoverForm.ChecklistRow] {
             let titles: [(String, String?)] = [
