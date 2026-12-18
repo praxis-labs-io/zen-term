@@ -185,10 +185,10 @@
 # ─── Agents ──────────────────────────────────────────────────────────────────
 
 # Programs ZenTerm treats as agents, by program name, separated by commas or
-# spaces. claude, codex, pi, agy, antigravity and gemini are built in. A listed
-# program counts as an agent when a workspace pane or tool float starts it, or
-# when a notification's title names it. claude, codex and gemini can also be
-# recognized by their terminal titles.
+# spaces. claude, codex, pi, agy, antigravity, gemini, cursor-agent, cursor and grok
+# are built in. A listed program counts as an agent when a workspace pane or tool
+# float starts it, or when a notification's title names it. claude, codex and
+# gemini can also be recognized by their terminal titles.
 # In-app Settings edit: applies to the next agent that starts or notifies.
 # agents = opencode, aider
 

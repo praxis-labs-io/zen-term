@@ -131,6 +131,11 @@ final class TabController: NSObject {
         didSet { paneCanvas.running = running }
     }
 
+    var reportedTask: (SurfaceID, TerminalSurface) -> String? {
+        get { paneCanvas.reportedTask }
+        set { paneCanvas.reportedTask = newValue }
+    }
+
     var onPaneTokensReleased: (([Int]) -> Void)? {
         didSet {
             paneCanvas.onPaneTokensReleased = onPaneTokensReleased

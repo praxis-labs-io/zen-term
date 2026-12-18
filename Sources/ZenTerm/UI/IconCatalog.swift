@@ -32,6 +32,7 @@ enum IconCatalog {
         "openai", "antigravity", "gemini", "copilot",
         "opencode", "ollama", "docker", "kubernetes",
         "postgres", "sqlite", "slack", "spotify",
+        "cursor", "grok",
     ]
 
     static let all: [String] = symbols + brands

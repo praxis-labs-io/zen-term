@@ -29,6 +29,7 @@ final class PaneIdentityTests: XCTestCase {
         XCTAssertEqual(tab("✳ Pane headers"), "Pane headers")
         XCTAssertEqual(tab("⠂ Pane headers"), "Pane headers", "the spinner frame never makes the tab flicker")
         XCTAssertEqual(tab("[ ! ] Needs approval"), "Needs approval")
+        XCTAssertEqual(tab("⠸ - Thinking - grok"), "Thinking - grok", "nor does its separator lead the tab")
         XCTAssertEqual(tab("(draft) notes"), "(draft) notes", "a leading bracket is the title's own")
     }
 

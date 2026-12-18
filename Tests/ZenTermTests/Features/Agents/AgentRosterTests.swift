@@ -66,8 +66,8 @@ final class AgentRosterTests: XCTestCase {
         XCTAssertNil(AgentRoster.agentName(launching: "vim", listed: ["opencode"]))
     }
 
-    func test_antigravityAndGeminiAreRecognizedWithoutConfig() {
-        for name in ["agy", "antigravity", "gemini"] {
+    func test_builtInAgentsAreRecognizedWithoutConfig() {
+        for name in ["agy", "antigravity", "gemini", "cursor-agent", "cursor", "grok"] {
             XCTAssertEqual(AgentRoster.agentName(launching: "/opt/bin/\(name) --resume", listed: []), name)
             XCTAssertEqual(AgentRoster.agentName(notifying: "\(name.capitalized) is waiting", listed: []), name)
         }

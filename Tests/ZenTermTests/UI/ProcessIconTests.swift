@@ -93,6 +93,15 @@ final class ProcessIconTests: XCTestCase {
         }
     }
 
+    func test_cursorAndGrokTakeTheirOwnChips_byCommandAndReportedName() {
+        for (mark, names) in ["cursor": ["cursor-agent", "cursor"], "grok": ["grok"]] {
+            for name in names {
+                XCTAssertEqual(ProcessIcon.forAgent(name).mark, mark, name)
+                XCTAssertEqual(ProcessIcon.forProgram(name).mark, mark, name)
+            }
+        }
+    }
+
     func test_geminiUsesItsColorArtwork() {
         let icon = ProcessIcon.forAgent("Gemini CLI")
         XCTAssertEqual(icon.mark, "gemini-color")

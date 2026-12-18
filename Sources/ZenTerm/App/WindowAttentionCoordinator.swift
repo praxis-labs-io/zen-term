@@ -328,11 +328,13 @@ final class WindowAttentionCoordinator {
     }
 
     func titleChanged(surface: SurfaceID, title: String) {
+        let atShell = terminalSurface(surface)?.foreground?.atShell == true
         DispatchQueue.main.async { [weak owner] in
             guard let owner else { return }
             let coordinator = owner.attentionCoordinator
             let previous = coordinator.agentStates.title(of: surface)
-            coordinator.agentStates.noteTitle(title, of: surface)
+            let previousTask = AgentPanes.task(surface, in: coordinator)
+            coordinator.agentStates.noteTitle(title, of: surface, byShell: atShell)
             let detected = AgentRules.agentName(matching: title, for: coordinator.agents.agents[surface])
             if let detected {
                 coordinator.identifyAgent(surface, name: detected, source: .signal)
@@ -349,11 +351,7 @@ final class WindowAttentionCoordinator {
             }
             guard !coordinator.deriveAgentState(surface) else { return }
             if coordinator.agentStates.state(of: surface) == .working { coordinator.noteTitleMessage(surface) }
-            let name = coordinator.agents.agents[surface]?.name
-            if detected != nil
-                || AgentRules.taskTitle(fromPane: title, agentName: name)
-                    != AgentRules.taskTitle(fromPane: previous, agentName: name)
-            {
+            if detected != nil || AgentPanes.task(surface, in: coordinator) != previousTask {
                 coordinator.renderAgents()
             }
         }
@@ -686,7 +684,9 @@ final class WindowAttentionCoordinator {
         return !fell.isEmpty
     }
 
-    private func terminalSurface(_ id: SurfaceID) -> TerminalSurface? {
+    func liveAgent(_ id: SurfaceID) -> AgentRoster.Agent? { agents.live(id) }
+
+    func terminalSurface(_ id: SurfaceID) -> TerminalSurface? {
         for workspace in owner.workspaces {
             for tab in workspace.tabIDs {
                 if let surface = workspace.controller(tab)?.surface(id) { return surface }
@@ -719,9 +719,9 @@ final class WindowAttentionCoordinator {
             let wait = attention.agentWait(of: id)
             let state = AttentionTone(wait: wait, working: attention.isWorking(id))
             let message = wait == .turnEnd ? Self.turnEndMessage : agent.message
-            let paneTitle =
-                agent.hasExited ? nil : AgentRules.taskTitle(fromPane: agentStates.title(of: id), agentName: agent.name)
-            let title = agentStates.status(of: id)?.title ?? paneTitle ?? agent.name ?? AgentRoster.unnamed
+            let title =
+                agentStates.status(of: id)?.title ?? AgentPanes.task(id, in: self) ?? agent.name
+                ?? AgentRoster.unnamed
             let name = agent.name.flatMap { $0.isEmpty ? nil : $0 }
             let process = name.map(ProcessIcon.forAgent) ?? .unknownAgent
             let label = SidebarAgentItem.agentLabel(name: name, title: title, process: process)
@@ -898,14 +898,6 @@ final class WindowAttentionCoordinator {
                 process: tabProcesses[id] ?? nil)
         }
         owner.tabBar.render(items)
-    }
-
-    // An agent by its own name, since some run under a runtime (`gemini` is `node`); anything else by its program.
-    func program(_ surfaceID: SurfaceID, _ surface: TerminalSurface) -> PaneIdentity.Running {
-        if let agent = agents.agents[surfaceID], !agent.hasExited, let name = agent.name {
-            return PaneIdentity.Running(process: ProcessIcon.forAgent(name), name: name)
-        }
-        return PaneIdentity.running(in: surface)
     }
 
     private func switchShortcut(for id: TabID) -> String {

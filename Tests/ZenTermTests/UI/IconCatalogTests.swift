@@ -9,8 +9,8 @@ final class IconCatalogTests: XCTestCase {
         XCTAssertEqual(titles.last, "Brand marks")
     }
 
-    func test_antigravityAndGeminiAreInTheBrandMarkPicker() {
-        for mark in ["antigravity", "gemini"] {
+    func test_agentMarksAreInTheBrandMarkPicker() {
+        for mark in ["antigravity", "gemini", "cursor", "grok"] {
             let section = IconCatalog.sections(including: mark).last
             XCTAssertEqual(section?.title, "Brand marks")
             XCTAssertTrue(section?.symbols.contains(mark) == true)

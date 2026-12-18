@@ -145,7 +145,9 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         controller.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
         controller.paneHeaderContent = { [weak self] id, surface in self?.floatPaneHeader(id, surface) }
-        controller.program = { [weak self] id, surface in self?.attentionCoordinator.program(id, surface) }
+        controller.program = { [weak self] id, surface in
+            self.map { AgentPanes.running(id, surface, in: $0.attentionCoordinator) }
+        }
         controller.onHeaderClose = { [weak self] in self?.requestCloseFloat() }
         return controller
     }()
@@ -153,7 +155,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     private func floatPaneHeader(_ id: SurfaceID, _ surface: TerminalSurface) -> PaneHeader.Content? {
         guard let found = pane(where: { $0.surfaceID == id }) else { return nil }
         return PaneIdentity.header(
-            named: found.pane.record.name, running: attentionCoordinator.program(id, surface), directory: found.pane.cwd
+            named: found.pane.record.name, running: AgentPanes.running(id, surface, in: attentionCoordinator),
+            directory: found.pane.cwd
         )
     }
 
@@ -1960,9 +1963,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             guard let self else { return }
             self.controlCoordinator.paneTokensReleased(tokens)
         }
-        c.running = { [weak self] id, surface in
-            self?.attentionCoordinator.program(id, surface) ?? PaneIdentity.running(in: surface)
-        }
+        AgentPanes.connect(c, to: attentionCoordinator)
         c.onHeaderControl = { [weak self, weak c] chord in
             guard let self, c === self.activeController else { return }
             self.handle(chord)
@@ -1997,15 +1998,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.flatMap { Self.sidebarHint(for: direction, sidebarDocked: $0.sidebar.isDocked) }
         }
         c.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
-        c.onProgress = { [weak self] surface, progress in
-            self?.attentionCoordinator.progressChanged(surface: surface, progress: progress)
-        }
-        c.onProgramStatus = { [weak self] surface, status in
-            self?.attentionCoordinator.programStatusChanged(surface: surface, status: status)
-        }
-        c.onTitle = { [weak self] surface, title in
-            self?.attentionCoordinator.titleChanged(surface: surface, title: title)
-        }
         c.onSurfaceShown = { [weak self] surface in self?.attentionCoordinator.surfaceShown(surface) }
         c.onSurfacesRegistered = { [weak self] ids in
             for pane in ids { self?.attentionCoordinator.register(pane, tab: id) }

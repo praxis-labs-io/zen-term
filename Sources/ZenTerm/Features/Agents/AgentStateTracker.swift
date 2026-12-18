@@ -8,6 +8,7 @@ final class AgentStateTracker {
 
     private struct Entry {
         var title = ""
+        var shellTitle: String?
         var progress = AgentRules.clearedProgress
         var published: AgentSignalState = .idle
         var status: TerminalProgramStatus?
@@ -23,8 +24,9 @@ final class AgentStateTracker {
     }
 
     // Kept for every pane, since a reattached agent repaints its title before anything names it an agent.
-    func noteTitle(_ title: String, of id: SurfaceID) {
+    func noteTitle(_ title: String, of id: SurfaceID, byShell: Bool = false) {
         entries[id, default: Entry()].title = title
+        if byShell, entries[id]?.status == nil { entries[id]?.shellTitle = title }
     }
 
     func noteProgress(_ progress: String, of id: SurfaceID) {
@@ -40,6 +42,9 @@ final class AgentStateTracker {
     func status(of id: SurfaceID) -> TerminalProgramStatus? { entries[id]?.status }
 
     func title(of id: SurfaceID) -> String { entries[id]?.title ?? "" }
+
+    // The command line or folder the shell titled the pane with, which an agent that sets no title leaves there.
+    func shellTitle(of id: SurfaceID) -> String? { entries[id]?.shellTitle }
 
     func progress(of id: SurfaceID) -> String { entries[id]?.progress ?? AgentRules.clearedProgress }
 
