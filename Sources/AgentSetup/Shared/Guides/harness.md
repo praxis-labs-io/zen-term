@@ -36,14 +36,15 @@ turn a sandbox off or widen a permission yourself.
 own OSC 7501 reports. Check whether your agent sends them:
 
 ```sh
-zen pane run --float --name probe -- <agent command>
+zen pane run --name probe -- <agent command>
 zen pane get probe        # agent.status is there once it has reported
 zen pane close probe
 ```
 
 Start it the way the user does, not in a mode that prints one answer and exits,
-which may report nothing. `--float` keeps the pane under yours. Without it, an
-agent that doesn't report yet opens a tab in the user's window.
+which may report nothing. Until your agent reports its own status, the panes it
+starts open as tabs in the user's window, not under yours, so tell the user
+before you start one and close it after.
 
 If it sends none, print one to the terminal from a hook or an extension at each
 change. `state` is `idle`, `working`, `done`, `blocked` or `error`, and `kind`,
@@ -66,7 +67,9 @@ Start a new session of the agent in a pane, and confirm each of these:
 - Asked to run the tests, it reads `zen guide run`, then uses `zen pane run`.
 - `zen pane get <its pane>` shows `agent.status` as `working` during a turn and
   `done` or `idle` after it.
-- `zen pane run --float --name check --task "Reply with ok." <agent command>`
-  sends the task, and `zen wait check --timeout 600` answers `stopped`.
+- `zen pane run --name check --task "Reply with ok." <agent command>` sends the
+  task, and `zen wait check --timeout 600` answers `stopped`. If it answers
+  `message`, the helper sent you its reply first: wait once more.
+- Close every pane you started for these checks.
 
 Tell the user which checks passed, which failed, and what you changed.

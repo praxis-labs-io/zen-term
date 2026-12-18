@@ -38,7 +38,11 @@ final class AuxiliaryPaneSkillTests: XCTestCase {
     func test_theSkillHoldsTheRulesAnAgentMustKnowBeforeItReadsAGuide() throws {
         let skill = try XCTUnwrap(ZenGuide.skill.text(beside: zen))
 
-        for rule in ["permission prompt or login", "--force", "--focus", "pkill", #"<zen from="...""#, "--enter"] {
+        let rules = [
+            "permission prompt or login", "--force", "--focus", "pkill", #"<zen from="..."#, "--enter",
+            "a page you opened sends", "BypassSandbox",
+        ]
+        for rule in rules {
             XCTAssertTrue(skill.contains(rule), rule)
         }
     }
