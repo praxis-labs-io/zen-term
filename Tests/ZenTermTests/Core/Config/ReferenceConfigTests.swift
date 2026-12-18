@@ -30,7 +30,7 @@ final class ReferenceConfigTests: XCTestCase {
         let reference = docsConfig.appendingPathComponent("workspaces")
         let contents = try String(contentsOf: reference, encoding: .utf8)
 
-        XCTAssertTrue(contents.hasPrefix("# -*- mode: conf-windows -*-\n# vim: set filetype=dosini:\n"))
+        XCTAssertTrue(contents.hasPrefix("# -*- mode: conf-unix -*-\n# vim: set filetype=dosini:\n\n"))
     }
 
     func test_referenceWorkspaces_isAllCommented_yieldingEmpty() {
