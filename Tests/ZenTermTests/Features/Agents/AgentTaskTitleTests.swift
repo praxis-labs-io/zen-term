@@ -113,4 +113,16 @@ import ZenTermTestSupport
         #expect(task("Fix login - foo", "foo", command: ["foo", "Fix login"]) == "Fix login")
         #expect(task("Fix login", "foo", command: ["foo", "Fix login"]) == "Fix login")
     }
+
+    @Test func aNameOfSeveralWordsIsDroppedBeforeAColon() {
+        #expect(task("Foo Agent: Fix login", "foo-agent") == "Fix login")
+        #expect(task("Fix login: the second try", "foo-agent") == "Fix login: the second try")
+    }
+
+    @Test(arguments: ["foo \"Fix login; add tests\"", "foo 'Fix login; add tests'"])
+    func aSeparatorInsideAQuotedArgumentIsPartOfTheCommandLine(title: String) {
+        let found = AgentTaskTitle.task(
+            in: title, names: ["foo"], directory: folder, command: ["foo", "Fix login; add tests"], resting: nil)
+        #expect(found == nil)
+    }
 }

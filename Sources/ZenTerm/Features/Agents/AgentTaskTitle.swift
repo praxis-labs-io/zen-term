@@ -64,11 +64,14 @@ enum AgentTaskTitle {
         let arguments = command.flatMap { $0.split(whereSeparator: \.isWhitespace) }
         let name = ProcessArguments.commandName(from: command)
         let script = arguments.firstIndex { ProcessArguments.programName(from: String($0)) == name } ?? 0
-        let typed = title.replacingOccurrences(of: ";", with: " && ").filter { !"\"'".contains($0) }
-            .split(whereSeparator: \.isWhitespace)
-        guard let last = typed.split(separator: "&&").last, !arguments.isEmpty else { return false }
+        let unquoted = title.filter { !"\"'".contains($0) }
+        let whole = unquoted.split(whereSeparator: \.isWhitespace)
+        let chained = unquoted.replacingOccurrences(of: ";", with: " && ").split(whereSeparator: \.isWhitespace)
+        guard let last = chained.split(separator: "&&").last, !arguments.isEmpty else { return false }
         return [arguments[...], arguments[script...]].contains { run in
-            program(run) == program(last) && run.dropFirst().elementsEqual(last.dropFirst())
+            [whole[...], last].contains { typed in
+                program(run) == program(typed) && run.dropFirst().elementsEqual(typed.dropFirst())
+            }
         }
     }
 
@@ -89,9 +92,8 @@ enum AgentTaskTitle {
     }
 
     private static func withoutNamePrefix(_ title: String, _ names: Set<String>) -> String {
-        let parts = title.split(separator: " ", maxSplits: 1)
-        guard parts.count == 2, parts[0].hasSuffix(":"), names.contains(plain(parts[0])) else { return title }
-        return String(parts[1])
+        guard let colon = title.range(of: ": "), names.contains(plain(title[..<colon.lowerBound])) else { return title }
+        return String(title[colon.upperBound...])
     }
 
     private static func isSeparator(_ word: Substring) -> Bool {
