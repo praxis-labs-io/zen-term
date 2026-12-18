@@ -1,15 +1,12 @@
 import Foundation
 
 struct HookRegistration {
-    enum Matching { case filename, resolvedPath }
-
     private var document: JSONDocument
     let url: URL
     let script: URL
-    let matching: Matching
 
-    static func read(at url: URL, script: URL, matching: Matching) throws(AgentSetupError) -> HookRegistration {
-        let empty = HookRegistration(document: JSONDocument(), url: url, script: script, matching: matching)
+    static func read(at url: URL, script: URL) throws(AgentSetupError) -> HookRegistration {
+        let empty = HookRegistration(document: JSONDocument(), url: url, script: script)
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -28,7 +25,7 @@ struct HookRegistration {
             throw .malformed(url, "isn't UTF-8")
         }
         let document = JSONDocument(validated: data)
-        let settings = HookRegistration(document: document, url: url, script: script, matching: matching)
+        let settings = HookRegistration(document: document, url: url, script: script)
         let groups = try settings.sessionStart(at: url)
         try settings.checkRepeatedKeys(in: groups.indices, at: url)
         return settings
@@ -46,7 +43,6 @@ struct HookRegistration {
     }
 
     func isRegistered() -> Bool {
-        if matching == .resolvedPath { return hasOwnEntry() }
         var copy = self
         return !copy.register()
     }
@@ -58,7 +54,6 @@ struct HookRegistration {
     }
 
     mutating func register() -> Bool {
-        if matching == .resolvedPath, hasOwnEntry() { return false }
         let before = document.data
         let command = Self.command(for: script)
         let hook = JSONDocument.Value.object([
@@ -117,14 +112,6 @@ struct HookRegistration {
 
     private func isOwn(_ hook: Any) -> Bool {
         guard let command = (hook as? [String: Any])?["command"] as? String else { return false }
-        if matching == .resolvedPath {
-            guard command.hasPrefix("bash '"), command.hasSuffix("'") else { return false }
-            let path = command.dropFirst(6).dropLast().replacingOccurrences(of: "'\\''", with: "'")
-            guard path.hasPrefix("/") else { return false }
-            let commandScript = URL(fileURLWithPath: path)
-            return command == Self.command(for: commandScript)
-                && commandScript.resolvingSymlinksInPath().path == script.resolvingSymlinksInPath().path
-        }
         return command.contains("/\(script.lastPathComponent)")
     }
 

@@ -136,8 +136,6 @@ final class SettingsGeneralSection: SettingsFormSection {
         switch agent {
         case .claude: return "Skill and session hook in \(folder)"
         case .pi: return "Skill and extension in \(folder)"
-        case .codex where state != .notInstalled: return "Review the session hook with /hooks in Codex"
-        case .codex: return "Skill and session hook in \(folder)"
         case .agy: return "Plugin in \(folder)"
         }
     }

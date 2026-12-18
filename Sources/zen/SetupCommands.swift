@@ -5,7 +5,7 @@ import Foundation
 struct SetupCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "setup", abstract: "Teach a coding agent to use zen.",
-        subcommands: [Claude.self, Codex.self, PiAgent.self, Agy.self])
+        subcommands: [Claude.self, PiAgent.self, Agy.self])
 
     struct Options: ParsableArguments {
         @Flag(help: "Remove what setup installed instead.")
@@ -34,20 +34,6 @@ struct SetupCommands: ParsableCommand {
         @OptionGroup var options: Options
 
         static let agent = ManagedAgent.claude
-    }
-
-    struct Codex: AgentSetupCommand {
-        static let configuration = CommandConfiguration(
-            abstract: "Install or update the zen skill and session hook for Codex.",
-            discussion: """
-                Installs skills/zen/SKILL.md and registers a SessionStart hook in hooks.json in \
-                $CODEX_HOME (default ~/.codex). Open /hooks in Codex to review and trust the hook. \
-                This command replaces an unedited copy from any ZenTerm build, and refuses when a file has edits.
-                """)
-
-        @OptionGroup var options: Options
-
-        static let agent = ManagedAgent.codex
     }
 
     struct PiAgent: AgentSetupCommand {
@@ -108,13 +94,8 @@ extension AgentSetupCommand {
             if options.keepEdits, let reason = try setup.startupState(preservingLinks: true).skipReason(for: agent) {
                 return ["Skipped \(agent.displayName) setup: \(reason)"]
             }
-            let changes = try setup.install(
-                preservingLegacySkill: options.keepEdits, replacingAnyBuild: !options.keepEdits)
-            let result = changes.isEmpty ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes
-            if agent == .codex {
-                return result + ["In Codex, open /hooks to review and trust the ZenTerm session hook."]
-            }
-            return result
+            let changes = try setup.install(replacingAnyBuild: !options.keepEdits)
+            return changes.isEmpty ? ["Nothing to change: zen is set up for \(agent.displayName)."] : changes
         } catch {
             throw .app(error.message)
         }

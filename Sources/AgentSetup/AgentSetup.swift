@@ -25,9 +25,7 @@ public struct AgentSetup: Sendable {
     }
 
     private let agent: ManagedAgent
-    private let configuredRoot: URL
     private let configRoot: URL
-    private let legacySkill: URL?
     private let copies: [OwnedCopy]
     private let stampURL: URL
     public let files: BundledAgentFiles
@@ -38,25 +36,23 @@ public struct AgentSetup: Sendable {
     ) {
         self.agent = agent
         self.files = files
-        let roots = agent.configRoots(environment: environment)
-        configuredRoot = roots.configured
-        configRoot = roots.resolved
+        let root = agent.configRoot(environment: environment)
+        configRoot = root
         let owned = agent.ownedFiles
         precondition(owned.count == files.contents.count)
         copies = zip(owned, files.contents).map { file, data in
             OwnedCopy(
-                path: file.path, url: roots.resolved.appendingPathComponent(file.path), contents: data,
+                path: file.path, url: root.appendingPathComponent(file.path), contents: data,
                 label: file.label, pruneParent: file.pruneParent)
         }
-        stampURL = roots.resolved.appendingPathComponent(agent.stampPath)
-        legacySkill = agent.legacySkill(in: environment)
+        stampURL = root.appendingPathComponent(agent.stampPath)
     }
 
     public func state() throws(AgentSetupError) -> AgentSetupState {
         try state(forStartup: false)
     }
 
-    // Startup treats unrecognized files as edits even when Settings reports that Codex setup owns nothing.
+    // Startup treats unrecognized files as edits even when Settings reports that setup owns nothing.
     public func startupState(preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
         try state(forStartup: true, preservingLinks: preservingLinks)
     }
@@ -64,7 +60,7 @@ public struct AgentSetup: Sendable {
     private func state(forStartup: Bool, preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
         if preservingLinks {
             let destinations = copies.map(\.url) + [stampURL, agent.registrationURL(in: configRoot)].compactMap { $0 }
-            if ([configuredRoot] + destinations).contains(where: followsSymbolicLink) { return .edited }
+            if ([configRoot] + destinations).contains(where: followsSymbolicLink) { return .edited }
         }
         let registration: HookRegistration?
         do {
@@ -79,12 +75,11 @@ public struct AgentSetup: Sendable {
         if protectEdits, try isFromNewerBuild(installed, plugin: plugin.stamp) { return .newer }
         if registration?.hasOwnEntry() != true {
             if installed.allSatisfy({ $0 == nil }) { return forStartup && plugin.edited ? .edited : .notInstalled }
-            if agent == .codex || agent == .agy && plugin.stamp == nil, !recognized.contains(true) {
+            if agent == .agy, plugin.stamp == nil, !recognized.contains(true) {
                 return forStartup ? .edited : .notInstalled
             }
         }
         if plugin.edited { return .edited }
-        if forStartup, try installedLegacySkill(registration: registration) != nil { return .outdated }
         let registrationIsCurrent = registration?.isRegistered() != false
         guard installed.allSatisfy({ $0 != nil }), registrationIsCurrent else {
             if preservingLinks,
@@ -120,11 +115,8 @@ public struct AgentSetup: Sendable {
         private static let macOSAliases = ["/etc": "private/etc", "/tmp": "private/tmp", "/var": "private/var"]
     #endif
 
-    public func install(
-        preservingLegacySkill: Bool = false, replacingAnyBuild: Bool = false
-    ) throws(AgentSetupError) -> [String] {
+    public func install(replacingAnyBuild: Bool = false) throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)
-        let legacy = try preservingLegacySkill ? nil : installedLegacySkill(registration: registration)
         if !agent.permitsReplacingEdits { try checkProtectedCopies(replacingAnyBuild: replacingAnyBuild) }
         var changes: [String] = []
         for copy in copies {
@@ -147,27 +139,18 @@ public struct AgentSetup: Sendable {
         } else if let build = files.build {
             _ = try place(Data("\(build) \(files.version)\n".utf8), at: stampURL)
         }
-        if let legacy, try delete(legacy) {
-            _ = rmdir(legacy.deletingLastPathComponent().path)
-            changes.append("Moved the zen skill from \(legacy.path)")
-        }
         return changes
     }
 
     public func remove() throws(AgentSetupError) -> [String] {
         let registration = try agent.readRegistration(in: configRoot)
-        let legacy = try installedLegacySkill(registration: registration)
         let plugin = try readPluginStamp()
         let removable: [OwnedCopy]
         if agent.permitsReplacingEdits {
             removable = copies
         } else {
-            let installed = try installedCopies()
-            if agent != .agy, try installedBuild(for: installed) != nil {
-                removable = copies
-            } else {
-                removable = zip(installed, copies).filter { recognizes($0, $1, plugin: plugin.stamp) }.map(\.1)
-            }
+            removable = zip(try installedCopies(), copies)
+                .filter { recognizes($0, $1, plugin: plugin.stamp) }.map(\.1)
         }
         var changes: [String] = []
         if var hook = registration, hook.unregister() {
@@ -177,10 +160,6 @@ public struct AgentSetup: Sendable {
         for copy in removable where try delete(copy.url) {
             if copy.pruneParent, agent != .agy { _ = rmdir(copy.url.deletingLastPathComponent().path) }
             changes.append("Removed \(copy.label) from \(copy.url.path)")
-        }
-        if let legacy, try delete(legacy) {
-            _ = rmdir(legacy.deletingLastPathComponent().path)
-            changes.append("Removed the zen skill from \(legacy.path)")
         }
         let removedStamp = plugin.edited ? false : try delete(stampURL)
         if agent == .agy, removedStamp || !changes.isEmpty {
@@ -196,15 +175,6 @@ public struct AgentSetup: Sendable {
         return changes
     }
 
-    private func installedLegacySkill(registration: HookRegistration?) throws(AgentSetupError) -> URL? {
-        guard let legacySkill, registration?.hasOwnEntry() == true,
-            try contents(of: copies[0].url) == nil,
-            try recognizes(contents(of: copies[1].url), copies[1]),
-            try recognizes(contents(of: legacySkill), copies[0])
-        else { return nil }
-        return legacySkill
-    }
-
     private func checkProtectedCopies(replacingAnyBuild: Bool) throws(AgentSetupError) {
         let installed = try installedCopies()
         let plugin = try readPluginStamp()
@@ -213,7 +183,6 @@ public struct AgentSetup: Sendable {
                 message: "A newer ZenTerm installed this \(agent.displayName) integration. Run setup with that version."
             )
         }
-        if replacingAnyBuild, agent != .agy, try installedBuild(for: installed) != nil { return }
         let editedCopy = zip(installed, copies).first { data, copy in
             data != nil && !recognizes(data, copy, plugin: plugin.stamp)
         }

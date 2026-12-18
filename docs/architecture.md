@@ -790,13 +790,13 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   name), so rows align.
   Its state reaches VoiceOver through the accessibility value.
 - **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
-  `ManagedAgent` (`claude`, `codex`, `pi`, `agy`) by owned files, edit policy, optional legacy
-  migration and optional JSON hook registration (`HookRegistration`). Each integration tracks
+  `ManagedAgent` (`claude`, `pi`, `agy`) by owned files, edit policy
+  and optional JSON hook registration (`HookRegistration`). Each integration tracks
   ownership with shipped SHA-256 digests (`shipped-digests.txt`) and a build stamp so auto-updates
   never overwrite local edits or downgrade a newer build. `AgentCodeSetup`, `AgentSetupOffer`,
   `AgentSetupToasts` and `SettingsGeneralSection` drive Settings rows, once-per-launch offers and
-  silent updates for untouched outdated installs across all four agents. In `zen`, `AgentLauncher`
-  shares `execv` and `PATH` prepending between `zen codex` and `zen agy`.
+  silent updates for untouched outdated installs across all three agents. In `zen`, `AgentLauncher`
+  puts the folder `zen` runs from first on `PATH` and replaces `zen` with the agent for `zen agy`.
   `zen setup <agent> --keep-edits` applies the same rule from the CLI: it installs a missing or
   untouched outdated integration, skips an edited, newer or current one with a line saying why,
   and exits 0 when it skips. Without the flag, the command replaces an untouched copy from any

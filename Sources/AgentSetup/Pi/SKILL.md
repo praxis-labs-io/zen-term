@@ -23,8 +23,8 @@ this machine, or this machine's ZenTerm Server can't be reached.
 
 ## Agent setup
 
-`zen setup claude`, `zen setup codex`, `zen setup pi` and `zen setup agy`
-install the zen skill and its session integration. Add `--keep-edits` to
+`zen setup claude`, `zen setup pi` and `zen setup agy` install the zen skill
+and its session integration. Add `--keep-edits` to
 install missing or outdated integrations. The command reports why it skips an
 edited, newer, or current integration.
 
@@ -132,9 +132,11 @@ zen pane close review                           # once you have its result
   `kept`, or once dropped, `reason` or `why` says what stopped it. Read the
   pane: if the helper runs, send the task with `zen pane send`, else start it
   again.
-- Start a Codex helper that needs `zen` with `-- zen codex --workspace-access`.
-  Each interactive Codex pane holds 300 to 500 MB, so open one only when you or
-  the user need to steer it, and close it once you have read its result.
+- A Codex helper can't run `zen`, because its sandbox blocks it, so it can't
+  report back. Wait for it to stop, then read its answer with
+  `zen pane read <name> --lines 80`. Each interactive Codex pane holds 300 to
+  500 MB, so open one only when you or the user need to steer it, and close it
+  once you have read its result.
 - For a plain Codex review, run `codex review` in a named pane, which frees its
   memory when it exits:
   `zen pane run --name codex-review --wait --pretty --timeout 600 -- codex review --base origin/main`.

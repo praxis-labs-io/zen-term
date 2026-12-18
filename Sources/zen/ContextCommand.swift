@@ -12,7 +12,7 @@ struct ContextCommand: AsyncParsableCommand {
 
     @OptionGroup var connection: ConnectionOptions
 
-    @Option(help: "Word it for this agent: claude, codex, pi or agy.")
+    @Option(help: "Word it for this agent: claude, pi or agy.")
     var agent: AgentContext.Agent?
 
     @Flag(

@@ -7,7 +7,7 @@ import ZenTermTestSupport
 
 @Suite(.leakChecked)
 struct SetupKeepEditsTests {
-    private static let agents: [ManagedAgent] = [.claude, .codex, .pi]
+    private static let agents: [ManagedAgent] = [.claude, .pi]
 
     private let skill = Data("current skill".utf8)
 
@@ -73,22 +73,15 @@ struct SetupKeepEditsTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try prepare(state, for: agent, in: root)
         let skillPath = root.appendingPathComponent("skills/zen/SKILL.md")
-        if agent == .codex, state == .edited {
-            let paths = try installedPaths(in: root)
-            let original = try paths.map { try Data(contentsOf: $0) }
-            #expect(throws: ZenFailure.self) { try setup(agent, in: root, build: 10, skill: skill) }
-            #expect(try paths.map { try Data(contentsOf: $0) } == original)
-        } else {
-            let result = try setup(agent, in: root, build: 10, skill: skill)
-            let prefix =
-                switch state {
-                case .notInstalled: "Installed"
-                case .current: "Nothing to change:"
-                case .outdated, .edited, .newer: "Updated"
-                }
-            #expect(result.first?.hasPrefix(prefix) == true)
-            #expect(try Data(contentsOf: skillPath) == skill)
-        }
+        let result = try setup(agent, in: root, build: 10, skill: skill)
+        let prefix =
+            switch state {
+            case .notInstalled: "Installed"
+            case .current: "Nothing to change:"
+            case .outdated, .edited, .newer: "Updated"
+            }
+        #expect(result.first?.hasPrefix(prefix) == true)
+        #expect(try Data(contentsOf: skillPath) == skill)
     }
 
     @Test
@@ -122,22 +115,6 @@ struct SetupKeepEditsTests {
         try newer.write(to: path)
         #expect(try setup(build: 10, skill: skill) == "Updated the zen skill at \(path.path)")
         #expect(try Data(contentsOf: path) == skill)
-    }
-
-    @Test
-    func codexSkipsAnUnregisteredUserSkill() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let path = root.appendingPathComponent("skills/zen/SKILL.md")
-        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let edited = Data("personal skill".utf8)
-        try edited.write(to: path)
-
-        let result = try setup(.codex, in: root, build: 10, skill: Data(), arguments: ["--keep-edits"])
-        #expect(result.count == 1)
-        #expect(result.first?.hasPrefix("Skipped Codex setup: edited. ") == true)
-        #expect(try Data(contentsOf: path) == edited)
-        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hooks.json").path))
     }
 
     @Test(arguments: agents)
@@ -260,39 +237,22 @@ struct SetupKeepEditsTests {
         #expect(try Data(contentsOf: config.appendingPathComponent("skills/zen/SKILL.md")) == Data("older skill".utf8))
     }
 
-    @Test(arguments: [ManagedAgent.claude, .codex], [false, true])
-    func setupPreservesMalformedSettings(agent: ManagedAgent, linked: Bool) throws {
+    @Test(arguments: [false, true])
+    func setupPreservesMalformedSettings(linked: Bool) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let path = root.appendingPathComponent(agent == .codex ? "hooks.json" : "settings.json")
+        let path = root.appendingPathComponent("settings.json")
         let target = linked ? root.appendingPathComponent("managed-settings.json") : path
         let malformed = Data("{".utf8)
         try malformed.write(to: target)
         if linked { try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target) }
 
-        let result = try setup(agent, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
+        let result = try setup(.claude, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
 
-        #expect(result.first?.hasPrefix("Skipped \(agent.displayName) setup: edited. ") == true)
+        #expect(result.first?.hasPrefix("Skipped Claude Code setup: edited. ") == true)
         #expect(try Data(contentsOf: target) == malformed)
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("skills/zen/SKILL.md").path))
-    }
-
-    @Test
-    func codexPreservesTheSharedLegacySkillDuringRefresh() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try prepare(.outdated, for: .codex, in: root)
-        let installed = root.appendingPathComponent("skills/zen/SKILL.md")
-        let legacy = root.appendingPathComponent(".agents/skills/zen/SKILL.md")
-        try FileManager.default.createDirectory(
-            at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: installed, to: legacy)
-
-        _ = try setup(.codex, in: root, build: 10, skill: skill, arguments: ["--keep-edits"])
-
-        #expect(try Data(contentsOf: installed) == skill)
-        #expect(try Data(contentsOf: legacy) == Data("older skill".utf8))
     }
 
     @Test(arguments: agents)
