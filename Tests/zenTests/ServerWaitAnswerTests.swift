@@ -101,6 +101,43 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertFalse(ServerPaneVerbs.readsBetweenCommands(try ServerTerminal.fixture([:])))
     }
 
+    func test_limitedForceReachesAQuestion_andNeverAPermissionOrALogin() throws {
+        for (kind, reaches) in [("question", true), ("permission", false), ("auth", false), (nil, false)] {
+            var status = ["state": "blocked", "app": "claude-code"]
+            status["kind"] = kind
+            let target = try ServerTerminal.fixture(["address": "t9", "status": status])
+            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, limited: true), reaches, kind ?? "no kind")
+            XCTAssertTrue(ServerPaneVerbs.mayForce(into: target, limited: false), kind ?? "no kind")
+        }
+    }
+
+    func test_forceIsLimitedFromAnAgentsPaneAndBelow_notFromAPaneAPersonStarted() throws {
+        func pane(_ address: String, runs argv: String..., parent: String? = nil) throws -> ServerTerminal {
+            var fields: [String: Any] = [
+                "address": address,
+                "foreground": [
+                    "pid": 52, "name": "2.1.37", "argv": argv.isEmpty ? ["-zsh"] : argv, "cwd": "/repo", "shell": false,
+                ],
+            ]
+            fields["parent"] = parent
+            return try .fixture(fields)
+        }
+        let live = [
+            try pane("t1"), try pane("t2", parent: "t1"),
+            try pane("t3", runs: "claude"), try pane("t4", parent: "t3"), try pane("t5", parent: "t4"),
+            try pane("t6", runs: "pi"), try pane("t7", runs: "agy"),
+            try pane("t8", parent: "t90"), try pane("t9", parent: "air/t1"),
+            try pane("t11", runs: "node", "/opt/bin/gemini"),
+            try .fixture(["address": "t10", "status": ["state": "working", "app": "grok"]]),
+        ]
+        for address in ["t1", "t2"] {
+            XCTAssertFalse(ServerPaneVerbs.forcesOnlyQuestions(from: address, among: live), address)
+        }
+        for address in ["t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t91"] {
+            XCTAssertTrue(ServerPaneVerbs.forcesOnlyQuestions(from: address, among: live), address)
+        }
+    }
+
     func test_eachServerReasonAnswersInZensWord_withItsExitCode() async throws {
         let live = try ServerTerminal.fixture(["labels": ["zen.pane": "34"]])
         let cases: [(String, WaitReason, Int32)] = [

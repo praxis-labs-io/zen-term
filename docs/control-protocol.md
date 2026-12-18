@@ -873,7 +873,11 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
 - Into an agent blocked on the user, a send or keys without `--force` is `refused`:
   "Pane 34's agent is waiting on the user for permission, and that decision is the user's.
   Nothing was sent." A parent's send or keys into its own child blocked on a `question` are
-  not refused.
+  not refused. From a pane that runs an agent, or one with such a pane above it, `zen` sends `force: true`
+  only to an agent blocked on a `question`, and never with `queue`. A caller whose pane or parent this server can't
+  find is limited the same way. `zen` makes this check, not the server: it reads the block before it types, so a
+  prompt that changes in between is still answered. A pane from `zen pane split`, `zen tab new` or
+  `zen workspace new` records no parent, so a command an agent starts there is not limited.
 - `zen wait` sends `terminal.wait` with its `timeout`, at least 1 and 600 at most; a longer one
   waits 600 and the answer carries `timeoutCapped: 600`. The server's `status` and `not_started`
   print as `stopped`, `exit` as `exited` with `exitCode`, the last 40 lines as `text` and the
