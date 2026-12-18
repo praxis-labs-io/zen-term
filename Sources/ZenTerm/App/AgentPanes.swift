@@ -34,10 +34,10 @@ enum AgentPanes {
         _ id: SurfaceID, _ surface: TerminalSurface, title: String, in coordinator: WindowAttentionCoordinator
     ) -> String? {
         let states = coordinator.agentStates
-        guard let agent = coordinator.liveAgent(id), let status = states.status(of: id),
-            title != states.shellTitle(of: id)
-        else { return nil }
+        guard let agent = coordinator.liveAgent(id), let status = states.status(of: id) else { return nil }
         let names = [agent.name, status.app, PaneCanvasController.runningProgram(in: surface)]
-        return AgentTaskTitle.task(in: title, names: names.compactMap { $0 }, directory: surface.currentDirectory)
+        return AgentTaskTitle.task(
+            in: title, names: names.compactMap { $0 }, directory: surface.currentDirectory,
+            command: surface.foreground?.argv ?? [], resting: states.restingTitle(of: id))
     }
 }

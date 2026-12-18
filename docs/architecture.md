@@ -786,11 +786,12 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   else, until the agent exits, the task in its pane title, else its name. Claude, Codex and Antigravity title
   their pane with their task with or without a report (`AgentRules.taskTitle`: Claude's and Antigravity's without
   a status glyph, Codex's between its prompt and its folder). Any other agent's title counts once it
-  reports OSC 7501 (`AgentTaskTitle`, which names no agent): the agent's name, program and folder are dropped from
-  either end, and a spinner standing between separators (`⠸ - Thinking - Fix login - grok`) marks the next segment
-  as activity, which is dropped too. A path, the title the shell set before the agent
-  (`AgentStateTracker.shellTitle`), and a title with nothing left name no task. Never its message, which
-  stays in the tooltip and follows the title in the accessibility label, and never a state word. Its second line is its workspace
+  reports OSC 7501 (`AgentTaskTitle`, which names no agent): the agent's name, program and folder and any path are
+  dropped from either end. In a working title (`⠸ - Thinking - Fix login - grok`) the separator after the spinner
+  is the only one that divides it, and the first segment is activity. The task of the last title with no spinner
+  (`AgentStateTracker.restingTitle`) is shown while a working title still ends with it, whole or cut. The
+  foreground program's own command line, which the shell titles the pane with, and a title with nothing left name no
+  task. Never its message, which stays in the tooltip and follows the title in the accessibility label, and never a state word. Its second line is its workspace
   alone. It leads
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.

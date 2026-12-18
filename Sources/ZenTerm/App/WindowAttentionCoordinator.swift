@@ -328,13 +328,12 @@ final class WindowAttentionCoordinator {
     }
 
     func titleChanged(surface: SurfaceID, title: String) {
-        let atShell = terminalSurface(surface)?.foreground?.atShell == true
         DispatchQueue.main.async { [weak owner] in
             guard let owner else { return }
             let coordinator = owner.attentionCoordinator
             let previous = coordinator.agentStates.title(of: surface)
             let previousTask = AgentPanes.task(surface, in: coordinator)
-            coordinator.agentStates.noteTitle(title, of: surface, byShell: atShell)
+            coordinator.agentStates.noteTitle(title, of: surface)
             let detected = AgentRules.agentName(matching: title, for: coordinator.agents.agents[surface])
             if let detected {
                 coordinator.identifyAgent(surface, name: detected, source: .signal)

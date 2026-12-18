@@ -17,21 +17,17 @@ final class AgentStateTrackerTests: XCTestCase {
         .matched(.working, ruleID: rule)
     }
 
-    func test_theShellsTitle_isRemembered_afterTheAgentSetsItsOwn() {
+    func test_theRestingTitle_outlastsAWorkingOne_untilTheAgentLeaves() {
         let tracker = makeTracker()
-        tracker.noteTitle("foo --resume", of: id, byShell: true)
-        XCTAssertEqual(tracker.shellTitle(of: id), "foo --resume")
-
         tracker.noteTitle("Fix login - foo", of: id)
-        XCTAssertEqual(tracker.title(of: id), "Fix login - foo")
-        XCTAssertEqual(tracker.shellTitle(of: id), "foo --resume")
-    }
+        tracker.noteTitle("⠸ - Thinking - Fix login - foo", of: id)
+        XCTAssertEqual(tracker.restingTitle(of: id), "Fix login - foo")
 
-    func test_aReportingAgentsTitle_isNeverTheShells() {
-        let tracker = makeTracker()
-        tracker.noteStatus(TerminalProgramStatus(state: .working, app: "foo"), of: id)
-        tracker.noteTitle("Fix login - foo", of: id, byShell: true)
-        XCTAssertNil(tracker.shellTitle(of: id))
+        tracker.noteTitle("foo", of: id)
+        XCTAssertEqual(tracker.restingTitle(of: id), "foo", "a new session has no task yet")
+
+        tracker.drop(id)
+        XCTAssertNil(tracker.restingTitle(of: id))
     }
 
     func test_anUnchangedState_publishesNothing_howeverManyEventsArrive() {
