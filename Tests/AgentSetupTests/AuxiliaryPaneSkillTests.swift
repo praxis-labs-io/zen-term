@@ -3,28 +3,47 @@ import XCTest
 @testable import AgentSetup
 
 final class AuxiliaryPaneSkillTests: XCTestCase {
-    func test_everyBundledSkillDocumentsAuxiliaryPanesAndAcceptsItsDigest() throws {
-        let zen = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("zen")
+    private var zen: URL {
+        Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("zen")
+    }
 
-        for agent in ManagedAgent.allCases {
-            let files = try XCTUnwrap(BundledAgentFiles.bundled(for: agent, beside: zen), agent.rawValue)
-            let path = "skills/zen/SKILL.md"
-            let index = try XCTUnwrap(agent.ownedFiles.firstIndex { $0.path == path })
-            let skill = files.contents[index]
-            let text = String(decoding: skill, as: UTF8.self)
+    private func skill(for agent: ManagedAgent) throws -> Data {
+        let files = try XCTUnwrap(BundledAgentFiles.bundled(for: agent, beside: zen), agent.rawValue)
+        let path = "skills/zen/SKILL.md"
+        let skill = files.contents[try XCTUnwrap(agent.ownedFiles.firstIndex { $0.path == path })]
+        XCTAssertTrue(files.isShipped(skill, at: agent == .agy ? path : nil), agent.rawValue)
+        return skill
+    }
 
-            XCTAssertTrue(files.isShipped(skill, at: agent == .agy ? path : nil), agent.rawValue)
-            XCTAssertTrue(text.contains("zen pane drawer bottom"), agent.rawValue)
-            XCTAssertTrue(text.contains("zen pane drawer right"), agent.rawValue)
-            XCTAssertTrue(text.contains("zen pane scratch"), agent.rawValue)
-            XCTAssertTrue(text.contains("zen pane open ./spec.md --drawer right"), agent.rawValue)
-            XCTAssertTrue(text.contains("--drawer right"), agent.rawValue)
-            XCTAssertTrue(text.contains("--float"), agent.rawValue)
-            XCTAssertTrue(text.contains("--split right"), agent.rawValue)
-            XCTAssertTrue(text.contains("--outlive-parent"), agent.rawValue)
-            XCTAssertTrue(text.contains("`--float` does not take `--outlive-parent`"), agent.rawValue)
-            XCTAssertTrue(text.contains(#"<meta name="zen-theme" content="base">"#), agent.rawValue)
-            XCTAssertFalse(text.contains("\u{2014}"), agent.rawValue)
+    func test_everyBundledSkillAcceptsItsDigest_andClaudeAndAntigravityShareTheOneZenGuidePrints() throws {
+        let shared = Data(try XCTUnwrap(ZenGuide.skill.text(beside: zen)).utf8)
+
+        XCTAssertEqual(try skill(for: .claude), shared)
+        XCTAssertEqual(try skill(for: .agy), shared)
+        XCTAssertTrue(try skill(for: .pi).starts(with: Data("---\nname: zen\n".utf8)))
+    }
+
+    func test_everyGuideHasText_andTheSkillNamesEachOneAnAgentReadsBeforeItWorks() throws {
+        let skill = try XCTUnwrap(ZenGuide.skill.text(beside: zen))
+
+        for guide in ZenGuide.allCases {
+            let text = try XCTUnwrap(guide.text(beside: zen), guide.rawValue)
+            XCTAssertFalse(text.contains("\u{2014}"), guide.rawValue)
+            guard guide != .skill, guide != .harness else { continue }
+            XCTAssertTrue(text.hasPrefix("## "), guide.rawValue)
+            XCTAssertTrue(skill.contains("`zen guide \(guide.rawValue)`"), guide.rawValue)
         }
+    }
+
+    func test_theSkillHoldsTheRulesAnAgentMustKnowBeforeItReadsAGuide() throws {
+        let skill = try XCTUnwrap(ZenGuide.skill.text(beside: zen))
+
+        for rule in ["permission prompt or login", "--force", "--focus", "pkill", #"<zen from="...""#, "--enter"] {
+            XCTAssertTrue(skill.contains(rule), rule)
+        }
+    }
+
+    func test_aGuideWithNoBundleBesideZenHasNoText() {
+        XCTAssertNil(ZenGuide.run.text(beside: URL(fileURLWithPath: "/nonexistent/MacOS/zen")))
     }
 }

@@ -789,6 +789,10 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   with its agent's process chip (`ProcessIcon.forAgent`: the robot for an agent with no mark or no
   name), so rows align.
   Its state reaches VoiceOver through the accessibility value.
+- **What an agent knows about zen lives in the `zen` binary.** `ZenGuide` reads `Sources/AgentSetup/Shared`: one
+  short skill with the rules an agent must know before it acts, which Claude and Antigravity install and
+  `zen guide skill` prints, and one guide per kind of work, which the skill sends an agent to. `zen help` owns syntax.
+  What differs by agent goes in `AgentContext`, never in a copy of the skill. Pi still installs a skill of its own.
 - **Managed agent integrations share one setup pipeline.** `AgentSetup` parameterizes
   `ManagedAgent` (`claude`, `pi`, `agy`) by owned files, edit policy
   and optional JSON hook registration (`HookRegistration`). Each integration tracks

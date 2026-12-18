@@ -730,6 +730,12 @@ taken here as it connected, which `zen pane send`, `read`, `get` and `wait` reac
 those verbs naming it fetch it from that Mac. It reads this machine's server alone, with or
 without an app, unless `--socket` names one, and fails with exit 1 outside a pane.
 The session hooks `zen setup` installs print it, gated on `$HC_TERMINAL_ID`.
+It ends with how that agent should run a wait, and without `--agent`, how any agent should. Pi's plain text leaves
+that out, since its installed skill has it. `zen context --agent pi --native` is for an extension that adds
+`zen guide skill` itself: it carries addresses and Pi's facts, with no names and no step to load the skill.
+`zen guide [<topic>]` prints Markdown that ships with `zen`: how to do one kind of work (`run`, `helpers`, `pages`,
+`show`, `machines`, `awake`, `layout`), the zen skill (`skill`), or how to set up an agent `zen setup` doesn't cover
+(`harness`). Without a topic it lists them. An unknown topic is a usage error that names them. It reads no socket.
 `zen context --agent agy --hook-json` returns the same message as Antigravity SessionStart
 JSON: `{"injectSteps":[{"systemMessage":{"systemMessage":"..."}}]}`. It reads the hook's input from
 stdin and prints nothing when `rootConversationId` differs from `conversationId`, a built-in subagent.
@@ -885,7 +891,7 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
   prints as `from`, with the sender's pane name as `fromName`. A wait on a pane ends for a message
   from that pane only. From a pane whose agent reports itself as `pi`, `zen wait` and
   `zen pane run --wait` send `any_message: true`, so a message from any pane ends it: Pi reads one only
-  once the command it runs has ended. That does not reach a wait on another machine's pane, since
+  once the command it runs has ended. `--target-only` leaves it out, for a wait Pi runs in the background. That does not reach a wait on another machine's pane, since
   messages arrive at the caller's own server. `--children any|all` waits on the caller's
   children, each listed with its `pane`; `any` answers with the news of the child that had it,
   `all` with `stopped`, and no children with `no_children`. A child the caller closed with

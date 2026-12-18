@@ -1,0 +1,105 @@
+## Look at a web page
+
+Open a web page in a pane instead of fetching it or starting a browser: a
+site, a local dev server, a local HTML file or a web search. The user sees
+the same page you read.
+
+```sh
+zen pane open localhost:3000 --name app        # a dev server; loopback hosts load over http
+zen pane open ./report.html --name report      # a file, read from your folder
+zen pane open "swift structured concurrency"   # words that name no page search the web
+zen pane read app --lines 80                   # the page's text
+zen pane eval app 'return innerWidth'          # run script in the page, print its value as JSON
+zen pane navigate app localhost:3000/settings  # load another page in it
+zen pane navigate app --reload                 # or --back, --forward
+zen pane snapshot app --out shot.png          # a PNG of the pane as it shows, header included
+zen pane close app                             # once you have what you need
+```
+
+- `open` and `navigate` answer once the page has loaded, with its `pane`,
+  `url`, `title` and HTTP `status` as JSON. When the load fails they exit 1
+  and still print the pane, so close it. A 404 or 500 page loads, so they
+  exit 0: read `status` to tell. A missing file is a failed load.
+- A page that renders after it loads, such as a dev server's app, needs
+  `--wait-for "<text>"` on `open` or `navigate`: they answer once its text
+  shows, or exit 1 after 15 seconds.
+- A file opens over http: ZenTerm Server serves its folder, so the page can
+  `fetch` the files beside it and import their modules. Don't start an http
+  server for it. `url` is the served address; the header shows the file.
+  The page reloads on its own when a file it requested changes or appears,
+  keeping its scroll position. The watch covers only the files pages have
+  requested from that folder, so other writes there don't reload it.
+- A page opens in a tab behind the one showing. Pass `--split right` or
+  `--split down` when the user should watch it beside you, such as a page you
+  change as you work. `--focus` shows it, only when the user asked to see it.
+- A page split beside a pane on another machine (`--split` with `--pane`)
+  belongs to that machine, so `localhost` is that machine's. It loads through
+  a forward on the machine's ssh login, and its `url` keeps the machine's
+  address. A machine added with a command has no ssh login, so that load
+  fails and says why.
+- `zen pane read` prints the page's text, not its HTML. `--lines` keeps the
+  last lines; `--since-task` does not apply to a page.
+- `zen pane read <page> --links` also prints its visible links, one per line:
+  text, a tab, the URL. Pass a URL to `zen pane navigate` to follow it.
+- A download the app requests saves to `~/Downloads`. A download the page
+  requests needs the person to confirm it. Downloads from subframes are
+  blocked. The page stays. `zen pane read` prints `Downloads:` after the text,
+  one line per file: its path, a tab, and `in progress`, `done` or `failed`
+  with the reason.
+- When the page is wider than its pane, `zen pane read` ends with an
+  `Overflow:` line giving both widths in CSS pixels: the page scrolls
+  sideways, which its overlay scroll bars hide until it scrolls.
+- `zen pane eval <page> '<script>'` runs the script as an async function's
+  body in the page, with its globals, and prints what it returns. Use it to
+  measure or check a page you are building.
+- `zen pane console <page>` prints the page's errors, warnings, uncaught
+  exceptions and failed loads, each with a `seq`. `--after <seq>` prints only
+  newer ones, so check it after each change to a page you are building.
+- A page runs no program, so `zen pane send`, `keys`, `interrupt` and
+  `zen wait --output` refuse it. `zen wait <page>` waits for a message from
+  `window.zen.send(value)` and exits 6 with its JSON `value`, or pass `--url`
+  for a URL. `zen pane get` and `zen list` show it as `page`, with its `url`.
+- `zen pane snapshot` saves a PNG of any pane that is showing, terminal or
+  page, header and corners included, and prints its `path`, `width`, `height`
+  and `scale`. Read the PNG to check how a page looks. A page in a tab
+  behind the one showing is drawn from its page alone, without the header,
+  and answers `"capture":"page"`, as is any page while the Mac is locked. A
+  terminal exits 1 in both cases.
+- Pages you open on the same machine share sign-ins with your page floats.
+  The person's pages and other agents' pages have separate website sessions.
+- Navigate, read, evaluate script, read the console, wait for a URL, snapshot
+  or close only pages you opened or pages opened by a descendant in your
+  agent session. Other pages return `not_found`.
+- Name every page you open. Close one you opened to read once you have its
+  content, as you close a helper. Leave one you showed the user open.
+- A page you open closes when your pane closes. Pass `--outlive-parent`
+  when a page should stay open after your pane closes, such as a tracker, doc
+  or report the user keeps. A drawer page still closes when its tab closes.
+  `--float` does not take `--outlive-parent`.
+
+## Hand the user a page to act on
+
+Open a short-lived page that blocks your work, such as a login, an OAuth
+consent, a settings page or a brief single confirmation, as a float over your
+tab. It shows at once.
+
+```sh
+zen pane open https://example.com/login --float --name login
+zen wait login --url /callback --pretty --timeout 600   # answers once the page goes there
+zen pane open ./confirm.html --float --name confirm
+zen wait confirm --pretty --timeout 600                 # answers on window.zen.send(value) from a local float
+```
+
+- Tell the user what to do in it. The float closes when they close it or
+  click outside it.
+- `zen wait <page> --url <text>` answers once the page goes to a URL that
+  contains the text, with that `url`, even if the user got there before the
+  wait began. Without `--url`, `zen wait <page>` waits for a message from
+  `window.zen.send(value)` on a local file or loopback page and exits 6 with
+  its JSON `value`; start that wait before asking the user to click, since
+  messages sent earlier are not replayed. Either wait exits 4 when the float
+  closes first, and 5 on timeout. Run it as any wait.
+- While the float is open, `zen pane read`, `eval` and `snapshot` refuse it,
+  since a script could read what the user types, and `snapshot` refuses the
+  other panes of its tab, which it covers. `navigate` and `close` work.
+- A page you open next on the same machine and site is signed in.

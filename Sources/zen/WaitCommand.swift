@@ -47,6 +47,12 @@ struct WaitCommand: AsyncParsableCommand {
     @Flag(help: "Print a short answer as lines instead of JSON.")
     var pretty = false
 
+    @Flag(help: ArgumentHelp(Self.targetOnlyHelp))
+    var targetOnly = false
+
+    static let targetOnlyHelp =
+        "Keep waiting when another pane sends this one a message. Only a wait from Pi ends for one without this."
+
     func validate() throws {
         switch (pane, children) {
         case (nil, nil):
@@ -55,6 +61,7 @@ struct WaitCommand: AsyncParsableCommand {
         default: break
         }
         if children != nil, output != nil { throw ValidationError("--output takes a pane, not --children.") }
+        if children != nil, targetOnly { throw ValidationError("--target-only takes a pane, not --children.") }
         if children != nil, url != nil { throw ValidationError("--url takes a page, not --children.") }
         if output != nil, url != nil { throw ValidationError("Pass --output or --url, not both.") }
         if url?.isEmpty == true { throw ValidationError("--url must not be empty.") }
@@ -114,13 +121,13 @@ struct WaitCommand: AsyncParsableCommand {
                     try waitForMessage(token: token, timeout: seconds, through: app)
                 },
                 waitTerminal: { () async throws(ZenFailure) in
-                    try await verbs.wait(on: pane, output: nil, seconds: seconds)
+                    try await verbs.wait(on: pane, output: nil, targetOnly: targetOnly, seconds: seconds)
                 })
         }
         let verbs = try ServerPaneVerbs.showing(connection)
         try verbs.refusePage(pane, command: "zen wait --output")
         if let children { return try await verbs.wait(onChildren: children, seconds: seconds) }
-        return try await verbs.wait(on: pane, output: output, seconds: seconds)
+        return try await verbs.wait(on: pane, output: output, targetOnly: targetOnly, seconds: seconds)
     }
 
     static func waitRelayed(

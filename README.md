@@ -44,6 +44,8 @@ sees one of these agents start in a pane, and Settings > General installs or rem
 The Antigravity offer uses the profile ZenTerm started the pane with.
 For a reattached pane, another machine, or a profile set inside the shell, run `zen setup agy` in its environment.
 
+For any other agent, ask it to run `zen guide harness` in a pane and follow it. `zen guide` lists what else an agent can read.
+
 The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
 
 ## What it does

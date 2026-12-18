@@ -20,7 +20,9 @@ final class ClaudeSetupFilesTests: XCTestCase {
         let contents = root.appendingPathComponent("ZenTerm.app/Contents")
         let claude = contents.appendingPathComponent("Resources/\(BundledAgentFiles.bundleName).bundle/Claude")
         try FileManager.default.createDirectory(at: claude, withIntermediateDirectories: true)
-        try Data("skill".utf8).write(to: claude.appendingPathComponent("SKILL.md"))
+        let shared = claude.deletingLastPathComponent().appendingPathComponent("Shared")
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+        try Data("skill".utf8).write(to: shared.appendingPathComponent("SKILL.md"))
         try Data("hook".utf8).write(to: claude.appendingPathComponent("zenterm-context.sh"))
         try Data("aaa\nbbb\n".utf8).write(to: claude.appendingPathComponent(BundledAgentFiles.shippedDigestsFileName))
         try Data(
