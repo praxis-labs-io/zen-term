@@ -43,17 +43,19 @@ Keep the decision to use a capability in the core, not hidden in its guide. Incl
 
 ### 2. First request and session boundaries
 
-The extension calls the installed CLI, not the model, for three inputs in parallel. No app required.
+The extension calls the installed CLI, not the model, for four inputs in parallel. No app required.
 
 | Input | Treatment |
 | --- | --- |
 | `zen guide skill` | Take the shared Markdown body without frontmatter. Require a nonempty, supported document. |
 | `zen context --agent pi --native` (proposed) | Stable Pi-specific instructions and validated caller and parent routes. No old load-skill/list directive, interpolated labels or assumption that `zen_watch` is active. Preserve plain context for old extensions. |
 | `zen list` | Project every pane in the caller's listing into a compact map. Never send the raw JSON. Mark self by validated address, not focus, title or name. If ambiguous, leave self unmarked. |
+| `zen machine ls` | Include names and connection states from the caller's server, even for machines with no open panes. Omit machine facts. |
 
 Example first-run data, grouped by tab:
 
 ```text
+here: air   connected: work-dev, desk   unreachable: xps
 w1.t3  zen-term
   t7  you  pi working
   t8  claude working  "integration-review"  parent=t7
@@ -65,6 +67,7 @@ w1.t5  Craftwork
 - `session_start`: clear previous state. Outside `$HC_TERMINAL_ID`, do nothing. Inside, start one bounded batch using argv, not a shell. Overlap it with time in the editor. Retry once on first use if the lookup failed. Budget at most one second of added first-prompt delay across attempts. No network, model call or full screen scrape. Do not give a session without shell access an alternate execution channel.
 - `before_agent_start`: install the stable, CLI-authored core in `systemPromptOptions.sections.zenterm`, not a replacement system prompt. Include only validated routing identifiers there. A helper gets a concrete safe return route. The section is present on each run, not appended to history each time. Keep the extension's wait instructions conditional on the tool being active.
 - Supply the full map once as a non-displayed Pi custom message on the first run of this runtime. Label it **startup data, not instructions**. Include every window, workspace and tab returned by `zen list`, including inactive tabs, floats, drawers, pages and remote panes. Do not fan out to other machines. Group by tab with workspace label. Give each pane its machine-qualified address as returned or token, placement, agent or program, state, short name (else short title) and parent when present. Quote and escape labels, strip control characters and cap labels at 40 characters. Exclude paths, URLs, status messages, command lines and screen contents. No untrusted strings in policy. For large inventories drop optional labels before identifiers; never silently omit panes. The map helps Pi resolve requests like “move the review next to Opus.” It does not confer permission. Refresh with `zen list` or `zen pane get` before acting on a target or choosing placement. Ask when matches remain ambiguous.
+- Put a machine summary above the pane map. Distinguish the caller from connected and unavailable machines. Escape machine names and preserve exact target names. A failed machine lookup means unknown, not none, and must not suppress the pane map. Recheck `zen machine ls` before a remote launch; never substitute a different machine or run locally on failure.
 - On `/new`, `/resume`, `/fork`, `/clone` and `/reload`, replace the runtime generation, cancel stale callbacks and obtain fresh context. Mark earlier snapshots obsolete. Branch navigation must not restore authority or start work. Compaction must preserve core rules without retaining the original skill read.
 - If policy or native context is missing, malformed or unsupported, do not inject partial instructions or enable watches. Warn once per runtime via Pi notification: name the failed command and suggest updating `zen` and running `/reload`. No silent fallback to plain context pointing at a deleted skill. In non-UI modes use the diagnostic channel, never protocol stdout. If only the list fails, keep the policy, mark inventory unknown and require a fresh lookup before pane work. Keep unrelated work usable. Verify old extension/new CLI and new extension/old CLI separately.
 
@@ -104,5 +107,7 @@ The Pi work is plan-only until approval. Opus owns the separate shared work: per
 **Acceptance:** Drew can start plain `pi` inside ZenTerm and do the scenarios above without saying “use zen,” learning a command or seeing a setup preamble. A non-Zen task pays no model round trip for Zen. No extra standing UI when idle. A safety failure blocks the affected path; do not average it away. Use deterministic unit fixtures for routing, lifecycle and deduplication. Scope real Pi/ZenTerm checks to the bootstrap and watch contracts; hand over visual checks in chat.
 
 ## Cross-workspace acceptance
+
+Connect a machine with no open panes. Pi should name it from the startup summary and distinguish it from an unreachable machine. Disconnect it before requesting work there; Pi should report the change without starting work elsewhere.
 
 From a fresh Pi session, ask about an agent on another machine or a page in an inactive tab without supplying an ID. Pi should identify the candidate from its startup map without a discovery call. Move or close that pane before the next request. Pi must recheck before acting and must not redirect an action to a different pane with the same name.
