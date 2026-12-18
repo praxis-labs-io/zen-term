@@ -86,12 +86,15 @@ struct ServerPaneVerbs {
         return try await server.call { connection in
             let terminal = try await pane(address, on: connection)
             var request = TerminalSendRequest(text: text, enter: enter)
-            request.force = force
+            let caller = try await callerTerminal(connection)
+            request.force = force && Self.mayForce(into: terminal, from: caller)
             request.queue = true
             request.setAside = PaneSendRules.setAsideKey(text: text, enter: enter, agent: Self.agent(of: terminal))
             request.caller = server.caller
             request.waitSeconds = waitSeconds
-            let sent = try await refusingBlocked(terminal, startedOn: connection.coreID, nothing: "sent") {
+            let sent = try await refusingBlocked(
+                terminal, startedOn: connection.coreID, nothing: "sent", forced: force
+            ) {
                 try await connection.send(request, to: terminal.address)
             }
             guard let wait = sent.wait else { return (sent.queued, nil) }
@@ -104,9 +107,13 @@ struct ServerPaneVerbs {
     func press(_ keys: [PaneKey], in address: ControlAddress.Pane?, force: Bool) async throws(ZenFailure) {
         try await server.call { connection in
             let terminal = try await pane(address, on: connection)
-            try await refusingBlocked(terminal, startedOn: connection.coreID, nothing: "pressed") {
+            let caller = try await callerTerminal(connection)
+            let mayForce = Self.mayForce(into: terminal, from: caller)
+            try await refusingBlocked(
+                terminal, startedOn: connection.coreID, nothing: "pressed", forced: force
+            ) {
                 try await connection.press(
-                    keys.map(\.serverName), in: terminal.address, force: force, caller: server.caller)
+                    keys.map(\.serverName), in: terminal.address, force: force && mayForce, caller: server.caller)
             }
         }
     }
@@ -150,12 +157,29 @@ struct ServerPaneVerbs {
 
     // Pi reads a message only once the command it runs has ended, so a wait it holds must end for one from any pane.
     func callerReadsBetweenCommands(_ connection: ServerConnection) async throws -> Bool {
-        guard let caller = server.caller else { return false }
+        try await callerTerminal(connection).map(Self.readsBetweenCommands) ?? false
+    }
+
+    private func callerTerminal(_ connection: ServerConnection) async throws -> ServerTerminal? {
+        guard let caller = server.caller else { return nil }
         do {
-            return Self.readsBetweenCommands(try await connection.terminal(caller))
+            return try await connection.terminal(caller)
         } catch ServerError.refused(kind: "not_found", _, _) {
-            return false
+            return nil
         }
+    }
+
+    // An agent can pass `--force` itself, or from a pane it starts, so from either it reaches only a question.
+    static func mayForce(into terminal: ServerTerminal, from caller: ServerTerminal?) -> Bool {
+        guard let caller, caller.parent != nil || runsAgent(caller) else { return true }
+        return terminal.status?.kind == "question"
+    }
+
+    private static func runsAgent(_ terminal: ServerTerminal) -> Bool {
+        let program = terminal.foreground.flatMap {
+            ListResult.Process.named(pid: $0.pid, name: $0.name, argv: $0.argv)?.program
+        }
+        return terminal.status != nil || AgentKey.of(program) != nil
     }
 
     static func readsBetweenCommands(_ terminal: ServerTerminal) -> Bool { agent(of: terminal) == "pi" }
@@ -178,7 +202,8 @@ struct ServerPaneVerbs {
 
     // Input would answer the prompt, which is the user's, except a helper's question about the task its parent set.
     private func refusingBlocked<Answer>(
-        _ terminal: ServerTerminal, startedOn core: String?, nothing done: String, _ work: () async throws -> Answer
+        _ terminal: ServerTerminal, startedOn core: String?, nothing done: String, forced: Bool,
+        _ work: () async throws -> Answer
     ) async throws -> Answer {
         do {
             return try await work()
@@ -187,7 +212,8 @@ struct ServerPaneVerbs {
             throw ServerLayout.failure(
                 .refused,
                 "Pane \(PaneListing.pane(of: terminal, startedOn: core).argument)'s agent is waiting on the user\(waitsOn), and that "
-                    + "decision is the user's. Nothing was \(done).")
+                    + "decision is the user's. Nothing was \(done)."
+                    + (forced ? " --force can't answer it from an agent's pane. Tell the user what it asks." : ""))
         }
     }
 

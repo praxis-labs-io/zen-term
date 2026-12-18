@@ -171,8 +171,8 @@ zen pane close review                           # once you have its result
   `zen pane send`, `zen pane keys` or anything else. Tell the user. ZenTerm
   refuses both into an agent waiting on the user, except a helper's question
   from its parent, and holds a helper's report to its parent until the parent
-  is free. When the user tells you to answer one, pass `--force` for that one
-  answer, and give the answer the user chose.
+  is free. `--force` does not change that from your pane, even when the user
+  tells you to answer one: name the pane and ask them to answer it there.
 - A helper's question about the task you gave it is yours to answer. It
   arrives with a `stopped` notice, because the helper ends its turn to ask:
   the helper is not finished. Read the question with

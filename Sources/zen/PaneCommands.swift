@@ -455,7 +455,11 @@ struct PaneCommands: ParsableCommand {
         @Flag(help: "Press Return after it, which runs the block once.")
         var enter = false
 
-        @Flag(help: "Send it to an agent that is waiting on the user.")
+        @Flag(
+            help: """
+                Send it to an agent that is waiting on the user. From an agent's pane, or one it started, it reaches a question, not a \
+                permission or a login.
+                """)
         var force = false
 
         @Flag(help: "Then wait on the pane as zen wait does, and print why as JSON.")
@@ -520,7 +524,11 @@ struct PaneCommands: ParsableCommand {
         @Option(name: .customLong("pane"), help: "The pane, as an option instead of an argument.")
         var paneOption: ControlAddress.Pane?
 
-        @Flag(help: "Press them into an agent that is waiting on the user.")
+        @Flag(
+            help: """
+                Press them into an agent that is waiting on the user. From an agent's pane, or one it started, they reach a question, \
+                not a permission or a login.
+                """)
         var force = false
 
         var pane: ControlAddress.Pane? { paneOption ?? words.first.map(ControlAddress.Pane.init) }

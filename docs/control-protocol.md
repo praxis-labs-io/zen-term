@@ -873,7 +873,8 @@ machine's ZenTerm Server whether or not the app runs, found as below. `zen hello
 - Into an agent blocked on the user, a send or keys without `--force` is `refused`:
   "Pane 34's agent is waiting on the user for permission, and that decision is the user's.
   Nothing was sent." A parent's send or keys into its own child blocked on a `question` are
-  not refused.
+  not refused. When the caller's terminal runs an agent or has a parent, `zen` sends `force: true` only to an agent
+  blocked on a `question`, so `--force` from an agent never answers a permission or a login.
 - `zen wait` sends `terminal.wait` with its `timeout`, at least 1 and 600 at most; a longer one
   waits 600 and the answer carries `timeoutCapped: 600`. The server's `status` and `not_started`
   print as `stopped`, `exit` as `exited` with `exitCode`, the last 40 lines as `text` and the

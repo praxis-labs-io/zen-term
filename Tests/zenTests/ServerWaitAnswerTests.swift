@@ -101,6 +101,28 @@ final class ServerWaitAnswerTests: XCTestCase {
         XCTAssertFalse(ServerPaneVerbs.readsBetweenCommands(try ServerTerminal.fixture([:])))
     }
 
+    func test_forceFromAnAgentReachesAQuestion_andNeverAPermissionOrALogin() throws {
+        let shell = try ServerTerminal.fixture([
+            "foreground": ["pid": 41, "name": "zsh", "argv": ["-zsh"], "cwd": "", "shell": true]
+        ])
+        let reporting = try ServerTerminal.fixture(["status": ["state": "working", "app": "pi"]])
+        let silent = try ServerTerminal.fixture([
+            "foreground": ["pid": 52, "name": "2.1.37", "argv": ["claude"], "cwd": "/repo", "shell": false]
+        ])
+        let started = try ServerTerminal.fixture(["parent": "t1"])
+        for (kind, reaches) in [("question", true), ("permission", false), ("auth", false), (nil, false)] {
+            var status = ["state": "blocked", "app": "claude-code"]
+            status["kind"] = kind
+            let target = try ServerTerminal.fixture(["address": "t9", "status": status])
+            let name = kind ?? "no kind"
+            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, from: reporting), reaches, name)
+            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, from: silent), reaches, name)
+            XCTAssertEqual(ServerPaneVerbs.mayForce(into: target, from: started), reaches, name)
+            XCTAssertTrue(ServerPaneVerbs.mayForce(into: target, from: shell), name)
+            XCTAssertTrue(ServerPaneVerbs.mayForce(into: target, from: nil), name)
+        }
+    }
+
     func test_eachServerReasonAnswersInZensWord_withItsExitCode() async throws {
         let live = try ServerTerminal.fixture(["labels": ["zen.pane": "34"]])
         let cases: [(String, WaitReason, Int32)] = [
