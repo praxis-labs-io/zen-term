@@ -40,17 +40,27 @@ function session(tools = ['bash']) {
     PANES_ERROR: '',
     REQUIRED_DELAY: '',
   });
-  const handlers = {}, warnings = [];
-  const ctx = { mode: 'tui', hasUI: true, ui: { notify: text => warnings.push(text) } };
-  install({ on: (name, fn) => { handlers[name] = fn; }, getActiveTools: () => tools });
+  const handlers = {}, warnings = [], commands = {}, statuses = new Map();
+  const ctx = { mode: 'tui', hasUI: true, ui: {
+    notify: text => warnings.push(text),
+    setStatus: (key, text) => text ? statuses.set(key, text) : statuses.delete(key),
+  } };
+  install({
+    on: (name, fn) => { handlers[name] = fn; },
+    registerCommand: (name, command) => { commands[name] = command; },
+    getActiveTools: () => tools,
+  });
   return {
-    warnings,
+    warnings, statuses,
+    command: (args = '', mode = 'tui') => commands.zen.handler(args, { ...ctx, mode }),
+    branch: () => handlers.session_tree({}, ctx),
     enableBash: () => tools.push('bash'),
     start: () => handlers.session_start({}, ctx),
     stop: () => handlers.session_shutdown?.({}, ctx),
     async prompt() {
       const options = { sections: { other: 'keep' }, selectedTools: tools };
       const result = await handlers.before_agent_start({ systemPromptOptions: options }, ctx);
+      await handlers.turn_start?.({}, ctx);
       assert.equal(options.sections.other, 'keep');
       return { policy: options.sections.zenterm, message: result?.message };
     },
@@ -75,6 +85,73 @@ test('one scoped policy and a separate complete map, no repeated commands', asyn
   await pi.stop();
   await pi.start();
   assert.ok((await pi.prompt()).message);
+});
+
+function children(parent = {}) {
+  process.env.PANES = JSON.stringify({ windows: [{ workspaces: [{ tabs: [{ panes: [
+    { address: 't1', agent: { name: 'pi' }, ...parent },
+    { address: 't2', parent_address: 't1', busy: true, name: 'build', title: 'private' },
+    { address: 't3', parent_address: 't1', busy: true, agent: { name: 'pi' } },
+    { address: 't4', parent_address: 't2', busy: true },
+    { address: 't5', parent_address: 't1', busy: true, kind: 'page' },
+    { address: 'dev/t6', parent_address: 't1', busy: true },
+  ] }] }] }] });
+}
+
+test('/zen tracks owned local commands without claiming completion or sending messages', async () => {
+  const pi = session();
+  await pi.start();
+  children();
+  await pi.command();
+  assert.ok((await pi.prompt()).message);
+  assert.match(pi.warnings.at(-1), /t2.*build/);
+  assert.doesNotMatch(pi.warnings.at(-1), /t[3456]|private/);
+  await pi.command('watch t3');
+  assert.equal(pi.statuses.size, 0);
+  await pi.command('watch t2');
+  assert.match(pi.statuses.get('zen'), /t2/);
+  const n = calls().length;
+  await pi.command('cancel t2');
+  assert.equal(pi.statuses.size, 0);
+  assert.equal(calls().length, n);
+  await pi.command('watch t2');
+  process.env.PANES = process.env.PANES.replace('"t2"', '"t7"');
+  assert.equal((await pi.prompt()).message, undefined);
+  assert.equal(pi.statuses.size, 0);
+  const idle = calls().length;
+  await pi.prompt();
+  assert.equal(calls().length, idle);
+  assert.ok(calls().slice(4).every(call => call === 'list'));
+});
+
+test('/zen drops stale results on cancel, branch change and shutdown', async () => {
+  const pi = session();
+  await pi.start();
+  await pi.prompt();
+  children();
+  for (const clear of [() => pi.command('cancel'), pi.branch, pi.stop]) {
+    const pending = pi.command('watch t2');
+    await clear();
+    await pending;
+    assert.equal(pi.statuses.size, 0);
+  }
+});
+
+test('/zen refuses helpers, restricted sessions and noninteractive use', async () => {
+  const tools = ['bash'];
+  const pi = session(tools);
+  await pi.start();
+  await pi.prompt();
+  children({ parent_address: 't9' });
+  await pi.command('watch t2');
+  assert.equal(pi.statuses.size, 0);
+  children();
+  const n = calls().length;
+  await pi.command('watch t2', 'rpc');
+  tools.pop();
+  await pi.command('watch t2');
+  assert.equal(calls().length, n);
+  assert.equal(pi.statuses.size, 0);
 });
 
 test('no lookup outside a pane or without bash', async () => {

@@ -74,30 +74,119 @@ function bootstrap(caller, signal) {
 	]);
 }
 
+function commands(text, caller) {
+	const panes = JSON.parse(text).windows.flatMap(window => window.workspaces.flatMap(workspace =>
+		workspace.tabs.flatMap(tab => tab.panes)));
+	const self = panes.filter(pane => pane.address === caller);
+	if (self.length !== 1 || self[0].parent_address || self[0].parent != null || self[0].agent?.name !== "pi") return;
+	return panes.filter(pane => pane.parent_address === caller && /^t[a-z0-9]+$/.test(pane.address)
+		&& pane.busy && !pane.agent && !pane.kind);
+}
+
 export default function zenTerm(pi) {
+	if (!process.env.HC_TERMINAL_ID) return;
 	let session;
-	pi.on("session_shutdown", () => {
+	let tracking = new Set();
+	let epoch = 0;
+	function startSession() {
+		const caller = process.env.HC_TERMINAL_ID;
+		if (!caller) return;
+		const controller = new AbortController();
+		session = { controller, caller, pending: bootstrap(caller, controller.signal) };
+		return session;
+	}
+	function reset(ctx, next = new Set()) {
+		epoch++;
+		update(ctx, next);
+	}
+	function update(ctx, next = new Set()) {
+		if (tracking.size || next.size) ctx.ui.setStatus("zen", next.size ? `Tracking ${[...next].join(", ")}` : undefined);
+		tracking = next;
+	}
+
+	async function activity(ctx, action, address) {
+		const current = session;
+		const started = epoch;
+		if (!current.policy) {
+			const initial = await current.pending;
+			if (current !== session || epoch !== started) return;
+			if (!current.policy && (!initial?.[0] || !initial?.[1])) {
+				ctx.ui.notify("ZenTerm setup is unavailable. Run /reload to try again.", "warning");
+				return;
+			}
+		}
+		const result = await lookup(["list"], (text, stderr) => ({
+			panes: commands(text, current.caller), partial: stderr.includes("workspaces aren't listed"),
+		}), current.controller.signal, action === "refresh" ? 450 : 4000);
+		if (session !== current || epoch !== started) return;
+		if (!result) {
+			if (action !== "refresh") ctx.ui.notify("Could not list command panes.", "warning");
+			return;
+		}
+		if (!result.panes || !pi.getActiveTools().includes("bash")) {
+			reset(ctx);
+			if (action !== "refresh") ctx.ui.notify("Command tracking needs a live root Pi pane.", "warning");
+			return;
+		}
+		const live = new Set(result.panes.map(pane => pane.address));
+		const next = new Set([...tracking].filter(id => live.has(id)));
+		if (action === "watch" && live.has(address)) next.add(address);
+		update(ctx, next);
+		if (action === "refresh") return;
+		if (action === "watch" && !live.has(address)) {
+			ctx.ui.notify("Choose a running command from /zen.", "warning");
+			return;
+		}
+		const lines = result.panes.map(pane =>
+			[pane.address, label(pane.name), next.has(pane.address) && "(tracking)"].filter(Boolean).join(" "));
+		if (!lines.length) lines.push("No local commands listed.");
+		if (result.partial) lines.push("Some workspaces aren't listed.");
+		ctx.ui.notify([...lines, "/zen watch <address> · /zen cancel [address]"].join("\n"), "info");
+	}
+
+	pi.registerCommand("zen", {
+		description: "List local commands, watch a pane or cancel tracking without stopping the command",
+		async handler(args, ctx) {
+			if (ctx.mode !== "tui" || !ctx.hasUI) return;
+			const [action, address, extra] = args.trim().split(/\s+/);
+			if (extra || !["", "watch", "cancel"].includes(action) || (action === "watch" && !address)) {
+				ctx.ui.notify("Use /zen, /zen watch <address> or /zen cancel [address].", "warning");
+				return;
+			}
+			if (action === "cancel") {
+				reset(ctx, new Set([...tracking].filter(id => address && id !== address)));
+				return;
+			}
+			if (!pi.getActiveTools().includes("bash") || !(session ?? startSession())) {
+				ctx.ui.notify("Enable Bash in a ZenTerm pane to list commands.", "warning");
+				return;
+			}
+			await activity(ctx, action, address);
+		},
+	});
+	pi.on("turn_start", (_, ctx) => {
+		if (!tracking.size) return;
+		if (!pi.getActiveTools().includes("bash")) return reset(ctx);
+		return activity(ctx, "refresh");
+	});
+	pi.on("session_tree", (_, ctx) => reset(ctx));
+	pi.on("session_shutdown", (_, ctx) => {
+		reset(ctx);
 		session?.controller.abort();
 		session = undefined;
 	});
 
 	pi.on("session_start", () => {
-		const caller = process.env.HC_TERMINAL_ID;
-		if (!caller || !pi.getActiveTools().includes("bash")) return;
-		const controller = new AbortController();
-		session = { controller, caller, pending: bootstrap(caller, controller.signal) };
+		if (pi.getActiveTools().includes("bash")) startSession();
 	});
 
 	pi.on("before_agent_start", async (event, ctx) => {
-		if (!event.systemPromptOptions.selectedTools.includes("bash")) return;
-		let current = session;
-		if (!current) {
-			const caller = process.env.HC_TERMINAL_ID;
-			if (!caller) return;
-			const controller = new AbortController();
-			current = { controller, caller, pending: bootstrap(caller, controller.signal) };
-			session = current;
+		if (!event.systemPromptOptions.selectedTools.includes("bash")) {
+			reset(ctx);
+			return;
 		}
+		const current = session ?? startSession();
+		if (!current) return;
 		if (current.pending) {
 			const { controller, caller } = current;
 			let result = await current.pending;
