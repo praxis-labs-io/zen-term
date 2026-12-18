@@ -259,18 +259,14 @@ way round.
 
 ## Shipping
 
-The **`ship-feature` skill** owns the PR flow (local gate, `/code-review`, triage,
-PR ready for review). Cutting a public release is the
+The **`ship-feature` skill** owns the PR workflow. Cutting a public release is the
 **`release` skill**, over `docs/releasing.md`.
 
 **Neither runs on its own.** A feature looking finished is not the trigger; Drew
 asking to ship it is. Say the work is ready and stop there.
 
-Two things that flow does not decide for you:
-
-- **Triage leaves no tech debt.** Fix, mitigate, or ignore every finding, in this
-  PR. Suggest a Linear ticket only for a complex or risky finding, and file it only
-  when Drew agrees. Never leave an in-code `TODO`.
+- **Follow-up tickets:** Suggest a Linear ticket only for a complex or risky
+  finding, and file it only when Drew agrees. Never leave an in-code `TODO`.
 - **Status:** you drive Backlog to Todo to In Progress. The GitHub integration moves
   In Review and Done on its own once a PR is ready or merged, so do not set those by
   hand.
@@ -281,33 +277,17 @@ to main.
 
 ### How a PR gets to main
 
-The "CI must pass" ruleset uses the `Unit Tests`, `Integration Tests`, `Lint`, and `Linux zen`
-checks and accepts branches behind main. Pull requests
-that change only docs, specs, or skills satisfy the macOS test checks with skip steps
-on Ubuntu and skip `Linux zen`. Changes under `docs/config/` run the macOS builds and tests because
-`ReferenceConfigTests` reads those files. These override ship-feature and the
-global rules for this repo:
-
-- **CI is the gate. Agents never run `bin/check`.** Before a push, run `bin/lint` and
-  the suites the change covers, then push and let CI run the rest. `bin/check` is for
-  Drew and `bin/release`.
-- **Review before the first push.** Run `codex review --base origin/main` beside the
-  headless `/code-review` once each. Triage both in one table, fix, then push once.
-  No review pass starts after the PR opens.
-- **Wait with `bin/wait-ci`** from the branch's worktree, right after the push. It
-  waits until the PR's head is your `HEAD`, then on its required checks, and exits 2 at
-  once on a conflict, which starts no CI. `bin/wait-ci <pr> <sha>` names both.
-- **Merge main into a PR only when GitHub reports a conflict.**
-- **Two reruns at most.** A failed CI run may be rerun twice. Name each failing test
-  and its failing line in the report, even when a rerun passes.
-- **Every flake is tracked with Linear's `CI` label.** A flake is a test that fails on
-  code its PR does not touch. The parent records each one from the helper's report:
-  a ticket for a test that has none, else a comment on its ticket, naming the PR,
-  the run and the failing line. A test that fails a third time on one PR goes to the
-  parent with that line, and the PR skips it with `.disabled("ZEN-n: <failing
-  line>")`, naming its CI ticket. The hook refuses a third rerun unless the command
-  names a ticket.
-- **The parent merges by turning on auto-merge,** after it reads the helper's final
-  report: `gh pr merge <pr> --auto --squash --match-head-commit <sha it read>`. A helper
-  never turns it on. The hook refuses a push to a branch whose PR has auto-merge on:
-  turn it off, push, and have the parent read the PR again.
+- **Local checks:** Run `bin/lint` and the suites the change covers. CI runs the
+  rest. Agents never run `bin/check`; it is for Drew and `bin/release`.
+- **Required checks:** `Unit Tests`, `Integration Tests`, `Lint`, and `Linux zen`.
+  Docs, specs, and skills alone use Ubuntu skip steps for the macOS tests and
+  skip `Linux zen`. Changes under `docs/config/` run the macOS builds and tests
+  because `ReferenceConfigTests` reads those files.
+- **Wait for CI:** Use `bin/wait-ci` from the branch's worktree instead of
+  `gh pr checks --watch`. It waits for the PR head to match `HEAD`, then for the
+  required checks. Exit 2 means a merge conflict.
+- **Merge main into a PR only when GitHub reports a conflict.** The ruleset
+  accepts branches behind main.
+- **Track CI flakes in Linear** under the `CI` label, even if a rerun passes.
+  Comment on the test's ticket or create one if none exists. Include the PR,
+  run, test name, and failing line.
