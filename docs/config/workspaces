@@ -1,5 +1,5 @@
 # -*- mode: conf-unix -*-
-# vim: set filetype=dosini:
+# vim: set filetype=dosini commentstring=#\ %s:
 
 # zen-term: workspaces reference
 #
