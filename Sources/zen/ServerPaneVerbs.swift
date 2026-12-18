@@ -200,9 +200,7 @@ struct ServerPaneVerbs {
     }
 
     private static func runsAgent(_ terminal: ServerTerminal) -> Bool {
-        let program = terminal.foreground.flatMap {
-            ListResult.Process.named(pid: $0.pid, name: $0.name, argv: $0.argv)?.program
-        }
+        let program = terminal.foreground.map { ProcessArguments.commandName(from: $0.argv) ?? $0.name }
         return terminal.status != nil || AgentKey.of(program) != nil
             || program.flatMap(AgentContext.Agent.init(rawValue:)) != nil
     }

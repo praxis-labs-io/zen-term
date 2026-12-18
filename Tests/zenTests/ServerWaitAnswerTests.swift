@@ -112,10 +112,12 @@ final class ServerWaitAnswerTests: XCTestCase {
     }
 
     func test_forceIsLimitedFromAnAgentsPaneAndBelow_notFromAPaneAPersonStarted() throws {
-        func pane(_ address: String, runs program: String = "zsh", parent: String? = nil) throws -> ServerTerminal {
+        func pane(_ address: String, runs argv: String..., parent: String? = nil) throws -> ServerTerminal {
             var fields: [String: Any] = [
                 "address": address,
-                "foreground": ["pid": 52, "name": "2.1.37", "argv": [program], "cwd": "/repo", "shell": false],
+                "foreground": [
+                    "pid": 52, "name": "2.1.37", "argv": argv.isEmpty ? ["-zsh"] : argv, "cwd": "/repo", "shell": false,
+                ],
             ]
             fields["parent"] = parent
             return try .fixture(fields)
@@ -125,12 +127,13 @@ final class ServerWaitAnswerTests: XCTestCase {
             try pane("t3", runs: "claude"), try pane("t4", parent: "t3"), try pane("t5", parent: "t4"),
             try pane("t6", runs: "pi"), try pane("t7", runs: "agy"),
             try pane("t8", parent: "t90"), try pane("t9", parent: "air/t1"),
+            try pane("t11", runs: "node", "/opt/bin/gemini"),
             try .fixture(["address": "t10", "status": ["state": "working", "app": "grok"]]),
         ]
         for address in ["t1", "t2"] {
             XCTAssertFalse(ServerPaneVerbs.forcesOnlyQuestions(from: address, among: live), address)
         }
-        for address in ["t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t91"] {
+        for address in ["t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t91"] {
             XCTAssertTrue(ServerPaneVerbs.forcesOnlyQuestions(from: address, among: live), address)
         }
     }
