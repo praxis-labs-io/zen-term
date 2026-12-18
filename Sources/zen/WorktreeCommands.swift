@@ -42,11 +42,11 @@ struct WorktreeCommands: ParsableCommand {
             help: "A folder, or a title. By default, the workspace this folder is in, else this pane's.")
         var workspace: String?
 
-        @Option(
-            help:
-                "Where a new branch starts: default, the default branch; current, what the workspace's checkout is on; or any branch or commit."
-        )
+        @Option(help: "The branch or commit where a new branch starts. The default branch when omitted.")
         var base: String?
+
+        @Flag(help: "Start a new branch from what the workspace's checkout is on.")
+        var current = false
 
         @Flag(help: "Check out a branch that already exists.")
         var existing = false
@@ -58,17 +58,17 @@ struct WorktreeCommands: ParsableCommand {
         var focus = false
 
         func validate() throws {
-            if existing, base != nil { throw ValidationError("--base only applies to a new branch, not --existing.") }
-            if base?.isEmpty == true { throw ValidationError("--base is default, current, or a branch or commit.") }
+            if existing, base != nil || current {
+                throw ValidationError("--base and --current only apply to a new branch, not --existing.")
+            }
+            if current, base != nil { throw ValidationError("--base and --current can't be used together.") }
+            if base?.isEmpty == true { throw ValidationError("--base is a branch or commit.") }
         }
 
         var request: WorktreeStore.Request {
             guard !existing else { return .existingBranch(branch) }
-            switch base {
-            case nil, "default": return .newBranch(branch, .defaultBranch)
-            case "current": return .newBranch(branch, .currentCheckout)
-            case let ref?: return .newBranch(branch, .ref(ref))
-            }
+            if current { return .newBranch(branch, .currentCheckout) }
+            return .newBranch(branch, base.map(WorktreeStore.Base.ref) ?? .defaultBranch)
         }
 
         func run() async throws {

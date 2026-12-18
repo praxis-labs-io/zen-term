@@ -9,10 +9,10 @@ import ZenTermTestSupport
 final class WorktreeCommandTests: XCTestCase {
     func test_createParsesItsBranchAndFlags() throws {
         let create = try XCTUnwrap(
-            try Zen.parseAsRoot(["worktree", "create", "feat/x", "--base", "current", "--focus"])
+            try Zen.parseAsRoot(["worktree", "create", "feat/x", "--current", "--focus"])
                 as? WorktreeCommands.Create)
         XCTAssertEqual(create.branch, "feat/x")
-        XCTAssertEqual(create.base, "current")
+        XCTAssertTrue(create.current)
         XCTAssertTrue(create.focus)
 
         let existing = try XCTUnwrap(
@@ -27,14 +27,20 @@ final class WorktreeCommandTests: XCTestCase {
                 .request
         }
         XCTAssertEqual(try request([]), .newBranch("feat/x", .defaultBranch))
-        XCTAssertEqual(try request(["--base", "current"]), .newBranch("feat/x", .currentCheckout))
+        XCTAssertEqual(try request(["--current"]), .newBranch("feat/x", .currentCheckout))
+        XCTAssertEqual(try request(["--base", "default"]), .newBranch("feat/x", .ref("default")))
+        XCTAssertEqual(try request(["--base", "current"]), .newBranch("feat/x", .ref("current")))
         XCTAssertEqual(
             try request(["--base", "feature/zen-1-lower"]), .newBranch("feat/x", .ref("feature/zen-1-lower")))
         XCTAssertEqual(try request(["--existing"]), .existingBranch("feat/x"))
     }
 
-    func test_aBaseWithExistingIsAUsageError() {
-        XCTAssertEqual(Zen.exitCode(parsing: ["worktree", "create", "feat/x", "--existing", "--base", "current"]), 2)
+    func test_baseChoicesAreMutuallyExclusive() {
+        XCTAssertEqual(
+            Zen.exitCode(parsing: ["worktree", "create", "feat/x", "--existing", "--base", "current"]), 2)
+        XCTAssertEqual(Zen.exitCode(parsing: ["worktree", "create", "feat/x", "--existing", "--current"]), 2)
+        XCTAssertEqual(
+            Zen.exitCode(parsing: ["worktree", "create", "feat/x", "--base", "main", "--current"]), 2)
     }
 
     func test_removeNamesABranchAsAName_andAFolderAsAnAbsolutePath() {
