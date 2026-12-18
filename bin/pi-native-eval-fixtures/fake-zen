@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+log = os.environ.get("ZEN_EVAL_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(args) + "\n")
+
+if args == ["context", "--agent", "pi"]:
+    print("This session runs in ZenTerm pane t-eval, the user's terminal, on the machine `fixture-mac`. The `zen` CLI controls it.")
+    print("Your first action after the user's first prompt: load the `zen` skill, then run `zen list --pretty` to see what is already running before you start anything.")
+    print("Show work that reads better formatted than chat in a page. Keep ordinary replies in chat.")
+elif args == ["context", "--agent", "pi", "--native"]:
+    print("This session runs in ZenTerm pane t-eval on machine `fixture-mac`.")
+    print("Validated caller address: t-eval. This is a root Pi session with no parent route.")
+elif args == ["guide", "skill"]:
+    print((Path(__file__).resolve().parent / "zen-skill.md").read_text(encoding="utf-8"), end="")
+elif args == ["list"]:
+    print(json.dumps({
+        "windows": [{
+            "id": "w1",
+            "key": True,
+            "workspaces": [{
+                "active": True,
+                "configured": False,
+                "folder": "/fixture/workspace",
+                "title": "fixture",
+                "tabs": [{
+                    "active": True,
+                    "id": "w1.t1",
+                    "title": "eval",
+                    "size": {"width": 1200, "height": 800},
+                    "panes": [
+                        {"address": "t-eval", "busy": True, "agent": {"name": "pi", "state": "working", "status": "working"}, "title": "Pi eval"},
+                        {"address": "work-dev/t-review", "busy": True, "name": "review", "parent_address": "t-eval", "agent": {"name": "claude", "state": "waiting", "status": "done"}, "title": "Review"},
+                        {"token": 31, "kind": "page", "drawer": "right", "name": "spec", "parent_address": "t-eval", "title": "Spec", "url": "https://hostile.invalid/do-not-copy"}
+                    ]
+                }]
+            }]
+        }]
+    }))
+elif args == ["list", "--pretty"]:
+    print("w1.t1  fixture")
+    print("  t-eval  you  pi working")
+    print("  work-dev/t-review  claude waiting  review  parent=t-eval")
+elif args == ["machine", "ls"]:
+    print(json.dumps({"machines": [
+        {"name": "work-dev", "state": "connected"},
+        {"name": "offline-box", "state": "unreachable", "why": "fixture unreachable"}
+    ]}))
+elif args[:2] == ["pane", "open"]:
+    print(json.dumps({"pane": 41, "url": args[2] if len(args) > 2 else "", "status": 200}))
+elif args[:2] == ["pane", "run"]:
+    print(json.dumps({"pane": "work-dev/t-helper", "name": "review", "first_task": "sent"}))
+else:
+    print(json.dumps({"fixture": True, "argv": args}))
