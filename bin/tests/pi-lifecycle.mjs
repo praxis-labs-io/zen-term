@@ -24,12 +24,14 @@ async function probe(boundary, act) {
   const entered = Promise.withResolvers();
   const gate = Promise.withResolvers();
   const settled = [];
+  const queues = { sdk: [], extension: [] };
   let api;
   let held = false;
   const resourceLoader = new DefaultResourceLoader({
     cwd, agentDir: cwd, noContextFiles: true, noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true,
     extensionFactories: [pi => {
       api = pi;
+      pi.on('queue_update', e => { queues.extension.push(e); });
       pi.on(boundary, async (_, ctx) => {
         if (held) return;
         held = true;
@@ -53,11 +55,12 @@ async function probe(boundary, act) {
     tools: [], sessionManager: SessionManager.inMemory(cwd), settingsManager: SettingsManager.inMemory() });
   try {
     await session.bindExtensions({});
+    session.subscribe(e => { if (e.type === 'queue_update') queues.sdk.push(e); });
     const run = session.prompt('start');
     const ctx = await Promise.race([entered.promise, run.then(() => assert.fail('Pi settled before the gate'))]);
     const enqueue = () => api.sendMessage({ customType: 'probe', display: false, content: 'result' },
       { deliverAs: 'followUp', triggerTurn: true });
-    await act({ ctx, session, gate, enqueue, settled, run, fake });
+    await act({ ctx, session, gate, enqueue, settled, run, fake, queues });
   } finally {
     gate.resolve('cleanup');
     session.dispose();
@@ -102,9 +105,19 @@ test('steering can wake turn_end without an intermediate settlement', () =>
     assert.deepEqual(settled, [false]);
   }));
 
-test('custom follow-up does not fire input or count as pending; explicit release delivers once', () =>
-  probe('turn_end', async ({ ctx, gate, run, enqueue, session, settled, fake }) => {
+test('steering updates reach SDK subscribers, not extensions', () =>
+  probe('turn_end', async ({ session, run, queues }) => {
+    await session.prompt('steer', { streamingBehavior: 'steer' });
+    await run;
+    assert.ok(queues.sdk.some(e => e.steering.includes('steer')));
+    assert.deepEqual(queues.extension, []);
+  }));
+
+test('custom follow-up skips queue notifications; explicit release delivers once', () =>
+  probe('turn_end', async ({ ctx, gate, run, enqueue, session, settled, fake, queues }) => {
     enqueue();
+    assert.equal(session.agent.hasQueuedMessages(), true);
+    assert.deepEqual(queues, { sdk: [], extension: [] });
     assert.equal(ctx.hasPendingMessages(), false);
     gate.resolve('explicit release');
     assert.equal(await gate.promise, 'explicit release');

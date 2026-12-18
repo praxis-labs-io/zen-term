@@ -102,6 +102,7 @@ Reproduce the boundary cases with `node bin/tests/pi-lifecycle.mjs <path-to-@ear
 
 - `turn_end` exposes a live abort signal. Programmatic abort releases this boundary, and ordinary steering continues without an intermediate settlement. Pi rejects reload while busy.
 - An input hook is too early to release a watch. When a later extension handles that input, no request follows and Pi settles while the job is still pending. A custom follow-up has the opposite problem: it neither fires input nor appears in `ctx.hasPendingMessages()`. Explicit release after enqueue delivers it once.
+- `queue_update` reaches SDK session subscribers for steering, not extensions. Custom follow-ups enter the agent queue without emitting even that SDK event. Forwarding the existing event would miss them. An upstream wake must cover both queues, handle work already queued and support cancellation without exposing message content.
 
 **Decision: foreground by default for root and helper.** A held boundary needs a wake on committed queue entries as well as abort. Raw keyboard events and input hooks do not provide that guarantee. Before enabling either path, prove safe wake on non-keyboard abort, queued extension input, reload and session changes, and no interference with dialogs or drafts. Prove server compatibility and note suppression for each launch path. A boundary must not strand Pi waiting for a subprocess after abort. A fresh wait cannot recover launch-time output.
 
