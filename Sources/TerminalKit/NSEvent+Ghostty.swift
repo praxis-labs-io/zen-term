@@ -36,6 +36,26 @@ extension NSEvent {
         return flags
     }
 
+    var ghosttyMouseButton: ghostty_input_mouse_button_e { Self.ghosttyMouseButton(for: buttonNumber) }
+
+    // AppKit numbers buttons in hardware order; libghostty uses X11 numbering, which diverges past middle.
+    static func ghosttyMouseButton(for buttonNumber: Int) -> ghostty_input_mouse_button_e {
+        switch buttonNumber {
+        case 0: return GHOSTTY_MOUSE_LEFT
+        case 1: return GHOSTTY_MOUSE_RIGHT
+        case 2: return GHOSTTY_MOUSE_MIDDLE
+        case 3: return GHOSTTY_MOUSE_EIGHT
+        case 4: return GHOSTTY_MOUSE_NINE
+        case 5: return GHOSTTY_MOUSE_SIX
+        case 6: return GHOSTTY_MOUSE_SEVEN
+        case 7: return GHOSTTY_MOUSE_FOUR
+        case 8: return GHOSTTY_MOUSE_FIVE
+        case 9: return GHOSTTY_MOUSE_TEN
+        case 10: return GHOSTTY_MOUSE_ELEVEN
+        default: return GHOSTTY_MOUSE_UNKNOWN
+        }
+    }
+
     // Control and command never count toward `consumed_mods`, as in Ghostty's own app.
     func ghosttyKeyEvent(
         _ action: ghostty_input_action_e, translationMods: NSEvent.ModifierFlags? = nil

@@ -1,5 +1,7 @@
 import AppKit
+import PageKit
 import TabKit
+import TerminalKit
 
 // The pages open across the app's windows, as a page's address list offers them.
 @MainActor
@@ -51,6 +53,27 @@ enum OpenPages {
             guard let window else { return }
             openTab(of: recent, in: workspace, of: window).map { workspace.select($0.tab) }
         }
+    }
+
+    // In a new tab of the clicked pane's workspace, as the person's own page. A float's program can run on a machine its
+    // workspace is not on, and a loopback page there has to load from the program's machine.
+    static func open(_ link: RemoteWebLink, clickedIn surface: TerminalSurface, of window: WindowController) {
+        let holder = window.workspaces.first { $0.allSurfaces.contains { $0 === surface } }
+        let isWindowFloat = window.floats.allSurfaces.contains { $0 === surface }
+        guard let workspace = holder ?? (isWindowFloat ? window.activeWorkspace : nil) else { return }
+        guard reaches(link, from: workspace.machineID) else {
+            let machine = window.listMachines?().first { $0.name == link.machine }?.id ?? link.machine
+            RecentPage(url: link.url, title: "", machine: machine).map { open($0, from: window) }
+            return
+        }
+        guard !window.offline.refuses(workspace, .openTab) else { return }
+        let opened = window.openPageTab(
+            in: workspace.id, page: .init(address: link.url.absoluteString), cwd: workspace.folder)
+        opened.map { window.focusPage($0.pane, in: $0.tab) }
+    }
+
+    static func reaches(_ link: RemoteWebLink, from machineID: String?) -> Bool {
+        !PageAddress.isLoopback(link.url) || machineID.map(MachineNames.name) == MachineNames.name(link.machine)
     }
 
     private static func openTab(

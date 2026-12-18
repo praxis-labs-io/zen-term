@@ -38,6 +38,26 @@ struct ClickedLinkTests {
         #expect(verdict(link, Self.found) == .open(try url(link)))
     }
 
+    @Test(arguments: [program, found])
+    func aWebLinkInAPaneOnAnotherMachineIsThatMachinesPage(_ kind: ghostty_action_open_url_kind_e) throws {
+        let link = ClickedLink("http://localhost:3000/a", kind: kind, machine: "air", folder: nil)
+        #expect(link.remoteWebLink == RemoteWebLink(url: try url("http://localhost:3000/a"), machine: "air"))
+    }
+
+    @Test(arguments: ["mailto:drew@example.com", "vscode://file/tmp/a.txt", "/Users/drew/a.md", "file:///a.md"])
+    func anyOtherLinkInAPaneOnAnotherMachineIsNoPage(_ link: String) {
+        #expect(ClickedLink(link, kind: Self.found, machine: "air", folder: nil).remoteWebLink == nil)
+    }
+
+    @Test func aWebLinkOnThisMacIsNoPage() {
+        #expect(ClickedLink("https://example.com", kind: Self.found, machine: nil, folder: nil).remoteWebLink == nil)
+    }
+
+    @Test func aProgramsWebLinkThePolicyRefusesIsNoPage() {
+        let link = ClickedLink("https://example.com/\u{202E}gpj.exe", kind: Self.program, machine: "air", folder: nil)
+        #expect(link.remoteWebLink == nil)
+    }
+
     @Test(arguments: ["https:relative", "http://", "mailto:", "mailto:?subject=hi"])
     func aProgramsWebOrMailLinkThatNamesNothingIsRefused(_ link: String) {
         #expect(verdict(link, Self.program) == .held(.refused(target: link, reason: .malformed)))

@@ -6,9 +6,11 @@ struct ClickedLink {
     let text: String
     let target: TerminalLinkTarget
     let isProgramLink: Bool
+    let machine: String?
 
     init(_ text: String, kind: ghostty_action_open_url_kind_e, machine: String?, folder: URL?) {
         self.text = text
+        self.machine = machine
         target = TerminalLinkTarget(text, machine: machine, folder: folder)
         isProgramLink = Self.isProgramLink(kind)
     }
@@ -28,8 +30,23 @@ struct ClickedLink {
         return ProgramLinkPolicy.verdict(for: text, target: target)
     }
 
+    // A web link in a pane on another machine, once the policy lets it open. The chrome opens it as that machine's page.
+    var remoteWebLink: RemoteWebLink? {
+        guard let machine, case .open(let url) = verdict, WebLink.isWeb(url) else { return nil }
+        return RemoteWebLink(url: url, machine: machine)
+    }
+
     func open(from surface: TerminalSurface) {
+        if let remoteWebLink { return Self.hand(remoteWebLink, from: surface) }
         Self.follow(verdict, from: surface)
+    }
+
+    // libghostty reports the click holding its renderer lock, and a new tab's focus change would wait on that lock.
+    private static func hand(_ link: RemoteWebLink, from surface: TerminalSurface) {
+        DispatchQueue.main.async { [weak surface] in
+            guard let surface else { return }
+            surface.delegate?.surface(surface, wantsToOpenRemotePage: link)
+        }
     }
 
     private static func follow(_ verdict: ProgramLinkPolicy.Verdict, from surface: TerminalSurface) {

@@ -3,7 +3,7 @@ internal import GhosttyKit
 
 // Takes the pane's events and clips the canvas libghostty draws in, which can outgrow it.
 final class GhosttyHostView: NSView {
-    weak var owner: GhosttySurface?
+    weak var owner: GhosttySurface? { didSet { linkPointer.owner = owner } }
     weak var externalIO: GhosttyExternalIO?
 
     private(set) lazy var canvas: GhosttyCanvasView = {
@@ -63,6 +63,7 @@ final class GhosttyHostView: NSView {
     private var desiredCursor: NSCursor = .iBeam
 
     private var pointerGate = PointerReportGate()
+    let linkPointer = CapturedLinkPointer()
 
     // Indirected because the real button state is global hardware state a test cannot set.
     var pressedMouseButtons: () -> Int = { NSEvent.pressedMouseButtons }
@@ -449,6 +450,8 @@ final class GhosttyHostView: NSView {
     override func flagsChanged(with event: NSEvent) {
         guard let action = modifierActionToForward(for: event) else { return }
         _ = keyAction(action, event: event)
+        guard owner?.machine != nil, pointerGate.holdsReportedPointer, let window else { return }
+        reportParkedPointer(at: window.mouseLocationOutsideOfEventStream)
     }
 
     // Keyed by keyCode so both sides of a modifier pair independently under the kitty protocol.
@@ -508,14 +511,18 @@ final class GhosttyHostView: NSView {
     override func mouseDown(with event: NSEvent) {
         pressPointer(0, event)
         owner?.reportFocusWanted()
-        guard let surfacePtr else { return }
+        let point = canvasPoint(event.locationInWindow)
+        guard let surfacePtr, !linkPointer.press(event, at: point, buttonsDown: pressedMouseButtons()) else { return }
         GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
     }
 
     override func mouseUp(with event: NSEvent) {
         pointerGate.release(0)
         guard let surfacePtr else { return }
-        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
+        let (point, overPane) = (canvasPoint(event.locationInWindow), pointerIsOverThisPane(at: event.locationInWindow))
+        if !linkPointer.release(event, at: point, overPane: overPane) {
+            GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event.ghosttyMods)
+        }
         settleSkippedExit(event)
     }
 
@@ -538,38 +545,20 @@ final class GhosttyHostView: NSView {
         owner?.reportFocusWanted()
         guard let surfacePtr else { return }
         GhosttyInput.mouseButton(
-            surfacePtr, GHOSTTY_MOUSE_PRESS, Self.mouseButton(for: event.buttonNumber), event.ghosttyMods)
+            surfacePtr, GHOSTTY_MOUSE_PRESS, event.ghosttyMouseButton, event.ghosttyMods)
     }
 
     override func otherMouseUp(with event: NSEvent) {
         pointerGate.release(event.buttonNumber)
         guard let surfacePtr else { return }
         GhosttyInput.mouseButton(
-            surfacePtr, GHOSTTY_MOUSE_RELEASE, Self.mouseButton(for: event.buttonNumber), event.ghosttyMods)
+            surfacePtr, GHOSTTY_MOUSE_RELEASE, event.ghosttyMouseButton, event.ghosttyMods)
         settleSkippedExit(event)
     }
 
     private func settleSkippedExit(_ event: NSEvent) {
         let push = pointerGate.settleSkippedExit(buttonsDown: pressedMouseButtons(), appIsActive: NSApp.isActive)
         apply(push, at: event.locationInWindow, mods: event.ghosttyMods)
-    }
-
-    // AppKit numbers buttons in hardware order; libghostty uses X11 numbering, which diverges past middle.
-    static func mouseButton(for buttonNumber: Int) -> ghostty_input_mouse_button_e {
-        switch buttonNumber {
-        case 0: return GHOSTTY_MOUSE_LEFT
-        case 1: return GHOSTTY_MOUSE_RIGHT
-        case 2: return GHOSTTY_MOUSE_MIDDLE
-        case 3: return GHOSTTY_MOUSE_EIGHT
-        case 4: return GHOSTTY_MOUSE_NINE
-        case 5: return GHOSTTY_MOUSE_SIX
-        case 6: return GHOSTTY_MOUSE_SEVEN
-        case 7: return GHOSTTY_MOUSE_FOUR
-        case 8: return GHOSTTY_MOUSE_FIVE
-        case 9: return GHOSTTY_MOUSE_TEN
-        case 10: return GHOSTTY_MOUSE_ELEVEN
-        default: return GHOSTTY_MOUSE_UNKNOWN
-        }
     }
 
     override func mouseMoved(with event: NSEvent) { reportMousePos(event) }
@@ -592,6 +581,7 @@ final class GhosttyHostView: NSView {
     }
 
     private func pressPointer(_ button: Int, _ event: NSEvent) {
+        if button != 0 { linkPointer.cancelClick() }
         let location = event.locationInWindow
         let push = pointerGate.press(
             button, overPane: pointerIsOverThisPane(at: location), buttonsDown: pressedMouseButtons())
@@ -606,8 +596,8 @@ final class GhosttyHostView: NSView {
     private func apply(_ push: PointerReportGate.Push?, at locationInWindow: NSPoint, mods: ghostty_input_mods_e) {
         switch push {
         case .report:
-            let pos = canvas.convert(locationInWindow, from: nil)
-            pushMousePos(x: pos.x, y: canvas.bounds.height - pos.y, mods: mods)
+            let pos = canvasPoint(locationInWindow)
+            pushMousePos(x: pos.x, y: pos.y, mods: mods)
         case .retire: pushMousePos(x: -1, y: -1, mods: mods)
         case nil: break
         }
@@ -616,8 +606,15 @@ final class GhosttyHostView: NSView {
     private func pushMousePos(x: CGFloat, y: CGFloat, mods: ghostty_input_mods_e) {
         mousePosPushesForTesting += 1
         lastPushedMousePosForTesting = CGPoint(x: x, y: y)
-        guard let surfacePtr else { return }
+        guard let surfacePtr,
+            !linkPointer.move(to: CGPoint(x: x, y: y), mods: mods, buttonsDown: pressedMouseButtons())
+        else { return }
         ghostty_surface_mouse_pos(surfacePtr, x, y, mods)
+    }
+
+    private func canvasPoint(_ locationInWindow: NSPoint) -> CGPoint {
+        let pos = canvas.convert(locationInWindow, from: nil)
+        return CGPoint(x: pos.x, y: canvas.bounds.height - pos.y)
     }
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: desiredCursor) }
@@ -637,6 +634,7 @@ final class GhosttyHostView: NSView {
     // Sets only the precision bit: ghostty ignores momentum phase, and macOS's decaying deltas give the coast.
     override func scrollWheel(with event: NSEvent) {
         guard let surfacePtr else { return }
+        linkPointer.stopLooking(event.ghosttyMods)
         var x = event.scrollingDeltaX
         var y = event.scrollingDeltaY
         let precise = event.hasPreciseScrollingDeltas

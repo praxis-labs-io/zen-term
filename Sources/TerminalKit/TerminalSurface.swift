@@ -278,6 +278,8 @@ public protocol TerminalSurfaceDelegate: AnyObject {
     func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?)
     /// The user opened a file link in a pane on another machine. Nothing opened: the file is on `link.machine`.
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink)
+    /// The user opened a web link in a pane on another machine. Nothing opened. Sent after the click returns.
+    func surface(_ s: TerminalSurface, wantsToOpenRemotePage link: RemoteWebLink)
     /// The user opened a program's link that waits on their say, or never opens. Nothing opened.
     func surface(_ s: TerminalSurface, heldLink link: HeldLink)
     /// The user clicked the content. The chrome decides whether focus moves.
@@ -320,6 +322,7 @@ extension TerminalSurfaceDelegate {
     public func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {}
     public func surface(_ s: TerminalSurface, hoveredLinkDidChange url: String?) {}
     public func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {}
+    public func surface(_ s: TerminalSurface, wantsToOpenRemotePage link: RemoteWebLink) {}
     public func surface(_ s: TerminalSurface, heldLink link: HeldLink) {}
     public func surfaceWantsFocus(_ s: TerminalSurface) {}
     public func surfaceDidFailToStart(_ s: TerminalSurface) {}
