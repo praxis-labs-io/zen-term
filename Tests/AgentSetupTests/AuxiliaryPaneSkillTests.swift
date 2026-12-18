@@ -40,7 +40,7 @@ final class AuxiliaryPaneSkillTests: XCTestCase {
 
         let rules = [
             "permission prompt or login", "--force", "--focus", "pkill", #"<zen from="..."#, "--enter",
-            "a page you opened sends", "BypassSandbox",
+            "A message from a page you opened", "BypassSandbox",
         ]
         for rule in rules {
             XCTAssertTrue(skill.contains(rule), rule)

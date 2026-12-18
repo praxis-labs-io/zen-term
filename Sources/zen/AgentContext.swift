@@ -91,8 +91,8 @@ struct AgentContext: Equatable {
             """
             If your shell tool can run a command in the background and notify you when it ends, run `zen wait` and \
             `zen pane run --wait` there, and nothing else. If it can't, a wait holds your turn until it answers, so \
-            do your other work first. Then, for a page that calls `window.zen.send`, start no wait: ask the user to \
-            click, and end your turn. The click arrives as your next message.
+            do your other work first. For a page that calls `window.zen.send`, ask the user to click, then wait on the \
+            page the same way.
             """
         }
     }

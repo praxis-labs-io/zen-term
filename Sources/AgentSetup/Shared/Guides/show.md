@@ -58,7 +58,9 @@ zen pane navigate preview --reload                                      # reload
   a local HTML page with a button per option that calls
   `window.zen.send({ choice: 'a' })`, then run
   `zen wait <page> --pretty --timeout 600` in the background. If a wait holds your
-  turn, start none: ask the user to click, then end your turn. `window.zen.send(value)`
+  turn and `zen pane get` shows your own `agent.status`, start none: ask the user to
+  click, then end your turn. Without that status the click never reaches you, so ask
+  first, then wait. `window.zen.send(value)`
   is injected on the main frame of served files and loopback hosts, returns a
   Promise, and rejects if `value` is not JSON, exceeds 16 KiB, contains `<zen`
   or `</zen`, or no free agent parent accepts it. `zen wait <page>` answers
