@@ -27,10 +27,10 @@ final class KeepAwakeToastTests: XCTestCase {
     func test_anEndWhilePanesStillHold_saysTheMacStaysAwake() {
         XCTAssertEqual(
             KeepAwakeToasts.ended(.timeUp(60 * 60), panesHolding: 1).message,
-            "The hour is up.\nA pane still holds your Mac awake.")
+            "The hour is up.\nA pane holds your Mac awake.")
         XCTAssertEqual(
             KeepAwakeToasts.ended(.agentsFinished, panesHolding: 3).message,
-            "Agents finished.\n3 panes still hold your Mac awake.")
+            "Agents finished.\n3 panes hold your Mac awake.")
         XCTAssertEqual(
             KeepAwakeToasts.ended(.battery(percent: 9), panesHolding: 2).message,
             "Battery is at 9%.\nYour Mac can sleep again.", "the server ends the panes' holds below the stop too")

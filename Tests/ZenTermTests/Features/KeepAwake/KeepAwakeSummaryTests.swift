@@ -39,10 +39,10 @@ final class KeepAwakeSummaryTests: XCTestCase {
     func test_sentence_saysWhatIsHeld_andWhatEndsIt() {
         XCTAssertEqual(
             KeepAwakeSummary.sentence(hold: untilAgents, keepsDisplayOn: false, activeCount: 3, now: now),
-            "Awake until 3 working agents finish. The display can still sleep.")
+            "Awake until 3 working agents finish. The display can sleep.")
         XCTAssertEqual(
             KeepAwakeSummary.sentence(hold: untilAgents, keepsDisplayOn: false, activeCount: 1, now: now),
-            "Awake until 1 working agent finishes. The display can still sleep.")
+            "Awake until 1 working agent finishes. The display can sleep.")
         XCTAssertEqual(
             KeepAwakeSummary.sentence(hold: untilOff, keepsDisplayOn: true, activeCount: 0, now: now),
             "Awake and display on until you turn it off.")
@@ -51,7 +51,7 @@ final class KeepAwakeSummaryTests: XCTestCase {
             "Awake and display on for 42 more minutes, until \(clock(42 * 60)).")
         XCTAssertEqual(
             KeepAwakeSummary.sentence(hold: timed(left: 90 * 60), keepsDisplayOn: false, activeCount: 0, now: now),
-            "Awake for 1 hour and 30 more minutes, until \(clock(90 * 60)). The display can still sleep.")
+            "Awake for 1 hour and 30 more minutes, until \(clock(90 * 60)). The display can sleep.")
         XCTAssertEqual(
             KeepAwakeSummary.sentence(hold: timed(left: 120 * 60), keepsDisplayOn: true, activeCount: 0, now: now),
             "Awake and display on for 2 more hours, until \(clock(120 * 60)).")
@@ -89,7 +89,7 @@ final class KeepAwakeSummaryTests: XCTestCase {
         XCTAssertNil(KeepAwakeSummary.panesSentence(count: 0, alone: true))
         XCTAssertEqual(
             KeepAwakeSummary.panesSentence(count: 1, alone: true),
-            "Awake while 1 pane holds it. The display can still sleep.")
+            "Awake while 1 pane holds it. The display can sleep.")
         XCTAssertEqual(KeepAwakeSummary.panesSentence(count: 2, alone: false), "2 panes hold it too.")
         XCTAssertEqual(KeepAwakeSummary.endHoldsTitle(count: 1), "End 1 Hold")
         XCTAssertEqual(KeepAwakeSummary.endHoldsTitle(count: 3), "End 3 Holds")

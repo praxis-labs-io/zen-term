@@ -79,7 +79,7 @@ struct ConfigDiagnostic: Hashable {
         case .invalidValue(let got, let expected):
             return "\(title) = \(got) isn't valid (\(expected)). Using the default."
         case .ignoredListItem(let got, let expected):
-            return "\(title): \(got) isn't valid (\(expected)). Ignoring it; the rest still applies."
+            return "\(title): \(got) isn't valid (\(expected)). Ignoring it; the rest applies."
         case .clamped(let value, let to):
             return "\(title) = \(value) is out of range. Using \(to)."
         case .floatMissingField(let field):
