@@ -87,6 +87,18 @@ export default function zenTerm(pi) {
 	if (!process.env.HC_TERMINAL_ID) return;
 	let session;
 	let tracking = new Set();
+	let epoch = 0;
+	function startSession() {
+		const caller = process.env.HC_TERMINAL_ID;
+		if (!caller) return;
+		const controller = new AbortController();
+		session = { controller, caller, pending: bootstrap(caller, controller.signal) };
+		return session;
+	}
+	function reset(ctx, next = new Set()) {
+		epoch++;
+		update(ctx, next);
+	}
 	function update(ctx, next = new Set()) {
 		if (tracking.size || next.size) ctx.ui.setStatus("zen", next.size ? `Tracking ${[...next].join(", ")}` : undefined);
 		tracking = next;
@@ -94,10 +106,10 @@ export default function zenTerm(pi) {
 
 	async function activity(ctx, action, address) {
 		const current = session;
-		const previous = tracking;
+		const started = epoch;
 		if (!current.policy) {
 			const initial = await current.pending;
-			if (current !== session || tracking !== previous) return;
+			if (current !== session || epoch !== started) return;
 			if (!current.policy && (!initial?.[0] || !initial?.[1])) {
 				ctx.ui.notify("ZenTerm setup is unavailable. Run /reload to try again.", "warning");
 				return;
@@ -105,19 +117,19 @@ export default function zenTerm(pi) {
 		}
 		const result = await lookup(["list"], (text, stderr) => ({
 			panes: commands(text, current.caller), partial: stderr.includes("workspaces aren't listed"),
-		}), current.controller.signal);
-		if (session !== current || tracking !== previous) return;
+		}), current.controller.signal, action === "refresh" ? 450 : 4000);
+		if (session !== current || epoch !== started) return;
 		if (!result) {
 			if (action !== "refresh") ctx.ui.notify("Could not list command panes.", "warning");
 			return;
 		}
 		if (!result.panes || !pi.getActiveTools().includes("bash")) {
-			update(ctx);
+			reset(ctx);
 			if (action !== "refresh") ctx.ui.notify("Command tracking needs a live root Pi pane.", "warning");
 			return;
 		}
 		const live = new Set(result.panes.map(pane => pane.address));
-		const next = new Set([...previous].filter(id => live.has(id)));
+		const next = new Set([...tracking].filter(id => live.has(id)));
 		if (action === "watch" && live.has(address)) next.add(address);
 		update(ctx, next);
 		if (action === "refresh") return;
@@ -142,10 +154,10 @@ export default function zenTerm(pi) {
 				return;
 			}
 			if (action === "cancel") {
-				update(ctx, new Set([...tracking].filter(id => address && id !== address)));
+				reset(ctx, new Set([...tracking].filter(id => address && id !== address)));
 				return;
 			}
-			if (!session || !pi.getActiveTools().includes("bash")) {
+			if (!pi.getActiveTools().includes("bash") || !(session ?? startSession())) {
 				ctx.ui.notify("Enable Bash in a ZenTerm pane to list commands.", "warning");
 				return;
 			}
@@ -154,36 +166,27 @@ export default function zenTerm(pi) {
 	});
 	pi.on("turn_start", (_, ctx) => {
 		if (!tracking.size) return;
-		if (!pi.getActiveTools().includes("bash")) return update(ctx);
+		if (!pi.getActiveTools().includes("bash")) return reset(ctx);
 		return activity(ctx, "refresh");
 	});
-	pi.on("session_tree", (_, ctx) => update(ctx));
+	pi.on("session_tree", (_, ctx) => reset(ctx));
 	pi.on("session_shutdown", (_, ctx) => {
-		update(ctx);
+		reset(ctx);
 		session?.controller.abort();
 		session = undefined;
 	});
 
 	pi.on("session_start", () => {
-		const caller = process.env.HC_TERMINAL_ID;
-		if (!caller || !pi.getActiveTools().includes("bash")) return;
-		const controller = new AbortController();
-		session = { controller, caller, pending: bootstrap(caller, controller.signal) };
+		if (pi.getActiveTools().includes("bash")) startSession();
 	});
 
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (!event.systemPromptOptions.selectedTools.includes("bash")) {
-			update(ctx);
+			reset(ctx);
 			return;
 		}
-		let current = session;
-		if (!current) {
-			const caller = process.env.HC_TERMINAL_ID;
-			if (!caller) return;
-			const controller = new AbortController();
-			current = { controller, caller, pending: bootstrap(caller, controller.signal) };
-			session = current;
-		}
+		const current = session ?? startSession();
+		if (!current) return;
 		if (current.pending) {
 			const { controller, caller } = current;
 			let result = await current.pending;
