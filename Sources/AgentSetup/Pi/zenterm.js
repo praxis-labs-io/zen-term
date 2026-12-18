@@ -74,9 +74,92 @@ function bootstrap(caller, signal) {
 	]);
 }
 
+function commands(text, caller) {
+	const panes = JSON.parse(text).windows.flatMap(window => window.workspaces.flatMap(workspace =>
+		workspace.tabs.flatMap(tab => tab.panes)));
+	const self = panes.filter(pane => pane.address === caller);
+	if (self.length !== 1 || self[0].parent_address || self[0].parent != null || self[0].agent?.name !== "pi") return;
+	return panes.filter(pane => pane.parent_address === caller && /^t[a-z0-9]+$/.test(pane.address)
+		&& pane.busy && !pane.agent && !pane.kind);
+}
+
 export default function zenTerm(pi) {
+	if (!process.env.HC_TERMINAL_ID) return;
 	let session;
-	pi.on("session_shutdown", () => {
+	let tracking = new Set();
+	function update(ctx, next = new Set()) {
+		if (tracking.size || next.size) ctx.ui.setStatus("zen", next.size ? `Tracking ${[...next].join(", ")}` : undefined);
+		tracking = next;
+	}
+
+	async function activity(ctx, action, address) {
+		const current = session;
+		const previous = tracking;
+		if (!current.policy) {
+			const initial = await current.pending;
+			if (current !== session || tracking !== previous) return;
+			if (!current.policy && (!initial?.[0] || !initial?.[1])) {
+				ctx.ui.notify("ZenTerm setup is unavailable. Run /reload to try again.", "warning");
+				return;
+			}
+		}
+		const result = await lookup(["list"], (text, stderr) => ({
+			panes: commands(text, current.caller), partial: stderr.includes("workspaces aren't listed"),
+		}), current.controller.signal);
+		if (session !== current || tracking !== previous) return;
+		if (!result) {
+			if (action !== "refresh") ctx.ui.notify("Could not list command panes.", "warning");
+			return;
+		}
+		if (!result.panes || !pi.getActiveTools().includes("bash")) {
+			update(ctx);
+			if (action !== "refresh") ctx.ui.notify("Command tracking needs a live root Pi pane.", "warning");
+			return;
+		}
+		const live = new Set(result.panes.map(pane => pane.address));
+		const next = new Set([...previous].filter(id => live.has(id)));
+		if (action === "watch" && live.has(address)) next.add(address);
+		update(ctx, next);
+		if (action === "refresh") return;
+		if (action === "watch" && !live.has(address)) {
+			ctx.ui.notify("Choose a running command from /zen.", "warning");
+			return;
+		}
+		const lines = result.panes.map(pane =>
+			[pane.address, label(pane.name), next.has(pane.address) && "(tracking)"].filter(Boolean).join(" "));
+		if (!lines.length) lines.push("No local commands listed.");
+		if (result.partial) lines.push("Some workspaces aren't listed.");
+		ctx.ui.notify([...lines, "/zen watch <address> · /zen cancel [address]"].join("\n"), "info");
+	}
+
+	pi.registerCommand("zen", {
+		description: "List local commands, watch a pane or cancel tracking without stopping the command",
+		async handler(args, ctx) {
+			if (ctx.mode !== "tui" || !ctx.hasUI) return;
+			const [action, address, extra] = args.trim().split(/\s+/);
+			if (extra || !["", "watch", "cancel"].includes(action) || (action === "watch" && !address)) {
+				ctx.ui.notify("Use /zen, /zen watch <address> or /zen cancel [address].", "warning");
+				return;
+			}
+			if (action === "cancel") {
+				update(ctx, new Set([...tracking].filter(id => address && id !== address)));
+				return;
+			}
+			if (!session || !pi.getActiveTools().includes("bash")) {
+				ctx.ui.notify("Enable Bash in a ZenTerm pane to list commands.", "warning");
+				return;
+			}
+			await activity(ctx, action, address);
+		},
+	});
+	pi.on("turn_start", (_, ctx) => {
+		if (!tracking.size) return;
+		if (!pi.getActiveTools().includes("bash")) return update(ctx);
+		return activity(ctx, "refresh");
+	});
+	pi.on("session_tree", (_, ctx) => update(ctx));
+	pi.on("session_shutdown", (_, ctx) => {
+		update(ctx);
 		session?.controller.abort();
 		session = undefined;
 	});
@@ -89,7 +172,10 @@ export default function zenTerm(pi) {
 	});
 
 	pi.on("before_agent_start", async (event, ctx) => {
-		if (!event.systemPromptOptions.selectedTools.includes("bash")) return;
+		if (!event.systemPromptOptions.selectedTools.includes("bash")) {
+			update(ctx);
+			return;
+		}
 		let current = session;
 		if (!current) {
 			const caller = process.env.HC_TERMINAL_ID;
