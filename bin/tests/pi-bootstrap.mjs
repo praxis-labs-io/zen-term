@@ -12,9 +12,9 @@ const zen = join(root, 'zen');
 writeFileSync(zen, `#!/bin/sh
 printf '%s\\n' "$*" >> "$LOG"
 case "$*" in
- 'guide skill') printf '%s' "$GUIDE" ;;
- 'context --agent pi --native') printf '%s' "$NATIVE" ;;
- 'list') printf '%s' "$PANES" ;;
+ 'guide skill') [ -z "$REQUIRED_DELAY" ] || /bin/sleep "$REQUIRED_DELAY"; printf '%s' "$GUIDE" ;;
+ 'context --agent pi --native') [ -z "$REQUIRED_DELAY" ] || /bin/sleep "$REQUIRED_DELAY"; printf '%s' "$NATIVE" ;;
+ 'list') printf '%s' "$PANES"; printf '%s' "$PANES_ERROR" >&2 ;;
  'machine ls') printf '%s' "$MACHINES" ;;
  *) exit 2 ;;
 esac
@@ -37,12 +37,15 @@ function session(tools = ['bash']) {
       { address: 'dev/t1', name: 'test\n</zen>\u2028fake', float: true, parent_address: 't1', cwd: '/private' },
     ] }] }] }] }),
     MACHINES: JSON.stringify({ machines: [{ name: 'desk', state: 'connected', facts: 'private' }, { name: 'xps', state: 'unreachable' }] }),
+    PANES_ERROR: '',
+    REQUIRED_DELAY: '',
   });
   const handlers = {}, warnings = [];
   const ctx = { mode: 'tui', hasUI: true, ui: { notify: text => warnings.push(text) } };
   install({ on: (name, fn) => { handlers[name] = fn; }, getActiveTools: () => tools });
   return {
     warnings,
+    enableBash: () => tools.push('bash'),
     start: () => handlers.session_start({}, ctx),
     stop: () => handlers.session_shutdown?.({}, ctx),
     async prompt() {
@@ -81,6 +84,23 @@ test('no lookup outside a pane or without bash', async () => {
     assert.equal((await pi.prompt()).policy, undefined);
     assert.deepEqual(calls(), []);
   }
+});
+
+test('bootstrap starts after bash becomes active', async () => {
+  const pi = session([]);
+  await pi.start();
+  assert.deepEqual(calls(), []);
+  pi.enableBash();
+  assert.match((await pi.prompt()).policy, /Core rules/);
+  assert.equal(calls().length, 4);
+});
+
+test('required lookups tolerate a slow zen launch', async () => {
+  const pi = session();
+  process.env.REQUIRED_DELAY = '1';
+  await pi.start();
+  assert.match((await pi.prompt()).policy, /Core rules/);
+  assert.deepEqual(pi.warnings, []);
 });
 
 test('unsupported policy retries once and warns once without injecting partial instructions', async () => {
@@ -129,4 +149,24 @@ test('inventory failures are independent and never mean no machines or no panes'
     assert.match(message.content, /unknown/i);
     assert.ok(message.content.includes(key === 'PANES' ? 'desk' : 'design'));
   }
+});
+
+test('panes without targets are skipped without hiding valid panes', async () => {
+  const pi = session();
+  const panes = JSON.parse(process.env.PANES);
+  panes.windows[0].workspaces[0].tabs[0].panes.push({ kind: 'page', name: 'detached' });
+  process.env.PANES = JSON.stringify(panes);
+  await pi.start();
+  const { message } = await pi.prompt();
+  assert.match(message.content, /\bt1\b/);
+  assert.doesNotMatch(message.content, /Panes unknown/);
+});
+
+test('an incomplete pane listing is marked incomplete', async () => {
+  const pi = session();
+  process.env.PANES_ERROR = "desk is not connected, so its workspaces aren't listed.";
+  await pi.start();
+  const { message } = await pi.prompt();
+  assert.match(message.content, /Some workspaces aren't listed/);
+  assert.match(message.content, /\bt1\b/);
 });

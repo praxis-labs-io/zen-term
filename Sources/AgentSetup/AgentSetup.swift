@@ -58,7 +58,7 @@ public struct AgentSetup: Sendable {
         try state(forStartup: false)
     }
 
-    // Startup treats unrecognized files as edits even when Settings reports that setup owns nothing.
+    // Startup treats unrecognized owned files as edits even when Settings reports that setup owns nothing.
     public func startupState(preservingLinks: Bool = false) throws(AgentSetupError) -> AgentSetupState {
         try state(forStartup: true, preservingLinks: preservingLinks)
     }
@@ -85,7 +85,7 @@ public struct AgentSetup: Sendable {
                 switch retired {
                 case .absent: return forStartup && plugin.edited ? .edited : .notInstalled
                 case .unrecognized where try contents(of: stampURL) == nil:
-                    return forStartup ? .edited : .notInstalled
+                    return .notInstalled
                 case .shipped, .unrecognized: break
                 }
             }
@@ -109,7 +109,22 @@ public struct AgentSetup: Sendable {
         if matchesBuild, retired == .absent { return .current }
         if !protectEdits, try isFromNewerBuild(installed) { return .newer }
         if matchesBuild { return retired == .shipped ? .outdated : .conflict }
-        return recognized.allSatisfy { $0 } && retired != .unrecognized ? .outdated : .edited
+        let recognizedOldCopies = recognized.allSatisfy { $0 }
+        let ownedStampMatches: Bool
+        if recognizedOldCopies, retired == .unrecognized {
+            ownedStampMatches = try stampMatchesOwnedCopies(installed)
+        } else {
+            ownedStampMatches = false
+        }
+        if recognizedOldCopies, retired != .unrecognized || ownedStampMatches { return .outdated }
+        return .edited
+    }
+
+    private func stampMatchesOwnedCopies(_ installed: [Data?]) throws(AgentSetupError) -> Bool {
+        let data = installed.compactMap { $0 }
+        guard data.count == copies.count, let stamp = try contents(of: stampURL) else { return false }
+        let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        return fields.count == 2 && BundledAgentFiles.version(of: data) == fields[1]
     }
 
     /// The zen skill where an earlier setup put one, when it has edits, is a link or never shipped. Setup keeps it.
@@ -120,7 +135,13 @@ public struct AgentSetup: Sendable {
     private func retiredSkill() throws(AgentSetupError) -> RetiredSkill {
         guard let url = retiredSkillURL else { return .absent }
         if isSymbolicLink(url) { return .unrecognized }
-        guard let data = try contents(of: url) else { return .absent }
+        let data: Data
+        do {
+            guard let contents = try contents(of: url) else { return .absent }
+            data = contents
+        } catch {
+            return .unrecognized
+        }
         let folder = url.deletingLastPathComponent()
         if isSymbolicLink(folder) || isSymbolicLink(folder.deletingLastPathComponent()) { return .unrecognized }
         return files.isShipped(data) ? .shipped : .unrecognized
@@ -261,7 +282,7 @@ public struct AgentSetup: Sendable {
         let fields = String(decoding: stamp, as: UTF8.self).split(whereSeparator: \.isWhitespace)
         guard fields.count == 2 else { return nil }
         var layouts = [data]
-        if let url = retiredSkillURL, let skill = try contents(of: url) { layouts.append([skill] + data) }
+        if let url = retiredSkillURL, let skill = try? contents(of: url) { layouts.append([skill] + data) }
         guard layouts.contains(where: { BundledAgentFiles.version(of: $0) == fields[1] }) else { return nil }
         return Int(fields[0])
     }

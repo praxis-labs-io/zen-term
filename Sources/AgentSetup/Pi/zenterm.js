@@ -25,7 +25,7 @@ function paneMap(text, caller) {
 		lines.push([target(tab.id), label(workspace.title), label(workspace.machine)].filter(Boolean).join(" "));
 		for (const pane of tab.panes) {
 			const id = target(pane.address) || target(pane.token);
-			if (!id) throw new Error("Missing pane target");
+			if (!id) continue;
 			const parent = target(pane.parent_address) || target(pane.parent);
 			const program = pane.kind === "page" ? "page" : target(pane.agent?.name || pane.process?.program);
 			const state = target(pane.agent?.state) || (pane.busy ? "busy" : "idle");
@@ -51,10 +51,10 @@ function core(text) {
 	return match?.[1].trim();
 }
 
-async function lookup(args, parse, signal) {
+async function lookup(args, parse, signal, timeout = 450) {
 	try {
-		const { stdout } = await run("zen", args, { signal, timeout: 450, maxBuffer: 4 * 1024 * 1024 });
-		return parse(stdout.trim());
+		const { stdout, stderr } = await run("zen", args, { signal, timeout, maxBuffer: 4 * 1024 * 1024 });
+		return parse(stdout.trim(), stderr.trim());
 	} catch {
 		return undefined;
 	}
@@ -62,9 +62,12 @@ async function lookup(args, parse, signal) {
 
 function bootstrap(caller, signal) {
 	return Promise.all([
-		lookup(["guide", "skill"], core, signal),
-		lookup(["context", "--agent", "pi", "--native"], text => text.startsWith("This session runs in ZenTerm pane ") && text, signal),
-		lookup(["list"], text => paneMap(text, caller), signal),
+		lookup(["guide", "skill"], core, signal, 4000),
+		lookup(["context", "--agent", "pi", "--native"], text => text.startsWith("This session runs in ZenTerm pane ") && text, signal, 4000),
+		lookup(["list"], (text, error) => {
+			const map = paneMap(text, caller);
+			return error.includes("workspaces aren't listed") ? `${map}\nSome workspaces aren't listed. Run zen list before pane work.` : map;
+		}, signal),
 		lookup(["machine", "ls"], machines, signal),
 	]);
 }
@@ -84,8 +87,15 @@ export default function zenTerm(pi) {
 	});
 
 	pi.on("before_agent_start", async (event, ctx) => {
-		const current = session;
-		if (!current || !event.systemPromptOptions.selectedTools.includes("bash")) return;
+		if (!event.systemPromptOptions.selectedTools.includes("bash")) return;
+		let current = session;
+		if (!current) {
+			const caller = process.env.HC_TERMINAL_ID;
+			if (!caller) return;
+			const controller = new AbortController();
+			current = { controller, caller, pending: bootstrap(caller, controller.signal) };
+			session = current;
+		}
 		if (current.pending) {
 			const { controller, caller } = current;
 			let result = await current.pending;

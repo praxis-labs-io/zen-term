@@ -120,8 +120,19 @@ final class PiSetupTests: XCTestCase {
         XCTAssertEqual(try setup.keptSkill(), skillURL)
         XCTAssertEqual(try setup.install(), [])
 
+        let oldCopies = [Self.oldSkill, Self.oldExtension, files.contents[0]]
+        let nextFiles = BundledAgentFiles(
+            [Data("extension v3\n".utf8)],
+            shippedDigests: Set(oldCopies.map(BundledAgentFiles.digest(of:))),
+            build: 30)
+        let next = setup(with: nextFiles)
+        XCTAssertEqual(try next.state(), .outdated)
+        XCTAssertEqual(try next.install(), ["Updated the Pi extension at \(extensionURL.path)"])
+        XCTAssertEqual(try Data(contentsOf: skillURL), edited)
+        XCTAssertEqual(try next.state(), .conflict)
+
         try FileManager.default.removeItem(at: skillURL)
-        XCTAssertEqual(try setup.state(), .current)
+        XCTAssertEqual(try next.state(), .current)
     }
 
     func test_aLinkedOldSkillIsKept_evenWhenItsContentsShipped() throws {
@@ -168,12 +179,23 @@ final class PiSetupTests: XCTestCase {
         XCTAssertEqual(try setup.startupState(preservingLinks: true), .edited)
     }
 
-    func test_aSkillOfTheUsersOwnReadsAsNotInstalled_andAsEditedAtStartup() throws {
+    func test_aSkillOfTheUsersOwnReadsAsNotInstalled() throws {
         try write(Data("my own skill\n".utf8), to: skillURL)
 
         XCTAssertEqual(try setup.state(), .notInstalled)
-        XCTAssertEqual(try setup.startupState(), .edited)
+        XCTAssertEqual(try setup.startupState(), .notInstalled)
         XCTAssertEqual(try setup.remove(), [])
+        XCTAssertTrue(exists(skillURL))
+    }
+
+    func test_anUnreadableOldSkillIsKeptWithoutBreakingSetup() throws {
+        try FileManager.default.createDirectory(at: skillURL, withIntermediateDirectories: true)
+
+        XCTAssertEqual(try setup.state(), .notInstalled)
+        XCTAssertEqual(try setup.install(), ["Installed the Pi extension at \(extensionURL.path)"])
+        XCTAssertEqual(try setup.state(), .conflict)
+        XCTAssertEqual(try setup.keptSkill(), skillURL)
+        XCTAssertEqual(try setup.remove(), ["Removed the Pi extension from \(extensionURL.path)"])
         XCTAssertTrue(exists(skillURL))
     }
 
