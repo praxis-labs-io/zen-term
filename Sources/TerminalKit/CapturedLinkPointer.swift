@@ -2,7 +2,8 @@ import AppKit
 internal import GhosttyKit
 
 // Finds and opens web links under ⌘ in a pane on another machine whose program captures the mouse. libghostty looks
-// for links there only under Shift, so Shift is added for the look alone and the program's own reports never carry it.
+// for links there only under Shift, so Shift is added for the look alone. libghostty drops that report as a repeat of
+// the program's own, except under SGR pixel reports (mode 1016), where the program sees a Shift motion too.
 final class CapturedLinkPointer {
     weak var owner: GhosttySurface?
 
@@ -37,7 +38,6 @@ final class CapturedLinkPointer {
     // True when libghostty already has the position, or must not: the program saw no press for a drag to follow.
     func move(to point: CGPoint, mods: ghostty_input_mods_e, buttonsDown: Int) -> Bool {
         guard let surface else { return false }
-        if buttonsDown == 0 { click.reset() }
         if click.isPressed { click.drag(to: point, cell: cell) }
         if click.isPressed { return true }
         guard buttonsDown == 0, point.x >= 0, Self.looks(surface, mods) else {
@@ -63,6 +63,9 @@ final class CapturedLinkPointer {
 
     func cancelClick() { click.cancel() }
 
+    // AppKit sends a plain move only with no button down, so a press still held here lost its release.
+    func forgetClick() { click.reset() }
+
     // True when the press was withheld, so the program is not told of the release either.
     func release(_ event: NSEvent, at point: CGPoint, overPane: Bool) -> Bool {
         guard let surface else { return false }
@@ -81,7 +84,7 @@ final class CapturedLinkPointer {
         ghostty_surface_mouse_pos(surface, point.x, point.y, mods)
     }
 
-    // The program gets its own report first, without Shift, and libghostty drops the Shift one as a repeat of that cell.
+    // The program's own report, without Shift, goes first so that the Shift one is the repeat.
     private func webLink(_ surface: ghostty_surface_t, at point: CGPoint) -> String? {
         isLooking = true
         retire(surface)

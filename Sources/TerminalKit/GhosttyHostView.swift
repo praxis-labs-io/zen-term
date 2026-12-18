@@ -544,15 +544,13 @@ final class GhosttyHostView: NSView {
         pressPointer(event.buttonNumber, event)
         owner?.reportFocusWanted()
         guard let surfacePtr else { return }
-        GhosttyInput.mouseButton(
-            surfacePtr, GHOSTTY_MOUSE_PRESS, event.ghosttyMouseButton, event.ghosttyMods)
+        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_PRESS, event.ghosttyMouseButton, event.ghosttyMods)
     }
 
     override func otherMouseUp(with event: NSEvent) {
         pointerGate.release(event.buttonNumber)
         guard let surfacePtr else { return }
-        GhosttyInput.mouseButton(
-            surfacePtr, GHOSTTY_MOUSE_RELEASE, event.ghosttyMouseButton, event.ghosttyMods)
+        GhosttyInput.mouseButton(surfacePtr, GHOSTTY_MOUSE_RELEASE, event.ghosttyMouseButton, event.ghosttyMods)
         settleSkippedExit(event)
     }
 
@@ -561,7 +559,10 @@ final class GhosttyHostView: NSView {
         apply(push, at: event.locationInWindow, mods: event.ghosttyMods)
     }
 
-    override func mouseMoved(with event: NSEvent) { reportMousePos(event) }
+    override func mouseMoved(with event: NSEvent) {
+        linkPointer.forgetClick()
+        reportMousePos(event)
+    }
     override func mouseDragged(with event: NSEvent) { reportMousePos(event) }
     override func rightMouseDragged(with event: NSEvent) { reportMousePos(event) }
     override func otherMouseDragged(with event: NSEvent) { reportMousePos(event) }

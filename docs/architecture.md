@@ -262,7 +262,8 @@ fixtures live in `ZenTermAppTestSupport`.
   adds Shift for that look alone. It keeps a press on a web link from the program, and the release
   opens the link if ⌘ is still held and the pointer never left the cell. Every other press, drag and
   scroll reaches the program as before. libghostty ignores a position within a pixel of the one it
-  holds, so each look retires the pointer first.
+  holds, so each look retires the pointer first. A program on SGR pixel reports (mode 1016) sees
+  each look as a Shift motion.
 - **A program's link is checked before it opens.** libghostty marks an OSC 8 link `OSC8` and a
   link it found in the text `UNKNOWN`. `ClickedLink` opens a found link as clicked. A program's
   link opens on its own only for `http` and `https` with a host and `mailto` with an address.

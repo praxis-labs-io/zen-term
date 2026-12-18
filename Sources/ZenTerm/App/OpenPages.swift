@@ -41,17 +41,21 @@ enum OpenPages {
 
     // In a new tab of a workspace on the page's machine, opening one there when no window has it.
     static func open(_ recent: RecentPage, from window: WindowController) {
+        open(recent.address.absoluteString, on: recent.machine, from: window)
+    }
+
+    private static func open(_ address: String, on machine: String?, from window: WindowController) {
         let others = window.controlCoordinator.familyWindows.filter { $0 !== window }
         for holder in [window] + others {
-            guard let workspace = holder.workspaces.first(where: { $0.machineID == recent.machine }) else { continue }
+            guard let workspace = holder.workspaces.first(where: { $0.machineID == machine }) else { continue }
             guard !window.offline.refuses(workspace, .openTab) else { return }
-            openTab(of: recent, in: workspace, of: holder).map { holder.focusPage($0.pane, in: $0.tab) }
+            openTab(of: address, in: workspace, of: holder).map { holder.focusPage($0.pane, in: $0.tab) }
             if !holder.window.isKeyWindow { holder.window.makeKeyAndOrderFront(nil) }
             return
         }
-        window.workspacesCoordinator.openWorkspace(on: recent.machine, config: nil) { [weak window] workspace in
+        window.workspacesCoordinator.openWorkspace(on: machine, config: nil) { [weak window] workspace in
             guard let window else { return }
-            openTab(of: recent, in: workspace, of: window).map { workspace.select($0.tab) }
+            openTab(of: address, in: workspace, of: window).map { workspace.select($0.tab) }
         }
     }
 
@@ -63,13 +67,10 @@ enum OpenPages {
         guard let workspace = holder ?? (isWindowFloat ? window.activeWorkspace : nil) else { return }
         guard reaches(link, from: workspace.machineID) else {
             let machine = window.listMachines?().first { $0.name == link.machine }?.id ?? link.machine
-            RecentPage(url: link.url, title: "", machine: machine).map { open($0, from: window) }
-            return
+            return open(link.url.absoluteString, on: machine, from: window)
         }
         guard !window.offline.refuses(workspace, .openTab) else { return }
-        let opened = window.openPageTab(
-            in: workspace.id, page: .init(address: link.url.absoluteString), cwd: workspace.folder)
-        opened.map { window.focusPage($0.pane, in: $0.tab) }
+        openTab(of: link.url.absoluteString, in: workspace, of: window).map { window.focusPage($0.pane, in: $0.tab) }
     }
 
     static func reaches(_ link: RemoteWebLink, from machineID: String?) -> Bool {
@@ -77,10 +78,10 @@ enum OpenPages {
     }
 
     private static func openTab(
-        of recent: RecentPage, in workspace: WorkspaceController, of window: WindowController
+        of address: String, in workspace: WorkspaceController, of window: WindowController
     ) -> (tab: TabID, pane: Int)? {
         window.openPageTab(
-            in: workspace.id, page: .init(address: recent.address.absoluteString),
+            in: workspace.id, page: .init(address: address),
             cwd: workspace.folder)
     }
 }
