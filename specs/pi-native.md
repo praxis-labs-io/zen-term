@@ -98,7 +98,12 @@ Interactive Pi 1.10.0, Sol, isolated ZenTerm server session at `2d096a079c95`. U
 - **Cancellation needs its own wake.** The boundary had no `ctx.signal`. Escape alone left Pi working until program exit. Observing the configured `app.interrupt` via `onTerminalInput` without consuming it, terminating the wait and releasing the boundary let Pi abort to idle while the program stayed alive. A slash command could also cancel the wait alone. Invalidate the watch before signalling: the process callback arrived after settlement. Remove the listener on every boundary exit.
 - **Check the running core, not the CLI version.** Core `d32cd6a3348f` and the tested core both report 0.1.22. The older core ended an atomic target-only wait with exit 6 on an unrelated parent message. Never treat this as target completion or repeat the launch.
 
-**Decision: foreground by default for root and helper.** The probe covers interactive input and one watch, not a general cancellation contract. Before enabling either path, prove safe wake on non-keyboard abort, queued extension input, reload and session changes, and no interference with dialogs or drafts. Prove server compatibility and note suppression for each launch path. A boundary must not strand Pi waiting for a subprocess after abort. A fresh wait cannot recover launch-time output.
+Reproduce the boundary cases with `node bin/tests/pi-lifecycle.mjs <path-to-@earendil-works/pi-coding-agent>` on Pi 1.10.0. This runs the real session and extension dispatcher with a scripted in-memory provider, no live credentials or model requests.
+
+- `turn_end` exposes a live abort signal. Programmatic abort releases this boundary, and ordinary steering continues without an intermediate settlement. Pi rejects reload while busy.
+- An input hook is too early to release a watch. When a later extension handles that input, no request follows and Pi settles while the job is still pending. A custom follow-up has the opposite problem: it neither fires input nor appears in `ctx.hasPendingMessages()`. Explicit release after enqueue delivers it once.
+
+**Decision: foreground by default for root and helper.** A held boundary needs a wake on committed queue entries as well as abort. Raw keyboard events and input hooks do not provide that guarantee. Before enabling either path, prove safe wake on non-keyboard abort, queued extension input, reload and session changes, and no interference with dialogs or drafts. Prove server compatibility and note suppression for each launch path. A boundary must not strand Pi waiting for a subprocess after abort. A fresh wait cannot recover launch-time output.
 
 ### 4. Authority and safety
 
