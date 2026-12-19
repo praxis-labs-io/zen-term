@@ -1,6 +1,6 @@
 import Foundation
 
-/// The main-frame URLs a page has gone to, oldest first, and the waits for one that contains some text.
+/// The main-frame URLs a page has gone to, oldest first, and the waits for a match.
 @MainActor
 public final class PageVisits {
     /// How a wait for a URL ended.
@@ -16,7 +16,7 @@ public final class PageVisits {
     public private(set) var urls: [URL] = []
     private var hasEnded = false
     private struct Waiter {
-        let text: String
+        let matches: (URL) -> Bool
         let continuation: CheckedContinuation<Outcome, Never>
         let timer: Task<Void, Never>
     }
@@ -25,12 +25,12 @@ public final class PageVisits {
 
     public init() {}
 
-    /// Keeps `url` unless it repeats the last one, and answers each wait whose text it contains.
+    /// Keeps `url` unless it repeats the last one, and answers each matching wait.
     public func record(_ url: URL) {
         guard !hasEnded, urls.last != url else { return }
         urls.append(url)
         if urls.count > Self.capacity { urls.removeFirst(urls.count - Self.capacity) }
-        for (id, waiter) in waiters where url.absoluteString.contains(waiter.text) {
+        for (id, waiter) in waiters where waiter.matches(url) {
             finish(id, with: .reached(url))
         }
     }
@@ -41,10 +41,13 @@ public final class PageVisits {
         for id in waiters.keys { finish(id, with: .ended) }
     }
 
-    /// The first URL kept that contains `text`, else the first one gone to within `seconds`.
-    public func wait(containing text: String, within seconds: Double) async -> Outcome {
+    /// Matches past and new visits by URL substring or by the full percent-encoded path.
+    public func wait(containing text: String, exactPath: Bool = false, within seconds: Double) async -> Outcome {
         if Task.isCancelled { return .cancelled }
-        if let reached = urls.first(where: { $0.absoluteString.contains(text) }) { return .reached(reached) }
+        let matches: (URL) -> Bool = { url in
+            exactPath ? url.path(percentEncoded: true) == text : url.absoluteString.contains(text)
+        }
+        if let reached = urls.first(where: matches) { return .reached(reached) }
         if hasEnded { return .ended }
         let id = UUID()
         return await withTaskCancellationHandler {
@@ -54,7 +57,7 @@ public final class PageVisits {
                     try? await Task.sleep(for: .seconds(seconds))
                     if !Task.isCancelled { self.finish(id, with: .timedOut) }
                 }
-                waiters[id] = Waiter(text: text, continuation: continuation, timer: timer)
+                waiters[id] = Waiter(matches: matches, continuation: continuation, timer: timer)
             }
         } onCancel: {
             Task { @MainActor in self.finish(id, with: .cancelled) }

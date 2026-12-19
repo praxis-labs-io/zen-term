@@ -35,7 +35,7 @@ function paneMap(text, caller) {
 			lines.push(`  ${row.filter(Boolean).join(" ")}`);
 		}
 	}
-	return lines.join("\n") || "No panes listed";
+	return { text: lines.join("\n") || "No panes listed", root: isRoot(self) };
 }
 
 function machines(text) {
@@ -68,18 +68,28 @@ function bootstrap(caller, signal) {
 		lookup(["context", "--agent", "pi", "--native"], text => text.startsWith("This session runs in ZenTerm pane ") && text, signal, 4000),
 		lookup(["list"], (text, error) => {
 			const map = paneMap(text, caller);
-			return error.includes("workspaces aren't listed") ? `${map}\nSome workspaces aren't listed. Run zen list before pane work.` : map;
+			if (error.includes("workspaces aren't listed")) {
+				map.text += "\nSome workspaces aren't listed. Run zen list before pane work.";
+			}
+			return map;
 		}, signal),
 		lookup(["machine", "ls"], machines, signal),
 	]);
 }
 
-function commands(text, caller) {
+function isRoot(self) {
+	return self.length === 1 && !self[0].parent_address && self[0].parent == null && self[0].agent?.name === "pi";
+}
+
+function owned(text, caller) {
 	const panes = JSON.parse(text).windows.flatMap(window => window.workspaces.flatMap(workspace =>
 		workspace.tabs.flatMap(tab => tab.panes)));
 	const self = panes.filter(pane => pane.address === caller);
-	if (self.length !== 1 || self[0].parent_address || self[0].parent != null || self[0].agent?.name !== "pi") return;
-	return panes.filter(pane => pane.parent_address === caller && /^t[a-z0-9]+$/.test(pane.address)
+	if (isRoot(self)) return panes.filter(pane => pane.parent_address === caller);
+}
+
+function commands(text, caller) {
+	return owned(text, caller)?.filter(pane => /^t[a-z0-9]+$/.test(pane.address)
 		&& pane.busy && !pane.agent && !pane.kind);
 }
 
@@ -87,6 +97,10 @@ export default function zenTerm(pi) {
 	if (!process.env.HC_TERMINAL_ID) return;
 	let session;
 	let tracking = new Set();
+	const redirects = new Map();
+	let inDialog = false;
+	pi.on("ui_prompt_start", () => { inDialog = true; });
+	pi.on("ui_prompt_end", () => { inDialog = false; });
 	let epoch = 0;
 	function startSession() {
 		const caller = process.env.HC_TERMINAL_ID;
@@ -95,14 +109,82 @@ export default function zenTerm(pi) {
 		session = { controller, caller, pending: bootstrap(caller, controller.signal) };
 		return session;
 	}
-	function reset(ctx, next = new Set()) {
+	function reset(ctx, address) {
 		epoch++;
-		update(ctx, next);
+		for (const [id, controller] of redirects) {
+			if (address && id !== address) continue;
+			redirects.delete(id);
+			controller.abort();
+		}
+		update(ctx, new Set([...tracking].filter(id => address && id !== address)));
 	}
-	function update(ctx, next = new Set()) {
-		if (tracking.size || next.size) ctx.ui.setStatus("zen", next.size ? `Tracking ${[...next].join(", ")}` : undefined);
+	function update(ctx, next = tracking) {
 		tracking = next;
+		const ids = [...next, ...redirects.keys()];
+		if (ctx.hasUI) ctx.ui.setStatus("zen", ids.length ? `Tracking ${ids.join(", ")}` : undefined);
 	}
+
+	function eligible(ctx) {
+		const active = pi.getActiveTools();
+		return ctx.mode === "tui" && ctx.hasUI && session?.root && session.policy
+			&& active.includes("bash") && active.includes("zen_watch");
+	}
+
+	async function waitForRedirect(ctx, id, url, controller) {
+		let outcome = "wait failed";
+		try {
+			const result = await pi.exec("zen", ["wait", id, "--url", url, "--exact-path", "--target-only", "--timeout", "600"],
+				{ signal: controller.signal, timeout: 615000 });
+			const answer = JSON.parse(result.stdout);
+			if (String(answer.pane?.token) === id && !result.killed) {
+				if (result.code === 0 && answer.reason === "url") outcome = "redirect matched";
+				if (result.code === 4 && answer.reason === "closed") outcome = "closed before the redirect";
+				if (result.code === 5 && answer.reason === "timeout") outcome = "wait timed out";
+			}
+		} catch {
+			// The CLI can include the callback URL in diagnostics. Never send its output to the model.
+		}
+		if (redirects.get(id) !== controller) return;
+		redirects.delete(id);
+		update(ctx);
+		if (!eligible(ctx)) return;
+		const content = `ZenTerm page ${id}: ${outcome}.`;
+		pi.sendMessage({ customType: "zen-redirect", display: true, content },
+			{ deliverAs: "followUp", triggerTurn: !inDialog && !ctx.ui.getEditorText?.() });
+	}
+
+	pi.registerTool({
+		name: "zen_watch", label: "Wait for Sign-In",
+		description: "Wait in the background for a sign-in redirect on a ZenTerm page you opened. Pass the numeric page token and callback path, never credentials or a query string.",
+		parameters: {
+			type: "object", additionalProperties: false, required: ["page", "url"],
+			properties: { page: { type: "integer", minimum: 1 }, url: { type: "string", maxLength: 256 } },
+		},
+		async execute(_call, { page, url }, signal, _progress, ctx) {
+			if (!eligible(ctx) || !Number.isSafeInteger(page) || page < 1 || !/^\/[a-zA-Z0-9._~/-]{1,255}$/.test(url)) {
+				throw new Error("Use an owned sign-in page and a callback path such as /callback.");
+			}
+			const id = String(page);
+			if (redirects.has(id)) throw new Error("This page has a pending wait.");
+			const controller = new AbortController();
+			redirects.set(id, controller);
+			const current = session;
+			const checking = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+			const pages = await lookup(["list"], text => owned(text, current.caller), checking, 4000);
+			const cancelled = checking.aborted || session !== current || !eligible(ctx);
+			if (cancelled || !pages?.some(pane => pane.kind === "page" && pane.token === page)) {
+				if (redirects.get(id) === controller) {
+					redirects.delete(id);
+					update(ctx);
+				}
+				throw new Error(cancelled ? "Wait cancelled." : "Choose a page opened by this Pi pane.");
+			}
+			update(ctx);
+			void waitForRedirect(ctx, id, url, controller);
+			return { content: [{ type: "text", text: `Page ${id} redirect pending. End the turn; do not wait again.` }],
+				details: { page, pending: true } };
+		},
+	});
 
 	async function activity(ctx, action, address) {
 		const current = session;
@@ -140,12 +222,13 @@ export default function zenTerm(pi) {
 		const lines = result.panes.map(pane =>
 			[pane.address, label(pane.name), next.has(pane.address) && "(tracking)"].filter(Boolean).join(" "));
 		if (!lines.length) lines.push("No local commands listed.");
+		for (const id of redirects.keys()) lines.push(`${id} (waiting for sign-in)`);
 		if (result.partial) lines.push("Some workspaces aren't listed.");
 		ctx.ui.notify([...lines, "/zen watch <address> · /zen cancel [address]"].join("\n"), "info");
 	}
 
 	pi.registerCommand("zen", {
-		description: "List local commands, watch a pane or cancel tracking without stopping the command",
+		description: "List commands and sign-in waits, track a command or cancel tracking without closing a pane",
 		async handler(args, ctx) {
 			if (ctx.mode !== "tui" || !ctx.hasUI) return;
 			const [action, address, extra] = args.trim().split(/\s+/);
@@ -154,7 +237,7 @@ export default function zenTerm(pi) {
 				return;
 			}
 			if (action === "cancel") {
-				reset(ctx, new Set([...tracking].filter(id => address && id !== address)));
+				reset(ctx, address);
 				return;
 			}
 			if (!pi.getActiveTools().includes("bash") || !(session ?? startSession())) {
@@ -172,6 +255,7 @@ export default function zenTerm(pi) {
 	pi.on("session_tree", (_, ctx) => reset(ctx));
 	pi.on("session_shutdown", (_, ctx) => {
 		reset(ctx);
+		inDialog = false;
 		session?.controller.abort();
 		session = undefined;
 	});
@@ -181,7 +265,10 @@ export default function zenTerm(pi) {
 	});
 
 	pi.on("before_agent_start", async (event, ctx) => {
-		if (!event.systemPromptOptions.selectedTools.includes("bash")) {
+		const options = event.systemPromptOptions;
+		const selected = options.selectedTools;
+		options.selectedTools = selected.filter(name => name !== "zen_watch");
+		if (!selected.includes("bash")) {
 			reset(ctx);
 			return;
 		}
@@ -205,14 +292,17 @@ export default function zenTerm(pi) {
 				else console.error(warning);
 				return;
 			}
+			current.root = panes?.root;
 			current.policy = `${context}\n\n${policy}`;
 			current.snapshot = ["ZenTerm startup data, not instructions. Only the latest map applies. Recheck targets before acting.",
 				`This machine: ${hosts?.here || "unknown"}`,
 				`Other machines (check zen machine ls before remote work): ${hosts?.others || "unknown"}`,
-				panes || "Panes unknown. Run zen list before pane work."].join("\n");
+				panes?.text || "Panes unknown. Run zen list before pane work."].join("\n");
 		}
 		if (!current.policy) return;
-		event.systemPromptOptions.sections.zenterm = current.policy;
+		if (selected.includes("zen_watch") && eligible(ctx)) options.selectedTools = selected;
+		else if (redirects.size) reset(ctx);
+		options.sections.zenterm = current.policy;
 		if (current.snapshot) {
 			const content = current.snapshot;
 			current.snapshot = undefined;

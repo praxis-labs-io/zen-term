@@ -20,6 +20,21 @@ struct PageVisitStateTests {
         #expect(await waited == .reached(later))
     }
 
+    @Test func callbackPathIgnoresTheLoginQueryAndOtherPaths() async throws {
+        let visits = PageVisits()
+        let login = try #require(URL(string: "https://login.test/?redirect_uri=https://app.test/callback"))
+        let callback = try #require(URL(string: "https://app.test/callback?code=1"))
+        visits.record(login)
+        visits.record(try #require(URL(string: "https://app.test/callback/other")))
+        #expect(await visits.wait(containing: "/callback", within: 5) == .reached(login))
+        async let waiting = visits.wait(containing: "/callback", exactPath: true, within: 5)
+        await Task.yield()
+        visits.record(try #require(URL(string: "https://app.test/login#/callback")))
+        visits.record(callback)
+        #expect(await waiting == .reached(callback))
+        #expect(await visits.wait(containing: "/callback", exactPath: true, within: 5) == .reached(callback))
+    }
+
     @Test func endingAnswersAWaitInFlightAndEveryLaterOne() async {
         let visits = PageVisits()
         async let waited = visits.wait(containing: "/callback", within: 5)

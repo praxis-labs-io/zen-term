@@ -45,8 +45,18 @@ struct AgentContext: Equatable {
         let context = AgentContext(
             pane: pane, machine: nil, helper: helper.map { Helper(name: nil, parent: $0.parent) })
         return "This session runs in ZenTerm pane \(pane), the user's terminal. The `zen` CLI controls it."
-            + context.helperLines(agent) + "\n\n" + Self.facts(for: agent ?? .pi)
+            + context.helperLines(agent) + "\n\n" + (helper == nil ? Self.rootPiWaits : Self.facts(for: agent ?? .pi))
     }
+
+    private static let rootPiWaits = """
+        When `zen_watch` is active, start ordinary commands and helpers with `zen pane run` without `--wait`. \
+        Finish other work, tell the user what is pending and end your turn. ZenTerm sends exits and helper \
+        updates as messages. Resume from them; do not also run `zen wait`. For sign-in use `zen_watch` with \
+        the page token and callback path, then end your turn. For `window.zen.send`, ask for the click and \
+        end your turn without a watch.
+        Bash waits hold your turn. Use them when `zen_watch` is unavailable or you need launch-time output \
+        or full logs: run `zen pane run --wait` at launch. Never restart a command to collect its output.
+        """
 
     private func sessionText(for agent: Agent?) -> String {
         let machine = machine.map { ", on the machine `\($0)`" } ?? ""

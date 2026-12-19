@@ -38,6 +38,9 @@ struct WaitCommand: AsyncParsableCommand {
                 + "even if it went there before the wait began.", valueName: "text"))
     var url: String?
 
+    @Flag(help: "Match --url against the complete URL path, without the host, query or fragment.")
+    var exactPath = false
+
     @Option(
         help: ArgumentHelp(
             "Seconds to wait before answering timeout, capped at \(ControlWire.longestPaneWait). "
@@ -65,6 +68,9 @@ struct WaitCommand: AsyncParsableCommand {
         if children != nil, url != nil { throw ValidationError("--url takes a page, not --children.") }
         if output != nil, url != nil { throw ValidationError("Pass --output or --url, not both.") }
         if url?.isEmpty == true { throw ValidationError("--url must not be empty.") }
+        if exactPath && url?.hasPrefix("/") != true {
+            throw ValidationError("--exact-path requires --url with a path starting with /.")
+        }
         guard timeout >= 1 else { throw ValidationError("--timeout must be at least 1.") }
         if output?.isEmpty == true { throw ValidationError("--output must not be empty.") }
         if output?.contains(where: \.isNewline) == true {
@@ -79,6 +85,11 @@ struct WaitCommand: AsyncParsableCommand {
             } else {
                 try await waitForPane()
             }
+        // An older app ignores exact_path and can match a redirect_uri in the login query.
+        if exactPath, answer.reason == .url, answer.url.flatMap({ URL(string: $0) })?.path(percentEncoded: true) != url
+        {
+            throw ZenFailure.app("The page did not reach the requested path. Update ZenTerm and try again.")
+        }
         try WaitAnswer.print(WaitAnswer.capping(answer, asked: timeout), pretty: pretty)
     }
 
@@ -178,7 +189,8 @@ struct WaitCommand: AsyncParsableCommand {
         if case .relay = route {
             let sliced = try await Self.waitRelayed(timeout: seconds) { slice throws(ZenFailure) in
                 switch try await route.answer(
-                    .pageWait, ControlArgs(pane: pane, url: url, timeout: slice), expecting: WaitResult.self,
+                    .pageWait, ControlArgs(pane: pane, url: url, exactPath: exactPath ? true : nil, timeout: slice),
+                    expecting: WaitResult.self,
                     within: time_t(slice + 2 * ControlWire.answerMargin))
                 {
                 case .success(let result): return result
@@ -190,7 +202,8 @@ struct WaitCommand: AsyncParsableCommand {
             if let sliced { return sliced }
         }
         let answer = try await route.answer(
-            .pageWait, ControlArgs(pane: pane, url: url, timeout: seconds), expecting: WaitResult.self,
+            .pageWait, ControlArgs(pane: pane, url: url, exactPath: exactPath ? true : nil, timeout: seconds),
+            expecting: WaitResult.self,
             within: time_t(seconds + 2 * ControlWire.answerMargin))
         switch answer {
         case .success(let result): return result

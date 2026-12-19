@@ -30,6 +30,12 @@ struct GuideCommandTests {
         #expect(throws: ZenFailure.self) { try command.output { _ in nil } }
     }
 
+    @Test func exactPathRequiresAURLPath() {
+        #expect(throws: Never.self) { try Zen.parseAsRoot(["wait", "42", "--url", "/callback", "--exact-path"]) }
+        #expect(throws: (any Error).self) { try Zen.parseAsRoot(["wait", "42", "--exact-path"]) }
+        #expect(throws: (any Error).self) { try Zen.parseAsRoot(["wait", "42", "--url", "query", "--exact-path"]) }
+    }
+
     @Test func targetOnlyNeedsOnePaneToWaitOn() throws {
         #expect(throws: Never.self) { try Zen.parseAsRoot(["wait", "t7", "--target-only"]) }
         #expect(throws: Never.self) { try Zen.parseAsRoot(["pane", "run", "--wait", "--target-only", "--", "ls"]) }
