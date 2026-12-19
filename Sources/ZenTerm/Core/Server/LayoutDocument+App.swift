@@ -42,17 +42,21 @@ extension LayoutDocument.Record {
     }
 }
 
+nonisolated extension LayoutDocument.Terminal {
+    var withoutPageSessionState: Self {
+        var terminal = self
+        terminal.page?.sessionState = nil
+        return terminal
+    }
+}
+
 nonisolated extension LayoutDocument.Page {
     func matchesSession(of page: Self) -> Bool { url == page.url && agentID == page.agentID }
 }
 
 nonisolated extension LayoutDocument.Tab {
     var withoutPageSessionStates: Self {
-        mapTerminals { terminal in
-            var terminal = terminal
-            terminal.page?.sessionState = nil
-            return terminal
-        }
+        mapTerminals(\.withoutPageSessionState)
     }
 
     var pageTerminalsByToken: [Int: LayoutDocument.Terminal] {

@@ -859,4 +859,61 @@ struct LayoutSyncTests {
         await settle(sync)
         #expect(server.documents["id-air"]?.json == Self.newer())
     }
+
+    enum AwayChange: String, CaseIterable { case none, placesAFloat, closesTheTab }
+
+    @Test(arguments: AwayChange.allCases)
+    func aSplitMadeWhileAnotherMacWasAwayStays(_ change: AwayChange) async throws {
+        let air = Self.workspace("/air", terminal: "t92d")
+        let other = Self.workspace("/other", terminal: "t1")
+        try server.store(LayoutDocument(workspaces: [air, other]), on: "id-air")
+
+        let onPro = Shown()
+        let launch = LayoutSync.launch(local: nil, copies: [try copy(of: "air")], machines: nil)
+        onPro.workspaces["id-air"] = launch.elsewhere.first?.workspaces
+        let pro = sync(
+            launch, capture: onPro.capture, apply: { machine, document in { onPro.apply(machine, document) } })
+        onPro.sync = pro
+        await pro.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        await settle(pro)
+        pro.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .unreachable)])
+
+        let onAir = Shown()
+        onAir.workspaces[nil] = [air, other]
+        let api = server.documentsAPI
+        let airSync = LayoutSync(
+            documents: LayoutSync.Documents(
+                read: { _ in try await api.read("id-air") }, write: { try await api.write("id-air", $1, $2) }),
+            restored: [:], clock: clock, capture: onAir.capture,
+            apply: { machine, document in { onAir.apply(machine, document) } }, keepCopy: { _ in })
+        onAir.sync = airSync
+        await airSync.documentsMissed()?.value
+        await settle(airSync)
+        onAir.workspaces[nil]?[0].tabs[0].panes = .split(
+            axis: .horizontal, ratio: 0.5, a: air.tabs[0].panes,
+            b: .leaf(LayoutDocument.Terminal(cwd: "/air", terminal: "t9gw")))
+        airSync.layoutChanged()
+        await settle(airSync)
+        func terminals(_ layout: LayoutDocument?) -> [String] {
+            layout?.workspaces.flatMap(\.tabs).flatMap(\.terminals).compactMap(\.terminal) ?? []
+        }
+        #expect(terminals(server.stored("id-air")).contains("t9gw"), "the split was written")
+
+        switch change {
+        case .none: break
+        case .placesAFloat:
+            onPro.workspaces["id-air"]?[0].tabs[0].floats = [
+                LayoutDocument.Float(pane: LayoutDocument.Terminal(cwd: "/air", terminal: "air/t9h0"))
+            ]
+        case .closesTheTab: onPro.workspaces["id-air"]?.removeFirst()
+        }
+        pro.layoutChanged()
+        await pro.machinesChanged([TerminalKit.Machine(id: "id-air", name: "air", state: .connected)])?.value
+        await settle(pro)
+        await airSync.documentsMissed()?.value
+        await settle(airSync)
+
+        #expect(terminals(server.stored("id-air")).contains("t9gw"), "the document lost the split")
+        #expect(terminals(onAir.capture(nil)).contains("t9gw"), "the Mac that made the split dropped its pane")
+    }
 }
