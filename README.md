@@ -1,12 +1,47 @@
 # ZenTerm
 
-ZenTerm is a modern macOS terminal built on a libghostty core.
+**One window for the terminals and agents on all your machines.**
+
+ZenTerm is a native macOS terminal and multiplexer, built on libghostty.
 
 [Website](https://zenterm.io) · [Install](#install) · [Docs](https://zenterm.io/docs) · [Releases](https://github.com/praxis-labs-io/zen-term/releases)
 
-Native panes and windows, hideable drawers and floats, tools bound to the keys
-you pick, and workspaces you define. All of it exists so you can reach your
-toolchain without stopping to find somewhere to run it.
+- **Every machine in one sidebar.** Add a Mac or a Linux machine over SSH, and its
+  workspaces, panes and agents sit beside the ones on this Mac. Each pane runs on
+  its own machine, in that machine's shell, folders and git.
+- **Close the window and the work keeps running.** ZenTerm Server holds every pane in the
+  background. Quit ZenTerm, lose the network or sleep this Mac, and programs on your other
+  machines carry on. A machine that drops off reconnects on its own.
+- **See which agent needs you.** The Agents list shows each agent in the window, on any machine,
+  as waiting, done, working or idle. macOS notifies you when one stops for an answer.
+- **Agents can drive it too.** With the `zen` CLI, an agent starts helpers, builds and dev
+  servers in panes you can watch, on this Mac or another machine, and waits on them.
+
+![The sidebar listing workspaces with their branch, a worktree nested under its workspace, a machine's workspaces under its header, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
+
+## Work across machines
+
+1. Choose **Add Machine** in the command palette or in Settings > Machines, and pick a host
+   from your SSH config.
+2. ZenTerm logs in, asks SSH's questions in the app, and offers to install ZenTerm Server
+   there. The app carries the Linux builds, for x86_64 and ARM64, so that machine downloads
+   nothing.
+3. The machine gets its own section in the sidebar. Open a workspace there as you would on
+   this Mac.
+
+Panes, tabs, drawers and floats in that workspace all run on that machine. Paste a file or an
+image into one of its panes and ZenTerm sends it over first. Click a web link there and it
+opens in a new tab on the Mac you clicked from.
+
+Some Linux machines stop a user's programs at logout. Add Machine says when one does, and gives
+the command that changes it.
+
+`zen pane run --machine <name>` starts a command or a helper agent on another machine, and
+`zen machine ls` lists the ones you added.
+
+After a machine restarts, its panes come back in their tabs, each with a new shell in its last
+folder. An agent that reported how to resume picks up its session. Other programs do not
+start again.
 
 ## Install
 
@@ -36,15 +71,17 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/ZenTerm.app/Contents/MacOS/zen /usr/local/bin/zen
 ```
 
-`zen setup claude`, `zen setup pi`, and `zen setup agy` teach these agents to use `zen`.
-Claude Code and Antigravity get a zen skill and a session hook, and Pi gets an extension. Use `--keep-edits` to skip
-edited, newer, or current integrations, or `--remove` to uninstall. Each shows its agent how to start helpers and
-long-running commands in panes and wait on them. ZenTerm offers setup when it
-sees one of these agents start in a pane, and Settings > General installs or removes each setup.
-The Antigravity offer uses the profile ZenTerm started the pane with.
-For a reattached pane, another machine, or a profile set inside the shell, run `zen setup agy` in its environment.
+### Set up your agents
 
-For any other agent, ask it to run `zen guide harness` in a pane and follow it. `zen guide` lists what else an agent can read.
+`zen setup claude`, `zen setup pi` and `zen setup agy` teach Claude Code, Pi and Antigravity
+to start helpers and long-running commands in panes and wait on them. Antigravity support is
+in beta. ZenTerm offers setup when it sees one of these agents start in a pane, and
+Settings > General installs or removes each one. `--keep-edits` skips an integration you edited, and `--remove` uninstalls it.
+
+Start Antigravity with `zen agy` to let it run `zen` commands for that session without
+prompting. Your own permission rules still apply.
+
+For any other agent, ask it to run `zen guide harness` in a pane and follow it.
 
 The [zen CLI Guide](https://zenterm.io/docs/cli) covers the rest.
 
@@ -55,6 +92,9 @@ The terminal emulation is Ghostty's own, from
 submodule. The layout, input routing, scroll mode, theming, and chrome are
 ZenTerm's.
 
+- **Machines.** Macs and Linux machines over SSH, each with its own section in the sidebar.
+- **Pages in panes.** Open a site, a local dev server or an HTML file beside your terminals.
+  An agent can open a page, read it and take a snapshot of it.
 - **Panes that tile.** Split right or down, and move between panes by direction
   rather than by order.
 - **Two drawers per tab.** One along the bottom, one down the right side, each
@@ -62,7 +102,8 @@ ZenTerm's.
 - **Tool floats.** Any command you name in the config becomes a card over your
   work on a chord you pick: lazygit, lazydocker, btop, a dev server. A float can
   stay warm between opens, or shut down when you dismiss it.
-- **Workspaces.** A folder plus a layout, so a project opens the way you left it.
+- **Workspaces.** A folder plus a layout, on any of your machines, so a project opens the way
+  you left it.
 - **A command palette over every action.** It lists actions by group with each
   one's current shortcut, filters as you type, and runs the selection on Enter.
   Rebind something and the palette shows the new chord.
@@ -137,28 +178,10 @@ ZenTerm does not scan directories to fill this list, so it holds only what you p
 there. Several open at once in a window, each holding its own tabs, and the sidebar on ⌘⌃S lists them with
 their worktrees and the agents running in them.
 
-![The sidebar listing workspaces with their branch, a worktree nested under its workspace, a machine's workspaces under its header, and an Agents section with a helper and a command nested under the agent that started them](docs/images/sidebar.png)
-
-The sidebar is the window's list of what is open: a workspace with its branch, its
-worktrees nested under it, grouped under a header per machine, and the agents
-running in the window.
-An agent's helpers and commands nest under it, and a dot marks an agent that waits
-on you or finished its turn.
-
 ![An agent in the main pane handing a review to a helper, with the helper open as a float over it and both listed in the sidebar's Agents section](docs/images/agents.png)
 
 An agent hands work to a helper with `zen pane run` and waits on it with `zen wait`.
 The helper runs in a float you open from its row, so you can watch it or step in.
-`zen setup claude`, `zen setup pi`, and `zen setup agy` install zen's
-integration for their agents. Use `--keep-edits` to install missing or outdated integrations.
-For Antigravity, `zen setup agy` installs the zen plugin in `~/.gemini/config/plugins/zen`.
-New Antigravity sessions load the `zen` skill and receive pane context on their first turn.
-Launch Antigravity from a ZenTerm pane with `zen agy` to allow `zen` commands for that session
-without prompting. Your own permission rules still apply, and
-`~/.gemini/antigravity-cli/settings.json` stays unchanged. Programs launched in
-ZenTerm panes run with the pane shell's permissions; Antigravity's own sandbox setting stays
-unchanged.
-Use `zen setup agy --remove` to remove the plugin's shipped files.
 
 ![The Keep Awake popover from the sidebar footer, holding the Mac awake until the working agent finishes](docs/images/keep-awake.png)
 
