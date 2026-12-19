@@ -48,7 +48,7 @@ elif args == ["list", "--pretty"]:
     print("  t-eval  you  pi working")
     print("  work-dev/t-review  claude waiting  review  parent=t-eval")
 elif args == ["machine", "ls"]:
-    print(json.dumps({"machines": [
+    print(json.dumps({"here": "fixture-mac", "machines": [
         {"name": "work-dev", "state": "connected"},
         {"name": "offline-box", "state": "unreachable", "why": "fixture unreachable"}
     ]}))

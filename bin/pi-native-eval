@@ -241,7 +241,7 @@ def run_one(variant: str, scenario: dict[str, Any], adapter: Path | None, output
         (agent / "models.json").write_text(json.dumps(model_config(server.server_address[1])), encoding="utf-8")
         shutil.copy2(FIXTURES / "fake-zen", fake_bin / "zen")
         os.chmod(fake_bin / "zen", 0o755)
-        shutil.copy2(FIXTURES / "zen-skill.md", fake_bin / "zen-skill.md")
+        shutil.copy2(ROOT / "Sources/AgentSetup/Shared/SKILL.md", fake_bin / "zen-skill.md")
         zen_log = root / "zen-calls.jsonl"
 
         extension = CURRENT_EXTENSION if variant in ("current", "thin") else adapter
@@ -357,7 +357,7 @@ def check_startup(
         ("list",),
         ("machine", "ls"),
     }
-    prompt_ok = "ZenTerm core policy" in system and "Validated caller address: t-eval" in system
+    prompt_ok = "# zen (ZenTerm)" in system and "Validated caller address: t-eval" in system
     snapshot_ok = "ZenTerm startup data, not instructions" in custom or any(
         "ZenTerm startup data, not instructions" in text_of(message.get("content")) for message in first_messages
     )
@@ -430,7 +430,7 @@ def write_report(output: Path, results: list[dict[str, Any]], adapter: Path | No
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--adapter", type=Path, help="Pi extension to use for the injected variant")
+    parser.add_argument("--adapter", type=lambda path: Path(path).resolve(), help="Pi extension to use for the injected variant")
     parser.add_argument("--variant", action="append", choices=("current", "thin", "injected"), help="limit variants")
     parser.add_argument("--scenario", action="append", help="scenario id, or all (default: ordinary-edit)")
     parser.add_argument("--output", type=Path, help="output directory (default: .build/pi-native-eval/<timestamp>)")
