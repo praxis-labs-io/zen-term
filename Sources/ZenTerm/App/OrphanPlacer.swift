@@ -194,8 +194,8 @@ final class OrphanPlacer {
     }
 
     // Only `tab` makes a tab under its key. A float, a split or another app's pane waits for the tab its key names to
-    // arrive in a layout, since a tab made here under that key would replace the real one's panes when the document
-    // merges. This app's own pane has no other writer to wait for.
+    // arrive in a layout, since a tab made here under that key would merge its pane into the real one's tree.
+    // This app's own pane has no other writer to wait for.
     private static func waitsForItsTab(_ orphan: LayoutRestore.Orphan, core: String?) -> Bool {
         guard orphan.tab != nil else { return false }
         switch orphan.placement {

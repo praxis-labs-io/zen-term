@@ -2,12 +2,12 @@ import Foundation
 import LayoutKit
 import WorktreeKit
 
-// Reapplies this Mac's change since `base` onto the stored copy another writer changed, by workspace and tab.
+// Reapplies this Mac's change since `base` onto the stored copy another writer changed, by workspace, tab and pane.
 nonisolated enum LayoutMerge {
     static func merged(base: LayoutDocument, mine: LayoutDocument, stored: LayoutDocument) -> LayoutDocument {
         let workspaces = mergedList(
             base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
-            merge: mergedWorkspace
+            merge: mergedWorkspace, added: addedWorkspace
         ).filter { !$0.tabs.isEmpty }
         return LayoutDocument(
             workspaces: workspaces, core: changed(base: base.core, mine: mine.core, stored: stored.core))
@@ -18,7 +18,7 @@ nonisolated enum LayoutMerge {
     ) -> LayoutDocument.Workspace {
         let tabs = mergedList(
             base: base?.tabs ?? [], mine: mine.tabs, stored: stored.tabs, key: \.key,
-            merge: mergedTab)
+            merge: mergedTab, added: LayoutTabMerge.added)
         guard let base else {
             var workspace = mine
             workspace.tabs = tabs
@@ -34,12 +34,25 @@ nonisolated enum LayoutMerge {
             tabs: tabs)
     }
 
+    private static func addedWorkspace(
+        to base: LayoutDocument.Workspace, by workspace: LayoutDocument.Workspace,
+        shownElsewhere: [LayoutDocument.Workspace]
+    ) -> LayoutDocument.Workspace? {
+        let before = Dictionary(base.tabs.map { ($0.key, $0) }) { first, _ in first }
+        let elsewhere = shownElsewhere.flatMap(\.tabs)
+        var added = workspace
+        added.tabs = workspace.tabs.compactMap { tab in
+            guard let base = before[tab.key] else { return tab }
+            return LayoutTabMerge.added(to: base, by: tab, shownElsewhere: elsewhere)
+        }
+        return added.tabs.isEmpty ? nil : added
+    }
+
     private static func mergedTab(
         base: LayoutDocument.Tab?, mine: LayoutDocument.Tab, stored: LayoutDocument.Tab
-    ) -> LayoutDocument.Tab {
-        guard let base else { return mine }
-        let layout = base.withoutPageSessionStates == mine.withoutPageSessionStates ? stored : mine
-        let before = base.pagesByToken
+    ) -> LayoutDocument.Tab? {
+        guard let layout = LayoutTabMerge.merged(base: base, mine: mine, stored: stored) else { return nil }
+        let before = base?.pagesByToken ?? [:]
         let local = mine.pagesByToken
         let remote = stored.pagesByToken
         let navigatedElsewhere = stored.pageTerminalsByToken.filter { token, terminal in
@@ -68,21 +81,36 @@ nonisolated enum LayoutMerge {
         base == mine ? stored : mine
     }
 
+    // `added` answers what one side put in an item the other side removed, so a removal never takes what it never saw.
     private static func mergedList<Item>(
-        base: [Item], mine: [Item], stored: [Item], key: (Item) -> UUID, merge: (Item?, Item, Item) -> Item
+        base: [Item], mine: [Item], stored: [Item], key: (Item) -> UUID, merge: (Item?, Item, Item) -> Item?,
+        added: (_ base: Item, _ changed: Item, _ otherSide: [Item]) -> Item?
     ) -> [Item] {
         let baseByKey = Dictionary(base.map { (key($0), $0) }) { first, _ in first }
         let mineKeys = Set(mine.map(key))
         let storedByKey = Dictionary(stored.map { (key($0), $0) }) { first, _ in first }
         let moved = movedKeys(from: base.map(key), to: mine.map(key))
 
-        var result = stored.filter { mineKeys.contains(key($0)) || baseByKey[key($0)] == nil }
+        var result = stored.compactMap { item in
+            guard !mineKeys.contains(key(item)), let before = baseByKey[key(item)] else { return item }
+            return added(before, item, mine)
+        }
         for (index, item) in mine.enumerated() {
             let itemKey = key(item)
             let baseItem = baseByKey[itemKey]
             let storedItem = storedByKey[itemKey]
-            if baseItem != nil && storedItem == nil { continue }
-            let merged = storedItem.map { merge(baseItem, item, $0) } ?? item
+            let merged: Item?
+            if let storedItem {
+                merged = merge(baseItem, item, storedItem)
+            } else if let baseItem {
+                merged = added(baseItem, item, stored)
+            } else {
+                merged = item
+            }
+            guard let merged else {
+                result.removeAll { key($0) == itemKey }
+                continue
+            }
             if let at = result.firstIndex(where: { key($0) == itemKey }) {
                 guard baseItem == nil || moved.contains(itemKey) else {
                     result[at] = merged

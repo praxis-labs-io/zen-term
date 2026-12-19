@@ -1,0 +1,207 @@
+import Foundation
+import LayoutKit
+
+// Merges one tab pane by pane, so a pane either Mac added stays and one either Mac closed goes.
+nonisolated enum LayoutTabMerge {
+    typealias Tab = LayoutDocument.Tab
+    typealias Pane = LayoutDocument.Pane
+    typealias Terminal = LayoutDocument.Terminal
+
+    private enum PaneIdentity: Hashable {
+        case terminal(String)
+        case page(Int)
+        // A pane with no server terminal has only its folder and its place among the others there.
+        case unserved(cwd: String?, index: Int)
+
+        var isServed: Bool { if case .unserved = self { false } else { true } }
+    }
+
+    private typealias Identified = (id: PaneIdentity, terminal: Terminal)
+
+    // Nil when the two sides closed every pane between them. With no `base`, both sides added the tab.
+    static func merged(base: Tab?, mine: Tab, stored: Tab) -> Tab? {
+        guard let panes = mergedPanes(base: base?.panes, mine: mine.panes, stored: stored.panes) else { return nil }
+        var shown = served(panes.terminals)
+        func unshown(_ terminal: Terminal?) -> Terminal? {
+            guard let terminal else { return nil }
+            let ids = served([terminal])
+            guard shown.isDisjoint(with: ids) else { return nil }
+            shown.formUnion(ids)
+            return terminal
+        }
+        let drawers = LayoutDocument.Drawers(
+            bottom: unshown(
+                changed(base: base?.drawers.bottom, mine: mine.drawers.bottom, stored: stored.drawers.bottom)),
+            right: unshown(changed(base: base?.drawers.right, mine: mine.drawers.right, stored: stored.drawers.right)))
+        let floats = mergedFloats(base: base?.floats ?? [], mine: mine.floats, stored: stored.floats).filter {
+            unshown($0.pane) != nil
+        }
+        return Tab(
+            key: stored.key, name: changed(base: base?.name, mine: mine.name, stored: stored.name), panes: panes,
+            drawers: drawers, floats: floats, recipe: mergedRecipe(base: base, mine: mine, stored: stored, in: panes))
+    }
+
+    // What one side added to a tab the other closed, or nil when it added no pane to the tree.
+    static func added(to base: Tab, by tab: Tab, shownElsewhere: [Tab]) -> Tab? {
+        let before = Set(identified(base.panes.terminals).map(\.id))
+        let elsewhere = served(shownElsewhere.flatMap(\.terminals))
+        guard let panes = keeping(tab.panes, where: { !before.contains($0) && !elsewhere.contains($0) }) else {
+            return nil
+        }
+        let old = served(base.terminals).union(elsewhere)
+        let isNew = { (terminal: Terminal) in
+            let ids = served([terminal])
+            return !ids.isEmpty && ids.isDisjoint(with: old)
+        }
+        var added = tab
+        added.panes = panes
+        added.drawers.bottom = tab.drawers.bottom.flatMap { isNew($0) ? $0 : nil }
+        added.drawers.right = tab.drawers.right.flatMap { isNew($0) ? $0 : nil }
+        added.floats = tab.floats.filter { isNew($0.pane) }
+        added.recipe = tab.recipe.map { recipe in
+            let main = mainPane(of: tab)
+            return LayoutDocument.Recipe(tab: recipe.tab, mainPane: main.flatMap { index(of: $0, in: panes) })
+        }
+        return added
+    }
+
+    private static func mergedPanes(base: Pane?, mine: Pane, stored: Pane) -> Pane? {
+        if let base, same(base, mine) { return stored }
+        if let base, same(base, stored) { return mine }
+        let before = byID(base?.terminals ?? [])
+        let here = byID(mine.terminals)
+        let there = byID(stored.terminals)
+        var merged = keeping(
+            stored, where: { before[$0] == nil || here[$0] != nil },
+            mapping: { id, terminal in
+                guard let mine = here[id] else { return terminal }
+                return changed(base: before[id], mine: mine, stored: terminal)
+            })
+        for (id, terminal) in identified(mine.terminals) where before[id] == nil && there[id] == nil {
+            merged = merged.map { inserting(terminal, id, into: $0, asIn: mine) } ?? .leaf(terminal)
+        }
+        return merged
+    }
+
+    private static func mergedFloats(
+        base: [LayoutDocument.Float], mine: [LayoutDocument.Float], stored: [LayoutDocument.Float]
+    ) -> [LayoutDocument.Float] {
+        let before = byID(base.map(\.pane))
+        let here = byID(mine.map(\.pane))
+        let there = byID(stored.map(\.pane))
+        let kept = identified(stored.map(\.pane)).compactMap { id, terminal -> Terminal? in
+            guard let mine = here[id] else { return before[id] == nil ? terminal : nil }
+            return changed(base: before[id], mine: mine, stored: terminal)
+        }
+        let added = identified(mine.map(\.pane)).filter { before[$0.id] == nil && there[$0.id] == nil }
+        return (kept + added.map(\.terminal)).map { LayoutDocument.Float(pane: $0) }
+    }
+
+    // The main pane is stored by its place in the tree, which a pane added or closed before it moves.
+    private static func mergedRecipe(base: Tab?, mine: Tab, stored: Tab, in panes: Pane) -> LayoutDocument.Recipe? {
+        let tab = changed(base: base?.recipe?.tab, mine: mine.recipe?.tab, stored: stored.recipe?.tab)
+        let main = changed(base: base.flatMap(mainPane), mine: mainPane(of: mine), stored: mainPane(of: stored))
+        return tab.map { LayoutDocument.Recipe(tab: $0, mainPane: main.flatMap { index(of: $0, in: panes) }) }
+    }
+
+    private static func mainPane(of tab: Tab) -> PaneIdentity? {
+        let ids = identified(tab.panes.terminals).map(\.id)
+        return tab.recipe?.mainPane.flatMap { ids.indices.contains($0) ? ids[$0] : nil }
+    }
+
+    private static func index(of id: PaneIdentity, in panes: Pane) -> Int? {
+        identified(panes.terminals).firstIndex { $0.id == id }
+    }
+
+    // Beside the pane it split in `mine`, or the nearest one to it there that is still open.
+    private static func inserting(_ terminal: Terminal, _ id: PaneIdentity, into panes: Pane, asIn mine: Pane) -> Pane {
+        let open = Set(identified(panes.terminals).map(\.id))
+        var ids = identified(mine.terminals).map(\.id)[...]
+        var place: (axis: LayoutDocument.Axis, ratio: Double, isFirst: Bool, beside: Set<PaneIdentity>)?
+        func find(_ pane: Pane) -> Set<PaneIdentity> {
+            guard case .split(let axis, let ratio, let a, let b) = pane else { return [ids.removeFirst()] }
+            let first = find(a)
+            let second = find(b)
+            let isFirst = first.contains(id)
+            let beside = (isFirst ? second : first).intersection(open)
+            if place == nil, isFirst || second.contains(id), !beside.isEmpty { place = (axis, ratio, isFirst, beside) }
+            return first.union(second)
+        }
+        _ = find(mine)
+        let (axis, ratio, isFirst, beside) = place ?? (.vertical, 0.5, false, open)
+        var remaining = identified(panes.terminals).map(\.id)[...]
+        func insert(_ pane: Pane) -> Pane {
+            let count = pane.terminals.count
+            let within = Set(remaining.prefix(count))
+            guard beside.isSubset(of: within) else {
+                remaining = remaining.dropFirst(count)
+                return pane
+            }
+            if case .split(let axis, let ratio, let a, let b) = pane {
+                let first = Set(remaining.prefix(a.terminals.count))
+                if beside.isSubset(of: first) { return .split(axis: axis, ratio: ratio, a: insert(a), b: b) }
+                if beside.isDisjoint(with: first) {
+                    return .split(axis: axis, ratio: ratio, a: insert(a), b: insert(b))
+                }
+            }
+            let added = Pane.leaf(terminal)
+            return .split(axis: axis, ratio: ratio, a: isFirst ? added : pane, b: isFirst ? pane : added)
+        }
+        return insert(panes)
+    }
+
+    private static func keeping(
+        _ panes: Pane, where keeps: (PaneIdentity) -> Bool,
+        mapping: (PaneIdentity, Terminal) -> Terminal = { $1 }
+    ) -> Pane? {
+        var ids = identified(panes.terminals).map(\.id)[...]
+        func kept(_ pane: Pane) -> Pane? {
+            switch pane {
+            case .leaf(let terminal):
+                let id = ids.removeFirst()
+                return keeps(id) ? .leaf(mapping(id, terminal)) : nil
+            case .split(let axis, let ratio, let a, let b):
+                let a = kept(a)
+                let b = kept(b)
+                guard let a, let b else { return a ?? b }
+                return .split(axis: axis, ratio: ratio, a: a, b: b)
+            }
+        }
+        return kept(panes)
+    }
+
+    private static func identified(_ terminals: [Terminal]) -> [Identified] {
+        var unserved: [String?: Int] = [:]
+        return terminals.map { terminal in
+            if let address = terminal.terminal { return (.terminal(address), terminal) }
+            if let token = terminal.page?.token { return (.page(token), terminal) }
+            let index = unserved[terminal.cwd, default: 0]
+            unserved[terminal.cwd] = index + 1
+            return (.unserved(cwd: terminal.cwd, index: index), terminal)
+        }
+    }
+
+    private static func byID(_ terminals: [Terminal]) -> [PaneIdentity: Terminal] {
+        Dictionary(identified(terminals).map { ($0.id, $0.terminal) }) { first, _ in first }
+    }
+
+    private static func served(_ terminals: [Terminal]) -> Set<PaneIdentity> {
+        Set(identified(terminals).map(\.id).filter(\.isServed))
+    }
+
+    private static func same(_ one: Pane, _ other: Pane) -> Bool {
+        one.mapTerminals(\.withoutPageSessionState) == other.mapTerminals(\.withoutPageSessionState)
+    }
+
+    private static func changed(base: Terminal?, mine: Terminal, stored: Terminal) -> Terminal {
+        base?.withoutPageSessionState == mine.withoutPageSessionState ? stored : mine
+    }
+
+    private static func changed(base: Terminal?, mine: Terminal?, stored: Terminal?) -> Terminal? {
+        base?.withoutPageSessionState == mine?.withoutPageSessionState ? stored : mine
+    }
+
+    private static func changed<Value: Equatable>(base: Value, mine: Value, stored: Value) -> Value {
+        base == mine ? stored : mine
+    }
+}
