@@ -70,7 +70,6 @@ function bootstrap(caller, signal) {
 			const map = paneMap(text, caller);
 			if (error.includes("workspaces aren't listed")) {
 				map.text += "\nSome workspaces aren't listed. Run zen list before pane work.";
-				map.root = false;
 			}
 			return map;
 		}, signal),
@@ -134,7 +133,7 @@ export default function zenTerm(pi) {
 	async function waitForRedirect(ctx, id, url, controller) {
 		let outcome = "wait failed";
 		try {
-			const result = await pi.exec("zen", ["wait", id, "--url", url, "--target-only", "--timeout", "600"],
+			const result = await pi.exec("zen", ["wait", id, "--url", url, "--exact-path", "--target-only", "--timeout", "600"],
 				{ signal: controller.signal, timeout: 615000 });
 			const answer = JSON.parse(result.stdout);
 			if (String(answer.pane?.token) === id && !result.killed) {
@@ -166,17 +165,20 @@ export default function zenTerm(pi) {
 				throw new Error("Use an owned sign-in page and a callback path such as /callback.");
 			}
 			const id = String(page);
-			const started = epoch;
-			const current = session;
-			const pages = await lookup(["list"], (text, stderr) => !stderr && owned(text, current.caller),
-				signal, 4000);
-			if (signal?.aborted || epoch !== started || session !== current || !eligible(ctx)) throw new Error("Wait cancelled.");
-			if (!pages || !pages.some(pane => pane.kind === "page" && pane.token === page)) {
-				throw new Error("Choose a page opened by this Pi pane.");
-			}
 			if (redirects.has(id)) throw new Error("This page has a pending wait.");
 			const controller = new AbortController();
 			redirects.set(id, controller);
+			const current = session;
+			const checking = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+			const pages = await lookup(["list"], text => owned(text, current.caller), checking, 4000);
+			const cancelled = checking.aborted || session !== current || !eligible(ctx);
+			if (cancelled || !pages?.some(pane => pane.kind === "page" && pane.token === page)) {
+				if (redirects.get(id) === controller) {
+					redirects.delete(id);
+					update(ctx);
+				}
+				throw new Error(cancelled ? "Wait cancelled." : "Choose a page opened by this Pi pane.");
+			}
 			update(ctx);
 			void waitForRedirect(ctx, id, url, controller);
 			return { content: [{ type: "text", text: `Page ${id} redirect pending. End the turn; do not wait again.` }],

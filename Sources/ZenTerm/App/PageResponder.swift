@@ -204,8 +204,7 @@ struct PageResponder {
         }
     }
 
-    // With `url`, answers once the page goes to a URL holding it (even before the wait began). Without `url`, holds
-    // for the parent pane until the page sends a JSON message through `window.zen.send(value)`.
+    // A URL wait can match an earlier visit. A message wait needs a live parent and a fresh window.zen.send(value).
     func waitPage(_ request: ControlRequest, hangup: ControlHangup, reply: @escaping (ControlReply) -> Void) {
         if let text = request.args.url, text.isEmpty {
             return reply(.failure(ControlError(.badRequest, "page.wait needs a non-empty url to wait for.")))
@@ -219,7 +218,9 @@ struct PageResponder {
         let wait: Task<Void, Never>
         if let text = request.args.url {
             wait = holdWait(token: token, opened: opened, reply: reply) {
-                switch await place.page.visits.wait(containing: text, within: Double(seconds)) {
+                let reached = await place.page.visits.wait(
+                    containing: text, exactPath: request.args.exactPath == true, within: Double(seconds))
+                return switch reached {
                 case .reached(let url): { WaitResult(reason: .url, url: url.absoluteString, pane: $0) }
                 case .ended: { WaitResult(reason: .closed, pane: $0) }
                 case .timedOut: { WaitResult(reason: .timeout, pane: $0) }

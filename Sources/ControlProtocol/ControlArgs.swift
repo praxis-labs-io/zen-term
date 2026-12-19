@@ -48,6 +48,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var float: Bool?
     /// `page.wait` answers once the page goes to a URL that contains it, or waits for a message when nil.
     public var url: String?
+    /// Match the full URL path instead of searching the whole URL.
+    public var exactPath: Bool?
     /// The seconds `page.wait` holds before it answers `timeout`.
     public var timeout: Int?
     /// The drawer `pane.drawer` starts or reuses.
@@ -68,7 +70,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         token: String? = nil, prompt: String? = nil, sshPID: Int? = nil, dryRun: Bool? = nil, address: String? = nil,
         navigation: PageNavigation? = nil, newTab: Bool? = nil, links: Bool? = nil,
         waitFor: String? = nil, script: String? = nil, after: Int? = nil, width: PaneExtent? = nil,
-        height: PaneExtent? = nil, float: Bool? = nil, url: String? = nil, timeout: Int? = nil,
+        height: PaneExtent? = nil, float: Bool? = nil, url: String? = nil, exactPath: Bool? = nil, timeout: Int? = nil,
         edge: ListResult.Drawer? = nil, drawer: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil,
         outliveParent: Bool? = nil
     ) {
@@ -101,6 +103,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.height = height
         self.float = float
         self.url = url
+        self.exactPath = exactPath
         self.timeout = timeout
         self.edge = edge
         self.drawer = drawer
@@ -118,6 +121,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case newTab = "new_tab"
         case links
         case waitFor = "wait_for"
+        case exactPath = "exact_path"
         case script, after, float, url, timeout, edge, drawer, cwd, command
         case outliveParent = "outlive_parent"
     }

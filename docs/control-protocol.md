@@ -586,10 +586,11 @@ script travels in the request line, so the 64 KiB line limit caps its size.
 
 ### `page.wait`
 
-`args`: `pane` (required), `url`, `timeout`.
+`args`: `pane` (required), `url`, `exact_path`, `timeout`.
 
-With `url`, answers once the page's main frame goes to a URL that contains `url`, such as a login's callback,
-with the `pane.wait` answer's shape, as `pane.get` reports the pane:
+With `url`, answers once the page's main frame goes to a URL that contains `url`. With
+`exact_path: true`, the full percent-encoded path must equal `url`; a callback named in the
+login page's query does not count. The reply has the `pane.wait` answer's shape, as `pane.get` reports the pane:
 
 ```json
 {"reason":"url","url":"http://localhost:8765/callback?code=4f2a","pane":{"token":41,"kind":"page",…}}
@@ -988,7 +989,8 @@ caller's children first, then any pane's:
   nothing.
 - `zen wait <pane>` without `--url` sends `page.wait` with no `url` and `--timeout`, and prints its
   answer. It exits 6 on `message`, 4 on `closed`, and 5 on `timeout`.
-- `zen wait <pane> --url <text>` sends `page.wait` with `--timeout`, and prints its answer. It
+- `zen wait <pane> --url <text>` sends `page.wait` with `--timeout`, and prints its answer.
+  `--exact-path` requires a path starting with `/` and sets `exact_path`. It
   exits 0 on `url`, 4 on `closed` and 5 on `timeout`. Both waits wait for the app's answer 10 seconds
   past `--timeout`. `--url` takes no `--output` or `--children`, and on a terminal pane it exits 1.
 

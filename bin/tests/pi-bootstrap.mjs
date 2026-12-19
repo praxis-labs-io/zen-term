@@ -110,7 +110,7 @@ function children(parent = {}) {
   ] }] }] }] });
 }
 
-async function interactive(parent = {}, mode = 'tui', tools = ['bash', 'zen_watch']) {
+async function interactive(parent = {}, mode = 'tui', tools = ['bash', 'zen_watch'], warning = '') {
   const pi = session(tools);
   pi.ctx.mode = mode;
   children(parent);
@@ -119,6 +119,7 @@ async function interactive(parent = {}, mode = 'tui', tools = ['bash', 'zen_watc
     { kind: 'page', token: 42, parent_address: 't1' },
     { kind: 'page', token: 43, parent_address: 't9' });
   process.env.PANES = JSON.stringify(list);
+  process.env.PANES_ERROR = warning;
   await pi.start();
   await pi.prompt();
   return pi;
@@ -149,7 +150,7 @@ test('one owned redirect wait returns pending, accepts another prompt, then wake
   assert.equal(pi.waits.length, 1);
   const [wait] = pi.waits;
   assert.equal(wait.cmd, 'zen');
-  assert.deepEqual(wait.args, ['wait', '42', '--url', '/callback', '--target-only', '--timeout', '600']);
+  assert.deepEqual(wait.args, ['wait', '42', '--url', '/callback', '--exact-path', '--target-only', '--timeout', '600']);
   assert.equal(pi.messages.length, 0);
   wait.resolve(match);
   await drain();
@@ -158,6 +159,28 @@ test('one owned redirect wait returns pending, accepts another prompt, then wake
   assert.deepEqual(pi.messages[0].options, { deliverAs: 'followUp', triggerTurn: true });
   assert.match(pi.messages[0].message.content, /matched/);
   assert.doesNotMatch(JSON.stringify(pi.messages), /secret|https/);
+});
+
+test('an unreadable remote layout does not disqualify a listed local page', async () => {
+  const pi = await interactive({}, 'tui', ['bash', 'zen_watch'], "desk's layout can't be read, so its workspaces aren't listed.");
+  assert.ok(pi.ctx.selected.includes('zen_watch'));
+  await assert.rejects(pi.watch(43));
+  await pi.watch();
+  assert.equal(pi.waits.length, 1);
+  pi.stop();
+});
+
+test('only cancelling the registering page discards its ownership lookup', async () => {
+  const pi = await interactive();
+  const pending = pi.watch();
+  await pi.command('cancel t2');
+  await pending;
+  assert.equal(pi.waits.length, 1);
+  await pi.command('cancel 42');
+  const retry = pi.watch();
+  await pi.command('cancel 42');
+  await assert.rejects(retry);
+  assert.equal(pi.waits.length, 1);
 });
 
 test('cancel, tree navigation, shutdown and disabled Bash discard late redirects without stopping the page', async () => {

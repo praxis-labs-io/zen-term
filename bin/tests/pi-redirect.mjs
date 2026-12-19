@@ -26,7 +26,7 @@ case "$*" in
   "context --agent pi --native") echo 'This session runs in ZenTerm pane t1.' ;;
   "machine ls") echo '{"here":"test","machines":[]}' ;;
   list) echo '{"windows":[{"workspaces":[{"tabs":[{"panes":[{"address":"t1","agent":{"name":"pi"}},{"token":42,"kind":"page","parent_address":"t1"}]}]}]}]}' ;;
-  "wait 42 --url /callback --target-only --timeout 600") cat "$PI_CODING_AGENT_DIR/gate" ;;
+  "wait 42 --url /callback --exact-path --target-only --timeout 600") cat "$PI_CODING_AGENT_DIR/gate" ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o700 });
@@ -60,7 +60,7 @@ esac
   await session.prompt('unrelated request');
   assert.equal(fake.state.callCount, 3);
   assert.match(status.get('zen'), /42/);
-  execFileSync('/bin/sh', ['-c', 'echo \'{"reason":"url","pane":{"token":42},"url":"secret"}\' > gate'], { cwd, timeout: 3000 });
+  execFileSync('/bin/sh', ['-c', 'echo \'{"reason":"url","pane":{"token":42},"url":"https://local.test/callback?code=secret"}\' > gate'], { cwd, timeout: 3000 });
   await done.promise;
   assert.equal(status.get('zen'), undefined);
   assert.equal(session.messages.filter(m => m.customType === 'zen-redirect').length, 1);
