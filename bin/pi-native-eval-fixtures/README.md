@@ -41,5 +41,5 @@ bin/pi-native-eval \
 Each run writes a Markdown report, machine-readable results, recorded model
 requests, and Pi's JSON events under a fresh
 `.build/pi-native-eval/<timestamp>/` directory. The report records the request
-payload size and the real Pi process time to the first scripted task action.
+payload size and time from Pi launch until the fixture emits the first task action.
 Cache reads are not reported because the fixture has no provider cache.

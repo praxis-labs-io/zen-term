@@ -268,37 +268,20 @@ def run_one(variant: str, scenario: dict[str, Any], adapter: Path | None, output
             "ZEN_EVAL_LOG": str(zen_log),
         })
         started = time.monotonic()
-        process = subprocess.Popen(
-            command,
-            cwd=workspace,
-            env=environment,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        stdout_lines: list[str] = []
-        first_task_observed: float | None = None
-        expected_tool = {"edit": "edit", "page": "bash", "sign-in": "bash", "remote-helper": "bash", "read": "read"}.get(scenario["action"])
-        assert process.stdout is not None
-        for line in process.stdout:
-            stdout_lines.append(line)
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if expected_tool and event.get("type") == "tool_execution_start" and event.get("toolName") == expected_tool:
-                first_task_observed = first_task_observed or time.monotonic()
-            if not expected_tool and event.get("type") == "message_end":
-                message = event.get("message", {})
-                if message.get("role") == "assistant" and "OUTCOME:" in text_of(message.get("content")):
-                    first_task_observed = first_task_observed or time.monotonic()
-        stderr = process.stderr.read() if process.stderr else ""
-        status = process.wait(timeout=30)
+        try:
+            process = subprocess.run(
+                command, cwd=workspace, env=environment, text=True, capture_output=True, timeout=30
+            )
+            stdout, stderr, status = process.stdout, process.stderr, process.returncode
+        except subprocess.TimeoutExpired as error:
+            stdout = (error.stdout or b"").decode(errors="replace")
+            stderr = "Pi timed out after 30 seconds"
+            status = 124
         elapsed = time.monotonic() - started
 
         stdout_path = output / "stdout" / f"{variant}--{scenario['id']}.jsonl"
         stdout_path.parent.mkdir(parents=True, exist_ok=True)
-        stdout_path.write_text("".join(stdout_lines), encoding="utf-8")
+        stdout_path.write_text(stdout, encoding="utf-8")
         calls_path = output / "calls" / f"{variant}--{scenario['id']}.json"
         calls_path.parent.mkdir(parents=True, exist_ok=True)
         calls_path.write_text(json.dumps(fixture.requests, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -324,7 +307,7 @@ def run_one(variant: str, scenario: dict[str, Any], adapter: Path | None, output
             "coldInputBytes": first.get("inputBytes"),
             "taskInputBytes": task.get("inputBytes"),
             "cacheReadTokens": None,
-            "timeToFirstTaskActionMs": round(((first_task_observed or fixture.task_emitted_at or started) - started) * 1000, 1),
+            "timeToFirstTaskActionMs": round(((fixture.task_emitted_at or started) - started) * 1000, 1),
             "elapsedMs": round(elapsed * 1000, 1),
             "phases": phases,
             "zenCalls": zen_calls,
@@ -349,8 +332,16 @@ def check_startup(
     calls = {tuple(call) for call in zen_calls}
     if variant in ("current", "thin"):
         required = {("context", "--agent", "pi"), ("list", "--pretty")}
-        ok = required.issubset(calls) and phases[:2] == ["startup-skill", "startup-list"]
-        return ok, "current startup did not load the skill and list panes"
+        skill = CURRENT_SKILL if variant == "current" else FIXTURES / "thin-skill.md"
+        body = skill.read_text(encoding="utf-8").strip()
+        messages = requests[1]["request"]["messages"] if len(requests) > 1 else []
+        ok = (
+            required.issubset(calls)
+            and phases[:2] == ["startup-skill", "startup-list"]
+            and "This session runs in ZenTerm pane t-eval" in system
+            and any(m.get("role") == "tool" and body in text_of(m.get("content")) for m in messages)
+        )
+        return ok, "baseline context, skill content or pane list missing"
     required = {
         ("guide", "skill"),
         ("context", "--agent", "pi", "--native"),
