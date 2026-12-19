@@ -122,6 +122,11 @@ struct WorkspaceOrder {
     }
 
     func landing(afterClosing closing: WorkspaceID, skipping folded: Set<String?> = []) -> WorkspaceID? {
+        for section in sections where !folded.contains(section.machine) {
+            let peers = section.entries.compactMap(\.workspaceID)
+            guard peers.count > 1, let index = peers.firstIndex(of: closing) else { continue }
+            return peers[(index + 1)...].first ?? peers[..<index].last
+        }
         let all = navigableWorkspaces
         guard let index = all.firstIndex(of: closing) else { return nil }
         let after = all[(index + 1)...]

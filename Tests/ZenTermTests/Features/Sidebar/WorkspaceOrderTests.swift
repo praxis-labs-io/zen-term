@@ -242,7 +242,7 @@ final class WorkspaceOrderTests: XCTestCase {
         XCTAssertNil(order.stop(after: id(2), -1, skipping: [nil, "air", "mini"]))
     }
 
-    func test_landingAfterClosing_prefersAdjacentUnfolded_andFallsBackToFullOrderWhenNoneRemain() {
+    func test_landingAfterClosing_prefersSameMachineThenUnfoldedThenFullOrder() {
         let order = WorkspaceOrder(
             [
                 repo(1, on: nil, at: "/a"), repo(2, on: nil, at: "/b"),
@@ -251,7 +251,12 @@ final class WorkspaceOrderTests: XCTestCase {
             ],
             machines: listed("air", "mini"))
 
-        XCTAssertEqual(order.landing(afterClosing: id(2), skipping: ["air"]), id(5))
+        XCTAssertEqual(order.landing(afterClosing: id(1)), id(2))
+        XCTAssertEqual(order.landing(afterClosing: id(2)), id(1))
+        XCTAssertEqual(order.landing(afterClosing: id(3)), id(4))
+        XCTAssertEqual(order.landing(afterClosing: id(4)), id(3))
+        XCTAssertEqual(order.landing(afterClosing: id(5)), id(4))
+        XCTAssertEqual(order.landing(afterClosing: id(2), skipping: ["air"]), id(1))
         XCTAssertEqual(order.landing(afterClosing: id(2), skipping: ["air", "mini"]), id(1))
         XCTAssertEqual(order.landing(afterClosing: id(3), skipping: ["air"]), id(5))
         XCTAssertEqual(order.landing(afterClosing: id(3), skipping: ["air", "mini"]), id(2))
