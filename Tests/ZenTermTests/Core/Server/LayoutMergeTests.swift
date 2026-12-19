@@ -166,52 +166,212 @@ struct LayoutMergeTests {
             ])
     }
 
-    @Test func aTabBothChangedTakesThisMacsVersionWhole() {
-        let base = Self.tab("/a/1")
-        var mine = Self.split(base)
-        mine.drawers.bottom = LayoutDocument.Terminal(cwd: "/drawer")
-        var stored = base
-        stored.floats = [LayoutDocument.Float(pane: LayoutDocument.Terminal(cwd: "/float"))]
-        let workspace = Self.workspace("/a", tabs: [base])
-        var mineWorkspace = workspace
-        mineWorkspace.tabs = [mine]
-        var storedWorkspace = workspace
-        storedWorkspace.tabs = [stored]
-
-        let merged = Self.merged(base: [workspace], mine: [mineWorkspace], stored: [storedWorkspace])
-
-        #expect(merged.flatMap(\.tabs) == [mine])
+    private static func leaf(_ address: String) -> LayoutDocument.Pane {
+        .leaf(LayoutDocument.Terminal(cwd: "/a", terminal: address))
     }
 
-    @Test func aRemovalElsewhereBeatsAChangeHere() {
-        let tab = Self.tab("/b/1")
-        let kept = Self.tab("/b/2")
-        let base = Self.workspace("/b", tabs: [tab, kept])
-        var mine = base
-        mine.tabs = [Self.split(tab), kept]
-        var stored = base
-        stored.tabs = [kept]
+    private static func beside(
+        _ a: LayoutDocument.Pane, _ b: LayoutDocument.Pane, _ axis: LayoutDocument.Axis = .vertical
+    ) -> LayoutDocument.Pane {
+        .split(axis: axis, ratio: 0.5, a: a, b: b)
+    }
+
+    private static func float(_ address: String) -> LayoutDocument.Float {
+        LayoutDocument.Float(pane: LayoutDocument.Terminal(cwd: "/a", terminal: address))
+    }
+
+    private static func changing(_ tab: Tab, _ change: (inout Tab) -> Void) -> Tab {
+        var tab = tab
+        change(&tab)
+        return tab
+    }
+
+    private static func mergedTabs(base: [Tab], mine: [Tab], stored: [Tab]) -> [Tab] {
+        let workspace = workspace("/a", tabs: base)
+        let holding = { (tabs: [Tab]) in
+            var held = workspace
+            held.tabs = tabs
+            return [held]
+        }
+        return merged(base: [workspace], mine: holding(mine), stored: holding(stored)).flatMap(\.tabs)
+    }
+
+    private static func served(_ panes: LayoutDocument.Pane) -> Tab {
+        changing(tab("/a")) { $0.panes = panes }
+    }
+
+    @Test func aTabBothChangedTakesEachSidesChange() {
+        let base = Self.served(Self.leaf("t1"))
+        let drawer = LayoutDocument.Terminal(cwd: "/a", terminal: "t3")
+        let mine = Self.changing(base) {
+            $0.name = "Mine"
+            $0.drawers.bottom = drawer
+            $0.floats = [Self.float("t4")]
+        }
+        let stored = Self.changing(base) {
+            $0.panes = Self.beside(Self.leaf("t1"), Self.leaf("t2"))
+            $0.floats = [Self.float("t5")]
+        }
+
+        let expected = Self.changing(stored) {
+            $0.name = "Mine"
+            $0.drawers.bottom = drawer
+            $0.floats = [Self.float("t5"), Self.float("t4")]
+        }
+        #expect(Self.mergedTabs(base: [base], mine: [mine], stored: [stored]) == [expected])
+    }
+
+    @Test func aTreeBothChangedKeepsEachSidesSplit_besideThePaneItSplit() {
+        let base = Self.served(Self.beside(Self.leaf("t1"), Self.leaf("t2")))
+        let mine = Self.changing(base) {
+            $0.panes = Self.beside(Self.beside(Self.leaf("t3"), Self.leaf("t1"), .horizontal), Self.leaf("t2"))
+        }
+        let stored = Self.changing(base) {
+            $0.panes = Self.beside(Self.leaf("t1"), Self.beside(Self.leaf("t2"), Self.leaf("t4"), .horizontal))
+        }
+
+        let merged = Self.mergedTabs(base: [base], mine: [mine], stored: [stored])
 
         #expect(
-            Self.merged(
-                base: [a, base], mine: [Self.renamed(a, name: "Mine", pinnedName: nil), mine], stored: [stored]) == [
-                    stored
-                ])
+            merged.map(\.panes) == [
+                Self.beside(
+                    Self.beside(Self.leaf("t3"), Self.leaf("t1"), .horizontal),
+                    Self.beside(Self.leaf("t2"), Self.leaf("t4"), .horizontal))
+            ])
     }
 
-    @Test func aRemovalHereBeatsAChangeElsewhere() {
-        let tab = Self.tab("/b/1")
-        let kept = Self.tab("/b/2")
-        let base = Self.workspace("/b", tabs: [tab, kept])
-        var mine = base
-        mine.tabs = [kept]
-        var stored = base
-        stored.tabs = [Self.split(tab), kept]
+    @Test func severalPanesAddedHereKeepTheirArrangement() {
+        let base = Self.served(Self.leaf("t1"))
+        let added = Self.beside(Self.leaf("t3"), Self.leaf("t4"), .horizontal)
+        let mine = Self.changing(base) { $0.panes = Self.beside(Self.leaf("t1"), added) }
+        let stored = Self.changing(base) { $0.panes = Self.beside(Self.leaf("t2"), Self.leaf("t1")) }
 
-        let merged = Self.merged(
-            base: [a, base], mine: [mine], stored: [Self.renamed(a, name: "Theirs", pinnedName: nil), stored])
+        let merged = Self.mergedTabs(base: [base], mine: [mine], stored: [stored])
 
-        #expect(merged == [mine])
+        #expect(merged.map(\.panes) == [Self.beside(Self.leaf("t2"), Self.beside(Self.leaf("t1"), added))])
+    }
+
+    @Test func aPaneClosedOnEitherSideGoes_andThePanesAddedStay() {
+        let base = Self.served(Self.beside(Self.leaf("t1"), Self.leaf("t2")))
+        let closed = Self.changing(base) { $0.panes = Self.leaf("t2") }
+        let split = Self.changing(base) {
+            $0.panes = Self.beside(Self.beside(Self.leaf("t1"), Self.leaf("t3")), Self.leaf("t2"))
+        }
+
+        let expected = [Set(["t2", "t3"])]
+        for (mine, stored) in [(closed, split), (split, closed)] {
+            let merged = Self.mergedTabs(base: [base], mine: [mine], stored: [stored])
+            #expect(merged.map { Set($0.terminals.compactMap(\.terminal)) } == expected)
+        }
+    }
+
+    @Test func aPageAddedElsewhereStaysWhenAFloatIsAddedHere() {
+        let base = Self.served(Self.leaf("t1"))
+        let page = LayoutDocument.Pane.leaf(.init(cwd: "/a", page: .init(url: "https://example.com", token: 5)))
+        let mine = Self.changing(base) { $0.floats = [Self.float("t2")] }
+        let stored = Self.changing(base) { $0.panes = Self.beside(Self.leaf("t1"), page) }
+
+        let merged = Self.mergedTabs(base: [base], mine: [mine], stored: [stored])
+
+        #expect(merged == [Self.changing(stored) { $0.floats = [Self.float("t2")] }])
+    }
+
+    @Test func aTerminalBothSidesPlacedIsHeldOnce_inTheTreeOverAFloat() {
+        let base = Self.served(Self.leaf("t1"))
+        let floating = Self.changing(base) { $0.floats = [Self.float("t2")] }
+        let split = Self.changing(base) { $0.panes = Self.beside(Self.leaf("t1"), Self.leaf("t2")) }
+
+        #expect(Self.mergedTabs(base: [base], mine: [floating], stored: [split]) == [split])
+        #expect(Self.mergedTabs(base: [base], mine: [split], stored: [floating]) == [split])
+        #expect(Self.mergedTabs(base: [base], mine: [floating], stored: [floating]) == [floating])
+    }
+
+    @Test func aPaneWhoseAddressArrivedHereIsHeldOnce() {
+        let base = Self.tab("/a")
+        let mine = Self.changing(base) { $0.panes = Self.leaf("t1") }
+        let stored = Self.changing(base) {
+            $0.panes = Self.beside(base.panes, Self.leaf("t2"))
+        }
+
+        let merged = Self.mergedTabs(base: [base], mine: [mine], stored: [stored])
+
+        #expect(merged.map { Set($0.terminals.map(\.terminal)) } == [["t1", "t2"]])
+        #expect(merged.map(\.terminals.count) == [2])
+    }
+
+    @Test func theMainPaneStaysTheSamePane_whenAnotherSideSplitsBeforeIt() {
+        let base = Self.changing(Self.served(Self.beside(Self.leaf("t1"), Self.leaf("t2")))) {
+            $0.recipe = LayoutDocument.Recipe(tab: 0, mainPane: 1)
+        }
+        let mine = Self.changing(base) {
+            $0.panes = Self.beside(Self.leaf("t1"), Self.beside(Self.leaf("t2"), Self.leaf("t3")))
+        }
+        let stored = Self.changing(base) {
+            $0.panes = Self.beside(Self.beside(Self.leaf("t4"), Self.leaf("t1")), Self.leaf("t2"))
+            $0.recipe = LayoutDocument.Recipe(tab: 0, mainPane: 2)
+        }
+
+        let merged = Self.mergedTabs(base: [base], mine: [mine], stored: [stored])
+
+        #expect(merged.map(\.recipe) == [LayoutDocument.Recipe(tab: 0, mainPane: 2)])
+        #expect(merged.map { $0.panes.terminals[2].terminal } == ["t2"])
+    }
+
+    @Test func aTabWhosePanesTheTwoSidesClosedBetweenThemGoes() {
+        let base = Self.served(Self.beside(Self.leaf("t1"), Self.leaf("t2")))
+        let kept = Self.tab("/kept")
+        let mine = Self.changing(base) { $0.panes = Self.leaf("t1") }
+        let stored = Self.changing(base) { $0.panes = Self.leaf("t2") }
+
+        #expect(Self.mergedTabs(base: [base, kept], mine: [mine, kept], stored: [stored, kept]) == [kept])
+    }
+
+    @Test func aTabClosedOnOneSideGoes_whenTheOtherAddedNoPane() {
+        let base = Self.served(Self.leaf("t1"))
+        let kept = Self.tab("/kept")
+        let changed = Self.changing(base) {
+            $0.name = "Renamed"
+            $0.floats = [Self.float("t2")]
+        }
+
+        #expect(Self.mergedTabs(base: [base, kept], mine: [kept], stored: [changed, kept]) == [kept])
+        #expect(Self.mergedTabs(base: [base, kept], mine: [changed, kept], stored: [kept]) == [kept])
+    }
+
+    @Test func aTabClosedOnOneSideKeepsOnlyThePanesTheOtherAdded() {
+        let base = Self.served(Self.leaf("t1"))
+        let kept = Self.tab("/kept")
+        let split = Self.changing(base) { $0.panes = Self.beside(Self.leaf("t1"), Self.leaf("t2")) }
+        let left = Self.changing(base) { $0.panes = Self.leaf("t2") }
+
+        #expect(Self.mergedTabs(base: [base, kept], mine: [kept], stored: [split, kept]) == [left, kept])
+        #expect(Self.mergedTabs(base: [base, kept], mine: [split, kept], stored: [kept]) == [left, kept])
+    }
+
+    @Test func aPaneAddedToAClosedTabIsHeldOnce_whenTheOtherSideShowsItElsewhere() {
+        let base = Self.served(Self.leaf("t1"))
+        let split = Self.changing(base) { $0.panes = Self.beside(Self.leaf("t1"), Self.leaf("t2")) }
+        let reopened = Self.served(Self.leaf("t2"))
+
+        #expect(Self.mergedTabs(base: [base], mine: [reopened], stored: [split]) == [reopened])
+    }
+
+    @Test func aTabBothSidesAddedKeepsTheOtherSidesSplit() {
+        let mine = Self.served(Self.leaf("t1"))
+        let stored = Self.changing(mine) { $0.panes = Self.beside(Self.leaf("t1"), Self.leaf("t2")) }
+
+        #expect(Self.mergedTabs(base: [], mine: [mine], stored: [stored]) == [stored])
+    }
+
+    @Test func aWorkspaceClosedHereKeepsATabAddedElsewhere() {
+        let added = Self.tab("/b/new")
+        var stored = b
+        stored.tabs.append(added)
+
+        let merged = Self.merged(base: [a, b], mine: [a], stored: [a, stored])
+
+        #expect(merged.map(\.key) == [a.key, b.key])
+        #expect(merged.last?.tabs == [added])
     }
 
     @Test func aWorkspaceWhoseTabsTheTwoSidesRemovedBetweenThemGoes_soTheMergeStaysReadable() throws {

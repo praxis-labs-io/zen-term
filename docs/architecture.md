@@ -1926,8 +1926,11 @@ reports none.
   writes at the version its caller names and throws `DocumentConflict` when another writer
   moved the document past it. `LayoutSyncSlot` keeps the version, the stored copy and this Mac's
   last capture as the base. On a conflict it rereads, `LayoutMerge` reapplies this Mac's change
-  since the base onto the stored copy by workspace and tab key, and it writes again, up to five
-  times. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
+  since the base onto the stored copy by workspace key, tab key and pane, and it writes again, up to five
+  times. `LayoutTabMerge` tells panes apart by terminal address or page token: a pane either Mac added
+  stays, one either Mac closed goes, and a terminal both placed is held once, in the tree over a drawer
+  over a float. A tab or workspace one Mac closed stays with only the panes another added to its trees
+  meanwhile. When both changed the tree, the stored one's split ratios stand. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
   edits as its change. Any field change an older app cannot ignore bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
@@ -2051,7 +2054,7 @@ reports none.
   `zen.parent` is set. Without a
   `zen.tab` it splits nothing. Only `tab` makes a tab under its `zen.tab` key: a float or split
   whose tab is not here waits unplaced until a layout brings that tab, since a tab made here
-  under the key would replace the real one's panes when the document merges. A terminal with no
+  under the key would merge its pane into the real one's tree. A terminal with no
   `zen.place` and a `zen.tab` whose `zen.started-by` names another app's server waits unplaced
   even when its tab is open here, so a float adoption never races and overwrites that app's
   split or drawer write. `workspace` makes
@@ -2081,8 +2084,7 @@ reports none.
   new tab in its `zen.workspace`, taking `zen.tab` unless it is this Mac's terminal and a tab
   with that key is open in any window, in which case `OrphanPlacement.tabKey` hashes `zen.tab`
   with the terminal's address. Another machine's terminal opens a new tab only with a `zen.tab` key, so every Mac
-  adopts it into the same tab, and the tab-level merge of their writes keeps one Mac's whole
-  tab, so the document holds the terminal once. Failing both, one with a
+  adopts it into the same tab, and the merge of their writes holds the terminal once. Failing both, one with a
   `zen.pane` token opens as a new tab in the first window's active workspace. One with no
   token and no `zen.workspace` takes the configured workspace whose folder holds its working
   folder, the deepest one in any window, compared with symlinks resolved off the main
