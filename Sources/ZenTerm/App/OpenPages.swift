@@ -1,5 +1,7 @@
 import AppKit
+import PageKit
 import TabKit
+import TerminalKit
 
 // The pages open across the app's windows, as a page's address list offers them.
 @MainActor
@@ -39,25 +41,47 @@ enum OpenPages {
 
     // In a new tab of a workspace on the page's machine, opening one there when no window has it.
     static func open(_ recent: RecentPage, from window: WindowController) {
+        open(recent.address.absoluteString, on: recent.machine, from: window)
+    }
+
+    private static func open(_ address: String, on machine: String?, from window: WindowController) {
         let others = window.controlCoordinator.familyWindows.filter { $0 !== window }
         for holder in [window] + others {
-            guard let workspace = holder.workspaces.first(where: { $0.machineID == recent.machine }) else { continue }
+            guard let workspace = holder.workspaces.first(where: { $0.machineID == machine }) else { continue }
             guard !window.offline.refuses(workspace, .openTab) else { return }
-            openTab(of: recent, in: workspace, of: holder).map { holder.focusPage($0.pane, in: $0.tab) }
+            openTab(of: address, in: workspace, of: holder).map { holder.focusPage($0.pane, in: $0.tab) }
             if !holder.window.isKeyWindow { holder.window.makeKeyAndOrderFront(nil) }
             return
         }
-        window.workspacesCoordinator.openWorkspace(on: recent.machine, config: nil) { [weak window] workspace in
+        window.workspacesCoordinator.openWorkspace(on: machine, config: nil) { [weak window] workspace in
             guard let window else { return }
-            openTab(of: recent, in: workspace, of: window).map { workspace.select($0.tab) }
+            openTab(of: address, in: workspace, of: window).map { workspace.select($0.tab) }
         }
     }
 
+    // In a new tab of the clicked pane's workspace, as the person's own page. A float's program can run on a machine its
+    // workspace is not on, and a loopback page there has to load from the program's machine.
+    static func open(_ link: RemoteWebLink, clickedIn surface: TerminalSurface, of window: WindowController) {
+        let holder = window.workspaces.first { $0.allSurfaces.contains { $0 === surface } }
+        let isWindowFloat = window.floats.allSurfaces.contains { $0 === surface }
+        guard let workspace = holder ?? (isWindowFloat ? window.activeWorkspace : nil) else { return }
+        guard reaches(link, from: workspace.machineID) else {
+            let machine = window.listMachines?().first { $0.name == link.machine }?.id ?? link.machine
+            return open(link.url.absoluteString, on: machine, from: window)
+        }
+        guard !window.offline.refuses(workspace, .openTab) else { return }
+        openTab(of: link.url.absoluteString, in: workspace, of: window).map { window.focusPage($0.pane, in: $0.tab) }
+    }
+
+    static func reaches(_ link: RemoteWebLink, from machineID: String?) -> Bool {
+        !PageAddress.isLoopback(link.url) || machineID.map(MachineNames.name) == MachineNames.name(link.machine)
+    }
+
     private static func openTab(
-        of recent: RecentPage, in workspace: WorkspaceController, of window: WindowController
+        of address: String, in workspace: WorkspaceController, of window: WindowController
     ) -> (tab: TabID, pane: Int)? {
         window.openPageTab(
-            in: workspace.id, page: .init(address: recent.address.absoluteString),
+            in: workspace.id, page: .init(address: address),
             cwd: workspace.folder)
     }
 }

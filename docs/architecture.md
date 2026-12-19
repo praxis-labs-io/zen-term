@@ -257,6 +257,13 @@ fixtures live in `ZenTermAppTestSupport`.
   inside the brackets, where zsh inserts it as text.
 - **Links open on ⌘-click only**; ⌘-hover shows `LinkPreviewView`, with control, zero-width
   and direction-changing characters written out as `\u{XXXX}`.
+- **⌘-click reaches a web link under a captured mouse only in a pane on another machine.** While a
+  program captures the mouse, libghostty looks for links only under Shift. `CapturedLinkPointer`
+  adds Shift for that look alone. It keeps a press on a web link from the program, and the release
+  opens the link if ⌘ is still held and the pointer never left the cell. Every other press, drag and
+  scroll reaches the program as before. libghostty ignores a position within a pixel of the one it
+  holds, so each look retires the pointer first. A program on SGR pixel reports (mode 1016) sees
+  each look as a Shift motion.
 - **A program's link is checked before it opens.** libghostty marks an OSC 8 link `OSC8` and a
   link it found in the text `UNKNOWN`. `ClickedLink` opens a found link as clicked. A program's
   link opens on its own only for `http` and `https` with a host and `mailto` with an address.
@@ -1742,12 +1749,18 @@ reports none.
   there, else `/`.
 - **A file link in a pane on another machine opens a copy from that machine.** libghostty
   resolves a path against this Mac's files, so `ClickedLink` opens only a link with a scheme
-  other than `file` itself, and hands a path or `file://` link in a pane with a machine to the
+  other than `file`, `http` and `https` itself, and hands a path or `file://` link in a pane with a machine to the
   chrome as a `RemoteFileLink`, left as clicked: a relative one joins the pane's `foreground`
   folder. `RemoteFileOpener` fetches a regular file with one `sh` script through `machine.exec`,
   capped at the 8 MB of output `machine.exec` keeps, writes a read-only, quarantined copy under
   `ZenTerm/Remote Files/<machine>/` in this Mac's temp folder, and opens it. Anything else, or an
   unreachable machine, opens nothing and shows a toast.
+- **A web link in a pane on another machine opens a page in this app.** Once `ProgramLinkPolicy`
+  lets it open, `ClickedLink` hands it to the chrome as a `RemoteWebLink`, a turn later, since
+  libghostty reports the click holding its renderer lock. `OpenPages` opens it in a new tab of the
+  clicked pane's workspace with no parent, so it is the person's page, and a loopback address rides
+  that workspace's forward. A float's program can run on a machine its workspace is not on. A
+  loopback link there opens in a workspace on the program's machine instead.
 - **`zen` talks to its machine's server, and to the app for the screen.** A verb both can answer
   goes to the app while one answers, so `zen` behaves as it does with a window open, else to the
   server, and the two answers differ as `docs/control-protocol.md` says. A pane that found the

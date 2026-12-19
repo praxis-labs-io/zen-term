@@ -11,7 +11,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
     var surfacePtr: ghostty_surface_t?
     private var lastTitle = ""
     private var lastCwd: URL?
-    private var machine: String?
+    private(set) var machine: String?
 
     private(set) var wantsSecureInput = false
     private var secureInputID: ObjectIdentifier { ObjectIdentifier(self) }
@@ -635,7 +635,7 @@ final class GhosttySurface: NSObject, TerminalSurface {
             openURL(action.action.open_url)
             return true
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
-            delegate?.surface(self, hoveredLinkDidChange: Self.hoveredLink(action.action.mouse_over_link))
+            hostView.linkPointer.hoverChanged(to: Self.hoveredLink(action.action.mouse_over_link))
             return true
         case GHOSTTY_ACTION_SECURE_INPUT:
             setSecureInput(for: action.action.secure_input)

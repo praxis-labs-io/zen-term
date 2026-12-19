@@ -967,6 +967,9 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
         onSurfaceEvent?(s, .openRemoteFile(link))
     }
+    func surface(_ s: TerminalSurface, wantsToOpenRemotePage link: RemoteWebLink) {
+        onSurfaceEvent?(s, .openRemotePage(link))
+    }
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         onSurfaceEvent?(s, .heldLink(link))
     }

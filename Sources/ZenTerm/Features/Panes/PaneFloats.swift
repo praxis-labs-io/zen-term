@@ -180,6 +180,9 @@ extension PaneFloats: TerminalSurfaceDelegate {
     func surface(_ s: TerminalSurface, wantsToOpenRemoteFile link: RemoteFileLink) {
         presenter?.surface(s, wantsToOpenRemoteFile: link)
     }
+    func surface(_ s: TerminalSurface, wantsToOpenRemotePage link: RemoteWebLink) {
+        presenter?.surface(s, wantsToOpenRemotePage: link)
+    }
     func surface(_ s: TerminalSurface, heldLink link: HeldLink) {
         presenter?.surface(s, heldLink: link)
     }

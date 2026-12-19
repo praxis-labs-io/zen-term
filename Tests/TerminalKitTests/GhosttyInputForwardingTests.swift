@@ -290,14 +290,14 @@ final class GhosttyInputForwardingTests: XCTestCase {
         ]
         for (buttonNumber, button) in expected {
             XCTAssertEqual(
-                GhosttyHostView.mouseButton(for: buttonNumber), button,
+                NSEvent.ghosttyMouseButton(for: buttonNumber), button,
                 "AppKit button \(buttonNumber)")
         }
     }
 
     func test_aButtonWithNoTerminalEquivalentMapsToUnknown() {
-        XCTAssertEqual(GhosttyHostView.mouseButton(for: 11), GHOSTTY_MOUSE_UNKNOWN)
-        XCTAssertEqual(GhosttyHostView.mouseButton(for: -1), GHOSTTY_MOUSE_UNKNOWN)
+        XCTAssertEqual(NSEvent.ghosttyMouseButton(for: 11), GHOSTTY_MOUSE_UNKNOWN)
+        XCTAssertEqual(NSEvent.ghosttyMouseButton(for: -1), GHOSTTY_MOUSE_UNKNOWN)
     }
 
     private func sided(_ named: NSEvent.ModifierFlags, _ side: UInt) -> NSEvent.ModifierFlags {
