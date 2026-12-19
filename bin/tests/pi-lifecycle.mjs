@@ -1,5 +1,7 @@
 // node bin/tests/pi-lifecycle.mjs <installed @earendil-works/pi-coding-agent directory>
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,7 +9,14 @@ import { after, test } from 'node:test';
 
 const root = resolve(process.argv[2]);
 const cwd = await mkdtemp(join(tmpdir(), 'pi-lifecycle-'));
-after(() => rm(cwd, { recursive: true, force: true }));
+let stopServer;
+after(async () => {
+  try {
+    stopServer?.();
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
 process.env.PI_CODING_AGENT_DIR = cwd;
 const { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager, ModelRuntime } =
   await import(join(root, 'dist/index.js'));
@@ -60,7 +69,7 @@ async function probe(boundary, act) {
     const ctx = await Promise.race([entered.promise, run.then(() => assert.fail('Pi settled before the gate'))]);
     const enqueue = () => api.sendMessage({ customType: 'probe', display: false, content: 'result' },
       { deliverAs: 'followUp', triggerTurn: true });
-    await act({ ctx, session, gate, enqueue, settled, run, fake, queues });
+    await act({ api, ctx, session, gate, enqueue, settled, run, fake, queues });
   } finally {
     gate.resolve('cleanup');
     session.dispose();
@@ -126,3 +135,58 @@ test('custom follow-up skips queue notifications; explicit release delivers once
     assert.equal(session.messages.filter(m => m.customType === 'probe').length, 1);
     assert.deepEqual(settled, [false]);
   }));
+
+// Optional live contract: pass the server and zen executables after the Pi directory.
+if (process.argv[3] && process.argv[4]) {
+  const server = resolve(process.argv[3]);
+  const zen = resolve(process.argv[4]);
+  for (const key of ['HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'ZEN_CONTROL_SOCK', 'ZEN_PANE']) delete process.env[key];
+  process.env.HC_SESSION = 'pi-' + randomUUID().slice(0, 12);
+  const hc = (...args) => JSON.parse(execFileSync(server, args, { cwd, encoding: 'utf8', timeout: 15000 }));
+  stopServer = () => hc('server', 'stop', '--json');
+
+  for (const mode of ['finish', 'cancel', 'reload']) {
+    test(`released turn: ${mode} a target-only wait`, { timeout: 30000 }, () =>
+      probe('turn_end', async ({ api, gate, enqueue, run, session, fake, settled }) => {
+        const program = ['--', '/bin/sh', '-c', 'read -r line && echo complete'];
+        const parent = hc('run', '--bg', '--label', 'zen.place=tab', ...program).address;
+        const child = hc('run', '--bg', '--parent', parent, '--no-notify', '--label', 'zen.place=float',
+          '--label', 'zen.parent=' + parent, ...program).address;
+        const controller = new AbortController();
+        api.on('session_shutdown', () => controller.abort());
+        const done = Promise.withResolvers();
+        api.on('agent_settled', () => { if (settled.length === 3) done.resolve(); });
+        const args = ['wait', child, '--target-only', '--timeout', '600'];
+        const wait = () => api.exec('/usr/bin/env', ['HC_TERMINAL_ID=' + parent, 'CFFIXED_USER_HOME=' + cwd, zen, ...args],
+          { signal: controller.signal, timeout: 15000 });
+        const pending = wait().then(result => {
+          if (controller.signal.aborted) return;
+          assert.equal(result.code, 0, result.stderr);
+          assert.equal(JSON.parse(result.stdout).reason, 'exited');
+          enqueue();
+        });
+        try {
+          gate.resolve();
+          await run;
+          await session.prompt('unrelated request');
+          assert.deepEqual(settled, [false, false]);
+          assert.equal(fake.state.callCount, 2);
+          if (mode === 'reload') await session.reload();
+          if (mode === 'cancel') controller.abort();
+          if (mode !== 'finish') {
+            assert.equal(controller.signal.aborted, true);
+            await pending;
+          }
+          hc('send', child, 'release');
+          await pending;
+          if (mode === 'finish') await done.promise;
+          else assert.equal(hc('wait', child, '--timeout', '5').exit_code, 0);
+          assert.equal(fake.state.callCount, mode === 'finish' ? 3 : 2);
+          assert.equal(session.messages.filter(m => m.customType === 'probe').length, mode === 'finish' ? 1 : 0);
+        } finally {
+          controller.abort();
+          await pending;
+        }
+      }));
+  }
+}
