@@ -75,7 +75,7 @@ final class SettingsGeneralSection: SettingsFormSection {
         let update = AppButton(title: "Update", variant: .muted)
         setup.isKeyboardFocusable = true
         update.isKeyboardFocusable = true
-        let caption = "Teach \(agent.displayName) to use zen" + (agent == .pi ? " (beta)" : "")
+        let caption = "Teach \(agent.displayName) to use zen" + (agent == .agy ? " (beta)" : "")
         addCustomRow(
             key: Self.setupKey(for: agent), caption: caption,
             description: setupDescription(for: agent, state: .notInstalled), control: setup, focusStop: setup,
