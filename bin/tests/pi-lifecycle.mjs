@@ -149,7 +149,7 @@ if (process.argv[3] && process.argv[4]) {
     test(`released turn: ${mode} a target-only wait`, { timeout: 30000 }, () =>
       probe('turn_end', async ({ api, gate, enqueue, run, session, fake, settled }) => {
         const program = ['--', '/bin/sh', '-c', 'read -r line && echo complete'];
-        const parent = hc('run', '--bg', '--label', 'zen.place=tab', ...program).address;
+        const parent = hc('run', '--bg', '--label', 'zen.place=tab', '--', '/bin/cat').address;
         const child = hc('run', '--bg', '--parent', parent, '--no-notify', '--label', 'zen.place=float',
           '--label', 'zen.parent=' + parent, ...program).address;
         const controller = new AbortController();
@@ -157,10 +157,12 @@ if (process.argv[3] && process.argv[4]) {
         const done = Promise.withResolvers();
         api.on('agent_settled', () => { if (settled.length === 3) done.resolve(); });
         const args = ['wait', child, '--target-only', '--timeout', '600'];
-        const wait = () => api.exec('/usr/bin/env', ['HC_TERMINAL_ID=' + parent, 'CFFIXED_USER_HOME=' + cwd, zen, ...args],
-          { signal: controller.signal, timeout: 15000 });
-        const pending = wait().then(result => {
-          if (controller.signal.aborted) return;
+        const pending = api.exec('/usr/bin/env', ['HC_TERMINAL_ID=' + parent, 'CFFIXED_USER_HOME=' + cwd, zen, ...args],
+          { signal: controller.signal, timeout: 15000 }).then(result => {
+          if (controller.signal.aborted) {
+            assert.equal(result.killed, true);
+            return;
+          }
           assert.equal(result.code, 0, result.stderr);
           assert.equal(JSON.parse(result.stdout).reason, 'exited');
           enqueue();
@@ -168,6 +170,9 @@ if (process.argv[3] && process.argv[4]) {
         try {
           gate.resolve();
           await run;
+          const sibling = hc('run', '--bg', '--parent', parent, '--no-notify', '--', server, 'send', parent, 'unrelated news');
+          assert.equal(hc('wait', sibling.address, '--timeout', '5').exit_code, 0);
+          assert.match(execFileSync(server, ['read', parent], { cwd, encoding: 'utf8', timeout: 5000 }), /unrelated news/);
           await session.prompt('unrelated request');
           assert.deepEqual(settled, [false, false]);
           assert.equal(fake.state.callCount, 2);
@@ -175,7 +180,9 @@ if (process.argv[3] && process.argv[4]) {
           if (mode === 'cancel') controller.abort();
           if (mode !== 'finish') {
             assert.equal(controller.signal.aborted, true);
+            const deadline = AbortSignal.timeout(5000);
             await pending;
+            assert.equal(deadline.aborted, false, 'waiter outlived cancellation');
           }
           hc('send', child, 'release');
           await pending;
