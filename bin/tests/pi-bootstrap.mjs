@@ -41,6 +41,7 @@ function session(tools = ['bash']) {
     REQUIRED_DELAY: '',
   });
   const handlers = {}, warnings = [], commands = {}, statuses = new Map();
+  const registered = {}, waits = [], messages = [];
   const ctx = { mode: 'tui', hasUI: true, ui: {
     notify: text => warnings.push(text),
     setStatus: (key, text) => text ? statuses.set(key, text) : statuses.delete(key),
@@ -48,18 +49,29 @@ function session(tools = ['bash']) {
   install({
     on: (name, fn) => { handlers[name] = fn; },
     registerCommand: (name, command) => { commands[name] = command; },
+    registerTool: tool => { registered[tool.name] = tool; },
+    exec: (cmd, args, options) => {
+      const pending = Promise.withResolvers();
+      waits.push({ cmd, args, options, ...pending });
+      return pending.promise;
+    },
+    sendMessage: (message, options) => messages.push({ message, options }),
     getActiveTools: () => tools,
   });
   return {
-    warnings, statuses,
+    warnings, statuses, waits, messages, ctx,
+    dialog: open => handlers[open ? 'ui_prompt_start' : 'ui_prompt_end']({}, ctx),
+    watch: (page = 42, url = '/callback', signal) =>
+      registered.zen_watch.execute('call', { page, url }, signal, undefined, ctx),
     command: (args = '', mode = 'tui') => commands.zen.handler(args, { ...ctx, mode }),
     branch: () => handlers.session_tree({}, ctx),
     enableBash: () => tools.push('bash'),
     start: () => handlers.session_start({}, ctx),
     stop: () => handlers.session_shutdown?.({}, ctx),
     async prompt() {
-      const options = { sections: { other: 'keep' }, selectedTools: tools };
+      const options = { sections: { other: 'keep' }, selectedTools: [...tools] };
       const result = await handlers.before_agent_start({ systemPromptOptions: options }, ctx);
+      ctx.selected = options.selectedTools;
       await handlers.turn_start?.({}, ctx);
       assert.equal(options.sections.other, 'keep');
       return { policy: options.sections.zenterm, message: result?.message };
@@ -97,6 +109,104 @@ function children(parent = {}) {
     { address: 'dev/t6', parent_address: 't1', busy: true },
   ] }] }] }] });
 }
+
+async function interactive(parent = {}, mode = 'tui', tools = ['bash', 'zen_watch']) {
+  const pi = session(tools);
+  pi.ctx.mode = mode;
+  children(parent);
+  const list = JSON.parse(process.env.PANES);
+  list.windows[0].workspaces[0].tabs[0].panes.push(
+    { kind: 'page', token: 42, parent_address: 't1' },
+    { kind: 'page', token: 43, parent_address: 't9' });
+  process.env.PANES = JSON.stringify(list);
+  await pi.start();
+  await pi.prompt();
+  return pi;
+}
+
+const drain = () => new Promise(resolve => setImmediate(resolve));
+const match = { code: 0, stdout: JSON.stringify({ reason: 'url', url: 'https://site/callback?secret', pane: { token: 42 } }) };
+
+test('only interactive roots with Bash can use the watch tool', async () => {
+  for (const params of [[{ parent_address: 't3' }], [{ parent: 31 }], [{}, 'rpc'], [{}, 'tui', ['zen_watch']]]) {
+    const pi = await interactive(...params);
+    assert.ok(!pi.ctx.selected.includes('zen_watch'));
+    await assert.rejects(pi.watch());
+    assert.equal(pi.waits.length, 0);
+  }
+});
+
+test('one owned redirect wait returns pending, accepts another prompt, then wakes once without the URL', async () => {
+  const pi = await interactive();
+  assert.ok(pi.ctx.selected.includes('zen_watch'));
+  for (const args of [[43], [42, ''], [42, '--help'], [42, '/callback?secret']]) await assert.rejects(pi.watch(...args));
+  assert.equal(pi.waits.length, 0);
+  const result = await pi.watch();
+  assert.match(result.content[0].text, /pending/i);
+  assert.match(pi.statuses.get('zen'), /42/);
+  await assert.rejects(pi.watch());
+  await pi.prompt();
+  assert.equal(pi.waits.length, 1);
+  const [wait] = pi.waits;
+  assert.equal(wait.cmd, 'zen');
+  assert.deepEqual(wait.args, ['wait', '42', '--url', '/callback', '--target-only', '--timeout', '600']);
+  assert.equal(pi.messages.length, 0);
+  wait.resolve(match);
+  await drain();
+  assert.equal(pi.statuses.size, 0);
+  assert.equal(pi.messages.length, 1);
+  assert.deepEqual(pi.messages[0].options, { deliverAs: 'followUp', triggerTurn: true });
+  assert.match(pi.messages[0].message.content, /matched/);
+  assert.doesNotMatch(JSON.stringify(pi.messages), /secret|https/);
+});
+
+test('cancel, tree navigation, shutdown and disabled Bash discard late redirects without stopping the page', async () => {
+  for (const action of ['cancel', 'branch', 'stop', 'disable']) {
+    const tools = ['bash', 'zen_watch'];
+    const pi = await interactive({}, 'tui', tools);
+    await pi.watch();
+    if (action === 'cancel') await pi.command('cancel 42');
+    else if (action === 'disable') { tools.shift(); await pi.prompt(); }
+    else await pi[action]();
+    assert.equal(pi.waits[0].options.signal.aborted, true);
+    pi.waits[0].resolve(match);
+    await drain();
+    assert.equal(pi.messages.length, 0);
+    assert.equal(pi.statuses.size, 0);
+    assert.ok(!calls().some(call => call.includes('close')));
+  }
+});
+
+test('a redirect never starts a turn over a dialog, and cancellation is scoped to its address', async () => {
+  const pi = await interactive();
+  await pi.command('watch t2');
+  await pi.watch();
+  await pi.command('cancel t2');
+  assert.equal(pi.waits[0].options.signal.aborted, false);
+  pi.dialog(true);
+  pi.waits[0].resolve(match);
+  await drain();
+  assert.equal(pi.messages[0].options.triggerTurn, false);
+  pi.dialog(false);
+  const cancelled = new AbortController();
+  const registration = pi.watch(42, '/callback', cancelled.signal);
+  cancelled.abort();
+  await assert.rejects(registration);
+  assert.equal(pi.waits.length, 1);
+});
+
+test('redirect waits distinguish timeout, close and failure without leaking raw output or disturbing drafts', async () => {
+  const pi = await interactive();
+  pi.ctx.ui.getEditorText = () => 'unfinished draft';
+  for (const [code, reason, expected] of [[5, 'timeout', /timed out/], [4, 'closed', /closed/], [1, 'url', /failed/]]) {
+    await pi.watch();
+    pi.waits.at(-1).resolve({ code, stdout: JSON.stringify({ reason, url: 'secret', pane: { token: 42 } }) });
+    await drain();
+    assert.match(pi.messages.at(-1).message.content, expected);
+    assert.equal(pi.messages.at(-1).options.triggerTurn, false);
+    assert.doesNotMatch(JSON.stringify(pi.messages), /secret|draft/);
+  }
+});
 
 test('/zen tracks owned local commands without claiming completion or sending messages', async () => {
   const pi = session();
