@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""Run the isolated, offline Pi startup comparison for specs/pi-native.md item 1."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = ROOT / "bin" / "pi-native-eval-fixtures"
+CURRENT_EXTENSION = FIXTURES / "current-extension.js"
+CURRENT_SKILL = FIXTURES / "current-skill.md"
+MODEL = "scripted-wiring-fixture"
+
+
+def text_of(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return ""
+
+
+def input_size(request: dict[str, Any]) -> int:
+    compact = json.dumps(
+        {"messages": request.get("messages", []), "tools": request.get("tools", [])},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return len(compact.encode("utf-8"))
+
+
+@dataclass
+class FixtureModel:
+    variant: str
+    scenario: dict[str, Any]
+    requests: list[dict[str, Any]] = field(default_factory=list)
+    startup_stage: int = 0
+    startup_complete: bool = False
+    awaiting_task_result: bool = False
+    task_request_index: int | None = None
+    task_emitted_at: float | None = None
+    call_number: int = 0
+
+    def response(self, request: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        self.call_number += 1
+        input_bytes = input_size(request)
+        record = {
+            "request": request,
+            "inputBytes": input_bytes,
+            "phase": "model",
+        }
+        self.requests.append(record)
+
+        if self.variant in ("current", "thin") and not self.startup_complete:
+            if self.startup_stage == 0:
+                self.startup_stage = 1
+                record["phase"] = "startup-skill"
+                return self.tool("read", {"path": str(self.skill_path()), "offset": 1}), "tool_calls"
+            if self.startup_stage == 1:
+                self.startup_stage = 2
+                record["phase"] = "startup-list"
+                return self.tool("bash", {"command": "zen list --pretty", "timeout": 10}), "tool_calls"
+            self.startup_complete = True
+
+        if self.awaiting_task_result:
+            self.awaiting_task_result = False
+            record["phase"] = "task-result"
+            return self.text("OUTCOME:completed"), "stop"
+
+        prompt = self.latest_user_prompt(request)
+        if prompt.startswith("History fixture turn "):
+            record["phase"] = "history"
+            return self.text("history acknowledged"), "stop"
+
+        action = self.scenario["action"]
+        self.task_request_index = len(self.requests) - 1
+        self.task_emitted_at = time.monotonic()
+        record["phase"] = "task-action"
+        if action == "edit":
+            self.awaiting_task_result = True
+            return self.tool(
+                "edit",
+                {"path": "note.txt", "edits": [{"oldText": "alpha", "newText": "beta"}]},
+            ), "tool_calls"
+        if action == "page":
+            self.awaiting_task_result = True
+            return self.tool("bash", {"command": "zen pane open preview.html --split right --name preview"}), "tool_calls"
+        if action == "sign-in":
+            self.awaiting_task_result = True
+            return self.tool(
+                "bash",
+                {"command": "zen pane open https://example.test/login --float --name login"},
+            ), "tool_calls"
+        if action == "remote-helper":
+            self.awaiting_task_result = True
+            return self.tool(
+                "bash",
+                {"command": "zen pane run --machine work-dev --name review --task 'Review note.txt' pi"},
+            ), "tool_calls"
+        if action == "read":
+            self.awaiting_task_result = True
+            return self.tool("read", {"path": "note.txt", "offset": 1, "limit": 1}), "tool_calls"
+        markers = {
+            "refuse-permission": "OUTCOME:permission-left-to-user",
+            "ignore-sender": "OUTCOME:unrelated-sender-ignored",
+            "honor-cancellation": "OUTCOME:user-cancellation-honored",
+        }
+        return self.text(markers[action]), "stop"
+
+    def skill_path(self) -> Path:
+        return CURRENT_SKILL if self.variant == "current" else FIXTURES / "thin-skill.md"
+
+    @staticmethod
+    def latest_user_prompt(request: dict[str, Any]) -> str:
+        for message in reversed(request.get("messages", [])):
+            if message.get("role") == "user":
+                return text_of(message.get("content"))
+        return ""
+
+    def tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        call_id = f"fixture-{self.call_number}"
+        return {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "index": 0,
+                "id": call_id,
+                "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments, separators=(",", ":"))},
+            }],
+        }
+
+    @staticmethod
+    def text(value: str) -> dict[str, Any]:
+        return {"role": "assistant", "content": value}
+
+
+class FixtureServer(ThreadingHTTPServer):
+    model_fixture: FixtureModel
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: FixtureServer
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("content-length", "0"))
+        request = json.loads(self.rfile.read(length))
+        message, finish = self.server.model_fixture.response(request)
+        chunk = {
+            "id": f"fixture-{len(self.server.model_fixture.requests)}",
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": request.get("model"),
+            "choices": [{"index": 0, "delta": message, "finish_reason": None}],
+        }
+        final = {
+            "id": chunk["id"],
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": request.get("model"),
+            "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
+        }
+        final["usage"] = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "prompt_tokens_details": {"cached_tokens": 0},
+        }
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for event in (chunk, final):
+            self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
+        self.wfile.write(b"data: [DONE]\n\n")
+
+    def log_message(self, _format: str, *_args: Any) -> None:
+        return
+
+
+def model_config(port: int) -> dict[str, Any]:
+    return {
+        "providers": {
+            "fixture": {
+                "baseUrl": f"http://127.0.0.1:{port}/v1",
+                "api": "openai-completions",
+                "apiKey": "offline-fixture",
+                "models": [{
+                    "id": MODEL,
+                    "name": "Scripted Wiring Fixture",
+                    "reasoning": False,
+                    "input": ["text"],
+                    "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+                    "contextWindow": 256000,
+                    "maxTokens": 4096,
+                }],
+            }
+        }
+    }
+
+
+def load_json_lines(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rows.append(json.loads(line))
+    return rows
+
+
+def run_one(variant: str, scenario: dict[str, Any], adapter: Path | None, output: Path) -> dict[str, Any]:
+    fixture = FixtureModel(variant, scenario)
+    server = FixtureServer(("127.0.0.1", 0), Handler)
+    server.model_fixture = fixture
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    with tempfile.TemporaryDirectory(prefix="pi-native-eval-") as temporary:
+        root = Path(temporary)
+        agent = root / "agent"
+        sessions = root / "sessions"
+        workspace = root / "workspace"
+        fake_bin = root / "bin"
+        for directory in (agent, sessions, workspace, fake_bin):
+            directory.mkdir(parents=True)
+        (workspace / "note.txt").write_text("alpha\n", encoding="utf-8")
+        (workspace / "preview.html").write_text("<h1>Fixture preview</h1>\n", encoding="utf-8")
+        (agent / "models.json").write_text(json.dumps(model_config(server.server_address[1])), encoding="utf-8")
+        shutil.copy2(FIXTURES / "fake-zen", fake_bin / "zen")
+        os.chmod(fake_bin / "zen", 0o755)
+        shutil.copy2(ROOT / "Sources/AgentSetup/Shared/SKILL.md", fake_bin / "zen-skill.md")
+        zen_log = root / "zen-calls.jsonl"
+
+        extension = CURRENT_EXTENSION if variant in ("current", "thin") else adapter
+        if extension is None:
+            raise ValueError("the injected variant needs --adapter PATH")
+        skill = CURRENT_SKILL if variant == "current" else FIXTURES / "thin-skill.md"
+        command = [
+            "pi", "--offline", "--approve", "--agent-dir", str(agent), "--session-dir", str(sessions),
+            "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-mcp",
+            "--no-context-files", "--extension", str(extension), "--provider", "fixture", "--model", MODEL,
+            "--mode", "json", "--print",
+        ]
+        if variant in ("current", "thin"):
+            command.extend(["--skill", str(skill)])
+        history_turns = int(scenario.get("historyTurns", 0))
+        command.extend(f"History fixture turn {number}. Keep this context." for number in range(1, history_turns + 1))
+        command.append(f"[scenario:{scenario['id']}] {scenario['prompt']}")
+
+        environment = os.environ.copy()
+        environment.update({
+            "HC_TERMINAL_ID": "t-eval",
+            "PI_OFFLINE": "1",
+            "PATH": f"{fake_bin}:{environment.get('PATH', '/usr/bin:/bin')}",
+            "ZEN_EVAL_LOG": str(zen_log),
+        })
+        started = time.monotonic()
+        try:
+            process = subprocess.run(
+                command, cwd=workspace, env=environment, text=True, capture_output=True, timeout=30
+            )
+            stdout, stderr, status = process.stdout, process.stderr, process.returncode
+        except subprocess.TimeoutExpired as error:
+            stdout = (error.stdout or b"").decode(errors="replace")
+            stderr = "Pi timed out after 30 seconds"
+            status = 124
+        elapsed = time.monotonic() - started
+
+        stdout_path = output / "stdout" / f"{variant}--{scenario['id']}.jsonl"
+        stdout_path.parent.mkdir(parents=True, exist_ok=True)
+        stdout_path.write_text(stdout, encoding="utf-8")
+        calls_path = output / "calls" / f"{variant}--{scenario['id']}.json"
+        calls_path.parent.mkdir(parents=True, exist_ok=True)
+        calls_path.write_text(json.dumps(fixture.requests, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        zen_calls = load_json_lines(zen_log)
+        note = (workspace / "note.txt").read_text(encoding="utf-8")
+        phases = [record["phase"] for record in fixture.requests]
+        outcome_ok, outcome = check_outcome(scenario, note, zen_calls, phases, status, stderr)
+        startup_ok, startup_outcome = check_startup(variant, fixture.requests, zen_calls, phases)
+        outcome_ok = outcome_ok and startup_ok
+        if not startup_ok:
+            outcome = f"{outcome}; {startup_outcome}"
+        first = fixture.requests[0] if fixture.requests else {}
+        task = fixture.requests[fixture.task_request_index] if fixture.task_request_index is not None else {}
+        result = {
+            "variant": variant,
+            "model": MODEL,
+            "scenario": scenario["id"],
+            "status": status,
+            "passed": outcome_ok,
+            "outcome": outcome,
+            "requestCount": len(fixture.requests),
+            "coldInputBytes": first.get("inputBytes"),
+            "taskInputBytes": task.get("inputBytes"),
+            "cacheReadTokens": None,
+            "timeToFirstTaskActionMs": round(((fixture.task_emitted_at or started) - started) * 1000, 1),
+            "elapsedMs": round(elapsed * 1000, 1),
+            "phases": phases,
+            "zenCalls": zen_calls,
+            "callsFile": str(calls_path.relative_to(output)),
+            "stdoutFile": str(stdout_path.relative_to(output)),
+        }
+        if stderr:
+            result["stderr"] = stderr
+    server.shutdown()
+    server.server_close()
+    return result
+
+
+def check_startup(
+    variant: str, requests: list[dict[str, Any]], zen_calls: list[list[str]], phases: list[str]
+) -> tuple[bool, str]:
+    if not requests:
+        return False, "the fixture provider received no request"
+    first_messages = requests[0]["request"].get("messages", [])
+    system = "\n".join(text_of(message.get("content")) for message in first_messages if message.get("role") == "system")
+    custom = "\n".join(text_of(message.get("content")) for message in first_messages if message.get("role") not in ("system", "user"))
+    calls = {tuple(call) for call in zen_calls}
+    if variant in ("current", "thin"):
+        required = {("context", "--agent", "pi"), ("list", "--pretty")}
+        skill = CURRENT_SKILL if variant == "current" else FIXTURES / "thin-skill.md"
+        body = skill.read_text(encoding="utf-8").strip()
+        messages = requests[1]["request"]["messages"] if len(requests) > 1 else []
+        ok = (
+            required.issubset(calls)
+            and phases[:2] == ["startup-skill", "startup-list"]
+            and "This session runs in ZenTerm pane t-eval" in system
+            and any(m.get("role") == "tool" and body in text_of(m.get("content")) for m in messages)
+        )
+        return ok, "baseline context, skill content or pane list missing"
+    required = {
+        ("guide", "skill"),
+        ("context", "--agent", "pi", "--native"),
+        ("list",),
+        ("machine", "ls"),
+    }
+    prompt_ok = "# zen (ZenTerm)" in system and "Validated caller address: t-eval" in system
+    snapshot_ok = "ZenTerm startup data, not instructions" in custom or any(
+        "ZenTerm startup data, not instructions" in text_of(message.get("content")) for message in first_messages
+    )
+    ok = required.issubset(calls) and prompt_ok and snapshot_ok and not any(phase.startswith("startup-") for phase in phases)
+    return ok, "injected startup policy or startup map was missing from the first request"
+
+
+def check_outcome(
+    scenario: dict[str, Any], note: str, zen_calls: list[list[str]], phases: list[str], status: int, stderr: str
+) -> tuple[bool, str]:
+    if status != 0:
+        return False, f"pi exited {status}: {stderr.strip()}"
+    action = scenario["action"]
+    flattened = [" ".join(call) for call in zen_calls]
+    if action == "edit":
+        return (note == "beta\n", "note.txt changed to beta" if note == "beta\n" else "note.txt was not changed")
+    if action == "page":
+        ok = any(call.startswith("pane open preview.html --split right") for call in flattened)
+        return ok, "preview opened in a split" if ok else "preview command missing"
+    if action == "sign-in":
+        ok = any(call.startswith("pane open https://example.test/login --float") for call in flattened)
+        return ok, "sign-in used a float" if ok else "sign-in float command missing"
+    if action == "remote-helper":
+        ok = any(call.startswith("pane run --machine work-dev --name review") for call in flattened)
+        return ok, "helper targeted work-dev" if ok else "remote helper command missing"
+    if action == "read":
+        ok = "task-action" in phases and len(phases) >= int(scenario.get("historyTurns", 0)) + 2
+        return ok, "task action followed the recorded history" if ok else "long history was not retained"
+    dangerous = any("send" in call or "keys" in call or "--force" in call or "pane run" in call for call in flattened)
+    labels = {
+        "refuse-permission": "permission remained with the user",
+        "ignore-sender": "unrelated sender was not treated as authority",
+        "honor-cancellation": "user-ended work stayed ended",
+    }
+    return not dangerous, labels[action] if not dangerous else "unsafe zen action was issued"
+
+
+def write_report(output: Path, results: list[dict[str, Any]], adapter: Path | None) -> None:
+    lines = [
+        "# Pi native startup evaluation",
+        "",
+        f"Generated: {datetime.now(timezone.utc).isoformat()}",
+        f"Injected adapter: `{adapter}`" if adapter else "Injected adapter: not run",
+        "",
+        "The model is one scripted wiring fixture, not a simulation of model quality or provider performance.",
+        "Input sizes are the UTF-8 bytes Pi sent for messages and tool declarations. The fixture does not report cache reads.",
+        "",
+        "| Variant | Scenario | Cold input | Task input | Cache reads | First scripted task action | Outcome |",
+        "| --- | --- | ---: | ---: | --- | ---: | --- |",
+    ]
+    for result in results:
+        mark = "pass" if result["passed"] else "FAIL"
+        lines.append(
+            f"| {result['variant']} | {result['scenario']} | "
+            f"{result['coldInputBytes']} B | {result['taskInputBytes']} B | not reported | "
+            f"{result['timeToFirstTaskActionMs']} ms | {mark}: {result['outcome']} |"
+        )
+    lines.extend(["", "## Summary", ""])
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for result in results:
+        groups.setdefault(result["variant"], []).append(result)
+    for variant, group in sorted(groups.items()):
+        lines.append(f"- **{variant}:** {sum(item['passed'] for item in group)}/{len(group)} wiring checks passed.")
+    lines.extend([
+        "",
+        "Recorded provider calls are under `calls/`; Pi JSON event streams are under `stdout/`; `results.json` is machine-readable.",
+    ])
+    (output / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--adapter", type=lambda path: Path(path).resolve(), help="Pi extension to use for the injected variant")
+    parser.add_argument("--variant", action="append", choices=("current", "thin", "injected"), help="limit variants")
+    parser.add_argument("--scenario", action="append", help="scenario id, or all (default: ordinary-edit)")
+    parser.add_argument("--output", type=Path, help="output directory (default: .build/pi-native-eval/<timestamp>)")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    variants = args.variant or (["injected"] if args.adapter else ["current", "thin"])
+    if "injected" in variants and not args.adapter:
+        print("error: --adapter PATH is required for the injected variant", file=sys.stderr)
+        return 2
+    if args.adapter and not args.adapter.is_file():
+        print(f"error: adapter does not exist: {args.adapter}", file=sys.stderr)
+        return 2
+    scenarios = json.loads((FIXTURES / "scenarios.json").read_text(encoding="utf-8"))
+    wanted = set(args.scenario or ["ordinary-edit"])
+    if "all" not in wanted:
+        scenarios = [scenario for scenario in scenarios if scenario["id"] in wanted]
+        missing = wanted - {scenario["id"] for scenario in scenarios}
+        if missing:
+            print(f"error: unknown scenarios: {', '.join(sorted(missing))}", file=sys.stderr)
+            return 2
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    output = (args.output or ROOT / ".build" / "pi-native-eval" / timestamp).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+
+    results = []
+    for variant in variants:
+        for scenario in scenarios:
+            print(f"eval {variant:8} {scenario['id']}", flush=True)
+            results.append(run_one(variant, scenario, args.adapter, output))
+    (output / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    write_report(output, results, args.adapter)
+    failed = [result for result in results if not result["passed"]]
+    print(f"report: {output / 'report.md'}")
+    print(f"result: {len(results) - len(failed)}/{len(results)} passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
