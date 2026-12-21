@@ -26,13 +26,23 @@ set_target_properties(ghostty_internal PROPERTIES
 )
 
 add_executable(linux_ghostty_probe probe.c)
-set(hosts linux_ghostty_probe)
+set(keyboard_sources gtk_keyboard.c external_io.c)
+add_executable(linux_ghostty_keyboard_sink_test keyboard_sink_test.c ${keyboard_sources})
+set(hosts linux_ghostty_probe linux_ghostty_keyboard_sink_test)
+add_test(NAME linux_ghostty_keyboard_sink
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY
+            GHOSTTY_LOG=stderr "$<TARGET_FILE:linux_ghostty_keyboard_sink_test>"
+)
+set_tests_properties(linux_ghostty_keyboard_sink PROPERTIES
+    ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${ghostty_prefix}/lib"
+    TIMEOUT 20
+)
 if(GTK4_WAYLAND_FOUND)
-    add_executable(linux_ghostty_window window.c)
+    add_executable(linux_ghostty_window window.c ${keyboard_sources})
     target_link_libraries(linux_ghostty_window PRIVATE PkgConfig::GTK4_WAYLAND)
     list(APPEND hosts linux_ghostty_window)
 else()
-    message(STATUS "GTK 4.12+ with Wayland not found; building only the headless probe")
+    message(STATUS "GTK 4.12+ with Wayland not found; building the headless probe and keyboard test only")
 endif()
 foreach(host IN LISTS hosts)
     add_dependencies(${host} ghostty_embedding)

@@ -51,7 +51,7 @@ static void write_clipboard(
     (void)confirm;
 }
 
-static bool valid_frame(const ghostty_linux_frame_info_s *info) {
+static inline bool valid_frame(const ghostty_linux_frame_info_s *info) {
     return info->pixels && info->width > 0 && info->height > 0
         && info->format == GHOSTTY_LINUX_FRAME_RGBA8_PREMULTIPLIED
         && info->stride == (size_t)info->width * 4
