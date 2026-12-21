@@ -13,7 +13,7 @@ static ghostty_input_mods_e ghostty_modifiers(GdkModifierType state) {
 bool gtk_keyboard_send(ghostty_surface_t surface, ghostty_input_action_e action, gtk_key_s key) {
     char text[7] = {0};
     const gunichar codepoint = gdk_keyval_to_unicode(key.keyval);
-    if (action != GHOSTTY_ACTION_RELEASE && g_unichar_isprint(codepoint)) {
+    if (action != GHOSTTY_ACTION_RELEASE && g_unichar_validate(codepoint) && !g_unichar_iscntrl(codepoint)) {
         g_unichar_to_utf8(codepoint, text);
     }
     const ghostty_input_key_s event = {

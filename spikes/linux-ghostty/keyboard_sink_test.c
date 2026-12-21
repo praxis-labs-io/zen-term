@@ -119,7 +119,9 @@ static void gtk_keyboard_external_io(void) {
     const key_case_s keys[] = {
         { "a", {38, GDK_KEY_a, GDK_KEY_a, 0, GDK_SHIFT_MASK | GDK_LOCK_MASK}, "a" },
         { "Shift+A", {38, GDK_KEY_A, GDK_KEY_a, GDK_SHIFT_MASK, GDK_SHIFT_MASK | GDK_LOCK_MASK}, "A" },
-        { "e acute", {26, GDK_KEY_eacute, GDK_KEY_eacute, 0, 0}, "\xc3\xa9" },
+        { "e acute", {11, GDK_KEY_eacute, GDK_KEY_eacute, 0, 0}, "\xc3\xa9" },
+        { "non-joiner", {56, gdk_unicode_to_keyval(0x200c), GDK_KEY_Arabic_thal,
+                         GDK_SHIFT_MASK, GDK_SHIFT_MASK}, "\xe2\x80\x8c" },
         { "Enter", {36, GDK_KEY_Return, GDK_KEY_Return, 0, 0}, "\r" },
         { "Up", up, "\x1b[A" },
         { "Down", {116, GDK_KEY_Down, GDK_KEY_Down, 0, 0}, "\x1b[B" },
