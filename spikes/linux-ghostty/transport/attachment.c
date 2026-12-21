@@ -367,9 +367,11 @@ static bool read_link(Link *link, ZtAttachmentEvent *stop) {
         return true;
     }
     if (received < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) return true;
+    // The helper can exit with a credit frame unread, which resets the socket instead of yielding EOF.
+    bool peer_closed = received == 0 || (received < 0 && errno == ECONNRESET);
     if (link->closing && link->write_closed) {
         stop_with(stop, ZT_STOP_DETACHED, NULL);
-    } else if (received < 0) {
+    } else if (!peer_closed) {
         stop_with(stop, ZT_STOP_LINK_ERROR, g_strerror(errno));
     } else if (link->consumed < link->input->len && !link->closing) {
         stop_with(stop, ZT_STOP_PROTOCOL_ERROR, "Truncated server reply or frame");

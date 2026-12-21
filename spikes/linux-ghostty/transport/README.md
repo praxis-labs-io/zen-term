@@ -12,7 +12,7 @@ cmake --build /tmp/zen-attachment --parallel 3
 ctest --test-dir /tmp/zen-attachment --output-on-failure
 ```
 
-The tests launch a synthetic child in place of `zenterm-server`; they do not reach a real server session. They cover plain and framed wire bounds, split and coalesced frames, generation and attach refusal, channel binding, credit, viewer events, a clean disconnect, and ordered detach.
+The tests launch a synthetic child in place of `zenterm-server`; they do not reach a real server session. They cover plain and framed wire bounds, split and coalesced frames, generation and attach refusal, channel binding, credit, viewer events, disconnect with and without unread credit, and ordered detach.
 
 ## Host API
 

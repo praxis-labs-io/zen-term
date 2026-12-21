@@ -20,13 +20,17 @@ static const char request_address[] = "air/t42";
 static const uint8_t replay[] = {'o', 'l', 'd', 0};
 static const uint8_t live[] = {'n', 'e', 'w'};
 static const char *test_names[] = {
-    "stream", "detach", "disconnect", "truncated", "oversized", "refused", "invalid-channel", "wrong-generation",
-    "hello-refused", "plain-hello",
+    "stream", "detach", "disconnect", "disconnect-with-unread-credit", "truncated", "oversized", "refused",
+    "invalid-channel", "wrong-generation", "hello-refused", "plain-hello",
 };
 enum {
-    STREAM_TEST, DETACH_TEST, DISCONNECT_TEST, TRUNCATED_TEST, OVERSIZE_TEST, REFUSAL_TEST, BAD_CHANNEL_TEST,
-    GENERATION_TEST, HELLO_REFUSAL_TEST, PLAIN_HELLO_TEST,
+    STREAM_TEST, DETACH_TEST, DISCONNECT_TEST, RESET_TEST, TRUNCATED_TEST, OVERSIZE_TEST, REFUSAL_TEST,
+    BAD_CHANNEL_TEST, GENERATION_TEST, HELLO_REFUSAL_TEST, PLAIN_HELLO_TEST,
 };
+
+static bool is_disconnect(int which) {
+    return which == DISCONNECT_TEST || which == RESET_TEST;
+}
 
 static void read_all(int fd, void *data, size_t size) {
     uint8_t *bytes = data;
@@ -262,7 +266,7 @@ static int fixture(int argc, char **argv) {
         zt_wire_put_u32(header, CHANNEL);
         zt_wire_put_u32(header + 5, ZT_FRAME_MAX_PAYLOAD + 1);
         g_byte_array_append(batch, header, sizeof(header) - (which == TRUNCATED_TEST));
-    } else if (which == DISCONNECT_TEST) {
+    } else if (is_disconnect(which)) {
         append_frame(batch, CHANNEL, ZT_WIRE_DATA, live, sizeof(live));
     }
     write_all(STDOUT_FILENO, batch->data, 5);
@@ -278,6 +282,12 @@ static int fixture(int argc, char **argv) {
         g_assert_cmpmem(frame.payload, frame.length, credit, sizeof(credit));
         g_assert_cmpint(shutdown(STDOUT_FILENO, SHUT_WR), ==, 0);
         end_of_input();
+    } else if (which == RESET_TEST) {
+        // Exit only once credit is waiting, without reading it. Linux resets this peer instead of sending EOF.
+        struct pollfd pending = {STDIN_FILENO, POLLIN, 0};
+        int ready;
+        do ready = poll(&pending, 1, 3000); while (ready < 0 && errno == EINTR);
+        if (ready != 1 || !(pending.revents & POLLIN)) return 1;
     } else if (which != TRUNCATED_TEST) end_of_input();
     return 0;
 }
@@ -402,9 +412,12 @@ static void on_event(ZtAttachment *attachment, const ZtAttachmentEvent *event, v
             g_assert_cmpuint(i, ==, 1);
             g_assert_cmpint(event->stop.kind, ==, ZT_STOP_DETACHED);
             await_signal(harness->sync);
-        } else if (harness->test == DISCONNECT_TEST) {
+        } else if (is_disconnect(harness->test)) {
             g_assert_cmpuint(i, ==, 2);
-            g_assert_cmpint(event->stop.kind, ==, ZT_STOP_DISCONNECTED);
+            if (event->stop.kind != ZT_STOP_DISCONNECTED) {
+                g_test_fail_printf("A disconnect on a frame boundary must report link loss (got stop %d)",
+                                   event->stop.kind);
+            }
         } else if (harness->test == REFUSAL_TEST) {
             g_assert_cmpuint(i, ==, 0);
             g_assert_cmpint(event->stop.kind, ==, ZT_STOP_REFUSED);
@@ -433,7 +446,7 @@ static void on_event(ZtAttachment *attachment, const ZtAttachmentEvent *event, v
             g_assert_false(zt_attachment_answer(attachment, "late", 4));
         }
     } else {
-        g_assert_cmpint(harness->test, ==, DISCONNECT_TEST);
+        g_assert_true(is_disconnect(harness->test));
         g_assert_cmpuint(i, ==, 1);
         check_output(event, live, sizeof(live));
     }
