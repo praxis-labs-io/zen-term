@@ -40,7 +40,8 @@ edited, newer, or current integrations.
 **A static Linux `zen` ships for each Linux CPU.** `bin/package-app` runs `bin/linux-zen build`
 for a dev and a release package. That builds `zen` with the swift.org toolchain and its static
 Linux SDK, and puts `zen.gz` and `ZenTerm_AgentSetup.bundle` in `Server/linux/<arch>/` beside
-that arch's server. `bin/package-app` copies those folders into `Contents/Resources/linux`.
+that arch's server. `bin/package-app` copies those folders into `Contents/Resources/linux`,
+then removes both from `Server/linux`, where a `bin/run` build would install them.
 After packaging, `bin/release` runs `bin/linux-zen check`, which expands each `zen.gz` on the
 Mac and runs `zen list` and `zen pane run --wait` against the matching server in a Linux
 container. It runs

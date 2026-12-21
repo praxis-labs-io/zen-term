@@ -113,8 +113,6 @@ EXPECTED_BUNDLES=(ZenTerm_TerminalKit.bundle ZenTerm_ZenTerm.bundle ZenTerm_Agen
 LINKER_NOISE='could not find symbol .* in object file'
 filter_noise() { grep --line-buffered -vE "$LINKER_NOISE" || true; }
 bin/build-stamp verify
-# Rebuilt on every package, dev too: a Linux zen left in Server/linux by an earlier package is older than this app.
-bin/linux-zen build
 echo "▸ Building release…"
 rm -rf .build/release/*.bundle
 swift build -c release --jobs "${SWIFT_BUILD_JOBS:-4}" 2>&1 | filter_noise || {
@@ -239,7 +237,12 @@ for notice in LICENSE NOTICE crates/herdr-core/THIRD-PARTY-NOTICES; do
 done
 
 # The Linux servers zen-server's install copies to a Linux machine, sealed by the outer signature as plain files.
+# Built for this package and cleared after the copy: a bin/run build installs whatever Linux zen sits in Server/linux, however old.
+bin/linux-zen build
 ditto "$SERVER_LINUX" "$STAGE/Contents/Resources/linux"
+for arch in aarch64 x86_64; do
+    rm -rf "$SERVER_LINUX/$arch/zen.gz" "$SERVER_LINUX/$arch/ZenTerm_AgentSetup.bundle"
+done
 # Stamped here, not by bin/linux-zen, so a payload built earlier still names the app that installs it.
 for info in "$STAGE"/Contents/Resources/linux/*/ZenTerm_AgentSetup.bundle/Info.plist; do
     [[ ! -f "$info" ]] || plutil -replace CFBundleShortVersionString -string "$VERSION" "$info"
