@@ -80,7 +80,7 @@ With the pinned swift.org toolchain and static Linux SDK installed, run
 | `bin/check-test-times <log>` | checks durations in a `swift test --no-parallel` log. Pass `--unit` or `--integration` before the log path to apply tier limits |
 | `bin/run` | build and launch |
 | `swift test` | tests alone. `bin/check` and CI also set `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete`, which fails a Swift Testing test on an XCTest assertion |
-| `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc |
+| `bin/package-app` | a "ZenTerm Dev.app" in `~/Applications`, signed with your Apple Development identity or ad hoc. It builds the Linux `zen` too, so it needs the pinned swift.org toolchain and static Linux SDK |
 | `bin/red-proof <filter> [paths]` | proves a test can fail: puts back the merge base's copy of the changed `Sources` files or the paths named, builds, and fails unless the filter fails. Commit first |
 | `bin/wait-ci [pr [sha]]` | waits until the pull request's head is the commit named, or your `HEAD` when you name no pull request, then on its required checks. Exits 0 on green or merged, 1 on a failed check, 2 on a conflict |
 

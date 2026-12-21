@@ -246,7 +246,6 @@ grep -qE "$BULLET_RE" <<< "$CARD_NOTES" \
     || { echo "✗ no update-card bullets in $NOTES_FILE: add a '<!-- card ... -->' list (the in-app update card shows these; without them it renders blank)" >&2; exit 1; }
 
 rm -rf "$APP" "$DIST/ZenTerm.zip" "$DIST/dmg-root" "$DMG"
-bin/linux-zen build
 bin/package-app --version "$VERSION" --identity "$IDENTITY" --dest "$DIST" --variant release
 [[ "$("$APP/Contents/MacOS/zen" --version)" == "$VERSION" ]] \
     || { echo "✗ the app's zen --version does not print $VERSION" >&2; exit 1; }
