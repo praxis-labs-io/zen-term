@@ -69,6 +69,8 @@ HC_SESSION=dev-app "$server" send "$address" exit
 
 Run the sequence with `set -euo pipefail`. If the initial `read` precedes the first scratch output, retry that check on the verified address before opening the window. The first smoke checks the embedded screen for the replay marker. It sends `a` and Return to its own surface through the GTK key encoder. The fixture checks for one query reply and no second input before printing its live marker, then becomes an interactive shell. The final marker is green. The smoke waits for the text in Ghostty's screen and for the green ink in a GTK paint, then closes through the normal detach path. The second smoke has no live marker argument and sends no keys. It checks that the green live marker survived as replay. Only exit the scratch terminal once its foreground is the interactive shell (`get` reports `foreground.shell`).
 
+The [shared shell closeout](gate-2.md) records the run with the Mac dev app, including the `--shared-smoke` controls for the same fixture.
+
 For interactive use, run `GDK_BACKEND=wayland "$window" --attach "$server" "$address"` with the verified disposable address. Standard output records the fitted grid, the server grid and the size owner separately. A visible viewer sends its own fit; the server selects the owner and orders each grid change before its paint. The host draws the last announced grid without stretching it, clipping the right and bottom if it exceeds the viewport. Closing detaches the viewer, not the terminal. Local Ghostty shortcuts are disabled in attachment mode so font zoom cannot change the parser's grid between server size announcements. Input before binding is not queued, and there is no reconnect.
 
 ## Frame contract
