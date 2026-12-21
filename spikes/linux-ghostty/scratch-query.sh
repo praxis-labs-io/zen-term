@@ -1,6 +1,6 @@
 #!/bin/bash
 set -u
-printf 'REPLAY-%s\n' "$1"
+printf '\033[38;2;255;0;255mREPLAY-%s\033[0m\n' "$1"
 IFS= read -r key
 if [[ $key == a ]]; then
     modes=$(stty -g)

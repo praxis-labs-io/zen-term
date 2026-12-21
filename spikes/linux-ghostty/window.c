@@ -14,6 +14,11 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 
+typedef enum {
+    SHARED_WAIT_REPLAY, SHARED_CAPTURE_REPLAY, SHARED_QUERY,
+    SHARED_WAIT_LIVE, SHARED_TYPE_MARKER, SHARED_CAPTURE_LIVE, SHARED_DONE,
+} SharedSmokePhase;
+
 typedef struct {
     GMainLoop *loop;
     GtkWindow *window;
@@ -21,7 +26,8 @@ typedef struct {
     ghostty_app_t app;
     ghostty_surface_t surface;
     WindowAttachment *link;
-    bool closing, attach_smoke, smoke_complete, replay_ready, marker_painted, shell_marker_sent;
+    bool closing, attach_smoke, smoke_complete, replay_ready;
+    SharedSmokePhase shared_phase;
     int wake_fd;
     int result;
     const char *capture_path, *shared_nonce;
@@ -97,16 +103,18 @@ static GskRenderNode *frame_node(FrameView *view, ghostty_linux_frame_t frame,
     return gtk_snapshot_free_to_node(snapshot);
 }
 
-static bool attachment_marker_ink(const FrameView *view, const ghostty_linux_frame_info_s *info) {
+static bool attachment_marker_ink(const FrameView *view, const ghostty_linux_frame_info_s *info, bool replay) {
     const uint32_t width = MIN(info->width, (uint32_t)view->width * view->scale);
     const uint32_t height = MIN(info->height, (uint32_t)view->height * view->scale);
     size_t ink = 0;
-    // Only the final scratch marker is green. The buffer's last rows are the visible top.
+    // The scratch prints magenta replay and green live markers. The buffer's last rows are the visible top.
     for (uint32_t y = info->height - height; y < info->height; ++y) {
         const uint8_t *row = info->pixels + y * info->stride;
         for (uint32_t x = 0; x < width; ++x) {
             const uint8_t *p = row + x * 4;
-            if (p[0] < 64 && p[1] > 192 && p[2] < 64 && p[3] == 255 && ++ink > 32) return true;
+            const bool marker = replay ? p[0] > 192 && p[1] < 64 && p[2] > 192
+                                       : p[0] < 64 && p[1] > 192 && p[2] < 64;
+            if (marker && p[3] == 255 && ++ink > 32) return true;
         }
     }
     return false;
@@ -126,7 +134,8 @@ static void frame_view_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
             close_requested(host->window, host);
         } else if (info.width == canvas.width_px && info.height == canvas.height_px) {
             g_clear_pointer(&view->frame_node, gsk_render_node_unref);
-            view->smoke_marker_ink = host->attach_smoke && attachment_marker_ink(view, &info);
+            const bool replay = host->shared_nonce && host->shared_phase <= SHARED_QUERY;
+            view->smoke_marker_ink = host->attach_smoke && attachment_marker_ink(view, &info, replay);
             view->frame_node = frame_node(view, frame, &info);
             frame = NULL;
         }
@@ -243,18 +252,8 @@ static void attachment_smoke_progress(void *userdata, bool complete) {
         gtk_widget_queue_draw(host->view);
     } else {
         host->replay_ready = true;
-        if (!host->shared_nonce) query_key(host);
-    }
-}
-
-static void attachment_after_paint(GdkFrameClock *clock, FrameView *view) {
-    (void)clock;
-    window_host_s *host = view->host;
-    if (host->smoke_complete && view->frame_node && view->smoke_marker_ink && !host->closing && !host->marker_painted) {
-        puts("Painted the attachment marker in the GTK window");
-        host->marker_painted = true;
-        host->result = EXIT_SUCCESS;
-        if (!host->shared_nonce) gtk_window_close(host->window);
+        if (host->shared_nonce) gtk_widget_queue_draw(host->view);
+        else query_key(host);
     }
 }
 
@@ -271,8 +270,33 @@ static GdkTexture *capture_frame(FrameView *view) {
     return capture;
 }
 
+static bool save_attachment_capture(FrameView *view) {
+    g_autoptr(GdkTexture) capture = capture_frame(view);
+    if (!gdk_texture_save_to_png(capture, view->host->capture_path)) return false;
+    puts("Captured the GTK terminal frame");
+    return true;
+}
+
+static void attachment_after_paint(GdkFrameClock *clock, FrameView *view) {
+    (void)clock;
+    window_host_s *host = view->host;
+    if (host->closing || !view->frame_node || !view->smoke_marker_ink) return;
+    if (host->shared_nonce && host->shared_phase == SHARED_WAIT_REPLAY && host->replay_ready) {
+        puts("Painted the replay marker in the GTK window");
+        host->shared_phase = SHARED_CAPTURE_REPLAY;
+    } else if (host->smoke_complete && (!host->shared_nonce || host->shared_phase == SHARED_WAIT_LIVE)) {
+        puts("Painted the attachment marker in the GTK window");
+        if (host->shared_nonce) {
+            host->shared_phase = SHARED_TYPE_MARKER;
+        } else {
+            if (!host->capture_path || save_attachment_capture(view)) host->result = EXIT_SUCCESS;
+            gtk_window_close(host->window);
+        }
+    }
+}
+
 static bool send_shell_marker(window_host_s *host) {
-    g_autofree char *command = g_strdup_printf("echo key-%s", host->shared_nonce);
+    g_autofree char *command = g_strdup_printf("echo key-''%s", host->shared_nonce);
     GdkDisplay *display = gtk_widget_get_display(host->view);
     g_autofree guint *codes = g_new(guint, strlen(command));
     for (size_t i = 0; command[i]; ++i) {
@@ -301,35 +325,34 @@ static gboolean shared_smoke_input(gint fd, GIOCondition condition, gpointer use
                 gtk_window_set_default_size(host->window, view->width + 120, view->height + 80);
                 return G_SOURCE_CONTINUE;
             case 't':
-                if (host->replay_ready) {
-                    host->replay_ready = false;
+                if (host->shared_phase == SHARED_QUERY) {
+                    host->shared_phase = SHARED_WAIT_LIVE;
+                    view->smoke_marker_ink = false;
                     query_key(host);
                     return G_SOURCE_CONTINUE;
                 }
                 break;
             case 'm':
-                if (host->marker_painted && !host->shell_marker_sent && send_shell_marker(host)) {
-                    host->shell_marker_sent = true;
+                if (host->shared_phase == SHARED_TYPE_MARKER && send_shell_marker(host)) {
+                    host->shared_phase = SHARED_CAPTURE_LIVE;
                     return G_SOURCE_CONTINUE;
                 }
                 break;
             case 'p':
-                if (view->frame_node) {
-                    g_autoptr(GdkTexture) capture = capture_frame(view);
-                    if (gdk_texture_save_to_png(capture, host->capture_path)) {
-                        puts("Captured the GTK terminal frame");
-                        return G_SOURCE_CONTINUE;
-                    }
+                if (view->frame_node && (host->shared_phase == SHARED_CAPTURE_REPLAY ||
+                    host->shared_phase == SHARED_CAPTURE_LIVE || host->shared_phase == SHARED_DONE) &&
+                    save_attachment_capture(view)) {
+                    host->shared_phase = host->shared_phase == SHARED_CAPTURE_REPLAY ? SHARED_QUERY : SHARED_DONE;
+                    return G_SOURCE_CONTINUE;
                 }
                 break;
-            case 'q': break;
+            case 'q':
+                if (host->shared_phase == SHARED_DONE) host->result = EXIT_SUCCESS;
+                break;
             default: break;
         }
     }
-    if (count != 1 || command != 'q') {
-        fputs("Unexpected shared smoke command or input closed\n", stderr);
-        host->result = EXIT_FAILURE;
-    }
+    if (host->result != EXIT_SUCCESS) fputs("Unexpected command, capture error or incomplete shared smoke\n", stderr);
     host->shared_input = 0;
     close_requested(host->window, host);
     return G_SOURCE_REMOVE;
@@ -423,13 +446,15 @@ static bool explicit_address(const char *address) {
 int main(int argc, char **argv) {
     const bool smoke = argc == 3 && strcmp(argv[1], "--smoke") == 0;
     const bool shared_smoke = argc == 6 && strcmp(argv[1], "--shared-smoke") == 0;
-    const bool attach_smoke = shared_smoke || ((argc == 5 || argc == 6) && strcmp(argv[1], "--attach-smoke") == 0);
+    const bool replay_capture = argc == 7 && strcmp(argv[1], "--attach-smoke") == 0 && strcmp(argv[5], "--capture") == 0;
+    const bool attach_smoke = shared_smoke || replay_capture ||
+        ((argc == 5 || argc == 6) && strcmp(argv[1], "--attach-smoke") == 0);
     const bool attach = (argc == 4 && strcmp(argv[1], "--attach") == 0) || attach_smoke;
     const char *nonce = shared_smoke ? argv[4] : NULL;
     if ((argc != 1 && !smoke && !attach) || (attach && (!g_path_is_absolute(argv[2]) || !explicit_address(argv[3])))
         || (nonce && (!*nonce || strlen(nonce) > 24 || strspn(nonce, "0123456789-") != strlen(nonce)))) {
         fprintf(stderr, "usage: %s [--smoke CAPTURE.png | --attach SERVER MACHINE/TERMINAL |\n"
-                        "       --attach-smoke SERVER MACHINE/TERMINAL REPLAY [LIVE] |\n"
+                        "       --attach-smoke SERVER MACHINE/TERMINAL REPLAY [LIVE | --capture CAPTURE.png] |\n"
                         "       --shared-smoke SERVER MACHINE/TERMINAL NONCE CAPTURE.png]\n", argv[0]);
         return EXIT_FAILURE;
     }
@@ -537,6 +562,8 @@ int main(int argc, char **argv) {
         if (shared_smoke) {
             host.capture_path = argv[5];
             host.shared_input = g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP | G_IO_ERR, shared_smoke_input, &host);
+        } else if (replay_capture) {
+            host.capture_path = argv[6];
         }
         g_signal_connect_object(gtk_widget_get_frame_clock(host.view), "after-paint",
                                 G_CALLBACK(attachment_after_paint), view, 0);

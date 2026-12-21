@@ -187,8 +187,14 @@ static void inspect_smoke_screen(WindowAttachment *link) {
     ghostty_text_s text;
     if (!ghostty_surface_read_text(link->surface, screen, &text)) return;
     const char *marker = link->smoke_replayed ? link->options.live_marker : link->options.replay_marker;
-    const bool found = marker && g_strstr_len(text.text, text.text_len, marker) != NULL;
+    g_autofree char *screen_text = text.text_len ? g_strndup(text.text, text.text_len) : NULL;
     ghostty_surface_free_text(link->surface, &text);
+    if (!screen_text) return;
+    g_auto(GStrv) lines = g_strsplit(screen_text, "\n", -1);
+    bool found = false;
+    for (char **line = lines; marker && *line && !found; ++line) {
+        found = strcmp(g_strstrip(*line), marker) == 0;
+    }
     if (!found) return;
 
     g_print("Embedded screen contains %s\n", marker);
