@@ -20,6 +20,14 @@ void zt_wire_put_u32(uint8_t *bytes, uint32_t value) {
     zt_wire_put_u16(bytes + 2, (uint16_t)(value >> 16));
 }
 
+void zt_wire_append_read(GByteArray *input, size_t *consumed, const uint8_t *bytes, guint length) {
+    if (*consumed) {
+        g_byte_array_remove_range(input, 0, (guint)*consumed);
+        *consumed = 0;
+    }
+    g_byte_array_append(input, bytes, length);
+}
+
 ZtWireRead zt_wire_line(const uint8_t *bytes, size_t length, size_t *line_length) {
     size_t scan = MIN(length, ZT_HELLO_MAX_LINE);
     const uint8_t *newline = scan ? memchr(bytes, '\n', scan) : NULL;

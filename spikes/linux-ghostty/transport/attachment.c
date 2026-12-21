@@ -23,7 +23,7 @@ enum {
 };
 
 struct ZtAttachment {
-    GMainContext *context;
+    GMainContext *delivery_context;
     ZtAttachmentHandler handler;
     void *userdata;
     char *executable;
@@ -72,7 +72,7 @@ static void free_attachment(ZtAttachment *attachment) {
     g_queue_clear_full(&attachment->writes, (GDestroyNotify)g_bytes_unref);
     g_cond_clear(&attachment->delivered);
     g_mutex_clear(&attachment->lock);
-    g_main_context_unref(attachment->context);
+    g_main_context_unref(attachment->delivery_context);
     g_free(attachment->executable);
     g_free(attachment);
 }
@@ -126,7 +126,7 @@ static void post_event(ZtAttachment *attachment, ZtAttachmentEvent event, GBytes
     GSource *source = g_idle_source_new();
     g_source_set_priority(source, G_PRIORITY_DEFAULT);
     g_source_set_callback(source, dispatch_event, delivery, free_delivery);
-    g_source_attach(source, attachment->context);
+    g_source_attach(source, attachment->delivery_context);
     g_source_unref(source);
 }
 
@@ -303,10 +303,6 @@ static bool consume_input(Link *link, ZtAttachmentEvent *stop) {
             return receive_stream(link, &frame, stop);
         }
     }
-    if (link->consumed) {
-        g_byte_array_remove_range(link->input, 0, (guint)link->consumed);
-        link->consumed = 0;
-    }
     return true;
 }
 
@@ -363,7 +359,7 @@ static bool read_link(Link *link, ZtAttachmentEvent *stop) {
     uint8_t bytes[READ_CHUNK];
     ssize_t received = recv(link->fd, bytes, sizeof(bytes), 0);
     if (received > 0) {
-        if (!link->closing) g_byte_array_append(link->input, bytes, (guint)received);
+        if (!link->closing) zt_wire_append_read(link->input, &link->consumed, bytes, (guint)received);
         return true;
     }
     if (received < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) return true;
@@ -467,8 +463,12 @@ static void *run_link(void *data) {
     return NULL;
 }
 
-ZtAttachment *zt_attachment_start(const ZtAttachmentOptions *options, GMainContext *context,
+ZtAttachment *zt_attachment_start(const ZtAttachmentOptions *options, GMainContext *delivery_context,
                                  ZtAttachmentHandler handler, void *userdata, GError **error) {
+    if (!delivery_context || delivery_context == g_main_context_default()) {
+        g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_INVALID_ARGUMENT, "A private delivery context is required");
+        return NULL;
+    }
     if (!options || !handler || !options->executable || !options->executable[0] ||
         strnlen(options->executable, MAX_ARG + 1) > MAX_ARG || !options->address || !options->address[0] ||
         strnlen(options->address, MAX_ARG + 1) > MAX_ARG || !g_utf8_validate(options->address, -1, NULL) ||
@@ -488,7 +488,7 @@ ZtAttachment *zt_attachment_start(const ZtAttachmentOptions *options, GMainConte
     }
     ZtAttachment *attachment = g_new0(ZtAttachment, 1);
     *attachment = (ZtAttachment){
-        .context = g_main_context_ref(context ? context : g_main_context_default()),
+        .delivery_context = g_main_context_ref(delivery_context),
         .handler = handler,
         .userdata = userdata,
         .executable = g_strdup(options->executable),

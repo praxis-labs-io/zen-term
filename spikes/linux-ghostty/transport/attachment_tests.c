@@ -283,11 +283,17 @@ static int fixture(int argc, char **argv) {
         g_assert_cmpint(shutdown(STDOUT_FILENO, SHUT_WR), ==, 0);
         end_of_input();
     } else if (which == RESET_TEST) {
-        // Exit only once credit is waiting, without reading it. Linux resets this peer instead of sending EOF.
+        // Prove credit is queued without consuming it so Linux resets the peer instead of sending EOF.
         struct pollfd pending = {STDIN_FILENO, POLLIN, 0};
         int ready;
         do ready = poll(&pending, 1, 3000); while (ready < 0 && errno == EINTR);
         if (ready != 1 || !(pending.revents & POLLIN)) return 1;
+        const uint8_t credit[] = {0x05, 0x04, 0x23, 0x01, ZT_WIRE_CREDIT, 4, 0, 0, 0, sizeof(live), 0, 0, 0};
+        uint8_t peek[sizeof(credit)];
+        ssize_t count;
+        do count = recv(STDIN_FILENO, peek, sizeof(peek), MSG_PEEK | MSG_DONTWAIT); while (count < 0 && errno == EINTR);
+        if (count != (ssize_t)sizeof(credit) || memcmp(peek, credit, sizeof(credit))) return 1;
+        signal_test(argv[0]);
     } else if (which != TRUNCATED_TEST) end_of_input();
     return 0;
 }
@@ -324,6 +330,29 @@ static void test_wire_frames(void) {
     g_assert_null(zt_wire_encode(0, ZT_WIRE_DATA, "", ZT_FRAME_MAX_PAYLOAD + 1));
 }
 
+static void test_wire_compacts_read_boundary(void) {
+    const uint8_t encoded[] = {1, 0, 0, 0, ZT_WIRE_DATA, 1, 0, 0, 0, 'x'};
+    g_autoptr(GByteArray) input = g_byte_array_new();
+    g_byte_array_append(input, encoded, sizeof(encoded));
+    for (int i = 0; i < 64; i++) {
+        ZtFrame frame;
+        g_assert_cmpint(zt_wire_frame(input->data, input->len, &frame), ==, ZT_WIRE_READY);
+        size_t consumed = ZT_FRAME_HEADER + frame.length;
+        zt_wire_append_read(input, &consumed, encoded, sizeof(encoded));
+        if (consumed || input->len != sizeof(encoded)) {
+            g_test_fail_printf("Consumed bytes must not accumulate across reads ending on frame boundaries");
+            return;
+        }
+    }
+
+    const guint split = 4;
+    g_byte_array_append(input, encoded, split);
+    size_t consumed = sizeof(encoded);
+    zt_wire_append_read(input, &consumed, encoded + split, sizeof(encoded) - split);
+    g_assert_cmpuint(consumed, ==, 0);
+    g_assert_cmpmem(input->data, input->len, encoded, sizeof(encoded));
+}
+
 static void test_hello_line(void) {
     size_t length;
     g_autofree uint8_t *line = g_malloc(ZT_HELLO_MAX_LINE);
@@ -339,24 +368,62 @@ static void test_hello_line(void) {
 }
 
 typedef struct {
-    GMainLoop *loop;
+    ZtAttachment *attachment;
+    GMainLoop *loop, *host_loop;
     GThread *thread;
+    GAsyncQueue *ticks;
     int test, sync;
     size_t index;
+    bool timed_out;
 } Harness;
 
 static gboolean fail_timeout(void *data) {
-    g_error("Fixture timed out: %s", (const char *)data);
+    Harness *harness = data;
+    g_test_fail_printf("Fixture timed out: %s", test_names[harness->test]);
+    harness->timed_out = true;
+    zt_attachment_detach(harness->attachment);
+    return G_SOURCE_REMOVE;
 }
 
-static void await_signal(int fd) {
+static bool await_signal(int fd) {
     struct pollfd p = {fd, POLLIN, 0};
     int n;
     do n = poll(&p, 1, 3000); while (n < 0 && errno == EINTR);
-    g_assert_cmpint(n, ==, 1);
+    if (n != 1 || !(p.revents & POLLIN)) return false;
     char byte;
-    read_all(fd, &byte, sizeof(byte));
-    g_assert_cmpint(byte, ==, '!');
+    ssize_t count;
+    do count = read(fd, &byte, sizeof(byte)); while (count < 0 && errno == EINTR);
+    return count == 1 && byte == '!';
+}
+
+static void post_to_host(Harness *harness, GSourceFunc callback) {
+    g_autoptr(GSource) source = g_idle_source_new();
+    g_source_set_callback(source, callback, harness, NULL);
+    g_source_attach(source, g_main_loop_get_context(harness->host_loop));
+}
+
+static gboolean tick_host(void *data) {
+    Harness *harness = data;
+    g_async_queue_push(harness->ticks, GINT_TO_POINTER(1));
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean stop_host(void *data) {
+    Harness *harness = data;
+    g_main_loop_quit(harness->host_loop);
+    return G_SOURCE_REMOVE;
+}
+
+static void stop_delivery(Harness *harness) {
+    g_main_loop_quit(harness->loop);
+    if (harness->host_loop) post_to_host(harness, stop_host);
+}
+
+static void *run_delivery(void *data) {
+    Harness *harness = data;
+    harness->thread = g_thread_self();
+    g_main_loop_run(harness->loop);
+    return NULL;
 }
 
 static void check_output(const ZtAttachmentEvent *event, const uint8_t *bytes, size_t length) {
@@ -370,7 +437,7 @@ static void check_owner(const ZtAttachmentEvent *event, ZtSizeOwner owner, const
     g_assert_cmpstr(event->owner.machine, ==, machine);
 }
 
-static void check_stream_event(size_t i, ZtAttachment *attachment, const ZtAttachmentEvent *event, int sync) {
+static void check_stream_event(size_t i, ZtAttachment *attachment, const ZtAttachmentEvent *event, Harness *harness) {
     if (i == 0) {
         g_assert_cmpint(event->kind, ==, ZT_ATTACHMENT_BOUND);
         g_assert_false(zt_attachment_write(attachment, "", 1 << 20));
@@ -386,9 +453,14 @@ static void check_stream_event(size_t i, ZtAttachment *attachment, const ZtAttac
     } else if (i == 2) check_owner(event, ZT_OWNER_MACHINE, "host-core");
     else if (i == 3) {
         check_output(event, replay, sizeof(replay));
-        // The fixture must receive this write before it can release the callback. Credit cannot precede it.
+        // A full Ghostty mailbox needs a tick on the host thread before a feed can finish.
+        post_to_host(harness, tick_host);
+        if (!g_async_queue_timeout_pop(harness->ticks, 3 * G_TIME_SPAN_SECOND)) {
+            g_test_fail_printf("The host context could not tick while output delivery was in progress");
+        }
+        // The fixture must receive this in-feed write before credit for the output.
         g_assert_true(zt_attachment_answer(attachment, "answer", 6));
-        await_signal(sync);
+        if (!await_signal(harness->sync)) g_test_fail_printf("The fixture did not receive the in-feed write before credit");
     } else if (i == 4) check_owner(event, ZT_OWNER_UNKNOWN_MACHINE, NULL);
     else if (i == 5) check_output(event, live, sizeof(live));
     else if (i == 6) check_owner(event, ZT_OWNER_NOBODY, NULL);
@@ -399,6 +471,10 @@ static void check_stream_event(size_t i, ZtAttachment *attachment, const ZtAttac
 static void on_event(ZtAttachment *attachment, const ZtAttachmentEvent *event, void *userdata) {
     Harness *harness = userdata;
     g_assert_true(g_thread_self() == harness->thread);
+    if (harness->timed_out) {
+        if (event->kind == ZT_ATTACHMENT_STOPPED) stop_delivery(harness);
+        return;
+    }
     size_t i = harness->index++;
     if (event->kind == ZT_ATTACHMENT_STOPPED) {
         if (harness->test == STREAM_TEST) {
@@ -411,9 +487,12 @@ static void on_event(ZtAttachment *attachment, const ZtAttachmentEvent *event, v
         } else if (harness->test == DETACH_TEST) {
             g_assert_cmpuint(i, ==, 1);
             g_assert_cmpint(event->stop.kind, ==, ZT_STOP_DETACHED);
-            await_signal(harness->sync);
+            if (!await_signal(harness->sync)) g_test_fail_printf("The fixture did not observe close and EOF");
         } else if (is_disconnect(harness->test)) {
             g_assert_cmpuint(i, ==, 2);
+            if (harness->test == RESET_TEST && !await_signal(harness->sync)) {
+                g_test_fail_printf("The fixture did not prove it exited with readable credit");
+            }
             if (event->stop.kind != ZT_STOP_DISCONNECTED) {
                 g_test_fail_printf("A disconnect on a frame boundary must report link loss (got stop %d)",
                                    event->stop.kind);
@@ -434,9 +513,9 @@ static void on_event(ZtAttachment *attachment, const ZtAttachmentEvent *event, v
             g_assert_nonnull(event->stop.message);
         }
         g_assert_false(zt_attachment_write(attachment, "stopped", 7));
-        g_main_loop_quit(harness->loop);
+        stop_delivery(harness);
     } else if (harness->test == STREAM_TEST) {
-        check_stream_event(i, attachment, event, harness->sync);
+        check_stream_event(i, attachment, event, harness);
     } else if (i == 0) {
         g_assert_cmpint(event->kind, ==, ZT_ATTACHMENT_BOUND);
         if (harness->test == DETACH_TEST) {
@@ -468,9 +547,12 @@ static void test_attachment(gconstpointer data) {
 
     g_autoptr(GMainContext) context = g_main_context_new();
     g_autoptr(GMainLoop) loop = g_main_loop_new(context, false);
-    Harness harness = {.loop = loop, .thread = g_thread_self(), .test = which, .sync = fd};
-    g_autoptr(GSource) timeout = g_timeout_source_new_seconds(5);
-    g_source_set_callback(timeout, fail_timeout, (void *)test_names[which], NULL);
+    g_autoptr(GMainContext) host_context = which == STREAM_TEST ? g_main_context_new() : NULL;
+    g_autoptr(GMainLoop) host_loop = host_context ? g_main_loop_new(host_context, false) : NULL;
+    g_autoptr(GAsyncQueue) ticks = host_context ? g_async_queue_new() : NULL;
+    Harness harness = {.loop = loop, .host_loop = host_loop, .thread = g_thread_self(), .ticks = ticks, .test = which, .sync = fd};
+    g_autoptr(GSource) timeout = g_timeout_source_new_seconds(8);
+    g_source_set_callback(timeout, fail_timeout, &harness, NULL);
     g_source_attach(timeout, context);
     const char *palette[] = {"#aabbcc"};
     const ZtViewerDisplay display = {
@@ -478,9 +560,16 @@ static void test_attachment(gconstpointer data) {
         .palette = palette, .palette_length = G_N_ELEMENTS(palette),
     };
     ZtAttachmentOptions options = {executable, request_address, 80, 24, false, &display};
-    g_assert_nonnull(zt_attachment_start(&options, context, on_event, &harness, &error));
+    harness.attachment = zt_attachment_start(&options, context, on_event, &harness, &error);
     g_assert_no_error(error);
-    g_main_loop_run(loop);
+    g_assert_nonnull(harness.attachment);
+    if (host_loop) {
+        GThread *delivery = g_thread_new("test-delivery", run_delivery, &harness);
+        g_main_loop_run(host_loop);
+        g_thread_join(delivery);
+    } else {
+        g_main_loop_run(loop);
+    }
     g_source_destroy(timeout);
     close(fd);
     g_assert_cmpint(g_unlink(sync), ==, 0);
@@ -492,6 +581,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && g_str_equal(argv[1], "connect")) return fixture(argc, argv);
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/frame/split-coalesced-and-bounds", test_wire_frames);
+    g_test_add_func("/frame/compacts-at-read-boundary", test_wire_compacts_read_boundary);
     g_test_add_func("/hello/line-bounds", test_hello_line);
     for (size_t i = 0; i < G_N_ELEMENTS(test_names); i++) {
         g_autofree char *path = g_strdup_printf("/attachment/%s", test_names[i]);

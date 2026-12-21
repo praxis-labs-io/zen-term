@@ -31,6 +31,7 @@ typedef struct {
 
 typedef enum { ZT_WIRE_MORE, ZT_WIRE_READY, ZT_WIRE_TOO_LARGE } ZtWireRead;
 
+void zt_wire_append_read(GByteArray *input, size_t *consumed, const uint8_t *bytes, guint length);
 ZtWireRead zt_wire_line(const uint8_t *bytes, size_t length, size_t *line_length);
 ZtWireRead zt_wire_frame(const uint8_t *bytes, size_t length, ZtFrame *frame);
 GBytes *zt_wire_encode(uint32_t channel, ZtWireKind kind, const void *payload, size_t length);

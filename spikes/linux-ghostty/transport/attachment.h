@@ -68,7 +68,9 @@ typedef struct {
 
 typedef void (*ZtAttachmentHandler)(ZtAttachment *, const ZtAttachmentEvent *, void *);
 
-ZtAttachment *zt_attachment_start(const ZtAttachmentOptions *options, GMainContext *context,
+// Iterate delivery_context on a dedicated non-GTK thread after publishing the returned handle.
+// Credit follows the output handler's return. The handle expires when the STOPPED handler returns.
+ZtAttachment *zt_attachment_start(const ZtAttachmentOptions *options, GMainContext *delivery_context,
                                  ZtAttachmentHandler handler, void *userdata, GError **error);
 bool zt_attachment_write(ZtAttachment *attachment, const void *bytes, size_t length);
 bool zt_attachment_answer(ZtAttachment *attachment, const void *bytes, size_t length);
