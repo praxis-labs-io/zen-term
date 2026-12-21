@@ -1,10 +1,10 @@
-# Linux Ghostty embedded frame probe
+# Linux Ghostty embedded frame
 
-This is the headless frame checkpoint for the [Linux embedding spike](../../specs/linux-ghostty-spike.md#1-draw-an-embedded-frame). A C host links the full Ghostty embedding library and GTK 4. It creates a 2× external I/O surface, feeds a fixed ANSI fixture and takes pixel buffers from Ghostty before and after a resize. It does not register a GTK application, open a window, start a shell or connect to a server.
+Gate 1 of the [Linux embedding spike](../../specs/linux-ghostty-spike.md#1-draw-an-embedded-frame) has two C hosts linked to the same pinned Ghostty embedding library. The headless probe checks frame ownership, size and scale. The Wayland host presents the same fixed ANSI fixture in a GTK 4 window. Neither host starts a shell or connects to a server.
 
 ## Reproduce
 
-Run from the repository root on native x86_64 Linux. Prerequisites: a C compiler, CMake 3.22 or newer with a build tool, GTK 4 and EGL development files discoverable by `pkg-config`, Git, Bash, curl, tar with xz support, and `sha256sum`. Rendering requires EGL with the surfaceless platform and OpenGL 4.3 or newer. A cold build needs network access to GitHub, ziglang.org, and Ghostty's pinned dependency URLs. It needs no submodule initialization, mise setup, or display session.
+Run from the repository root on native x86_64 Linux. Prerequisites: a C compiler, CMake 3.22 or newer with a build tool, GTK 4 and EGL development files discoverable by `pkg-config`, Git, Bash, curl, tar with xz support, and `sha256sum`. Rendering requires EGL with the surfaceless platform and OpenGL 4.3 or newer. A cold build needs network access to GitHub, ziglang.org, and Ghostty's pinned dependency URLs. The build and headless test need no submodule initialization, mise setup, or display session.
 
 ```sh
 cmake -S spikes/linux-ghostty -B .build/linux-ghostty -DCMAKE_BUILD_TYPE=Release
@@ -19,13 +19,26 @@ zig build -j4 --prefix "$prefix" \
   -Dapp-runtime=none -Demit-macos-app=false -Di18n=false -Doptimize=ReleaseFast
 ```
 
-Here `prefix` is the absolute path to `.build/linux-ghostty/ghostty-prefix`. Upstream installs `ghostty-internal.so` with ELF SONAME `libghostty.so`. The script adds that name as a symlink in the prefix. The probe checks that the loader resolved Ghostty from the spike prefix.
+Here `prefix` is the absolute path to `.build/linux-ghostty/ghostty-prefix`. Upstream installs `ghostty-internal.so` with ELF SONAME `libghostty.so`. The script adds that name as a symlink in the prefix. Both hosts check that the loader resolved Ghostty from the spike prefix.
+
+### Wayland smoke at 2×
+
+The build includes `linux_ghostty_window` if `pkg-config` finds `gtk4-wayland` 4.12 or newer. From a Wayland session on a 2× output, run:
+
+```sh
+GDK_BACKEND=wayland GHOSTTY_LOG=stderr .build/linux-ghostty/linux_ghostty_window \
+  --smoke .build/linux-ghostty/window-2x.png
+```
+
+The host opens its own window and waits for GTK to paint the fixture. The smoke changes its fixed window size request from 400×240 to 560×300 logical pixels. It requires both the Wayland toplevel and the terminal allocation to change, then checks for the fixture at the top of the fresh 2× frame. It writes the same GTK render node used in the window to PNG. The capture contains only the terminal content, not the desktop, decorations or other windows. The smoke closes its window and exits; failure to paint or resize before the watchdog expires is an error. To inspect the window and resize it yourself, omit `--smoke` and the PNG path; close the window to exit.
 
 ## Frame contract
 
 - `GHOSTTY_PLATFORM_LINUX` requires `external_io` and uses no platform payload. The Apple tags and C layouts are unchanged.
 - Ghostty uses its existing surfaceless EGL/OpenGL context and memory-backed export path. The embedded host does not import or try to export DMA-BUF frames.
 - `ghostty_surface_take_frame` takes the latest available frame on the host thread or returns `NULL`. Its opaque handle owns the pixel buffer until `ghostty_linux_frame_release`. Width and height are in device pixels. The format is premultiplied RGBA8, bottom row first, with `width * 4` bytes per row.
+- The window host signals a nonblocking `eventfd` from Ghostty's wakeup callback. A GLib source drains it and calls `ghostty_app_tick` on the GTK thread. Ghostty's render action queues a GTK redraw; the widget takes the latest matching frame in its snapshot. GTK allocation and scale determine the device-pixel size sent to Ghostty. There is no host polling loop.
+- A `GdkMemoryTexture` retains a `GBytes` whose finalizer releases the Ghostty frame. A GTK snapshot transform flips the image in logical coordinates without a CPU row copy. The renderer still reads pixels back to CPU memory, and GTK may upload them again to composite the window. This is not a zero-copy path or a performance result.
 - The probe requires fixture-colored pixels at both expected dimensions and retains the first frame across the resize. It compares the rendered fixture width at 2× against a 1× control on the same surface, then releases all taken frames and destroys the surface and app. CTest logs the vendor, renderer and version from Ghostty's OpenGL context to identify whether the draw was hardware or software. Memory-backed export does not imply software rendering.
 
 ## Observed result
@@ -41,4 +54,6 @@ GL vendor=Intel; renderer=Mesa Intel(R) Arc(tm) B390 (PTL); version=4.6 (Core Pr
 
 The same probe passed with Mesa llvmpipe when run with `LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=4`. That run is a software control, not a GPU pass. Removing the fixture feed failed the pixel check. Forcing the initial scale to 1× failed the fixture width comparison.
 
-**Headless embedded frame: pass.** GTK presentation, a window resize, and live terminal attachment are not covered. Repository `bin/lint` stops on this host at `mktemp -t zen-lint` (GNU `mktemp` requires template placeholders); the Swift/Xcode gate is not available here.
+On the same host, Hyprland 0.57.2 configured the smoke window at 400×240 and then at 560×300 logical pixels on the 2× Wayland output. GTK painted 800×480 and 1120×600 device-pixel frames with the fixture at the top. The resized window content was saved to `window-2x.png`, and the host exited after freeing the Ghostty surface and app. The GTK run reported the same Intel Arc B390 GL identity as the headless probe.
+
+**Gate 1: pass with limits.** The headless probe and Wayland smoke pass. Presentation uses CPU readback, not DMA-BUF; other outputs and attachment are not covered. Repository `bin/lint` stops on this host at `mktemp -t zen-lint` (GNU `mktemp` requires template placeholders); the Swift/Xcode gate is not available here.
