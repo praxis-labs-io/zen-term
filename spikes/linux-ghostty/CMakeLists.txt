@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.22)
+project(linux_ghostty_probe LANGUAGES C)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64"
+   OR CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "This spike builds on native x86_64 Linux only")
+endif()
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
+
+set(ghostty_prefix "${CMAKE_CURRENT_BINARY_DIR}/ghostty-prefix")
+set(ghostty_library "${ghostty_prefix}/lib/libghostty.so")
+add_custom_target(ghostty_embedding
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/build-libghostty.sh" "${CMAKE_CURRENT_BINARY_DIR}"
+    BYPRODUCTS "${ghostty_library}" "${ghostty_prefix}/include/ghostty.h"
+    USES_TERMINAL
+    VERBATIM
+)
+
+add_library(ghostty_internal SHARED IMPORTED)
+set_target_properties(ghostty_internal PROPERTIES
+    IMPORTED_LOCATION "${ghostty_library}"
+    IMPORTED_SONAME "libghostty.so"
+)
+
+add_executable(linux_ghostty_probe probe.c)
+add_dependencies(linux_ghostty_probe ghostty_embedding)
+set_target_properties(linux_ghostty_probe PROPERTIES
+    C_STANDARD 11
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+)
+target_compile_options(linux_ghostty_probe PRIVATE -Wall -Wextra -Werror)
+target_include_directories(linux_ghostty_probe PRIVATE "${ghostty_prefix}/include")
+target_link_libraries(linux_ghostty_probe PRIVATE PkgConfig::GTK4 ghostty_internal)
+
+enable_testing()
+add_test(NAME linux_ghostty_probe
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY
+            "$<TARGET_FILE:linux_ghostty_probe>"
+)
