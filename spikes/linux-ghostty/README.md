@@ -26,7 +26,7 @@ Here `prefix` is the absolute path to `.build/linux-ghostty/ghostty-prefix`. Ups
 - `GHOSTTY_PLATFORM_LINUX` requires `external_io` and uses no platform payload. The Apple tags and C layouts are unchanged.
 - Ghostty uses its existing surfaceless EGL/OpenGL context and memory-backed export path. The embedded host does not import or try to export DMA-BUF frames.
 - `ghostty_surface_take_frame` takes the latest available frame on the host thread or returns `NULL`. Its opaque handle owns the pixel buffer until `ghostty_linux_frame_release`. Width and height are in device pixels. The format is premultiplied RGBA8, bottom row first, with `width * 4` bytes per row.
-- The probe requires fixture-colored pixels at both expected dimensions, retains the first frame across the resize, then releases all taken frames and destroys the surface and app. CTest enables logs from Ghostty's own OpenGL context; the vendor, renderer and version identify whether the draw was hardware or software. Memory-backed export is not itself evidence of software rendering.
+- The probe requires fixture-colored pixels at both expected dimensions and retains the first frame across the resize. It compares the rendered fixture width at 2× against a 1× control on the same surface, then releases all taken frames and destroys the surface and app. CTest logs the vendor, renderer and version from Ghostty's OpenGL context to identify whether the draw was hardware or software. Memory-backed export does not imply software rendering.
 
 ## Observed result
 
@@ -34,10 +34,11 @@ On x86_64 Omarchy (Linux 7.3.10-4-omarchy, glibc 2.44), CTest passed with Zig 0.
 
 ```text
 GL vendor=Intel; renderer=Mesa Intel(R) Arc(tm) B390 (PTL); version=4.6 (Core Profile) Mesa 26.3.1-arch1.3
-Frame 640x384; stride=2560; format=RGBA8 premultiplied, bottom row first; bytes=983040; fixture pixels=2393
-Frame 960x480; stride=3840; format=RGBA8 premultiplied, bottom row first; bytes=1843200; fixture pixels=2393
+2x frame 640x384; stride=2560; format=RGBA8 premultiplied, bottom row first; bytes=983040; fixture pixels=2393; fixture width=507
+2x frame 960x480; stride=3840; format=RGBA8 premultiplied, bottom row first; bytes=1843200; fixture pixels=2393; fixture width=507
+1x control frame 640x384; stride=2560; format=RGBA8 premultiplied, bottom row first; bytes=983040; fixture pixels=539; fixture width=266
 ```
 
-The same probe passed with Mesa llvmpipe when run with `LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=4`. That run is a software control, not a GPU pass. The probe with the fixture feed removed failed on the missing fixture pixels even though Ghostty initialized and rendered.
+The same probe passed with Mesa llvmpipe when run with `LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=4`. That run is a software control, not a GPU pass. Removing the fixture feed failed the pixel check. Forcing the initial scale to 1× failed the fixture width comparison.
 
 **Headless embedded frame: pass.** GTK presentation, a window resize, and live terminal attachment are not covered. Repository `bin/lint` stops on this host at `mktemp -t zen-lint` (GNU `mktemp` requires template placeholders); the Swift/Xcode gate is not available here.

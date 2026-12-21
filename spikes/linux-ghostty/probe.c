@@ -62,16 +62,25 @@ static void write_clipboard(
     (void)confirm;
 }
 
-static size_t fixture_pixels(const ghostty_linux_frame_info_s *info) {
+typedef struct {
+    size_t pixels;
+    uint32_t width;
+} fixture_ink_s;
+
+static fixture_ink_s fixture_ink(const ghostty_linux_frame_info_s *info) {
     size_t count = 0;
+    uint32_t left = info->width, right = 0;
     for (size_t i = 0; i < info->len; i += 4) {
         const uint8_t *pixel = info->pixels + i;
         // The fixture draws bright green text on the default background.
         if (pixel[0] < 64 && pixel[1] > 192 && pixel[2] < 64 && pixel[3] == 255) {
+            const uint32_t x = (uint32_t)((i % info->stride) / 4);
+            if (x < left) left = x;
+            if (x > right) right = x;
             ++count;
         }
     }
-    return count;
+    return (fixture_ink_s){ .pixels = count, .width = count ? right - left + 1 : 0 };
 }
 
 static ghostty_linux_frame_t wait_for_fixture(
@@ -92,7 +101,7 @@ static ghostty_linux_frame_t wait_for_fixture(
                 ghostty_linux_frame_release(frame);
                 return NULL;
             }
-            if (info->width == width && info->height == height && fixture_pixels(info) > 32) {
+            if (info->width == width && info->height == height && fixture_ink(info).pixels > 32) {
                 return frame;
             }
             ghostty_linux_frame_release(frame);
@@ -103,9 +112,10 @@ static ghostty_linux_frame_t wait_for_fixture(
     return NULL;
 }
 
-static void print_frame(const ghostty_linux_frame_info_s *info) {
-    printf("Frame %ux%u; stride=%zu; format=RGBA8 premultiplied, bottom row first; bytes=%zu; fixture pixels=%zu\n",
-           info->width, info->height, info->stride, info->len, fixture_pixels(info));
+static void print_frame(const char *scale, const ghostty_linux_frame_info_s *info) {
+    const fixture_ink_s ink = fixture_ink(info);
+    printf("%s frame %ux%u; stride=%zu; format=RGBA8 premultiplied, bottom row first; bytes=%zu; fixture pixels=%zu; fixture width=%u\n",
+           scale, info->width, info->height, info->stride, info->len, ink.pixels, ink.width);
 }
 
 int main(int argc, char **argv) {
@@ -162,7 +172,7 @@ int main(int argc, char **argv) {
     surface_config.scale_factor = 2;
     surface_config.external_io = &external_io;
     ghostty_surface_t surface = ghostty_surface_new(app, &surface_config);
-    ghostty_linux_frame_t initial = NULL, resized = NULL;
+    ghostty_linux_frame_t initial = NULL, resized = NULL, control = NULL;
     int result = EXIT_FAILURE;
     if (!surface) {
         fputs("ghostty_surface_new failed\n", stderr);
@@ -177,28 +187,45 @@ int main(int argc, char **argv) {
     ghostty_surface_set_size(surface, 640, 384);
     ghostty_surface_external_output(surface, fixture, sizeof(fixture) - 1);
 
-    ghostty_linux_frame_info_s initial_info, resized_info;
+    ghostty_linux_frame_info_s initial_info, resized_info, control_info;
     initial = wait_for_fixture(app, surface, &needs_tick, 640, 384, &initial_info);
     if (!initial) goto cleanup;
-    const size_t initial_pixels = fixture_pixels(&initial_info);
+    const fixture_ink_s initial_ink = fixture_ink(&initial_info);
 
     ghostty_surface_set_size(surface, 960, 480);
     ghostty_surface_draw(surface);
     resized = wait_for_fixture(app, surface, &needs_tick, 960, 480, &resized_info);
     if (!resized) goto cleanup;
-    if (fixture_pixels(&initial_info) != initial_pixels) {
+    const fixture_ink_s retained_ink = fixture_ink(&initial_info);
+    if (retained_ink.pixels != initial_ink.pixels || retained_ink.width != initial_ink.width) {
         fputs("retained frame changed after resize\n", stderr);
         goto cleanup;
     }
 
-    printf("GTK %u.%u.%u; Ghostty %.*s; 2x external IO surface\n",
+    ghostty_surface_set_content_scale(surface, 1, 1);
+    ghostty_surface_set_size(surface, 640, 384);
+    control = wait_for_fixture(app, surface, &needs_tick, 640, 384, &control_info);
+    if (!control) goto cleanup;
+    const unsigned resized_width = fixture_ink(&resized_info).width;
+    const unsigned control_width = fixture_ink(&control_info).width;
+    // Allow font hinting and cell rounding to move the ink width by 10%.
+    if (initial_ink.width != resized_width
+        || initial_ink.width * 10 < control_width * 18 || initial_ink.width * 10 > control_width * 22) {
+        fprintf(stderr, "expected 2x fixture width before and after resize, got %u and %u pixels vs %u at 1x\n",
+                initial_ink.width, resized_width, control_width);
+        goto cleanup;
+    }
+
+    printf("GTK %u.%u.%u; Ghostty %.*s; external IO surface\n",
            gtk_get_major_version(), gtk_get_minor_version(), gtk_get_micro_version(),
            (int)info.version_len, info.version);
-    print_frame(&initial_info);
-    print_frame(&resized_info);
+    print_frame("2x", &initial_info);
+    print_frame("2x", &resized_info);
+    print_frame("1x control", &control_info);
     result = EXIT_SUCCESS;
 
 cleanup:
+    if (control) ghostty_linux_frame_release(control);
     if (resized) ghostty_linux_frame_release(resized);
     if (initial) ghostty_linux_frame_release(initial);
     if (surface) ghostty_surface_free(surface);
