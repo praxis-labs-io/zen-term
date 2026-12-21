@@ -1,10 +1,26 @@
 #include <gtk/gtk.h>
 #include <ghostty.h>
 
+#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
+
+static bool uses_built_ghostty(void) {
+    Dl_info image;
+    struct stat expected, loaded;
+    return dladdr((const void *)ghostty_surface_external_output, &image) != 0
+        && stat(GHOSTTY_LIBRARY_PATH, &expected) == 0
+        && stat(image.dli_fname, &loaded) == 0
+        && expected.st_dev == loaded.st_dev && expected.st_ino == loaded.st_ino;
+}
 
 int main(int argc, char **argv) {
+    if (!uses_built_ghostty()) {
+        fprintf(stderr, "Ghostty external IO export did not load from %s\n", GHOSTTY_LIBRARY_PATH);
+        return EXIT_FAILURE;
+    }
+
     GtkApplication *gtk = gtk_application_new(NULL, G_APPLICATION_NON_UNIQUE);
     if (!gtk) {
         fputs("gtk_application_new failed\n", stderr);
@@ -20,10 +36,7 @@ int main(int argc, char **argv) {
     ghostty_info_s info = ghostty_info();
     ghostty_surface_config_s config = ghostty_surface_config_new();
 
-    // Require a relocation to the patched export even though there is no surface to call it on.
-    void (*volatile external_output)(ghostty_surface_t, const uint8_t *, size_t) =
-        ghostty_surface_external_output;
-    if (!external_output || config.external_io != NULL || info.version_len == 0) {
+    if (config.external_io != NULL || info.version_len == 0) {
         fputs("unexpected libghostty API defaults\n", stderr);
         return EXIT_FAILURE;
     }

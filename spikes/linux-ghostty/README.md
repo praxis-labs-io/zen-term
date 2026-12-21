@@ -33,6 +33,6 @@ Here `prefix` is `.build/linux-ghostty/ghostty-prefix` (passed as an absolute pa
 
 - `ldd .build/linux-ghostty/linux_ghostty_probe` resolved `libghostty.so` from the spike prefix and `libgtk-4.so.1` from the system. `nm -D .build/linux-ghostty/linux_ghostty_probe` showed a reference to `ghostty_surface_external_output`.
 
-**Build checkpoint: pass.** The probe constructs an unregistered `GtkApplication`, calls `ghostty_init`, and reads `ghostty_info` and the default `external_io` field from `ghostty_surface_config_new`. It requires the patched `ghostty_surface_external_output` export at link/load time but cannot call it without a surface. Nothing creates a window, shell, or server connection.
+**Build checkpoint: pass.** The probe constructs an unregistered `GtkApplication`, calls `ghostty_init`, and reads `ghostty_info` and the default `external_io` field from `ghostty_surface_config_new`. It requires the patched `ghostty_surface_external_output` export at link/load time and checks that the loader found it in the file built by the spike. It cannot call the export without a surface. Nothing creates a window, shell, or server connection.
 
 **Embedded frame: not attempted.** The first boundary for that checkpoint is that the pinned embedded C ABI accepts macOS and iOS platform tags but has no Linux platform tag. This build establishes neither renderer integration nor GPU output. Repository `bin/lint` stops on this host at `mktemp -t zen-lint` (GNU `mktemp` requires template placeholders); the Swift/Xcode gate is also not available here.

@@ -30,13 +30,21 @@ set_target_properties(linux_ghostty_probe PROPERTIES
     C_STANDARD 11
     C_STANDARD_REQUIRED YES
     C_EXTENSIONS NO
+    # dladdr needs the library address, not a PLT entry in the executable.
+    POSITION_INDEPENDENT_CODE TRUE
 )
 target_compile_options(linux_ghostty_probe PRIVATE -Wall -Wextra -Werror)
+target_compile_definitions(linux_ghostty_probe PRIVATE
+    _GNU_SOURCE GHOSTTY_LIBRARY_PATH="${ghostty_library}"
+)
 target_include_directories(linux_ghostty_probe PRIVATE "${ghostty_prefix}/include")
-target_link_libraries(linux_ghostty_probe PRIVATE PkgConfig::GTK4 ghostty_internal)
+target_link_libraries(linux_ghostty_probe PRIVATE PkgConfig::GTK4 ghostty_internal ${CMAKE_DL_LIBS})
 
 enable_testing()
 add_test(NAME linux_ghostty_probe
     COMMAND "${CMAKE_COMMAND}" -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY
             "$<TARGET_FILE:linux_ghostty_probe>"
+)
+set_tests_properties(linux_ghostty_probe PROPERTIES
+    ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${ghostty_prefix}/lib"
 )
