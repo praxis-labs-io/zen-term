@@ -43,8 +43,9 @@ target_link_libraries(linux_ghostty_probe PRIVATE PkgConfig::GTK4 ghostty_intern
 enable_testing()
 add_test(NAME linux_ghostty_probe
     COMMAND "${CMAKE_COMMAND}" -E env --unset=DISPLAY --unset=WAYLAND_DISPLAY
-            "$<TARGET_FILE:linux_ghostty_probe>"
+            GHOSTTY_LOG=stderr "$<TARGET_FILE:linux_ghostty_probe>"
 )
 set_tests_properties(linux_ghostty_probe PROPERTIES
     ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${ghostty_prefix}/lib"
+    TIMEOUT 20
 )

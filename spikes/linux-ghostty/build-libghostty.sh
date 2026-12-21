@@ -52,6 +52,12 @@ fi
 source "$root/bin/lib/ghostty-patches.sh"
 apply_ghostty_patches "$source_tree"
 
+spike_patch="$root/spikes/linux-ghostty/linux-embedded-frame.patch"
+printf '▸ applying %s\n' "$(basename "$spike_patch")"
+git -C "$source_tree" apply "$spike_patch"
+# Reverse the spike patch before the carried patches in the existing EXIT trap.
+GHOSTTY_PATCHES+=("$spike_patch")
+
 printf 'Building Ghostty %s with Zig %s\n' "$pin" "$zig_version"
 cd "$source_tree"
 ZIG_GLOBAL_CACHE_DIR="$build/zig-global-cache" ZIG_LOCAL_CACHE_DIR="$build/zig-local-cache" \

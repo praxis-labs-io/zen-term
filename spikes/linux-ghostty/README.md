@@ -1,10 +1,10 @@
-# Linux Ghostty embedding build probe
+# Linux Ghostty embedded frame probe
 
-This is the build checkpoint for the [Linux embedding spike](../../specs/linux-ghostty-spike.md). It builds the full Ghostty embedding library, not `libghostty-vt` or the stock GTK app, then links a headless C probe with that library and GTK 4.
+This is the headless frame checkpoint for the [Linux embedding spike](../../specs/linux-ghostty-spike.md#1-draw-an-embedded-frame). A C host links the full Ghostty embedding library and GTK 4. It creates a 2× external I/O surface, feeds a fixed ANSI fixture and takes pixel buffers from Ghostty before and after a resize. It does not register a GTK application, open a window, start a shell or connect to a server.
 
 ## Reproduce
 
-Run from the repository root on native x86_64 Linux. Prerequisites: a C compiler, CMake 3.22 or newer with a build tool, GTK 4 development files discoverable by `pkg-config`, Git, Bash, curl, tar with xz support, and `sha256sum`. A cold build needs network access to GitHub, ziglang.org, and Ghostty's pinned dependency URLs. It needs no submodule initialization, mise setup, or display session.
+Run from the repository root on native x86_64 Linux. Prerequisites: a C compiler, CMake 3.22 or newer with a build tool, GTK 4 and EGL development files discoverable by `pkg-config`, Git, Bash, curl, tar with xz support, and `sha256sum`. Rendering requires EGL with the surfaceless platform and OpenGL 4.3 or newer. A cold build needs network access to GitHub, ziglang.org, and Ghostty's pinned dependency URLs. It needs no submodule initialization, mise setup, or display session.
 
 ```sh
 cmake -S spikes/linux-ghostty -B .build/linux-ghostty -DCMAKE_BUILD_TYPE=Release
@@ -12,27 +12,32 @@ cmake --build .build/linux-ghostty --parallel 4
 ctest --test-dir .build/linux-ghostty -V
 ```
 
-The build checks that `HEAD:vendor/ghostty` matches the spike baseline (`83fb95624b0439ee660c2679b43b38c8b63769cd`), fetches that commit into the CMake build directory, and uses the production patch helper to apply and reverse the carried `patches/ghostty-*.patch` files there. It downloads the official Zig 0.17.0 x86_64 Linux archive, verifies its SHA-256, and keeps the compiler and both Zig caches in the build directory. It runs upstream's build with four jobs:
+The build checks that `HEAD:vendor/ghostty` matches `83fb95624b0439ee660c2679b43b38c8b63769cd`, fetches that commit into the CMake build directory, applies the carried `patches/ghostty-*.patch` files, then applies [the Linux frame patch](linux-embedded-frame.patch). The exit trap reverses them in order from last to first. The spike patch is not part of the production patch glob. The script verifies the SHA-256 of the official Zig 0.17.0 x86_64 Linux archive and keeps the compiler and both Zig caches in the build directory. It builds with four jobs:
 
 ```sh
 zig build -j4 --prefix "$prefix" \
   -Dapp-runtime=none -Demit-macos-app=false -Di18n=false -Doptimize=ReleaseFast
 ```
 
-Here `prefix` is `.build/linux-ghostty/ghostty-prefix` (passed as an absolute path). Upstream installs `ghostty-internal.so` with ELF SONAME `libghostty.so`. The spike adds that name as a symlink in the prefix so the loader can find it through the probe's RUNPATH. No upstream spike patch or production build changes were needed.
+Here `prefix` is the absolute path to `.build/linux-ghostty/ghostty-prefix`. Upstream installs `ghostty-internal.so` with ELF SONAME `libghostty.so`. The script adds that name as a symlink in the prefix. The probe checks that the loader resolved Ghostty from the spike prefix.
+
+## Frame contract
+
+- `GHOSTTY_PLATFORM_LINUX` requires `external_io` and uses no platform payload. The Apple tags and C layouts are unchanged.
+- Ghostty uses its existing surfaceless EGL/OpenGL context and memory-backed export path. The embedded host does not import or try to export DMA-BUF frames.
+- `ghostty_surface_take_frame` takes the latest available frame on the host thread or returns `NULL`. Its opaque handle owns the pixel buffer until `ghostty_linux_frame_release`. Width and height are in device pixels. The format is premultiplied RGBA8, bottom row first, with `width * 4` bytes per row.
+- The probe requires fixture-colored pixels at both expected dimensions, retains the first frame across the resize, then releases all taken frames and destroys the surface and app. CTest enables logs from Ghostty's own OpenGL context; the vendor, renderer and version identify whether the draw was hardware or software. Memory-backed export is not itself evidence of software rendering.
 
 ## Observed result
 
-- Host: x86_64 Omarchy, Linux 7.3.10-4-omarchy, glibc 2.44.
-- Tools: Zig 0.17.0, CMake/CTest 4.5.1, GNU Make 4.4.1, GCC 16.2.1, pkgconf 3.0.11, GTK 4.24.2.
-- CTest: 1 passed. The probe runs without `DISPLAY` or `WAYLAND_DISPLAY`:
+On x86_64 Omarchy (Linux 7.3.10-4-omarchy, glibc 2.44), CTest passed with Zig 0.17.0, CMake/CTest 4.5.1, GNU Make 4.4.1, GCC 16.2.1, pkgconf 3.0.11, EGL 1.5, and GTK 4.24.2:
 
-  ```text
-  GTK 4.24.2; Ghostty 1.4.0-HEAD+83fb956; external IO ABI linked (no surface)
-  ```
+```text
+GL vendor=Intel; renderer=Mesa Intel(R) Arc(tm) B390 (PTL); version=4.6 (Core Profile) Mesa 26.3.1-arch1.3
+Frame 640x384; stride=2560; format=RGBA8 premultiplied, bottom row first; bytes=983040; fixture pixels=2393
+Frame 960x480; stride=3840; format=RGBA8 premultiplied, bottom row first; bytes=1843200; fixture pixels=2393
+```
 
-- `ldd .build/linux-ghostty/linux_ghostty_probe` resolved `libghostty.so` from the spike prefix and `libgtk-4.so.1` from the system. `nm -D .build/linux-ghostty/linux_ghostty_probe` showed a reference to `ghostty_surface_external_output`.
+The same probe passed with Mesa llvmpipe when run with `LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=4`. That run is a software control, not a GPU pass. The probe with the fixture feed removed failed on the missing fixture pixels even though Ghostty initialized and rendered.
 
-**Build checkpoint: pass.** The probe constructs an unregistered `GtkApplication`, calls `ghostty_init`, and reads `ghostty_info` and the default `external_io` field from `ghostty_surface_config_new`. It requires the patched `ghostty_surface_external_output` export at link/load time and checks that the loader found it in the file built by the spike. It cannot call the export without a surface. Nothing creates a window, shell, or server connection.
-
-**Embedded frame: not attempted.** The first boundary for that checkpoint is that the pinned embedded C ABI accepts macOS and iOS platform tags but has no Linux platform tag. This build establishes neither renderer integration nor GPU output. Repository `bin/lint` stops on this host at `mktemp -t zen-lint` (GNU `mktemp` requires template placeholders); the Swift/Xcode gate is also not available here.
+**Headless embedded frame: pass.** GTK presentation, a window resize, and live terminal attachment are not covered. Repository `bin/lint` stops on this host at `mktemp -t zen-lint` (GNU `mktemp` requires template placeholders); the Swift/Xcode gate is not available here.

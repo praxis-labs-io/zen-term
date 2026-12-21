@@ -1,0 +1,279 @@
+diff --git i/include/ghostty.h w/include/ghostty.h
+index f288b2d..ea10adc 100644
+--- i/include/ghostty.h
++++ w/include/ghostty.h
+@@ -70,6 +70,9 @@ typedef enum {
+   GHOSTTY_PLATFORM_INVALID,
+   GHOSTTY_PLATFORM_MACOS,
+   GHOSTTY_PLATFORM_IOS,
++#ifdef __linux__
++  GHOSTTY_PLATFORM_LINUX,
++#endif
+ } ghostty_platform_e;
+
+ typedef enum {
+@@ -1278,6 +1281,29 @@ GHOSTTY_API void ghostty_surface_free(ghostty_surface_t);
+ GHOSTTY_API void ghostty_surface_external_output(ghostty_surface_t,
+                                                  const uint8_t*,
+                                                  size_t);
++#ifdef __linux__
++typedef struct ghostty_linux_frame* ghostty_linux_frame_t;
++
++typedef enum {
++  // Premultiplied RGBA8, with the bottom row first.
++  GHOSTTY_LINUX_FRAME_RGBA8_PREMULTIPLIED = 1,
++} ghostty_linux_frame_format_e;
++
++typedef struct {
++  const uint8_t* pixels;
++  size_t len;
++  uint32_t width;
++  uint32_t height;
++  size_t stride;
++  ghostty_linux_frame_format_e format;
++} ghostty_linux_frame_info_s;
++
++// Call on the host thread. NULL means no frame was taken; info is left unchanged.
++// On success, pixels belong to the frame until ghostty_linux_frame_release.
++GHOSTTY_API ghostty_linux_frame_t ghostty_surface_take_frame(ghostty_surface_t,
++                                                            ghostty_linux_frame_info_s*);
++GHOSTTY_API void ghostty_linux_frame_release(ghostty_linux_frame_t);
++#endif
+ GHOSTTY_API void* ghostty_surface_userdata(ghostty_surface_t);
+ GHOSTTY_API ghostty_app_t ghostty_surface_app(ghostty_surface_t);
+ GHOSTTY_API ghostty_surface_config_s ghostty_surface_inherited_config(ghostty_surface_t, ghostty_surface_context_e);
+diff --git i/src/apprt/embedded.zig w/src/apprt/embedded.zig
+index 9894cbe..275fa44 100644
+--- i/src/apprt/embedded.zig
++++ w/src/apprt/embedded.zig
+@@ -383,6 +383,7 @@ pub const App = struct {
+ pub const Platform = union(PlatformTag) {
+     macos: MacOS,
+     ios: IOS,
++    linux: void,
+
+     // If our build target for libghostty is not darwin then we do
+     // not include macos support at all.
+@@ -425,6 +426,8 @@ pub const Platform = union(PlatformTag) {
+                     break :ios error.UIViewMustBeSet);
+                 break :ios .{ .ios = .{ .uiview = uiview } };
+             } else error.UnsupportedPlatform,
++
++            .linux => if (builtin.target.os.tag == .linux) .linux else error.UnsupportedPlatform,
+         };
+     }
+ };
+@@ -435,6 +438,7 @@ pub const PlatformTag = enum(c_int) {
+
+     macos = 1,
+     ios = 2,
++    linux = 3,
+ };
+
+ pub const EnvVar = extern struct {
+@@ -513,9 +517,12 @@ pub const Surface = struct {
+     };
+
+     pub fn init(self: *Surface, app: *App, opts: Options) !void {
++        const platform = try Platform.init(opts.platform_tag, opts.platform);
++        if (platform == .linux and opts.external_io == null) return error.ExternalIORequired;
++
+         self.* = .{
+             .app = app,
+-            .platform = try .init(opts.platform_tag, opts.platform),
++            .platform = platform,
+             .userdata = opts.userdata,
+             .core_surface = undefined,
+             .content_scale = .{
+@@ -1015,6 +1022,8 @@ pub const Surface = struct {
+     }
+
+     pub fn draw(self: *Surface) void {
++        // The surfaceless OpenGL context is current on the renderer thread.
++        if (self.platform == .linux) return self.refresh();
+         self.core_surface.draw() catch |err| {
+             log.err("error in draw err={}", .{err});
+             return;
+@@ -1271,8 +1280,8 @@ pub const Surface = struct {
+     }
+
+     pub fn renderDeviceOptions(self: *const Surface) !renderer.Device.Options {
+-        // The Metal renderer currently does not have any options
+         _ = self;
++        if (comptime builtin.target.os.tag == .linux) return .{ .allow_dmabuf = false };
+         return .{};
+     }
+ };
+@@ -1724,6 +1733,9 @@ pub const CAPI = struct {
+         if (builtin.target.os.tag.isDarwin()) {
+             _ = Darwin;
+         }
++        if (builtin.target.os.tag == .linux) {
++            _ = Linux;
++        }
+     }
+
+     /// Create a new app.
+@@ -2717,6 +2729,51 @@ pub const CAPI = struct {
+     extern "c" fn CGSSetWindowBackgroundBlurRadius(*anyopaque, usize, c_int) i32;
+     extern "c" fn CGSDefaultConnectionForThread() *anyopaque;
+
++    const Linux = struct {
++        const Memory = renderer.OpenGL.ExportedFrame.Memory;
++
++        const FrameInfo = extern struct {
++            pixels: [*]const u8,
++            len: usize,
++            width: u32,
++            height: u32,
++            stride: usize,
++            format: enum(c_int) { rgba8_premultiplied = 1 },
++        };
++
++        export fn ghostty_surface_take_frame(surface: *Surface, info: *FrameInfo) ?*Memory {
++            const frame = surface.core_surface.renderer.takeFrame() orelse return null;
++            const memory = switch (frame) {
++                .memory => |value| value,
++                .dmabuf => {
++                    frame.deinit();
++                    return null;
++                },
++            };
++
++            const handle = memory.alloc.create(Memory) catch {
++                memory.deinit();
++                return null;
++            };
++            handle.* = memory;
++            info.* = .{
++                .pixels = memory.pixels.ptr,
++                .len = memory.pixels.len,
++                .width = memory.width,
++                .height = memory.height,
++                .stride = @as(usize, memory.width) * 4,
++                .format = .rgba8_premultiplied,
++            };
++            return handle;
++        }
++
++        export fn ghostty_linux_frame_release(handle: *Memory) void {
++            const alloc = handle.alloc;
++            handle.deinit();
++            alloc.destroy(handle);
++        }
++    };
++
+     // Darwin-only C APIs.
+     const Darwin = struct {
+         export fn ghostty_surface_set_display_id(ptr: *Surface, display_id: u32) void {
+diff --git i/src/build/SharedDeps.zig w/src/build/SharedDeps.zig
+index 8f4e239..9fac0c8 100644
+--- i/src/build/SharedDeps.zig
++++ w/src/build/SharedDeps.zig
+@@ -653,8 +653,9 @@ pub fn add(
+         }
+     }
+
+-    // If we're building an exe then we have additional dependencies.
+-    if (step.kind != .lib) {
++    const linux_embedded_gl = step.kind == .lib and
++        target.result.os.tag == .linux and self.config.renderer == .opengl;
++    if (step.kind != .lib or linux_embedded_gl) {
+         // We always statically compile glad
+         step.root_module.addIncludePath(b.path("vendor/glad/include/"));
+         step.root_module.addCSourceFile(.{
+@@ -662,15 +663,18 @@ pub fn add(
+             .flags = &.{},
+         });
+
+-        // Link EGL for GTK.
+-        if (self.config.app_runtime == .gtk) {
++        // The GTK and Linux embedded runtimes use EGL.
++        if (self.config.app_runtime == .gtk or linux_embedded_gl) {
+             step.root_module.addCSourceFile(.{
+                 .file = b.path("vendor/glad/src/glad_egl.c"),
+                 .flags = &.{},
+             });
+             step.root_module.linkSystemLibrary("egl", dynamic_link_opts);
+         }
++    }
+
++    // If we're building an exe then we have additional dependencies.
++    if (step.kind != .lib) {
+         // When we're targeting flatpak we ALWAYS link GTK so we
+         // get access to glib for dbus.
+         if (self.config.flatpak) {
+diff --git i/src/renderer/Metal.zig w/src/renderer/Metal.zig
+index 581b0ce..6a78549 100644
+--- i/src/renderer/Metal.zig
++++ w/src/renderer/Metal.zig
+@@ -82,6 +82,7 @@ pub fn init(
+             .view = switch (opts.rt_surface.platform) {
+                 .macos => |v| v.nsview,
+                 .ios => |v| v.uiview,
++                .linux => unreachable,
+             },
+         },
+
+diff --git i/src/renderer/OpenGL.zig w/src/renderer/OpenGL.zig
+index 0abf318..00937f6 100644
+--- i/src/renderer/OpenGL.zig
++++ w/src/renderer/OpenGL.zig
+@@ -203,6 +203,18 @@ pub fn threadEnter(self: *OpenGL, surface: *apprt.Surface) !void {
+     try self.device.display.makeCurrent(null, null, self.egl_context);
+     // Load our function pointers for this thread's threadlocal.
+     try prepareContext(&gl.egl.getProcAddress);
++    if (comptime apprt.runtime == apprt.embedded) {
++        log.info("GL vendor={s}; renderer={s}; version={s}", .{
++            contextString(gl.c.GL_VENDOR),
++            contextString(gl.c.GL_RENDERER),
++            contextString(gl.c.GL_VERSION),
++        });
++    }
++}
++
++fn contextString(name: gl.c.GLenum) []const u8 {
++    const value = gl.glad.context.GetString.?(name);
++    return if (value != null) std.mem.span(value) else "(unknown)";
+ }
+
+ /// Callback called by renderer.Thread when it exits. Called on the render
+@@ -281,7 +293,7 @@ pub fn present(
+ ) !ExportedFrame {
+     // We only export DMABUFs when the apprt can present them.
+     // Otherwise, use CPU buffers.
+-    if (presentation_health == .healthy) {
++    if (self.device.allow_dmabuf and presentation_health == .healthy) {
+         if (target.exportDmabuf(self.device.display, self.egl_context)) |dmabuf| {
+             return .{ .dmabuf = dmabuf };
+         } else |_| {
+diff --git i/src/renderer/opengl/Device.zig w/src/renderer/opengl/Device.zig
+index c3ad1b1..da1a1ec 100644
+--- i/src/renderer/opengl/Device.zig
++++ w/src/renderer/opengl/Device.zig
+@@ -21,6 +21,9 @@ pub const Options = struct {
+     /// Caller is responsible for managing the lifetime of the display.
+     /// The default EGL display will be used when null.
+     display: ?*egl.Display = null,
++
++    /// Whether the host can import DMA-BUF frames.
++    allow_dmabuf: bool = true,
+ };
+
+ /// The EGL display.
+@@ -33,6 +36,7 @@ display: *egl.Display,
+ /// The EGL config used to create surface renderer contexts. Chosen
+ /// once here so that all contexts share compatible capabilities.
+ config: *egl.Config,
++allow_dmabuf: bool,
+
+ pub fn init(alloc: Allocator, options: Options) !*Device {
+     const self = try alloc.create(Device);
+@@ -69,6 +73,7 @@ pub fn init(alloc: Allocator, options: Options) !*Device {
+     self.* = .{
+         .display = display,
+         .config = config,
++        .allow_dmabuf = options.allow_dmabuf,
+     };
+     return self;
+ }
