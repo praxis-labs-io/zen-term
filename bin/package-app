@@ -108,17 +108,6 @@ SERVER_LINUX="Server/linux"
 # bundle is a resource copy, not a relink.
 EXPECTED_BUNDLES=(ZenTerm_TerminalKit.bundle ZenTerm_ZenTerm.bundle ZenTerm_AgentSetup.bundle)
 
-for arch in aarch64 x86_64; do
-    payload="$SERVER_LINUX/$arch"
-    if [[ -e "$payload/zen" || -L "$payload/zen" ]]; then
-        echo "✗ $payload contains an unpacked zen: rebuild it with bin/linux-zen build" >&2
-        exit 1
-    fi
-    if [[ "$VARIANT" == "release" && ! -f "$payload/zen.gz" ]]; then
-        echo "✗ $payload/zen.gz is missing: build it with bin/linux-zen build" >&2
-        exit 1
-    fi
-done
 
 # Filters libghostty's linker noise like bin/check; `|| true` inside covers only grep, so pipefail fails a failed build.
 LINKER_NOISE='could not find symbol .* in object file'
@@ -248,18 +237,16 @@ for notice in LICENSE NOTICE crates/herdr-core/THIRD-PARTY-NOTICES; do
 done
 
 # The Linux servers zen-server's install copies to a Linux machine, sealed by the outer signature as plain files.
+# Built for this package and cleared after the copy: a bin/run build installs whatever Linux zen sits in Server/linux, however old.
+bin/linux-zen build
 ditto "$SERVER_LINUX" "$STAGE/Contents/Resources/linux"
+for arch in aarch64 x86_64; do
+    rm -rf "$SERVER_LINUX/$arch/zen.gz" "$SERVER_LINUX/$arch/ZenTerm_AgentSetup.bundle"
+done
 # Stamped here, not by bin/linux-zen, so a payload built earlier still names the app that installs it.
 for info in "$STAGE"/Contents/Resources/linux/*/ZenTerm_AgentSetup.bundle/Info.plist; do
     [[ ! -f "$info" ]] || plutil -replace CFBundleShortVersionString -string "$VERSION" "$info"
 done
-if [[ "$VARIANT" == "dev" ]]; then
-    for arch in aarch64 x86_64; do
-        payload="$STAGE/Contents/Resources/linux/$arch"
-        rm -f "$payload/zen.gz"
-        rm -rf "$payload/ZenTerm_AgentSetup.bundle"
-    done
-fi
 
 # Dev omits every Sparkle key: with no feed the updater never checks, which is
 # correct. A dev build is replaced by re-running this script, not by an update.
