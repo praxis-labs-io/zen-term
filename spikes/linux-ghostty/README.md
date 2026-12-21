@@ -12,7 +12,7 @@ cmake --build .build/linux-ghostty --parallel 4
 ctest --test-dir .build/linux-ghostty -V
 ```
 
-The build reads `HEAD:vendor/ghostty` (`83fb95624b0439ee660c2679b43b38c8b63769cd` for this spike), fetches it into the CMake build directory, and uses the production patch helper to apply and reverse the carried `patches/ghostty-*.patch` files there. It downloads the official Zig 0.17.0 x86_64 Linux archive, verifies its SHA-256, and keeps the compiler and both Zig caches in the build directory. It runs upstream's build with four jobs:
+The build checks that `HEAD:vendor/ghostty` matches the spike baseline (`83fb95624b0439ee660c2679b43b38c8b63769cd`), fetches that commit into the CMake build directory, and uses the production patch helper to apply and reverse the carried `patches/ghostty-*.patch` files there. It downloads the official Zig 0.17.0 x86_64 Linux archive, verifies its SHA-256, and keeps the compiler and both Zig caches in the build directory. It runs upstream's build with four jobs:
 
 ```sh
 zig build -j4 --prefix "$prefix" \

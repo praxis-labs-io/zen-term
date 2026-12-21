@@ -5,7 +5,12 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 build="$1"
 source_tree="$build/ghostty-source"
 prefix="$build/ghostty-prefix"
+spike_pin=83fb95624b0439ee660c2679b43b38c8b63769cd
 pin="$(git -C "$root" rev-parse HEAD:vendor/ghostty)"
+if [[ "$pin" != "$spike_pin" ]]; then
+    echo "Expected the spike's Ghostty pin $spike_pin, found $pin in HEAD:vendor/ghostty" >&2
+    exit 1
+fi
 url="$(git config --file "$root/.gitmodules" --get submodule.vendor/ghostty.url)"
 
 zig_version=0.17.0
