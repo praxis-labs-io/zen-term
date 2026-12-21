@@ -38,8 +38,8 @@ set_tests_properties(linux_ghostty_keyboard_sink PROPERTIES
     TIMEOUT 20
 )
 if(GTK4_WAYLAND_FOUND)
-    add_executable(linux_ghostty_window window.c ${keyboard_sources})
-    target_link_libraries(linux_ghostty_window PRIVATE PkgConfig::GTK4_WAYLAND)
+    add_executable(linux_ghostty_window window.c window_attachment.c ${keyboard_sources})
+    target_link_libraries(linux_ghostty_window PRIVATE PkgConfig::GTK4_WAYLAND zen_attachment)
     list(APPEND hosts linux_ghostty_window)
 else()
     message(STATUS "GTK 4.12+ with Wayland not found; building the headless probe and keyboard test only")
@@ -72,3 +72,11 @@ set_tests_properties(linux_ghostty_probe PROPERTIES
 )
 
 add_subdirectory(transport)
+
+add_executable(linux_ghostty_attachment_grid_test attachment_grid_test.c)
+set_target_properties(linux_ghostty_attachment_grid_test PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO
+)
+target_compile_options(linux_ghostty_attachment_grid_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(linux_ghostty_attachment_grid_test PRIVATE zen_attachment)
+add_test(NAME linux_ghostty_attachment_grid COMMAND linux_ghostty_attachment_grid_test)

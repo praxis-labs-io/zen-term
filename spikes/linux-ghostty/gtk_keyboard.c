@@ -54,11 +54,6 @@ static void key_released(GtkEventControllerKey *controller, guint keyval, guint 
     send_key(controller, userdata, GHOSTTY_ACTION_RELEASE, keyval, keycode, state);
 }
 
-static void focus_changed(GtkWidget *widget, GParamSpec *property, gpointer userdata) {
-    (void)property;
-    ghostty_surface_set_focus(userdata, gtk_widget_has_focus(widget));
-}
-
 void gtk_keyboard_attach(GtkWidget *widget, ghostty_surface_t surface) {
     GtkEventController *keyboard = gtk_event_controller_key_new();
     gtk_event_controller_set_propagation_phase(keyboard, GTK_PHASE_TARGET);
@@ -66,6 +61,4 @@ void gtk_keyboard_attach(GtkWidget *widget, ghostty_surface_t surface) {
     g_signal_connect(keyboard, "key-released", G_CALLBACK(key_released), surface);
     gtk_widget_add_controller(widget, keyboard);
     gtk_widget_set_focusable(widget, TRUE);
-    g_signal_connect(widget, "notify::has-focus", G_CALLBACK(focus_changed), surface);
-    ghostty_surface_set_focus(surface, gtk_widget_has_focus(widget));
 }

@@ -15,11 +15,17 @@ static void focus(void *userdata, bool focused) {
     sink->focus(sink->userdata, focused);
 }
 
+static void resize(void *userdata, uint16_t columns, uint16_t rows, uint32_t cell_width, uint32_t cell_height) {
+    const external_io_sink_s *sink = userdata;
+    sink->resize(sink->userdata, columns, rows, cell_width, cell_height);
+}
+
 ghostty_external_io_s external_io_for_sink(external_io_sink_s *sink) {
     return (ghostty_external_io_s){
         .userdata = sink,
         .write = sink->bytes ? typed : NULL,
         .automatic = sink->bytes ? automatic : NULL,
+        .resize = sink->resize ? resize : NULL,
         .focus = sink->focus ? focus : NULL,
     };
 }

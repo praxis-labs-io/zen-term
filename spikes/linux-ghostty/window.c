@@ -5,6 +5,7 @@
 #include "external_io.h"
 #include "fixture.h"
 #include "gtk_keyboard.h"
+#include "window_attachment.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -19,6 +20,8 @@ typedef struct {
     GtkWidget *view;
     ghostty_app_t app;
     ghostty_surface_t surface;
+    WindowAttachment *link;
+    bool closing, attach_smoke, smoke_complete;
     int wake_fd;
     int result;
     const char *capture_path;
@@ -37,6 +40,8 @@ typedef struct {
 typedef GtkWidgetClass FrameViewClass;
 
 G_DEFINE_TYPE(FrameView, frame_view, GTK_TYPE_WIDGET)
+
+static gboolean close_requested(GtkWindow *window, gpointer userdata);
 
 static void wakeup(void *userdata) {
     const window_host_s *host = userdata;
@@ -62,8 +67,12 @@ static gboolean tick_app(gint fd, GIOCondition condition, gpointer userdata) {
 
 static bool action(ghostty_app_t app, ghostty_target_s target, ghostty_action_s value) {
     window_host_s *host = ghostty_app_userdata(app);
-    if (value.tag != GHOSTTY_ACTION_RENDER || target.tag != GHOSTTY_TARGET_SURFACE
-        || target.target.surface != host->surface) return false;
+    if (target.tag != GHOSTTY_TARGET_SURFACE || target.target.surface != host->surface || host->closing) return false;
+    if (value.tag == GHOSTTY_ACTION_CELL_SIZE && host->link) {
+        window_attachment_cells_changed(host->link);
+        return true;
+    }
+    if (value.tag != GHOSTTY_ACTION_RENDER) return false;
     gtk_widget_queue_draw(host->view);
     return true;
 }
@@ -81,49 +90,62 @@ static GskRenderNode *frame_node(FrameView *view, ghostty_linux_frame_t frame,
     g_bytes_unref(bytes);
 
     // Ghostty returns the bottom row first. Flip in the snapshot, not in a CPU copy.
+    const float width = (float)info->width / view->scale;
+    const float height = (float)info->height / view->scale;
     GtkSnapshot *snapshot = gtk_snapshot_new();
-    gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(0, view->height));
+    gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(0, height));
     gtk_snapshot_scale(snapshot, 1, -1);
-    gtk_snapshot_append_texture(snapshot, texture, &GRAPHENE_RECT_INIT(0, 0, view->width, view->height));
+    gtk_snapshot_append_texture(snapshot, texture, &GRAPHENE_RECT_INIT(0, 0, width, height));
     g_object_unref(texture);
     return gtk_snapshot_free_to_node(snapshot);
 }
 
 static void frame_view_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
     FrameView *view = (FrameView *)widget;
+    window_host_s *host = view->host;
+    if (host->closing || !view->scale) return;
+    const ghostty_surface_size_s canvas = ghostty_surface_size(host->surface);
     ghostty_linux_frame_info_s info;
-    ghostty_linux_frame_t frame = ghostty_surface_take_frame(view->host->surface, &info);
+    ghostty_linux_frame_t frame = ghostty_surface_take_frame(host->surface, &info);
     if (frame) {
         if (!valid_frame(&info)) {
             fputs("invalid Ghostty frame metadata\n", stderr);
-            view->host->result = EXIT_FAILURE;
-            g_main_loop_quit(view->host->loop);
-        } else if (info.width == (uint32_t)view->width * view->scale
-                   && info.height == (uint32_t)view->height * view->scale) {
+            host->result = EXIT_FAILURE;
+            close_requested(host->window, host);
+        } else if (info.width == canvas.width_px && info.height == canvas.height_px) {
             g_clear_pointer(&view->frame_node, gsk_render_node_unref);
             view->frame_node = frame_node(view, frame, &info);
             frame = NULL;
         }
         if (frame) ghostty_linux_frame_release(frame);
     }
-    if (view->frame_node) gtk_snapshot_append_node(snapshot, view->frame_node);
+    if (view->frame_node && !host->closing) {
+        gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, view->width, view->height));
+        gtk_snapshot_append_node(snapshot, view->frame_node);
+        gtk_snapshot_pop(snapshot);
+    }
 }
 
 static void frame_view_size_allocate(GtkWidget *widget, int width, int height, int baseline) {
     (void)baseline;
     FrameView *view = (FrameView *)widget;
     const int scale = gtk_widget_get_scale_factor(widget);
-    if (width < 1 || height < 1) return;
+    if (width < 1 || height < 1 || view->host->closing) return;
     if (width == view->width && height == view->height && scale == view->scale) return;
 
     const bool first_allocation = view->scale == 0;
-    g_clear_pointer(&view->frame_node, gsk_render_node_unref);
-    if (view->scale != scale) ghostty_surface_set_content_scale(view->host->surface, scale, scale);
+    const bool scale_changed = view->scale != scale;
+    if (!view->host->link || scale_changed) g_clear_pointer(&view->frame_node, gsk_render_node_unref);
     view->width = width;
     view->height = height;
     view->scale = scale;
-    ghostty_surface_set_size(view->host->surface, (uint32_t)width * scale, (uint32_t)height * scale);
-    if (first_allocation) ghostty_surface_external_output(view->host->surface, fixture, sizeof(fixture) - 1);
+    if (view->host->link) {
+        window_attachment_layout(view->host->link, width, height, scale);
+    } else {
+        if (scale_changed) ghostty_surface_set_content_scale(view->host->surface, scale, scale);
+        ghostty_surface_set_size(view->host->surface, (uint32_t)width * scale, (uint32_t)height * scale);
+        if (first_allocation) ghostty_surface_external_output(view->host->surface, fixture, sizeof(fixture) - 1);
+    }
 }
 
 static void scale_changed(GtkWidget *widget, GParamSpec *property, gpointer userdata) {
@@ -148,18 +170,77 @@ static void frame_view_init(FrameView *view) {
     g_signal_connect(view, "notify::scale-factor", G_CALLBACK(scale_changed), NULL);
 }
 
+static void sync_viewer(window_host_s *host) {
+    if (host->closing) return;
+    GdkSurface *toplevel = gtk_native_get_surface(GTK_NATIVE(host->window));
+    const bool shown = gtk_widget_get_mapped(host->view)
+        && !(gdk_toplevel_get_state(GDK_TOPLEVEL(toplevel)) & GDK_TOPLEVEL_STATE_MINIMIZED);
+    if (host->link) window_attachment_show(host->link, shown);
+    ghostty_surface_set_focus(host->surface,
+        shown && gtk_window_is_active(host->window) && gtk_widget_has_focus(host->view));
+}
+
+static void viewer_mapped(GtkWidget *widget, gpointer userdata) {
+    (void)widget;
+    sync_viewer(userdata);
+}
+
+static void viewer_changed(GObject *object, GParamSpec *property, gpointer userdata) {
+    (void)object;
+    (void)property;
+    sync_viewer(userdata);
+}
+
 static gboolean close_requested(GtkWindow *window, gpointer userdata) {
-    (void)window;
-    g_main_loop_quit(((window_host_s *)userdata)->loop);
+    window_host_s *host = userdata;
+    if (host->closing) return TRUE;
+    host->closing = true;
+    if (host->link) {
+        window_attachment_close(host->link);
+        gtk_widget_set_visible(GTK_WIDGET(window), FALSE);
+    } else {
+        g_main_loop_quit(host->loop);
+    }
     return TRUE;
+}
+
+static void attachment_stopped(void *userdata, bool success) {
+    window_host_s *host = userdata;
+    host->closing = true;
+    if (!success) host->result = EXIT_FAILURE;
+    g_main_loop_quit(host->loop);
+}
+
+static void attachment_smoke_progress(void *userdata, bool complete) {
+    window_host_s *host = userdata;
+    if (complete) {
+        host->smoke_complete = true;
+        gtk_widget_queue_draw(host->view);
+    } else {
+        // XKB codes for A and Return. Only this newly created view receives the events.
+        const gtk_key_s keys[] = {{38, GDK_KEY_a, GDK_KEY_a, 0, 0}, {36, GDK_KEY_Return, GDK_KEY_Return, 0, 0}};
+        for (size_t i = 0; i < G_N_ELEMENTS(keys); ++i) {
+            gtk_keyboard_send(host->surface, GHOSTTY_ACTION_PRESS, keys[i]);
+            gtk_keyboard_send(host->surface, GHOSTTY_ACTION_RELEASE, keys[i]);
+        }
+    }
+}
+
+static void attachment_after_paint(GdkFrameClock *clock, FrameView *view) {
+    (void)clock;
+    if (view->host->smoke_complete && view->frame_node && !view->host->closing) {
+        view->host->result = EXIT_SUCCESS;
+        gtk_window_close(view->host->window);
+    }
 }
 
 static gboolean smoke_timed_out(gpointer userdata) {
     window_host_s *host = userdata;
     host->watchdog = 0;
-    fprintf(stderr, "timed out waiting for %s fixture snapshot\n",
-            host->initial_window_width ? "resized" : "initial");
-    g_main_loop_quit(host->loop);
+    if (host->attach_smoke) fputs("Timed out waiting for attachment smoke markers\n", stderr);
+    else fprintf(stderr, "timed out waiting for %s fixture snapshot\n",
+                 host->initial_window_width ? "resized" : "initial");
+    close_requested(host->window, host);
     return G_SOURCE_REMOVE;
 }
 
@@ -236,10 +317,19 @@ static void discard_fixture_bytes(void *userdata, external_io_bytes_e kind, GByt
     g_bytes_unref(bytes);
 }
 
+static bool explicit_address(const char *address) {
+    const char *terminal = strrchr(address, '/');
+    return terminal && terminal != address && terminal[1] == 't' && terminal[2] >= '1' && terminal[2] <= '9'
+        && strspn(terminal + 3, "0123456789bcdfghjkmnpqrstvwxyz") == strlen(terminal + 3);
+}
+
 int main(int argc, char **argv) {
     const bool smoke = argc == 3 && strcmp(argv[1], "--smoke") == 0;
-    if (argc != 1 && !smoke) {
-        fprintf(stderr, "usage: %s [--smoke CAPTURE.png]\n", argv[0]);
+    const bool attach_smoke = (argc == 5 || argc == 6) && strcmp(argv[1], "--attach-smoke") == 0;
+    const bool attach = (argc == 4 && strcmp(argv[1], "--attach") == 0) || attach_smoke;
+    if ((argc != 1 && !smoke && !attach) || (attach && (!g_path_is_absolute(argv[2]) || !explicit_address(argv[3])))) {
+        fprintf(stderr, "usage: %s [--smoke CAPTURE.png | --attach SERVER MACHINE/TERMINAL |\n"
+                        "       --attach-smoke SERVER MACHINE/TERMINAL REPLAY [LIVE]]\n", argv[0]);
         return EXIT_FAILURE;
     }
     if (!uses_built_ghostty()) {
@@ -254,6 +344,7 @@ int main(int argc, char **argv) {
         fputs("ghostty_init failed\n", stderr);
         return EXIT_FAILURE;
     }
+    g_autofree char *title = attach ? g_strdup_printf("Ghostty Linux: %s", argv[3]) : NULL;
     window_host_s host = { .wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC), .result = EXIT_FAILURE };
     if (host.wake_fd < 0) {
         perror("eventfd");
@@ -279,12 +370,21 @@ int main(int argc, char **argv) {
         fputs("ghostty_app_new failed\n", stderr);
         goto cleanup;
     }
+    if (attach) {
+        host.attach_smoke = attach_smoke;
+        host.link = window_attachment_new((WindowAttachmentOptions){
+            .executable = argv[2], .address = argv[3], .userdata = &host, .stopped = attachment_stopped,
+            .replay_marker = attach_smoke ? argv[4] : NULL, .live_marker = argc == 6 ? argv[5] : NULL,
+            .smoke_progress = attachment_smoke_progress,
+        });
+    }
     external_io_sink_s sink = { .bytes = discard_fixture_bytes };
-    const ghostty_external_io_s external_io = external_io_for_sink(&sink);
+    const ghostty_external_io_s external_io = host.link ? window_attachment_external_io(host.link) : external_io_for_sink(&sink);
     ghostty_surface_config_s surface_config = ghostty_surface_config_new();
     surface_config.platform_tag = GHOSTTY_PLATFORM_LINUX;
     surface_config.external_io = &external_io;
     host.surface = ghostty_surface_new(host.app, &surface_config);
+    if (host.link) window_attachment_set_surface(host.link, host.surface);
     if (!host.surface || ghostty_surface_foreground_pid(host.surface) != 0) {
         fputs("could not create a Ghostty surface without a foreground process\n", stderr);
         goto cleanup;
@@ -298,11 +398,17 @@ int main(int argc, char **argv) {
     gtk_keyboard_attach(host.view, host.surface);
     gtk_window_set_child(host.window, host.view);
     gtk_window_set_focus(host.window, host.view);
-    gtk_window_set_title(host.window, "Ghostty Linux Fixture");
-    gtk_window_set_default_size(host.window, 400, 240);
-    // A fixed request lets the smoke resize its own toplevel without a tiling change.
-    if (smoke) gtk_window_set_resizable(host.window, FALSE);
+    gtk_window_set_title(host.window, title ? title : "Ghostty Linux Fixture");
+    gtk_window_set_default_size(host.window, attach ? 640 : 400, attach ? 400 : 240);
+    // Fixed requests keep the smoke windows independent of tiling layout.
+    if (smoke || attach_smoke) gtk_window_set_resizable(host.window, FALSE);
     g_signal_connect(host.window, "close-request", G_CALLBACK(close_requested), &host);
+    g_signal_connect(host.window, "notify::is-active", G_CALLBACK(viewer_changed), &host);
+    g_signal_connect(host.view, "notify::has-focus", G_CALLBACK(viewer_changed), &host);
+    g_signal_connect(host.view, "map", G_CALLBACK(viewer_mapped), &host);
+    g_signal_connect(host.view, "unmap", G_CALLBACK(viewer_mapped), &host);
+    gtk_widget_realize(GTK_WIDGET(host.window));
+    g_signal_connect(gtk_native_get_surface(GTK_NATIVE(host.window)), "notify::state", G_CALLBACK(viewer_changed), &host);
     const guint wake_source = g_unix_fd_add(host.wake_fd, G_IO_IN, tick_app, &host);
     gtk_widget_set_visible(GTK_WIDGET(host.window), TRUE);
     if (smoke) {
@@ -310,10 +416,15 @@ int main(int argc, char **argv) {
         host.watchdog = g_timeout_add_seconds(10, smoke_timed_out, &host);
         g_signal_connect_object(gtk_widget_get_frame_clock(host.view), "after-paint",
                                 G_CALLBACK(smoke_after_paint), view, 0);
+    } else if (attach_smoke) {
+        host.watchdog = g_timeout_add_seconds(30, smoke_timed_out, &host);
+        g_signal_connect_object(gtk_widget_get_frame_clock(host.view), "after-paint",
+                                G_CALLBACK(attachment_after_paint), view, 0);
     } else {
         host.result = EXIT_SUCCESS;
     }
     g_main_loop_run(host.loop);
+    host.closing = true;
     g_clear_handle_id(&host.watchdog, g_source_remove);
     g_source_remove(wake_source);
     gtk_window_destroy(host.window);
@@ -321,6 +432,7 @@ int main(int argc, char **argv) {
 
 cleanup:
     if (host.surface) ghostty_surface_free(host.surface);
+    window_attachment_free(host.link);
     if (host.app) ghostty_app_free(host.app);
     // The renderer and I/O threads can signal until the surface has been freed.
     close(host.wake_fd);

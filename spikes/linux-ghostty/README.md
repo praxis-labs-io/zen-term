@@ -1,6 +1,6 @@
-# Linux Ghostty embedded frame
+# Linux Ghostty embedding spike
 
-The [Linux embedding spike](../../specs/linux-ghostty-spike.md) uses the same pinned Ghostty embedding library for the headless frame probe, the Wayland GTK 4 fixture window and the headless keyboard test. The frame probe checks ownership, size and scale. The window presents the same fixed ANSI fixture and routes keys from its focused terminal widget through Ghostty. None starts a shell or connects to a server.
+The [Linux embedding spike](../../specs/linux-ghostty-spike.md) uses the pinned Ghostty embedding library for a headless frame probe, a Wayland GTK 4 window and a headless keyboard test. The window presents a fixed ANSI fixture by default. It can also attach to an explicit terminal through the local dev-app server. Neither mode starts a local shell.
 
 ## Reproduce
 
@@ -40,7 +40,36 @@ ctest --test-dir .build/linux-ghostty -V -R '^linux_ghostty_keyboard_sink$'
 
 The headless test passes GDK key metadata through the same adapter as the window and records callbacks from the real Ghostty external backend. It checks one typed write per press for text, Enter, arrows and Ctrl+C, with no duplicate legacy writes on release. Up changes from `ESC [ A` to `ESC O A` in application cursor mode. A device-status query produces one automatic `ESC [ 0 n` reply and no typed write. Focus is a separate state callback, even with terminal focus reporting enabled. The sink owns copies of byte spans received from Ghostty's I/O thread.
 
-The fixture window discards encoded bytes. It has no attachment, keyboard input method, or host-provided terminal replies.
+The fixture window discards encoded bytes. The bound attachment forwards both kinds of bytes through their separate transport calls. The host does not implement an input method.
+
+### Live attachment on a disposable terminal
+
+Use a current local `zenterm-server` with a `dev-app` connection to `air`. Create a new terminal for each smoke, and check that the returned address belongs to that terminal before attaching. Do not target an existing session.
+
+```bash
+server="$HOME/.local/bin/zenterm-server"
+nonce="$(date +%s)-$$"
+name="zen1427-$nonce"
+created=$(HC_SESSION=dev-app "$server" run --on air --no-parent --no-notify --bg --rm \
+  --name "$name" --json -- /bin/bash -c "$(cat spikes/linux-ghostty/scratch-query.sh)" zen1427 "$nonce")
+address=$(jq -er --arg name "$name" 'select(.name == $name and (.address | test("^air/t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$"))) | .address' <<<"$created")
+before=$(HC_SESSION=dev-app "$server" get "$address" --json)
+pid=$(jq -er --arg name "$name" --arg address "$address" \
+  'select(.address == $address and .name == $name and .state == "live") | .pid' <<<"$before")
+HC_SESSION=dev-app "$server" read "$address" | grep -F "REPLAY-$nonce"
+window=.build/linux-ghostty/linux_ghostty_window
+GDK_BACKEND=wayland GHOSTTY_LOG=stderr "$window" --attach-smoke "$server" "$address" "REPLAY-$nonce" "LIVE-$nonce"
+HC_SESSION=dev-app "$server" get "$address" --json | jq -e --arg address "$address" --argjson pid "$pid" \
+  'select(.address == $address and .pid == $pid and .state == "live") | {address,pid,state,cols,rows}'
+GDK_BACKEND=wayland GHOSTTY_LOG=stderr "$window" --attach-smoke "$server" "$address" "LIVE-$nonce"
+HC_SESSION=dev-app "$server" get "$address" --json | jq -e --argjson pid "$pid" \
+  'select(.pid == $pid and .foreground.shell == true) | .address'
+HC_SESSION=dev-app "$server" send "$address" exit
+```
+
+Run the sequence with `set -euo pipefail`. If the initial `read` precedes the first scratch output, retry that check on the verified address before opening the window. The first smoke checks the embedded screen for the replay marker. It sends `a` and Return to its own surface through the GTK key encoder. The fixture checks for one query reply and no second input before printing its live marker, then becomes an interactive shell. The smoke waits for the marker and a paint, then closes through the normal detach path. The second smoke has no live marker argument and sends no keys. It checks that the live marker survived as replay. Only exit the scratch terminal once its foreground is the interactive shell (`get` reports `foreground.shell`).
+
+For interactive use, run `GDK_BACKEND=wayland "$window" --attach "$server" "$address"` with the verified disposable address. Standard output records the fitted grid, the server grid and the size owner separately. A visible viewer sends its own fit; the server selects the owner and orders each grid change before its paint. The host draws the last announced grid without stretching it, clipping the right and bottom if it exceeds the viewport. Closing detaches the viewer, not the terminal. Input before binding is not queued, and there is no reconnect.
 
 ## Frame contract
 
