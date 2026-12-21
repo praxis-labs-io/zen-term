@@ -12,7 +12,7 @@ First target: x86_64 Omarchy, Hyprland on Wayland, Intel Arc B390 (`xe`), GTK 4.
 
 Build a small GTK 4 host in C or Zig with one window and one embedded Ghostty surface. Use Ghostty's embedding library and renderer, not the stock GTK app, a child terminal emulator, or a new renderer. Keep Linux-specific platform and graphics work in a separate patch against the pin. Feed a fixed fixture through `ghostty_surface_external_output`; do not start a shell or connect to a server for this check.
 
-**Done when:** The fixture appears in the embedded surface at 2×, one window resize redraws it, and closing the window exits the host. Record the active GL renderer so software rendering cannot count as an Intel GPU pass. Capture a frame and record the patch and build commands. If no frame is possible, isolate the first blocking platform or rendering boundary and stop before adding server transport.
+**Done when:** The fixture appears in the embedded surface at 2×, one window resize redraws it, and closing the window exits the host. Record the active GL renderer so software rendering cannot count as an Intel GPU pass. Record whether frames reach the host as DMABUFs or as CPU buffers: the renderer falls back to a CPU copy with only a warning, so the GL renderer string does not show it. Frames presented from CPU buffers make this checkpoint a pass with limits. Capture a frame and record the patch and build commands. If no frame is possible, isolate the first blocking platform or rendering boundary and stop before adding server transport.
 
 ## 2. Attach to one live terminal
 
