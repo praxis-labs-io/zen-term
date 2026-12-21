@@ -4,7 +4,7 @@ The [Linux embedding spike](../../specs/linux-ghostty-spike.md) uses the same pi
 
 ## Reproduce
 
-Run from the repository root on native x86_64 Linux. Prerequisites: a C compiler, CMake 3.22 or newer with a build tool, GTK 4 and EGL development files discoverable by `pkg-config`, Git, Bash, curl, tar with xz support, and `sha256sum`. Rendering requires EGL with the surfaceless platform and OpenGL 4.3 or newer. A cold build needs network access to GitHub, ziglang.org, and Ghostty's pinned dependency URLs. The build and headless test need no submodule initialization, mise setup, or display session.
+Run from the repository root on native x86_64 Linux. Prerequisites: a C compiler, CMake 3.22 or newer with a build tool, GTK 4, EGL, GIO (`gio-2.0`), and JSON-GLib (`json-glib-1.0`) development files discoverable by `pkg-config`, Git, Bash, curl, tar with xz support, and `sha256sum`. GIO and JSON-GLib are required by the [transport target](transport/README.md). Rendering requires EGL with the surfaceless platform and OpenGL 4.3 or newer. A cold build needs network access to GitHub, ziglang.org, and Ghostty's pinned dependency URLs. The build and headless test need no submodule initialization, mise setup, or display session.
 
 ```sh
 cmake -S spikes/linux-ghostty -B .build/linux-ghostty -DCMAKE_BUILD_TYPE=Release

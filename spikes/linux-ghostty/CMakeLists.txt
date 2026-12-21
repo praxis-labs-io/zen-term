@@ -70,3 +70,5 @@ set_tests_properties(linux_ghostty_probe PROPERTIES
     ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:${ghostty_prefix}/lib"
     TIMEOUT 20
 )
+
+add_subdirectory(transport)
