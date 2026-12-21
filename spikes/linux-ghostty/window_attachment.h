@@ -17,7 +17,6 @@ WindowAttachment *window_attachment_new(WindowAttachmentOptions options);
 ghostty_external_io_s window_attachment_external_io(WindowAttachment *link);
 void window_attachment_set_surface(WindowAttachment *link, ghostty_surface_t surface);
 void window_attachment_layout(WindowAttachment *link, int width, int height, int scale);
-void window_attachment_cells_changed(WindowAttachment *link);
 void window_attachment_show(WindowAttachment *link, bool shown);
 void window_attachment_close(WindowAttachment *link);
 void window_attachment_free(WindowAttachment *link);

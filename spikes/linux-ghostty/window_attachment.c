@@ -337,11 +337,6 @@ void window_attachment_layout(WindowAttachment *link, int width, int height, int
     link->width = width;
     link->height = height;
     link->scale = scale;
-    window_attachment_cells_changed(link);
-}
-
-void window_attachment_cells_changed(WindowAttachment *link) {
-    if (!link->scale) return;
     g_mutex_lock(&link->lock);
     link->layout_dirty = true;
     queue_layout_locked(link);

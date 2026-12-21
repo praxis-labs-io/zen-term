@@ -9,7 +9,7 @@ if [[ $key == a ]]; then
     printf '\033_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\033\\'
     if IFS= read -rs -t 5 -d '\' reply && [[ $reply == $'\e_Gi=31;OK\e' ]] \
         && ! IFS= read -rs -t 1 -N 1 extra; then
-        printf 'LIVE-%s\n' "$1"
+        printf '\033[38;2;0;255;0mLIVE-%s\033[0m\n' "$1"
     else
         printf 'BAD-REPLY %q %q\n' "${reply-}" "${extra-}"
     fi

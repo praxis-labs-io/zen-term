@@ -34,6 +34,7 @@ typedef struct {
     GtkWidget parent;
     window_host_s *host;
     GskRenderNode *frame_node;
+    bool smoke_marker_ink;
     int width, height, scale;
 } FrameView;
 
@@ -67,12 +68,8 @@ static gboolean tick_app(gint fd, GIOCondition condition, gpointer userdata) {
 
 static bool action(ghostty_app_t app, ghostty_target_s target, ghostty_action_s value) {
     window_host_s *host = ghostty_app_userdata(app);
-    if (target.tag != GHOSTTY_TARGET_SURFACE || target.target.surface != host->surface || host->closing) return false;
-    if (value.tag == GHOSTTY_ACTION_CELL_SIZE && host->link) {
-        window_attachment_cells_changed(host->link);
-        return true;
-    }
-    if (value.tag != GHOSTTY_ACTION_RENDER) return false;
+    if (value.tag != GHOSTTY_ACTION_RENDER || target.tag != GHOSTTY_TARGET_SURFACE
+        || target.target.surface != host->surface || host->closing) return false;
     gtk_widget_queue_draw(host->view);
     return true;
 }
@@ -100,6 +97,21 @@ static GskRenderNode *frame_node(FrameView *view, ghostty_linux_frame_t frame,
     return gtk_snapshot_free_to_node(snapshot);
 }
 
+static bool attachment_marker_ink(const FrameView *view, const ghostty_linux_frame_info_s *info) {
+    const uint32_t width = MIN(info->width, (uint32_t)view->width * view->scale);
+    const uint32_t height = MIN(info->height, (uint32_t)view->height * view->scale);
+    size_t ink = 0;
+    // Only the final scratch marker is green. The buffer's last rows are the visible top.
+    for (uint32_t y = info->height - height; y < info->height; ++y) {
+        const uint8_t *row = info->pixels + y * info->stride;
+        for (uint32_t x = 0; x < width; ++x) {
+            const uint8_t *p = row + x * 4;
+            if (p[0] < 64 && p[1] > 192 && p[2] < 64 && p[3] == 255 && ++ink > 32) return true;
+        }
+    }
+    return false;
+}
+
 static void frame_view_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
     FrameView *view = (FrameView *)widget;
     window_host_s *host = view->host;
@@ -114,6 +126,7 @@ static void frame_view_snapshot(GtkWidget *widget, GtkSnapshot *snapshot) {
             close_requested(host->window, host);
         } else if (info.width == canvas.width_px && info.height == canvas.height_px) {
             g_clear_pointer(&view->frame_node, gsk_render_node_unref);
+            view->smoke_marker_ink = host->attach_smoke && attachment_marker_ink(view, &info);
             view->frame_node = frame_node(view, frame, &info);
             frame = NULL;
         }
@@ -173,8 +186,8 @@ static void frame_view_init(FrameView *view) {
 static void sync_viewer(window_host_s *host) {
     if (host->closing) return;
     GdkSurface *toplevel = gtk_native_get_surface(GTK_NATIVE(host->window));
-    const bool shown = gtk_widget_get_mapped(host->view)
-        && !(gdk_toplevel_get_state(GDK_TOPLEVEL(toplevel)) & GDK_TOPLEVEL_STATE_MINIMIZED);
+    const GdkToplevelState hidden = GDK_TOPLEVEL_STATE_MINIMIZED | GDK_TOPLEVEL_STATE_SUSPENDED;
+    const bool shown = gtk_widget_get_mapped(host->view) && !(gdk_toplevel_get_state(GDK_TOPLEVEL(toplevel)) & hidden);
     if (host->link) window_attachment_show(host->link, shown);
     ghostty_surface_set_focus(host->surface,
         shown && gtk_window_is_active(host->window) && gtk_widget_has_focus(host->view));
@@ -228,7 +241,8 @@ static void attachment_smoke_progress(void *userdata, bool complete) {
 
 static void attachment_after_paint(GdkFrameClock *clock, FrameView *view) {
     (void)clock;
-    if (view->host->smoke_complete && view->frame_node && !view->host->closing) {
+    if (view->host->smoke_complete && view->frame_node && view->smoke_marker_ink && !view->host->closing) {
+        puts("Painted the attachment marker in the GTK window");
         view->host->result = EXIT_SUCCESS;
         gtk_window_close(view->host->window);
     }
@@ -340,7 +354,10 @@ int main(int argc, char **argv) {
         fputs("GTK could not open a Wayland display\n", stderr);
         return EXIT_FAILURE;
     }
-    if (ghostty_init(1, argv) != 0) {
+    // Local bindings such as font zoom can reflow the parser between server SIZE frames.
+    char attachment_keybinds[] = "--keybind=clear";
+    char *ghostty_argv[] = {argv[0], attach ? attachment_keybinds : NULL, NULL};
+    if (ghostty_init(attach ? 2 : 1, ghostty_argv) != 0) {
         fputs("ghostty_init failed\n", stderr);
         return EXIT_FAILURE;
     }
@@ -355,7 +372,14 @@ int main(int argc, char **argv) {
         fputs("ghostty_config_new failed\n", stderr);
         goto cleanup;
     }
+    if (attach) ghostty_config_load_cli_args(config);
     ghostty_config_finalize(config);
+    if (ghostty_config_diagnostics_count(config)) {
+        const ghostty_diagnostic_s diagnostic = ghostty_config_get_diagnostic(config, 0);
+        fprintf(stderr, "Ghostty config: %s\n", diagnostic.message);
+        ghostty_config_free(config);
+        goto cleanup;
+    }
     const ghostty_runtime_config_s runtime = {
         .userdata = &host,
         .wakeup_cb = wakeup,
