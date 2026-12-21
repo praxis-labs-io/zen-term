@@ -2,7 +2,9 @@
 #include <gdk/wayland/gdkwayland.h>
 #include <glib-unix.h>
 
+#include "external_io.h"
 #include "fixture.h"
+#include "gtk_keyboard.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -228,6 +230,12 @@ static void smoke_after_paint(GdkFrameClock *clock, FrameView *view) {
     g_object_unref(capture);
 }
 
+static void discard_fixture_bytes(void *userdata, external_io_bytes_e kind, GBytes *bytes) {
+    (void)userdata;
+    (void)kind;
+    g_bytes_unref(bytes);
+}
+
 int main(int argc, char **argv) {
     const bool smoke = argc == 3 && strcmp(argv[1], "--smoke") == 0;
     if (argc != 1 && !smoke) {
@@ -271,7 +279,8 @@ int main(int argc, char **argv) {
         fputs("ghostty_app_new failed\n", stderr);
         goto cleanup;
     }
-    const ghostty_external_io_s external_io = {0};
+    external_io_sink_s sink = { .bytes = discard_fixture_bytes };
+    const ghostty_external_io_s external_io = external_io_for_sink(&sink);
     ghostty_surface_config_s surface_config = ghostty_surface_config_new();
     surface_config.platform_tag = GHOSTTY_PLATFORM_LINUX;
     surface_config.external_io = &external_io;
@@ -286,7 +295,9 @@ int main(int argc, char **argv) {
     FrameView *view = g_object_new(frame_view_get_type(), NULL);
     host.view = GTK_WIDGET(view);
     view->host = &host;
+    gtk_keyboard_attach(host.view, host.surface);
     gtk_window_set_child(host.window, host.view);
+    gtk_window_set_focus(host.window, host.view);
     gtk_window_set_title(host.window, "Ghostty Linux Fixture");
     gtk_window_set_default_size(host.window, 400, 240);
     // A fixed request lets the smoke resize its own toplevel without a tiling change.

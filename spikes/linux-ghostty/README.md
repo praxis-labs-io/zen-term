@@ -1,6 +1,6 @@
 # Linux Ghostty embedded frame
 
-Gate 1 of the [Linux embedding spike](../../specs/linux-ghostty-spike.md#1-draw-an-embedded-frame) has two C hosts linked to the same pinned Ghostty embedding library. The headless probe checks frame ownership, size and scale. The Wayland host presents the same fixed ANSI fixture in a GTK 4 window. Neither host starts a shell or connects to a server.
+The [Linux embedding spike](../../specs/linux-ghostty-spike.md) uses the same pinned Ghostty embedding library for the headless frame probe, the Wayland GTK 4 fixture window and the headless keyboard test. The frame probe checks ownership, size and scale. The window presents the same fixed ANSI fixture and routes keys from its focused terminal widget through Ghostty. None starts a shell or connects to a server.
 
 ## Reproduce
 
@@ -31,6 +31,16 @@ GDK_BACKEND=wayland GHOSTTY_LOG=stderr .build/linux-ghostty/linux_ghostty_window
 ```
 
 The host opens its own window and waits for GTK to paint the fixture. The smoke changes its fixed window size request from 400×240 to 560×300 logical pixels. It requires both the Wayland toplevel and the terminal allocation to change, then checks for the fixture at the top of the fresh 2× frame. It writes the same GTK render node used in the window to PNG. The capture contains only the terminal content, not the desktop, decorations or other windows. The smoke closes its window and exits; failure to paint or resize before the watchdog expires is an error. To inspect the window and resize it yourself, omit `--smoke` and the PNG path; close the window to exit.
+
+### Keyboard recording sink
+
+```sh
+ctest --test-dir .build/linux-ghostty -V -R '^linux_ghostty_keyboard_sink$'
+```
+
+The headless test passes GDK key metadata through the same adapter as the window and records callbacks from the real Ghostty external backend. It checks one typed write per press for text, Enter, arrows and Ctrl+C, with no duplicate legacy writes on release. Up changes from `ESC [ A` to `ESC O A` in application cursor mode. A device-status query produces one automatic `ESC [ 0 n` reply and no typed write. Focus is a separate state callback, even with terminal focus reporting enabled. The sink owns copies of byte spans received from Ghostty's I/O thread.
+
+The fixture window discards encoded bytes. It has no attachment, keyboard input method, or host-provided terminal replies.
 
 ## Frame contract
 
