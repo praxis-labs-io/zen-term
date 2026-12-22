@@ -39,14 +39,11 @@ final class IncomingLayoutMoveTests: WindowTestCase {
 
     private func makeWindow() -> WindowController {
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1600, height: 900), initialCWD: nil)
+        c.appWindows = { [weak self] in self?.windows ?? [] }
         c.mountAndStart()
         windows.append(c)
         c.window.contentView?.layoutSubtreeIfNeeded()
         return c
-    }
-
-    private func address(_ surface: TerminalSurface) -> String? {
-        spawned.firstIndex { $0 === surface }.map { "t\($0 + 1)" }
     }
 
     private func panes(in c: WindowController) -> [PaneHandle] {
@@ -62,7 +59,11 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         let known = Dictionary(
             uniqueKeysWithValues: spawned.enumerated().map { (ObjectIdentifier($1), "t\($0 + 1)") })
         let address = { (surface: TerminalSurface) in known[ObjectIdentifier(surface)] }
-        let live = known.values.map { LiveTerminal(address: $0, cwd: "/tmp", labels: [:]) }
+        let live = windows.flatMap(panes).compactMap { pane in
+            pane.surface.flatMap(address).map {
+                LiveTerminal(address: $0, cwd: "/tmp", labels: [ServerLabel.pane: String(pane.token)])
+            }
+        }
         var workspaces = windows.flatMap { $0.layout(address: address) }
         try change(&workspaces)
         let document = try LayoutDocument.decode(LayoutDocument(workspaces: workspaces).encoded())
@@ -204,17 +205,17 @@ final class IncomingLayoutMoveTests: WindowTestCase {
 
     func test_aPaneAMergeLeftInTwoTabs_staysInTheTabThatHasItOpen() throws {
         let c = makeWindow()
-        let from = try XCTUnwrap(c.activeWorkspace.activeID)
-        let pane = try XCTUnwrap(c.controller(from)?.paneHandles.first)
         c.handle(.newTab)
+        let open = try XCTUnwrap(c.activeWorkspace.activeID)
+        let pane = try XCTUnwrap(c.controller(open)?.paneHandles.first)
 
         try applyDocument { workspaces in
-            workspaces[0].tabs[1].panes = Self.row(
-                workspaces[0].tabs[1].panes, workspaces[0].tabs[0].panes.terminals[0])
+            workspaces[0].tabs[0].panes = Self.row(
+                workspaces[0].tabs[0].panes, workspaces[0].tabs[1].panes.terminals[0])
         }
 
         let kept = try XCTUnwrap(c.pane(token: pane.token))
-        XCTAssertEqual(kept.tab, from)
+        XCTAssertEqual(kept.tab, open)
         XCTAssertTrue(kept.pane.surface === pane.surface)
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
@@ -285,6 +286,23 @@ final class IncomingLayoutMoveTests: WindowTestCase {
 
         XCTAssertEqual(heldAtClose, true)
         try assertHolds(moved, second)
+    }
+
+    func test_anAgentsPageStaysOpen_whenItsTabMovesToAnotherWindow() throws {
+        let (first, second) = (makeWindow(), makeWindow())
+        first.handle(.newTab)
+        let tab = try XCTUnwrap(first.activeWorkspace.activeID)
+        let agent = try XCTUnwrap(first.controller(tab)?.focusedTiledPane)
+        let page = try XCTUnwrap(
+            first.openPage(
+                PageLaunch(address: "about:blank", record: PaneRecord(name: "spec", parent: agent)), beside: agent,
+                in: tab, toward: .right, cwd: nil))
+
+        try applyDocument { $0[1].tabs.append($0[0].tabs.removeLast()) }
+        drainMainQueue()
+
+        XCTAssertNotNil(second.pane(token: agent))
+        XCTAssertEqual(second.page(token: page)?.page.record.parent, agent)
     }
 
     func test_anotherMacsPaneMoveBetweenTwoWindows_keepsItsToken() throws {
