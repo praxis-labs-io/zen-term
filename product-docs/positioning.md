@@ -11,10 +11,10 @@ in the work they delegate. They might use Claude Code for one task and Pi for th
 editors, scripts and command-line tools they intend to keep.
 
 **What sets it apart:** Start with the appeal of an agent desktop: the conversation, the work and
-the controls to step in, together. Show what changes when the shell is the starting point. An agent
-can open the build where you can inspect it, call in another agent and make a page for the decision
-in front of you. You can reach the same work with your own tools. That's a stronger demonstration
-than a list of supported agents or a claim that no other terminal can do it.
+the controls to step in, together. Show what changes when the shell is the starting point. With
+`zen`, an agent can start a helper on a connected machine, trade messages with it and read its
+pane the same way it would on your Mac. You can step into that pane with your own tools. That's a
+stronger demonstration than a list of supported agents or a claim that no other terminal can do it.
 
 ## Homepage copy
 
@@ -24,15 +24,19 @@ The workspace belongs to you, not the model provider.
 
 ### Subhead
 
-ZenTerm is a native Mac terminal where you and your coding agents share a workspace. Run Claude Code
-and Pi alongside your own tools. Watch a helper work, inspect a build or try the result in a web page
-beside the conversation.
+ZenTerm is a native Mac terminal where you and your coding agents share a workspace. With the `zen`
+CLI, Claude Code and Pi can hand work to helpers and talk to them on your Mac or a machine you've
+connected to ZenTerm. Inspect the build with your own tools or try the result in a web page beside
+the conversation.
 
 ### Keep Your Hands on the Tools
 
-Ask Claude Code to start a helper in a worktree. With the `zen` CLI, it can open a pane for the
-helper and wait for an answer. You can jump to that same pane from the Agents list, check the diff
-in Lazygit or take over at the keyboard. No progress report required.
+Ask Claude Code to find out why a build fails on Linux. Claude can start a helper there, wait for
+it to send back the first error and ask it to try a fix. They trade messages with the same `zen`
+commands they'd use on your Mac.
+
+The helper's pane opens in your tab. Read the build output, check the diff in Lazygit or take over
+at the keyboard. No progress report required.
 
 ### Let the Agent Show You What It Made
 
@@ -71,6 +75,8 @@ between a product thesis and a feature guarantee.
 > there are all of these fidly bits in both that slowed me down, obscured what I needed to see or made accessing what I needed when I needed it a chore or something I had to script together.
 
 ### The shared working environment
+
+> The shell is the common ground. `zen` is the common language.
 
 > ZenTerm is a shared working environment for humans and coding agents, built around the shell. It gives agents the ability to organize, execute and present their work using the same tools and surfaces available to the developer, without restricting either to a particular agent ecosystem.
 

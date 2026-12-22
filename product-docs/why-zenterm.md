@@ -41,11 +41,16 @@ That's the appeal of an agent desktop. I want that experience with Claude Code i
 pane, Pi in another and the option to pull up Lazygit and check the diff myself.
 
 The piece that changed how I work is `zen`, the command-line interface to ZenTerm.
-The same workspace I move through with the keyboard is one an agent can operate from
-the shell. With the Claude Code and Pi integrations, I can ask an agent to give a helper
-its own worktree, start a build on a Linux machine and show me the result on my Mac.
-The agent can wait for the build. I can open its pane from the Agents list and read the
-output without asking for a progress report.
+The same workspace I move through with the keyboard is one Claude Code or Pi can
+operate from the shell. And I don't have to be the messenger between agents.
+
+Say a test fails on my Mac. I ask Pi, “Does it fail on Linux too?” Pi can start a helper
+on the Linux machine I've connected to ZenTerm. If the helper says yes, Pi can ask it to
+try the same test on `main`. I haven't had to copy a line from one pane to the other.
+
+Whether the helper is on my Mac or the Linux machine, Pi uses the same `zen` commands
+to send a message, wait for a reply or read the helper's pane. And the pane opens in my
+tab either way. I can read the test output without asking for a progress report.
 
 That distinction matters to me. When I hand off a task, I haven't handed over the only
 way to see it or act on it. I can watch, step in, take over or leave it alone. I can
