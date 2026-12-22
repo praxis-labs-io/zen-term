@@ -122,7 +122,9 @@ Open question: can the Page suggest a choice for the native control to confirm, 
 
 ### 4. Workspace-aware storage
 
-What is worth keeping across sessions: a question, its inputs, the Page source, or the state needed to reopen it? Separate what the workspace can preserve from what still needs a live process or connected machine.
+Start with reopening one instance of a comparison, not installing it as a tool. A workspace record could preserve what the Page was for and point to its entry point, saved inputs, and result revisions. A saved report may reopen without the agent; a live preview still needs its server. If a machine or worktree is gone, keep enough context to identify the work and explain what cannot open. Do not substitute a different checkout or start a process on reopen.
+
+Open question: which material does the workspace own, and which does it only reference? Start with references to files the agent saved on purpose. Try a snapshot only if a real workflow needs to keep a result after its worktree goes away. Do not save the whole WebView, credentials, or message channel to make a Page look resumable. Workspace scope is where the item is found, not a grant of file or machine access.
 
 ### 5. Ownership of agents, processes, and surfaces
 
