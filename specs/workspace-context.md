@@ -114,7 +114,11 @@ Candidate first step: one request and its matching reply, with distinct states f
 
 ### 3. Structured human decisions
 
-This is the slice explored in [The user experience](#the-user-experience) and [Proposed model](#proposed-model). ZenTerm records who asked, what revisions the choice was about, and the answer from a native control. The requester can read it without a live wait. What decisions need more than a bounded choice, and which actions should stay outside this channel?
+This is the slice explored in [The user experience](#the-user-experience) and [Proposed model](#proposed-model). The Page can explain the tradeoff, show previews, and let the person try both options. A ZenTerm-owned control records the decision. The requester can read it without a live wait, and a replacement agent does not inherit the answer.
+
+The choice means “use this result as the direction,” not “run this command” or “merge this change.” Bind it to what the person is choosing between, such as two named build revisions, not every detail of the Page that presents them. If one of those revisions changes, ask again rather than carrying the old choice forward.
+
+Open question: can the Page suggest a choice for the native control to confirm, or should the control present all choices itself? Start with the native control naming the choices and subjects, so the question can still be understood without the Page. Try a bounded choice before free-form replies, edits, or approvals.
 
 ### 4. Workspace-aware storage
 
