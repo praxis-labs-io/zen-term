@@ -52,6 +52,10 @@ draw the same frames at gap 0. A split draws its first side at `ratio * extent -
 reproduces a frame once the nesting changes shape. A rebuilt chain nests to the right. A chain that already did draws
 the same frames at any gap. Any other chain of n members shifts its dividers by less than (n - 1) * gap / 2.
 
+**Equalize gives equal weights, not equal frames.** At a real gap the first member of an equalized run draws wider
+than the last: by gap / 4 for three members and 5 * gap / 12 for four. At the default gap of 8 that is 2 points and
+3.3 points. In both, no member is more than gap / 4 off an even share.
+
 This spec says **row** for members side by side and **column** for members stacked. `SplitAxis.vertical` is a row
 and `.horizontal` is a column, which reads backwards.
 

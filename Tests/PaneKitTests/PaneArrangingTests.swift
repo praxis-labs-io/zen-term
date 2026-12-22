@@ -82,6 +82,21 @@ struct PaneArrangingTests {
         Fixture.expectFrames(unevenNested.equalizingAllRuns(newSplit: ids.mint), nestedFrames)
     }
 
+    @Test(arguments: [(3, 0.25), (4, 5.0 / 12)])
+    func atARealGap_equalizedPanesDifferByAFractionOfTheGap(members: Int, fractionOfGap: Double) throws {
+        let gap = 8.0
+        let panes = (1...members).map { PaneNode.leaf(PaneID($0)) }
+        let leaningLeft = panes.dropFirst().enumerated().reduce(panes[0]) { chain, next in
+            Fixture.row(next.offset + 1, 0.7, chain, next.element)
+        }
+        let equalized = try #require(Fixture.tree(leaningLeft).equalizingRun(of: a, newSplit: ids.mint))
+        let widths = (1...members).compactMap { equalized.root.frames(in: Fixture.canvas, gap: gap)[PaneID($0)]?.width }
+        let even = (Fixture.canvas.width - gap * Double(members - 1)) / Double(members)
+        #expect(widths.count == members)
+        #expect(abs(widths[0] - (widths.min() ?? 0) - fractionOfGap * gap) < 0.001)
+        #expect(widths.allSatisfy { abs($0 - even) <= gap / 4 + 0.001 })
+    }
+
     @Test func withNoMatchingRun_nothingChanges() {
         let single = PaneTree(singleLeaf: a)
         #expect(uneven.flippingRun(on: .horizontal, around: a, newSplit: ids.mint) == nil)
