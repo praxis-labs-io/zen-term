@@ -288,6 +288,26 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         try assertHolds(moved, second)
     }
 
+    func test_aPaneListedInTabsOfTwoWindows_staysLiveInTheWindowThatHasIt() throws {
+        let (first, second) = (makeWindow(), makeWindow())
+        second.handle(.splitVertical)
+        let pane = try XCTUnwrap(second.allTabControllers.first?.paneHandles.last)
+        second.handle(.newTab)
+        let to = try XCTUnwrap(second.activeWorkspace.activeID)
+
+        try applyDocument { workspaces in
+            let terminals = workspaces[1].tabs[0].panes.terminals
+            workspaces[1].tabs[0].panes = .leaf(terminals[0])
+            workspaces[1].tabs[1].panes = Self.row(workspaces[1].tabs[1].panes, terminals[1])
+            workspaces[0].tabs[0].panes = Self.row(workspaces[0].tabs[0].panes, terminals[1])
+            workspaces.reverse()
+        }
+
+        XCTAssertNil(first.pane(token: pane.token))
+        XCTAssertEqual(second.pane(token: pane.token)?.tab, to)
+        XCTAssertTrue(second.pane(token: pane.token)?.pane.surface === pane.surface)
+    }
+
     func test_anAgentsPageStaysOpen_whenItsTabMovesToAnotherWindow() throws {
         let (first, second) = (makeWindow(), makeWindow())
         first.handle(.newTab)

@@ -73,7 +73,8 @@ agent's waiting state and a page's loaded document.
 - **Across two windows on the receiving Mac** the window losing the thing lets go first, then the other rebuilds it
   under the same tokens and adopts its Scratch. The tab redraws, a page loads again, a waiting agent reads idle until
   its next event, and a page an agent floated is lost. No window closes before the other holds what it lost.
-- **Rebuilt, not moved:** a pane whose terminal address has not landed, a terminal the layout also lists in a drawer,
+- **Rebuilt, not moved:** a pane whose terminal address has not landed, a terminal the layout also lists in a drawer unless
+  its own tab's tree has it,
   a page whose token the layout lists twice, and a pane moved into or out of a drawer. Ticket 4 settles drawers and
   Scratch.
 - Two Macs changing one thing at once is a merge, and the stored arrangement wins.

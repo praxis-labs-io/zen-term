@@ -10,7 +10,7 @@ final class WindowLayoutChange {
     let owner: WindowController
     private let layout: IncomingLayout
     private let relocation: LayoutRelocation
-    private let transit: LayoutTransit
+    private let transit = LayoutTransit()
     private let listed: [UUID: LayoutDocument.Workspace]
     private let open: [WorkspaceController]
     private let openTabs: [TabID]
@@ -18,12 +18,14 @@ final class WindowLayoutChange {
     private let shownTab: TabID?
     private var released: [(id: LayoutRelocation.Pane, pane: PaneInTransit)] = []
     private var movedTabs: Set<TabID> = []
+    // What another window builds again: each pane's token by terminal address, and each Scratch by tab key.
+    private(set) var tokensLetGo: [String: Int] = [:]
+    private(set) var scratchesLetGo: [UUID: LiveTerminal] = [:]
 
-    init(owner: WindowController, layout: IncomingLayout, relocation: LayoutRelocation, transit: LayoutTransit) {
+    init(owner: WindowController, layout: IncomingLayout, relocation: LayoutRelocation) {
         self.owner = owner
         self.layout = layout
         self.relocation = relocation
-        self.transit = transit
         listed = Dictionary(layout.workspaces.map { ($0.key, $0) }) { first, _ in first }
         open = owner.workspaces.filter { $0.machineID == layout.machine && $0.isRecordedInLayout }
         openTabs = open.flatMap(\.tabIDs)
@@ -31,8 +33,7 @@ final class WindowLayoutChange {
         shownTab = owner.activeWorkspace.activeID
     }
 
-    // Answers each Scratch another window's tab is to take, by tab key.
-    func release() -> [(UUID, LiveTerminal)] {
+    func release() {
         for move in relocation.panes {
             guard let tab = tab(at: move.from)?.controller, let token = token(of: move.pane, in: tab),
                 let pane = tab.release(only: token)
@@ -45,12 +46,14 @@ final class WindowLayoutChange {
                 released.append((move.pane, pane))
             }
         }
-        return relocation.tabs.filter(\.crossesWindows).compactMap { move in
-            tab(at: move.tab).flatMap { letGo($0.controller, tab: $0.id, in: $0.workspace.folder) }
+        for move in relocation.tabs where move.crossesWindows {
+            guard let tab = tab(at: move.tab) else { continue }
+            letGo(tab.controller, tab: tab.id, in: tab.workspace.folder)
         }
     }
 
-    func place(opening: [LayoutRestore.RestoredWorkspace]) {
+    func place(opening: [LayoutRestore.RestoredWorkspace], naming tokens: [String: Int]) {
+        transit.tokenByAddress = tokens
         placeMovedTabs(opening: opening)
         for workspace in open {
             guard let layout = listed[workspace.key] else { continue }
@@ -170,17 +173,17 @@ final class WindowLayoutChange {
     }
 
     private func letGo(_ pane: PaneInTransit) {
-        pane.content.terminal.flatMap(layout.address).map { transit.letGo(token: pane.token, of: $0) }
+        pane.content.terminal.flatMap(layout.address).map { tokensLetGo[$0] = pane.token }
         end(pane)
     }
 
     // Leaves the tab with nothing in it, for `close` to remove.
-    private func letGo(_ tab: TabController, tab id: TabID, in folder: URL) -> (UUID, LiveTerminal)? {
+    private func letGo(_ tab: TabController, tab id: TabID, in folder: URL) {
         if id == shownTab { owner.workspacesCoordinator.dismissOverShowingTab() }
         for pane in owner.controlCoordinator.panes(in: id, of: tab) {
-            pane.surface.flatMap(layout.address).map { transit.letGo(token: pane.token, of: $0) }
+            pane.surface.flatMap(layout.address).map { tokensLetGo[$0] = pane.token }
         }
-        let scratch = owner.floats.scratch(in: id).flatMap { pane in
+        scratchesLetGo[tab.key] = owner.floats.scratch(in: id).flatMap { pane in
             pane.surface.flatMap(layout.address).map { at in
                 LiveTerminal(
                     address: at, cwd: (pane.cwd ?? folder).path,
@@ -191,7 +194,6 @@ final class WindowLayoutChange {
         for surface in tab.surfaceIDs { owner.attentionCoordinator.dropAgent(surface) }
         tab.shutdown(by: .agent, keepingPageImages: true)
         owner.floats.shutdownScope(id, by: .agent)
-        return scratch.map { (tab.key, $0) }
     }
 
     private func end(_ pane: PaneInTransit) {

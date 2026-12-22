@@ -108,6 +108,17 @@ struct LayoutRelocationTests {
         #expect(moved.panes.map(\.pane) == [.terminal("t2")])
     }
 
+    @Test func aFloatItsOwnTabsTreeListsMoves_evenWhenADrawerListsItToo() {
+        let a = Self.tab("t1", floats: ["t2"])
+        let open = Self.workspace(a)
+        var docked = Self.tab("t1", "t2", key: a.key)
+        docked.drawers.bottom = Terminal(cwd: nil, terminal: "t2")
+
+        let moved = LayoutRelocation(from: [[open]], to: [Self.workspace(docked, key: open.key)], opening: 0)
+
+        #expect(moved.panes.map(\.pane) == [.terminal("t2")])
+    }
+
     @Test func aPageMovesByItsTokenAndAgent_andNeverWhenTheDocumentListsItsTokenTwice() {
         let shell = Terminal(cwd: nil, terminal: "t1")
         let (a, b) = (Self.tab([shell, Self.page(7, agentID: "x")]), Self.tab("t3"))

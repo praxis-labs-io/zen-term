@@ -79,7 +79,7 @@ nonisolated struct LayoutRelocation: Equatable {
                 Self.panes(of: tab).map { ($0.pane, Listing(place: Place(workspace, tab), slot: $0.slot)) }
             }
         }
-        // A tab's tree wins over its floats, as a merge holds a terminal both name.
+        // A tab's tree wins over its drawers and floats, as a merge holds a terminal they share.
         var settled = Set(
             shownPanes.filter { pane, at in
                 guard let home = home[at.place], let listed = listings[pane] else { return false }
@@ -88,8 +88,9 @@ nonisolated struct LayoutRelocation: Equatable {
             }.map(\.0))
         let repeated = Self.repeated(in: layouts)
         for (pane, at) in shownPanes {
-            guard let listed = listings[pane], let first = listed.first, !settled.contains(pane), !repeated(pane)
-            else { continue }
+            guard let listed = listings[pane], let first = listed.first, !settled.contains(pane) else { continue }
+            let inOwnTree = home[at.place].map { listed.contains(Listing(place: $0, slot: .tree)) } ?? false
+            guard inOwnTree || !repeated(pane) else { continue }
             settled.insert(pane)
             let target = listed.first { $0.place == home[at.place] }?.place ?? first.place
             panes.append(

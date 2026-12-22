@@ -19,16 +19,16 @@ struct IncomingLayout {
         let relocation = LayoutRelocation(
             from: windows.map { $0.layout(address: address) { $0.machineID == machine } }, to: workspaces,
             opening: windows.firstIndex { $0 === target })
-        let transit = LayoutTransit()
         for window in windows { window.controlCoordinator.appliesElsewhere = true }
         defer { for window in windows { window.controlCoordinator.appliesElsewhere = false } }
         let changes = windows.map {
-            WindowLayoutChange(owner: $0, layout: self, relocation: relocation, transit: transit)
+            WindowLayoutChange(owner: $0, layout: self, relocation: relocation)
         }
-        let scratches = changes.flatMap { $0.release() }
-        for change in changes { change.place(opening: change.owner === target ? opening : []) }
+        for change in changes { change.release() }
+        let tokens = changes.reduce(into: [:]) { $0.merge($1.tokensLetGo) { first, _ in first } }
+        for change in changes { change.place(opening: change.owner === target ? opening : [], naming: tokens) }
         for change in changes { change.close() }
-        for (tab, terminal) in scratches {
+        for (tab, terminal) in changes.flatMap(\.scratchesLetGo) {
             _ = windows.first { $0.adoptScratch(terminal, forTab: tab) }
         }
     }
