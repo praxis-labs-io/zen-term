@@ -323,8 +323,8 @@ final class WindowWorkspacesCoordinator {
             case .some, nil: break
             }
         }
-        let swaps = drawer.flatMap { target?.drawerHandle($0) } != nil
-        let emptiesTab = isTiled && source.isSinglePane && !swaps
+        let displaced = drawer.flatMap { target?.drawerHandle($0) }
+        let emptiesTab = isTiled && source.isSinglePane && displaced == nil
         let leaving = Set([token] + source.floats(following: token))
         if emptiesTab, !force,
             let stakes = owner.controlCoordinator.closeStakes(tab: found.tab, leaving: leaving), stakes.needsForce
@@ -347,6 +347,9 @@ final class WindowWorkspacesCoordinator {
                 settle(moved, in: landed, of: to)
                 if let occupant { settle(occupant, in: found.tab, of: from) }
             }
+        }
+        if landed == found.tab {
+            for pane in [found.pane, displaced] { pane?.surfaceID.map(owner.attentionCoordinator.takeDownNotice) }
         }
         Log.info("pane moved to another container", category: .panes)
         if following {

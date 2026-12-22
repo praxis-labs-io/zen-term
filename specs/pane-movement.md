@@ -308,6 +308,8 @@ A pane is matched across Macs by its terminal address or page token.
   tab's layout, so neither is lost.
 - **One Mac moving a pane to a drawer while the other closes every other tiled pane:** the pane goes back to the
   layout, so the tab and the pane stay.
+- **One Mac closing a pane or its tab while the other moves the pane between the layout and a drawer:** the close
+  stands.
 - **Known gap:** a pane moved into a tab the other Mac closed in the same interval is lost from the layout.
 - A page counts as moved twice only when the base copy has it, since each Mac mints its own page tokens and two
   new pages can share one.

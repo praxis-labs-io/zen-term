@@ -315,4 +315,31 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(tab.focusedPaneToken, pane)
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
+
+    func test_aWaitingAgentsDrawerCardGoes_whenItsPaneMovesToTheLayout() throws {
+        let config = GeneralConfig.current
+        defer { AppConfig.state.general = config }
+        AppConfig.state.general.attentionToast = .sticky
+        let c = makeWindow()
+        let source = try api(in: c)
+        let tab = try XCTUnwrap(source.activeID)
+        c.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(c.controller(tab)?.drawerHandle(.bottom))
+        let surface = try XCTUnwrap(drawer.surfaceID)
+        c.handle(.toggleBottomDrawer)
+        c.handle(.newTab)
+        c.attentionCoordinator.programLaunched(surface, "claude")
+        c.attentionCoordinator.programStatusChanged(
+            surface: surface, status: TerminalProgramStatus(state: .blocked(.permission), app: "claude-code"))
+        drainMainQueue()
+        let content = try XCTUnwrap(c.window.contentView)
+        let cards = { self.descendants(of: content).compactMap { $0 as? ToastView }.filter { !$0.isDismissing }.count }
+        XCTAssertEqual(cards(), 1)
+
+        _ = try move(c, ControlArgs(tab: address(tab, in: c), pane: .token(drawer.token))).get()
+
+        drainMainQueue()
+        XCTAssertEqual(cards(), 0)
+        XCTAssertEqual(c.attentionCoordinator.agentListing(for: surface)?.state, .waiting)
+    }
 }

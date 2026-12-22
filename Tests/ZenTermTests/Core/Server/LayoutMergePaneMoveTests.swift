@@ -277,4 +277,25 @@ struct LayoutMergePaneMoveTests {
 
         #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
     }
+
+    @Test func aPaneOneSideClosedStaysClosed_whenTheOtherMovedItBetweenTheTreeAndADrawer() {
+        let tiled = Self.showing(source, Self.row("t1", "t2"), bottom: nil)
+        let drawn = Self.showing(source, Self.leaf("t1"), bottom: "t2")
+        let closed = Self.showing(source, Self.row("t1", "t4"), bottom: nil)
+
+        for (base, moved) in [(tiled, drawn), (drawn, tiled)] {
+            #expect(Self.merged(base: base, mine: closed, stored: moved) == closed)
+            #expect(Self.merged(base: base, mine: moved, stored: closed) == closed)
+        }
+    }
+
+    @Test func aTabOneSideClosedStaysClosed_whenTheOtherMovedItsDrawersPaneIntoTheTree() {
+        let drawn = Self.showing(source, Self.leaf("t1"), bottom: "t2")
+        let base = Self.workspace("/a", [drawn, other])
+        let closed = Self.holding(base, [other])
+        let moved = Self.holding(base, [Self.showing(source, Self.row("t1", "t2"), bottom: nil), other])
+
+        #expect(Self.merged(base: [base], mine: [closed], stored: [moved]) == [closed])
+        #expect(Self.merged(base: [base], mine: [moved], stored: [closed]) == [closed])
+    }
 }

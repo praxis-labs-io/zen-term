@@ -18,13 +18,17 @@ nonisolated enum LayoutTabMerge {
 
     private typealias Identified = (id: PaneIdentity, terminal: Terminal)
 
+    // A drawer both sides filled keeps `mine`, and the pane `stored` put there joins the layout.
     // Nil when the two sides closed every pane between them. With no `base`, both sides added the tab.
     static func merged(base: Tab?, mine: Tab, stored: Tab) -> Tab? {
+        let closed = served(base?.terminals ?? []).subtracting(
+            served(mine.terminals).intersection(served(stored.terminals)))
         guard
             var panes = mergedPanes(base: base?.panes, mine: mine.panes, stored: stored.panes)
+                .flatMap({ keeping($0, where: { !closed.contains($0) }) })
                 ?? leftInDrawer(base: base, mine: mine, stored: stored).map(Pane.leaf)
         else { return nil }
-        var shown = served(panes.terminals)
+        var shown = served(panes.terminals).union(closed)
         func unshown(_ terminal: Terminal?) -> Terminal? {
             guard let terminal else { return nil }
             let ids = served([terminal])
@@ -39,7 +43,8 @@ nonisolated enum LayoutTabMerge {
         let floats = mergedFloats(base: base?.floats ?? [], mine: mine.floats, stored: stored.floats).filter {
             unshown($0.pane) != nil
         }
-        for (id, terminal) in displaced(from: stored, base: base, mine: mine) where shown.insert(id).inserted {
+        for (id, terminal) in identified([stored.drawers.bottom, stored.drawers.right].compactMap { $0 })
+        where id.isServed && shown.insert(id).inserted {
             panes = inserting(terminal, id, into: panes, asIn: stored.panes)
         }
         return Tab(
@@ -55,18 +60,9 @@ nonisolated enum LayoutTabMerge {
         return drawers.compactMap { $0 }.first { !served([$0]).isDisjoint(with: open) }
     }
 
-    // Both sides filled one drawer, which keeps `mine`, so the pane `stored` put there joins the end of the layout.
-    private static func displaced(from stored: Tab, base: Tab?, mine: Tab) -> [Identified] {
-        let known = served(base?.terminals ?? [])
-        let here = served(mine.terminals)
-        return identified([stored.drawers.bottom, stored.drawers.right].compactMap { $0 }).filter { id, _ in
-            id.isServed && (here.contains(id) || !known.contains(id))
-        }
-    }
-
     // What one side added to a tab the other closed, or nil when it added no pane to the tree.
     static func added(to base: Tab, by tab: Tab, shownElsewhere: [Tab]) -> Tab? {
-        let before = Set(identified(base.panes.terminals).map(\.id))
+        let before = Set(identified(base.panes.terminals).map(\.id)).union(served(base.terminals))
         let elsewhere = served(shownElsewhere.flatMap(\.terminals))
         guard let panes = keeping(tab.panes, where: { !before.contains($0) && !elsewhere.contains($0) }) else {
             return nil
