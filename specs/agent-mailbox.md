@@ -129,14 +129,40 @@ up a task set for the one before it. A `zen ask` waiting on that message ends wi
 - **Pi:** the extension attaches with `wake: self`, takes on the `mailbox` event, delivers each message as a custom
   message and acknowledges it once Pi has it. This replaces the watch work in `specs/pi-native.md` ticket 6 where
   the two overlap.
-- **Claude:** the session hook attaches. Which hook drains mid-turn, and whether one can start a turn, is unproven,
-  so ticket 4 proves it first. The fallback is `wake: nudge` with a drain on the next prompt.
+- **Claude:** the session hook attaches with `wake: nudge`, and three hooks drain, as Claude hooks, below, found:
+  `PostToolUse` during a turn, `Stop` at the end of one, and `UserPromptSubmit` when the nudge or the person
+  submits. The nudge is needed only for a Claude that sits idle at its prompt.
 - **agy:** the same question as Claude, in ticket 5.
 - **Any other program:** no attachment, typed envelopes.
 
+## Claude hooks
+
+Proven on Claude Code 2.1.354 on Linux, headless (`claude -p`), one run each, with a file standing in for the
+mailbox and a hook that printed its contents:
+
+| Hook | Result |
+| --- | --- |
+| `PostToolUse`, `additionalContext` | Mail written during a turn reached Claude with the next tool result, in that turn. |
+| `UserPromptSubmit`, `additionalContext` | Mail waiting reached Claude with the prompt. |
+| `Stop`, `decision: "block"` with the mail as `reason` | Claude took another turn with the mail. With no mail it stopped. |
+
+- **The label decides what Claude does with a message.** A `task` labelled as from another pane and not the user
+  was reported and not acted on, through `PostToolUse` and through `Stop`. The same `task` labelled as from the
+  parent that set its task was acted on. So the adapter writes the label from the server's `from` and the
+  terminal's parent, never from the message.
+- **A `Stop` drain can loop.** Each blocked stop starts a turn, and mail that keeps arriving keeps blocking. The
+  second stop carries `stop_hook_active`. The adapter drains at most once per run of blocked stops, then lets Claude
+  stop and leaves the rest for the nudge.
+- **Every `PostToolUse` runs the hook**, mail or none. The hook checks for mail without starting `zen` when there
+  is none.
+
+Not proven: an interactive session, a Claude idle at its prompt, the nudge beside a person's draft, and a tool call
+a subagent makes. Those need a dev build on a Mac.
+
 ## Open
 
-- Whether a Claude or agy hook's injected context reads as more trusted than a paste, and what label counters that.
+- Whether an agy hook can do what Claude's do. Ticket 5 proves it.
+- How the Claude hook checks for mail without a process and a socket round trip on every tool call.
 - Whether a mailbox outlives a server restart. This spec says no.
 - Where the chrome shows messages: the Agents list, the pane, or both. The design goes on the canvas before ticket 6.
 
@@ -166,10 +192,12 @@ up a task set for the one before it. A `zen ask` waiting on that message ends wi
    Done when: ServerKit tests against the built server round-trip each verb; `zen report` from a helper ends its
    parent's `zen wait` with the report as JSON; `zen ask` prints the answer and exits 5 on a timeout, and ends with
    the note when the receiver's agent exits; `zen inbox --no-ack` leaves its messages leased.
-4. **zen-term: the Claude adapter.** First, prove on a dev build which Claude Code hooks can drain mid-turn and
-   whether any can start a turn, and record the result here. Then attach from the session hook and drain.
+4. **zen-term: the Claude adapter.** Attach from the session hook and drain from the three hooks Claude hooks names,
+   with the label from the server's facts, the one drain per run of blocked stops, and the check that costs nothing
+   with no mail. First, prove on a dev build the cases that section lists as not proven.
    Done when: a helper's report reaches a Claude parent with no text typed into its prompt while the person holds a
-   draft there, and the draft is untouched; the adapter acknowledges only after Claude has the message.
+   draft there, and the draft is untouched; the adapter acknowledges only after Claude has the message; a `task` from
+   a pane that is not the parent is not acted on; mail that keeps arriving does not hold Claude in one turn.
 5. **zen-term: the Pi and agy adapters.** Pi attaches with `wake: self`. agy follows ticket 4's finding.
    Done when: Pi receives a message mid-command without `any_message`; an idle Pi starts one turn per message.
 6. **zen-term: messages in the chrome.** The view the canvas design settles, fed by `mailbox.list` and refreshed on the
