@@ -106,7 +106,11 @@ Open question: does Close mean “put this away” or “I'm done with this”? 
 
 ### 2. Permissioned Page-to-agent channel
 
-`window.zen.send` is the starting point. What should a Page be able to send to its owning agent, what can the owner send back, and what should happen when the Page reloads or the owner is gone? Keep Page data separate from human decisions.
+`window.zen.send` is the starting point. Today a message can answer a live wait or be queued as terminal input for an eligible parent. The question is whether a custom pane needs a more predictable conversation, not whether it needs another way to send arbitrary JSON.
+
+Try the benchmark pane: it asks its owner to rerun with a proposed sample size, then shows started, finished, or failed next to that request. The Page supplies the task-specific data; ZenTerm would bind the channel to the Page and the owning agent instance. A message is a proposal, not a command, a human decision, or a grant of permission. A reply goes to the Page that asked, not to whichever document or agent takes its place.
+
+Candidate first step: one request and its matching reply, with distinct states for accepted by ZenTerm, acknowledged by the agent, and owner unavailable. Try a small, bounded set of pending requests for the live owner so a click between waits is not lost or turned into terminal input. No durable inbox or replay to a new agent. Navigation to another document drops its access; whether a reload of the same interface can recover a pending reply is open. Try this before adding subscriptions, general bidirectional streams, or task-specific message types to ZenTerm.
 
 ### 3. Structured human decisions
 
