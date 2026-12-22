@@ -135,6 +135,55 @@ final class ControlPaneTests: WindowTestCase {
         XCTAssertEqual(try surface(opened.pane).closer, .agent, "an agent's close never reads as the user's")
     }
 
+    func test_aMoveAndAnArrange_answerTheNewLayout_andMoveFocusOnlyWhenAsked() throws {
+        let c = makeWindow()
+        let first = try token(of: XCTUnwrap(spawned.first))
+        let second = try split(c, first)
+        XCTAssertTrue(c.window.firstResponder === (try surface(first)).view)
+
+        func layout(_ cmd: ControlCommand, _ args: ControlArgs) throws -> PaneLayoutResult {
+            try XCTUnwrap(send(cmd, args).get() as? PaneLayoutResult)
+        }
+        let moved = try layout(.paneMove, ControlArgs(pane: .token(second), toward: .left))
+        XCTAssertEqual(moved.panes.map(\.pane), [second, first])
+        XCTAssertEqual(moved.tab, c.listing().workspaces.first?.tabs.first?.id)
+        XCTAssertEqual(moved.panes.first?.bounds.x, 0)
+        XCTAssertEqual(moved.panes.map(\.bounds), panes(c).compactMap(\.bounds))
+        XCTAssertTrue(c.window.firstResponder === (try surface(first)).view, "a zen move took the user's focus")
+
+        let flipped = try layout(
+            .paneArrange, ControlArgs(focus: true, pane: .token(second), arrangement: .flipHorizontal))
+        XCTAssertEqual(flipped.panes.map(\.pane), [first, second])
+        XCTAssertTrue(c.window.firstResponder === (try surface(second)).view)
+        XCTAssertEqual(
+            try error(send(.paneMove, ControlArgs(pane: .token(second), toward: .right))).code, .refused)
+    }
+
+    func test_anAgentsLayoutChangeLeavesTheUserTypingInFind() throws {
+        let c = makeWindow()
+        let first = try XCTUnwrap(spawned.first)
+        let caller = try token(of: first)
+        let second = try split(c, caller)
+        first.selectionText = "needle"
+        c.handle(.searchSelection)
+        func editor() -> NSTextView? {
+            guard let editor = c.window.firstResponder as? NSTextView,
+                editor.delegate as? NSTextField is FocusReportingField
+            else { return nil }
+            return editor
+        }
+        try XCTUnwrap(editor()).setSelectedRange(NSRange(location: 3, length: 0))
+
+        XCTAssertTrue(try send(.paneMove, ControlArgs(pane: .token(second), toward: .left)).isSuccess)
+        XCTAssertEqual(editor()?.selectedRange(), NSRange(location: 3, length: 0))
+        XCTAssertTrue(try send(.paneClose, ControlArgs(pane: .token(second))).isSuccess)
+        XCTAssertNotNil(editor(), "a close took the keyboard from the find field")
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        _ = try split(c, caller)
+        XCTAssertNotNil(editor(), "a split took the keyboard from the find field")
+        XCTAssertTrue(c.search.isActive)
+    }
+
     func test_aCloseWithNoTarget_closesTheCallersTabOrWorkspace_andNothingOutsideAPane() throws {
         let c = makeWindow()
         let callers = ControlCaller(pane: try token(of: XCTUnwrap(spawned.first)))

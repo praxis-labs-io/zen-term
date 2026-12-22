@@ -112,9 +112,19 @@ final class ControlRequestTests: XCTestCase {
                 "workspace.close",
                 "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.drawer", "pane.scratch",
                 "pane.focus", "pane.close", "pane.place",
-                "pane.snapshot", "pane.resize", "page.open", "page.navigate", "page.read", "page.eval",
+                "pane.snapshot", "pane.resize", "pane.move", "pane.arrange", "page.open", "page.navigate", "page.read",
+                "page.eval",
                 "page.console", "page.wait", "worktree.open", "worktree.close", "action", "ssh.askpass",
             ])
+    }
+
+    func test_aMoveAndAnArrangeReadTheirWireNames() throws {
+        let move = Data(#"{"v":1,"id":1,"cmd":"pane.move","args":{"pane":7,"toward":"left"}}"#.utf8)
+        XCTAssertEqual(try ControlRequest.decode(move).get().args, ControlArgs(pane: 7, toward: .left))
+        let arrange = Data(#"{"v":1,"id":2,"cmd":"pane.arrange","args":{"pane":7,"arrangement":"equalize_all"}}"#.utf8)
+        XCTAssertEqual(try ControlRequest.decode(arrange).get().args, ControlArgs(pane: 7, arrangement: .equalizeAll))
+        XCTAssertEqual(
+            rejection(#"{"v":1,"id":3,"cmd":"pane.move","args":{"toward":"sideways"}}"#)?.error.code, .badRequest)
     }
 
     func test_auxiliaryPaneRequestsRoundTrip() throws {

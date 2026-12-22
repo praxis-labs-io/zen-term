@@ -30,4 +30,13 @@ extension PaneNode {
             return splitAxis == axis ? first + gap + second : max(first, second)
         }
     }
+
+    /// Whether every pane keeps its floor when this layout replaces `current` in `size`. On an axis where `current` is
+    /// already short of room, it only has to need no more than `current` does.
+    public func keepsFloors(in size: CGSize, gap: Double, replacing current: PaneNode) -> Bool {
+        [(SplitAxis.vertical, size.width), (.horizontal, size.height)].allSatisfy { axis, extent in
+            let needed = minimumExtent(on: axis, gap: gap)
+            return needed <= extent || needed <= current.minimumExtent(on: axis, gap: gap)
+        }
+    }
 }

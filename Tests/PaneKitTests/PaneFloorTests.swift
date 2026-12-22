@@ -24,4 +24,15 @@ final class PaneFloorTests: XCTestCase {
         XCTAssertEqual(root.minimumExtent(on: .horizontal, gap: gap), 240 + gap + 240)
         XCTAssertEqual(stacked.minimumExtent(on: .vertical, gap: gap), 320)
     }
+
+    func test_aNewLayoutKeepsFloors_whenItFits_orAsksNoMoreThanALayoutAlreadyShortOfRoom() {
+        let column = PaneNode.split(id: SplitID(1), axis: .horizontal, ratio: 0.5, a: leaf(1), b: leaf(2))
+        let row = PaneNode.split(id: SplitID(2), axis: .vertical, ratio: 0.5, a: leaf(1), b: leaf(2))
+        let flipped = PaneNode.split(id: SplitID(3), axis: .vertical, ratio: 0.5, a: leaf(2), b: leaf(1))
+
+        XCTAssertTrue(row.keepsFloors(in: CGSize(width: 648, height: 488), gap: gap, replacing: column))
+        XCTAssertFalse(row.keepsFloors(in: CGSize(width: 647, height: 488), gap: gap, replacing: column))
+        XCTAssertTrue(flipped.keepsFloors(in: CGSize(width: 500, height: 488), gap: gap, replacing: row))
+        XCTAssertFalse(column.keepsFloors(in: CGSize(width: 500, height: 400), gap: gap, replacing: row))
+    }
 }

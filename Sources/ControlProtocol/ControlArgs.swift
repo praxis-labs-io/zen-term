@@ -60,6 +60,10 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var command: String?
     /// How many places `workspace.move` moves the workspace down its machine's section, up when negative.
     public var step: Int?
+    /// The way `pane.move` moves the pane.
+    public var toward: PaneSide?
+    /// What `pane.arrange` does.
+    public var arrangement: PaneArrangement?
     /// `page.open` keeps the page open after its parent closes. Sent as `outlive_parent`.
     public var outliveParent: Bool?
 
@@ -74,7 +78,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         waitFor: String? = nil, script: String? = nil, after: Int? = nil, width: PaneExtent? = nil,
         height: PaneExtent? = nil, float: Bool? = nil, url: String? = nil, exactPath: Bool? = nil, timeout: Int? = nil,
         edge: ListResult.Drawer? = nil, drawer: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil,
-        outliveParent: Bool? = nil, step: Int? = nil
+        outliveParent: Bool? = nil, step: Int? = nil, toward: PaneSide? = nil, arrangement: PaneArrangement? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -113,6 +117,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.command = command
         self.outliveParent = outliveParent
         self.step = step
+        self.toward = toward
+        self.arrangement = arrangement
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -126,6 +132,7 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case waitFor = "wait_for"
         case exactPath = "exact_path"
         case script, after, float, url, timeout, edge, drawer, cwd, command, step
+        case toward, arrangement
         case outliveParent = "outlive_parent"
     }
 }

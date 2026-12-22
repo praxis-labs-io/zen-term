@@ -9,7 +9,7 @@ extension ControlResponder {
         case .failure(let error): return .failure(error)
         case .success(nil): return .failure(ControlError(.badRequest, "pane.resize takes a width or a height."))
         case .success(let (axis, size)?):
-            return resizing(request).flatMap { window, id, token in
+            return terminalOrPage(request).flatMap { window, id, token in
                 sizePane(token, in: id, of: window, axis: axis, to: size).map { $0 as any ControlPayload }
             }
         }
@@ -55,7 +55,7 @@ extension ControlResponder {
         }
     }
 
-    private func resizing(_ request: ControlRequest) -> Result<(WindowController, TabID, Int), ControlError> {
+    func terminalOrPage(_ request: ControlRequest) -> Result<(WindowController, TabID, Int), ControlError> {
         if request.args.pane != nil, let place = pages.page(request.args.pane, for: request) {
             return .success((place.window, place.tab, place.pane.token))
         }
