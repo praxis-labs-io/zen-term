@@ -61,12 +61,12 @@ struct PaneMovingTests {
             ])
     }
 
-    @Test func aPaneBeyondTheBranch_isNeverTheOneThePaneLandsBeside_evenWhenItIsNearer() {
+    @Test func aPaneBeyondTheBranch_isNeverTheOneThePaneLandsBeside_evenWhenItIsNearer() throws {
         let seventh = 1.0 / 7
         let tree = Fixture.tree(
             Fixture.row(
                 1, 0.3, .leaf(a), Fixture.row(2, 2 * seventh, Fixture.column(3, 0.5, .leaf(c), .leaf(d)), .leaf(e))))
-        let tall = tree.root.frames(in: CGRect(x: 0, y: 0, width: 3000, height: 6000), gap: 0)
+        let tall = try #require(tree.root.frames(in: CGRect(x: 0, y: 0, width: 3000, height: 6000), gap: 0))
         #expect(nearestLeaf(from: a, frames: tall, direction: .right) == e)
         Fixture.expectFrames(
             tree.moving(a, .right, frames: tall, newSplit: ids.mint),

@@ -2,8 +2,15 @@ import CoreGraphics
 
 extension PaneNode {
     /// Each pane's frame when the tree fills `rect` with `gap` between neighboring panes. A split's `a` side is nearer
-    /// the origin, and a pane at its floor keeps it.
-    public func frames(in rect: CGRect, gap: Double) -> [PaneID: CGRect] {
+    /// the origin, and a pane at its floor keeps it. Nil when the panes' floors do not fit `rect`.
+    public func frames(in rect: CGRect, gap: Double) -> [PaneID: CGRect]? {
+        guard minimumExtent(on: .vertical, gap: gap) <= rect.width,
+            minimumExtent(on: .horizontal, gap: gap) <= rect.height
+        else { return nil }
+        return fittedFrames(in: rect, gap: gap)
+    }
+
+    private func fittedFrames(in rect: CGRect, gap: Double) -> [PaneID: CGRect] {
         guard case .split(_, let axis, let ratio, let a, let b) = self else { return [firstLeaf: rect] }
         let isRow = axis == .vertical
         let divider = Self.divider(
@@ -19,7 +26,7 @@ extension PaneNode {
             second = CGRect(
                 x: rect.minX, y: divider + gap / 2, width: rect.width, height: rect.maxY - divider - gap / 2)
         }
-        return a.frames(in: first, gap: gap).merging(b.frames(in: second, gap: gap)) { kept, _ in kept }
+        return a.fittedFrames(in: first, gap: gap).merging(b.fittedFrames(in: second, gap: gap)) { kept, _ in kept }
     }
 
     static func divider(

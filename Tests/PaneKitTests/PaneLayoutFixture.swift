@@ -42,7 +42,7 @@ enum PaneLayoutFixture {
         CGRect(x: x * canvas.width, y: y * canvas.height, width: width * canvas.width, height: height * canvas.height)
     }
 
-    static func frames(_ tree: PaneTree) -> [PaneID: CGRect] { tree.root.frames(in: canvas, gap: 0) }
+    static func frames(_ tree: PaneTree) -> [PaneID: CGRect] { tree.root.frames(in: canvas, gap: 0) ?? [:] }
 
     static func expectFrames(
         _ tree: PaneTree?, _ expected: [PaneID: CGRect], tolerance: Double = 0.001,

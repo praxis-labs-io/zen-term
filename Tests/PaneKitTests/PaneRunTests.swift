@@ -40,8 +40,9 @@ struct PaneRunTests {
         return run.rebuilt(newSplit: ids.mint)
     }
 
-    private func worstOffset(_ first: [PaneID: CGRect], _ second: [PaneID: CGRect]) -> Double {
-        first.reduce(0) { worst, entry in
+    private func worstOffset(_ first: [PaneID: CGRect]?, _ second: [PaneID: CGRect]?) -> Double {
+        guard let first, let second else { return .infinity }
+        return first.reduce(0) { worst, entry in
             guard let other = second[entry.key] else { return .infinity }
             let frame = entry.value
             return max(
@@ -123,8 +124,9 @@ struct PaneRunTests {
         }
     }
 
-    @Test func framesFillTheRect_withTheGapBetweenPanes_andTheFirstSideAtTheOrigin() {
-        let frames = Fixture.example().root.frames(in: CGRect(x: 10, y: 20, width: 3008, height: 1208), gap: 8)
+    @Test func framesFillTheRect_withTheGapBetweenPanes_andTheFirstSideAtTheOrigin() throws {
+        let frames = try #require(
+            Fixture.example().root.frames(in: CGRect(x: 10, y: 20, width: 3008, height: 1208), gap: 8))
         #expect(frames[Fixture.a] == CGRect(x: 10, y: 20, width: 3008.0 / 3 - 4, height: 1208))
         #expect(frames[Fixture.c]?.minY == 20)
         #expect(frames[Fixture.c]?.height == 600)
@@ -133,10 +135,17 @@ struct PaneRunTests {
         #expect(frames[Fixture.d]?.maxX == 3018)
     }
 
-    @Test func aPaneAtItsFloor_keepsItInTheFrames() {
+    @Test func aPaneAtItsFloor_keepsItInTheFrames() throws {
         let narrow = Fixture.row(1, 0.1, .leaf(Fixture.a), .leaf(Fixture.b))
-        let frames = narrow.frames(in: CGRect(x: 0, y: 0, width: 1000, height: 600), gap: 8)
+        let frames = try #require(narrow.frames(in: CGRect(x: 0, y: 0, width: 1000, height: 600), gap: 8))
         #expect(frames[Fixture.a]?.width == CGFloat(PaneFloor.width))
         #expect(frames[Fixture.b]?.minX == CGFloat(PaneFloor.width + 8))
+    }
+
+    @Test func aRectTooSmallForThePanesFloors_hasNoFrames() {
+        let row = Fixture.example().root
+        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 976, height: 488), gap: 8) != nil)
+        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 975, height: 488), gap: 8) == nil)
+        #expect(row.frames(in: CGRect(x: 0, y: 0, width: 976, height: 487), gap: 8) == nil)
     }
 }

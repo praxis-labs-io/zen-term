@@ -90,7 +90,8 @@ struct PaneArrangingTests {
             Fixture.row(next.offset + 1, 0.7, chain, next.element)
         }
         let equalized = try #require(Fixture.tree(leaningLeft).equalizingRun(of: a, newSplit: ids.mint))
-        let widths = (1...members).compactMap { equalized.root.frames(in: Fixture.canvas, gap: gap)[PaneID($0)]?.width }
+        let frames = try #require(equalized.root.frames(in: Fixture.canvas, gap: gap))
+        let widths = (1...members).compactMap { frames[PaneID($0)]?.width }
         let even = (Fixture.canvas.width - gap * Double(members - 1)) / Double(members)
         #expect(widths.count == members)
         #expect(abs(widths[0] - (widths.min() ?? 0) - fractionOfGap * gap) < 0.001)
