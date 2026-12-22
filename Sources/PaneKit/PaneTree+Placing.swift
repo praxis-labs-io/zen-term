@@ -11,12 +11,9 @@ extension PaneTree {
         let placed: PaneNode?
         switch slot {
         case .edge(let pane, let side):
-            placed =
-                pane == leaf
-                ? nil
-                : PaneNode.splitting(
-                    node: base, at: pane, axis: side.axis, newLeaf: leaf, newSplit: newSplit(),
-                    newLeafFirst: !side.isForward)
+            placed = PaneNode.splitting(
+                node: base, at: pane, axis: side.axis, newLeaf: leaf, newSplit: newSplit(),
+                newLeafFirst: !side.isForward)
         case .divider(let split):
             guard case .split(_, let axis, _, let a, let b)? = root.path(to: .split(split)).last else { return nil }
             let (member, after) = b.ref == .leaf(leaf) ? (a, true) : (b, false)
