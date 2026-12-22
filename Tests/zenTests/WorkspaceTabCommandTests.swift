@@ -74,6 +74,25 @@ final class WorkspaceTabCommandTests: XCTestCase {
         XCTAssertThrowsError(try Zen.parseAsRoot(["workspace", "move", "--dir", "up", "--by", "0"]))
     }
 
+    func test_tabMoveTakesOneOfADirectionAndAWorkspace() throws {
+        let left = try XCTUnwrap(
+            try Zen.parseAsRoot(["tab", "move", "w1.t3", "--dir", "left", "--by", "2"]) as? TabCommands.Move)
+        XCTAssertEqual(left.tab, "w1.t3")
+        XCTAssertEqual(left.step, -2)
+        XCTAssertFalse(left.focus)
+
+        let across = try XCTUnwrap(
+            try Zen.parseAsRoot(["tab", "move", "--workspace", "api", "--focus"]) as? TabCommands.Move)
+        XCTAssertNil(across.step)
+        XCTAssertEqual(across.workspace, "api")
+        XCTAssertTrue(across.focus)
+
+        XCTAssertThrowsError(try Zen.parseAsRoot(["tab", "move"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["tab", "move", "--dir", "left", "--workspace", "api"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["tab", "move", "--workspace", "api", "--by", "2"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["tab", "move", "--dir", "left", "--by", "0"]))
+    }
+
     func test_theSocketBeforeANestedSubcommandIsUsed() throws {
         let select = try XCTUnwrap(
             try Zen.parseAsRoot(["--socket", "/a.sock", "tab", "select"]) as? TabCommands.Select)

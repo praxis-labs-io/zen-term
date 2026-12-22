@@ -33,6 +33,9 @@ A page pane moves under every rule a terminal pane does.
   a workspace closes the workspace. No workspace is ever empty.
 - **An agent's floats follow its pane** to the pane's new tab, since the tab owns them.
 - **A tab keeps its drawers, its Scratch and its floats** when it moves to another workspace.
+- **A tab leaves its workspace as a closed tab does, and arrives as an ordinary tab with no recipe.** A configured
+  source stays without it after a relaunch. The target restores it with no recipe, so it takes the target's
+  environment as any tab there does. Programs that are running keep running.
 - **A move that would push a pane under `PaneFloor` is refused**, with the toast a refused split shows.
 - **Focus Mode.** A directional move, a flip, a rotate and an equalize are refused with a toast while a pane is
   zoomed, as split and resize are today. A move to another container exits Focus Mode first, and the pane arrives
@@ -255,6 +258,10 @@ A pane is matched across Macs by its terminal address or page token.
 - **Two Macs rearranging one tab at once:** no pane is lost, and the stored arrangement wins.
 - **Two Macs moving one pane to different tabs:** the per-tab merge has no rule against the pane showing twice.
   `shownElsewhere` runs only when one side removed the tab. Ticket 3 settles this with a test.
+- **One Mac moving a tab to another workspace:** the tab ends in the target alone.
+- **One Mac moving a tab while another adds a pane to it:** the merge keeps two tabs under one key. The target
+  holds the moved tab. The source holds a tab with only the added pane, so no pane is lost. Tabs merge inside one
+  workspace, which never sees the target.
 
 ## Tickets
 
@@ -283,7 +290,8 @@ A pane is matched across Macs by its terminal address or page token.
    pane in one place when it moved between the tree and a drawer.
 5. **Tab moves.** A tab to another workspace, `tab.move`.
    Done when: a moved tab keeps its drawers, Scratch and floats; the source workspace closes when its last tab
-   leaves; a workspace on another machine is refused.
+   leaves; a workspace on another machine is refused; after a relaunch a configured source still lacks the tab and
+   the target holds it once with no recipe; the source's remaining tabs keep their own recipe tabs.
 6. **Workspace order.** The list becomes the order, the `move` guide with its first verb, Move Workspace Up and Down,
    `workspace.move`.
    Done when: a reorder moves the block with its worktrees; it stops at the section's ends; the order survives a

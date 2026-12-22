@@ -1,5 +1,7 @@
 import AppLog
 import Foundation
+import ServerKit
+import TabKit
 import TerminalKit
 import WorktreeKit
 
@@ -124,6 +126,70 @@ final class WindowWorkspacesCoordinator {
         Log.info("workspace moved", category: .workspace)
         arrange(moved)
         return true
+    }
+
+    // False when it is already at that end of its tab bar.
+    @discardableResult
+    func stepTab(_ id: TabID, by step: Int) -> Bool {
+        guard owner.workspace(of: id)?.move(id, by: step) == true else { return false }
+        Log.info("tab moved", category: .tabs)
+        owner.renderTabBar()
+        owner.onLayoutChanged?()
+        return true
+    }
+
+    // The tab leaves as a closed one and arrives as an ordinary one, with no recipe and no environment of its own.
+    // `following` shows the moved tab. Otherwise the person stays where they are, on the source's next tab when the
+    // moved one was showing. The two workspaces are on one machine.
+    func moveTab(_ id: TabID, to destination: WorkspaceID, following: Bool) {
+        guard let source = owner.workspace(of: id), let target = owner.workspace(id: destination), source !== target
+        else { return }
+        let wasShowing = source === owner.activeWorkspace && source.activeID == id
+        if wasShowing, !following {
+            if owner.floats.isOpen { owner.floats.close() }
+            owner.forms.cancelConfirm(navigating: true)
+        }
+        guard let controller = source.release(id) else { return }
+        Log.info("tab moved to another workspace", category: .tabs)
+        controller.takeRecipe(nil, at: nil)
+        controller.workspaceEnv = [:]
+        target.receive(controller, as: id)
+        relabel(controller, tab: id, into: target)
+        if following {
+            target.select(id)
+            owner.reveal(id)
+        }
+        if source.tabIDs.isEmpty {
+            owner.closeWorkspace(source, by: .agent)
+        } else if wasShowing, !following {
+            if let next = source.activeID { owner.attentionCoordinator.visit(next) }
+            owner.mount(.instant)
+        }
+        owner.refreshWorkspaceNames()
+        owner.renderTabBar()
+        owner.attentionCoordinator.renderAttention()
+        refreshPalette()
+        owner.onLayoutChanged?()
+    }
+
+    // zen and a relaunch read a terminal's workspace from its labels, and `zen workspace close` ends by them.
+    private func relabel(_ controller: TabController, tab id: TabID, into workspace: WorkspaceController) {
+        let labels = ServerLabel.forPane(tab: controller.key, workspace: workspace.key)
+        for surface in controller.allSurfaces + owner.floats.surfaces(in: id) {
+            owner.terminalServer?.label(surface, labels)
+        }
+    }
+
+    // Read at each start, since a tab moves between workspaces.
+    func surfaceStart(tab key: UUID, madeIn made: WorkspaceController) -> SurfaceStart {
+        let launcher = owner.paneLauncher
+        return { [weak owner, weak made] surface, id, launch, own in
+            let holder = owner?.workspaces.first { $0.controllers.contains { $0.key == key } } ?? made
+            launcher.start(
+                labels: ServerLabel.forPane(tab: key, workspace: holder?.key),
+                rerun: holder.flatMap { MachineRecipes.rerun(tab: key, of: $0) }
+            )(surface, id, launch, own)
+        }
     }
 
     // A list already in this order changes nothing.
