@@ -198,9 +198,15 @@ Look at the trackers already in use before choosing a format. What repeats: buil
 
 The test is your next parent session: **can you open the tracker you already kept, point the parent at it, and get the view you want without asking it to build another one?** For this tool, the agent is still needed to report on the work. It’s no longer needed to build the interface.
 
-### 7. Human-only interactions
+### #7: Let the agent know what happened, not what you did
 
-What can the agent know about a sign-in or a private review without being able to inspect its contents, act in its place, or replay the interaction? Decide what the agent learns on completion as well as during the interaction.
+The Mavericks hub tells you the next playtest build is ready, but its download needs a sign-in. The agent can ask you to sign in. It doesn’t need to see your password, watch the login Page, or receive the callback URL. It needs to know whether the download can proceed.
+
+I’d draw the boundary at the handoff: **the agent can request a human-only step and get back its outcome. It doesn’t own the surface where you do it.** An agent-authored Page can explain why it needs you, but the private step takes place in a separate surface. Hiding a field from `zen pane read` doesn’t make it private if the Page’s own JavaScript can still read it.
+
+ZenTerm already refuses some forms of inspection on Page floats. The next question is what crosses back: **Completed**, **Canceled**, or **Still Needs Sign-In** may be enough. Don’t copy the private Page, its storage, or what you typed into the agent’s view or into a saved workspace tool. And don’t promise an operating-system sandbox if we’re only controlling access through ZenTerm.
+
+The design question: **what’s the smallest useful receipt?** Start with “the thing you were waiting on is ready,” not a record of how the person made it ready. If the agent needs access to the downloaded file, grant access to that file, not to the browser session that got it.
 
 ### 8. Discovery and recovery
 
