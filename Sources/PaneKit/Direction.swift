@@ -11,6 +11,10 @@ public enum Direction: Sendable, Hashable {
         case .down: return .up
         }
     }
+
+    var axis: SplitAxis { self == .left || self == .right ? .vertical : .horizontal }
+
+    var isForward: Bool { self == .right || self == .down }
 }
 
 /// The closest pane straight in `direction` from `from`, or nil. A diagonal pane never qualifies.
