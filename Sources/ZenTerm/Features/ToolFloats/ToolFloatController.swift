@@ -68,7 +68,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     var paneHeaderContent: ((SurfaceID, TerminalSurface) -> PaneHeader.Content?)?
     // A float's program is read like a pane's, so an agent under a runtime shows as the agent.
     var program: ((SurfaceID, TerminalSurface) -> PaneIdentity.Running?)?
-    var onHeaderClose: (() -> Void)?
+    var onHeaderControl: ((PaneHeader.Control) -> Void)?
 
     init(
         presentOverlay: @escaping (SurfaceFloatOverlay) -> Void,
@@ -106,9 +106,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         guard let active = activeFloat, active.spec == nil else { return nil }
         return shownPane
     }
-
-    // The pane float the last close hid, nil once a tool float closes after it.
-    private(set) var lastHiddenPaneSurface: SurfaceID?
 
     var hasBusy: Bool { allSurfaces.contains(where: \.isBusy) }
 
@@ -274,11 +271,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         present(live.spec, live.surface, tab: live.tab)
     }
 
-    func showPane(_ surface: TerminalSurface, id: SurfaceID, tab: TabID) {
+    func showPane(_ surface: TerminalSurface, id: SurfaceID, tab: TabID, docks: Bool) {
         if shownPaneSurface == id { return refocus() }
         cancelPendingOpen()
         if activeFloat != nil { close() }
-        present(nil, surface, tab: tab, pane: id)
+        present(nil, surface, tab: tab, pane: id, docks: docks)
     }
 
     func hidePane(_ id: SurfaceID) {
@@ -291,7 +288,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         if idBySurface[ObjectIdentifier(surface)] != nil { present(spec, surface, tab: scopedTab(for: spec)) }
     }
 
-    private func present(_ spec: ToolFloat?, _ surface: TerminalSurface, tab: TabID?, pane: SurfaceID? = nil) {
+    private func present(
+        _ spec: ToolFloat?, _ surface: TerminalSurface, tab: TabID?, pane: SurfaceID? = nil, docks: Bool = false
+    ) {
         let card = spec ?? ToolFloat.paneCard
         if let dismissing = dismissingOverlay, surface.view.isDescendant(of: dismissing) {
             dismissing.removeFromSuperview()
@@ -299,8 +298,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
         let overlay = SurfaceFloatOverlay(
             card: card, surface: surface, headerContent: headerContent(spec, surface, pane: pane),
-            controls: spec?.headerControls ?? ToolFloat.paneHeaderControls, showsNotices: pane != nil,
-            onEnd: { [weak self] in self?.onHeaderClose?() }, onDismiss: { [weak self] in self?.close() })
+            controls: spec?.headerControls ?? ToolFloat.paneHeaderControls(docks: docks), showsNotices: pane != nil,
+            onControl: { [weak self] in self?.onHeaderControl?($0) }, onDismiss: { [weak self] in self?.close() })
         presentOverlay(overlay)
         activeFloat = (spec, surface, overlay, tab)
         shownPane = pane
@@ -451,7 +450,6 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func close() {
         cancelPendingOpen()
         guard let active = activeFloat else { return }
-        lastHiddenPaneSurface = active.spec == nil ? shownPane : nil
         activeFloat = nil
         let overlay = active.overlay
         if active.spec?.persist != .ephemeral {

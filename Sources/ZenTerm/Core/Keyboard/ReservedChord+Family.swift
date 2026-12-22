@@ -41,10 +41,10 @@ extension ReservedChord {
                 .nextWorkspace, .closeWorkspace, .renameWorkspace, .moveWorkspaceUp, .moveWorkspaceDown,
                 .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
                 .keepAwakeForOneHour,
-                .keepAwakeWithDisplay, .newPage,
-                .dockFloat:
+                .keepAwakeWithDisplay, .newPage:
                 return .everywhere
-            case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
+            case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious,
+                .dockFloat:
                 return [.settings, .zen]
             case .reloadConfig, .checkForUpdates, .reportIssue, .increaseFontSize, .decreaseFontSize,
                 .resetFontSize, .clearPageHistory:

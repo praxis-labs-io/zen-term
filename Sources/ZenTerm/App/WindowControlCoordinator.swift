@@ -279,9 +279,18 @@ final class WindowControlCoordinator {
         return nil
     }
 
-    // The palette closes a float to open, so its command reaches the float it hid, in the tab that is showing.
+    func floatHeaderPressed(_ control: PaneHeader.Control) {
+        if control == .dock { dockShownFloat() } else { owner.requestCloseFloat() }
+    }
+
+    // A terminal that has not started has no address yet, and docks or is refused once it has one.
+    func runsOnWorkspaceMachine(_ surface: TerminalSurface, in tab: TabID) -> Bool {
+        guard let at = owner.terminalServer?.address(of: surface) else { return true }
+        return TerminalAddress.machine(of: at) == workspace(of: tab)?.machineID.map(MachineNames.name)
+    }
+
     func dockShownFloat() {
-        let shown = owner.floats.shownPaneSurface ?? owner.floats.lastHiddenPaneSurface
+        let shown = owner.floats.shownPaneSurface
         let floats = owner.activeWorkspace.activeID.flatMap { id in owner.controller(id).map { (id, $0.paneHandles) } }
         guard let shown, let (tab, panes) = floats,
             let pane = panes.first(where: { $0.location == .float && $0.surfaceID == shown })

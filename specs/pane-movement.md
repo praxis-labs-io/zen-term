@@ -133,11 +133,15 @@ Dock turns an agent float into a tiled pane that outlives its parent.
   `zen pane run --tab --outlive-parent` produces, in the parent's tab.
 - It is one way. Nothing turns a pane into an agent float. A docked pane is an ordinary pane and moves as one.
 - A float running on another machine is refused: a tab's tiled panes all run on the workspace's machine.
-- `TabController.apply` already turns a float into a tiled pane when a synced layout places its terminal in the
-  tree. Dock drives that path.
 
-- Dock Float acts on the float that is open. The command palette closes a float to open, so with none open it
-  acts on the float last hidden, when that float belongs to the tab that is showing.
+- Dock Float acts only on the float that is showing. The command palette closes a float to open, so the palette
+  does not list it. The float's header has a Dock button beside its close button, which is the main path, and
+  the command takes a shortcut in Settings. The button shows on an agent float only: not on Scratch or a tool
+  float, and not on a float known to run on another machine than its workspace.
+- Dock hands the float's live surface to the tree: `PaneFloats.release(token:)` gives a `PaneInTransit` and
+  `PaneCanvasController.receive(_:)` places it at `PaneSlot.rootEnd`. The token and the `SurfaceID` stay, so its
+  attention and its Agents row stay. Until that handover is on main, Dock applies a layout through
+  `TabController.apply`, which gives the pane a new `SurfaceID` and drops a waiting state.
 - A tab in Focus Mode refuses, and so does a tab with no room for another pane at `PaneFloor`, each with a toast.
 - `zen pane dock` with no pane docks the caller's own float.
 
@@ -154,7 +158,9 @@ says to update it.
 - **Layout commands:** the five above, in the palette, unbound by default.
 - **Move Pane To:** opens the picker.
 - **Direct commands,** in the palette, unbound by default: Move Pane to New Tab, Move Pane to Bottom Drawer, Move
-  Pane to Right Drawer, Move Pane to Scratch, Dock Float.
+  Pane to Right Drawer, Move Pane to Scratch.
+- **Dock Float** is unbound by default and takes a shortcut in Settings. The palette does not list it. Its button
+  in the float's header names the shortcut, read from the keymap.
 - **Move Tab To:** opens the picker with workspace rows.
 - **Move Tab Left and Right** exist. **Move Workspace Up and Down** are new.
 

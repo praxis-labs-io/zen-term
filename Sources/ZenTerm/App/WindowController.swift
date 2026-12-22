@@ -148,7 +148,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.program = { [weak self] id, surface in
             self.map { AgentPanes.running(id, surface, in: $0.attentionCoordinator) }
         }
-        controller.onHeaderClose = { [weak self] in self?.requestCloseFloat() }
+        controller.onHeaderControl = { [weak self] in self?.controlCoordinator.floatHeaderPressed($0) }
         return controller
     }()
 
@@ -160,7 +160,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         )
     }
 
-    private func requestCloseFloat() {
+    func requestCloseFloat() {
         if let pane = floats.shownPaneSurface {
             return controlCoordinator.requestClose(agent: pane, refusing: .closeFloat)
         }

@@ -1030,9 +1030,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   the tab's own layout and applies it through `TabController.apply`, the path a synced layout
   takes: the float's surface detaches, and a tiled pane reattaches to the same terminal with the
   float's token. The token is live again when the float's release reaches the window, so the
-  docked pane's own children stay open. Dock Float acts on the float pane that is showing, or the
-  one last hidden (`ToolFloatController.lastHiddenPaneSurface`), since the command palette hides a
-  float to open, and only in the tab that is showing.
+  docked pane's own children stay open. Dock Float acts only on the float pane that is showing. The
+  command palette hides a float to open, so it does not list the command: a float pane's header has
+  a Dock button (`PaneHeader.Control.dock`), and the command takes a shortcut in Settings.
 - **Every silent no-op is a toast**, throttled at 3s per kind because held chords repeat.
 - **A surface stating current state is retracted when the cause clears.**
 - **A toast never takes the keyboard.** Its buttons answer clicks only;

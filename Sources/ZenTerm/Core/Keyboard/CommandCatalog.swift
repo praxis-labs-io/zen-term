@@ -178,7 +178,6 @@ enum CommandCatalog {
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
         ]
         chords += PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.toggleZoom, .closePane]
-        chords += [.dockFloat]
         chords += [
             .toggleScrollMode, .toggleSearch, .searchSelection,
             .scrollPageUp, .scrollPageDown, .scrollToTop, .scrollToBottom,

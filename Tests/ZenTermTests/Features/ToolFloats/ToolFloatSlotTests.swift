@@ -120,7 +120,7 @@ struct ToolFloatSlotTests {
         let slot = Slot()
         let pane = RecordingSurface()
 
-        slot.floats.showPane(pane, id: SurfaceIDs.mint(), tab: slot.tab)
+        slot.floats.showPane(pane, id: SurfaceIDs.mint(), tab: slot.tab, docks: true)
         #expect(slot.floats.shownSurface === pane)
 
         slot.floats.close()
@@ -131,7 +131,7 @@ struct ToolFloatSlotTests {
     @Test func anotherFloatHidesAFloatPane_andAConfigChangeLeavesItShown() {
         let slot = Slot()
         let pane = RecordingSurface()
-        slot.floats.showPane(pane, id: SurfaceIDs.mint(), tab: slot.tab)
+        slot.floats.showPane(pane, id: SurfaceIDs.mint(), tab: slot.tab, docks: true)
 
         slot.floats.prune(against: ToolFloatCatalog.all)
         #expect(slot.floats.shownSurface === pane, "a config change closed it")
