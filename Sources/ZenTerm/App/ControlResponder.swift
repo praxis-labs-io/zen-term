@@ -42,6 +42,7 @@ struct ControlResponder {
         case .workspaceClose: reply(closeWorkspace(request))
         case .tabSelect: reply(selectTab(request))
         case .tabRename: reply(renameTab(request))
+        case .tabMove: reply(moveTab(request))
         case .tabClose: reply(closeTab(request))
         case .paneDrawer, .paneScratch: openAuxiliary(request, reply: reply)
         case .paneCanSplit: reply(checkSplit(request))

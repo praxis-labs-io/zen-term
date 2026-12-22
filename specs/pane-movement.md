@@ -33,6 +33,9 @@ A page pane moves under every rule a terminal pane does.
   a workspace closes the workspace. No workspace is ever empty.
 - **An agent's floats follow its pane** to the pane's new tab, since the tab owns them.
 - **A tab keeps its drawers, its Scratch and its floats** when it moves to another workspace.
+- **A tab leaves its workspace as a closed tab does, and arrives as an ordinary tab with no recipe.** A configured
+  source stays without it after a relaunch. The target restores it with no recipe, so it takes the target's
+  environment as any tab there does. Programs that are running keep running.
 - **A move that would push a pane under `PaneFloor` is refused** with a toast that names the floor. On an axis
   where the layout is already short of room, as beside a wide drawer, a move is refused only when it needs more.
 - **Focus Mode.** A directional move, a flip, a rotate and an equalize are refused with a toast while a pane is
@@ -53,6 +56,21 @@ A page pane moves under every rule a terminal pane does.
   tab in Focus Mode, a target with no room at `PaneFloor`, a drawer or a float as the source, and a new tab in the
   same workspace for a tab's only pane.
 - **No undo.** Another move reverses a move.
+
+## A second Mac
+
+**A second Mac applies a move as a move.** A move behaves as defined on the Mac that made it, and a Mac that has
+the same layout open ends in the same place with its live state kept: pane tokens, Scratch, drawers, floats, an
+agent's waiting state and a page's loaded document.
+
+- A Mac receives the whole layout, not the move. It compares one container at a time, so a tab or pane that changed
+  container reads as one removed and one added, and is rebuilt.
+- **An incoming layout relocates before it compares.** A tab or pane this Mac has open, which the layout lists in
+  another container, is handed over live first, by the handover a local move uses. The comparison then creates only
+  what is new and removes only what is gone.
+- **Across two windows on the receiving Mac** a live handover is not required. The window losing the thing lets go
+  first, then the other rebuilds it, so tokens hold and Scratch is adopted. The tab redraws.
+- Two Macs changing one thing at once is a merge, and the stored arrangement wins.
 
 ## The tiled layout
 
@@ -289,6 +307,14 @@ A pane is matched across Macs by its terminal address or page token.
 - **Known gap:** a pane moved into a tab the other Mac closed in the same interval is lost from the layout.
 - A page counts as moved twice only when the base copy has it, since each Mac mints its own page tokens and two
   new pages can share one.
+- **One Mac moving a tab to another workspace:** the tab ends in the target alone. Another Mac with it open in the
+  same window moves it still running, with its drawers, Scratch and floats.
+- **One Mac moving a tab between workspaces another Mac has in different windows:** the other Mac rebuilds the tab.
+  Its Scratch is lost until a relaunch, and its pane tokens can change. Programs keep running. This is inferred from
+  the code and has not been run.
+- **One Mac moving a tab while another adds a pane to it:** the merge keeps two tabs under one key. The target
+  holds the moved tab. The source holds a tab with only the added pane, so no pane is lost. Tabs merge inside one
+  workspace, which never sees the target.
 
 ## Tickets
 
@@ -317,7 +343,8 @@ A pane is matched across Macs by its terminal address or page token.
    pane in one place when it moved between the tree and a drawer.
 5. **Tab moves.** A tab to another workspace, `tab.move`.
    Done when: a moved tab keeps its drawers, Scratch and floats; the source workspace closes when its last tab
-   leaves; a workspace on another machine is refused.
+   leaves; a workspace on another machine is refused; after a relaunch a configured source still lacks the tab and
+   the target holds it once with no recipe; the source's remaining tabs keep their own recipe tabs.
 6. **Workspace order.** The list becomes the order, the `move` guide with its first verb, Move Workspace Up and Down,
    `workspace.move`.
    Done when: a reorder moves the block with its worktrees; it stops at the section's ends; the order survives a
