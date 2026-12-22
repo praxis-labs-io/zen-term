@@ -239,7 +239,7 @@ final class KeyInterceptorRouteTests: XCTestCase {
                 charactersIgnoringModifiers: character, isARepeat: isARepeat, keyCode: keyCode))
     }
 
-    func test_theNavAndResizeArrowsFireThroughTheRealEventShape() throws {
+    func test_theNavResizeAndMoveArrowsFireThroughTheRealEventShape() throws {
         let keys = KeyInterceptor()
         var fired: [ReservedChord] = []
         keys.onReservedChord = { fired.append($0) }
@@ -247,13 +247,18 @@ final class KeyInterceptorRouteTests: XCTestCase {
         for (keyCode, character) in [(123, "\u{F702}"), (124, "\u{F703}"), (126, "\u{F700}"), (125, "\u{F701}")] {
             XCTAssertNil(keys.route(try arrowKeyDown(keyCode: UInt16(keyCode), character: character, option: true)))
             XCTAssertNil(keys.route(try arrowKeyDown(keyCode: UInt16(keyCode), character: character, control: true)))
+            XCTAssertNil(
+                keys.route(
+                    try arrowKeyDown(keyCode: UInt16(keyCode), character: character, shift: true, option: true)))
         }
 
         XCTAssertEqual(
             fired,
             [
-                .navLeft, .resizeLeft, .navRight, .resizeRight, .navUp, .resizeUp, .navDown,
-                .resizeDown,
+                .navLeft, .resizeLeft, .rearrangePanes(.moveLeft),
+                .navRight, .resizeRight, .rearrangePanes(.moveRight),
+                .navUp, .resizeUp, .rearrangePanes(.moveUp),
+                .navDown, .resizeDown, .rearrangePanes(.moveDown),
             ])
     }
 

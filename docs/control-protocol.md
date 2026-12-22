@@ -473,6 +473,40 @@ prints the answer.
 {"address":"t7","pane":55,"bounds":{"x":1554,"y":0,"width":518,"height":1180}}
 ```
 
+### `pane.move`
+
+`args`: `pane`, `toward` (required: `left`, `right`, `up` or `down`), `focus`. Moves the pane one step in its
+tab's layout. It exchanges places with the pane beside it, joins the row or column beside it, leaves its own for
+the one around it, or takes the full height or width at that edge of the tab. Focus stays where it is unless
+`focus` is true. A hidden tab is laid out first, as `pane.resize` does.
+
+Answers the tab's new layout: its canvas `size`, and each tiled pane's token, terminal address when present, and
+`bounds`, as `view` gives them. `refused` when the pane is already at that edge, in a tab in Focus Mode, or
+when the workspace's machine is not connected. `failed` when the new layout would put a pane under its floor. A
+drawer or a float pane is a `bad_request`. `zen pane move <pane> --dir left` sends it.
+
+```json
+{"tab":"w1.t3","size":{"width":1200,"height":800},
+  "panes":[{"address":"t8","pane":56,"bounds":{"x":0,"y":0,"width":596,"height":800}},
+    {"address":"t7","pane":55,"bounds":{"x":604,"y":0,"width":596,"height":800}}]}
+```
+
+### `pane.arrange`
+
+`args`: `pane`, `arrangement` (required), `focus`. Answers and refuses as `pane.move` does. It is `refused` when the
+pane has no row or column to change.
+
+| `arrangement` | Does |
+|---|---|
+| `flip_vertical` | reverses the nearest column that holds the pane |
+| `flip_horizontal` | reverses the nearest row that holds the pane |
+| `rotate` | turns the pane's own row into a column, or its column into a row |
+| `equalize` | gives each member of the pane's own row or column the same share |
+| `equalize_all` | does that for every row and column in the tab |
+
+`zen pane arrange <pane>` with `--flip vertical`, `--flip horizontal`, `--rotate`, `--equalize` or
+`--equalize-all` sends it.
+
 ### `page.open`
 
 `args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `force`, `name`, `focus`, `wait_for`,

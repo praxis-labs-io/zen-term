@@ -14,10 +14,10 @@ import ServerKit
 struct PaneCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "pane",
-        abstract: "Run programs in, split, focus, close, type into, interrupt, read and inspect panes.",
+        abstract: "Run programs in, split, move, focus, close, type into, interrupt, read and inspect panes.",
         subcommands: [
             Run.self, Split.self, Drawer.self, Scratch.self, Open.self, Navigate.self, Eval.self, Console.self,
-            Focus.self, Resize.self,
+            Focus.self, Resize.self, Move.self, Arrange.self,
             Close.self, Send.self, Keys.self, Interrupt.self, Read.self, Get.self, Snapshot.self,
         ])
 

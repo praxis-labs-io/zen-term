@@ -71,6 +71,7 @@ enum CommandCatalog {
         case .resizeDown: return pane("Resize Pane Down", glyph, chord)
         case .resizeUp: return pane("Resize Pane Up", glyph, chord)
         case .resizeRight: return pane("Resize Pane Right", glyph, chord)
+        case .rearrangePanes(let change): return pane(change.commandTitle, glyph, chord)
         case .toggleZoom: return pane("Focus Mode", glyph, chord)
         case .fillScreen: return window("Fill Screen", glyph, chord)
         case .toggleSidebar: return window("Toggle Sidebar", glyph, chord)
@@ -174,8 +175,8 @@ enum CommandCatalog {
             .splitHorizontal, .splitVertical,
             .navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane,
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
-            .toggleZoom, .closePane,
         ]
+        chords += PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.toggleZoom, .closePane]
         chords += [
             .toggleScrollMode, .toggleSearch, .searchSelection,
             .scrollPageUp, .scrollPageDown, .scrollToTop, .scrollToBottom,

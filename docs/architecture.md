@@ -307,7 +307,9 @@ pane's `TerminalSurfaceDelegate`. Zoom changes only what `rebuildViews()` mounts
 root. Keyboard resize, a divider drag and `pane.resize` share one apply, `PaneTree.movingDivider`: every pane
 keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), and a pane at its floor is pushed along, taking room
 from the panes past it, so a divider stops only when every pane on that side is at its floor. It changes
-ratios and swaps their constraints in place. A split refuses
+ratios and swaps their constraints in place. The Move Pane, Flip, Rotate and Equalize commands, `pane.move` and
+`pane.arrange` share another, `PaneCanvasController.rearrange`: a `PaneRearrangement` runs one `PaneTree` operation and
+the new tree renders as a split's does, unless a pane would go under its floor. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.
@@ -919,7 +921,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 
 - **Drawers are tiled.** Sizes are multiplier constraints at `.defaultHigh`. A drawer
   slides in at its final size while the canvas resizes, so the terminal reflows once.
-- **Focus Mode blocks split, resize, pane cycle and nav with a toast,** and the header hides the
+- **Focus Mode blocks split, resize, move, flip, rotate, equalize, pane cycle and nav with a toast,** and the header hides the
   split buttons. Nav left is the exception: it reaches the docked sidebar, as `focus_sidebar` does, and
   keeps Focus Mode on, so returning lands on the zoomed panel. A drawer toggle brings that drawer into
   Focus Mode, opening it if closed, since a drawer behind the zoom looks closed; only the zoomed

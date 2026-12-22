@@ -15,7 +15,7 @@ public enum ZenGuide: String, CaseIterable, Sendable {
         case .machines: "run something on another machine"
         case .awake: "keep the Mac awake for long work"
         case .layout: "address, close and resize panes, tabs, workspaces and worktrees"
-        case .move: "move a workspace in the sidebar"
+        case .move: "move or rearrange panes, tabs or workspaces"
         case .skill: "the zen skill itself, as a SKILL.md to install"
         case .harness: "set zen up in an agent that zen setup doesn't cover"
         }

@@ -1,0 +1,99 @@
+import ControlProtocol
+import PaneKit
+import TabKit
+
+extension ControlResponder {
+    func movePane(_ request: ControlRequest) -> ControlReply {
+        guard let side = request.args.toward else {
+            return .failure(ControlError(.badRequest, "pane.move needs a toward: left, right, up or down."))
+        }
+        return rearrange(PaneRearrangement(moving: side), for: request)
+    }
+
+    func arrangePanes(_ request: ControlRequest) -> ControlReply {
+        guard let arrangement = request.args.arrangement else {
+            let names = PaneArrangement.allCases.map(\.rawValue).joined(separator: ", ")
+            return .failure(ControlError(.badRequest, "pane.arrange needs an arrangement: \(names)."))
+        }
+        return rearrange(PaneRearrangement(arrangement), for: request)
+    }
+
+    private func rearrange(_ change: PaneRearrangement, for request: ControlRequest) -> ControlReply {
+        terminalOrPage(request).flatMap { window, id, token in
+            guard let tab = window.controller(id) else {
+                return .failure(ControlError(.notFound, "There is no pane \(token)."))
+            }
+            let workspace = window.workspace(of: id)
+            if window.offline.offlineState(workspace) != nil, let machine = workspace?.machineID.map(MachineNames.name)
+            {
+                return .failure(ControlError(.refused, OfflineRefusal.message(machine)))
+            }
+            window.layOutUnmounted(tab)
+            if let refusal = tab.rearrange(change, pane: token) {
+                return .failure(Self.error(refusal, change, pane: token, verb: request.cmd.rawValue))
+            }
+            if request.args.focus == true { _ = pages.focusPageIfAddressed(request) ?? focusPane(request) }
+            return .success(layout(of: tab, id, in: window))
+        }
+    }
+
+    private func layout(of tab: TabController, _ id: TabID, in window: WindowController) -> PaneLayoutResult {
+        PaneLayoutResult(
+            tab: ControlAddress.tab(window: window.windowID, tab: id.raw), size: tab.geometry().size,
+            panes: tab.tiledFrames.map { token, frame in
+                PaneBoundsResult(
+                    pane: token, address: window.pane(token: token)?.pane.surface.flatMap(terminalAddress),
+                    bounds: PaneGeometry.bounds(of: frame))
+            })
+    }
+
+    static func error(
+        _ refusal: PaneRearrangeRefusal, _ change: PaneRearrangement, pane token: Int, verb: String
+    ) -> ControlError {
+        switch refusal {
+        case .drawer: ControlError(.badRequest, "Pane \(token) is a drawer, which \(verb) does not change.")
+        case .float: ControlError(.badRequest, "Pane \(token) is a float, which \(verb) does not change.")
+        case .focusMode:
+            ControlError(.refused, "Pane \(token)'s tab is in Focus Mode. Exit Focus Mode to \(change.verb).")
+        case .nothingToChange: ControlError(.refused, nothingToChange(change, pane: token))
+        case .tooSmall:
+            ControlError(
+                .failed,
+                "The panes don't fit that way. Each needs \(Int(PaneFloor.width)) pt of width and "
+                    + "\(Int(PaneFloor.height)) pt of height.")
+        }
+    }
+
+    private static func nothingToChange(_ change: PaneRearrangement, pane token: Int) -> String {
+        switch change {
+        case .moveLeft: "Pane \(token) is already at the left edge of its tab."
+        case .moveRight: "Pane \(token) is already at the right edge of its tab."
+        case .moveUp: "Pane \(token) is already at the top edge of its tab."
+        case .moveDown: "Pane \(token) is already at the bottom edge of its tab."
+        case .flipVertical: "Pane \(token) is not in a column."
+        case .flipHorizontal: "Pane \(token) is not in a row."
+        case .rotate, .equalize, .equalizeAll: "Pane \(token) is the only pane in its tab's layout."
+        }
+    }
+}
+
+extension PaneRearrangement {
+    init(moving side: PaneSide) {
+        switch side {
+        case .left: self = .moveLeft
+        case .right: self = .moveRight
+        case .up: self = .moveUp
+        case .down: self = .moveDown
+        }
+    }
+
+    init(_ arrangement: PaneArrangement) {
+        switch arrangement {
+        case .flipVertical: self = .flipVertical
+        case .flipHorizontal: self = .flipHorizontal
+        case .rotate: self = .rotate
+        case .equalize: self = .equalize
+        case .equalizeAll: self = .equalizeAll
+        }
+    }
+}

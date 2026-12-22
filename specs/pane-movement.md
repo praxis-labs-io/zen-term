@@ -4,8 +4,8 @@ A person can rearrange what is open without closing and reopening it. A pane, a 
 and dropped in a slot, by keyboard, by mouse, or by `zen`.
 
 `PaneKit` holds the tree operations: `PaneTree.placing`, `moving`, `flippingRun`, `rotatingRun`, `equalizingRun` and
-`equalizingAllRuns`. Nothing calls them yet: no command, no drag source or drop destination anywhere in the app, no
-`zen` move verb. The keyboard tab reorder, `TabList.move`, is the one move a person can make today.
+`equalizingAllRuns`. A `PaneRearrangement` runs each of them but `placing` on a live tab, from its command,
+`pane.move` or `pane.arrange`. There is no drag source or drop destination anywhere in the app.
 
 ## The model
 
@@ -36,7 +36,8 @@ A page pane moves under every rule a terminal pane does.
 - **A tab leaves its workspace as a closed tab does, and arrives as an ordinary tab with no recipe.** A configured
   source stays without it after a relaunch. The target restores it with no recipe, so it takes the target's
   environment as any tab there does. Programs that are running keep running.
-- **A move that would push a pane under `PaneFloor` is refused**, with the toast a refused split shows.
+- **A move that would push a pane under `PaneFloor` is refused** with a toast that names the floor. On an axis
+  where the layout is already short of room, as beside a wide drawer, a move is refused only when it needs more.
 - **Focus Mode.** A directional move, a flip, a rotate and an equalize are refused with a toast while a pane is
   zoomed, as split and resize are today. A move to another container exits Focus Mode first, and the pane arrives
   unzoomed.
@@ -107,7 +108,8 @@ left leaves the column and sits between B and the column, at full height. C move
 | Equalize All Panes | every run in the tab | every run evens out |
 
 A flip reverses the members, and each member keeps its weight, so the result is a mirror. A flip or rotate with no
-matching run does nothing. An outer run on the same axis as an inner one is reached by focusing a pane that sits in
+matching run does nothing. Rotate is one way: a rotated run joins its parent run, so a second Rotate turns the
+larger run. An outer run on the same axis as an inner one is reached by focusing a pane that sits in
 the outer run.
 
 ## Single-pane containers
@@ -143,8 +145,8 @@ the `zen.outlive-parent` label, which `terminal.label` can set today.
 
 ## Keyboard
 
-- **Directional move:** four commands, one per direction. Defaults are picked from chords free in
-  `KeymapDefaults`. Focus is Command Option arrows and resize is Command Control arrows.
+- **Directional move:** four commands, one per direction, on Command Option Shift arrows. Focus is Command Option
+  arrows and resize is Command Control arrows. With a drawer focused, each refuses with a toast.
 - **Layout commands:** the five above, in the palette, unbound by default.
 - **Move Pane To:** opens the picker.
 - **Direct commands,** in the palette, unbound by default: Move Pane to New Tab, Move Pane to Bottom Drawer, Move

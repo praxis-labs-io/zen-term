@@ -25,7 +25,7 @@ zen help <command> <verb>    # exact arguments, e.g. zen help pane run
 | run something on another machine | `zen guide machines` |
 | start long work while the user is away | `zen guide awake` |
 | change panes, tabs, workspaces or worktrees | `zen guide layout` |
-| move a workspace in the sidebar | `zen guide move` |
+| move or rearrange panes, tabs or workspaces | `zen guide move` |
 
 `zen context` prints your pane, your machine, your parent if you are a helper,
 and how your own shell tool should run a wait. In Antigravity, run
