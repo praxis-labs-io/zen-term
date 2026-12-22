@@ -20,6 +20,7 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case paneResize = "pane.resize"
     case paneMove = "pane.move"
     case paneArrange = "pane.arrange"
+    case paneDock = "pane.dock"
     case pageOpen = "page.open"
     case pageNavigate = "page.navigate"
     case pageRead = "page.read"

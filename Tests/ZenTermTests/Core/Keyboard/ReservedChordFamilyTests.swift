@@ -20,6 +20,12 @@ struct ReservedChordFamilyTests {
         #expect(tokens.count == Set(tokens).count)
     }
 
+    @Test func everyActionTokenNamesItsActionBack() {
+        for chord in ReservedChord.everyAction {
+            #expect(ReservedChord(token: chord.actionToken) == chord, "\(chord.actionToken)")
+        }
+    }
+
     @Test func aUserDefinedFloatIsNotEditableInSettings() {
         #expect(ReservedChord.toggleToolFloat(ToolFloat.scratch.id).isEditableInSettings)
         #expect(!ReservedChord.toggleToolFloat("btop").isEditableInSettings)

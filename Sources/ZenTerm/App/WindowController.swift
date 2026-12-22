@@ -148,7 +148,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controller.program = { [weak self] id, surface in
             self.map { AgentPanes.running(id, surface, in: $0.attentionCoordinator) }
         }
-        controller.onHeaderClose = { [weak self] in self?.requestCloseFloat() }
+        controller.onHeaderControl = { [weak self] in self?.controlCoordinator.floatHeaderPressed($0) }
         return controller
     }()
 
@@ -160,7 +160,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         )
     }
 
-    private func requestCloseFloat() {
+    func requestCloseFloat() {
         if let pane = floats.shownPaneSurface {
             return controlCoordinator.requestClose(agent: pane, refusing: .closeFloat)
         }
@@ -1514,8 +1514,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         controlCoordinator.closeStakes(pane: pane, in: tab, closedByItsParent: closedByItsParent)
     }
 
-    func closeFloatsOutlivingTheirAgents() { controlCoordinator.closeFloatsOutlivingTheirAgents() }
-
     func removePane(_ token: Int, in tab: TabID, by closer: TerminalCloser) {
         controlCoordinator.removePane(token, in: tab, by: closer)
     }
@@ -1615,7 +1613,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 .writeScreenFile, .copyScreenFilePath, .openScreenFile,
                 .dismissToast, .dismissAllToasts,
                 .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .newWorkspace,
-                .nextWaitingAgent, .newPage:
+                .nextWaitingAgent, .newPage, .dockFloat:
                 break
             default:
                 return
@@ -1653,6 +1651,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .moveTabRight: moveActiveTab(1)
         case .moveWorkspaceUp: workspacesCoordinator.moveActiveWorkspace(-1)
         case .moveWorkspaceDown: workspacesCoordinator.moveActiveWorkspace(1)
+        case .dockFloat: controlCoordinator.dockShownFloat()
         case .renameTab: activeWorkspace.activeID.map { openRenameTab($0) }
         case .renameWorkspace: openRenameWorkspace(activeWorkspace.id)
         case .closePane:

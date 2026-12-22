@@ -341,6 +341,13 @@ public final class ServerConnection: @unchecked Sendable {
         return try await call("terminal.kill", params, as: ServerTerminal.self)
     }
 
+    /// Lets the live terminal at `address` keep running after its parent's program ends, and returns its record. It
+    /// stays its parent's child, and nothing sets it back. A server older than the call refuses `unknown_method`, or
+    /// `needs_update` for an added machine's.
+    public func outliveParent(_ address: String) async throws -> ServerTerminal {
+        try await call("terminal.outlive_parent", ["terminal": address], as: ServerTerminal.self)
+    }
+
     /// Tells the server a person quit the app the terminal's program launched, so an exit within its window records
     /// `quit`. Returns the terminal's record. Throws `finished` when the program already ended.
     public func userQuit(_ address: String) async throws -> ServerTerminal {

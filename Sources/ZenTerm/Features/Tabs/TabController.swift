@@ -494,6 +494,29 @@ final class TabController: NSObject {
         }
     }
 
+    func dockRefusal(float token: Int) -> FloatDock.Refusal? {
+        guard paneFloats.contains(token: token) else { return .closed }
+        switch arrivalRefusal {
+        case .focusMode: return .focusMode
+        case .none: return nil
+        default: return .noRoom
+        }
+    }
+
+    // The float's live surface joins the end of the root run, so its token and its `SurfaceID` stay.
+    func dock(float token: Int) -> FloatDock.Refusal? {
+        if let refusal = dockRefusal(float: token) { return refusal }
+        guard var pane = paneFloats.release(token: token) else { return .closed }
+        let record = pane.record
+        pane.record.outlivesParent = true
+        guard paneCanvas.receive(pane) else {
+            pane.record = record
+            paneFloats.receive(pane)
+            return .noRoom
+        }
+        return nil
+    }
+
     // A shell's own exit closes its drawer, so another writer's document ends one only to put a page there. A page has
     // no terminal to end, so it goes when that document drops its token.
     private func keepsDrawer(_ edge: DrawerEdge, for stored: LayoutDocument.Terminal?) -> Bool {

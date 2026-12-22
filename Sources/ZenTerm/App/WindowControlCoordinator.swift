@@ -268,6 +268,46 @@ final class WindowControlCoordinator {
         }
     }
 
+    func dockFloat(_ token: Int, in tab: TabID) async -> FloatDock.Refusal? {
+        guard let c = owner.controller(tab), let workspace = workspace(of: tab) else { return .closed }
+        guard let server = owner.terminalServer else { return .notStarted }
+        owner.layOutUnmounted(c)
+        let shown = c.paneHandles.first { $0.token == token }?.surfaceID
+        let dock = FloatDock(
+            workspaceMachine: workspace.machineID.map(MachineNames.name), address: { server.address(of: $0) },
+            outliveParent: { try await server.outliveParent($0) })
+        let refusal = await dock.dock(token, in: c)
+        guard refusal == nil, !owner.didTearDown else { return refusal }
+        shown.map(owner.floats.hidePane)
+        owner.attentionCoordinator.renderAgents()
+        owner.onLayoutChanged?()
+        return nil
+    }
+
+    func floatHeaderPressed(_ control: PaneHeader.Control) {
+        if control == .dock { dockShownFloat() } else { owner.requestCloseFloat() }
+    }
+
+    // A terminal that has not started has no address yet, and docks or is refused once it has one.
+    func runsOnWorkspaceMachine(_ surface: TerminalSurface, in tab: TabID) -> Bool {
+        guard let at = owner.terminalServer?.address(of: surface) else { return true }
+        return TerminalAddress.machine(of: at) == workspace(of: tab)?.machineID.map(MachineNames.name)
+    }
+
+    func dockShownFloat() {
+        let shown = owner.floats.shownPaneSurface
+        let floats = owner.activeWorkspace.activeID.flatMap { id in owner.controller(id).map { (id, $0.paneHandles) } }
+        guard let shown, let (tab, panes) = floats,
+            let pane = panes.first(where: { $0.location == .float && $0.surfaceID == shown })
+        else { return owner.toasts.show(FloatDock.Refusal.notAgentFloat.toast) }
+        Task { [weak owner] in
+            let refusal = await owner?.controlCoordinator.dockFloat(pane.token, in: tab)
+            guard let owner, !owner.didTearDown else { return }
+            if let refusal { return owner.toasts.show(refusal.toast) }
+            owner.controller(tab)?.focusPane(token: pane.token)
+        }
+    }
+
     private func floatPanes() -> [(tab: TabID, pane: PaneHandle)] {
         owner.workspaces.flatMap { workspace in
             workspace.tabIDs.flatMap { id in

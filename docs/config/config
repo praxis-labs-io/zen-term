@@ -432,6 +432,9 @@
 #   search_next  search_previous  (no default; `n` and `N` step a live search)
 #   clear_screen  paste_selection
 #   dismiss_toast  dismiss_all_toasts
+#   dock_float          (no default binding; turns the float pane that is open into a pane
+#                        in its tab, which keeps running after the agent that started it
+#                        ends. Also a button in the float's header)
 #   select_all  (no default; Edit > Select All holds ⌘A)
 #   write_screen_file  write_screen_file_copy  write_screen_file_open
 #   toggle_workspace_picker  toggle_command_palette
