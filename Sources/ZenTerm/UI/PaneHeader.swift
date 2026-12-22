@@ -22,7 +22,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .splitVertical: return "rectangle.split.2x1"
             case .focusMode: return "arrow.up.left.and.arrow.down.right"
             case .minimize: return "minus"
-            case .dock: return "rectangle.righthalf.inset.filled"
+            case .dock: return "pip.exit"
             case .close, .end: return "xmark"
             case .hideBottomDrawer: return DrawerEdge.bottom.symbol
             case .hideRightDrawer: return DrawerEdge.right.symbol
