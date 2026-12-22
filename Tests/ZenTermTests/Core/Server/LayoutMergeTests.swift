@@ -44,6 +44,57 @@ struct LayoutMergeTests {
         ).workspaces
     }
 
+    private static func moving(_ tab: Tab, to target: Workspace, in workspaces: [Workspace]) -> [Workspace] {
+        workspaces.compactMap { workspace in
+            var workspace = workspace
+            workspace.tabs.removeAll { $0.key == tab.key }
+            if workspace.key == target.key { workspace.tabs.append(tab) }
+            return workspace.tabs.isEmpty ? nil : workspace
+        }
+    }
+
+    private static func holders(of tab: Tab, in workspaces: [Workspace]) -> [UUID] {
+        workspaces.flatMap { workspace in workspace.tabs.filter { $0.key == tab.key }.map { _ in workspace.key } }
+    }
+
+    @Test(arguments: [false, true])
+    func aTabMovedToAnotherWorkspaceHere_endsInThatWorkspaceAlone(isItsSourcesLastTab: Bool) {
+        let moved = Self.tab("/moved")
+        let source = Self.workspace("/source", tabs: isItsSourcesLastTab ? [moved] : [Self.tab("/stays"), moved])
+        let target = Self.workspace("/target")
+        let base = [source, target]
+        let mine = Self.moving(moved, to: target, in: base)
+        var elsewhere = moved
+        elsewhere.name = "renamed elsewhere"
+        let renamed = base.map { workspace in
+            var workspace = workspace
+            workspace.tabs = workspace.tabs.map { $0.key == moved.key ? elsewhere : $0 }
+            return workspace
+        }
+
+        for stored in [base, renamed] {
+            let merged = Self.merged(base: base, mine: mine, stored: stored)
+
+            #expect(Self.holders(of: moved, in: merged) == [target.key])
+            #expect(merged.contains { $0.key == source.key } == !isItsSourcesLastTab)
+        }
+    }
+
+    @Test func aPaneAddedElsewhereToAMovedTab_staysBehindInASecondTabOfTheSameKey() {
+        let moved = Self.tab("/moved")
+        let source = Self.workspace("/source", tabs: [Self.tab("/stays"), moved])
+        let target = Self.workspace("/target")
+        var split = source
+        split.tabs[1] = Self.split(moved)
+
+        let merged = Self.merged(
+            base: [source, target], mine: Self.moving(moved, to: target, in: [source, target]),
+            stored: [split, target])
+
+        #expect(Self.holders(of: moved, in: merged) == [source.key, target.key])
+        #expect(merged.first?.tabs.last?.panes.terminals.map(\.cwd) == ["/new"])
+    }
+
     private let a = workspace("/a")
     private let b = workspace("/b")
     private let c = workspace("/c")

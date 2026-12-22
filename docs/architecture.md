@@ -632,6 +632,11 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   workspace mounts without motion, its tabs already
   started with their recipes, on the tab its launch focus names. A close's landing slides the
   same way.
+- **A tab moves between a window's workspaces with its `TabController` and `TabID`**
+  (`WindowWorkspacesCoordinator.moveTab`), so nothing restarts. Floats, Scratch and attention are keyed
+  by the `TabID` and follow it. The tab drops its recipe and environment, its terminals take the new
+  `zen.workspace` label, and a surface it starts later reads the workspace holding it then. Both
+  workspaces are on one machine.
 - **Every tab and workspace verb is a headless operation the chrome wraps.** `openTab`,
   `appendWorkspace` and `removeTab` create, start or end without moving the view, and the
   chords and the control socket call the same one. The chrome's wrapper closes the modal and
@@ -1774,7 +1779,7 @@ reports none.
   finds the pane's own session, else the session of the build `zen` ships in, and connects with
   `restartsServer: false`, so a `zen` call never restarts a server and ends an app's panes.
 - **Local panes start through it, local tool floats never do.**
-  `WindowController.surfaceStart` hands shells, workspace programs, drawers, pane floats,
+  `WindowWorkspacesCoordinator.surfaceStart` hands shells, workspace programs, drawers, pane floats,
   Scratch and another machine's tool floats to `TerminalServer.start` with `ServerLabel`s:
   `zen.workspace` and `zen.tab` hold the workspace's and tab's document keys, and `zen.pane` the
   pane's `$ZEN_PANE` token. `TerminalServer.runRequest` adds `zen.started-by`, the core id of the
@@ -1957,7 +1962,9 @@ reports none.
   connected reread that slot, and a machine coming back then writes what changed here while it
   was away. An event at the slot's version is the echo of its own write. A reread that changes the
   stored copy, or a write that merged onto another writer's change, shows that copy live through
-  `AppDelegate.applyLayout`, one document at a time. A new workspace builds as a restore builds
+  `AppDelegate.applyLayout`, one document at a time. A tab open here that the document lists in another
+  of the window's workspaces, and no longer in its own, moves there still running before anything restores or
+  closes (`WindowWorkspacesCoordinator.tabsMovedElsewhere`). A new workspace builds as a restore builds
   it, in the window holding its machine's others, else the key window. Each window's workspaces take the
   document's order. Windows that share a machine cannot show that order across them, so a launch takes their order as
   its slot's base and never writes it as a reorder. A workspace or tab the

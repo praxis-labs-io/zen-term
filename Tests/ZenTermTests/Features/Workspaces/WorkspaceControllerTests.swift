@@ -112,6 +112,25 @@ final class WorkspaceControllerTests: XCTestCase {
         XCTAssertEqual(workspace.activeID, TabID(2))
     }
 
+    func test_aReleasedTabArrivesAtTheEndOfTheOtherBar_withTheSameControllerAndTitle() {
+        let source = makeWorkspace()
+        let target = makeWorkspace(firstTab: TabID(2))
+        source.append(TabID(3))
+        let controller = makeController()
+        controller.pinnedTitle = "editor"
+        source.setController(controller, for: TabID(3))
+
+        let released = source.release(TabID(3))
+        released.map { target.receive($0, as: TabID(3)) }
+
+        XCTAssertEqual(source.tabIDs, [TabID(1)])
+        XCTAssertNil(source.controller(TabID(3)))
+        XCTAssertEqual(target.tabIDs, [TabID(2), TabID(3)])
+        XCTAssertEqual(target.activeID, TabID(2))
+        XCTAssertTrue(target.controller(TabID(3)) === controller)
+        XCTAssertEqual(target.title(TabID(3)), "editor")
+    }
+
     func test_closeDropsTheTabAndItsController() {
         let workspace = makeWorkspace()
         workspace.setController(makeController(), for: TabID(1))

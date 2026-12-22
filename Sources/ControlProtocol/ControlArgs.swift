@@ -58,7 +58,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var drawer: ListResult.Drawer?
     public var cwd: String?
     public var command: String?
-    /// How many places `workspace.move` moves the workspace down its machine's section, up when negative.
+    /// How many places `workspace.move` moves the workspace down its machine's section, up when negative, or
+    /// `tab.move` moves the tab right in its tab bar, left when negative.
     public var step: Int?
     /// The way `pane.move` moves the pane.
     public var toward: PaneSide?

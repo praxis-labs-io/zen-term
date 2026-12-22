@@ -23,6 +23,79 @@ extension ControlResponder {
         }
     }
 
+    func moveTab(_ request: ControlRequest) -> ControlReply {
+        let step = request.args.step
+        guard (step == nil) != (request.args.workspace == nil), step != 0 else {
+            return .failure(
+                ControlError(
+                    .badRequest, "tab.move needs one of: a step, where 1 is one place right, or a workspace."))
+        }
+        return tab(request.args.tab, for: request).flatMap { place in
+            guard let source = place.window.workspaceID(of: place.id).flatMap(place.window.workspace(id:)) else {
+                return .failure(ControlError(.notFound, "That tab is gone."))
+            }
+            if let machine = source.machineID.map(MachineNames.name),
+                place.window.offline.offlineState(source) != nil
+            {
+                return .failure(ControlError(.refused, OfflineRefusal.message(machine)))
+            }
+            let destination =
+                step.map { Self.stepping(place, by: $0, in: source) }
+                ?? sending(place, from: source, for: request)
+            return destination.map { destination in
+                if request.args.focus == true {
+                    place.window.reveal(place.id)
+                    raise(place.window)
+                }
+                return Self.moved(to: destination, in: place.window)
+            }
+        }
+    }
+
+    private static func stepping(
+        _ place: TabPlace, by step: Int, in workspace: WorkspaceController
+    ) -> Result<WorkspaceController, ControlError> {
+        guard place.window.workspacesCoordinator.stepTab(place.id, by: step) else {
+            let end = step < 0 ? "first" : "last"
+            return .failure(ControlError(.refused, "That tab is already \(end) in \(workspace.name)."))
+        }
+        return .success(workspace)
+    }
+
+    private func sending(
+        _ place: TabPlace, from source: WorkspaceController, for request: ControlRequest
+    ) -> Result<WorkspaceController, ControlError> {
+        workspace(request.args.workspace, for: request).flatMap { found in
+            guard found.window === place.window else {
+                return .failure(ControlError(.refused, "A tab cannot move to another window."))
+            }
+            guard let target = found.window.workspace(id: found.id) else {
+                return .failure(ControlError(.notFound, "That workspace is gone."))
+            }
+            guard target !== source else {
+                return .failure(ControlError(.refused, "That tab is already in \(target.name)."))
+            }
+            guard target.machineID == source.machineID else {
+                let machine = target.machineID.map(MachineNames.name) ?? "this Mac"
+                return .failure(
+                    ControlError(
+                        .refused, "\(target.name) is on \(machine), and a tab cannot move to another machine."))
+            }
+            place.window.workspacesCoordinator.moveTab(
+                place.id, to: target.id, following: request.args.focus == true)
+            return .success(target)
+        }
+    }
+
+    private static func moved(to workspace: WorkspaceController, in window: WindowController) -> TabMoveResult {
+        TabMoveResult(
+            window: ControlAddress.window(window.windowID), workspace: workspace.name, folder: workspace.folder.path,
+            tabs: workspace.tabIDs.map {
+                TabMoveResult.Entry(
+                    id: ControlAddress.tab(window: window.windowID, tab: $0.raw), title: window.title(of: $0))
+            })
+    }
+
     private static func moved(
         _ workspace: WorkspaceController, in window: WindowController, machine: String?
     ) -> WorkspaceMoveResult {
