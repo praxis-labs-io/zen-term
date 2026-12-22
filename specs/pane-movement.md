@@ -45,6 +45,8 @@ A page pane moves under every rule a terminal pane does.
   running, `zen` answers `refused` and names what would end, and `--force` goes through, as `zen pane close` does.
   A person's move shows a confirm that names what would end. Confirm performs the move and Cancel changes nothing.
   One `closeStakes` call decides both, and it leaves out the moved pane's own program.
+- **Known gap:** a page an agent floated does not follow its pane. It stays in the tab the pane left and ends if
+  that tab closes.
 - **A pane moves alive.** The surface, its token, its address and its record are handed to the target tab. Nothing
   detaches or reattaches, and a waiting agent is still waiting where it lands.
 - **A move to another tab refuses** a target in another window or on another machine, the pane's own tab, a target
@@ -272,6 +274,8 @@ A pane is matched across Macs by its terminal address or page token.
   the tab the stored copy shows it in, or in the first tab that has it when the stored copy has it nowhere. A tab
   the pass leaves with no tiled pane goes, and so does a workspace left with no tab. Drawers are left out.
 - **Known gap:** a pane moved into a tab the other Mac closed in the same interval is lost from the layout.
+- A page counts as moved twice only when the base copy has it, since each Mac mints its own page tokens and two
+  new pages can share one.
 
 ## Tickets
 

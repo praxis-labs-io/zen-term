@@ -471,7 +471,7 @@ drawer or a float pane is a `bad_request`. `zen pane move <pane> --dir left` sen
 With `tab` (an address like `w1.t3`) or `new_tab` in place of `toward`, the pane leaves its tab for that tab, or
 for a new tab in its own workspace or the one `workspace` names by folder or title. Exactly one of `toward`, `tab`
 and `new_tab` is given, and `workspace` goes only with `new_tab`: anything else is a `bad_request`. The pane keeps
-what it shows, its token and its address, and joins the end of the target's root run. Its float panes go with it.
+what it shows, its token and its address, and joins the end of the target's root run. Its float panes go with it, and a page it floated stays.
 A tab left with no tiled pane closes, and a workspace left with no tab closes. `force` lets that close end a
 drawer or Scratch that is running. The answer is the layout of the tab the pane is now in.
 

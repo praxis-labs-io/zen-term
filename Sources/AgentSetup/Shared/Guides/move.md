@@ -55,7 +55,8 @@ zen pane move tests --new-tab --workspace api   # to a new tab in another worksp
 - The pane keeps what it is running, its scrollback or its page, and its token
   and address. Nothing restarts.
 - It joins the end of the tab's outer row or column, and takes the size that gives it.
-- An agent's floats go with its pane.
+- An agent's float panes go with its pane. A page it floated stays in the tab
+  it left, and ends if that tab closes.
 - The tab it leaves closes when that was its last tiled pane, and the workspace
   closes when that was its last tab. A drawer or Scratch still running there
   ends with the tab, so that move is `refused` until you pass `--force`. Pass
