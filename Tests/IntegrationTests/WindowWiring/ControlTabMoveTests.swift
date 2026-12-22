@@ -337,6 +337,33 @@ final class ControlTabMoveTests: WindowTestCase {
         XCTAssertEqual(spawned.count, started + 1)
     }
 
+    func test_aWorkspaceThatLosesItsLastTabAndGainsAnother_staysOpenOnTheNewTab() throws {
+        let c = makeWindow()
+        let target = try home(in: c)
+        let source = try XCTUnwrap(c.workspaces.first { $0.name == "api" })
+        let moved = try XCTUnwrap(source.activeID)
+        let tab = try XCTUnwrap(source.controller(moved))
+        let added = UUID()
+
+        try applyDocument(in: c) { workspaces in
+            let from = try XCTUnwrap(workspaces.firstIndex { $0.key == source.key })
+            let to = try XCTUnwrap(workspaces.firstIndex { $0.key == target.key })
+            workspaces[to].tabs += workspaces[from].tabs
+            workspaces[from].tabs = [
+                LayoutDocument.Tab(
+                    key: added, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp")),
+                    drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+            ]
+        }
+
+        XCTAssertTrue(target.controller(moved) === tab)
+        XCTAssertEqual(source.controllers.map(\.key), [added])
+        XCTAssertEqual(c.activeWorkspaceID, source.id)
+        XCTAssertNotNil(source.activeController?.view.superview)
+        XCTAssertNil(tab.view.superview)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
     func test_aTabAMergeLeftInBothWorkspaces_staysWhereItIsOpen() throws {
         let c = makeWindow()
         let target = try home(in: c)
