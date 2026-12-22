@@ -3,8 +3,9 @@
 A person can rearrange what is open without closing and reopening it. A pane, a tab or a workspace is picked up
 and dropped in a slot, by keyboard, by mouse, or by `zen`.
 
-Nothing of this exists today: no move, swap, flip, rotate or equalize in `PaneKit`, no drag source or drop
-destination anywhere in the app, no `zen` move verb. The keyboard tab reorder, `TabList.move`, is the one exception.
+`PaneKit` holds the tree operations: `PaneTree.placing`, `moving`, `flippingRun`, `rotatingRun`, `equalizingRun` and
+`equalizingAllRuns`. Nothing calls them yet: no command, no drag source or drop destination anywhere in the app, no
+`zen` move verb. The keyboard tab reorder, `TabList.move`, is the one move a person can make today.
 
 ## The model
 
@@ -44,7 +45,16 @@ A page pane moves under every rule a terminal pane does.
 `PaneNode` stays a binary tree, in memory, in `LayoutDocument` and in the merge. The operations below work on a
 **run**: a chain of nested splits on one axis, read as one flat list of members with weights. A member is a pane or
 a branch on the other axis. An operation flattens the run, changes the list, and rebuilds the nested splits with new
-`SplitID`s. A three-way row and its nested binary form draw the same frames.
+`SplitID`s. Only the runs an operation changes are rebuilt.
+
+**A weight is a member's share of its run with no gap between panes.** A three-way row and its nested binary form
+draw the same frames at gap 0. A split draws its first side at `ratio * extent - gap / 2`, so at a real gap no ratio
+reproduces a frame once the nesting changes shape. A rebuilt chain nests to the right. A chain that already did draws
+the same frames at any gap. Any other chain of n members shifts its dividers by less than (n - 1) * gap / 2.
+
+**Equalize gives equal weights, not equal frames.** At a real gap the first member of an equalized run draws wider
+than the last: by gap / 4 for three members and 5 * gap / 12 for four. At the default gap of 8 that is 2 points and
+3.3 points. In both, no member is more than gap / 4 off an even share.
 
 This spec says **row** for members side by side and **column** for members stacked. `SplitAxis.vertical` is a row
 and `.horizontal` is a column, which reads backwards.
@@ -63,7 +73,8 @@ The worked example is a row of A, B and a column. The column holds C over D.
 
 - **Insert into a run of n members:** the new member takes 1/(n+1) of the run. The others keep their proportions.
 - **Split one pane:** the new pane takes half of it, as `splitting` does today.
-- **Remove:** the layout closes up as `closing` does today.
+- **Remove:** the layout closes up as `closing` does today. `closing` is the removal: `PaneKit` ends no content.
+- **Move inside a tab:** the pane is removed first, then inserted, so n counts the members left behind.
 
 ### Directional move
 
@@ -71,7 +82,8 @@ Move Pane Left, Right, Up and Down act on the focused tiled pane. For a directio
 
 1. **The pane has a neighbor on that side in its own run.** A neighbor that is a pane exchanges places with it. Each
    place keeps its weight. A neighbor that is a branch takes the pane in, beside the branch's nearest pane, as
-   `nearestLeaf` finds it.
+   `nearestLeaf` finds it. The pane joins that pane's own run. In a run on the move's axis it lands on the side it
+   came from. In a run on the other axis it lands on the side of the nearest pane that its own center is on.
 2. **Else the pane leaves its run.** It joins the nearest enclosing run on that axis, beside the branch it left, on
    the side it moved toward.
 3. **Else no enclosing run exists on that axis.** The pane becomes a full-height or full-width member at that edge

@@ -23,7 +23,7 @@ extension PaneTree {
         guard let move = DividerMove(of: split, in: root, gap: gap, extentOf: extentOf),
             let moved = move.moving(to: ratio)
         else { return nil }
-        return PaneTree(root: root.replacing(move.scopeID, with: moved), focusedLeaf: focusedLeaf)
+        return PaneTree(root: root.replacing(.split(move.scopeID), with: moved), focusedLeaf: focusedLeaf)
     }
 }
 
@@ -49,7 +49,7 @@ private struct DividerMove {
     private let canvas: Span
 
     init?(of split: SplitID, in tree: PaneNode, gap: Double, extentOf: (SplitID) -> Double?) {
-        let path = tree.path(to: split)
+        let path = tree.path(to: .split(split))
         guard case .split(_, let axis, _, let a, let b)? = path.last else { return nil }
         var scope: (id: SplitID, node: PaneNode, extent: Double)?
         for node in path {
@@ -90,18 +90,10 @@ private struct DividerMove {
             return locate(split, in: a, over: span, axis: axis, gap: gap)
                 ?? locate(split, in: b, over: span, axis: axis, gap: gap)
         }
-        let divider = divider(ratio, a, b, over: span, axis: axis, gap: gap)
+        let divider = PaneNode.divider(ratio, a, b, from: span.start, to: span.end, axis: axis, gap: gap)
         if id == split { return (span, divider) }
         return locate(split, in: a, over: Span(start: span.start, end: divider - gap / 2), axis: axis, gap: gap)
             ?? locate(split, in: b, over: Span(start: divider + gap / 2, end: span.end), axis: axis, gap: gap)
-    }
-
-    private static func divider(
-        _ ratio: Double, _ a: PaneNode, _ b: PaneNode, over span: Span, axis: SplitAxis, gap: Double
-    ) -> Double {
-        let lowest = span.start + a.minimumExtent(on: axis, gap: gap) + gap / 2
-        let highest = span.end - b.minimumExtent(on: axis, gap: gap) - gap / 2
-        return min(max(span.start + ratio * span.extent, lowest), highest)
     }
 
     // The least distance from the moved divider to each end of `node`, or nil when the divider is not in it.
@@ -131,7 +123,7 @@ private struct DividerMove {
                 a: roomInA == nil ? a : placing(a, from: old, to: new, target: target),
                 b: roomInA == nil ? placing(b, from: old, to: new, target: target) : b)
         }
-        let was = Self.divider(ratio, a, b, over: old, axis: axis, gap: gap)
+        let was = PaneNode.divider(ratio, a, b, from: old.start, to: old.end, axis: axis, gap: gap)
         let divider =
             roomInA == nil ? min(was, target - room.before - gap / 2) : max(was, target + room.after + gap / 2)
         let isUnmoved =
@@ -147,21 +139,5 @@ private struct DividerMove {
             b, from: Span(start: was + gap / 2, end: old.end),
             to: Span(start: divider + gap / 2, end: new.end), target: target)
         return .split(id: id, axis: nodeAxis, ratio: nextRatio, a: a, b: inner)
-    }
-}
-
-extension PaneNode {
-    fileprivate func path(to split: SplitID) -> [PaneNode] {
-        guard case .split(let id, _, _, let a, let b) = self else { return [] }
-        if id == split { return [self] }
-        let below = a.path(to: split) + b.path(to: split)
-        return below.isEmpty ? [] : [self] + below
-    }
-
-    fileprivate func replacing(_ split: SplitID, with node: PaneNode) -> PaneNode {
-        guard case .split(let id, let axis, let ratio, let a, let b) = self else { return self }
-        if id == split { return node }
-        return .split(
-            id: id, axis: axis, ratio: ratio, a: a.replacing(split, with: node), b: b.replacing(split, with: node))
     }
 }
