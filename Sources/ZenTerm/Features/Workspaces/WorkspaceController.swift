@@ -56,8 +56,6 @@ final class WorkspaceController {
         isWorktreeRemoved = isRemoved
         return true
     }
-    // Shared by a folder's workspace and its worktrees, so the group keeps its place as members close.
-    let seat: Int
 
     private var tabs: TabList
     private var controllerByTab: [TabID: TabController] = [:]
@@ -65,7 +63,7 @@ final class WorkspaceController {
 
     init(
         id: WorkspaceID, isConfigured: Bool, name: String?, folder: URL, firstTab: TabID,
-        origin: WorktreeOrigin? = nil, machineID: String? = nil, machineConfig: Workspace? = nil, seat: Int? = nil,
+        origin: WorktreeOrigin? = nil, machineID: String? = nil, machineConfig: Workspace? = nil,
         key: UUID = UUID(),
         recipeWait: MachineRecipes.Wait? = nil
     ) {
@@ -78,7 +76,6 @@ final class WorkspaceController {
         self.machineID = machineID
         self.machineConfig = machineConfig
         self.recipeWait = recipeWait
-        self.seat = seat ?? id.raw
         tabs = TabList(first: firstTab)
     }
 

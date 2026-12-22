@@ -59,6 +59,21 @@ final class WorkspaceTabCommandTests: XCTestCase {
         XCTAssertEqual(new.title, "scratch")
     }
 
+    func test_workspaceMoveTakesADirection_andStepsUpBelowZero() throws {
+        let up = try XCTUnwrap(
+            try Zen.parseAsRoot(["workspace", "move", "alpha", "--dir", "up"]) as? WorkspaceCommands.Move)
+        XCTAssertEqual(up.workspace, "alpha")
+        XCTAssertEqual(up.step, -1)
+
+        let down = try XCTUnwrap(
+            try Zen.parseAsRoot(["workspace", "move", "--dir", "down", "--by", "2"]) as? WorkspaceCommands.Move)
+        XCTAssertNil(down.workspace)
+        XCTAssertEqual(down.step, 2)
+
+        XCTAssertThrowsError(try Zen.parseAsRoot(["workspace", "move", "alpha"]))
+        XCTAssertThrowsError(try Zen.parseAsRoot(["workspace", "move", "--dir", "up", "--by", "0"]))
+    }
+
     func test_theSocketBeforeANestedSubcommandIsUsed() throws {
         let select = try XCTUnwrap(
             try Zen.parseAsRoot(["--socket", "/a.sock", "tab", "select"]) as? TabCommands.Select)

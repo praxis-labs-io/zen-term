@@ -1158,17 +1158,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             activate(id)
         case .ghost(_, machine: _?): return
         case .ghost(let path, machine: nil):
-            guard let parent = ghostParent(at: path) else { return }
+            guard let parent = workspacesCoordinator.ghostParent(at: path) else { return }
             ConfigLoader.loadWorkspaces { [weak self] entries in
                 self?.workspacesCoordinator.openWorkspace(
                     entries.first { $0.path.standardizedFileURL.path == path } ?? parent)
             }
-        }
-    }
-
-    func ghostParent(at path: String) -> Workspace? {
-        workspaces.lazy.filter(\.isOnThisMac).compactMap(\.origin?.parent).first {
-            $0.path.standardizedFileURL.path == path
         }
     }
 
@@ -1541,8 +1535,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     func appendWorkspace(_ workspace: WorkspaceController) {
-        workspaces.append(workspace)
+        workspaces = WorkspaceOrder.adding(workspace, to: workspaces)
     }
+
+    func arrangeWorkspaces(_ arranged: [WorkspaceController]) { workspaces = arranged }
 
     func replaceInitialWorkspaces(_ blank: [WorkspaceController], active: WorkspaceController) {
         workspaces.removeAll { workspace in blank.contains { $0 === workspace } }
@@ -1628,7 +1624,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 floats.close()
             case .toggleToolFloat, .newTab, .newWindow, .closeTab, .closeWindow,
                 .selectTab, .prevTab, .nextTab,
-                .moveTabLeft, .moveTabRight, .fillScreen, .toggleSidebar, .peekSidebar,
+                .moveTabLeft, .moveTabRight, .moveWorkspaceUp, .moveWorkspaceDown, .fillScreen, .toggleSidebar,
+                .peekSidebar,
                 .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
                 .toggleScrollMode, .toggleSearch, .searchSelection, .findNext, .findPrevious,
                 .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown, .scrollToSelection,
@@ -1669,6 +1666,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .nextTab: cycleTab(1)
         case .moveTabLeft: moveActiveTab(-1)
         case .moveTabRight: moveActiveTab(1)
+        case .moveWorkspaceUp: workspacesCoordinator.moveActiveWorkspace(-1)
+        case .moveWorkspaceDown: workspacesCoordinator.moveActiveWorkspace(1)
         case .renameTab: activeWorkspace.activeID.map { openRenameTab($0) }
         case .renameWorkspace: openRenameWorkspace(activeWorkspace.id)
         case .closePane:

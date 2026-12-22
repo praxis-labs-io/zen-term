@@ -69,7 +69,7 @@ zen worktree remove my-branch
 These change what the user sees, so they need ZenTerm running on this Mac,
 and exit 3 without it: `zen pane focus`, `resize`, `drawer`, `scratch`, `open`,
 `navigate`, `eval`, `console` and `snapshot`, `zen tab select`,
-`zen workspace switch`, `zen workspace open` and `zen action`. A page
+`zen workspace switch`, `zen workspace move`, `zen workspace open` and `zen action`. A page
 lives only in the app, so `read`, `get` and `close` on one need it too.
 In a pane a Mac's app started on another machine, `open`, `navigate`, `eval`,
 `console` and `snapshot` use that Mac's app, so they need none on this machine.

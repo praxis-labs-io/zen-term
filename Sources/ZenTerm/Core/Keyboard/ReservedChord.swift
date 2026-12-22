@@ -44,6 +44,7 @@ nonisolated enum ReservedChord: Hashable, Sendable {
     case selectWorkspace(Int)
     case prevWorkspace, nextWorkspace
     case closeWorkspace, renameWorkspace
+    case moveWorkspaceUp, moveWorkspaceDown
     case nextWaitingAgent
     case toggleAgentPicker
     case keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay

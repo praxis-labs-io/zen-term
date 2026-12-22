@@ -608,16 +608,18 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   per window and two windows can hold a workspace at one folder. That is a second pair of
   closures beside the folder-identity two above, not a replacement: folder identity
   deliberately ignores unconfigured workspaces and the enumeration does not.
-- **`WorkspaceOrder` is the sidebar's order, derived from open order at every read.** It is one
+- **`WorkspaceOrder` is the sidebar's order, derived from the window's workspace list at every read.** It is one
   section per machine: this Mac's first, then each machine the server lists in the order it was
   added, then any machine only a restored workspace names. A listed machine with no workspace
   still has its section, and so does one whose document has a newer schema, though none of its workspaces restore.
   Inside a section, a
   worktree workspace keeps the `WorktreeOrigin` it opened from and nests under the open
   workspace at its parent's folder, or under a ghost row built from that origin when the
-  parent is closed. A group is a folder on one machine. Its first member mints its `seat` and later members on that machine inherit it,
-  so the group holds its place as members close and reopen. A workspace with no config
-  entry is never in a group. `navigableWorkspaces` skips ghosts, and with folded machines skipped
+  parent is closed. A group is a folder on one machine. A new member joins the list after the group's last one
+  (`WorkspaceOrder.adding`), so the group holds its place as members close and reopen. A workspace with no config
+  entry is never in a group. Move Workspace Up and Down and `workspace.move` reorder the list by whole groups, inside
+  one machine's section (`WorkspaceOrder.moving`). The list's order is the layout document's, so it reaches a restart
+  and every other Mac. `navigableWorkspaces` skips ghosts, and with folded machines skipped
   drives the sidebar's numbers, ⌘⌃1…9, ⌘⌃[ ], the Command Palette's Select Workspace entries,
   attention card shortcuts and a close's landing (falling back to full order only when no unfolded
   workspace remains). `slide(to:)`, `CollapsedSidebarLead`, `RunningWorkspace.listed` and `zen list`
@@ -1930,7 +1932,7 @@ reports none.
   times. `LayoutTabMerge` tells panes apart by terminal address or page token: a pane either Mac added
   stays, one either Mac closed goes, and a terminal both placed is held once, in the tree over a drawer
   over a float. A tab or workspace one Mac closed stays with only the panes another added to its trees
-  meanwhile. When both changed the tree, the stored one's split ratios stand. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
+  meanwhile. A workspace this Mac moved goes to its new place, and its worktrees opened elsewhere go with it. When both changed the tree, the stored one's split ratios stand. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
   edits as its change. Any field change an older app cannot ignore bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
   schema 1 document migrates on read: its SSH host workspaces drop and a tab with no key gets
@@ -1954,7 +1956,9 @@ reports none.
   was away. An event at the slot's version is the echo of its own write. A reread that changes the
   stored copy, or a write that merged onto another writer's change, shows that copy live through
   `AppDelegate.applyLayout`, one document at a time. A new workspace builds as a restore builds
-  it, in the window holding its machine's others, else the key window. A workspace or tab the
+  it, in the window holding its machine's others, else the key window. Each window's workspaces take the
+  document's order. Windows that share a machine cannot show that order across them, so a launch takes their order as
+  its slot's base and never writes it as a reorder. A workspace or tab the
   document lost closes through the local close path, its surfaces and tab-scoped tool floats
   detached first so no terminal ends. A workspace gaining a tab resolves as a restore resolves
   it, so the tab takes its config. A pane the document adds, and at launch every pane of another
@@ -2001,7 +2005,8 @@ reports none.
   state the recorder's capture writes to this Mac's defaults: each window's frame,
   workspaces by key, sidebar, active workspace, the active tab and each tab by tab key, and per
   tab the focused pane by terminal address and the open drawers. Schema 1 view state paired tabs
-  and panes by position, so it converts against the document the same launch reads. A workspace no window claims joins the last window. A tab's
+  and panes by position, so it converts against the document the same launch reads. A window's workspaces take the document's order, since
+  another Mac may have moved one. A workspace no window claims joins the last window. A tab's
   `recipe` names the configured tab it was built from and the pane its main command runs in,
   and only that command reruns, there, in a pane whose terminal is gone for good.
 - **A restored pane reattaches to its terminal.** The restore lists the server's live

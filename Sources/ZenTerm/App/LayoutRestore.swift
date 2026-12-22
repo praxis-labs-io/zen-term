@@ -165,10 +165,12 @@ nonisolated struct LayoutRestore {
                 view: view.flatMap { survivors?.view(of: $0) },
                 focusedPanes: view.flatMap { survivors?.focusedPanes(in: $0) } ?? [:])
         }
+        let listed = Dictionary(uniqueKeysWithValues: local.enumerated().map { ($1.key, $0) })
         var placed = Set<UUID>()
         var windows: [Window] = []
         for view in views {
             let members = view.workspaces.filter { byKey[$0.key] != nil && placed.insert($0.key).inserted }
+                .sorted { listed[$0.key, default: 0] < listed[$1.key, default: 0] }
             guard !members.isEmpty else { continue }
             windows.append(
                 Window(

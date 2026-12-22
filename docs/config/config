@@ -447,6 +447,8 @@
 #                        any other action)
 #   new_workspace  prev_workspace  next_workspace
 #   select_workspace_1 … select_workspace_9  close_workspace
+#   move_workspace_up  move_workspace_down   (no default binding; moves the workspace and
+#                        its worktrees in the sidebar. Also in the command palette)
 #   rename_workspace    (no default binding; right-click a workspace, or use the palette)
 #   next_waiting_agent  toggle_agent_picker
 #   keep_awake  keep_awake_off  keep_awake_until_agents_finish  keep_awake_for_1_hour

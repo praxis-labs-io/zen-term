@@ -91,6 +91,22 @@ final class LayoutRestorePlanTests: XCTestCase {
         XCTAssertEqual(restore.windows.first?.sidebarDocked, false)
     }
 
+    func test_aWindowsWorkspacesFollowTheDocumentsOrder_overTheOrderThisMacLastShowed() throws {
+        let a = workspace(try folder("a"), tabs: [tab(leaf(nil))])
+        let b = workspace(try folder("b"), tabs: [tab(leaf(nil))])
+        let c = workspace(try folder("c"), tabs: [tab(leaf(nil))])
+        let views = [
+            LayoutViewMemory.Window(
+                frame: nil, sidebarDocked: true, activeWorkspace: a.key,
+                workspaces: [a, b, c].map { LayoutViewMemory.Workspace(key: $0.key, activeTab: nil, tabs: []) })
+        ]
+
+        let restore = LayoutRestore(document: Doc(workspaces: [c, a, b]), live: [], views: views, configs: [])
+
+        XCTAssertEqual(restore.windows.first?.workspaces.map(\.layout), [c, a, b])
+        XCTAssertEqual(restore.windows.first?.activeWorkspace, 1, "the active workspace did not follow its new place")
+    }
+
     func test_aRunningTerminalKeepsItsAddressAndTakesItsLabeledToken_andAGoneOneKeepsOnlyItsAddress() throws {
         let app = try folder("app")
         var running = terminal(app)

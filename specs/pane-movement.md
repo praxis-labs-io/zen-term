@@ -203,12 +203,11 @@ duration comes from a chrome token.
 
 ## Workspace order
 
-The nav sorts each machine's section by `seat`, an integer fixed when the workspace opens. A workspace and its
-worktrees share a seat and show as one block. Nothing stores a seat: a restart reads order from the document's
-workspace list, which `LayoutMerge` already reorders by key.
-
-- **The workspace list is the one order.** The seat is derived from it, so a reorder survives a restart and reaches
-  another Mac.
+- **The workspace list is the one order.** The nav derives each machine's section from the window's list, and the
+  layout document stores that list. A restart and a document another Mac wrote both arrange each window by the
+  document's list, so a reorder survives a restart and reaches another Mac.
+- **A workspace and its worktrees sit together in the list.** One that opens joins after its block's last member. A
+  merge moves a worktree opened on another Mac along with a block this Mac moved.
 - **The block moves as a unit.** A workspace drags with its worktrees. A worktree does not reorder inside its block
   or leave it.
 - **A reorder stays inside one machine's section.**
@@ -245,7 +244,7 @@ anything:
 
 The `layout` guide keeps addressing, closing and worktrees, and its summary drops "arrange". The zen skill's table
 gains a row: before you move or rearrange panes, tabs or workspaces, run `zen guide move`. The guide grows with each
-ticket that adds a verb, and ticket 12 finishes it.
+ticket that adds a verb, and ticket 12 finishes it. The zen skill names every guide, so its row came with the guide.
 
 ## Layout merge
 
@@ -284,7 +283,7 @@ A pane is matched across Macs by its terminal address or page token.
 5. **Tab moves.** A tab to another workspace, `tab.move`.
    Done when: a moved tab keeps its drawers, Scratch and floats; the source workspace closes when its last tab
    leaves; a workspace on another machine is refused.
-6. **Workspace order.** The list becomes the order, the seat derives from it, Move Workspace Up and Down,
+6. **Workspace order.** The list becomes the order, the `move` guide with its first verb, Move Workspace Up and Down,
    `workspace.move`.
    Done when: a reorder moves the block with its worktrees; it stops at the section's ends; the order survives a
    restart and a merge with another Mac's reorder.
@@ -306,11 +305,12 @@ A pane is matched across Macs by its terminal address or page token.
     Done when: a docked float is a tiled pane at the end of the root run; it survives its parent's pane closing
     and its parent agent ending; its notes still reach a live parent; a float on another machine is refused; the
     zen guide for helpers names it.
-12. **The move guide.** The `move` topic in `ZenGuide`, the `layout` summary, the zen skill's table row, and
+12. **The move guide.** The rest of the `move` topic in `ZenGuide`, and
     `pane.move` with a target pane and a side, a run position or a root edge.
     Done when: `zen guide` lists `move`; every row of the mouse tables and every command in this spec has a `zen`
     example in the guide that runs against a live build; an agent given only the guide rearranges the worked
     example into a stated layout; a `zen` move leaves the user's focus alone without `--focus`.
 
 Tickets 1 to 7 give the whole feature to the keyboard and to `zen`. Tickets 8 and 9 add the mouse. Tickets 10 and
-11 depend on nothing else here. Ticket 2 creates the guide with its first verbs, and each later ticket adds its own.
+11 depend on nothing else here. Ticket 6 creates the guide with `workspace.move`, and each other ticket adds its own
+verbs.

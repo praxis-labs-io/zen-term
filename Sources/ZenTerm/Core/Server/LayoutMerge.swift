@@ -9,8 +9,32 @@ nonisolated enum LayoutMerge {
             base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
             merge: mergedWorkspace, added: addedWorkspace
         ).filter { !$0.tabs.isEmpty }
+        let moved = movedKeys(from: base.workspaces.map(\.key), to: mine.workspaces.map(\.key))
         return LayoutDocument(
-            workspaces: workspaces, core: changed(base: base.core, mine: mine.core, stored: stored.core))
+            workspaces: gatheringBlocks(workspaces, around: moved),
+            core: changed(base: base.core, mine: mine.core, stored: stored.core))
+    }
+
+    // A folder and its worktrees go where this Mac moved them, and a worktree opened elsewhere follows after them.
+    private static func gatheringBlocks(
+        _ workspaces: [LayoutDocument.Workspace], around moved: Set<UUID>
+    ) -> [LayoutDocument.Workspace] {
+        let blocks = WorkspaceOrder.blocks(
+            of: workspaces,
+            folder: {
+                WorkspaceOrder.groupFolder(
+                    worktreeOf: $0.worktree.map { URL(fileURLWithPath: $0.parentFolder) },
+                    isConfigured: $0.configured, folder: URL(fileURLWithPath: $0.folder))
+            }, isWorktree: { $0.worktree != nil })
+        var followers: Set<UUID> = []
+        var led: [UUID: [LayoutDocument.Workspace]] = [:]
+        for block in blocks {
+            guard let anchor = block.first(where: { moved.contains($0.key) }) else { continue }
+            let rest = block.filter { moved.contains($0.key) } + block.filter { !moved.contains($0.key) }
+            led[anchor.key] = rest
+            followers.formUnion(rest.map(\.key).filter { $0 != anchor.key })
+        }
+        return workspaces.filter { !followers.contains($0.key) }.flatMap { led[$0.key] ?? [$0] }
     }
 
     private static func mergedWorkspace(

@@ -474,8 +474,6 @@ final class WindowControlCoordinator {
             id: owner.mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name,
             folder: restored.folder,
             firstTab: tabs[0], origin: restored.origin, machineID: restored.machineID,
-            seat: owner.workspacesCoordinator.groupSeat(
-                config: restored.config, origin: restored.origin, folder: restored.folder, on: restored.machineID),
             key: layout.key, recipeWait: restored.recipeWait)
         workspace.pinnedName = layout.pinnedName
         owner.appendWorkspace(workspace)
@@ -532,6 +530,7 @@ final class WindowControlCoordinator {
             workspace.pinnedName = layout.pinnedName
             apply(layout.tabs, to: workspace, as: gaining[workspace.key], address: address, detach: detach)
         }
+        owner.workspacesCoordinator.arrange(WorkspaceOrder.arranging(owner.workspaces, by: layouts.map(\.key)))
         owner.refreshWorkspaceNames()
         owner.renderTabBar()
     }

@@ -42,7 +42,7 @@ final class CommandCatalogTests: XCTestCase {
             names,
             [
                 "Open Workspace Picker", "New Workspace", "Previous Workspace", "Next Workspace",
-                "Rename Workspace…",
+                "Move Workspace Up", "Move Workspace Down", "Rename Workspace…",
                 "Jump to Waiting Agent",
                 "Open Agent Picker",
                 "Close Workspace",
@@ -159,6 +159,8 @@ final class CommandCatalogTests: XCTestCase {
             ReservedChord.newTool.actionToken,
             ReservedChord.renameTab.actionToken,
             ReservedChord.renameWorkspace.actionToken,
+            ReservedChord.moveWorkspaceUp.actionToken,
+            ReservedChord.moveWorkspaceDown.actionToken,
             ReservedChord.focusSidebar.actionToken,
             ReservedChord.keepAwake.actionToken,
             ReservedChord.turnOffKeepAwake.actionToken,
