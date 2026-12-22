@@ -4,8 +4,8 @@ A person can rearrange what is open without closing and reopening it. A pane, a 
 and dropped in a slot, by keyboard, by mouse, or by `zen`.
 
 `PaneKit` holds the tree operations: `PaneTree.placing`, `moving`, `flippingRun`, `rotatingRun`, `equalizingRun` and
-`equalizingAllRuns`. Nothing calls them yet: no command, no drag source or drop destination anywhere in the app, no
-`zen` move verb. The keyboard tab reorder, `TabList.move`, is the one move a person can make today.
+`equalizingAllRuns`. A `PaneRearrangement` runs each of them but `placing` on a live tab, from its command,
+`pane.move` or `pane.arrange`. There is no drag source or drop destination anywhere in the app.
 
 ## The model
 
@@ -33,7 +33,8 @@ A page pane moves under every rule a terminal pane does.
   a workspace closes the workspace. No workspace is ever empty.
 - **An agent's floats follow its pane** to the pane's new tab, since the tab owns them.
 - **A tab keeps its drawers, its Scratch and its floats** when it moves to another workspace.
-- **A move that would push a pane under `PaneFloor` is refused**, with the toast a refused split shows.
+- **A move that would push a pane under `PaneFloor` is refused** with a toast that names the floor. On an axis
+  where the layout is already short of room, as beside a wide drawer, a move is refused only when it needs more.
 - **Focus Mode.** A directional move, a flip, a rotate and an equalize are refused with a toast while a pane is
   zoomed, as split and resize are today. A move to another container exits Focus Mode first, and the pane arrives
   unzoomed.
@@ -140,8 +141,8 @@ the `zen.outlive-parent` label, which `terminal.label` can set today.
 
 ## Keyboard
 
-- **Directional move:** four commands, one per direction. Defaults are picked from chords free in
-  `KeymapDefaults`. Focus is Command Option arrows and resize is Command Control arrows.
+- **Directional move:** four commands, one per direction, on Command Option Shift arrows. Focus is Command Option
+  arrows and resize is Command Control arrows. With a drawer focused, each refuses with a toast.
 - **Layout commands:** the five above, in the palette, unbound by default.
 - **Move Pane To:** opens the picker.
 - **Direct commands,** in the palette, unbound by default: Move Pane to New Tab, Move Pane to Bottom Drawer, Move

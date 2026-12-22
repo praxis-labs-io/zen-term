@@ -573,6 +573,8 @@ final class PaneCanvasController: NSObject {
             })
     }
 
+    var orderedTokens: [Int] { tree.leafIDs.compactMap { tokenByLeaf[$0] } }
+
     var focusedLeafID: PaneID { tree.focusedLeaf }
 
     var focusedSurface: TerminalSurface? { registry.surface(for: tree.focusedLeaf) }
@@ -740,6 +742,34 @@ final class PaneCanvasController: NSObject {
                 })
         }
         return newLeaf
+    }
+
+    // Each pane keeps its surface, its header and its token. Nil once the layout changed.
+    func rearrange(_ change: PaneRearrangement, focusing: Bool) -> PaneRearrangeRefusal? {
+        rearrange(change, around: tree.focusedLeaf, focusing: focusing)
+    }
+
+    func rearrange(_ change: PaneRearrangement, token: Int) -> PaneRearrangeRefusal? {
+        leafID(token: token).map { rearrange(change, around: $0, focusing: false) } ?? .nothingToChange
+    }
+
+    private func rearrange(_ change: PaneRearrangement, around leaf: PaneID, focusing: Bool) -> PaneRearrangeRefusal? {
+        guard zoomedLeaf == nil else { return .focusMode }
+        canvasView.layoutSubtreeIfNeeded()
+        guard
+            let next = change.applied(
+                to: tree, around: leaf, frames: leafFrames(in: canvasView), newSplit: mintSplitID)
+        else { return .nothingToChange }
+        guard
+            next.root.keepsFloors(
+                in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
+        else { return .tooSmall }
+        let keepsKeyFocus = holdsKeyFocusInCanvas
+        tree = next
+        reconcileAndRender(endingRemovedBy: .agent)
+        canvasView.layoutSubtreeIfNeeded()
+        if focusing || keepsKeyFocus { focusActivePane() }
+        return nil
     }
 
     // How far the canvas can shrink before a pane meets its floor, negative where a pane is already under it. Nil

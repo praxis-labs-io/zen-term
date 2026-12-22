@@ -54,6 +54,8 @@ final class CommandCatalogTests: XCTestCase {
                 "Focus Pane Left", "Focus Pane Down", "Focus Pane Up", "Focus Pane Right",
                 "Focus Previous Pane", "Focus Next Pane",
                 "Resize Pane Left", "Resize Pane Down", "Resize Pane Up", "Resize Pane Right",
+                "Move Pane Left", "Move Pane Right", "Move Pane Up", "Move Pane Down",
+                "Flip Vertical", "Flip Horizontal", "Rotate Panes", "Equalize Panes", "Equalize All Panes",
                 "Focus Mode", "Close Pane",
                 "Scroll Mode", "Find in Scrollback", "Find Selection",
                 "Scroll Page Up", "Scroll Page Down", "Scroll to Top", "Scroll to Bottom",
@@ -158,6 +160,11 @@ final class CommandCatalogTests: XCTestCase {
             ReservedChord.clearPageHistory.actionToken,
             ReservedChord.newTool.actionToken,
             ReservedChord.renameTab.actionToken,
+            ReservedChord.rearrangePanes(.flipVertical).actionToken,
+            ReservedChord.rearrangePanes(.flipHorizontal).actionToken,
+            ReservedChord.rearrangePanes(.rotate).actionToken,
+            ReservedChord.rearrangePanes(.equalize).actionToken,
+            ReservedChord.rearrangePanes(.equalizeAll).actionToken,
             ReservedChord.renameWorkspace.actionToken,
             ReservedChord.moveWorkspaceUp.actionToken,
             ReservedChord.moveWorkspaceDown.actionToken,
@@ -267,6 +274,16 @@ final class CommandCatalogTests: XCTestCase {
             XCTAssertEqual(spec.shortcut, "", spec.title)
             XCTAssertTrue(chord.isEditableInSettings, spec.title)
             XCTAssertEqual(ReservedChord(token: chord.actionToken), chord, spec.title)
+        }
+    }
+
+    func test_theMoveCommandsShipOnArrows_andTheLayoutCommandsShipUnbound() {
+        let shortcuts = PaneRearrangement.allCases.map { CommandCatalog.spec(for: .rearrangePanes($0)).shortcut }
+        XCTAssertEqual(shortcuts, ["⌘⇧⌥←", "⌘⇧⌥→", "⌘⇧⌥↑", "⌘⇧⌥↓", "", "", "", "", ""])
+        for change in PaneRearrangement.allCases {
+            let chord = ReservedChord.rearrangePanes(change)
+            XCTAssertTrue(chord.isEditableInSettings, change.commandTitle)
+            XCTAssertEqual(ReservedChord(token: chord.actionToken), chord, change.commandTitle)
         }
     }
 

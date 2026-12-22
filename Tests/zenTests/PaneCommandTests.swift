@@ -57,6 +57,26 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(try Zen.parseAsRoot(["pane", "get"]) as? PaneCommands.Get).pane)
     }
 
+    func test_moveTakesADirection_andArrangeTakesOneChange() throws {
+        let move = try XCTUnwrap(
+            try Zen.parseAsRoot(["pane", "move", "31", "--dir", "left"]) as? PaneCommands.Move)
+        XCTAssertEqual(move.args, ControlArgs(pane: 31, toward: .left))
+        for (words, arrangement) in [
+            (["--flip", "vertical"], PaneArrangement.flipVertical), (["--flip", "horizontal"], .flipHorizontal),
+            (["--rotate"], .rotate), (["--equalize"], .equalize), (["--equalize-all"], .equalizeAll),
+        ] {
+            let arrange = try XCTUnwrap(
+                try Zen.parseAsRoot(["pane", "arrange", "--pane", "31", "--focus"] + words) as? PaneCommands.Arrange)
+            XCTAssertEqual(arrange.args, ControlArgs(focus: true, pane: 31, arrangement: arrangement))
+        }
+        for words in [
+            ["move", "31"], ["move", "--dir", "left"], ["arrange", "31"], ["arrange", "--rotate"],
+            ["arrange", "31", "--rotate", "--equalize"],
+        ] {
+            XCTAssertThrowsError(try Zen.parseAsRoot(["pane"] + words), "\(words)")
+        }
+    }
+
     func test_auxiliaryPanesParseTheirTargetsAndCommands() throws {
         let drawer = try XCTUnwrap(
             Zen.parseAsRoot([

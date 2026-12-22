@@ -1,3 +1,47 @@
+## Move a pane in its tab
+
+```sh
+zen pane move tests --dir left               # one step left, right, up or down
+zen pane arrange tests --flip vertical       # reverse its column, top to bottom
+zen pane arrange tests --flip horizontal     # reverse its row, left to right
+zen pane arrange tests --rotate              # turn its row into a column, or back
+zen pane arrange tests --equalize            # even out its row or column
+zen pane arrange tests --equalize-all        # even out every one in the tab
+```
+
+- A tab's layout is rows and columns, one inside another. Here A, B and a column
+  make a row, and the column holds C over D:
+
+  ```text
+  +---+---+---+
+  |   |   | C |
+  | A | B +---+
+  |   |   | D |
+  +---+---+---+
+  ```
+
+- A move exchanges places with the pane beside it: A right gives B, A. Beside a
+  row or column it joins it: B right goes in with C and D. At the end of its own
+  row or column it leaves it: C left sits between B and D, at full height.
+- A pane takes the size its new place gives it.
+- Each prints the tab's new layout: its canvas `size`, and every tiled pane's
+  `bounds`.
+- The user's focus stays where it is. Pass `--focus` only when the user asked to
+  see the result.
+- A drawer and a float are not in the layout, so neither moves.
+- They need ZenTerm running on this Mac, and exit 3 without it.
+- Move only a pane you started, or one the user names.
+
+A refusal exits 1 with a code:
+
+| Code | Means |
+| --- | --- |
+| `refused` | it is already at that edge, it has no row or column to change, its tab is in Focus Mode, or its machine is not connected |
+| `failed` | the panes don't fit that way: each needs 320 by 240 points |
+| `bad_request` | it is a drawer or a float |
+| `not_found` | no pane has that address, name or token |
+| `ambiguous` | more than one pane has that name |
+
 ## Move a workspace
 
 ```sh

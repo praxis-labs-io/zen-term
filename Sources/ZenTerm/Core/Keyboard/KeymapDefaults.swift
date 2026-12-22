@@ -20,6 +20,10 @@ nonisolated enum KeymapDefaults {
         map[Chord(command: true, control: true, key: "→")] = .resizeRight
         map[Chord(command: true, control: true, key: "↑")] = .resizeUp
         map[Chord(command: true, control: true, key: "↓")] = .resizeDown
+        map[Chord(command: true, shift: true, option: true, key: "←")] = .rearrangePanes(.moveLeft)
+        map[Chord(command: true, shift: true, option: true, key: "→")] = .rearrangePanes(.moveRight)
+        map[Chord(command: true, shift: true, option: true, key: "↑")] = .rearrangePanes(.moveUp)
+        map[Chord(command: true, shift: true, option: true, key: "↓")] = .rearrangePanes(.moveDown)
         map[Chord(command: true, shift: true, key: "[")] = .prevPane
         map[Chord(command: true, shift: true, key: "]")] = .nextPane
         map[Chord(command: true, key: "w")] = .closePane
