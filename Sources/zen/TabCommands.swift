@@ -5,8 +5,8 @@ import ServerKit
 
 struct TabCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "tab", abstract: "Open, select, rename and close tabs.",
-        subcommands: [New.self, Select.self, Rename.self, Close.self])
+        commandName: "tab", abstract: "Open, select, move, rename and close tabs.",
+        subcommands: [New.self, Select.self, Move.self, Rename.self, Close.self])
 
     struct New: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
@@ -51,6 +51,48 @@ struct TabCommands: ParsableCommand {
         func run() throws {
             _ = try connection.client(for: .tabSelect).send(
                 .tabSelect, ControlArgs(tab: tab), expecting: NoPayload.self)
+        }
+    }
+
+    struct Move: ParsableCommand {
+        enum Direction: String, ExpressibleByArgument, CaseIterable {
+            case left, right
+        }
+
+        static let configuration = CommandConfiguration(
+            abstract: "Move a tab along its tab bar or to another workspace, and print that workspace's tabs as JSON.",
+            discussion: "A workspace in the same window, on the same machine. Refuses when it is already there.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @Argument(help: "A tab address like w1.t3. This pane's tab by default.")
+        var tab: String?
+
+        @Option(help: "left or right.")
+        var dir: Direction?
+
+        @Option(help: "How many places, with --dir. It stops at the end.")
+        var by: Int?
+
+        @Option(help: "The workspace it moves to: a folder, or a title.")
+        var workspace: String?
+
+        @Flag(help: "Show it where it lands.")
+        var focus = false
+
+        var step: Int? { dir.map { $0 == .left ? -(by ?? 1) : (by ?? 1) } }
+
+        func validate() throws {
+            guard (dir == nil) != (workspace == nil) else { throw ValidationError("Pass --dir or --workspace.") }
+            guard by == nil || dir != nil else { throw ValidationError("--by goes with --dir.") }
+            guard (by ?? 1) > 0 else { throw ValidationError("--by takes 1 or more.") }
+        }
+
+        func run() throws {
+            let args = ControlArgs(
+                workspace: workspace.map(CommandPath.workspace), tab: tab, focus: focus, step: step)
+            let moved = try connection.client(for: .tabMove).send(.tabMove, args, expecting: TabMoveResult.self)
+            print(try JSONOutput.text(moved))
         }
     }
 

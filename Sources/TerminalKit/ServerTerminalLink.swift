@@ -44,8 +44,15 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
 
     @MainActor private var addressWaiters: [CheckedContinuation<Void, Never>] = []
     @MainActor var address: String? {
-        didSet { if address != nil { finishWaitingForAddress() } }
+        didSet {
+            guard address != nil else { return }
+            finishWaitingForAddress()
+            server?.addressLanded(self)
+        }
     }
+    // Sent again whenever an address lands, since the terminal there may have been asked for with older labels.
+    @MainActor var relabels: [String: String] = [:]
+    @MainActor var isRelabeling = false
 
     @MainActor func waitForAddress() async {
         if address != nil { return }

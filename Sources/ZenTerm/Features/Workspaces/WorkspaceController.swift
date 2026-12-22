@@ -131,6 +131,21 @@ final class WorkspaceController {
         return survived
     }
 
+    /// Takes `id` out with its controller still running, for another workspace to `receive`.
+    func release(_ id: TabID) -> TabController? {
+        guard let controller = controllerByTab[id] else { return nil }
+        tabs.close(id)
+        controllerByTab[id] = nil
+        titleByTab[id] = nil
+        return controller
+    }
+
+    /// Adds another workspace's tab at the end of the bar. The active tab stays active.
+    func receive(_ controller: TabController, as id: TabID) {
+        append(id)
+        setController(controller, for: id)
+    }
+
     var isRecordedInLayout: Bool { !tabIDs.isEmpty }
 
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Workspace {
