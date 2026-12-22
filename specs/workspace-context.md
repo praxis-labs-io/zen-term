@@ -162,9 +162,19 @@ The design question is **does the workspace own the files, or just remember wher
 
 That’s distinct from #6: **reopen this comparison** versus **run this comparison tool on new inputs**.
 
-### 5. Ownership of agents, processes, and surfaces
+### #5: The pane is not the owner
 
-For a comparison assembled by one agent from two helpers' builds, who can update the Page, stop a build, or withdraw the question? Don't infer all three from which pane is next to which.
+Pi asks a Linux helper to run two builds and opens a comparison pane. You move the comparison beside another agent, close it while a build is running, then reopen it. None of that should change who can update the comparison, stop the build, or receive your answer.
+
+I’d separate three relationships:
+
+- **Who started the process?** That tells ZenTerm who can manage it and what should happen when that owner exits. Showing its output in a pane doesn’t give the pane control over it.
+- **Who maintains the interface?** Pi can update the comparison without owning the helper’s processes. A second pane can show the same results without becoming another owner.
+- **Who asked the question?** The answer belongs to Pi’s request, not to the helper that produced the build or to a new agent that takes Pi’s place.
+
+The test I’d use: **closing the comparison doesn’t kill the build, and stopping the build doesn’t erase the comparison.** That doesn’t mean every process should run forever. It means the process’s lifetime should come from how it was launched, not from where someone happens to be looking at it.
+
+The design question: **when an agent leaves, what does it mean to keep its work?** I’d start by letting the workspace keep the result without inheriting the ability to act for the agent. If you want to keep a live preview running too, that’s a separate choice about the process. Don’t make **Keep This** silently mean both.
 
 ### 6. Promotion into a workspace tool
 
