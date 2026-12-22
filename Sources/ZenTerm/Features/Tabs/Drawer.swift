@@ -14,6 +14,7 @@ struct Drawer {
     // The folder a page's typed file address reads against. A shell reports its own.
     var pageFolder: URL?
     var record = PaneRecord()
+    var launch: TerminalSurfaceConfig?
 
     var surface: TerminalSurface? { content.terminal }
     var page: PageSurface? { content.page }
@@ -35,7 +36,7 @@ struct Drawer {
     func layout(address: (TerminalSurface) -> String?) -> LayoutDocument.Terminal {
         switch content {
         case .terminal(let surface):
-            LayoutDocument.Terminal(cwd: surface.currentDirectory?.path, terminal: address(surface))
+            LayoutDocument.Terminal(cwd: surface.currentDirectory?.path, terminal: address(surface), record: record)
         case .page(let page):
             LayoutDocument.Terminal(cwd: pageFolder?.path, record: record, page: page.stored(token: token))
         }

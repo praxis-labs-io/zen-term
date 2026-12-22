@@ -89,9 +89,9 @@ final class TabPaneTransferTests {
 
         _ = try move("b")
 
-        #expect(target.tab.focusedTiledPane == x)
+        #expect(target.tab.focusedPaneToken == x)
         let kept = [try token("a", in: source.tab), try token("c", in: source.tab)]
-        #expect(source.tab.focusedTiledPane.map(kept.contains) == true)
+        #expect(source.tab.focusedPaneToken.map(kept.contains) == true)
     }
 
     @Test func aMovedPageIsTheSamePage_withTheRecordItHad() throws {

@@ -830,8 +830,32 @@ final class PaneCanvasController: NSObject {
     }
 
     func release(token: Int) -> PaneInTransit? {
-        guard let leaf = leafID(token: token), let content = registry.release(leaf) else { return nil }
         let held = keyFocusInCanvas
+        guard let leaf = leafID(token: token), let pane = lift(leaf) else { return nil }
+        guard let next = tree.closing(leaf) else { return pane }
+        tree = next
+        clearZoomIfLeafGone()
+        reconcileAndRender(endingRemovedBy: .agent)
+        onPanesRemoved?([leaf])
+        restoreKeyFocus(held)
+        return pane
+    }
+
+    // The leaf stays, so every split and ratio does.
+    func exchange(token: Int, for arriving: PaneInTransit) -> PaneInTransit? {
+        let held = keyFocusInCanvas
+        guard let leaf = leafID(token: token), let pane = lift(leaf) else { return nil }
+        take(arriving, as: leaf)
+        rebuildViews()
+        restoreKeyFocus(held)
+        if leaf == tree.focusedLeaf { onTitleChanged?() }
+        onLayoutChanged?()
+        return pane
+    }
+
+    private func lift(_ leaf: PaneID) -> PaneInTransit? {
+        guard let token = tokenByLeaf[leaf], let content = registry.release(leaf) else { return nil }
+        content.terminal?.setSizeSyncSuspended(false)
         let pane = PaneInTransit(
             content: content, token: token, surfaceID: surfaceIDByLeaf.removeValue(forKey: leaf),
             cwd: content.terminal?.currentDirectory ?? cwdByLeaf[leaf], record: recordByLeaf[leaf] ?? PaneRecord(),
@@ -842,16 +866,10 @@ final class PaneCanvasController: NSObject {
         launchByLeaf[leaf] = nil
         recordByLeaf[leaf] = nil
         if mainLeaf == leaf { mainLeaf = nil }
-        guard let next = tree.closing(leaf) else { return pane }
-        tree = next
-        clearZoomIfLeafGone()
-        reconcileAndRender(endingRemovedBy: .agent)
-        onPanesRemoved?([leaf])
-        restoreKeyFocus(held)
         return pane
     }
 
-    var hasRoomForArrival: Bool { placingAtRootEnd(mintPaneID()) != nil }
+    func hasRoomForArrival(in size: NSSize? = nil) -> Bool { placingAtRootEnd(mintPaneID(), in: size) != nil }
 
     func receive(_ pane: PaneInTransit) -> Bool {
         let leaf = mintPaneID()
@@ -865,12 +883,12 @@ final class PaneCanvasController: NSObject {
         return true
     }
 
-    private func placingAtRootEnd(_ leaf: PaneID) -> PaneTree? {
+    private func placingAtRootEnd(_ leaf: PaneID, in size: NSSize? = nil) -> PaneTree? {
         guard zoomedLeaf == nil else { return nil }
         canvasView.layoutSubtreeIfNeeded()
         guard let next = tree.placing(leaf, at: .rootEnd, newSplit: mintSplitID),
             next.root.keepsFloors(
-                in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
+                in: size ?? canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
         else { return nil }
         return next
     }
