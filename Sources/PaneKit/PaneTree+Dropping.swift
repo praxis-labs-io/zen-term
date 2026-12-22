@@ -35,22 +35,17 @@ extension PaneTree {
     }
 
     /// What dropping `leaf` at `slot` does when the layout fills `rect` with `gap` between panes. A leaf outside the
-    /// tree arrives. Nil when `placing` gives nothing, or when every pane would keep its frame.
+    /// tree arrives. Nil when `placing` gives nothing, or when the layout would keep its shape and change only weights.
     public func drop(_ leaf: PaneID, at slot: PaneSlot, in rect: CGRect, gap: Double) -> PaneDrop? {
         var minted = 0
         let mint = {
             minted -= 1
             return SplitID(minted)
         }
-        guard let placed = placing(leaf, at: slot, newSplit: mint) else { return nil }
+        guard let placed = placing(leaf, at: slot, newSplit: mint), placed.root.shape != root.shape else { return nil }
         guard placed.root.keepsFloors(in: rect.size, gap: gap, replacing: root),
             let frames = placed.root.frames(in: rect, gap: gap), let frame = frames[leaf]
         else { return .refused }
-        if let current = root.frames(in: rect, gap: gap), current.keys.count == frames.keys.count,
-            current.allSatisfy({ id, drawn in frames[id].map { $0.isNearly(drawn) } ?? false })
-        {
-            return nil
-        }
         return .lands(frame)
     }
 }
@@ -89,9 +84,15 @@ extension PaneNode {
     }
 }
 
-extension CGRect {
-    fileprivate func isNearly(_ other: CGRect) -> Bool {
-        [minX - other.minX, minY - other.minY, width - other.width, height - other.height]
-            .allSatisfy { abs($0) < 0.5 }
+// A layout with its runs read flat, so two trees that nest one run differently or weigh it differently are equal.
+private indirect enum PaneShape: Equatable {
+    case pane(PaneID)
+    case run(SplitAxis, [PaneShape])
+}
+
+extension PaneNode {
+    fileprivate var shape: PaneShape {
+        guard let run = PaneRun(flattening: self) else { return .pane(firstLeaf) }
+        return .run(run.axis, run.members.map(\.node.shape))
     }
 }

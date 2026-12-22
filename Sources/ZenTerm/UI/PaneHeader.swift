@@ -413,8 +413,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // The chip, the name and a plain path are part of the handle. Left to themselves they would drag the window.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        let isText = hit === chip || hit === nameField || (!holdsAddress && hit.isDescendant(of: addressBox))
-        return isText ? self : hit
+        let isPath = !holdsAddress && hit.isDescendant(of: addressBox)
+        return hit.isDescendant(of: chip) || hit === nameField || isPath ? self : hit
     }
 
     override func mouseDown(with event: NSEvent) {

@@ -155,4 +155,18 @@ final class TabDrawerDragTests {
         try expect("drawer", took: preview)
         #expect(mounted.spawned.count == 3)
     }
+
+    @Test func aDrawerThatOpensMidDragEndsTheDrag_andTheReleaseDropsNothing() throws {
+        _ = try drag("a", to: 1500, 300)
+        tab.toggleDrawer(.bottom)
+        #expect(tab.paneDrag == nil)
+        try drop("a", at: 1500, 300)
+        #expect(tiled == ["a", "b"])
+    }
+
+    @Test func aHeaderWhosePaneHasGoneEndsItsDrag() throws {
+        _ = try drag("a", to: 1500, 300)
+        tab.dragPane(nil, .cancelled, at: .zero)
+        #expect(tab.paneDrag == nil)
+    }
 }

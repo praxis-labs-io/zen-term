@@ -95,7 +95,8 @@ final class PaneCanvasController: NSObject {
     var onZoomEnded: (() -> Void)?
 
     var onHeaderControl: ((ReservedChord) -> Void)?
-    var onHeaderDrag: ((Int, PaneHeader.Drag, NSPoint) -> Void)?
+    // The token is nil once the pane has gone, which ends its drag.
+    var onHeaderDrag: ((Int?, PaneHeader.Drag, NSPoint) -> Void)?
 
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) }
     var reportedTask: (SurfaceID, TerminalSurface) -> String? = { _, _ in nil }
@@ -386,8 +387,7 @@ final class PaneCanvasController: NSObject {
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
         host.header?.onDrag = { [weak self] phase, point in
-            guard let self, let token = self.tokenByLeaf[id] else { return }
-            self.onHeaderDrag?(token, phase, point)
+            self?.onHeaderDrag?(self?.tokenByLeaf[id], phase, point)
         }
         return host
     }
@@ -413,8 +413,7 @@ final class PaneCanvasController: NSObject {
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
         host.header?.onDrag = { [weak self] phase, point in
-            guard let self, let token = self.tokenByLeaf[id] else { return }
-            self.onHeaderDrag?(token, phase, point)
+            self?.onHeaderDrag?(self?.tokenByLeaf[id], phase, point)
         }
         return host
     }

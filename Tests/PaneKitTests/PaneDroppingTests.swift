@@ -104,5 +104,11 @@ struct PaneDroppingTests {
         #expect(tree.drop(b, at: .divider(SplitID(1)), in: canvas, gap: 8) == nil)
         #expect(tree.drop(b, at: .edge(of: b, .left), in: canvas, gap: 8) == nil)
         #expect(tree.drop(b, at: .edge(of: a, .left), in: canvas, gap: 8) != nil)
+        let uneven = Fixture.tree(Fixture.row(1, 0.3, Fixture.leaf(a), Fixture.leaf(b)))
+        #expect(uneven.drop(a, at: .divider(SplitID(1)), in: canvas, gap: 8) == nil, "a drop that only evens a run")
+        #expect(uneven.drop(a, at: .edge(of: b, .left), in: canvas, gap: 8) == nil)
+        let column = Fixture.tree(
+            Fixture.row(1, 0.5, Fixture.column(2, 0.5, Fixture.leaf(a), Fixture.leaf(b)), Fixture.leaf(c)))
+        #expect(column.drop(b, at: .divider(SplitID(1)), in: canvas, gap: 8) != nil, "the same order in another shape")
     }
 }

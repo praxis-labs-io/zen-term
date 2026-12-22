@@ -619,9 +619,10 @@ final class TabController: NSObject {
         }
     }
 
-    func dragPane(_ token: Int, _ phase: PaneHeader.Drag, at point: NSPoint) {
+    func dragPane(_ token: Int?, _ phase: PaneHeader.Drag, at point: NSPoint) {
         switch phase {
         case .began:
+            guard let token else { return }
             if isZoomed { return toastZoomBlocked("move a pane") }
             paneDrag = PaneDrag(
                 over: content,
@@ -1134,8 +1135,7 @@ final class TabController: NSObject {
     }
 
     private func dragDrawer(_ edge: DrawerEdge, _ phase: PaneHeader.Drag, at point: NSPoint) {
-        guard let token = drawers[edge]?.token else { return }
-        dragPane(token, phase, at: point)
+        dragPane(drawers[edge]?.token, phase, at: point)
     }
 
     private func startDrawerShell(
@@ -1815,6 +1815,8 @@ final class TabController: NSObject {
     }
 
     private func relayoutPanels() {
+        paneDrag?.cancel()
+        paneDrag = nil
         NSLayoutConstraint.deactivate(tileConstraints)
         tileConstraints = []
 
