@@ -44,6 +44,40 @@ A refusal exits 1 with a code:
 | `not_found` | no pane has that address, name or token |
 | `ambiguous` | more than one pane has that name |
 
+## Move a pane to another tab
+
+```sh
+zen pane move tests --tab w1.t3              # to the end of that tab's layout
+zen pane move tests --new-tab                # to a new tab in its own workspace
+zen pane move tests --new-tab --workspace api   # to a new tab in another workspace
+```
+
+- The pane keeps what it is running, its scrollback or its page, and its token
+  and address. Nothing restarts.
+- It joins the end of the tab's outer row or column, and takes the size that gives it.
+- An agent's floats go with its pane.
+- The tab it leaves closes when that was its last tiled pane, and the workspace
+  closes when that was its last tab. A drawer or Scratch still running there
+  ends with the tab, so that move is `refused` until you pass `--force`. Pass
+  it only when the user asked for what it ends.
+- It stays in its window and on its machine. Name another workspace by its
+  folder or title.
+- It prints the layout of the tab the pane is now in.
+- The user's focus stays where it is. Pass `--focus` only when the user asked to
+  see the pane.
+- A tab in Focus Mode takes no pane, and a pane leaving a tab ends Focus Mode there.
+- A drawer and a float are not in the layout, so neither moves.
+
+A refusal exits 1 with a code:
+
+| Code | Means |
+| --- | --- |
+| `refused` | it is already in that tab, it is the only pane in its tab and the new tab is in the same workspace, the target is in another window, on another machine or in Focus Mode, its machine is not connected, or the tab it empties has a program running |
+| `failed` | the tab has no room: each pane needs 320 by 240 points |
+| `bad_request` | it is a drawer or a float, or the command names more than one of `--dir`, `--tab` and `--new-tab` |
+| `not_found` | no pane, tab or workspace has that address, name or token |
+| `ambiguous` | more than one pane has that name |
+
 ## Move a workspace
 
 ```sh

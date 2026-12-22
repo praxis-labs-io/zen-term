@@ -56,7 +56,7 @@ final class CommandCatalogTests: XCTestCase {
                 "Resize Pane Left", "Resize Pane Down", "Resize Pane Up", "Resize Pane Right",
                 "Move Pane Left", "Move Pane Right", "Move Pane Up", "Move Pane Down",
                 "Flip Vertical", "Flip Horizontal", "Rotate Panes", "Equalize Panes", "Equalize All Panes",
-                "Focus Mode", "Close Pane",
+                "Move Pane to New Tab", "Focus Mode", "Close Pane",
                 "Scroll Mode", "Find in Scrollback", "Find Selection",
                 "Scroll Page Up", "Scroll Page Down", "Scroll to Top", "Scroll to Bottom",
                 "Jump to Previous Prompt", "Jump to Next Prompt", "Scroll to Selection",
@@ -174,6 +174,7 @@ final class CommandCatalogTests: XCTestCase {
             ReservedChord.keepAwakeUntilAgentsFinish.actionToken,
             ReservedChord.keepAwakeForOneHour.actionToken,
             ReservedChord.keepAwakeWithDisplay.actionToken,
+            ReservedChord.movePaneToNewTab.actionToken,
         ]
         let unbound = listed.union(
             PagePlacement.allCases.map { ReservedChord.newPage($0).actionToken })

@@ -457,7 +457,8 @@ prints the answer.
 
 ### `pane.move`
 
-`args`: `pane`, `toward` (required: `left`, `right`, `up` or `down`), `focus`. Moves the pane one step in its
+`args`: `pane`, one of `toward` (`left`, `right`, `up` or `down`), `tab` and `new_tab`, `workspace`, `focus`,
+`force`. With `toward` it moves the pane one step in its
 tab's layout. It exchanges places with the pane beside it, joins the row or column beside it, leaves its own for
 the one around it, or takes the full height or width at that edge of the tab. Focus stays where it is unless
 `focus` is true. A hidden tab is laid out first, as `pane.resize` does.
@@ -466,6 +467,20 @@ Answers the tab's new layout: its canvas `size`, and each tiled pane's token, te
 `bounds`, as `view` gives them. `refused` when the pane is already at that edge, in a tab in Focus Mode, or
 when the workspace's machine is not connected. `failed` when the new layout would put a pane under its floor. A
 drawer or a float pane is a `bad_request`. `zen pane move <pane> --dir left` sends it.
+
+With `tab` (an address like `w1.t3`) or `new_tab` in place of `toward`, the pane leaves its tab for that tab, or
+for a new tab in its own workspace or the one `workspace` names by folder or title. Exactly one of `toward`, `tab`
+and `new_tab` is given, and `workspace` goes only with `new_tab`: anything else is a `bad_request`. The pane keeps
+what it shows, its token and its address, and joins the end of the target's root run. Its float panes go with it.
+A tab left with no tiled pane closes, and a workspace left with no tab closes. `force` lets that close end a
+drawer or Scratch that is running. The answer is the layout of the tab the pane is now in.
+
+`refused` when the target is the pane's own tab, in another window, on another machine or in Focus Mode, when the
+pane is the only one in its tab and the new tab would open in the same workspace, when the workspace's machine is
+not connected, and when the tab the move empties has a program running and `force` is not true: that error
+carries `details` as a close does. `failed` when the target has no room for another pane at the floor. `not_found`
+for a tab or workspace that is not open. `zen pane move <pane> --tab w1.t3` and `--new-tab [--workspace <name>]`
+send it.
 
 ```json
 {"tab":"w1.t3","size":{"width":1200,"height":800},
