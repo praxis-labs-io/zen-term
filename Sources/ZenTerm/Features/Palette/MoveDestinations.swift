@@ -1,6 +1,6 @@
 import TabKit
 
-// The rows of Move Pane To and Move Tab To. A place a move would refuse has no row.
+// A place a move would refuse has no row, since a palette row has no disabled state.
 enum MoveDestinations {
     enum Target: Equatable {
         case pane(PaneMove.Destination)
@@ -19,7 +19,6 @@ enum MoveDestinations {
         var rows: [Row]
     }
 
-    // The pane being moved, and its own tab.
     struct Source: Equatable {
         var tab: TabID
         var workspace: WorkspaceID
@@ -55,7 +54,6 @@ enum MoveDestinations {
         }
     }
 
-    // `recent` lists tabs by when they were last shown, newest first. A tab not in it follows in workspace order.
     static func forPane(_ source: Source, in workspaces: [Workspace], recent: [TabID]) -> [Section] {
         guard let home = workspaces.first(where: { $0.id == source.workspace }) else { return [] }
         let reachable = workspaces.filter { $0.machine == home.machine }
@@ -82,7 +80,6 @@ enum MoveDestinations {
         }
         for edge in [DrawerEdge.bottom, .right] where source.drawer != edge {
             let occupant = source.occupants[edge]
-            // The layout needs a pane, so its only one leaves for a drawer that hands one back.
             if source.drawer == nil, source.isOnlyTiled, occupant == nil { continue }
             rows.append(
                 Row(

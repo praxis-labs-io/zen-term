@@ -36,7 +36,6 @@ final class MovePickerTests: WindowTestCase {
         spawned = []
     }
 
-    // Workspace `api` with two tabs, the showing one split in two, and a second workspace `web`.
     private func makeWindow() throws -> WindowController {
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1600, height: 900), initialCWD: nil)
         c.mountAndStart()

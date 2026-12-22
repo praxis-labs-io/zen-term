@@ -88,7 +88,6 @@ final class MovePickers {
         return controller.arrivalRefusal == nil
     }
 
-    // What the drawer's header calls its pane.
     private func name(of pane: PaneHandle) -> String {
         if let name = pane.record.name, !name.isEmpty { return name }
         switch pane.content {
