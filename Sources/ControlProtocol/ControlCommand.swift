@@ -8,6 +8,7 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case workspaceClose = "workspace.close"
     case tabSelect = "tab.select"
     case tabRename = "tab.rename"
+    case tabMove = "tab.move"
     case tabClose = "tab.close"
     case paneCanSplit = "pane.can_split"
     case paneDrawer = "pane.drawer"

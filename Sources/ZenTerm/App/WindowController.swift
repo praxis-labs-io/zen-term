@@ -808,9 +808,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             arriving: arriving, isCovered: { [weak self] in self?.isTabCovered ?? false },
             machine: { ShellMachine.on(id, among: machines()) },
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
-            startSurface: paneLauncher.start(
-                labels: ServerLabel.forPane(tab: key, workspace: workspace.key),
-                rerun: MachineRecipes.rerun(tab: key, of: workspace)),
+            startSurface: workspacesCoordinator.surfaceStart(tab: key, madeIn: workspace),
             pageFolders: pageFolders)
         c.takeRecipe(tab, at: index)
         c.pinnedTitle = tab?.name
@@ -834,7 +832,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case slide(from: SlideEdge)
     }
 
-    private func mount(_ transition: MountTransition, then finished: @escaping () -> Void = {}) {
+    func mount(_ transition: MountTransition, then finished: @escaping () -> Void = {}) {
         guard let canvas = activeController?.view else {
             unmountCanvas()
             return finished()
@@ -1170,12 +1168,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     private func moveActiveTab(_ delta: Int) {
         let workspace = activeWorkspace
-        guard !offline.refuses(workspace, .move), let id = workspace.activeID, workspace.move(id, by: delta) else {
-            return
-        }
-        Log.info("tab moved", category: .tabs)
-        renderTabBar()
-        onLayoutChanged?()
+        guard !offline.refuses(workspace, .move), let id = workspace.activeID else { return }
+        workspacesCoordinator.stepTab(id, by: delta)
     }
 
     private func openRenameTab(_ id: TabID) {
@@ -1277,7 +1271,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         attentionCoordinator.renderAttention()
     }
 
-    private func closeWorkspace(_ workspace: WorkspaceController, by closer: TerminalCloser) {
+    func closeWorkspace(_ workspace: WorkspaceController, by closer: TerminalCloser) {
         Log.info("workspace closed", category: .workspace)
         let current = order
         guard current.navigableWorkspaces.contains(workspace.id) else { return }

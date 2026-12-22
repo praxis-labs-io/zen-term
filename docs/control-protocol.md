@@ -338,6 +338,24 @@ anything in it is running, or when it is the window's last workspace.
 
 `args`: `tab`. Shows it, switching its window to its workspace first.
 
+### `tab.move`
+
+`args`: `tab`, and one of `step` (not 0) or `workspace`. `step` moves the tab that many places right in
+its tab bar, left when negative, and stops at the end. `workspace` moves it to the end of that
+workspace's tab bar, in the same window and on the same machine. The tab keeps its address, panes,
+drawers, Scratch and floats, and its programs keep running. Its old workspace closes when it was the last
+tab there. The active workspace and tab stay as they are unless `focus` is true, which shows the moved
+tab. A move of the tab that is showing leaves the view on its old workspace, unless that closed it. Answers the workspace the tab
+is in and its tabs, leftmost first. `bad_request` without exactly one of `step` and `workspace`.
+`not_found` for a tab or workspace that is not open. `ambiguous` for a title two workspaces have.
+`refused` when the tab is already at that end or in that workspace, when the workspace is in another window
+or on another machine, or when the tab's machine is not connected.
+
+```json
+{"window":"w1","workspace":"api","folder":"/Users/me/src/api",
+  "tabs":[{"id":"w1.t1","title":"api"},{"id":"w1.t3","title":"tests"}]}
+```
+
 ### `tab.rename`
 
 `args`: `tab`, `title` (required). An empty `title` gives the tab back the title its
