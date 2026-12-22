@@ -342,6 +342,24 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
+    func test_theScratchCommandOverTheLayout_swapsAHiddenScratchsPaneIntoTheFocusedPlace() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let scratch = try XCTUnwrap(c.floats.scratch(in: id)?.token)
+        c.handle(.splitVertical)
+        let before = tiled(tab)
+        let focused = try XCTUnwrap(tab.focusedPaneToken)
+
+        c.handle(.movePaneToScratch)
+
+        XCTAssertEqual(tiled(tab), before.map { $0 == focused ? scratch : $0 })
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, focused)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
     func test_aPaneSwapsWithAnotherTabsScratch_andEachRefusalLeavesItInPlace() throws {
         let c = makeWindow()
         let source = try api(in: c)

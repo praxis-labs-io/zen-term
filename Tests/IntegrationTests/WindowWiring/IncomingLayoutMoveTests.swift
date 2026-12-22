@@ -210,6 +210,35 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         XCTAssertFalse(c.floats.isOpen)
     }
 
+    func test_anotherMacsPageMoveIntoScratch_keepsThePage_andATabItOpensRestoresItsOwn() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+        let anchor = try XCTUnwrap(c.controller(id)?.focusedPaneToken)
+        let token = try XCTUnwrap(
+            c.openPage(PageLaunch(address: "about:blank"), beside: anchor, in: id, toward: .right, cwd: nil))
+        let page = try XCTUnwrap(c.page(token: token)?.page.page)
+        let key = UUID()
+
+        try applyDocument { workspaces in
+            let terminals = workspaces[0].tabs[0].panes.terminals
+            workspaces[0].tabs[0].panes = .leaf(terminals[0])
+            workspaces[0].tabs[0].scratch = terminals[1]
+            workspaces[0].tabs.append(
+                LayoutDocument.Tab(
+                    key: key, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp")),
+                    drawers: LayoutDocument.Drawers(),
+                    scratch: LayoutDocument.Terminal(
+                        cwd: "/tmp", page: LayoutDocument.Page(url: "about:blank", token: 9088)),
+                    floats: []))
+        }
+
+        XCTAssertEqual(c.floats.scratch(in: id)?.token, token)
+        XCTAssertTrue(c.floats.scratch(in: id)?.page === page)
+        let opened = try XCTUnwrap(c.allTabIDs.first { c.controller($0)?.key == key })
+        XCTAssertEqual(c.floats.scratch(in: opened)?.token, 9088)
+        XCTAssertNotNil(c.floats.scratch(in: opened)?.page)
+    }
+
     func test_anotherMacsPageMoveBetweenOpenTabs_keepsThePage() throws {
         let c = makeWindow()
         let from = try XCTUnwrap(c.activeWorkspace.activeID)
