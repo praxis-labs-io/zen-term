@@ -417,6 +417,7 @@
 #                        flip_vertical reverses a column, flip_horizontal a row)
 #   new_tab  new_window  close_tab  close_window  prev_tab  next_tab  select_tab_1 … select_tab_9
 #   move_tab_left  move_tab_right
+#   move_pane_to_new_tab  (no default binding; the focused pane leaves its tab for a new one, still running)
 #   rename_tab          (no default binding; double-click a tab, or use the palette)
 #   toggle_sidebar  toggle_bottom_drawer  toggle_right_drawer  toggle_focus_mode  fill_screen
 #   focus_sidebar       (no default binding; ⌘⌥← past the leftmost pane gets there too)

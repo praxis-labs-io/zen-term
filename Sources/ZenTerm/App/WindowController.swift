@@ -796,7 +796,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
         config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
-        focusedPane: Int = 0, mainPane: Int? = 0, page: PageLaunch? = nil
+        focusedPane: Int = 0, mainPane: Int? = 0, page: PageLaunch? = nil, arriving: PaneInTransit? = nil
     ) -> TabController {
         let tab = index.flatMap { index in ws.flatMap { $0.tabs.indices.contains(index) ? $0.tabs[index] : nil } }
         let mainCommand =
@@ -805,7 +805,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor, initialPage: page,
-            isCovered: { [weak self] in self?.isTabCovered ?? false },
+            arriving: arriving, isCovered: { [weak self] in self?.isTabCovered ?? false },
             machine: { ShellMachine.on(id, among: machines()) },
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
             startSurface: paneLauncher.start(
@@ -1046,9 +1046,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         ])
     }
 
-    private func newTab() {
-        addTab(cwd: ShellLaunch.newSessionCWD(focused: activeController?.sessionCWD))
-    }
+    private func newTab() { addTab(cwd: ShellLaunch.newSessionCWD(focused: activeController?.sessionCWD)) }
 
     private func addTab(cwd: URL?) {
         let workspace = activeWorkspace
@@ -1613,7 +1611,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
                 .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
-                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom:
+                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneToNewTab:
                 toastFloatBlocked()
                 return
             case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
@@ -1655,6 +1653,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeDown: active?.resize(.down)
         case .rearrangePanes(let change):
             if !offline.refuses(activeWorkspace, .move) { active?.rearrange(change) }
+        case .movePaneToNewTab: workspacesCoordinator.moveFocusedPaneToNewTab()
         case .newTab: newTab()
         case .selectTab(let n):
             let idx = n - 1

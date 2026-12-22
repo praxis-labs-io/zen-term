@@ -309,7 +309,11 @@ keeps its floor (`PaneFloor`: 320pt wide, 240pt tall), and a pane at its floor i
 from the panes past it, so a divider stops only when every pane on that side is at its floor. It changes
 ratios and swaps their constraints in place. The Move Pane, Flip, Rotate and Equalize commands, `pane.move` and
 `pane.arrange` share another, `PaneCanvasController.rearrange`: a `PaneRearrangement` runs one `PaneTree` operation and
-the new tree renders as a split's does, unless a pane would go under its floor. A split refuses
+the new tree renders as a split's does, unless a pane would go under its floor. A pane moves to another tab
+alive: `PaneCanvasController.release` and `PaneFloats.release` give up a `PaneInTransit`, which carries the live
+`PaneContent`, the token, the `SurfaceID` and the record, and `receive` on either files it in the other tab, so
+nothing detaches or restarts. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
+its terminal for the new tab and workspace, and closes a tab left with no tiled pane. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.

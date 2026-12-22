@@ -114,6 +114,24 @@ final class PaneFloats: NSObject {
         onPaneTokensReleased?([token])
     }
 
+    func release(token: Int) -> PaneInTransit? {
+        guard let index = entries.firstIndex(where: { $0.token == token }) else { return nil }
+        let entry = entries.remove(at: index)
+        return PaneInTransit(
+            content: .terminal(entry.surface), token: token, surfaceID: entry.surfaceID,
+            cwd: entry.surface.currentDirectory ?? entry.cwd, record: entry.record, launch: entry.launch)
+    }
+
+    func receive(_ float: PaneInTransit) {
+        guard let surface = float.content.terminal, let surfaceID = float.surfaceID, let launch = float.launch
+        else { return }
+        surface.delegate = self
+        entries.append(
+            Entry(
+                token: float.token, surfaceID: surfaceID, surface: surface, launch: launch, cwd: float.cwd,
+                record: float.record))
+    }
+
     func shutdown(by closer: TerminalCloser) {
         for token in entries.map(\.token) { close(token: token, by: closer) }
     }

@@ -28,6 +28,7 @@ extension ReservedChord {
         case .resizeUp: return "resize_up"
         case .resizeDown: return "resize_down"
         case .rearrangePanes(let change): return change.actionToken
+        case .movePaneToNewTab: return "move_pane_to_new_tab"
         case .toggleBottomDrawer: return "toggle_bottom_drawer"
         case .toggleRightDrawer: return "toggle_right_drawer"
         case .toggleZoom: return "toggle_focus_mode"
@@ -98,7 +99,8 @@ extension ReservedChord {
         case .splitVertical, .splitHorizontal, .closePane, .closeTab, .closeWindow,
             .newTab, .newWindow, .selectTab,
             .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
-            .rearrangePanes, .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar,
+            .rearrangePanes, .movePaneToNewTab, .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen,
+            .toggleSidebar,
             .focusSidebar, .peekSidebar, .prevPane, .nextPane,
             .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree,
             .toggleCommandPalette,
@@ -206,6 +208,7 @@ extension ReservedChord {
         case "move_workspace_down": self = .moveWorkspaceDown
         case "next_waiting_agent": self = .nextWaitingAgent
         case "toggle_agent_picker": self = .toggleAgentPicker
+        case "move_pane_to_new_tab": self = .movePaneToNewTab
         case "keep_awake": self = .keepAwake
         case "keep_awake_off": self = .turnOffKeepAwake
         case "keep_awake_until_agents_finish": self = .keepAwakeUntilAgentsFinish

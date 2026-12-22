@@ -174,7 +174,7 @@ final class PaneCanvasController: NSObject {
     init(
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
-        backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil,
+        backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil, arriving: PaneInTransit? = nil,
         isCovered: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
@@ -211,6 +211,7 @@ final class PaneCanvasController: NSObject {
             mainLeaf = leaves[mainPane]
             startupCommandByLeaf[leaves[mainPane]] = initialCommand
         }
+        if layout == nil, let arriving { take(arriving, as: firstLeaf) }
         canvasView.wantsLayer = true
         canvasView.layer?.backgroundColor = NSColor.clear.cgColor
     }
@@ -227,12 +228,16 @@ final class PaneCanvasController: NSObject {
     /// Only the focused pane may hand off, so a stale or background `focus` is dropped.
     private func registerNavToken(for id: PaneID) -> Int {
         let token = NavRegistry.shared.mintToken(restoring: restoredTokenByLeaf.removeValue(forKey: id))
+        routeNav(of: token, to: id)
+        return token
+    }
+
+    private func routeNav(of token: Int, to id: PaneID) {
         tokenByLeaf[id] = token
         NavRegistry.shared.register(token: token) { [weak self] dir in
             guard let self, self.focusedPaneToken == token else { return }
             self.onSocketFocus?(dir)
         }
-        return token
     }
 
     private func navEnv(token: Int) -> [String: String] {
@@ -373,6 +378,9 @@ final class PaneCanvasController: NSObject {
             self.refreshHeaderControls(of: id, host)
         }
         header.showNotices(of: surface)
+        header.linkState = surface.linkState
+        header.sizeOwner = surface.sizeOwner
+        host.backgroundOverride = surface.backgroundOverride
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
         return host
@@ -788,6 +796,65 @@ final class PaneCanvasController: NSObject {
         canvasView.layoutSubtreeIfNeeded()
         if focusing { focusActivePane() } else { restoreKeyFocus(held) }
         return nil
+    }
+
+    func release(token: Int) -> PaneInTransit? {
+        guard let leaf = leafID(token: token), let content = registry.release(leaf) else { return nil }
+        let held = keyFocusInCanvas
+        let pane = PaneInTransit(
+            content: content, token: token, surfaceID: surfaceIDByLeaf.removeValue(forKey: leaf),
+            cwd: content.terminal?.currentDirectory ?? cwdByLeaf[leaf], record: recordByLeaf[leaf] ?? PaneRecord(),
+            launch: launchByLeaf[leaf])
+        tokenByLeaf[leaf] = nil
+        cwdByLeaf[leaf] = nil
+        hostByLeaf[leaf] = nil
+        launchByLeaf[leaf] = nil
+        recordByLeaf[leaf] = nil
+        if mainLeaf == leaf { mainLeaf = nil }
+        guard let next = tree.closing(leaf) else { return pane }
+        tree = next
+        clearZoomIfLeafGone()
+        reconcileAndRender(endingRemovedBy: .agent)
+        onPanesRemoved?([leaf])
+        restoreKeyFocus(held)
+        return pane
+    }
+
+    var hasRoomForArrival: Bool { placingAtRootEnd(mintPaneID()) != nil }
+
+    func receive(_ pane: PaneInTransit) -> Bool {
+        let leaf = mintPaneID()
+        guard let next = placingAtRootEnd(leaf) else { return false }
+        let held = keyFocusInCanvas
+        take(pane, as: leaf)
+        tree = next
+        reconcileAndRender(endingRemovedBy: .agent)
+        canvasView.layoutSubtreeIfNeeded()
+        restoreKeyFocus(held)
+        return true
+    }
+
+    private func placingAtRootEnd(_ leaf: PaneID) -> PaneTree? {
+        guard zoomedLeaf == nil else { return nil }
+        canvasView.layoutSubtreeIfNeeded()
+        guard let next = tree.placing(leaf, at: .rootEnd, newSplit: mintSplitID),
+            next.root.keepsFloors(
+                in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
+        else { return nil }
+        return next
+    }
+
+    private func take(_ pane: PaneInTransit, as leaf: PaneID) {
+        registry.adopt(pane.content, as: leaf)
+        routeNav(of: pane.token, to: leaf)
+        surfaceIDByLeaf[leaf] = pane.surfaceID
+        cwdByLeaf[leaf] = pane.cwd
+        recordByLeaf[leaf] = pane.record
+        launchByLeaf[leaf] = pane.launch
+        switch pane.content {
+        case .terminal(let surface): surface.delegate = self
+        case .page(let page): page.delegate = self
+        }
     }
 
     // How far the canvas can shrink before a pane meets its floor, negative where a pane is already under it. Nil

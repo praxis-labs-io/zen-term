@@ -95,7 +95,7 @@ struct ChildStakes {
     // Children close after their parent, wherever they are in any window, so the warning has to count them first.
     static func compute(
         windows: [WindowController], owner: WindowController, closing tabs: Set<FamilyStakes.Tab>, panes: Set<Int>,
-        sparingWorkOf spared: Int?
+        sparingWorkOf spared: Int?, leaving: Set<Int> = []
     ) -> ChildStakes {
         let byWindowID = Dictionary(uniqueKeysWithValues: windows.map { ($0.windowID, $0) })
         let allPanes = windows.flatMap { window in
@@ -107,7 +107,7 @@ struct ChildStakes {
                 }
             }
             let pages = window.pages().map { Pane(window: window, tab: $0.tab, pane: $0.page) }
-            return terminals + pages
+            return (terminals + pages).filter { !leaving.contains($0.pane.token) }
         }
         let byToken = Dictionary(allPanes.map { ($0.pane.token, $0) }) { first, _ in first }
         let stakes = FamilyStakes.compute(

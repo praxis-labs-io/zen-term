@@ -201,7 +201,8 @@ public final class TerminalServer {
                     surface.delegate?.surfaceDidExit(surface, code: nil)
                     return
                 }
-                return start(surface, config, labels: labels, relaunching: true, onStart: { onFreshLaunch?(config) })
+                let current = labels.merging(link.relabels) { $1 }
+                return start(surface, config, labels: current, relaunching: true, onStart: { onFreshLaunch?(config) })
             }
             let fresh = startingFreshWhenGone ? replacement(for: config, labels: labels, onLaunch: onFreshLaunch) : nil
             let rerunning = rerun.map { rerun in
@@ -213,6 +214,39 @@ public final class TerminalServer {
             launched(
                 address, size: recorded.map { ($0.columns, $0.rows) }, in: link, config: config, isReattach: true,
                 fresh: fresh, rerun: rerunning)
+        }
+    }
+
+    /// Sets `labels` on the terminal `surface` shows, or is starting, keeping its other labels. A replacement of that
+    /// terminal takes them too. Nothing for a surface with no server terminal, and a failure is only logged.
+    public func label(_ surface: TerminalSurface, _ labels: [String: String]) {
+        guard let link = links[ObjectIdentifier(surface)] else { return }
+        link.relabels.merge(labels) { $1 }
+        addressLanded(link)
+    }
+
+    // One sender per link, so an older label never lands after a newer one.
+    func addressLanded(_ link: ServerTerminalLink) {
+        guard !link.relabels.isEmpty, link.address != nil, !link.isRelabeling else { return }
+        link.isRelabeling = true
+        Task {
+            defer { link.isRelabeling = false }
+            var sent: (address: String, labels: [String: String])?
+            var attempt = 0
+            while let address = link.address, sent?.address != address || sent?.labels != link.relabels {
+                let labels = link.relabels
+                do {
+                    try await connection.label(address, labels)
+                    sent = (address, labels)
+                } catch let error as ServerError where Self.isWaitedOut(error) && links[link.key] === link {
+                    let delay = attachRetryDelays[min(attempt, attachRetryDelays.count - 1)]
+                    attempt += 1
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    await reconnect(within: delay)
+                } catch {
+                    return Log.warning("labels of \(address) not set: \(error)", category: .surface)
+                }
+            }
         }
     }
 

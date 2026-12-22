@@ -1,5 +1,7 @@
 import AppLog
 import Foundation
+import ServerKit
+import TabKit
 import TerminalKit
 import WorktreeKit
 
@@ -153,5 +155,120 @@ final class WindowWorkspacesCoordinator {
         if let config { workspace.select(tabs[config.focus.tab]) }
         owner.renderTabBar()
         return workspace
+    }
+
+    func moveFocusedPaneToNewTab() {
+        let workspace = owner.activeWorkspace
+        guard !owner.offline.refuses(workspace, .move), let tab = workspace.activeController else { return }
+        guard let pane = tab.focusedTiledPane else { return owner.toasts.show(PaneMove.Refusal.drawer.toast) }
+        movePaneByHand(pane, to: .newTab(in: nil))
+    }
+
+    func movePaneByHand(_ token: Int, to destination: PaneMove.Destination) {
+        switch movePane(token, to: destination, following: true) {
+        case .success: break
+        case .failure(.endsWork(let close)):
+            guard let tab = owner.pane(token: token)?.tab ?? owner.page(token: token)?.tab else { return }
+            owner.forms.presentConfirm(PaneMove.Refusal.confirm(ending: close), scope: .tab(tab)) { [weak self] in
+                guard let self else { return }
+                if case .failure(let refusal) = movePane(token, to: destination, following: true, force: true) {
+                    owner.toasts.show(refusal.toast)
+                }
+            }
+        case .failure(let refusal): owner.toasts.show(refusal.toast)
+        }
+    }
+
+    func movePane(
+        _ token: Int, to destination: PaneMove.Destination, following: Bool, force: Bool = false
+    ) -> Result<TabID, PaneMove.Refusal> {
+        let page = owner.page(token: token).map { (tab: $0.tab, pane: $0.page) }
+        guard let found = owner.pane(token: token) ?? page, let source = owner.controller(found.tab),
+            let from = owner.workspace(of: found.tab)
+        else { return .failure(.gone) }
+        switch found.pane.location {
+        case .drawer: return .failure(.drawer)
+        case .float: return .failure(.float)
+        case .tree: break
+        }
+        let target: TabController?
+        let to: WorkspaceController
+        switch destination {
+        case .tab(let id):
+            guard id != found.tab else { return .failure(.sameTab) }
+            guard let controller = owner.controller(id), let workspace = owner.workspace(of: id) else {
+                return .failure(.gone)
+            }
+            (target, to) = (controller, workspace)
+        case .newTab(let id):
+            guard let workspace = id.map(owner.workspace(id:)) ?? from else { return .failure(.gone) }
+            if workspace === from, source.isSinglePane { return .failure(.onlyPane) }
+            (target, to) = (nil, workspace)
+        }
+        guard to.machineID == from.machineID else {
+            return .failure(.otherMachine(to.machineID.map(MachineNames.name)))
+        }
+        if let machine = from.machineID.map(MachineNames.name), owner.offline.offlineState(from) != nil {
+            return .failure(.offline(machine))
+        }
+        if let target {
+            owner.layOutUnmounted(target)
+            switch target.arrivalRefusal {
+            case .focusMode?: return .failure(.focusMode)
+            case .some: return .failure(.noRoom)
+            case nil: break
+            }
+        }
+        let emptiesTab = source.isSinglePane
+        let leaving = Set([token] + source.floats(following: token))
+        if emptiesTab, !force,
+            let stakes = owner.controlCoordinator.closeStakes(tab: found.tab, leaving: leaving), stakes.needsForce
+        {
+            return .failure(.endsWork(stakes.refusal(closing: "that tab")))
+        }
+        guard let moved = source.release(pane: token) else { return .failure(.notStarted) }
+        Log.info("pane moved to another tab", category: .panes)
+        for float in moved.floats { float.surfaceID.map(owner.floats.hidePane) }
+        let landed: TabID
+        if case .tab(let id) = destination, let target, target.receive(moved.pane, floats: moved.floats) {
+            landed = id
+        } else {
+            landed = openTab(holding: moved.pane, floats: moved.floats, in: to)
+        }
+        let arrived = [moved.pane] + moved.floats
+        for surface in arrived.compactMap(\.surfaceID) {
+            owner.attentionCoordinator.takeDownNotice(of: surface)
+            owner.attentionCoordinator.move(surface, to: landed)
+        }
+        let labels = ServerLabel.forPane(tab: owner.controller(landed)?.key, workspace: to.key)
+        for surface in arrived.compactMap(\.content.terminal) { owner.terminalServer?.label(surface, labels) }
+        if following {
+            owner.reveal(landed)
+            owner.controller(landed)?.focusPane(token: token)
+        }
+        if emptiesTab { owner.removeTab(found.tab, by: .agent) }
+        owner.refreshWorkspaceNames()
+        owner.renderTabBar()
+        owner.attentionCoordinator.renderAttention()
+        owner.attentionCoordinator.renderAgents()
+        refreshPalette()
+        owner.onLayoutChanged?()
+        return .success(landed)
+    }
+
+    private func openTab(
+        holding pane: PaneInTransit, floats: [PaneInTransit], in workspace: WorkspaceController
+    ) -> TabID {
+        Log.info("tab opened", category: .tabs)
+        let id = owner.mintTabID()
+        workspace.append(id)
+        let controller = owner.makeController(
+            cwd: pane.cwd ?? workspace.folder, in: workspace, tab: nil, mainPane: nil, arriving: pane)
+        workspace.setController(controller, for: id)
+        owner.wire(controller, id: id)
+        controller.start()
+        controller.receive(floats: floats)
+        owner.layOutUnmounted(controller)
+        return id
     }
 }
