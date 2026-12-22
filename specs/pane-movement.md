@@ -41,6 +41,21 @@ A page pane moves under every rule a terminal pane does.
 - **A tab's recipe main pane stays the same pane** through a move inside the tab.
 - **No undo.** Another move reverses a move.
 
+## A second Mac
+
+**A second Mac applies a move as a move.** A move behaves as defined on the Mac that made it, and a Mac that has
+the same layout open ends in the same place with its live state kept: pane tokens, Scratch, drawers, floats, an
+agent's waiting state and a page's loaded document.
+
+- A Mac receives the whole layout, not the move. It compares one container at a time, so a tab or pane that changed
+  container reads as one removed and one added, and is rebuilt.
+- **An incoming layout relocates before it compares.** A tab or pane this Mac has open, which the layout lists in
+  another container, is handed over live first, by the handover a local move uses. The comparison then creates only
+  what is new and removes only what is gone.
+- **Across two windows on the receiving Mac** a live handover is not required. The window losing the thing lets go
+  first, then the other rebuilds it, so tokens hold and Scratch is adopted. The tab redraws.
+- Two Macs changing one thing at once is a merge, and the stored arrangement wins.
+
 ## The tiled layout
 
 `PaneNode` stays a binary tree, in memory, in `LayoutDocument` and in the merge. The operations below work on a
