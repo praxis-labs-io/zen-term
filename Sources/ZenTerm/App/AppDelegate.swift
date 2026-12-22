@@ -1086,11 +1086,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let gained = Dictionary(restored.map { ($0.layout.key, $0) }) { first, _ in first }
             let holding = { (wc: WindowController) in !wc.layout(address: address) { $0.machineID == machine }.isEmpty }
             let target = self.windows.first(where: holding) ?? self.keyController() ?? self.windows.first
-            for wc in self.windows {
-                wc.apply(
-                    document.workspaces, on: machine, opening: wc === target ? opening : [], gaining: gained,
-                    address: address, detach: { server.detach($0) })
-            }
+            IncomingLayout(
+                workspaces: document.workspaces, machine: machine, opening: opening, gaining: gained, address: address,
+                detach: { server.detach($0) }
+            ).apply(to: self.windows, openingIn: target)
         }
     }
 

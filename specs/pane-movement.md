@@ -63,13 +63,20 @@ A page pane moves under every rule a terminal pane does.
 the same layout open ends in the same place with its live state kept: pane tokens, Scratch, drawers, floats, an
 agent's waiting state and a page's loaded document.
 
-- A Mac receives the whole layout, not the move. It compares one container at a time, so a tab or pane that changed
-  container reads as one removed and one added, and is rebuilt.
+- A Mac receives the whole layout, not the move.
 - **An incoming layout relocates before it compares.** A tab or pane this Mac has open, which the layout lists in
   another container, is handed over live first, by the handover a local move uses. The comparison then creates only
-  what is new and removes only what is gone.
-- **Across two windows on the receiving Mac** a live handover is not required. The window losing the thing lets go
-  first, then the other rebuilds it, so tokens hold and Scratch is adopted. The tab redraws.
+  what is new and removes only what is gone. A float its own tab's tree now lists is one of these.
+- **A thing its own container still lists stays**, so one a merge left in two places does not move.
+- **An incoming move is never refused.** It ignores `PaneFloor` and Focus Mode in the tab it enters, and Focus Mode
+  in the tab it leaves ends only when the zoomed pane is the one that left.
+- **Across two windows on the receiving Mac** the window losing the thing lets go first, then the other rebuilds it
+  under the same tokens and adopts its Scratch. The tab redraws, a page loads again, a waiting agent reads idle until
+  its next event, and a page an agent floated is lost. No window closes before the other holds what it lost.
+- **Rebuilt, not moved:** a pane whose terminal address has not landed, a terminal the layout also lists in a drawer unless
+  its own tab's tree has it,
+  a page whose token the layout lists twice, and a pane moved into or out of a drawer. Ticket 4 settles drawers and
+  Scratch.
 - Two Macs changing one thing at once is a merge, and the stored arrangement wins.
 
 ## The tiled layout
@@ -294,11 +301,8 @@ A pane is matched across Macs by its terminal address or page token.
 - **Known gap:** a pane moved into a tab the other Mac closed in the same interval is lost from the layout.
 - A page counts as moved twice only when the base copy has it, since each Mac mints its own page tokens and two
   new pages can share one.
-- **One Mac moving a tab to another workspace:** the tab ends in the target alone. Another Mac with it open in the
-  same window moves it still running, with its drawers, Scratch and floats.
-- **One Mac moving a tab between workspaces another Mac has in different windows:** the other Mac rebuilds the tab.
-  Its Scratch is lost until a relaunch, and its pane tokens can change. Programs keep running. This is inferred from
-  the code and has not been run.
+- **One Mac moving a tab to another workspace:** the tab ends in the target alone. "A second Mac" says how another
+  Mac with it open shows the move.
 - **One Mac moving a tab while another adds a pane to it:** the merge keeps two tabs under one key. The target
   holds the moved tab. The source holds a tab with only the added pane, so no pane is lost. Tabs merge inside one
   workspace, which never sees the target.

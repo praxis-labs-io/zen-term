@@ -1,6 +1,5 @@
 import AppLog
 import Foundation
-import LayoutKit
 import ServerKit
 import TabKit
 import TerminalKit
@@ -186,19 +185,6 @@ final class WindowWorkspacesCoordinator {
         owner.mount(.instant)
     }
 
-    // Open tabs another writer moved to another of `layouts`, by tab key. One its own workspace still lists stays,
-    // since a merge can leave one key in two workspaces.
-    func tabsMovedElsewhere(in layouts: [LayoutDocument.Workspace], on machine: String?) -> [UUID: TabID] {
-        let listed = Dictionary(layouts.map { ($0.key, Set($0.tabs.map(\.key))) }) { first, _ in first }
-        let everywhere = Set(listed.values.joined())
-        let moved = owner.workspaces.filter { $0.machineID == machine }.flatMap { workspace in
-            workspace.tabIDs.compactMap { id in workspace.controller(id).map { ($0.key, id) } }.filter { key, _ in
-                everywhere.contains(key) && listed[workspace.key]?.contains(key) != true
-            }
-        }
-        return Dictionary(moved) { first, _ in first }
-    }
-
     // zen and a relaunch read a terminal's workspace from its labels, and `zen workspace close` ends by them.
     private func relabel(_ controller: TabController, tab id: TabID, into workspace: WorkspaceController) {
         let labels = ServerLabel.forPane(tab: controller.key, workspace: workspace.key)
@@ -339,13 +325,7 @@ final class WindowWorkspacesCoordinator {
         } else {
             landed = openTab(holding: moved.pane, floats: moved.floats, in: to)
         }
-        let arrived = [moved.pane] + moved.floats
-        for surface in arrived.compactMap(\.surfaceID) {
-            owner.attentionCoordinator.takeDownNotice(of: surface)
-            owner.attentionCoordinator.move(surface, to: landed)
-        }
-        let labels = ServerLabel.forPane(tab: owner.controller(landed)?.key, workspace: to.key)
-        for surface in arrived.compactMap(\.content.terminal) { owner.terminalServer?.label(surface, labels) }
+        settle([moved.pane] + moved.floats, in: landed, of: to)
         if following {
             owner.reveal(landed)
             owner.controller(landed)?.focusPane(token: token)
@@ -358,6 +338,16 @@ final class WindowWorkspacesCoordinator {
         refreshPalette()
         owner.onLayoutChanged?()
         return .success(landed)
+    }
+
+    // Panes that changed tab keep their attention, and their terminals take the new tab's labels.
+    func settle(_ arrived: [PaneInTransit], in tab: TabID, of workspace: WorkspaceController) {
+        for surface in arrived.compactMap(\.surfaceID) {
+            owner.attentionCoordinator.takeDownNotice(of: surface)
+            owner.attentionCoordinator.move(surface, to: tab)
+        }
+        let labels = ServerLabel.forPane(tab: owner.controller(tab)?.key, workspace: workspace.key)
+        for surface in arrived.compactMap(\.content.terminal) { owner.terminalServer?.label(surface, labels) }
     }
 
     private func openTab(

@@ -313,7 +313,8 @@ the new tree renders as a split's does, unless a pane would go under its floor. 
 alive: `PaneCanvasController.release` and `PaneFloats.release` give up a `PaneInTransit`, which carries the live
 `PaneContent`, the token, the `SurfaceID` and the record, and `receive` on either files it in the other tab, so
 nothing detaches or restarts. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
-its terminal for the new tab and workspace, and closes a tab left with no tiled pane. A split refuses
+its terminal for the new tab and workspace, and closes a tab left with no tiled pane. An incoming layout uses the
+same release. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.
@@ -1966,9 +1967,12 @@ reports none.
   connected reread that slot, and a machine coming back then writes what changed here while it
   was away. An event at the slot's version is the echo of its own write. A reread that changes the
   stored copy, or a write that merged onto another writer's change, shows that copy live through
-  `AppDelegate.applyLayout`, one document at a time. A tab open here that the document lists in another
-  of the window's workspaces, and no longer in its own, moves there still running before anything restores or
-  closes (`WindowWorkspacesCoordinator.tabsMovedElsewhere`). A new workspace builds as a restore builds
+  `AppDelegate.applyLayout`, one document at a time. `IncomingLayout`
+  first hands over what moved: `LayoutRelocation` plans, from the document and what every window shows, each open tab,
+  tiled pane and float the document lists in another container and no longer in its own. Then every window
+  releases, places and closes in turn (`WindowLayoutChange`), so nothing closes before its new container holds it. A
+  released pane waits live in `LayoutTransit`, and the tree or floats that list it take it from there. A thing that
+  changes window is detached instead and built again under the same token, and its Scratch is adopted. A new workspace builds as a restore builds
   it, in the window holding its machine's others, else the key window. Each window's workspaces take the
   document's order. Windows that share a machine cannot show that order across them, so a launch takes their order as
   its slot's base and never writes it as a reorder. A workspace or tab the
@@ -1976,9 +1980,9 @@ reports none.
   detached first so no terminal ends. A workspace gaining a tab resolves as a restore resolves
   it, so the tab takes its config. A pane the document adds, and at launch every pane of another
   machine's workspace, takes the token its terminal's `zen.pane` label carries, the one the Mac that added it gave it, unless a live pane here holds
-  it. A kept tab takes the document's pane tree, and a float there whose terminal that tree holds
-  detaches and closes, so the tree's pane reattaches to it under the float's token: `PaneCanvasController.apply` keeps the pane and
-  surface of each address that stays, attaches each new address, and detaches each pane that left.
+  it. A kept tab takes the document's pane tree: `PaneCanvasController.apply` keeps the pane and
+  surface of each address that stays, takes each one `LayoutTransit` holds, attaches each new address, and detaches
+  each pane that left.
   The tab then takes its main pane from the document's recipe, and keeps its own when the document
   holds no recipe.
   A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens

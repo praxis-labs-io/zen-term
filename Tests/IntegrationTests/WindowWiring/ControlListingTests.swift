@@ -118,7 +118,8 @@ final class ControlListingTests: WindowTestCase {
         let shown = c.layout(address: { _ in nil })
         XCTAssertEqual(shown.count, 2)
 
-        c.apply(Array(shown.reversed()), on: nil, address: { _ in nil }, detach: { _ in })
+        IncomingLayout(workspaces: shown.reversed(), machine: nil, address: { _ in nil }, detach: { _ in })
+            .apply(to: [c], openingIn: c)
 
         XCTAssertEqual(c.layout(address: { _ in nil }).map(\.key), shown.map(\.key).reversed())
     }
