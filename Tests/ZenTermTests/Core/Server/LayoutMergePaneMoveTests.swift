@@ -1,0 +1,157 @@
+import Foundation
+import LayoutKit
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+struct LayoutMergePaneMoveTests {
+    typealias Workspace = LayoutDocument.Workspace
+    typealias Tab = LayoutDocument.Tab
+    typealias Pane = LayoutDocument.Pane
+
+    private static func leaf(_ address: String) -> Pane {
+        .leaf(LayoutDocument.Terminal(cwd: "/a", terminal: address))
+    }
+
+    private static func row(_ addresses: String...) -> Pane {
+        addresses.dropFirst().reduce(leaf(addresses[0])) { .split(axis: .vertical, ratio: 0.5, a: $0, b: leaf($1)) }
+    }
+
+    private static func float(_ address: String) -> LayoutDocument.Float {
+        LayoutDocument.Float(pane: LayoutDocument.Terminal(cwd: "/a", terminal: address))
+    }
+
+    private static func tab(_ panes: Pane, floats: [LayoutDocument.Float] = []) -> Tab {
+        Tab(key: UUID(), name: nil, panes: panes, drawers: LayoutDocument.Drawers(), floats: floats, recipe: nil)
+    }
+
+    private static func showing(_ tab: Tab, _ panes: Pane, floats: [LayoutDocument.Float] = []) -> Tab {
+        var tab = tab
+        tab.panes = panes
+        tab.floats = floats
+        return tab
+    }
+
+    private static func workspace(_ folder: String, _ tabs: [Tab]) -> Workspace {
+        Workspace(
+            key: UUID(), folder: folder, configured: false, name: nil, pinnedName: nil, worktree: nil, tabs: tabs)
+    }
+
+    private static func holding(_ workspace: Workspace, _ tabs: [Tab]) -> Workspace {
+        var workspace = workspace
+        workspace.tabs = tabs
+        return workspace
+    }
+
+    private static func merged(base: [Workspace], mine: [Workspace], stored: [Workspace]) -> [Workspace] {
+        LayoutMerge.merged(
+            base: LayoutDocument(workspaces: base), mine: LayoutDocument(workspaces: mine),
+            stored: LayoutDocument(workspaces: stored)
+        ).workspaces
+    }
+
+    private static func tiled(in workspaces: [Workspace]) -> Set<String> {
+        Set(workspaces.flatMap(\.tabs).flatMap(\.panes.terminals).compactMap(\.terminal))
+    }
+
+    private static func places(of address: String, in workspaces: [Workspace]) -> [UUID] {
+        workspaces.flatMap(\.tabs).flatMap { tab in
+            (tab.panes.terminals + tab.floats.map(\.pane)).filter { $0.terminal == address }.map { _ in tab.key }
+        }
+    }
+
+    private let source = tab(row("t1", "t2"))
+    private let target = tab(leaf("t3"))
+    private let other = tab(leaf("t5"))
+
+    @Test func aPaneMovedToAnotherTabOnOneSideIsHeldOnce_whileTheOtherSideSplitsBothTabs() {
+        let base = Self.workspace("/a", [source, target])
+        let moved = Self.holding(
+            base, [Self.showing(source, Self.leaf("t1")), Self.showing(target, Self.row("t3", "t2"))])
+        let split = Self.holding(
+            base, [Self.showing(source, Self.row("t1", "t2", "t4")), Self.showing(target, Self.row("t3", "t6"))])
+
+        for (mine, stored) in [(moved, split), (split, moved)] {
+            let merged = Self.merged(base: [base], mine: [mine], stored: [stored])
+
+            #expect(Self.places(of: "t2", in: merged) == [target.key])
+            #expect(Self.tiled(in: merged) == ["t1", "t2", "t3", "t4", "t6"])
+        }
+    }
+
+    @Test func aPaneMovedToAnotherWorkspaceIsHeldOnce_andTheTabItEmptiedGoes() {
+        let lone = Self.tab(Self.leaf("t7"))
+        let from = Self.workspace("/a", [source, lone])
+        let to = Self.workspace("/b", [target])
+        let mine = [Self.holding(from, [source]), Self.holding(to, [Self.showing(target, Self.row("t3", "t7"))])]
+
+        let merged = Self.merged(base: [from, to], mine: mine, stored: [from, to])
+
+        #expect(merged == mine)
+        #expect(Self.places(of: "t7", in: merged) == [target.key])
+    }
+
+    @Test func aPaneTwoSidesMovedToDifferentTabsStaysWhereTheStoredCopyHasIt() {
+        let base = Self.workspace("/a", [source, target, other])
+        let left = Self.showing(source, Self.leaf("t1"))
+        let mine = Self.holding(base, [left, Self.showing(target, Self.row("t3", "t2")), other])
+        let stored = Self.holding(base, [left, target, Self.showing(other, Self.row("t5", "t2"))])
+
+        let merged = Self.merged(base: [base], mine: [mine], stored: [stored])
+
+        #expect(Self.places(of: "t2", in: merged) == [other.key])
+        #expect(merged == [stored])
+    }
+
+    @Test func anAgentFloatTwoSidesMovedWithItsPaneStaysWhereTheStoredCopyHasIt() {
+        let agent = Self.showing(source, Self.row("t1", "t2"), floats: [Self.float("t9")])
+        let base = Self.workspace("/a", [agent, target, other])
+        let left = Self.showing(source, Self.leaf("t1"))
+        let mine = Self.holding(
+            base, [left, Self.showing(target, Self.row("t3", "t2"), floats: [Self.float("t9")]), other])
+        let stored = Self.holding(
+            base, [left, target, Self.showing(other, Self.row("t5", "t2"), floats: [Self.float("t9")])])
+
+        let merged = Self.merged(base: [base], mine: [mine], stored: [stored])
+
+        #expect(Self.places(of: "t9", in: merged) == [other.key])
+        #expect(merged == [stored])
+    }
+
+    @Test func aTabLeftWithNoPaneByTheStoredCopysMoveGoes() {
+        let base = Self.workspace("/a", [source, other])
+        let left = Self.showing(source, Self.leaf("t1"))
+        let mine = Self.holding(base, [left, other, Self.tab(Self.leaf("t2"))])
+        let stored = Self.holding(base, [left, Self.showing(other, Self.row("t5", "t2"))])
+
+        #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
+    }
+
+    @Test func aWorkspaceWhoseLastTabIsLeftWithNoPaneGoes() {
+        let from = Self.workspace("/a", [source, other])
+        let to = Self.workspace("/b", [target])
+        let left = Self.showing(source, Self.leaf("t1"))
+        let mine = [Self.holding(from, [left, other]), Self.holding(to, [Self.showing(target, Self.leaf("t2"))])]
+        let stored = [Self.holding(from, [left, Self.showing(other, Self.row("t5", "t2"))]), to]
+
+        let merged = Self.merged(base: [from, to], mine: mine, stored: stored)
+
+        #expect(merged == [stored[0]])
+    }
+
+    @Test func theMainPaneStaysTheSamePane_whenAPaneBeforeItIsHeldElsewhere() {
+        let recipe = { (index: Int) in LayoutDocument.Recipe(tab: 0, mainPane: index) }
+        var main = Self.showing(target, Self.leaf("t3"))
+        main.recipe = recipe(0)
+        let base = Self.workspace("/a", [source, main, other])
+        let left = Self.showing(source, Self.leaf("t1"))
+        var arrived = Self.showing(main, Self.row("t2", "t3"))
+        arrived.recipe = recipe(1)
+        let mine = Self.holding(base, [left, arrived, other])
+        let stored = Self.holding(base, [left, main, Self.showing(other, Self.row("t5", "t2"))])
+
+        #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
+    }
+}
