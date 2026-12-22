@@ -5,6 +5,7 @@ import PaneKit
 final class PaneDrag {
     enum Target: Equatable {
         case slot(PaneSlot)
+        case drawer(DrawerEdge)
     }
 
     struct Answer: Equatable {

@@ -84,7 +84,7 @@ final class TabPaneDragTests {
         ("a", 1490.0, 300.0, "[b a {c d}]"),
         ("a", 1700.0, 500.0, "[b {c a d}]"),
         ("c", 5.0, 500.0, "[c a b d]"),
-        ("a", 1000.0, 985.0, "{[b {c d}] a}"),
+        ("a", 1000.0, 960.0, "{[b {c d}] a}"),
     ])
     func aDropPutsThePaneInTheSlotUnderThePointer_whereThePreviewShowedIt(
         _ pane: String, x: Double, y: Double, gives expected: String

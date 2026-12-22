@@ -791,15 +791,18 @@ final class PaneCanvasController: NSObject {
         return adopt(next, focusing: focusing)
     }
 
-    // The slot under `point`, in `view`'s coordinates from its top left, and what dropping the pane there does.
-    func drop(of token: Int, at point: CGPoint, in view: NSView) -> (slot: PaneSlot, drop: PaneDrop)? {
-        guard zoomedLeaf == nil, let leaf = leafID(token: token) else { return nil }
-        let bounds = PaneGeometry.flipped(canvasView, in: view)
+    // The slot under `point`, in `view`'s coordinates from its top left, and what dropping the pane there does. The
+    // layout takes drops inside `area` and fills `room` once the pane has left where it was. A pane outside the
+    // layout arrives.
+    func drop(
+        of token: Int, at point: CGPoint, in view: NSView, within area: CGRect, landingIn room: CGRect
+    ) -> (slot: PaneSlot, drop: PaneDrop)? {
+        guard zoomedLeaf == nil else { return nil }
+        let leaf = leafID(token: token)
         guard
             let slot = tree.slot(
-                at: point, dragging: leaf, frames: leafFrames(in: view), in: bounds,
-                reach: Double(Self.dropReach)),
-            let drop = tree.drop(leaf, at: slot, in: bounds, gap: Double(ChromeMetrics.panelGap))
+                at: point, dragging: leaf, frames: leafFrames(in: view), in: area, reach: Double(Self.dropReach)),
+            let drop = tree.drop(leaf ?? PaneID(nextID), at: slot, in: room, gap: Double(ChromeMetrics.panelGap))
         else { return nil }
         return (slot, drop)
     }
@@ -869,11 +872,13 @@ final class PaneCanvasController: NSObject {
         return pane
     }
 
-    func hasRoomForArrival(in size: NSSize? = nil) -> Bool { placingAtRootEnd(mintPaneID(), in: size) != nil }
+    func hasRoomForArrival(in size: NSSize? = nil, at slot: PaneSlot = .rootEnd) -> Bool {
+        placing(mintPaneID(), at: slot, in: size) != nil
+    }
 
-    func receive(_ pane: PaneInTransit) -> Bool {
+    func receive(_ pane: PaneInTransit, at slot: PaneSlot = .rootEnd) -> Bool {
         let leaf = mintPaneID()
-        guard let next = placingAtRootEnd(leaf) else { return false }
+        guard let next = placing(leaf, at: slot) else { return false }
         let held = keyFocusInCanvas
         take(pane, as: leaf)
         tree = next
@@ -883,10 +888,10 @@ final class PaneCanvasController: NSObject {
         return true
     }
 
-    private func placingAtRootEnd(_ leaf: PaneID, in size: NSSize? = nil) -> PaneTree? {
+    private func placing(_ leaf: PaneID, at slot: PaneSlot, in size: NSSize? = nil) -> PaneTree? {
         guard zoomedLeaf == nil else { return nil }
         canvasView.layoutSubtreeIfNeeded()
-        guard let next = tree.placing(leaf, at: .rootEnd, newSplit: mintSplitID),
+        guard let next = tree.placing(leaf, at: slot, newSplit: mintSplitID),
             next.root.keepsFloors(
                 in: size ?? canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
         else { return nil }

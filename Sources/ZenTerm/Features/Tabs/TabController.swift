@@ -638,23 +638,77 @@ final class TabController: NSObject {
         }
     }
 
+    private func panelFrames(in view: NSView, open: Set<DrawerEdge>) -> TabPanelFrames {
+        TabPanelFrames(
+            in: view.bounds.size, open: open, bottomRatio: bottomDrawerRatio, rightRatio: rightDrawerRatio,
+            gap: ChromeMetrics.panelGap)
+    }
+
+    // An open drawer takes a drop anywhere on it. A closed one takes it in the outermost band of its edge, and the
+    // layout's own edge is the band inside that.
     private func dropAnswer(for token: Int, at point: CGPoint, in view: NSView) -> PaneDrag.Answer? {
-        guard let (slot, drop) = paneCanvas.drop(of: token, at: point, in: view) else { return nil }
+        guard view.bounds.contains(point) else { return nil }
+        let source = drawerEdge(token: token)
+        let reach = PaneCanvasController.dropReach
+        for edge in DrawerEdge.allCases where openDrawers.contains(edge) {
+            guard let panel = drawers[edge]?.panel, PaneGeometry.flipped(panel, in: view).contains(point)
+            else { continue }
+            return edge == source ? nil : drawerAnswer(edge, for: token, in: view)
+        }
+        let closed = DrawerEdge.allCases.filter { !openDrawers.contains($0) }
+        let bands = closed.map { ($0, $0 == .bottom ? view.bounds.maxY - point.y : view.bounds.maxX - point.x) }
+        if let (edge, distance) = bands.min(by: { $0.1 < $1.1 }), distance < reach {
+            return drawerAnswer(edge, for: token, in: view)
+        }
+        let drawn = PaneGeometry.flipped(canvas, in: view)
+        var area = drawn
+        if closed.contains(.bottom) { area.size.height -= reach }
+        if closed.contains(.right) { area.size.width -= reach }
+        let room = source.map { panelFrames(in: view, open: openDrawers.subtracting([$0])).canvas } ?? drawn
+        guard let (slot, drop) = paneCanvas.drop(of: token, at: point, in: view, within: area, landingIn: room)
+        else { return nil }
         switch drop {
         case .lands(let frame):
             return PaneDrag.Answer(target: .slot(slot), shows: .preview(frame, label: nil))
         case .refused:
-            var refusing = PaneGeometry.flipped(canvas, in: view)
+            var refusing = drawn
             if case .edge(let pane, _) = slot { refusing = paneCanvas.leafFrames(in: view)[pane] ?? refusing }
             return PaneDrag.Answer(target: .slot(slot), shows: .refused(refusing))
         }
     }
 
+    private func drawerAnswer(_ edge: DrawerEdge, for token: Int, in view: NSView) -> PaneDrag.Answer? {
+        let source = drawerEdge(token: token)
+        let occupant = drawers[edge]
+        if source == nil, occupant == nil, isSinglePane {
+            return PaneDrag.Answer(target: .drawer(edge), shows: .refused(PaneGeometry.flipped(canvas, in: view)))
+        }
+        var open = openDrawers.union([edge])
+        if occupant == nil, let source { open.remove(source) }
+        guard let frame = panelFrames(in: view, open: open).drawers[edge] else { return nil }
+        return PaneDrag.Answer(
+            target: .drawer(edge), shows: .preview(frame, label: occupant.map { Self.swapLabel(naming: $0, at: edge) }))
+    }
+
+    static func swapLabel(naming occupant: Drawer, at edge: DrawerEdge) -> String {
+        let content = occupant.panel.header?.content
+        let name = [content?.name, content?.address?.name].compactMap { $0 }.first { !$0.isEmpty }
+        return "Swaps With \(name ?? (edge == .bottom ? "Bottom Drawer" : "Right Drawer"))"
+    }
+
+    // A drawer move goes the way its command does, so its confirm and its refusals are the command's.
     private func drop(_ token: Int, on target: PaneDrag.Target) {
         switch target {
         case .slot(let slot):
-            guard paneCanvas.place(token: token, at: slot) == nil else { return NSSound.beep() }
+            let refusal =
+                drawerEdge(token: token) == nil
+                ? paneCanvas.place(token: token, at: slot) : moveToLayout(drawerPane: token, at: slot)
+            guard refusal == nil else { return NSSound.beep() }
+            focusPane(token: token)
             Log.info("pane dragged to a slot", category: .panes)
+        case .drawer(let edge):
+            focusPane(token: token)
+            onHeaderControl?(.movePaneToDrawer(edge))
         }
     }
 
@@ -742,7 +796,7 @@ final class TabController: NSObject {
     }
 
     // The drawer closes, so the layout is measured with the room it gives back.
-    func moveToLayout(drawerPane token: Int) -> PaneRearrangeRefusal? {
+    func moveToLayout(drawerPane token: Int, at slot: PaneSlot = .rootEnd) -> PaneRearrangeRefusal? {
         guard let edge = drawerEdge(token: token), let panel = drawers[edge]?.panel else { return .drawer }
         exitZoomIfNeeded(animated: false)
         view.layoutSubtreeIfNeeded()
@@ -753,10 +807,10 @@ final class TabController: NSObject {
             case .right: room.width += panel.frame.width + ChromeMetrics.panelGap
             }
         }
-        guard paneCanvas.hasRoomForArrival(in: room), let pane = lift(edge) else { return .tooSmall }
+        guard paneCanvas.hasRoomForArrival(in: room, at: slot), let pane = lift(edge) else { return .tooSmall }
         settleEmptied(edge)
         view.layoutSubtreeIfNeeded()
-        guard paneCanvas.receive(pane) else {
+        guard paneCanvas.receive(pane, at: slot) else {
             put(pane, in: edge, revealing: true)
             return .tooSmall
         }
@@ -1074,7 +1128,13 @@ final class TabController: NSObject {
             onFocusRequest: { [weak self] in self?.focusDrawer(edge) }
         ).host(for: page)
         panel.translatesAutoresizingMaskIntoConstraints = false
+        panel.header?.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
         return panel
+    }
+
+    private func dragDrawer(_ edge: DrawerEdge, _ phase: PaneHeader.Drag, at point: NSPoint) {
+        guard let token = drawers[edge]?.token else { return }
+        dragPane(token, phase, at: point)
     }
 
     private func startDrawerShell(
@@ -1165,6 +1225,7 @@ final class TabController: NSObject {
             controls: drawerControls(edge),
             onControl: { [weak self] in self?.handle($0, at: edge) })
         header.showNotices(of: surface)
+        header.onDrag = { [weak self] in self?.dragDrawer(edge, $0, at: $1) }
         let panel = PanelHostView(
             content: surface.view,
             header: header,
