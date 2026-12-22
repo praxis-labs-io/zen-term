@@ -179,10 +179,10 @@ extension SurfaceFloatOverlay {
 
     convenience init(
         card: ToolFloat, surface: TerminalSurface, headerContent: PaneHeader.Content, controls: [PaneHeader.Control],
-        showsNotices: Bool, onEnd: @escaping () -> Void, onDismiss: @escaping () -> Void
+        showsNotices: Bool, onControl: @escaping (PaneHeader.Control) -> Void, onDismiss: @escaping () -> Void
     ) {
         let header = PaneHeader(content: headerContent, controls: controls) { control in
-            if control == .end { onEnd() } else { onDismiss() }
+            if control.isDecidedByWindow { onControl(control) } else { onDismiss() }
         }
         if showsNotices { header.showNotices(of: surface) }
         self.init(card: card, content: surface.view, header: header, onDismiss: onDismiss)

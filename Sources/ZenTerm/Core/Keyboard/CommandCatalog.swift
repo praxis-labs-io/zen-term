@@ -81,6 +81,7 @@ enum CommandCatalog {
         case .focusSidebar: return window("Focus Sidebar", glyph, chord)
         case .peekSidebar: return window("Peek Sidebar", glyph, chord)
         case .closePane: return pane("Close Pane", glyph, chord)
+        case .dockFloat: return pane("Dock Float", glyph, chord)
         case .closeTab: return tab("Close Tab", glyph, chord)
         case .closeWindow: return window("Close Window", glyph, chord)
         case .newTab: return tab("New Tab", glyph, chord)

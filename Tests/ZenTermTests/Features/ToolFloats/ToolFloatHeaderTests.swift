@@ -31,7 +31,7 @@ final class ToolFloatHeaderTests {
                 $2(.notARepo)
                 return .init()
             })
-        floats.onHeaderClose = { [weak self] in self?.headerCloses += 1 }
+        floats.onHeaderControl = { [weak self] _ in self?.headerCloses += 1 }
     }
 
     isolated deinit {
@@ -110,6 +110,22 @@ final class ToolFloatHeaderTests {
         #expect(surface.terminated)
         floats.toggle(.scratch)
         #expect(spawned.count == 2, "reopening starts a fresh program")
+    }
+
+    @Test func aFloatPaneThatCanDock_hasDockBesideClose_andTheWindowDecidesBoth() {
+        #expect(ToolFloat.paneHeaderControls(docks: true) == [.minimize, .dock, .end])
+        #expect(ToolFloat.paneHeaderControls(docks: false) == [.minimize, .end])
+        #expect(ToolFloat.scratch.headerControls == [.hideScratch, .end])
+        #expect(probe().headerControls == [.minimize, .end], "a tool float never docks")
+
+        #expect(PaneHeader.Control.dock.isDecidedByWindow, "the float stays open until the dock lands")
+        #expect(PaneHeader.Control.end.isDecidedByWindow)
+        #expect(!PaneHeader.Control.minimize.isDecidedByWindow)
+    }
+
+    @Test func theDockButton_isNamedByItsCommand_andReadsItsShortcutFromTheKeymap() {
+        #expect(PaneHeader.Control.dock.label == "Dock Float")
+        #expect(PaneHeader.Control.dock.shortcut == CommandCatalog.spec(for: .dockFloat).shortcut)
     }
 
     @Test func aFloatThatEndsOnDismiss_offersOnlyClose() throws {

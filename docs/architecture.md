@@ -1034,6 +1034,17 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   Its Agents row toggles it instead (`toggleAgentRow`). `close_pane` over any shown float hides
   it, so ending one takes its program exiting, `zen pane close` or the row menu's Close.
   A tab's close confirmation names a running one that is hidden.
+- **Dock turns a float pane into a tiled pane, one way.** `FloatDock` asks the terminal's server to
+  let it outlive its parent (`TerminalServer.outliveParent`: `terminal.outlive_parent`, then the
+  `zen.outlive-parent` label) before anything in the app changes, so a refusal leaves the float as
+  it was. A float on another machine than its workspace, and a tab in Focus Mode or with no room at
+  `PaneFloor`, are refused before that call. `TabController.dock` then hands the float's live
+  surface to the tree: `PaneFloats.release` gives a `PaneInTransit` and
+  `PaneCanvasController.receive` places it at `PaneSlot.rootEnd`. Nothing is released and nothing
+  reattaches, so the pane keeps its token and its `SurfaceID`, and with them its attention, its
+  Agents row and its own children. Dock Float acts only on the float pane that is showing. The
+  command palette hides a float to open, so it does not list the command: a float pane's header has
+  a Dock button (`PaneHeader.Control.dock`), and the command takes a shortcut in Settings.
 - **Every silent no-op is a toast**, throttled at 3s per kind because held chords repeat.
 - **A surface stating current state is retracted when the cause clears.**
 - **A toast never takes the keyboard.** Its buttons answer clicks only;

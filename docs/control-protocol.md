@@ -529,6 +529,26 @@ pane has no row or column to change.
 `zen pane arrange <pane>` with `--flip vertical`, `--flip horizontal`, `--rotate`, `--equalize` or
 `--equalize-all` sends it.
 
+### `pane.dock`
+
+`args`: `pane`, `focus`. Turns an agent float into a tiled pane at the end of the root run of its
+tab: the right of a row, the bottom of a column. `pane` defaults to the caller's. The terminal keeps
+running and keeps its address and token. It keeps its `parent`, so its notes still reach a live
+parent, and gains the `zen.outlive-parent` label, so it stays open when its parent closes or the agent
+above it exits. Nothing turns it back. The app first asks the terminal's server to let it outlive its
+parent, and changes nothing when that fails. Nothing takes that call back: when the tab loses its room
+or the float closes while it is out, the float stays a float that outlives its parent. The reply has the pane's token, its terminal address,
+and its new `bounds`, as `view` gives them. Focus stays where it is unless `focus` is true. A pane that is not an agent float is a `bad_request`: a tiled pane, a drawer,
+Scratch or a page. `refused` when the float runs on another machine than its workspace, when the tab
+is in Focus Mode or has no room for another pane at the floor, or when the terminal's server is older than
+`terminal.outlive_parent`, with a message that says to update it. `failed` when the float's terminal has not
+started, or the server did not answer. `zen pane dock <pane>` sends it, needs the app and prints the
+answer.
+
+```json
+{"address":"t9","pane":61,"bounds":{"x":1040,"y":0,"width":512,"height":1180}}
+```
+
 ### `page.open`
 
 `args`: `address` (required), `pane`, `dir`, `new_tab`, `float`, `drawer`, `force`, `name`, `focus`, `wait_for`,

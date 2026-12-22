@@ -177,12 +177,23 @@ Dock turns an agent float into a tiled pane that outlives its parent.
   `zen pane run --tab --outlive-parent` produces, in the parent's tab.
 - It is one way. Nothing turns a pane into an agent float. A docked pane is an ordinary pane and moves as one.
 - A float running on another machine is refused: a tab's tiled panes all run on the workspace's machine.
-- `TabController.apply` already turns a float into a tiled pane when a synced layout places its terminal in the
-  tree. Dock drives that path.
 
-**zen-server.** A terminal's `die_with_parent` is set once at creation, and `runtime.rs` ends a child that has it
-when the parent's program ends. Dock needs a verb that clears it on a live terminal. The app's own close path reads
-the `zen.outlive-parent` label, which `terminal.label` can set today.
+- Dock Float acts only on the float that is showing. The command palette closes a float to open, so the palette
+  does not list it. The float's header has a Dock button beside its close button, which is the main path, and
+  the command takes a shortcut in Settings. The button shows on an agent float only: not on Scratch or a tool
+  float, and not on a float known to run on another machine than its workspace.
+- Dock hands the float's live surface to the tree: `PaneFloats.release(token:)` gives a `PaneInTransit` and
+  `PaneCanvasController.receive(_:)` places it at `PaneSlot.rootEnd`. The token and the `SurfaceID` stay, so its
+  attention and its Agents row stay, and a waiting agent still reads as waiting. Dock does not go through
+  `TabController.apply`.
+- A tab in Focus Mode refuses, and so does a tab with no room for another pane at `PaneFloor`, each with a toast.
+- `zen pane dock` with no pane docks the caller's own float.
+
+**zen-server.** A terminal's `die_with_parent` is set at creation, and `runtime.rs` ends a child that has it when
+the parent's program ends. `terminal.outlive_parent` clears it on a live terminal. The app's own close path reads
+the `zen.outlive-parent` label, which `terminal.label` sets. Dock calls the first, sets the second, then moves the
+pane, so a refusal leaves the float as it was. A server older than the verb refuses the dock with a message that
+says to update it.
 
 ## Keyboard
 
@@ -191,7 +202,9 @@ the `zen.outlive-parent` label, which `terminal.label` can set today.
 - **Layout commands:** the five above, in the palette, unbound by default.
 - **Move Pane To:** opens the picker.
 - **Direct commands,** in the palette, unbound by default: Move Pane to New Tab, Move Pane to Bottom Drawer, Move
-  Pane to Right Drawer, Move Pane to Scratch, Dock Float.
+  Pane to Right Drawer, Move Pane to Scratch.
+- **Dock Float** is unbound by default and takes a shortcut in Settings. The palette does not list it. Its button
+  in the float's header names the shortcut, read from the keymap.
 - **Move Tab To:** opens the picker with workspace rows.
 - **Move Tab Left and Right** exist. **Move Workspace Up and Down** are new.
 
@@ -369,7 +382,7 @@ A pane is matched across Macs by its terminal address or page token.
 10. **zen-server: clear die with parent.** A verb that lets a live terminal outlive its parent.
     Done when: a child cleared this way keeps running after its parent's program ends; a child not cleared still
     ends; an older server's refusal is reported.
-11. **Dock.** Dock Float, `pane.dock`, driving `TabController.apply`.
+11. **Dock.** Dock Float, its header button and `pane.dock`, handing the float's live surface to the tree.
     Done when: a docked float is a tiled pane at the end of the root run; it survives its parent's pane closing
     and its parent agent ending; its notes still reach a live parent; a float on another machine is refused; the
     zen guide for helpers names it.

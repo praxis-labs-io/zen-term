@@ -5,7 +5,7 @@ final class SettingsKeybindsSection: SettingsSection {
     var onExitToNav: (() -> Void)?
 
     static let groups: [(String, [ReservedChord])] = [
-        ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom]),
+        ("Panes", [.splitHorizontal, .splitVertical, .closePane, .toggleZoom, .dockFloat]),
         ("Pages", PagePlacement.allCases.map { .newPage($0) }),
         (
             "Scrollback",

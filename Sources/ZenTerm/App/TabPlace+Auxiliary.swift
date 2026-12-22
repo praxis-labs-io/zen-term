@@ -23,7 +23,9 @@ extension TabPlace {
             window.forms.cancelConfirm(navigating: true)
             guard !window.isConfirmOpen else { return }
             if scratch { return window.floats.reveal(surface) }
-            if let view = tab?.surface(surface) { window.floats.showPane(view, id: surface, tab: id) }
+            guard let view = tab?.surface(surface) else { return }
+            let docks = window.controlCoordinator.runsOnWorkspaceMachine(view, in: id)
+            window.floats.showPane(view, id: surface, tab: id, docks: docks)
             return
         }
         if window.floats.isOpen { window.floats.close() }

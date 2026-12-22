@@ -19,6 +19,7 @@ extension ReservedChord {
         case .selectTab(let n): return "select_tab_\(n)"
         case .prevTab: return "prev_tab"
         case .nextTab: return "next_tab"
+        case .dockFloat: return "dock_float"
         case .moveTabLeft: return "move_tab_left"
         case .moveTabRight: return "move_tab_right"
         case .renameTab: return "rename_tab"
@@ -116,7 +117,8 @@ extension ReservedChord {
             .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
             .moveWorkspaceUp, .moveWorkspaceDown, .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake,
             .keepAwakeUntilAgentsFinish,
-            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory:
+            .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory,
+            .dockFloat:
             return false
         }
     }
@@ -147,6 +149,7 @@ extension ReservedChord {
         case "new_window": self = .newWindow
         case "prev_tab": self = .prevTab
         case "next_tab": self = .nextTab
+        case "dock_float": self = .dockFloat
         case "move_tab_left": self = .moveTabLeft
         case "move_tab_right": self = .moveTabRight
         case "rename_tab": self = .renameTab
