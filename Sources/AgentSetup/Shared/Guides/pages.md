@@ -27,9 +27,10 @@ zen pane close app                             # once you have what you need
   `fetch` the files beside it and import their modules. Don't start an http
   server for it. `url` is the served address; the header shows the file.
   The page reloads on its own when a file it requested changes or appears,
-  keeping its scroll position and what the user entered in its fields. The
-  watch covers only the files pages have requested from that folder, so
-  other writes there don't reload it.
+  keeping its scroll position and what the user entered in its fields. Give
+  each field an `id`, since fields that share a name are kept only while
+  their count stays the same. The watch covers only the files pages have
+  requested from that folder, so other writes there don't reload it.
 - A page that keeps changing, such as a tracker, can read its data from a file
   beside it and skip the reload:
   `addEventListener('zenchange', (event) => { event.preventDefault(); read(); })`

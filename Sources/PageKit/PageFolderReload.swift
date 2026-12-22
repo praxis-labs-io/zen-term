@@ -47,7 +47,8 @@ final class PageFolderReload {
         });
         """
 
-    func folderChanged(_ folder: URL) {
+    // `asking` is false when the page was asked about this change already and moved within its document since.
+    func folderChanged(_ folder: URL, asking: Bool = true) {
         guard let page, !page.hasEnded, !page.servedFolderSet.isServing, !page.coversCommittedPage,
             let made = page.readyWebView,
             let base = page.servedFolders[folder], let shown = made.url,
@@ -60,7 +61,7 @@ final class PageFolderReload {
             guard let page, let made else { return }
             let kept: PageReloadKept
             do {
-                guard case .reload(let asked) = try await page.reads.changeAnswer() else { return }
+                guard case .reload(let asked) = try await page.reads.changeAnswer(asking: asking) else { return }
                 kept = asked
             } catch PageScriptError.replaced { return } catch {
                 kept = PageReloadKept()
@@ -70,7 +71,7 @@ final class PageFolderReload {
             else { return }
             if current != shown {
                 let document = { (url: URL) in url.absoluteString.prefix { $0 != "#" } }
-                if document(current) == document(shown) { self.folderChanged(folder) }
+                if document(current) == document(shown) { self.folderChanged(folder, asking: false) }
                 return
             }
             guard page.awaited === previous, wasLoading || (!page.isNavigating && !made.isLoading) else { return }

@@ -11,7 +11,7 @@ struct PageFieldCarryTests {
     private let context = JSContext()!
 
     init() {
-        run("var window = { addEventListener() {} };")
+        run("var window = { addEventListener() {} }; var document = {}; class MutationObserver { observe() {} }")
         run(PageFieldCarry.library)
     }
 
@@ -31,13 +31,13 @@ struct PageFieldCarryTests {
             """)
     }
 
-    @Test func aFieldIsKeyedByItsId_thenItsName_thenItsPlaceAmongItsKind() throws {
+    @Test func aFieldIsKeyedByItsId_thenItsName_thenItsPlaceAndCountAmongItsKind() throws {
         let keys = run(
             """
             JSON.stringify(zenFields.keysOf([
                 { id: 'reply', name: 'body', kind: 'textarea', option: '' },
-                { id: '', name: 'pick', kind: 'radio', option: 'a' },
-                { id: '', name: 'pick', kind: 'radio', option: 'b' },
+                { id: '', name: 'pick', kind: 'checkbox', option: 'a' },
+                { id: '', name: 'pick', kind: 'checkbox', option: 'b' },
                 { id: '', name: '', kind: 'text', option: '' },
                 { id: '', name: '', kind: 'text', option: '' },
             ]))
@@ -46,18 +46,18 @@ struct PageFieldCarryTests {
         let decoded = try JSONDecoder().decode([String].self, from: Data(try #require(keys).utf8))
         #expect(
             decoded == [
-                #"["id","reply"]#0"#,
-                #"["name","radio","pick","a"]#0"#,
-                #"["name","radio","pick","b"]#0"#,
-                #"["at","text"]#0"#,
-                #"["at","text"]#1"#,
+                #"["id","reply"]#0/1"#,
+                #"["name","checkbox","pick","a"]#0/1"#,
+                #"["name","checkbox","pick","b"]#0/1"#,
+                #"["at","text"]#0/2"#,
+                #"["at","text"]#1/2"#,
             ])
     }
 
     @Test func aChangedFieldGoesBackWhereThePageShowsTheValueItHadBeforeTheEdit() {
         let answer = settled("[{ key: 'other', value: '' }, { key: 'reply', value: '' }]")
 
-        #expect(answer == #"{"puts":[{"index":1,"initial":"","value":"to a branch"}],"done":["reply"]}"#)
+        #expect(answer == #"{"puts":[{"index":1,"key":"reply","initial":"","value":"to a branch"}],"done":[]}"#)
     }
 
     @Test func aFieldThePageGaveAnotherValueKeepsIt_andWaitsForThePage() {
@@ -67,6 +67,16 @@ struct PageFieldCarryTests {
     @Test func aFieldThePersonTouchedSince_orOfAnotherShape_isLeftAlone() {
         #expect(settled("[{ key: 'reply', value: '', touched: true }]") == #"{"puts":[],"done":["reply"]}"#)
         #expect(settled("[{ key: 'ok', value: '' }]") == #"{"puts":[],"done":["ok"]}"#)
+    }
+
+    @Test func aRadioGroupWithNoChoiceStillTakesThePersonsChoice() {
+        let answer = run(
+            """
+            JSON.stringify(zenFields.settle(
+                [{ key: 'pick', initial: null, value: 'b' }], [{ key: 'pick', value: null }]))
+            """)
+
+        #expect(answer == #"{"puts":[{"index":0,"key":"pick","initial":null,"value":"b"}],"done":[]}"#)
     }
 
     @Test func aPageThatCancelsTheChangeTakesIt_andAnyOtherAnswersWithWhatItsReloadKeeps() {

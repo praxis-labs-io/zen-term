@@ -399,7 +399,10 @@ takes a change to its own HTML until something reloads it. A page that reloads t
 the person entered: `PageFieldCarry` runs in the client world, which the page's scripts cannot reach, notes a field's
 value before a trusted event changes it, and hands the changed fields and the focused one to the new document. A field
 goes back only where the new document still gives it the value it had before the edit, so a value the page changed
-since stands. A field the new document's scripts add late is waited for 5 seconds. Password and file fields are never read.
+since stands. A field is matched by its id, else its name, else its kind, with its place and count among the fields
+sharing that, so a page that adds one beside it carries neither. The new document's scripts get 5 seconds to add a
+field or give it that value. Only a text field dispatches `input` when it takes its value back, and a choice dispatches
+nothing, since a page can send on `change`. A file field, and a field that was ever a password, is never read.
 A watch that fails while a page holds its folder, as when
 the server restarted, serves the folder again, since a new server run serves it at another port and
 token. `PageServedHistory` then puts the new address in WebKit's saved history and restores that, so

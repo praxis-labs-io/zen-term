@@ -187,10 +187,13 @@ struct PageScriptReads {
         }
     }
 
-    // A page that holds the script past the deadline reloads with nothing kept.
-    func changeAnswer() async throws -> PageChangeAnswer {
-        try await races.race(within: .milliseconds(250)) { complete in
-            webView.callAsyncJavaScript(PageFieldCarry.asks, arguments: [:], in: nil, in: .defaultClient) {
+    // The page's `zenchange` listeners run inside the script, so one that renders as it takes the change has a
+    // second. A page that holds the script past that reloads with nothing kept.
+    func changeAnswer(asking: Bool) async throws -> PageChangeAnswer {
+        try await races.race(within: .seconds(1)) { complete in
+            webView.callAsyncJavaScript(
+                PageFieldCarry.asks, arguments: ["asks": asking], in: nil, in: .defaultClient
+            ) {
                 complete($0.map(PageChangeAnswer.init))
             }
         } ?? .reload(PageReloadKept())

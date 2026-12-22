@@ -486,8 +486,10 @@ one folder shares its server, which stops when the last of them closes or leaves
 history. A page showing a file of a served folder reloads when a file its pages have requested
 changes, is deleted or appears, at its scroll position, once for a burst of writes. The reload keeps the text, choices
 and focus the person left in the page's fields, except in a field the new document gives another starting value, and
-never a password or file field. Before it reloads, the page's window gets a cancelable `zenchange` event with no detail.
-A page that calls `preventDefault()` on it during dispatch is not reloaded and reads the changed file itself. The event
+never a password or file field. A field is matched by its `id`, else by its `name`, and one of several fields sharing a
+name and no `id` is not kept when their count changes. A text field that takes its value back gets an `input` event, and a checkbox, radio group or
+select gets none. Before it reloads, the page's window gets a cancelable `zenchange` event with no detail.
+A page that calls `preventDefault()` on it during dispatch is not reloaded and reads the changed file itself. A page whose listeners hold it for more than a second reloads. The event
 does not say which file changed, so a change to that page's own HTML shows only after `page.navigate` with `reload`. The watch
 reads only the files pages have requested from the folder, so a write to any other file reloads nothing. A folder the server cannot serve answers `error` with the reason. Markdown files ending in `.md` or `.markdown` render in the app's theme.
 `page.read` returns the rendered text.
