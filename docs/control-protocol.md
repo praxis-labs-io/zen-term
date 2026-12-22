@@ -516,8 +516,8 @@ or the float closes while it is out, the float stays a float that outlives its p
 and its new `bounds`, as `view` gives them. Focus stays where it is unless `focus` is true. A pane that is not an agent float is a `bad_request`: a tiled pane, a drawer,
 Scratch or a page. `refused` when the float runs on another machine than its workspace, when the tab
 is in Focus Mode or has no room for another pane at the floor, or when the terminal's server is older than
-`terminal.outlive_parent`, with a message that says to update it. `failed` when the float's terminal or a
-tiled terminal in the tab has not started, or the server did not answer. `zen pane dock <pane>` sends it, needs the app and prints the
+`terminal.outlive_parent`, with a message that says to update it. `failed` when the float's terminal has not
+started, or the server did not answer. `zen pane dock <pane>` sends it, needs the app and prints the
 answer.
 
 ```json

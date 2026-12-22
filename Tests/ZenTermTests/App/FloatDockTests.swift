@@ -1,5 +1,6 @@
 import AppKit
 import LayoutKit
+import TabKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -13,9 +14,9 @@ final class FloatDockTests {
 
     private var spawned: [RecordingSurface] = []
     private var addresses: [ObjectIdentifier: String] = [:]
-    private var reattaching: [String] = []
     private var outlived: [String] = []
-    private var detached: [TerminalSurface] = []
+    private var released: [SurfaceID] = []
+    private let attention = AttentionStore()
     private var controller: TabController?
 
     isolated deinit {
@@ -36,13 +37,17 @@ final class FloatDockTests {
             makeSurface: { [weak self] in
                 let surface = RecordingSurface()
                 self?.spawned.append(surface)
-                if let self, !self.reattaching.isEmpty {
-                    self.addresses[ObjectIdentifier(surface)] = self.reattaching.removeFirst()
-                }
                 return surface
             },
             startSurface: { _, _, _, _ in })
         self.controller = controller
+        controller.onSurfacesRegistered = { [weak self] ids in
+            for id in ids { self?.attention.register(id, tab: TabID(1)) }
+        }
+        controller.onSurfacesReleased = { [weak self] ids in
+            self?.released += ids
+            for id in ids { self?.attention.release(id) }
+        }
         controller.start()
         controller.layOutUnmounted(in: NSRect(origin: .zero, size: size))
         for (surface, terminal) in zip(spawned, panes.terminals) {
@@ -65,18 +70,11 @@ final class FloatDockTests {
         _ token: Int, in tab: TabController, workspaceMachine: String? = nil, failing error: Error? = nil
     ) async -> FloatDock.Refusal? {
         let dock = FloatDock(
-            floatArea: NSSize(width: 900, height: 600), workspaceMachine: workspaceMachine,
-            address: { [weak self] in self?.address($0) },
+            workspaceMachine: workspaceMachine, address: { [weak self] in self?.address($0) },
             outliveParent: { [weak self] address in
                 if let error { throw error }
                 self?.outlived.append(address)
-            },
-            detach: { [weak self] in self?.detached += $0 },
-            reattaching: { [weak self] terminal in
-                terminal.terminal.map { self?.reattaching.append($0) }
-                return terminal
-            },
-            adopting: { $0 })
+            })
         return await dock.dock(token, in: tab)
     }
 
@@ -110,7 +108,7 @@ final class FloatDockTests {
         #expect(last.terminal == "t9")
         #expect(abs(outer - 1.0 / 3) < 0.001)
         #expect(abs(inner - 0.5) < 0.001)
-        #expect(detached.contains { $0 === float.surface }, "the float lets go of the terminal before it closes")
+        #expect(spawned.count == 3, "no terminal starts for the docked pane")
 
         let docked = try #require(tab.paneHandles.first { $0.token == token }, "the pane keeps its token")
         #expect(docked.location == .tree)
@@ -118,7 +116,25 @@ final class FloatDockTests {
         #expect(docked.record.parent == 7, "its notes still reach its parent")
         #expect(docked.record.outlivesParent)
         #expect(!docked.closes(with: [7]), "it stays when its parent's pane closes")
-        #expect(NavRegistry.shared.isLive(token: token), "so the float's release leaves its own children open")
+        #expect(docked.surface === float.surface, "the live surface moves, and nothing reattaches")
+        #expect(docked.surfaceID == float.surfaceID)
+        #expect(released.isEmpty, "nothing is released, so its own children stay open")
+    }
+
+    @Test func aWaitingAgentIsStillWaiting_afterItsFloatDocks() async throws {
+        let tab = mountTab(Self.leaf("t1"))
+        let token = try openFloat(at: "t9", in: tab)
+        let float = try #require(tab.paneHandles.first { $0.token == token }?.surfaceID)
+        attention.ask(float, seen: false)
+        try #require(attention.agentWait(of: float) == .ask)
+
+        #expect(await dock(token, in: tab) == nil)
+
+        let docked = try #require(tab.paneHandles.first { $0.token == token })
+        #expect(docked.location == .tree)
+        #expect(docked.surfaceID.map(attention.agentWait) == .ask)
+        #expect(docked.surfaceID.map(attention.state) == .waiting)
+        #expect(attention.blockedCount == 1, "the ask is counted once, on the pane and not left on the tab")
     }
 
     @Test func aDockedFloatJoinsTheBottomOfAColumn() async throws {
@@ -149,7 +165,7 @@ final class FloatDockTests {
         #expect(await dock(token, in: tab, failing: ServerDown()) != nil)
         #expect(terminals(tab) == ["t1"])
         #expect(floats(tab) == ["t9"])
-        #expect(detached.isEmpty)
+        #expect(released.isEmpty)
         let float = try #require(tab.paneHandles.first { $0.token == token })
         #expect(float.location == .float)
         #expect(!float.record.outlivesParent)
@@ -177,7 +193,7 @@ final class FloatDockTests {
         #expect(floats(tab) == ["t9"])
     }
 
-    @Test func aTabInFocusModeOrWithAPaneThatHasNotStartedIsRefused_beforeTheServerHearsOfIt() async throws {
+    @Test func aTabInFocusModeIsRefused_andAFloatThatHasNotStarted_beforeTheServerHearsOfIt() async throws {
         let tab = mountTab(.split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")))
         let token = try openFloat(at: "t9", in: tab)
 
@@ -186,10 +202,21 @@ final class FloatDockTests {
         #expect(await dock(token, in: tab) == .focusMode)
         tab.toggleZoom()
 
-        addresses[ObjectIdentifier(spawned[1])] = nil
-        #expect(await dock(token, in: tab) == .notStarted, "a pane with no address would be started again")
+        addresses[ObjectIdentifier(try #require(spawned.last))] = nil
+        #expect(await dock(token, in: tab) == .notStarted)
         #expect(outlived.isEmpty)
-        #expect(floats(tab) == ["t9"])
+        #expect(tab.paneHandles.first { $0.token == token }?.location == .float)
+    }
+
+    @Test func aTiledPaneThatHasNotStarted_doesNotStopADock() async throws {
+        let tab = mountTab(.split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")))
+        let token = try openFloat(at: "t9", in: tab)
+        addresses[ObjectIdentifier(spawned[1])] = nil
+
+        #expect(await dock(token, in: tab) == nil)
+
+        #expect(spawned.count == 3, "the pane with no address is not started again")
+        #expect(released.isEmpty)
     }
 
     @Test func onlyAFloatDocks() async throws {

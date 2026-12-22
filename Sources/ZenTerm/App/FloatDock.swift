@@ -1,5 +1,4 @@
 import AppKit
-import LayoutKit
 import PaneKit
 import ServerKit
 import TerminalKit
@@ -19,14 +18,10 @@ struct FloatDock {
         case closed
     }
 
-    let floatArea: NSSize
     // As a terminal's address names it, nil for this Mac.
     let workspaceMachine: String?
     let address: (TerminalSurface) -> String?
     let outliveParent: (String) async throws -> Void
-    let detach: ([TerminalSurface]) -> Void
-    let reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
-    let adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
 
     // The server call is the one step that fails for a reason the app cannot see first, so it runs before the float
     // changes, and a float it refused stays as it was. Nothing takes the call back, so a tab that fills while it is
@@ -38,7 +33,7 @@ struct FloatDock {
         guard let at = address(surface) else { return .notStarted }
         let machine = TerminalAddress.machine(of: at)
         guard machine == workspaceMachine else { return .otherMachine(machine) }
-        if let refusal = tab.dockRefusal(float: token, address: address) { return refusal }
+        if let refusal = tab.dockRefusal(float: token) { return refusal }
         do {
             try await outliveParent(at)
         } catch let error as OutliveParentUnsupported {
@@ -46,9 +41,7 @@ struct FloatDock {
         } catch {
             return .serverFailed(error.localizedDescription)
         }
-        return tab.dock(
-            float: token, floatArea: floatArea, address: address, detach: detach, reattaching: reattaching,
-            adopting: adopting)
+        return tab.dock(float: token)
     }
 }
 
@@ -56,7 +49,7 @@ extension FloatDock.Refusal {
     var message: String {
         switch self {
         case .notAgentFloat: "Open a float pane, then dock it."
-        case .notStarted: "A terminal in the tab has not started. Dock the float once it has."
+        case .notStarted: "The float's terminal has not started."
         case .focusMode: "The tab is in Focus Mode. Exit Focus Mode, then dock the float."
         case .otherMachine(let machine):
             "The float runs on \(machine ?? "this Mac"). A tab's panes all run on its workspace's machine."

@@ -136,6 +136,6 @@ A refusal exits 1 with a code:
 | --- | --- |
 | `bad_request` | the pane is not an agent float: it is tiled, a drawer, Scratch or a page |
 | `refused` | the float runs on another machine than its workspace, its tab is in Focus Mode or has no room for another pane, or its ZenTerm Server is older than the app and needs an update |
-| `failed` | a terminal in the tab has not started, or the server did not answer |
+| `failed` | its terminal has not started, or its server did not answer |
 | `not_found` | no pane has that name, address or token, or it closed first |
 | `ambiguous` | more than one pane has that name |

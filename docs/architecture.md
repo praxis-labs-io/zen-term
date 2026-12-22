@@ -1029,12 +1029,12 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **Dock turns a float pane into a tiled pane, one way.** `FloatDock` asks the terminal's server to
   let it outlive its parent (`TerminalServer.outliveParent`: `terminal.outlive_parent`, then the
   `zen.outlive-parent` label) before anything in the app changes, so a refusal leaves the float as
-  it was. A float on another machine than its workspace, and a tab in Focus Mode, with no room at
-  `PaneFloor` or with a tiled terminal that has no address yet, are refused before that call. `TabController.dock` then places the terminal at `PaneSlot.rootEnd` in
-  the tab's own layout and applies it through `TabController.apply`, the path a synced layout
-  takes: the float's surface detaches, and a tiled pane reattaches to the same terminal with the
-  float's token. The token is live again when the float's release reaches the window, so the
-  docked pane's own children stay open. Dock Float acts only on the float pane that is showing. The
+  it was. A float on another machine than its workspace, and a tab in Focus Mode or with no room at
+  `PaneFloor`, are refused before that call. `TabController.dock` then hands the float's live
+  surface to the tree: `PaneFloats.release` gives a `PaneInTransit` and
+  `PaneCanvasController.receive` places it at `PaneSlot.rootEnd`. Nothing is released and nothing
+  reattaches, so the pane keeps its token and its `SurfaceID`, and with them its attention, its
+  Agents row and its own children. Dock Float acts only on the float pane that is showing. The
   command palette hides a float to open, so it does not list the command: a float pane's header has
   a Dock button (`PaneHeader.Control.dock`), and the command takes a shortcut in Settings.
 - **Every silent no-op is a toast**, throttled at 3s per kind because held chords repeat.

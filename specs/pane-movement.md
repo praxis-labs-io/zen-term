@@ -153,8 +153,8 @@ Dock turns an agent float into a tiled pane that outlives its parent.
   float, and not on a float known to run on another machine than its workspace.
 - Dock hands the float's live surface to the tree: `PaneFloats.release(token:)` gives a `PaneInTransit` and
   `PaneCanvasController.receive(_:)` places it at `PaneSlot.rootEnd`. The token and the `SurfaceID` stay, so its
-  attention and its Agents row stay. Until that handover is on main, Dock applies a layout through
-  `TabController.apply`, which gives the pane a new `SurfaceID` and drops a waiting state.
+  attention and its Agents row stay, and a waiting agent still reads as waiting. Dock does not go through
+  `TabController.apply`.
 - A tab in Focus Mode refuses, and so does a tab with no room for another pane at `PaneFloor`, each with a toast.
 - `zen pane dock` with no pane docks the caller's own float.
 
@@ -336,7 +336,7 @@ A pane is matched across Macs by its terminal address or page token.
 10. **zen-server: clear die with parent.** A verb that lets a live terminal outlive its parent.
     Done when: a child cleared this way keeps running after its parent's program ends; a child not cleared still
     ends; an older server's refusal is reported.
-11. **Dock.** Dock Float, `pane.dock`, driving `TabController.apply`.
+11. **Dock.** Dock Float, its header button and `pane.dock`, handing the float's live surface to the tree.
     Done when: a docked float is a tiled pane at the end of the root run; it survives its parent's pane closing
     and its parent agent ending; its notes still reach a live parent; a float on another machine is refused; the
     zen guide for helpers names it.

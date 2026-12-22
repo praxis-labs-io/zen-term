@@ -501,45 +501,26 @@ final class TabController: NSObject {
         }
     }
 
-    private func dockedLayout(ofFloat token: Int, address: (TerminalSurface) -> String?)
-        -> Result<LayoutDocument.Tab, FloatDock.Refusal>
-    {
-        guard let float = paneFloats.handles.first(where: { $0.token == token }) else { return .failure(.closed) }
-        guard !isZoomed else { return .failure(.focusMode) }
-        guard let at = float.surface.flatMap(address), paneCanvas.allSurfaces.allSatisfy({ address($0) != nil })
-        else { return .failure(.notStarted) }
-        let docked = LayoutDocument.Terminal(cwd: float.cwd?.path, terminal: at, record: float.record)
-        guard let panes = paneCanvas.layout(placingAtRootEnd: docked, address: address) else {
-            return .failure(.noRoom)
+    func dockRefusal(float token: Int) -> FloatDock.Refusal? {
+        guard paneFloats.contains(token: token) else { return .closed }
+        switch arrivalRefusal {
+        case .focusMode: return .focusMode
+        case .none: return nil
+        default: return .noRoom
         }
-        var tab = layout(address: address)
-        tab.panes = panes
-        tab.floats.removeAll { $0.pane.terminal == at }
-        return .success(tab)
     }
 
-    func dockRefusal(float token: Int, address: (TerminalSurface) -> String?) -> FloatDock.Refusal? {
-        guard case .failure(let refusal) = dockedLayout(ofFloat: token, address: address) else { return nil }
-        return refusal
-    }
-
-    // The float's terminal joins the end of the root run by the path a synced layout takes, and keeps its token.
-    // That path keeps a tiled pane by its terminal's address, so every tiled terminal has to have one.
-    func dock(
-        float token: Int, floatArea: NSSize, address: (TerminalSurface) -> String?,
-        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
-        adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
-    ) -> FloatDock.Refusal? {
-        guard var record = paneFloats.handles.first(where: { $0.token == token })?.record else { return .closed }
-        record.outlivesParent = true
-        let tab: LayoutDocument.Tab
-        switch dockedLayout(ofFloat: token, address: address) {
-        case .failure(let refusal): return refusal
-        case .success(let docked): tab = docked
+    // The float's live surface joins the end of the root run, so its token and its `SurfaceID` stay.
+    func dock(float token: Int) -> FloatDock.Refusal? {
+        if let refusal = dockRefusal(float: token) { return refusal }
+        guard var pane = paneFloats.release(token: token) else { return .closed }
+        let record = pane.record
+        pane.record.outlivesParent = true
+        guard paneCanvas.receive(pane) else {
+            pane.record = record
+            paneFloats.receive(pane)
+            return .noRoom
         }
-        apply(
-            tab, floatArea: floatArea, address: address, detach: detach, reattaching: reattaching, adopting: adopting)
-        updateRecord(pane: token) { $0 = record }
         return nil
     }
 
