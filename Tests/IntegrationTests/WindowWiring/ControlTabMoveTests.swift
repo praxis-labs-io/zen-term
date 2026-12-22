@@ -1,6 +1,7 @@
 import AppKit
 import ControlProtocol
 import LayoutKit
+import ServerKit
 import TabKit
 import TerminalKit
 import WorktreeKit
@@ -146,6 +147,94 @@ final class ControlTabMoveTests: WindowTestCase {
         XCTAssertNil(arrived.recipeTab)
         second.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         AttentionCenter.shared.forget(windowID: second.windowID)
+    }
+
+    nonisolated private struct HeldPane: Equatable {
+        let token: Int
+        let location: String
+        let surface: ObjectIdentifier?
+        let name: String?
+        let parent: Int?
+
+        @MainActor init(_ pane: PaneHandle) {
+            token = pane.token
+            location = String(describing: pane.location)
+            surface = pane.surface.map { ObjectIdentifier($0) }
+            name = pane.record.name
+            parent = pane.record.parent
+        }
+    }
+
+    private func applyAnotherMacsMove(
+        in c: WindowController, from source: WorkspaceController, to target: WorkspaceController
+    ) throws {
+        c.reveal(try XCTUnwrap(source.activeID))
+        c.handle(.newTab)
+        let moved = try XCTUnwrap(source.activeID)
+        let tab = try XCTUnwrap(source.controller(moved))
+        tab.split(.vertical)
+        c.handle(.toggleBottomDrawer)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let agent = try XCTUnwrap(tab.paneHandles.first { $0.location == .tree }).token
+        let float = try XCTUnwrap(c.openFloatPane(in: moved, running: nil, cwd: nil))
+        tab.updateRecord(pane: float) {
+            $0.name = "helper"
+            $0.parent = agent
+        }
+        let panes = c.controlCoordinator.panes(in: moved, of: tab)
+        let before = panes.map(HeldPane.init)
+        XCTAssertEqual(
+            panes.map { String(describing: $0.location) },
+            ["tree", "tree", "drawer(ZenTerm.DrawerEdge.bottom)", "float", "float"])
+        let scratch = try XCTUnwrap(c.floats.scratch(in: moved)).token
+        let started = spawned.count
+        let addresses = Dictionary(
+            uniqueKeysWithValues: spawned.enumerated().map { (ObjectIdentifier($1), "t\($0 + 1)") })
+        let address = { (surface: TerminalSurface) in addresses[ObjectIdentifier(surface)] }
+        let live = panes.compactMap { pane in
+            pane.surface.flatMap(address).map {
+                LiveTerminal(address: $0, cwd: "/tmp", labels: [ServerLabel.pane: String(pane.token)])
+            }
+        }
+        var workspaces = c.layout(address: address)
+        let from = try XCTUnwrap(workspaces.firstIndex { $0.key == source.key })
+        let to = try XCTUnwrap(workspaces.firstIndex { $0.key == target.key })
+        let index = try XCTUnwrap(workspaces[from].tabs.firstIndex { $0.key == tab.key })
+        workspaces[to].tabs.append(workspaces[from].tabs.remove(at: index))
+        let stored = try LayoutDocument.decode(LayoutDocument(workspaces: workspaces).encoded())
+        let gaining = LayoutRestore(
+            document: LayoutDocument(workspaces: [stored.workspaces[to]]), live: live, views: [], configs: [],
+            repoRoot: { _ in nil }
+        ).windows.flatMap(\.workspaces)
+        var detached: [ObjectIdentifier] = []
+
+        c.apply(
+            stored.workspaces, on: nil, gaining: Dictionary(uniqueKeysWithValues: gaining.map { ($0.layout.key, $0) }),
+            address: address, detach: { detached += $0.map { ObjectIdentifier($0) } })
+
+        XCTAssertFalse(source.controllers.contains { $0.key == tab.key }, "the source still has the tab")
+        XCTAssertEqual(target.controllers.filter { $0.key == tab.key }.count, 1)
+        let arrived = try XCTUnwrap(target.tabIDs.first { target.controller($0)?.key == tab.key })
+        let after = c.controlCoordinator.panes(in: arrived, of: target.controller(arrived))
+        XCTAssertEqual(after.map(\.token), before.map(\.token), "a pane lost its token")
+        XCTAssertEqual(after.map(HeldPane.init), before, "a pane lost its place, its surface, its name or its parent")
+        XCTAssertEqual(c.floats.scratch(in: arrived)?.token, scratch, "the tab lost its Scratch")
+        XCTAssertEqual(detached, [], "a surface was detached")
+        XCTAssertEqual(spawned.filter(\.terminated).count, 0, "a surface was ended")
+        XCTAssertEqual(spawned.count, started, "a surface was made again")
+    }
+
+    func test_anotherMacsTabMove_keepsTheOpenTabsPanes_whenTheTargetIsListedBeforeTheSource() throws {
+        let c = makeWindow()
+        try applyAnotherMacsMove(
+            in: c, from: XCTUnwrap(c.workspaces.last), to: XCTUnwrap(c.workspaces.first))
+    }
+
+    func test_anotherMacsTabMove_keepsTheOpenTabsPanes_whenTheSourceIsListedBeforeTheTarget() throws {
+        let c = makeWindow()
+        try applyAnotherMacsMove(
+            in: c, from: XCTUnwrap(c.workspaces.first), to: XCTUnwrap(c.workspaces.last))
     }
 
     func test_aMoveToAnotherMachine_orNowhereNew_isRefused() throws {
