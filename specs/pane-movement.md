@@ -105,7 +105,8 @@ left leaves the column and sits between B and the column, at full height. C move
 | Equalize All Panes | every run in the tab | every run evens out |
 
 A flip reverses the members, and each member keeps its weight, so the result is a mirror. A flip or rotate with no
-matching run does nothing. An outer run on the same axis as an inner one is reached by focusing a pane that sits in
+matching run does nothing. Rotate is one way: a rotated run joins its parent run, so a second Rotate turns the
+larger run. An outer run on the same axis as an inner one is reached by focusing a pane that sits in
 the outer run.
 
 ## Single-pane containers

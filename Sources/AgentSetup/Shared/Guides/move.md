@@ -23,6 +23,8 @@ zen pane arrange tests --equalize-all        # even out every one in the tab
 - A move exchanges places with the pane beside it: A right gives B, A. Beside a
   row or column it joins it: B right goes in with C and D. At the end of its own
   row or column it leaves it: C left sits between B and D, at full height.
+- Rotate is one way: a rotated row or column joins the one around it, so a second
+  `--rotate` turns the larger one.
 - A pane takes the size its new place gives it.
 - Each prints the tab's new layout: its canvas `size`, and every tiled pane's
   `bounds`.
