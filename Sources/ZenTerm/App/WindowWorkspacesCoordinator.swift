@@ -161,8 +161,22 @@ final class WindowWorkspacesCoordinator {
         let workspace = owner.activeWorkspace
         guard !owner.offline.refuses(workspace, .move), let tab = workspace.activeController else { return }
         guard let pane = tab.focusedTiledPane else { return owner.toasts.show(PaneMove.Refusal.drawer.toast) }
-        if case .failure(let refusal) = movePane(pane, to: .newTab(in: nil), following: true) {
-            owner.toasts.show(refusal.toast)
+        movePaneByHand(pane, to: .newTab(in: nil))
+    }
+
+    // A person's move takes focus, and one that would end what its tab is running asks first, as a close does.
+    func movePaneByHand(_ token: Int, to destination: PaneMove.Destination) {
+        switch movePane(token, to: destination, following: true) {
+        case .success: break
+        case .failure(.endsWork(let close)):
+            guard let tab = owner.pane(token: token)?.tab ?? owner.page(token: token)?.tab else { return }
+            owner.forms.presentConfirm(PaneMove.Refusal.confirm(ending: close), scope: .tab(tab)) { [weak self] in
+                guard let self else { return }
+                if case .failure(let refusal) = movePane(token, to: destination, following: true, force: true) {
+                    owner.toasts.show(refusal.toast)
+                }
+            }
+        case .failure(let refusal): owner.toasts.show(refusal.toast)
         }
     }
 
@@ -170,7 +184,7 @@ final class WindowWorkspacesCoordinator {
     // target's root run as an ordinary pane. Its float panes go with it. A tab it empties closes, and so does a
     // workspace that tab empties. `following` shows the pane where it lands and gives it the keyboard.
     func movePane(
-        _ token: Int, to destination: PaneMove.Destination, following: Bool
+        _ token: Int, to destination: PaneMove.Destination, following: Bool, force: Bool = false
     ) -> Result<TabID, PaneMove.Refusal> {
         let page = owner.page(token: token).map { (tab: $0.tab, pane: $0.page) }
         guard let found = owner.pane(token: token) ?? page, let source = owner.controller(found.tab),
@@ -210,6 +224,9 @@ final class WindowWorkspacesCoordinator {
             }
         }
         let emptiesTab = source.isSinglePane
+        if emptiesTab, !force, let stakes = owner.closeStakes(tab: found.tab, sparingWorkOf: token), stakes.needsForce {
+            return .failure(.endsWork(stakes.refusal(closing: "that tab")))
+        }
         guard let moved = source.release(pane: token) else { return .failure(.notStarted) }
         Log.info("pane moved to another tab", category: .panes)
         for float in moved.floats { float.surfaceID.map(owner.floats.hidePane) }

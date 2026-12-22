@@ -34,10 +34,13 @@ extension PaneCommands {
         @Flag(help: "Show the pane and give it the keyboard.")
         var focus = false
 
+        @Flag(help: "Move the last pane out of a tab that has a drawer or Scratch running, which ends them.")
+        var force = false
+
         var args: ControlArgs {
             ControlArgs(
                 workspace: workspace.map(CommandPath.workspace), tab: tab, focus: focus ? true : nil,
-                pane: target.pane, newTab: newTab ? true : nil, toward: dir)
+                force: force ? true : nil, pane: target.pane, newTab: newTab ? true : nil, toward: dir)
         }
 
         func validate() throws {

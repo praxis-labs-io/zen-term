@@ -175,6 +175,87 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(source.tabIDs, [tab])
     }
 
+    func test_aMoveThatEmptiesATabWithABusyDrawer_isRefusedUntilForced() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let target = try XCTUnwrap(try home(in: c).activeID)
+        let tab = try XCTUnwrap(source.activeID)
+        let pane = try XCTUnwrap(tiled(c.controller(tab)).first)
+        for surface in spawned { surface.isBusy = true }
+        c.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(c.controller(tab)?.drawerHandle(.bottom)?.surface as? RecordingSurface)
+        drawer.isBusy = true
+        drawer.title = "npm start"
+        let args = ControlArgs(tab: address(target, in: c), pane: .token(pane))
+
+        guard case .failure(let refusal) = try move(c, args) else { return XCTFail("the move went through") }
+
+        XCTAssertEqual(refusal.code, .refused)
+        XCTAssertTrue(refusal.message.contains("npm start"), refusal.message)
+        XCTAssertEqual(source.tabIDs, [tab])
+        XCTAssertFalse(drawer.terminated)
+
+        var forced = args
+        forced.force = true
+        _ = try move(c, forced).get()
+
+        XCTAssertEqual(c.pane(token: pane)?.tab, target)
+        XCTAssertNil(c.workspaces.first { $0.id == source.id })
+        XCTAssertTrue(drawer.terminated)
+    }
+
+    func test_aPersonsMoveThatEndsARunningDrawer_asksFirst_andCancelLeavesEverything() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let target = try XCTUnwrap(try home(in: c).activeID)
+        let tab = try XCTUnwrap(source.activeID)
+        let pane = try XCTUnwrap(tiled(c.controller(tab)).first)
+        c.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(c.controller(tab)?.drawerHandle(.bottom)?.surface as? RecordingSurface)
+        drawer.isBusy = true
+
+        c.workspacesCoordinator.movePaneByHand(pane, to: .tab(target))
+
+        XCTAssertTrue(c.isConfirmOpen)
+        XCTAssertEqual(c.pane(token: pane)?.tab, tab)
+        try press("Cancel", in: c)
+        XCTAssertFalse(c.isConfirmOpen)
+        XCTAssertEqual(c.pane(token: pane)?.tab, tab)
+        XCTAssertFalse(drawer.terminated)
+
+        c.workspacesCoordinator.movePaneByHand(pane, to: .tab(target))
+        try press("Move", in: c)
+
+        XCTAssertFalse(c.isConfirmOpen)
+        XCTAssertEqual(c.pane(token: pane)?.tab, target)
+        XCTAssertEqual(c.activeWorkspace.activeID, target)
+        XCTAssertTrue(drawer.terminated)
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    private func press(_ title: String, in c: WindowController) throws {
+        let content = try XCTUnwrap(c.window.contentView)
+        let button = try XCTUnwrap(
+            descendants(of: content).compactMap { $0 as? AppButton }.first { $0.title == title })
+        button.performClick(nil)
+        drainMainQueue()
+    }
+
+    func test_aMoveThatEmptiesATabWithOnlyTheMovedPaneBusy_goesThrough() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let target = try XCTUnwrap(try home(in: c).activeID)
+        let pane = try XCTUnwrap(tiled(source.activeController).first)
+        for surface in spawned { surface.isBusy = true }
+
+        _ = try move(c, ControlArgs(tab: address(target, in: c), pane: .token(pane))).get()
+
+        XCTAssertEqual(c.pane(token: pane)?.tab, target)
+    }
+
     func test_theCommandMovesTheFocusedPaneToANewTab_andShowsItThere() throws {
         let c = makeWindow()
         let source = try api(in: c)

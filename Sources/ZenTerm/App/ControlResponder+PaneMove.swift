@@ -9,7 +9,9 @@ extension ControlResponder {
         terminalOrPage(request).flatMap { window, _, token in
             destination(of: request, in: window).flatMap { destination in
                 let following = request.args.focus == true
-                switch window.workspacesCoordinator.movePane(token, to: destination, following: following) {
+                let move = window.workspacesCoordinator.movePane(
+                    token, to: destination, following: following, force: request.args.force == true)
+                switch move {
                 case .failure(let refusal): return .failure(Self.error(refusal, moving: token))
                 case .success(let id):
                     guard let tab = window.controller(id) else {
@@ -42,10 +44,13 @@ extension ControlResponder {
     }
 
     static func error(_ refusal: PaneMove.Refusal, moving token: Int) -> ControlError {
+        if case .endsWork(let close) = refusal {
+            return ControlError(.refused, "Pane \(token) did not move. \(refusal.message)", details: close.details)
+        }
         let code: ControlErrorCode =
             switch refusal {
             case .drawer, .float: .badRequest
-            case .sameTab, .onlyPane, .otherMachine, .offline, .focusMode: .refused
+            case .sameTab, .onlyPane, .otherMachine, .offline, .focusMode, .endsWork: .refused
             case .noRoom, .notStarted: .failed
             case .gone: .notFound
             }

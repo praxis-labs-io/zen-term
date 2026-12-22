@@ -21,6 +21,8 @@ enum PaneMove {
         case noRoom
         case notStarted
         case gone
+        // The refusal a close of the tab the move empties answers.
+        case endsWork(ControlError)
     }
 }
 
@@ -40,7 +42,15 @@ extension PaneMove.Refusal {
                 + "\(Int(PaneFloor.height)) pt of height."
         case .notStarted: "The pane has not started. Move it once it has."
         case .gone: "The pane or the place it was going closed first."
+        case .endsWork(let close): "It is the last pane in its tab. \(close.message)"
         }
+    }
+
+    static func confirm(ending close: ControlError) -> ConfirmPrompt {
+        let ends = CloseRefusal.stopping(close.details?.panes ?? [], close.details?.floats ?? [])
+        return ConfirmPrompt(
+            title: "Move Pane", body: .message("Moving this pane will close its tab and \(ends)."),
+            confirmLabel: "Move", start: .onConfirm)
     }
 
     var toast: ToastContent { ToastContent(variant: .warning, title: "Move Pane", message: message) }
