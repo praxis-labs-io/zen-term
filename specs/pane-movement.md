@@ -231,9 +231,8 @@ Pane To… and Move Tab To…, both unbound by default.
 | Tabs | every other tab on this machine, as workspace and tab title, most recent first |
 
 - The pane's current place is not listed, and neither is a place the move would refuse: a new tab for a tab's only
-  pane, an empty drawer for the only pane in a layout, Tab Layout when the layout has no room, and a tab in Focus
+  pane, an empty drawer or Scratch for the only pane in a layout, Tab Layout when the layout has no room, and a tab in Focus
   Mode or with no room at `PaneFloor`.
-- Scratch has no row until ZEN-1443 adds it as a destination.
 - "Most recent" is the order this window last showed its tabs in. It is not saved, so after a launch the tabs not
   yet shown follow in workspace order.
 - An occupied drawer or Scratch row reads "Swaps With" and the occupant's name.

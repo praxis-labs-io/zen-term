@@ -96,6 +96,15 @@ final class MovePickerTests: WindowTestCase {
         try choose("Tab Layout", in: picker(c, .movePaneTo))
         XCTAssertNil(try assertFocusFollowed(token, in: c).pane.drawer)
 
+        try choose("Scratch", in: picker(c, .movePaneTo))
+        XCTAssertEqual(c.floats.scratch(in: home)?.token, token)
+        XCTAssertTrue(c.floats.showsScratch(in: home))
+        c.floats.close()
+        let overScratch = try picker(c, .movePaneTo)
+        XCTAssertEqual(destinations(overScratch).first { $0.title == "Scratch" }?.detail, "Swaps With tests")
+        overScratch.cancel()
+        XCTAssertNoThrow(try c.workspacesCoordinator.movePane(token, to: .tab(home), following: true).get())
+
         try choose("New Tab", in: picker(c, .movePaneTo))
         let alone = try assertFocusFollowed(token, in: c).tab
         XCTAssertNotEqual(alone, home)
