@@ -294,7 +294,6 @@ A pane is matched across Macs by its terminal address or page token.
     Done when: a docked float is a tiled pane at the end of the root run; it survives its parent's pane closing
     and its parent agent ending; its notes still reach a live parent; a float on another machine is refused; the
     zen guide for helpers names it.
-
 12. **The move guide.** The `move` topic in `ZenGuide`, the `layout` summary, the zen skill's table row, and
     `pane.move` with a target pane and a side, a run position or a root edge.
     Done when: `zen guide` lists `move`; every row of the mouse tables and every command in this spec has a `zen`
