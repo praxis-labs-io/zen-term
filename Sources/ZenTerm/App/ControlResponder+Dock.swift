@@ -34,7 +34,7 @@ extension ControlResponder {
         case .notAgentFloat:
             ControlError(.badRequest, "Pane \(token) is not an agent float, and pane.dock docks only those.")
         case .closed: ControlError(.notFound, "Pane \(token) closed before it docked.")
-        case .otherMachine, .noRoom, .serverNeedsUpdate: ControlError(.refused, refusal.message)
+        case .otherMachine, .noRoom, .focusMode, .serverNeedsUpdate: ControlError(.refused, refusal.message)
         case .notStarted, .serverFailed: ControlError(.failed, refusal.message)
         }
     }

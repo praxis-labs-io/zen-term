@@ -11,6 +11,7 @@ struct FloatDock {
     enum Refusal: Error, Equatable {
         case notAgentFloat
         case notStarted
+        case focusMode
         case otherMachine(String?)
         case noRoom
         case serverNeedsUpdate(machine: String?)
@@ -28,7 +29,8 @@ struct FloatDock {
     let adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
 
     // The server call is the one step that fails for a reason the app cannot see first, so it runs before the float
-    // changes, and a float it refused stays a float.
+    // changes, and a float it refused stays as it was. Nothing takes the call back, so a tab that fills while it is
+    // out leaves a float that outlives its parent.
     func dock(_ token: Int, in tab: TabController) async -> Refusal? {
         guard let float = tab.paneHandles.first(where: { $0.token == token }), float.location == .float,
             let surface = float.surface
@@ -54,7 +56,8 @@ extension FloatDock.Refusal {
     var message: String {
         switch self {
         case .notAgentFloat: "Open a float pane, then dock it."
-        case .notStarted: "The float's terminal has not started."
+        case .notStarted: "A terminal in the tab has not started. Dock the float once it has."
+        case .focusMode: "The tab is in Focus Mode. Exit Focus Mode, then dock the float."
         case .otherMachine(let machine):
             "The float runs on \(machine ?? "this Mac"). A tab's panes all run on its workspace's machine."
         case .noRoom:

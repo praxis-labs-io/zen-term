@@ -19,7 +19,9 @@ extension PaneCommands {
 
         func run() throws {
             let args = ControlArgs(focus: focus ? true : nil, pane: pane)
-            let docked = try connection.client(for: .paneDock).send(.paneDock, args, expecting: PaneBoundsResult.self)
+            var client = try connection.client(for: .paneDock)
+            client.replyTimeout = ControlClient.replyTimeout(for: .paneDock)
+            let docked = try client.send(.paneDock, args, expecting: PaneBoundsResult.self)
             print(try JSONOutput.text(docked))
         }
     }

@@ -134,9 +134,9 @@ Dock turns an agent float into a tiled pane that outlives its parent.
 - `TabController.apply` already turns a float into a tiled pane when a synced layout places its terminal in the
   tree. Dock drives that path.
 
-- Dock Float acts on the float that is open. The command palette closes a float to open, so from the palette it
-  acts on the float the palette hid.
-- A tab in Focus Mode leaves it first. A tab with no room for another pane at `PaneFloor` refuses, with a toast.
+- Dock Float acts on the float that is open. The command palette closes a float to open, so with none open it
+  acts on the float last hidden, when that float belongs to the tab that is showing.
+- A tab in Focus Mode refuses, and so does a tab with no room for another pane at `PaneFloor`, each with a toast.
 - `zen pane dock` with no pane docks the caller's own float.
 
 **zen-server.** A terminal's `die_with_parent` is set at creation, and `runtime.rs` ends a child that has it when

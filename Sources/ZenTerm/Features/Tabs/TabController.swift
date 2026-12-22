@@ -504,7 +504,9 @@ final class TabController: NSObject {
         -> Result<LayoutDocument.Tab, FloatDock.Refusal>
     {
         guard let float = paneFloats.handles.first(where: { $0.token == token }) else { return .failure(.closed) }
-        guard let at = float.surface.flatMap(address) else { return .failure(.notStarted) }
+        guard !isZoomed else { return .failure(.focusMode) }
+        guard let at = float.surface.flatMap(address), paneCanvas.allSurfaces.allSatisfy({ address($0) != nil })
+        else { return .failure(.notStarted) }
         let docked = LayoutDocument.Terminal(cwd: float.cwd?.path, terminal: at, record: float.record)
         guard let panes = paneCanvas.layout(placingAtRootEnd: docked, address: address) else {
             return .failure(.noRoom)
@@ -521,6 +523,7 @@ final class TabController: NSObject {
     }
 
     // The float's terminal joins the end of the root run by the path a synced layout takes, and keeps its token.
+    // That path keeps a tiled pane by its terminal's address, so every tiled terminal has to have one.
     func dock(
         float token: Int, floatArea: NSSize, address: (TerminalSurface) -> String?,
         detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
@@ -533,7 +536,6 @@ final class TabController: NSObject {
         case .failure(let refusal): return refusal
         case .success(let docked): tab = docked
         }
-        exitZoomIfNeeded(animated: false)
         apply(
             tab, floatArea: floatArea, address: address, detach: detach, reattaching: reattaching, adopting: adopting)
         updateRecord(pane: token) { $0 = record }

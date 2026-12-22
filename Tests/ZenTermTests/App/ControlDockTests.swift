@@ -25,6 +25,7 @@ struct ControlDockTests {
         #expect(code(.closed) == .notFound)
         #expect(code(.otherMachine("air")) == .refused)
         #expect(code(.noRoom) == .refused)
+        #expect(code(.focusMode) == .refused)
         #expect(code(.serverNeedsUpdate(machine: nil)) == .refused)
         #expect(code(.notStarted) == .failed)
         #expect(code(.serverFailed("down")) == .failed)

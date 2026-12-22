@@ -279,12 +279,13 @@ final class WindowControlCoordinator {
         return nil
     }
 
-    // The palette closes a float to open, so its command reaches the float it hid.
+    // The palette closes a float to open, so its command reaches the float it hid, in the tab that is showing.
     func dockShownFloat() {
         let shown = owner.floats.shownPaneSurface ?? owner.floats.lastHiddenPaneSurface
-        guard let shown, let (tab, pane) = pane(where: { $0.location == .float && $0.surfaceID == shown }) else {
-            return owner.toasts.show(FloatDock.Refusal.notAgentFloat.toast)
-        }
+        let floats = owner.activeWorkspace.activeID.flatMap { id in owner.controller(id).map { (id, $0.paneHandles) } }
+        guard let shown, let (tab, panes) = floats,
+            let pane = panes.first(where: { $0.location == .float && $0.surfaceID == shown })
+        else { return owner.toasts.show(FloatDock.Refusal.notAgentFloat.toast) }
         Task { [weak owner] in
             let refusal = await owner?.controlCoordinator.dockFloat(pane.token, in: tab)
             guard let owner, !owner.didTearDown else { return }

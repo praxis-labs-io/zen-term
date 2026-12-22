@@ -177,6 +177,21 @@ final class FloatDockTests {
         #expect(floats(tab) == ["t9"])
     }
 
+    @Test func aTabInFocusModeOrWithAPaneThatHasNotStartedIsRefused_beforeTheServerHearsOfIt() async throws {
+        let tab = mountTab(.split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")))
+        let token = try openFloat(at: "t9", in: tab)
+
+        tab.toggleZoom()
+        try #require(tab.isZoomed)
+        #expect(await dock(token, in: tab) == .focusMode)
+        tab.toggleZoom()
+
+        addresses[ObjectIdentifier(spawned[1])] = nil
+        #expect(await dock(token, in: tab) == .notStarted, "a pane with no address would be started again")
+        #expect(outlived.isEmpty)
+        #expect(floats(tab) == ["t9"])
+    }
+
     @Test func onlyAFloatDocks() async throws {
         let tab = mountTab(Self.leaf("t1"))
         let tiled = try #require(tab.paneHandles.first)

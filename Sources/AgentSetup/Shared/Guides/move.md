@@ -46,13 +46,15 @@ zen pane dock review --focus    # and shows it
 - It keeps the user's focus where it is unless you pass `--focus`.
 - It needs ZenTerm running on this Mac, and exits 3 without it.
 - Dock only a float you started, or one the user names.
+- After a timeout, run `zen list --pretty` before you dock again: the dock may
+  have landed.
 
 A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
 | `bad_request` | the pane is not an agent float: it is tiled, a drawer, Scratch or a page |
-| `refused` | the float runs on another machine than its workspace, its tab has no room for another pane, or its ZenTerm Server is older than the app and needs an update |
-| `failed` | its terminal has not started, or its server did not answer |
+| `refused` | the float runs on another machine than its workspace, its tab is in Focus Mode or has no room for another pane, or its ZenTerm Server is older than the app and needs an update |
+| `failed` | a terminal in the tab has not started, or the server did not answer |
 | `not_found` | no pane has that name, address or token, or it closed first |
 | `ambiguous` | more than one pane has that name |
