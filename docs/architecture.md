@@ -316,7 +316,12 @@ nothing detaches or restarts. `TabController` releases and receives a drawer's p
 drawer swaps: `PaneCanvasController.exchange` puts the drawer's pane in the leaf the moved pane held, so every split
 and ratio stays. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
 its terminal for the new tab and workspace, and closes a tab left with no tiled pane. An incoming layout uses the
-same release. A split refuses
+same release.
+
+Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
+place the move would refuse, since a palette row has no disabled state. `MovePickers` gathers the window's
+workspaces for it, performs a pick through `movePaneByHand` or `moveTab`, and keeps the order tabs were last shown
+in, which is not saved. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.
@@ -922,6 +927,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 | Sidebar | `SidebarController` | per window |
 | Tool floats | `ToolFloatController` | per window (Scratch per tab) |
 | Settings, palette, workspace and agent pickers | `WindowFormsCoordinator` | per window |
+| Move Pane To and Move Tab To pickers | `MovePickers` | per window |
 | Toasts | `ToastPresenter` | per window |
 | Close and quit confirms | `WindowFormsCoordinator.confirmCard` | per window |
 | Terminal font size | `SessionFontSize` | per app |
@@ -1073,8 +1079,8 @@ New modal surfaces compose the existing primitives.
   back one step, a click outside closes the stack; a form whose inputs differ from its opening
   snapshot asks first, and its Cancel button never asks), `FormCard` for forms (body scrolls, footer pinned,
   capped at `FormCard.maxHeight`; the workspace form takes its own taller cap).
-- **Palette panels provide content only.** The command palette, workspace picker and agent picker subclass
-  `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
+- **Palette panels provide content only.** The command palette, workspace picker, agent picker and move picker
+  subclass `PaletteOverlay` and supply `numberOfRows`, `makeRow`, `rowIdentity`, `isSelectable`,
   `updateRow` (what a reused row shows that its identity does not hold), `applyFilter`, `activate`,
   `returnAction`, `shortcutHints`, `toggleFold(at:)` (Tab, true where the panel takes it), `offersActions`, `menuTitle`, `menuGroups`,
   `emptyText(for:)` (the empty state's words for the current query, the init's text by default). Rows are

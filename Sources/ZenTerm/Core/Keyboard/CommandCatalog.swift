@@ -72,6 +72,8 @@ enum CommandCatalog {
         case .resizeUp: return pane("Resize Pane Up", glyph, chord)
         case .resizeRight: return pane("Resize Pane Right", glyph, chord)
         case .rearrangePanes(let change): return pane(change.commandTitle, glyph, chord)
+        case .movePaneTo: return pane("Move Pane To…", glyph, chord)
+        case .moveTabTo: return tab("Move Tab To…", glyph, chord)
         case .movePaneToNewTab: return pane("Move Pane to New Tab", glyph, chord)
         case .movePaneToDrawer(.bottom): return pane("Move Pane to Bottom Drawer", glyph, chord)
         case .movePaneToDrawer(.right): return pane("Move Pane to Right Drawer", glyph, chord)
@@ -174,13 +176,15 @@ enum CommandCatalog {
         if tabCount > 0 {
             chords += (1...min(tabCount, 9)).map { .selectTab($0) }
         }
-        chords += [.moveTabLeft, .moveTabRight, .renameTab, .toggleBottomDrawer, .toggleRightDrawer, .closeTab]
+        chords += [
+            .moveTabLeft, .moveTabRight, .moveTabTo, .renameTab, .toggleBottomDrawer, .toggleRightDrawer, .closeTab,
+        ]
         chords += [
             .splitHorizontal, .splitVertical,
             .navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane,
             .resizeLeft, .resizeDown, .resizeUp, .resizeRight,
         ]
-        chords += PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.movePaneToNewTab]
+        chords += PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.movePaneTo, .movePaneToNewTab]
         chords += DrawerEdge.allCases.map { .movePaneToDrawer($0) } + [.toggleZoom, .closePane]
         chords += [
             .toggleScrollMode, .toggleSearch, .searchSelection,

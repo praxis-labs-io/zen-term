@@ -701,10 +701,24 @@ final class TabController: NSObject {
         receive(floats: moved.floats)
     }
 
-    // The drawer closes, so the layout is measured with the room it gives back.
     func moveToLayout(drawerPane token: Int) -> PaneRearrangeRefusal? {
-        guard let edge = drawerEdge(token: token), let panel = drawers[edge]?.panel else { return .drawer }
+        guard let edge = drawerEdge(token: token) else { return .drawer }
         exitZoomIfNeeded(animated: false)
+        guard layoutTakesDrawerPane(edge), let pane = lift(edge) else { return .tooSmall }
+        settleEmptied(edge)
+        view.layoutSubtreeIfNeeded()
+        guard paneCanvas.receive(pane) else {
+            put(pane, in: edge, revealing: true)
+            return .tooSmall
+        }
+        return nil
+    }
+
+    // The drawer closes, so the layout is measured with the room it gives back. Focus Mode hides that room, and the
+    // move leaves Focus Mode first.
+    func layoutTakesDrawerPane(_ edge: DrawerEdge) -> Bool {
+        guard let panel = drawers[edge]?.panel else { return false }
+        if isZoomed { return true }
         view.layoutSubtreeIfNeeded()
         var room = canvas.bounds.size
         if openDrawers.contains(edge) {
@@ -713,14 +727,7 @@ final class TabController: NSObject {
             case .right: room.width += panel.frame.width + ChromeMetrics.panelGap
             }
         }
-        guard paneCanvas.hasRoomForArrival(in: room), let pane = lift(edge) else { return .tooSmall }
-        settleEmptied(edge)
-        view.layoutSubtreeIfNeeded()
-        guard paneCanvas.receive(pane) else {
-            put(pane, in: edge, revealing: true)
-            return .tooSmall
-        }
-        return nil
+        return paneCanvas.hasRoomForArrival(in: room)
     }
 
     private func lift(_ edge: DrawerEdge) -> PaneInTransit? {
