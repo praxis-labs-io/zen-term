@@ -261,8 +261,9 @@ A pane is matched across Macs by its terminal address or page token.
 1. **PaneKit: runs and tree operations.** Run flattening and rebuilding, insert an existing leaf at a pane edge, a
    run position or a root edge, remove without closing, the four directional rules, flip, rotate, equalize.
    Done when: unit tests cover each rule on the worked example and on a row inside a column inside a row; a flatten
-   then rebuild of any tree draws the same frames; an insert into n members gives 1/(n+1); a flip mirrors weights;
-   each test is shown to fail with `bin/red-proof`.
+   then rebuild of any tree draws the same frames at gap 0; an insert into n members gives 1/(n+1); a flip mirrors
+   weights; each test is shown to fail by breaking its rule in the source, since `bin/red-proof` cannot build a
+   test of new API against the merge base.
 2. **Directional move and layout commands.** The nine commands in `CommandCatalog`, default chords for the four
    moves, `pane.move` with a direction, `pane.arrange`, the Focus Mode and `PaneFloor` refusals, the keymap
    reference in `docs/config`.
