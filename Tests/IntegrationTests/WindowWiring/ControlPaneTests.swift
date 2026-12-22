@@ -159,6 +159,31 @@ final class ControlPaneTests: WindowTestCase {
             try error(send(.paneMove, ControlArgs(pane: .token(second), toward: .right))).code, .refused)
     }
 
+    func test_anAgentsLayoutChangeLeavesTheUserTypingInFind() throws {
+        let c = makeWindow()
+        let first = try XCTUnwrap(spawned.first)
+        let caller = try token(of: first)
+        let second = try split(c, caller)
+        first.selectionText = "needle"
+        c.handle(.searchSelection)
+        func editor() -> NSTextView? {
+            guard let editor = c.window.firstResponder as? NSTextView,
+                editor.delegate as? NSTextField is FocusReportingField
+            else { return nil }
+            return editor
+        }
+        try XCTUnwrap(editor()).setSelectedRange(NSRange(location: 3, length: 0))
+
+        XCTAssertTrue(try send(.paneMove, ControlArgs(pane: .token(second), toward: .left)).isSuccess)
+        XCTAssertEqual(editor()?.selectedRange(), NSRange(location: 3, length: 0))
+        XCTAssertTrue(try send(.paneClose, ControlArgs(pane: .token(second))).isSuccess)
+        XCTAssertNotNil(editor(), "a close took the keyboard from the find field")
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        _ = try split(c, caller)
+        XCTAssertNotNil(editor(), "a split took the keyboard from the find field")
+        XCTAssertTrue(c.search.isActive)
+    }
+
     func test_aCloseWithNoTarget_closesTheCallersTabOrWorkspace_andNothingOutsideAPane() throws {
         let c = makeWindow()
         let callers = ControlCaller(pane: try token(of: XCTUnwrap(spawned.first)))
