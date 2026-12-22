@@ -55,33 +55,55 @@ A message:
 | `from` | the sender's terminal address, set by the server; absent on a `note` about no terminal |
 | `from_name` | the sender's pane name, when it has one |
 | `in_reply_to` | the `id` this answers; required on `answer`, optional on `report` |
-| `text` | UTF-8, 64 KiB at most |
-| `data` | optional JSON, 64 KiB at most; a `page` message's value goes here |
+| `text` | UTF-8 |
+| `data` | optional JSON; a `page` message's value goes here |
 | `sent_at` | the server's clock |
+| `redelivered` | true on a message handed out again after a take that was never acknowledged |
 
-A mailbox has two parts. **Waiting** holds 200 undelivered messages, and a send past that is `refused` and names the
-receiver. **History** holds the last 200 delivered messages, each with `delivered_at` and `delivered_by` (`take`,
-`wait` or `typed`), and drops the oldest past that. A message moves from waiting to history when the adapter takes
-it, or when a wait answers with it, so the receiver hears each once. History is for the person's view: no verb
-delivers from it. A message the server typed as an envelope goes straight to history, so the view covers a typed
-receiver too. Both parts are in memory and gone with the terminal.
+`text` and `data` together are 64 KiB at most.
+
+A mailbox has two parts. **Waiting** holds undelivered messages, 200 or 1 MiB at most, whichever comes first, and a
+send past either is `refused` and names the receiver. **History** holds the last delivered messages under the same
+two limits, each with `delivered_at` and `delivered_by` (`take`, `wait`, `typed` or `dropped`), and drops the oldest
+past either. History is for the person's view: no verb delivers from it. A message the server typed as an envelope
+goes straight to history, so the view covers a typed receiver too. Both parts are in memory and gone with the
+terminal.
+
+**A take is a lease.** A taken message stays in waiting, hidden from the next take, until the adapter acknowledges
+it, which moves it to history. One not acknowledged within 30 seconds, on a monotonic clock, is handed out again
+with `redelivered: true`. A wait that answers with a message acknowledges it once the answer is written to the
+caller's connection. So a message is lost by no crash between the take and the agent's context, and an adapter
+acknowledges only after the agent has it. A receiver can see one twice and tells by `id`.
+
+**A blocked receiver holds its mail.** While the receiver is blocked on the user, a take answers nothing and the
+server sends no nudge. The sender is told so, in `delivery`.
+
+**A dropped attachment drops its mail.** When the attachment ends, each waiting message, leased ones included, moves
+to history as `dropped`, and the server sends each sender that is an agent a `note` naming the message's `id` and
+saying the receiver's agent exited. A later agent in that terminal starts with an empty mailbox, so it never takes
+up a task set for the one before it. A `zen ask` waiting on that message ends with the note.
 
 ## Protocol (zen-server)
 
 - `mailbox.attach {terminal, wake}`: `wake` is `self` or `nudge`. Answers the count waiting. The server binds the
   attachment to the terminal's foreground process and drops it when that process exits.
-- `mailbox.send {to, kind, text, data, in_reply_to}` with the caller. Answers `{id, delivery}`, `delivery` being
-  `mailbox` or `typed`. Into a terminal with no attachment the server types today's envelope under today's rules,
-  refusals included.
-- `mailbox.take {terminal, max}`: answers the oldest waiting messages and moves them to history. Only the
+- `mailbox.send {to, kind, text, data, in_reply_to}` with the caller. Answers `{id, delivery}`. `delivery` is
+  `mailbox`, `typed`, or `held` with `blocked_on` (`permission`, `question` or `auth`) when the receiver is blocked
+  on the user. Into a terminal with no attachment the server types today's envelope under today's rules, refusals
+  included.
+- `mailbox.take {terminal, max}`: answers the oldest waiting messages that hold no lease, and leases them. Only the
   terminal's own caller may take.
+- `mailbox.ack {terminal, ids}`: moves those leased messages to history. An `id` that holds no lease is ignored.
 - `mailbox.list {terminal}`: answers `{waiting, history}`, oldest first, and moves nothing. It is for the app's
   view, and `zen inbox --peek` reads its `waiting`.
+- A `mailbox` event `{terminal, waiting, change}` goes out on the server's event stream whenever either part
+  changes, `change` being `arrived`, `delivered`, `dropped` or `released` (a block cleared, or a lease ran out). It
+  holds counts and no message text. The app and a `wake: self` adapter act on it, and neither polls.
 - `terminal.send` with `enter: true` into an attached terminal is stored as a `text` message, so `zen pane send`
   keeps working. Without `enter` it types, as a person's paste does.
 - The server's helper notes become `note` messages, with the facts as `data`: `event` (`stopped`, `blocked`,
   `working`, `exited`), `exit_code`, `ended_by_user`.
-- `terminal.wait` answers `reason: "message"` with the whole `message`, and takes it from the mailbox.
+- `terminal.wait` answers `reason: "message"` with the whole `message`, and acknowledges it.
   `any_message` stays for a typed receiver.
 - A message to a terminal on another machine goes to that machine's server, as `terminal.send` does. A wait still
   hears only messages that arrive at its own server.
@@ -93,15 +115,20 @@ receiver too. Both parts are in memory and gone with the terminal.
 - `zen answer <id> "<text>"` sends an `answer`.
 - `zen report "<text>"` sends a `report` to the caller's parent. `--data <json>` and `--file <path>` attach a
   structured result. Outside a pane with a parent it is a `bad_request`.
-- `zen inbox` takes and prints the caller's waiting messages. `--peek` leaves them.
+- `zen inbox` takes and prints the caller's waiting messages, and acknowledges them once they are written to
+  standard output. `--peek` leaves them. `--no-ack` leaves the acknowledgement to a later `zen inbox --ack <id>...`,
+  for an adapter that hands the messages on itself.
+- `zen ask`, `zen answer`, `zen report` and `zen pane send` print `held` and what the receiver is blocked on when
+  the server answers so, as `zen pane send` prints `{"queued":true}` today.
 - `zen pane run --task` sends the first task as a `task` message once the helper's mailbox attaches, and types it
   when the helper attaches none.
 - `zen context` tells an attached agent about `ask`, `answer` and `report` in place of the envelope's reply command.
 
 ## Adapters
 
-- **Pi:** the extension attaches with `wake: self`, takes on the server's event and delivers each message as a custom
-  message. This replaces the watch work in `specs/pi-native.md` ticket 6 where the two overlap.
+- **Pi:** the extension attaches with `wake: self`, takes on the `mailbox` event, delivers each message as a custom
+  message and acknowledges it once Pi has it. This replaces the watch work in `specs/pi-native.md` ticket 6 where
+  the two overlap.
 - **Claude:** the session hook attaches. Which hook drains mid-turn, and whether one can start a turn, is unproven,
   so ticket 4 proves it first. The fallback is `wake: nudge` with a drain on the next prompt.
 - **agy:** the same question as Claude, in ticket 5.
@@ -115,30 +142,38 @@ receiver too. Both parts are in memory and gone with the terminal.
 
 ## Tickets
 
-1. **zen-server: the mailbox.** The message model, `mailbox.attach`, `send`, `take`, `list`, the cap, the sender and
-   reply checks, the fall back to a typed envelope, and the attachment ending with its process.
+1. **zen-server: the mailbox.** The message model, `mailbox.attach`, `send`, `take`, `ack`, `list`, the `mailbox`
+   event, both caps, the lease, the sender and reply checks, the fall back to a typed envelope, and the attachment
+   ending with its process and dropping its mail. Tests use an injected clock.
    Done when: a send to an attached terminal is stored and typed nowhere; a send to an unattached one types today's
    envelope; `from` is the caller whatever the text says; a `task` from a non-parent and an `answer` to a message
-   the sender never received are refused; the attachment drops when the agent exits; send 201 is refused; a taken message and a typed one both show in
-   `mailbox.list`'s `history` with how they were delivered, and delivery 201 drops the oldest.
+   the sender never received are refused; the attachment drops when the agent exits; send 201, and a send past
+   1 MiB, are refused; an acknowledged message
+   and a typed one both show in `mailbox.list`'s `history` with how they were delivered, and history drops its
+   oldest past either limit; a take never acknowledged is handed out again after 30 seconds with `redelivered`, and
+   an acknowledged one never is; when the agent exits with mail waiting, each message is `dropped` and its sender
+   gets one note naming it; every change sends one `mailbox` event with no message text.
 2. **zen-server: notes, waits and the nudge.** Helper notes as `note` messages, `terminal.wait` answering with the
-   message and taking it, `terminal.send` with `enter` stored as `text`, the `nudge` wake queued behind a draft, and
-   delivery held while the receiver is blocked on the user.
-   Done when: a parent holding a wait hears a helper's report once, in the wait and not in its mailbox; a note
-   carries `ended_by_user`; a message to a blocked agent arrives after the block clears; the nudge holds no sender
-   text.
+   message and acknowledging it, `terminal.send` with `enter` stored as `text`, the `nudge` wake queued behind a
+   draft, and delivery held while the receiver is blocked on the user.
+   Done when: a parent holding a wait hears a helper's report once, in the wait and not in its mailbox; a wait whose
+   connection drops before the answer leaves the message waiting; a note carries `ended_by_user`; a send to a
+   blocked agent answers `held` with what it is blocked on, a take there answers nothing, and the message arrives
+   after the block clears; the nudge holds no sender text.
 3. **zen-term: pin, ServerKit, CLI and docs.** Move `vendor/zen-server` to tickets 1 and 2. `ServerConnection` gains
-   the four verbs. `zen ask`, `answer`, `report` and `inbox`. Update `docs/control-protocol.md`, the shared SKILL.md
+   the five verbs. `zen ask`, `answer`, `report` and `inbox`. Update `docs/control-protocol.md`, the shared SKILL.md
    and the helpers guide, and `zen context`.
    Done when: ServerKit tests against the built server round-trip each verb; `zen report` from a helper ends its
-   parent's `zen wait` with the report as JSON; `zen ask` prints the answer and exits 5 on a timeout.
+   parent's `zen wait` with the report as JSON; `zen ask` prints the answer and exits 5 on a timeout, and ends with
+   the note when the receiver's agent exits; `zen inbox --no-ack` leaves its messages leased.
 4. **zen-term: the Claude adapter.** First, prove on a dev build which Claude Code hooks can drain mid-turn and
    whether any can start a turn, and record the result here. Then attach from the session hook and drain.
    Done when: a helper's report reaches a Claude parent with no text typed into its prompt while the person holds a
-   draft there, and the draft is untouched.
+   draft there, and the draft is untouched; the adapter acknowledges only after Claude has the message.
 5. **zen-term: the Pi and agy adapters.** Pi attaches with `wake: self`. agy follows ticket 4's finding.
    Done when: Pi receives a message mid-command without `any_message`; an idle Pi starts one turn per message.
-6. **zen-term: messages in the chrome.** The view the canvas design settles, fed by `mailbox.list`.
+6. **zen-term: messages in the chrome.** The view the canvas design settles, fed by `mailbox.list` and refreshed on the
+   `mailbox` event, never on a timer.
    Done when: a person can read, for any agent, each message it was sent, its kind and its sender.
 7. **zen-term: retire the envelope for attached agents.** Remove the reply-command guidance and the screen-read
    result steps from the guides for attached agents. The envelope and its rules stay for typed receivers.
