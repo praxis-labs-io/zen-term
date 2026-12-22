@@ -42,6 +42,18 @@ public final class PaneSurfaceRegistry {
         }
     }
 
+    /// Takes a leaf's live content out without ending it, for another registry to `adopt`. Nil for a leaf with none.
+    public func release(_ id: PaneID) -> PaneContent? {
+        pageOpenings[id] = nil
+        return contents.removeValue(forKey: id)
+    }
+
+    /// Files live content another registry released as leaf `id`'s, so `apply` creates nothing for it.
+    public func adopt(_ content: PaneContent, as id: PaneID) {
+        pageOpenings[id] = nil
+        contents[id] = content
+    }
+
     /// Ends every leaf's content: a terminal closed by `closer`, a page ended.
     public func endAll(by closer: TerminalCloser) {
         for content in contents.values { content.end(by: closer) }

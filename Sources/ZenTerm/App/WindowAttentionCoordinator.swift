@@ -40,9 +40,7 @@ final class WindowAttentionCoordinator {
         }
     }
 
-    func register(_ surface: SurfaceID, tab: TabID?) {
-        attention.register(surface, tab: tab)
-    }
+    func register(_ surface: SurfaceID, tab: TabID?) { attention.register(surface, tab: tab) }
 
     func release(_ surfaces: [SurfaceID]) {
         for surface in surfaces {
@@ -67,6 +65,7 @@ final class WindowAttentionCoordinator {
     }
 
     func registeredTab(for surface: SurfaceID) -> TabID? { attention.tab(of: surface) }
+    func move(_ surface: SurfaceID, to tab: TabID) { attention.move(surface, to: tab) }
 
     var workingAgents: Set<SurfaceID> { attention.working }
 
@@ -861,7 +860,7 @@ final class WindowAttentionCoordinator {
         if isOnScreen(noticeSurfaces[id] ?? nil, in: id) { takeDownNotice(id) }
     }
 
-    private func takeDownNotice(of surface: SurfaceID) {
+    func takeDownNotice(of surface: SurfaceID) {
         guard let id = noticeSurfaces.first(where: { $0.value == surface })?.key else { return }
         takeDownNotice(id)
     }

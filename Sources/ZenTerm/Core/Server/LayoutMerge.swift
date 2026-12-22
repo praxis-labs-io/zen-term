@@ -5,14 +5,29 @@ import WorktreeKit
 // Reapplies this Mac's change since `base` onto the stored copy another writer changed, by workspace, tab and pane.
 nonisolated enum LayoutMerge {
     static func merged(base: LayoutDocument, mine: LayoutDocument, stored: LayoutDocument) -> LayoutDocument {
-        let workspaces = mergedList(
-            base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
-            merge: mergedWorkspace, added: addedWorkspace
+        let workspaces = holdingPanesOnce(
+            mergedList(
+                base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
+                merge: mergedWorkspace, added: addedWorkspace), asIn: stored.workspaces, since: base.workspaces
         ).filter { !$0.tabs.isEmpty }
         let moved = movedKeys(from: base.workspaces.map(\.key), to: mine.workspaces.map(\.key))
         return LayoutDocument(
             workspaces: gatheringBlocks(workspaces, around: moved),
             core: changed(base: base.core, mine: mine.core, stored: stored.core))
+    }
+
+    private static func holdingPanesOnce(
+        _ workspaces: [LayoutDocument.Workspace], asIn stored: [LayoutDocument.Workspace],
+        since base: [LayoutDocument.Workspace]
+    ) -> [LayoutDocument.Workspace] {
+        var tabs = LayoutTabMerge.holdingOnce(
+            workspaces.flatMap(\.tabs), asIn: stored.flatMap(\.tabs), since: base.flatMap(\.tabs))[...]
+        return workspaces.map { workspace in
+            var held = workspace
+            held.tabs = tabs.prefix(workspace.tabs.count).compactMap { $0 }
+            tabs = tabs.dropFirst(workspace.tabs.count)
+            return held
+        }
     }
 
     // A folder and its worktrees go where this Mac moved them, and a worktree opened elsewhere follows after them.

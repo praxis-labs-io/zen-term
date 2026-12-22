@@ -353,7 +353,7 @@ final class TabController: NSObject {
     init(
         key: UUID = UUID(), initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
-        backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil,
+        backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil, arriving: PaneInTransit? = nil,
         isCovered: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         floatMachine: @escaping (String) -> ShellMachine? = { _ in nil },
@@ -372,8 +372,8 @@ final class TabController: NSObject {
         self.makeSurface = makeSurface
         paneCanvas = PaneCanvasController(
             initialCWD: initialCWD, initialCommand: initialCommand, env: env, restoring: layout,
-            focusedPane: focusedPane, mainPane: initialPage == nil ? mainPane : nil, backingScale: backingScale,
-            initialPage: initialPage, isCovered: isCovered,
+            focusedPane: focusedPane, mainPane: initialPage == nil && arriving == nil ? mainPane : nil,
+            backingScale: backingScale, initialPage: initialPage, arriving: arriving, isCovered: isCovered,
             machine: machine, makeSurface: makeSurface, startSurface: startSurface)
         paneCanvas.pageFolders = pageFolders
         paneFloats = PaneFloats(
@@ -586,6 +586,44 @@ final class TabController: NSObject {
         case .tree?, nil: break
         }
         return isZoomed ? .focusMode : paneCanvas.rearrange(change, token: token)
+    }
+
+    func floats(following token: Int) -> [Int] {
+        var following: [Int] = []
+        var parents: Set<Int> = [token]
+        while true {
+            let next = paneFloats.handles.filter {
+                $0.record.parent.map(parents.contains) == true && !following.contains($0.token)
+            }
+            guard !next.isEmpty else { return following }
+            following += next.map(\.token)
+            parents.formUnion(next.map(\.token))
+        }
+    }
+
+    var focusedTiledPane: Int? { isDrawerFocused ? nil : paneCanvas.focusedPaneToken }
+
+    var arrivalRefusal: PaneRearrangeRefusal? {
+        if isZoomed { return .focusMode }
+        return paneCanvas.hasRoomForArrival ? nil : .tooSmall
+    }
+
+    func release(pane token: Int) -> (pane: PaneInTransit, floats: [PaneInTransit])? {
+        guard paneCanvas.contains(token: token) else { return nil }
+        exitZoomIfNeeded(animated: false)
+        let following = floats(following: token)
+        guard let pane = paneCanvas.release(token: token) else { return nil }
+        return (pane, following.compactMap(paneFloats.release))
+    }
+
+    func receive(_ pane: PaneInTransit, floats: [PaneInTransit]) -> Bool {
+        guard paneCanvas.receive(pane) else { return false }
+        receive(floats: floats)
+        return true
+    }
+
+    func receive(floats: [PaneInTransit]) {
+        for float in floats { paneFloats.receive(float) }
     }
 
     // The tiled panes in layout order, with the frame each takes in the canvas.

@@ -4,9 +4,11 @@ import TabKit
 
 extension ControlResponder {
     func movePane(_ request: ControlRequest) -> ControlReply {
-        guard let side = request.args.toward else {
-            return .failure(ControlError(.badRequest, "pane.move needs a toward: left, right, up or down."))
-        }
+        let args = request.args
+        guard [args.toward != nil, args.tab != nil, args.newTab == true].filter({ $0 }).count == 1,
+            args.workspace == nil || args.newTab == true
+        else { return .failure(ControlError(.badRequest, Self.paneMoveNeeds)) }
+        guard let side = args.toward else { return movePaneToAnotherTab(request) }
         return rearrange(PaneRearrangement(moving: side), for: request)
     }
 
@@ -37,7 +39,7 @@ extension ControlResponder {
         }
     }
 
-    private func layout(of tab: TabController, _ id: TabID, in window: WindowController) -> PaneLayoutResult {
+    func layout(of tab: TabController, _ id: TabID, in window: WindowController) -> PaneLayoutResult {
         PaneLayoutResult(
             tab: ControlAddress.tab(window: window.windowID, tab: id.raw), size: tab.geometry().size,
             panes: tab.tiledFrames.map { token, frame in
