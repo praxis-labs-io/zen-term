@@ -94,37 +94,62 @@ At each gate compare with a shell, a Page and a short message. Count manual look
 
 What would ZenTerm give an agent so it can build the pane a task needs, without ZenTerm having to know that kind of pane in advance? These threads are separate questions to revisit, not a build plan or a set of commitments. The decision handoff above explores one of them.
 
-### 1. Temporary interface lifecycle
+### 1. A lifecycle for temporary interfaces
 
-An agent makes a benchmark pane with before-and-after timings, inputs, and a chart. It may make five scratch panes before it has one worth showing. ZenTerm should let the person ignore scratch work without inheriting cleanup, and put away work the agent meant to leave without losing it.
+Imagine asking an agent to make an import faster. It opens a pane with before-and-after timings, a few inputs you can tweak, and a chart that updates when you rerun the benchmark. ZenTerm didn’t need to invent a benchmark pane. The agent made the interface this task called for.
 
-- **Show** opens the interface. Hiding it changes visibility, not whether the work continues.
-- **Leave for You** is an explicit handoff: the agent names what it is leaving and why. The handoff can remain after the agent exits. If the pane depended on a server that stopped, show the handoff and say the preview is unavailable.
-- **Discard** ends the interface. Looking away is not discarding it. Consider keeping an open view in place if the agent exits while the person is using it, with its live controls unavailable as needed.
+Now you hit Escape. Did you end the benchmark, throw away the interface, or just get it out of your way? Later the agent exits. Does the pane disappear even if you’re looking at it? If you come back tomorrow, is there anything worth opening?
 
-Open question: does Close mean “put this away” or “I'm done with this”? Starting point: Escape hides a float, Close ends a scratch pane, and closing the view of an explicit handoff leaves that handoff intact. Leaving a pane for someone does not promote it into a workspace tool.
+ZenTerm already has pieces of this: agent-owned pages, floats that close when their agent exits, and some pages that can outlive their parent pane. Those rules answer *when a pane closes*. They don’t answer *what happens to work you haven’t gotten to yet*.
 
-### 2. Permissioned Page-to-agent channel
+I’d start with three separate actions:
 
-`window.zen.send` is the starting point. Today a message can answer a live wait or be queued as terminal input for an eligible parent. The question is whether a custom pane needs a more predictable conversation, not whether it needs another way to send arbitrary JSON.
+- **Show** puts the interface on screen. Hiding it changes where it is, not whether the work continues.
+- **Leave for You** is an explicit handoff. The agent says what it’s leaving and why. The item can remain after the agent exits, but the interface is only reopenable if it can still run. A dead dev server shouldn’t masquerade as a working preview.
+- **Discard** ends the interface. It isn’t a side effect of looking away. And an agent exiting shouldn’t pull a pane out from under someone who’s using it.
 
-Try the benchmark pane: it asks its owner to rerun with a proposed sample size, then shows started, finished, or failed next to that request. The Page supplies the task-specific data; ZenTerm would bind the channel to the Page and the owning agent instance. A message is a proposal, not a command, a human decision, or a grant of permission. A reply goes to the Page that asked, not to whichever document or agent takes its place.
+The default should still be temporary. An agent might make five scratch interfaces to get one thing right; you shouldn’t inherit five tabs or five inbox entries. But the agent should be able to leave behind the one that matters without pretending it’s a permanent workspace tool.
 
-Candidate first step: one request and its matching reply, with distinct states for accepted by ZenTerm, acknowledged by the agent, and owner unavailable. Try a small, bounded set of pending requests for the live owner so a click between waits is not lost or turned into terminal input. No durable inbox or replay to a new agent. Navigation to another document drops its access; whether a reload of the same interface can recover a pending reply is open. Try this before adding subscriptions, general bidirectional streams, or task-specific message types to ZenTerm.
+The test I’d use: **I can ignore an agent-made pane without losing work it meant to hand me, and without having to clean up work it didn’t.**
 
-### 3. Structured human decisions
+The choice I’d explore next: when you close an ordinary agent-created pane, should it mean **“put this away”** or **“I’m done with this”**? My lean is that Escape hides a float, Close ends an ordinary scratch pane, and closing the *view* of an explicit handoff doesn’t discard the handoff. That gives the everyday controls familiar meanings without making the pane the only copy of the work.
 
-This is the slice explored in [The user experience](#the-user-experience) and [Proposed model](#proposed-model). The Page can explain the tradeoff, show previews, and let the person try both options. A ZenTerm-owned control records the decision. The requester can read it without a live wait, and a replacement agent does not inherit the answer.
+### #2: Let a pane ask its agent to do something
 
-The choice means “use this result as the direction,” not “run this command” or “merge this change.” Bind it to what the person is choosing between, such as two named build revisions, not every detail of the Page that presents them. If one of those revisions changes, ask again rather than carrying the old choice forward.
+Take the benchmark pane from #1. You change the sample size to 500 and click **Rerun**. The pane should be able to say “Requested,” then “Running” once the agent starts it, and finally show the new result. If the agent has left, it should say so instead of leaving you with a spinner.
 
-Open question: can the Page suggest a choice for the native control to confirm, or should the control present all choices itself? Start with the native control naming the choices and subjects, so the question can still be understood without the Page. Try a bounded choice before free-form replies, edits, or approvals.
+ZenTerm already has `window.zen.send`. Today it can satisfy a live `zen wait` or, for an eligible parent, queue a message as terminal input. That’s enough for a one-shot signal. For an interface you’ll use more than once, the missing piece is **knowing what happened to this request**.
 
-### 4. Workspace-aware storage
+I’d try one request and a matching reply before building a general message bus:
 
-Start with reopening one instance of a comparison, not installing it as a tool. A workspace record could preserve what the Page was for and point to its entry point, saved inputs, and result revisions. A saved report may reopen without the agent; a live preview still needs its server. If a machine or worktree is gone, keep enough context to identify the work and explain what cannot open. Do not substitute a different checkout or start a process on reopen.
+- **ZenTerm owns the route.** A Page can reach its owning agent instance, not pick an arbitrary pane or talk to whatever process takes the owner’s place. A reply goes back to the Page that asked, not to a different document it navigated to.
+- **The agent and Page own the language.** They agree on what “rerun with 500 samples” means. ZenTerm doesn’t need a benchmark API, a form builder, or a catalog of actions.
+- **A request is not permission.** The Page can ask for a rerun; it can’t bypass a permission prompt or claim the person authorized it. That’s the line between this and #3: Page code can send a request whether or not anyone clicked.
 
-Open question: which material does the workspace own, and which does it only reference? Start with references to files the agent saved on purpose. Try a snapshot only if a real workflow needs to keep a result after its worktree goes away. Do not save the whole WebView, credentials, or message channel to make a Page look resumable. Workspace scope is where the item is found, not a grant of file or machine access.
+The choice I’d put in front of us: **should this interrupt a busy agent, or wait until the agent is ready to handle it?** My lean is to start with a small queue for the live owner. A click between waits shouldn’t vanish, but a Page shouldn’t get to interrupt its agent by default. The UI can say “Requested” without pretending work has started.
+
+### #3: Give the agent a decision, not a transcript
+
+An agent makes a pane comparing two implementations. You try both, go to lunch, then come back and choose B. The agent should get **“Drew chose B from these two builds”**, not a chat message that says “go with the second one” and leaves it to reconstruct what you meant.
+
+The split I’d keep: **the Page makes the choice understandable; ZenTerm records what you chose.** The agent can design the comparison however it wants. ZenTerm provides a small native control with **Choose A**, **Choose B**, and **Neither**. The question still makes sense if the Page is closed. The answer is there when the requesting agent comes back to read it, even if it wasn’t waiting when you clicked.
+
+Two boundaries make that useful:
+
+- **The answer refers to the work you saw.** If B is rebuilt after you inspect it, the agent asks again. If the Page just rearranges the preview, your choice still stands.
+- **A decision isn’t blanket permission.** “Use B as the direction” doesn’t mean “merge B.” And unlike the channel in #2, Page code can’t submit the choice on your behalf.
+
+The design question: **how close can the decision feel to the custom pane without making the Page the authority?** I’d try a native decision strip alongside the comparison, not a separate confirmation dialog. You inspect and choose in one place, and the same question is reachable later without reopening the pane.
+
+### #4: Reopen the work, not the browser session
+
+You come back tomorrow to the benchmark comparison. The agent is gone, but it saved the chart and the two sets of measurements. You should be able to reopen **that comparison** from the workspace without restarting the agent or finding the files yourself. If the pane also showed a live preview whose server has stopped, the saved results should still open and the preview should say what’s missing.
+
+I’d make the durable thing **a workspace record for this instance of the work**: what it was for, where the interface lives, and which saved inputs or results it showed. ZenTerm doesn’t need to preserve the WebView, its credentials, or the old agent connection. And opening a saved item shouldn’t start a process or substitute a different checkout behind your back.
+
+The design question is **does the workspace own the files, or just remember where they are?** I’d start with references to files the agent saved on purpose. Then try deleting the worktree. If losing the chart at that point breaks a workflow people care about, that’s a case for a **Keep Snapshot** action, not a reason to copy every Page by default.
+
+That’s distinct from #6: **reopen this comparison** versus **run this comparison tool on new inputs**.
 
 ### 5. Ownership of agents, processes, and surfaces
 
