@@ -188,13 +188,13 @@ The design question: **does a workspace tool need to run things, or just make th
 
 The test: close the original agent and remove its scratch folder. Can you find the tool in the workspace and open it with two new files, without asking an agent to rebuild it?
 
-#### First tool candidate: a live session tracker
+#### Existing workflow: a live session tracker
 
-You already ask every parent agent for the same interface: **what’s in flight, what’s blocked, how we’re doing against the goal, and what follows.** That’s a stronger test of #6 than the benchmark pane. You wouldn’t have to invent a habit to try it.
+Drew has used Pages for live parent-session trackers since Pages began: **what’s in flight, what’s blocked, how we’re doing against the goal, and what follows.** The tracker itself is not the experiment. The question for #6 is what has to be recreated across sessions and what would be worth keeping.
 
 I’d save **the tracker**, not the session. Open it for a new parent session and it starts with that session’s goal, scope, and measures. The parent owns the plan: it updates what’s underway, what’s blocked and on whom, and what it thinks should happen next. The tracker renders those updates. It can show observed facts, like a test run finishing, without mistaking that for a judgment that the goal is met.
 
-The first version could be a saved Page that reads one structured status file the parent updates. No need for it to discover agents, read transcripts, or message helpers. If updates stop, it shows when the parent last reported in rather than pretending the view is still live.
+Look at the trackers already in use before choosing a format. What repeats: building the view, explaining what to report, connecting it to the session, or keeping the data current? Preserve the part that repeats without forcing each session to use the same goals or metrics.
 
 The test is your next parent session: **can you open the tracker you already kept, point the parent at it, and get the view you want without asking it to build another one?** For this tool, the agent is still needed to report on the work. It’s no longer needed to build the interface.
 
