@@ -1,0 +1,48 @@
+import ControlProtocol
+import Testing
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@Suite(.leakChecked)
+@MainActor
+struct ControlPaneMoveRefusalTests {
+    private func refusal(_ args: ControlArgs) -> ControlErrorCode? {
+        var reply: ControlReply?
+        ControlResponder(windows: { [] }, keyWindow: { nil }).respond(
+            to: ControlRequest(id: 1, cmd: .paneMove, args: args)
+        ) { reply = $0 }
+        guard case .failure(let error)? = reply else { return nil }
+        return error.code
+    }
+
+    @Test func aMoveNeedsExactlyOneWay_andAWorkspaceOnlyWithANewTab() {
+        #expect(refusal(ControlArgs(pane: 5, newTab: true, toward: .left)) == .badRequest)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, toward: .left)) == .badRequest)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, newTab: true)) == .badRequest)
+        #expect(refusal(ControlArgs(workspace: "api", tab: "w1.t2", pane: 5)) == .badRequest)
+        #expect(refusal(ControlArgs(workspace: "api", pane: 5, toward: .left)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, newTab: false)) == .badRequest)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5)) == .notFound)
+        #expect(refusal(ControlArgs(pane: 5, newTab: true)) == .notFound)
+        #expect(refusal(ControlArgs(workspace: "api", pane: 5, newTab: true)) == .notFound)
+    }
+
+    @Test func eachRefusalHasItsCode() {
+        let refusals: [PaneMove.Refusal] = [
+            .drawer, .float, .sameTab, .onlyPane, .otherMachine("air"), .offline("air"), .focusMode, .noRoom,
+            .notStarted, .gone,
+        ]
+        let codes = refusals.map { ControlResponder.error($0, moving: 5).code }
+        #expect(
+            codes == [
+                .badRequest, .badRequest, .refused, .refused, .refused, .refused, .refused, .failed, .failed,
+                .notFound,
+            ])
+    }
+
+    @Test func aMachineRefusalNamesTheMachine() {
+        #expect(PaneMove.Refusal.otherMachine("air").message.contains("air"))
+        #expect(PaneMove.Refusal.otherMachine(nil).message.contains("this Mac"))
+    }
+}
