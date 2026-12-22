@@ -188,6 +188,16 @@ The design question: **does a workspace tool need to run things, or just make th
 
 The test: close the original agent and remove its scratch folder. Can you find the tool in the workspace and open it with two new files, without asking an agent to rebuild it?
 
+#### First tool candidate: a live session tracker
+
+You already ask every parent agent for the same interface: **what’s in flight, what’s blocked, how we’re doing against the goal, and what follows.** That’s a stronger test of #6 than the benchmark pane. You wouldn’t have to invent a habit to try it.
+
+I’d save **the tracker**, not the session. Open it for a new parent session and it starts with that session’s goal, scope, and measures. The parent owns the plan: it updates what’s underway, what’s blocked and on whom, and what it thinks should happen next. The tracker renders those updates. It can show observed facts, like a test run finishing, without mistaking that for a judgment that the goal is met.
+
+The first version could be a saved Page that reads one structured status file the parent updates. No need for it to discover agents, read transcripts, or message helpers. If updates stop, it shows when the parent last reported in rather than pretending the view is still live.
+
+The test is your next parent session: **can you open the tracker you already kept, point the parent at it, and get the view you want without asking it to build another one?** For this tool, the agent is still needed to report on the work. It’s no longer needed to build the interface.
+
 ### 7. Human-only interactions
 
 What can the agent know about a sign-in or a private review without being able to inspect its contents, act in its place, or replay the interaction? Decide what the agent learns on completion as well as during the interaction.
