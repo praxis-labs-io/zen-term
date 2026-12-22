@@ -174,12 +174,15 @@ final class WindowControlCoordinator {
         workspace(of: id)?.isClosedByRemoval(of: path, tabFolder: owner.controller(id)?.openedCWD) ?? false
     }
 
-    func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> CloseStakes? {
+    func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil, leaving: Set<Int> = []) -> CloseStakes? {
         guard let workspace = workspace(of: id), let tab = owner.controller(id) else { return nil }
-        let children = childStakes(closing: [id], sparingWorkOf: spared)
+        let children = childStakes(closing: [id], sparingWorkOf: spared, leaving: leaving)
         let closesWindow = workspace.tabIDs.count == 1 && owner.holdsOneWorkspace || children.closesWindow
-        let busy = tab.paneHandles.filter { $0.surface?.isBusy == true && $0.token != spared }
-        let running = spared == nil ? isRunning(tab: id) : !busy.isEmpty || owner.floats.hasBusyInScope(id)
+        let busy = tab.paneHandles.filter {
+            $0.surface?.isBusy == true && $0.token != spared && !leaving.contains($0.token)
+        }
+        let whole = spared == nil && leaving.isEmpty
+        let running = whole ? isRunning(tab: id) : !busy.isEmpty || owner.floats.hasBusyInScope(id)
         return CloseStakes(
             closesWindow: closesWindow, closesOtherWindows: children.otherWindows.count,
             isRunning: running || children.isRunning,
@@ -230,12 +233,13 @@ final class WindowControlCoordinator {
         return windows.contains { $0 === owner } ? windows : [owner] + windows
     }
 
-    func childStakes(closing tabs: Set<TabID>, panes: Set<Int> = [], sparingWorkOf spared: Int? = nil)
-        -> ChildStakes
-    {
+    func childStakes(
+        closing tabs: Set<TabID>, panes: Set<Int> = [], sparingWorkOf spared: Int? = nil, leaving: Set<Int> = []
+    ) -> ChildStakes {
         let closing = Set(tabs.map { FamilyStakes.Tab(window: owner.windowID, tab: $0) })
         return ChildStakes.compute(
-            windows: familyWindows, owner: owner, closing: closing, panes: panes, sparingWorkOf: spared)
+            windows: familyWindows, owner: owner, closing: closing, panes: panes, sparingWorkOf: spared,
+            leaving: leaving)
     }
 
     // Every window's tabs at the path close together, and each window counts only the children it holds.

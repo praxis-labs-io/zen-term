@@ -2,8 +2,6 @@ import ControlProtocol
 import PaneKit
 import TabKit
 
-// A tiled pane's move out of its tab: to another tab, or to a new tab in its own or another workspace. The window
-// and the machine stay the same.
 enum PaneMove {
     enum Destination: Equatable {
         case tab(TabID)

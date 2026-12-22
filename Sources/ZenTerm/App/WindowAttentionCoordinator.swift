@@ -860,7 +860,7 @@ final class WindowAttentionCoordinator {
         if isOnScreen(noticeSurfaces[id] ?? nil, in: id) { takeDownNotice(id) }
     }
 
-    private func takeDownNotice(of surface: SurfaceID) {
+    func takeDownNotice(of surface: SurfaceID) {
         guard let id = noticeSurfaces.first(where: { $0.value == surface })?.key else { return }
         takeDownNotice(id)
     }

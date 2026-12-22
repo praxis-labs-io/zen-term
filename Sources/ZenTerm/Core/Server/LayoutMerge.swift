@@ -8,7 +8,7 @@ nonisolated enum LayoutMerge {
         let workspaces = holdingPanesOnce(
             mergedList(
                 base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
-                merge: mergedWorkspace, added: addedWorkspace), asIn: stored.workspaces
+                merge: mergedWorkspace, added: addedWorkspace), asIn: stored.workspaces, since: base.workspaces
         ).filter { !$0.tabs.isEmpty }
         let moved = movedKeys(from: base.workspaces.map(\.key), to: mine.workspaces.map(\.key))
         return LayoutDocument(
@@ -17,9 +17,11 @@ nonisolated enum LayoutMerge {
     }
 
     private static func holdingPanesOnce(
-        _ workspaces: [LayoutDocument.Workspace], asIn stored: [LayoutDocument.Workspace]
+        _ workspaces: [LayoutDocument.Workspace], asIn stored: [LayoutDocument.Workspace],
+        since base: [LayoutDocument.Workspace]
     ) -> [LayoutDocument.Workspace] {
-        var tabs = LayoutTabMerge.holdingOnce(workspaces.flatMap(\.tabs), asIn: stored.flatMap(\.tabs))[...]
+        var tabs = LayoutTabMerge.holdingOnce(
+            workspaces.flatMap(\.tabs), asIn: stored.flatMap(\.tabs), since: base.flatMap(\.tabs))[...]
         return workspaces.map { workspace in
             var held = workspace
             held.tabs = tabs.prefix(workspace.tabs.count).compactMap { $0 }

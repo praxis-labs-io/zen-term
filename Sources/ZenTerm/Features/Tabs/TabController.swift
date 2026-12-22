@@ -588,8 +588,7 @@ final class TabController: NSObject {
         return isZoomed ? .focusMode : paneCanvas.rearrange(change, token: token)
     }
 
-    // The float panes that go where `token` goes: the ones it started, and the ones those started.
-    private func floats(following token: Int) -> [Int] {
+    func floats(following token: Int) -> [Int] {
         var following: [Int] = []
         var parents: Set<Int> = [token]
         while true {
@@ -609,8 +608,6 @@ final class TabController: NSObject {
         return paneCanvas.hasRoomForArrival ? nil : .tooSmall
     }
 
-    // The pane leaves as a close takes it, with its program or page running and its floats beside it. Focus Mode
-    // ends first. Nil for a pane that is not tiled here or has not started.
     func release(pane token: Int) -> (pane: PaneInTransit, floats: [PaneInTransit])? {
         guard paneCanvas.contains(token: token) else { return nil }
         exitZoomIfNeeded(animated: false)
@@ -619,7 +616,6 @@ final class TabController: NSObject {
         return (pane, following.compactMap(paneFloats.release))
     }
 
-    // The pane arrives at the end of the root run as an ordinary pane, and its floats become this tab's.
     func receive(_ pane: PaneInTransit, floats: [PaneInTransit]) -> Bool {
         guard paneCanvas.receive(pane) else { return false }
         receive(floats: floats)

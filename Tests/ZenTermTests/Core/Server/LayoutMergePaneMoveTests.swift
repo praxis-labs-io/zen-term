@@ -154,4 +154,39 @@ struct LayoutMergePaneMoveTests {
 
         #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
     }
+
+    private static func page(_ url: String, token: Int) -> Pane {
+        .leaf(LayoutDocument.Terminal(cwd: nil, page: LayoutDocument.Page(url: url, token: token)))
+    }
+
+    private static func pages(in workspaces: [Workspace]) -> [String] {
+        workspaces.flatMap(\.tabs).flatMap(\.panes.terminals).compactMap(\.page?.url).sorted()
+    }
+
+    @Test func twoPagesOpenedOnTwoMacsUnderOneTokenBothStay() {
+        let (first, second) = (Self.tab(Self.row("t1")), Self.tab(Self.row("t2")))
+        let base = Self.workspace("/a", [first, second])
+        let split = { (tab: Tab, url: String) in
+            Self.showing(tab, .split(axis: .vertical, ratio: 0.5, a: tab.panes, b: Self.page(url, token: 101)))
+        }
+        let mine = Self.holding(base, [split(first, "https://a.test"), second])
+        let stored = Self.holding(base, [first, split(second, "https://b.test")])
+
+        let merged = Self.merged(base: [base], mine: [mine], stored: [stored])
+
+        #expect(Self.pages(in: merged) == ["https://a.test", "https://b.test"])
+    }
+
+    @Test func aPageTwoSidesMovedToDifferentTabsStaysWhereTheStoredCopyHasIt() {
+        let with = { (tab: Tab) in
+            Self.showing(
+                tab, .split(axis: .vertical, ratio: 0.5, a: tab.panes, b: Self.page("https://a.test", token: 101)))
+        }
+        let (home, here, there) = (Self.tab(Self.row("t1")), Self.tab(Self.row("t2")), Self.tab(Self.row("t3")))
+        let base = Self.workspace("/a", [with(home), here, there])
+        let mine = Self.holding(base, [home, with(here), there])
+        let stored = Self.holding(base, [home, here, with(there)])
+
+        #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
+    }
 }

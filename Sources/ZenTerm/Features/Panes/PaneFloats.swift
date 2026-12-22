@@ -114,7 +114,6 @@ final class PaneFloats: NSObject {
         onPaneTokensReleased?([token])
     }
 
-    // The float leaves with its program running, for another tab's floats to `receive`.
     func release(token: Int) -> PaneInTransit? {
         guard let index = entries.firstIndex(where: { $0.token == token }) else { return nil }
         let entry = entries.remove(at: index)

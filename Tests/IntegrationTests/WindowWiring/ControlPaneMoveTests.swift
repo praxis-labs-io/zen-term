@@ -33,7 +33,6 @@ final class ControlPaneMoveTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    // A home workspace with one tab, and `api` with one tab, which is showing.
     private func makeWindow() -> WindowController {
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1600, height: 900), initialCWD: nil)
         c.mountAndStart()
@@ -244,11 +243,13 @@ final class ControlPaneMoveTests: WindowTestCase {
         drainMainQueue()
     }
 
-    func test_aMoveThatEmptiesATabWithOnlyTheMovedPaneBusy_goesThrough() throws {
+    func test_aMoveThatEmptiesATabWithOnlyThePaneAndItsFloatBusy_goesThrough() throws {
         let c = makeWindow()
         let source = try api(in: c)
         let target = try XCTUnwrap(try home(in: c).activeID)
         let pane = try XCTUnwrap(tiled(source.activeController).first)
+        let float = try XCTUnwrap(source.activeController?.openFloatPane(running: nil, cwd: nil, in: .zero))
+        source.activeController?.updateRecord(pane: float) { $0.parent = pane }
         for surface in spawned { surface.isBusy = true }
 
         _ = try move(c, ControlArgs(tab: address(target, in: c), pane: .token(pane))).get()

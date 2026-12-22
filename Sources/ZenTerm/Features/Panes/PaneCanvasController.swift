@@ -780,8 +780,6 @@ final class PaneCanvasController: NSObject {
         return nil
     }
 
-    // The pane leaves with what it shows still running, and the layout closes up as a close does. The last pane
-    // leaves its leaf behind with nothing in it, for a tab that closes next. Nil for a pane with nothing started.
     func release(token: Int) -> PaneInTransit? {
         guard let leaf = leafID(token: token), let content = registry.release(leaf) else { return nil }
         let held = keyFocusInCanvas
@@ -806,7 +804,6 @@ final class PaneCanvasController: NSObject {
 
     var hasRoomForArrival: Bool { placingAtRootEnd(mintPaneID()) != nil }
 
-    // The pane joins the end of the root run as an ordinary pane, and focus stays. False with no room at the floor.
     func receive(_ pane: PaneInTransit) -> Bool {
         let leaf = mintPaneID()
         guard let next = placingAtRootEnd(leaf) else { return false }

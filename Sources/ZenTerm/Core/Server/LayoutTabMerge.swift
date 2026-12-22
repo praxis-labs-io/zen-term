@@ -65,13 +65,15 @@ nonisolated enum LayoutTabMerge {
         return added
     }
 
-    // A served pane two sides moved to different tabs stays in the tab the stored copy has it in, with its floats.
-    // Nil for a tab that leaves with no tiled pane.
-    static func holdingOnce(_ tabs: [Tab], asIn stored: [Tab]) -> [Tab?] {
+    // A page counts only when `base` has it: each Mac mints page tokens, so two new pages can share one.
+    static func holdingOnce(_ tabs: [Tab], asIn stored: [Tab], since base: [Tab]) -> [Tab?] {
         let moved = { (tab: Tab) in served(tab.panes.terminals + tab.floats.map(\.pane)) }
         var places: [PaneIdentity: Int] = [:]
         for tab in tabs { for id in moved(tab) { places[id, default: 0] += 1 } }
-        let repeated = Set(places.filter { $0.value > 1 }.keys)
+        let known = base.reduce(into: Set<PaneIdentity>()) { $0.formUnion(moved($1)) }
+        let repeated = Set(places.filter { $0.value > 1 }.keys).filter { id in
+            if case .page = id { known.contains(id) } else { true }
+        }
         guard !repeated.isEmpty else { return tabs }
         var home: [PaneIdentity: UUID] = [:]
         for tab in stored { for id in moved(tab).intersection(repeated) where home[id] == nil { home[id] = tab.key } }

@@ -164,7 +164,6 @@ final class WindowWorkspacesCoordinator {
         movePaneByHand(pane, to: .newTab(in: nil))
     }
 
-    // A person's move takes focus, and one that would end what its tab is running asks first, as a close does.
     func movePaneByHand(_ token: Int, to destination: PaneMove.Destination) {
         switch movePane(token, to: destination, following: true) {
         case .success: break
@@ -180,9 +179,6 @@ final class WindowWorkspacesCoordinator {
         }
     }
 
-    // The pane leaves its tab as a close takes it, with what it shows still running, and joins the end of the
-    // target's root run as an ordinary pane. Its float panes go with it. A tab it empties closes, and so does a
-    // workspace that tab empties. `following` shows the pane where it lands and gives it the keyboard.
     func movePane(
         _ token: Int, to destination: PaneMove.Destination, following: Bool, force: Bool = false
     ) -> Result<TabID, PaneMove.Refusal> {
@@ -224,7 +220,10 @@ final class WindowWorkspacesCoordinator {
             }
         }
         let emptiesTab = source.isSinglePane
-        if emptiesTab, !force, let stakes = owner.closeStakes(tab: found.tab, sparingWorkOf: token), stakes.needsForce {
+        let leaving = Set([token] + source.floats(following: token))
+        if emptiesTab, !force,
+            let stakes = owner.controlCoordinator.closeStakes(tab: found.tab, leaving: leaving), stakes.needsForce
+        {
             return .failure(.endsWork(stakes.refusal(closing: "that tab")))
         }
         guard let moved = source.release(pane: token) else { return .failure(.notStarted) }
@@ -237,7 +236,10 @@ final class WindowWorkspacesCoordinator {
             landed = openTab(holding: moved.pane, floats: moved.floats, in: to)
         }
         let arrived = [moved.pane] + moved.floats
-        for surface in arrived.compactMap(\.surfaceID) { owner.attentionCoordinator.move(surface, to: landed) }
+        for surface in arrived.compactMap(\.surfaceID) {
+            owner.attentionCoordinator.takeDownNotice(of: surface)
+            owner.attentionCoordinator.move(surface, to: landed)
+        }
         let labels = ServerLabel.forPane(tab: owner.controller(landed)?.key, workspace: to.key)
         for surface in arrived.compactMap(\.content.terminal) { owner.terminalServer?.label(surface, labels) }
         if following {

@@ -46,7 +46,6 @@ final class AttentionStore {
 
     func tab(of id: SurfaceID) -> TabID? { entries[id]?.tab }
 
-    /// Files a registered surface under another tab, keeping what it latched.
     func move(_ id: SurfaceID, to tab: TabID) {
         changing { entries[id]?.tab = tab }
     }

@@ -9,7 +9,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// A pane leaves a row of a, b and c for a tab that holds x.
 @Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class TabPaneTransferTests {
