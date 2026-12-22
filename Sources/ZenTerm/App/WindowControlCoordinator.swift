@@ -530,8 +530,7 @@ final class WindowControlCoordinator {
             workspace.pinnedName = layout.pinnedName
             apply(layout.tabs, to: workspace, as: gaining[workspace.key], address: address, detach: detach)
         }
-        let arranged = WorkspaceOrder.arranging(owner.workspaces, by: layouts.map(\.key))
-        if arranged.map(\.id) != owner.workspaces.map(\.id) { owner.arrangeWorkspaces(arranged) }
+        owner.workspacesCoordinator.arrange(WorkspaceOrder.arranging(owner.workspaces, by: layouts.map(\.key)))
         owner.refreshWorkspaceNames()
         owner.renderTabBar()
     }

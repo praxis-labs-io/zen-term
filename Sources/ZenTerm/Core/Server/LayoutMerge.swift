@@ -15,23 +15,26 @@ nonisolated enum LayoutMerge {
             core: changed(base: base.core, mine: mine.core, stored: stored.core))
     }
 
-    // A folder and its worktrees go where this Mac moved one of them, so a worktree opened elsewhere follows the move.
+    // A folder and its worktrees go where this Mac moved them, and a worktree opened elsewhere follows after them.
     private static func gatheringBlocks(
         _ workspaces: [LayoutDocument.Workspace], around moved: Set<UUID>
     ) -> [LayoutDocument.Workspace] {
-        let folders = workspaces.map { workspace in
-            WorkspaceOrder.groupFolder(
-                worktreeOf: workspace.worktree.map { URL(fileURLWithPath: $0.parentFolder) },
-                isConfigured: workspace.configured, folder: URL(fileURLWithPath: workspace.folder))
+        let blocks = WorkspaceOrder.blocks(
+            of: workspaces,
+            folder: {
+                WorkspaceOrder.groupFolder(
+                    worktreeOf: $0.worktree.map { URL(fileURLWithPath: $0.parentFolder) },
+                    isConfigured: $0.configured, folder: URL(fileURLWithPath: $0.folder))
+            }, isWorktree: { $0.worktree != nil })
+        var followers: Set<UUID> = []
+        var led: [UUID: [LayoutDocument.Workspace]] = [:]
+        for block in blocks {
+            guard let anchor = block.first(where: { moved.contains($0.key) }) else { continue }
+            let rest = block.filter { moved.contains($0.key) } + block.filter { !moved.contains($0.key) }
+            led[anchor.key] = rest
+            followers.formUnion(rest.map(\.key).filter { $0 != anchor.key })
         }
-        var anchors: [String: Int] = [:]
-        for (index, folder) in folders.enumerated() where moved.contains(workspaces[index].key) {
-            if let folder, anchors[folder] == nil { anchors[folder] = index }
-        }
-        return workspaces.indices.flatMap { index -> [LayoutDocument.Workspace] in
-            guard let folder = folders[index], let anchor = anchors[folder] else { return [workspaces[index]] }
-            return anchor == index ? workspaces.indices.filter { folders[$0] == folder }.map { workspaces[$0] } : []
-        }
+        return workspaces.filter { !followers.contains($0.key) }.flatMap { led[$0.key] ?? [$0] }
     }
 
     private static func mergedWorkspace(

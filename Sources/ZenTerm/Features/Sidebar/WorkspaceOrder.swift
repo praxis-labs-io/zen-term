@@ -18,11 +18,6 @@ struct WorkspaceOrder {
         }
     }
 
-    private enum GroupKey: Hashable {
-        case folder(String)
-        case alone(WorkspaceID)
-    }
-
     struct Section: Equatable {
         // The machine's id, which a rename keeps. Nil is this Mac.
         let machine: String?
@@ -44,27 +39,40 @@ struct WorkspaceOrder {
         (parent ?? (isConfigured ? folder : nil))?.standardizedFileURL.path
     }
 
-    // A group is a folder on one machine. It stays together in the list, so it keeps its place as members close.
-    private static func blocks(of workspaces: [WorkspaceController]) -> [[WorkspaceController]] {
-        var blocks: [[WorkspaceController]] = []
-        for workspace in workspaces {
-            if let at = blocks.firstIndex(where: { shareBlock($0[0], workspace) }) {
-                blocks[at].append(workspace)
+    // One machine's rows: a folder's workspace with its worktrees, each in the list's order, placed by its first member.
+    // A second workspace at a folder is a block of its own.
+    nonisolated static func blocks<Item>(
+        of items: [Item], folder: (Item) -> String?, isWorktree: (Item) -> Bool
+    ) -> [[Item]] {
+        var blocks: [[Item]] = []
+        var byFolder: [String: Int] = [:]
+        var led: Set<String> = []
+        for item in items {
+            guard let folder = folder(item), isWorktree(item) || led.insert(folder).inserted else {
+                blocks.append([item])
+                continue
+            }
+            if let at = byFolder[folder] {
+                blocks[at].append(item)
             } else {
-                blocks.append([workspace])
+                byFolder[folder] = blocks.count
+                blocks.append([item])
             }
         }
         return blocks
     }
 
-    private static func shareBlock(_ a: WorkspaceController, _ b: WorkspaceController) -> Bool {
-        guard let folder = groupFolder(of: a) else { return false }
-        return a.machineID == b.machineID && folder == groupFolder(of: b)
+    private static func blocks(of workspaces: [WorkspaceController]) -> [[WorkspaceController]] {
+        blocks(of: workspaces, folder: { groupFolder(of: $0) }, isWorktree: { $0.origin != nil })
     }
 
+    // A workspace opening at a folder joins after that folder's block, so the block keeps its place as members close.
     static func adding(_ workspace: WorkspaceController, to workspaces: [WorkspaceController]) -> [WorkspaceController]
     {
-        let last = workspaces.lastIndex { shareBlock($0, workspace) }
+        let blocks = blocks(of: workspaces.filter { $0.machineID == workspace.machineID })
+        let folder = groupFolder(of: workspace)
+        let block = folder.flatMap { folder in blocks.first { groupFolder(of: $0[0]) == folder } }
+        let last = workspaces.lastIndex { $0 === block?.last }
         var added = workspaces
         added.insert(workspace, at: last.map { $0 + 1 } ?? workspaces.count)
         return added
@@ -119,26 +127,11 @@ struct WorkspaceOrder {
     }
 
     private static func grouped(_ workspaces: [WorkspaceController]) -> [Entry] {
-        var keys: [GroupKey] = []
-        var leads: [GroupKey: WorkspaceID] = [:]
-        var ghosts: [GroupKey: Workspace] = [:]
-        var worktrees: [GroupKey: [WorkspaceID]] = [:]
-        for workspace in workspaces {
-            let key: GroupKey
-            if let origin = workspace.origin {
-                key = .folder(origin.parent.path.standardizedFileURL.path)
-                worktrees[key, default: []].append(workspace.id)
-                if ghosts[key] == nil { ghosts[key] = origin.parent }
-            } else {
-                let folder = groupFolder(of: workspace).map(GroupKey.folder)
-                key = folder.flatMap { leads[$0] == nil ? $0 : nil } ?? .alone(workspace.id)
-                leads[key] = workspace.id
-            }
-            if !keys.contains(key) { keys.append(key) }
-        }
-        return keys.flatMap { key -> [Entry] in
-            let lead = leads[key].map(Entry.workspace) ?? ghosts[key].map(Entry.ghost)
-            return (lead.map { [$0] } ?? []) + (worktrees[key] ?? []).map(Entry.worktree)
+        blocks(of: workspaces).flatMap { block -> [Entry] in
+            let worktrees = block.filter { $0.origin != nil }
+            let lead = block.first { $0.origin == nil }.map { Entry.workspace($0.id) }
+            let ghost = worktrees.first?.origin.map { Entry.ghost($0.parent) }
+            return [lead ?? ghost].compactMap { $0 } + worktrees.map { .worktree($0.id) }
         }
     }
 

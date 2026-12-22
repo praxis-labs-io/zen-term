@@ -122,12 +122,18 @@ final class WindowWorkspacesCoordinator {
     func moveWorkspace(_ id: WorkspaceID, by step: Int) -> Bool {
         guard let moved = WorkspaceOrder.moving(id, by: step, in: owner.workspaces) else { return false }
         Log.info("workspace moved", category: .workspace)
-        owner.arrangeWorkspaces(moved)
+        arrange(moved)
+        return true
+    }
+
+    // A list already in this order changes nothing.
+    func arrange(_ arranged: [WorkspaceController]) {
+        guard arranged.map(\.id) != owner.workspaces.map(\.id) else { return }
+        owner.arrangeWorkspaces(arranged)
         owner.renderTabBar()
         refreshPalette()
         owner.forms.refreshOpenPicker()
         owner.onOpenWorkspacesChanged?()
-        return true
     }
 
     private func appendWorkspace(

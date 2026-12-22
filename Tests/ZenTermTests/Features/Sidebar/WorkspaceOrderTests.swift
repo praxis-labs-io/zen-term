@@ -140,6 +140,15 @@ final class WorkspaceOrderTests: XCTestCase {
             ids(WorkspaceOrder.moving(id(4), by: -1, in: list)), [3, 4, 1, 2, 5], "a worktree moves its whole block")
     }
 
+    func test_aSecondWorkspaceAtAFolder_opensBesideTheFirst_andMovesAsTheRowItIs() {
+        let second = repo(4, on: nil, at: "/a")
+        let list = WorkspaceOrder.adding(
+            second, to: [repo(1, on: nil, at: "/a"), worktree(2, on: nil, of: "/a"), repo(3, on: nil, at: "/b")])
+
+        XCTAssertEqual(WorkspaceOrder(list).navigableWorkspaces, [id(1), id(2), id(4), id(3)])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(4), by: 1, in: list)), [1, 2, 3, 4])
+    }
+
     func test_aMove_stopsAtTheEndsOfItsMachinesSection_andLeavesTheOtherMachinesAlone() {
         let list = [
             repo(1, on: "air", at: "/a"), repo(2, on: nil, at: "/b"), repo(3, on: "air", at: "/c"),

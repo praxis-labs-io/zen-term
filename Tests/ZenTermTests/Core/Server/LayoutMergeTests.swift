@@ -99,11 +99,13 @@ struct LayoutMergeTests {
                 tabs: [Self.tab(folder)])
         }
         let (app, other) = (configured("/app"), configured("/other"))
-        let worktree = configured("/app-one", worktreeOf: "/app")
+        let (one, two) = (configured("/app-one", worktreeOf: "/app"), configured("/app-two", worktreeOf: "/app"))
+        let last = configured("/last")
 
-        let merged = Self.merged(base: [app, other], mine: [other, app], stored: [app, worktree, other])
+        let merged = Self.merged(
+            base: [app, one, other, last], mine: [other, last, app, one], stored: [app, one, two, other, last])
 
-        #expect(merged.map(\.folder) == ["/other", "/app-one", "/app"])
+        #expect(merged.map(\.folder) == ["/other", "/last", "/app", "/app-one", "/app-two"])
     }
 
     @Test func aWorkspaceBothChangedTakesEachNameFromTheSideThatChangedIt() {
