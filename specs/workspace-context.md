@@ -208,9 +208,15 @@ ZenTerm already refuses some forms of inspection on Page floats. The next questi
 
 The design question: **what’s the smallest useful receipt?** Start with “the thing you were waiting on is ready,” not a record of how the person made it ready. If the agent needs access to the downloaded file, grant access to that file, not to the browser session that got it.
 
-### 8. Discovery and recovery
+### #8: Pick up where the workspace left off
 
-Where does someone look for work left by an agent that has since exited? Can they recover the question or result without the original pane, and tell what is still actionable? Start by testing whether the existing agent and work surfaces can answer that without a second inbox.
+You open Mavericks the next morning. The parent agent is gone. You want the project hub, the playtest build it left you, and the one thing it wanted you to check. You shouldn’t have to remember the tab name, search scrollback, or ask a new agent to reconstruct the evening.
+
+I’d give those things two routes back. **The hub has a stable place in the workspace** because you open it whether or not anything needs your attention. **The playtest shows up as something left for you** because the agent handed it off with a reason: “Check the answer and impact lettering in this build.” Opening it takes you to that build or tells you why it’s unavailable. It doesn’t swap in whatever build happens to be newest.
+
+The agent card can show the same handoff while the agent is around. But when the agent exits, the workspace should still be able to show it. That doesn’t mean saving every run, scratch Page, or green test result. The distinction is **what the agent did** versus **what it meant you to come back to**.
+
+The design question: **do you need an inbox, or just a way to see what’s waiting in the workspace you opened?** I’d start with the workspace. The test is whether you can sit down cold, find the hub, and know what to do next without opening a terminal transcript.
 
 ## Decisions to make before an epic
 
