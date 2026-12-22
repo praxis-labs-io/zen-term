@@ -1,0 +1,193 @@
+import AppKit
+import ControlProtocol
+import TabKit
+import TerminalKit
+import WorktreeKit
+import XCTest
+import ZenTermTestSupport
+
+@testable import ZenTerm
+
+@MainActor
+final class ControlPaneMoveTests: WindowTestCase {
+    private var originalOverride: (() -> TerminalSurface)?
+    private var controller: WindowController?
+    private var spawned: [RecordingSurface] = []
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        originalOverride = TerminalSurfaceFactory.makeOverride
+        TerminalSurfaceFactory.makeOverride = { [weak self] in
+            let surface = RecordingSurface()
+            self?.spawned.append(surface)
+            return surface
+        }
+    }
+
+    override func tearDownWithError() throws {
+        controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        controller.map { AttentionCenter.shared.forget(windowID: $0.windowID) }
+        controller = nil
+        spawned = []
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        try super.tearDownWithError()
+    }
+
+    // A home workspace with one tab, and `api` with one tab, which is showing.
+    private func makeWindow() -> WindowController {
+        let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1600, height: 900), initialCWD: nil)
+        c.mountAndStart()
+        controller = c
+        c.workspacesCoordinator.openWorkspace(
+            Workspace(title: "api", path: URL(fileURLWithPath: "/tmp"), tabs: [], env: [:]))
+        c.window.contentView?.layoutSubtreeIfNeeded()
+        return c
+    }
+
+    private func move(_ c: WindowController, _ args: ControlArgs) throws -> ControlReply {
+        var reply: ControlReply?
+        ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
+            to: ControlRequest(id: 1, cmd: .paneMove, args: args)
+        ) { reply = $0 }
+        return try XCTUnwrap(reply)
+    }
+
+    private func code(_ c: WindowController, _ args: ControlArgs) throws -> ControlErrorCode? {
+        guard case .failure(let error) = try move(c, args) else { return nil }
+        return error.code
+    }
+
+    private func address(_ tab: TabID, in c: WindowController) -> String {
+        ControlAddress.tab(window: c.windowID, tab: tab.raw)
+    }
+
+    private func api(in c: WindowController) throws -> WorkspaceController {
+        try XCTUnwrap(c.workspaces.first { $0.name == "api" })
+    }
+
+    private func home(in c: WindowController) throws -> WorkspaceController {
+        try XCTUnwrap(c.workspaces.first { $0.name != "api" })
+    }
+
+    private func tiled(_ tab: TabController?) -> [Int] { tab?.tiledFrames.map(\.token) ?? [] }
+
+    func test_aPaneMovedToAnotherTab_keepsItsSurfaceAndAttention_andTheUserStaysWhereTheyWere() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let from = try XCTUnwrap(source.activeID)
+        c.handle(.splitVertical)
+        c.handle(.newTab)
+        let to = try XCTUnwrap(source.activeID)
+        let pane = try XCTUnwrap(c.controller(from)?.paneHandles.last)
+        let surface = try XCTUnwrap(pane.surfaceID)
+        let before = tiled(c.controller(to))
+
+        let reply = try move(c, ControlArgs(tab: address(to, in: c), pane: .token(pane.token)))
+
+        let layout = try XCTUnwrap(try reply.get() as? PaneLayoutResult)
+        XCTAssertEqual(layout.tab, address(to, in: c))
+        XCTAssertEqual(layout.panes.map(\.pane), before + [pane.token])
+        XCTAssertEqual(tiled(c.controller(from)).count, 1)
+        let arrived = try XCTUnwrap(c.pane(token: pane.token))
+        XCTAssertEqual(arrived.tab, to)
+        XCTAssertTrue(arrived.pane.surface === pane.surface)
+        XCTAssertEqual(arrived.pane.surfaceID, surface)
+        XCTAssertEqual(c.attentionCoordinator.registeredTab(for: surface), to)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+        XCTAssertEqual(spawned.count, 4)
+        XCTAssertEqual(source.activeID, to)
+    }
+
+    func test_aPaneMovedToANewTab_staysBehindWithoutFocus_andShowsWithIt() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let from = try XCTUnwrap(source.activeID)
+        c.handle(.splitVertical)
+        c.handle(.splitHorizontal)
+        let panes = tiled(c.controller(from))
+
+        _ = try move(c, ControlArgs(pane: .token(panes[1]), newTab: true)).get()
+
+        XCTAssertEqual(source.tabIDs.count, 2)
+        XCTAssertEqual(source.activeID, from)
+        let behind = try XCTUnwrap(source.tabIDs.last)
+        XCTAssertEqual(tiled(c.controller(behind)), [panes[1]])
+        XCTAssertNil(c.controller(behind)?.recipeTab)
+
+        _ = try move(c, ControlArgs(focus: true, pane: .token(panes[2]), newTab: true)).get()
+
+        let shown = try XCTUnwrap(source.activeID)
+        XCTAssertEqual(source.tabIDs.count, 3)
+        XCTAssertEqual(tiled(c.controller(shown)), [panes[2]])
+        XCTAssertNotNil(c.controller(shown)?.view.superview)
+        XCTAssertEqual(c.controller(shown)?.focusedTiledPane, panes[2])
+        XCTAssertEqual(spawned.count, 4)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_theLastPaneOutClosesItsTab_andTheLastTabOutClosesItsWorkspace() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let target = try home(in: c)
+        let first = try XCTUnwrap(source.activeID)
+        c.handle(.newTab)
+        let second = try XCTUnwrap(source.activeID)
+        let (a, b) = (try XCTUnwrap(tiled(c.controller(first)).first), try XCTUnwrap(tiled(c.controller(second)).first))
+        let landing = try XCTUnwrap(target.activeID)
+
+        _ = try move(c, ControlArgs(tab: address(landing, in: c), pane: .token(b))).get()
+
+        XCTAssertEqual(source.tabIDs, [first])
+        XCTAssertEqual(c.workspaces.count, 2)
+        XCTAssertNotNil(source.activeController?.view.superview)
+
+        _ = try move(c, ControlArgs(workspace: target.name, pane: .token(a), newTab: true)).get()
+
+        XCTAssertEqual(c.workspaces.map(\.id), [target.id])
+        XCTAssertEqual(c.activeWorkspaceID, target.id)
+        XCTAssertEqual(target.tabIDs.count, 2)
+        XCTAssertEqual(c.pane(token: a)?.tab, target.tabIDs.last)
+        XCTAssertEqual(c.pane(token: b)?.tab, landing)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_aMoveToAnotherMachine_itsOwnTab_orADrawersMove_isRefusedWithItsCode() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let tab = try XCTUnwrap(source.activeID)
+        let pane = try XCTUnwrap(tiled(c.controller(tab)).first)
+        let remoteTab = c.mintTabID()
+        let remote = WorkspaceController(
+            id: c.mintWorkspaceID(), isConfigured: false, name: "remote", folder: URL(fileURLWithPath: "/srv"),
+            firstTab: remoteTab, machineID: "air")
+        c.appendWorkspace(remote)
+        c.installController(id: remoteTab, in: remote, cwd: nil, config: nil)
+        c.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(c.controller(tab)?.drawerHandle(.bottom)?.token)
+
+        XCTAssertEqual(try code(c, ControlArgs(workspace: "remote", pane: .token(pane), newTab: true)), .refused)
+        XCTAssertEqual(try code(c, ControlArgs(tab: address(remoteTab, in: c), pane: .token(pane))), .refused)
+        XCTAssertEqual(try code(c, ControlArgs(tab: address(tab, in: c), pane: .token(pane))), .refused)
+        XCTAssertEqual(try code(c, ControlArgs(pane: .token(pane), newTab: true)), .refused)
+        XCTAssertEqual(try code(c, ControlArgs(pane: .token(drawer), newTab: true)), .badRequest)
+        XCTAssertEqual(try code(c, ControlArgs(tab: "w\(c.windowID).t999", pane: .token(pane))), .notFound)
+        XCTAssertEqual(tiled(c.controller(tab)), [pane])
+        XCTAssertEqual(source.tabIDs, [tab])
+    }
+
+    func test_theCommandMovesTheFocusedPaneToANewTab_andShowsItThere() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let from = try XCTUnwrap(source.activeID)
+        c.handle(.splitVertical)
+        let focused = try XCTUnwrap(c.controller(from)?.focusedTiledPane)
+
+        c.handle(.movePaneToNewTab)
+
+        let shown = try XCTUnwrap(source.activeID)
+        XCTAssertNotEqual(shown, from)
+        XCTAssertEqual(tiled(c.controller(shown)), [focused])
+        XCTAssertEqual(tiled(c.controller(from)).count, 1)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+}
