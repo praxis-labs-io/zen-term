@@ -80,6 +80,15 @@ struct MoveDestinationsTests {
         #expect(sections[0].rows[0].target == .pane(.tab(TabID(1))))
     }
 
+    @Test func aDrawersPane_hasNoTabLayoutRow_whenTheLayoutHasNoRoom() {
+        var crowded = source(drawer: .bottom, occupants: [.bottom: "htop"])
+        crowded.layoutTakesPane = false
+
+        let sections = Destinations.forPane(crowded, in: workspaces, recent: [])
+
+        #expect(Array(listed(sections).prefix(2)) == ["# This Tab", "Right Drawer"])
+    }
+
     @Test func tabsListMostRecentFirst_thenTheRestInWorkspaceOrder() {
         let sections = Destinations.forPane(source(), in: workspaces, recent: [TabID(1), TabID(3)])
 

@@ -63,8 +63,10 @@ final class MovePickers {
         guard let controller = owner.controller(tab) else { return [] }
         let drawers = DrawerEdge.allCases.compactMap(controller.drawerHandle)
         let occupants = drawers.compactMap { handle in handle.drawer.map { ($0, name(of: handle)) } }
+        let drawer = drawers.first { $0.token == pane }?.drawer
         let source = MoveDestinations.Source(
-            tab: tab, workspace: workspace.id, drawer: drawers.first { $0.token == pane }?.drawer,
+            tab: tab, workspace: workspace.id, drawer: drawer,
+            layoutTakesPane: drawer.map(controller.layoutTakesDrawerPane) ?? true,
             isOnlyTiled: controller.isSinglePane, occupants: Dictionary(uniqueKeysWithValues: occupants))
         return MoveDestinations.forPane(
             source, in: workspaces { machine, tab in machine == workspace.machineID && takesPane(tab) },

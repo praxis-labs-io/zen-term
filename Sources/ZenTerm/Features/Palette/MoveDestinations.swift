@@ -23,6 +23,7 @@ enum MoveDestinations {
         var tab: TabID
         var workspace: WorkspaceID
         var drawer: DrawerEdge?
+        var layoutTakesPane = true
         var isOnlyTiled: Bool
         var occupants: [DrawerEdge: String]
     }
@@ -74,7 +75,7 @@ enum MoveDestinations {
 
     private static func thisTab(_ source: Source) -> [Row] {
         var rows: [Row] = []
-        if source.drawer != nil {
+        if source.drawer != nil, source.layoutTakesPane {
             rows.append(
                 Row(title: layoutTitle, target: .pane(.tab(source.tab)), searched: [layoutTitle]))
         }

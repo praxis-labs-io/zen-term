@@ -128,6 +128,7 @@ final class TabDrawerMoveTests {
         target.settle()
         try #require(target.tab.arrivalRefusal == .tooSmall)
 
+        #expect(target.tab.layoutTakesDrawerPane(.right))
         #expect(target.tab.moveToLayout(drawerPane: try pane("y", in: target.tab).token) == nil)
 
         #expect(tiled(target.tab) == ["x", "y"])
@@ -138,6 +139,7 @@ final class TabDrawerMoveTests {
         target.tab.toggleDrawer(.right)
         target.settle()
 
+        #expect(!target.tab.layoutTakesDrawerPane(.right))
         #expect(target.tab.moveToLayout(drawerPane: try pane("y", in: target.tab).token) == .tooSmall)
 
         #expect(layout(target.tab).drawers.right?.terminal == "y")
