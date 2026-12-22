@@ -107,17 +107,56 @@ final class WorkspaceOrderTests: XCTestCase {
         XCTAssertEqual(order.navigableWorkspaces, [id(1), id(2)])
     }
 
-    func test_aWorkspaceOpeningAtAFolder_takesTheSeatOfThatFolderOnItsOwnMachineOnly() {
-        let remote = repo(1, on: "air", at: "/repo")
-        let other = repo(2, on: nil, at: "/other")
-        let seat = WorkspaceOrder.seat(joining: "/repo", on: nil, among: [remote, other])
-        let local = WorkspaceController(
-            id: id(3), isConfigured: true, name: "repo", folder: URL(fileURLWithPath: "/repo"), firstTab: TabID(3),
-            seat: seat)
+    private func ids(_ workspaces: [WorkspaceController]?) -> [Int]? { workspaces?.map(\.id.raw) }
 
-        XCTAssertEqual(WorkspaceOrder.seat(joining: "/repo", on: "air", among: [remote, other]), remote.seat)
+    func test_aWorkspaceOpeningAtAFolder_joinsThatFoldersBlockOnItsOwnMachineOnly() {
+        let list = [repo(1, on: "air", at: "/repo"), repo(2, on: nil, at: "/repo"), repo(3, on: nil, at: "/other")]
+
+        XCTAssertEqual(ids(WorkspaceOrder.adding(worktree(4, on: nil, of: "/repo"), to: list)), [1, 2, 4, 3])
+        XCTAssertEqual(ids(WorkspaceOrder.adding(worktree(4, on: "air", of: "/repo"), to: list)), [1, 4, 2, 3])
+        XCTAssertEqual(ids(WorkspaceOrder.adding(workspace(4), to: list)), [1, 2, 3, 4])
+    }
+
+    func test_aFolderKeepsItsPlace_whenItsWorkspaceClosesAndReopensUnderAnOpenWorktree() {
+        var list = [repo(1, on: nil, at: "/repo"), repo(2, on: nil, at: "/other")]
+        list = WorkspaceOrder.adding(worktree(3, on: nil, of: "/repo"), to: list)
+        list.removeAll { $0.id == id(1) }
+
+        XCTAssertEqual(WorkspaceOrder(list).navigableWorkspaces, [id(3), id(2)])
+
+        list = WorkspaceOrder.adding(repo(4, on: nil, at: "/repo"), to: list)
+        XCTAssertEqual(WorkspaceOrder(list).entries, [.workspace(id(4)), .worktree(id(3)), .workspace(id(2))])
+    }
+
+    func test_aMove_takesTheWorkspaceAndItsWorktreesAsOneBlock() {
+        let list = [
+            repo(1, on: nil, at: "/a"), worktree(2, on: nil, of: "/a"),
+            repo(3, on: nil, at: "/b"), worktree(4, on: nil, of: "/b"), workspace(5),
+        ]
+
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(1), by: 1, in: list)), [3, 4, 1, 2, 5])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(5), by: -1, in: list)), [1, 2, 5, 3, 4])
         XCTAssertEqual(
-            WorkspaceOrder([remote, other, local]).sections[0].entries, [.workspace(id(2)), .workspace(id(3))])
+            ids(WorkspaceOrder.moving(id(4), by: -1, in: list)), [3, 4, 1, 2, 5], "a worktree moves its whole block")
+    }
+
+    func test_aMove_stopsAtTheEndsOfItsMachinesSection_andLeavesTheOtherMachinesAlone() {
+        let list = [
+            repo(1, on: "air", at: "/a"), repo(2, on: nil, at: "/b"), repo(3, on: "air", at: "/c"),
+            repo(4, on: nil, at: "/d"), repo(5, on: "air", at: "/e"),
+        ]
+
+        XCTAssertNil(WorkspaceOrder.moving(id(2), by: -1, in: list))
+        XCTAssertNil(WorkspaceOrder.moving(id(5), by: 1, in: list))
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(2), by: 1, in: list)), [1, 4, 3, 2, 5])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(1), by: .max, in: list)), [3, 2, 5, 4, 1])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(5), by: .min, in: list)), [5, 2, 1, 4, 3])
+    }
+
+    func test_arrangingByAnotherWritersList_leavesAWorkspaceItDoesNotNameInItsPlace() {
+        let list = [workspace(1), workspace(2), workspace(3)]
+
+        XCTAssertEqual(ids(WorkspaceOrder.arranging(list, by: [list[2].key, UUID(), list[0].key])), [3, 2, 1])
     }
 
     func test_aSectionTakesItsMachinesListedName_andAnUnlistedOneItsLastKnownName() {

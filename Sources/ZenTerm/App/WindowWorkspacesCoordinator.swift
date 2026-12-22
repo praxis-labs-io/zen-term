@@ -105,9 +105,29 @@ final class WindowWorkspacesCoordinator {
             on: id, among: owner.listMachines?() ?? [], newerLayout: owner.newerLayoutMachines?() ?? [])
     }
 
-    func groupSeat(config: Workspace?, origin: WorktreeOrigin?, folder: URL, on machineID: String?) -> Int? {
-        let group = config.map { _ in (origin?.parent.path ?? folder).standardizedFileURL.path }
-        return group.flatMap { WorkspaceOrder.seat(joining: $0, on: machineID, among: owner.workspaces) }
+    func ghostParent(at path: String) -> Workspace? {
+        owner.workspaces.lazy.filter(\.isOnThisMac).compactMap(\.origin?.parent).first {
+            $0.path.standardizedFileURL.path == path
+        }
+    }
+
+    func moveActiveWorkspace(_ step: Int) {
+        let workspace = owner.activeWorkspace
+        guard !owner.offline.refuses(workspace, .move) else { return }
+        moveWorkspace(workspace.id, by: step)
+    }
+
+    // False when it is already at that end of its machine's section.
+    @discardableResult
+    func moveWorkspace(_ id: WorkspaceID, by step: Int) -> Bool {
+        guard let moved = WorkspaceOrder.moving(id, by: step, in: owner.workspaces) else { return false }
+        Log.info("workspace moved", category: .workspace)
+        owner.arrangeWorkspaces(moved)
+        owner.renderTabBar()
+        refreshPalette()
+        owner.forms.refreshOpenPicker()
+        owner.onOpenWorkspacesChanged?()
+        return true
     }
 
     private func appendWorkspace(
@@ -118,8 +138,7 @@ final class WindowWorkspacesCoordinator {
         let tabs = (0..<(config?.tabs.count ?? 1)).map { _ in owner.mintTabID() }
         let workspace = WorkspaceController(
             id: owner.mintWorkspaceID(), isConfigured: config != nil, name: name, folder: folder, firstTab: tabs[0],
-            origin: origin, machineID: machineID, machineConfig: machineID.flatMap { _ in config },
-            seat: groupSeat(config: config, origin: origin, folder: folder, on: machineID))
+            origin: origin, machineID: machineID, machineConfig: machineID.flatMap { _ in config })
         owner.appendWorkspace(workspace)
         for (index, tab) in tabs.enumerated() {
             if index > 0 { workspace.append(tab) }

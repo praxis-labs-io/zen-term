@@ -85,6 +85,27 @@ struct LayoutMergeTests {
         #expect(merged.map(\.folder) == ["/d", "/b", "/c", "/a"])
     }
 
+    @Test func aReorderHereAndAReorderElsewhereBothLand() {
+        let merged = Self.merged(base: [a, b, c, d], mine: [b, a, c, d], stored: [a, b, d, c])
+
+        #expect(merged.map(\.folder) == ["/b", "/a", "/d", "/c"])
+    }
+
+    @Test func aWorktreeOpenedElsewhereFollowsItsWorkspaceMovedHere() {
+        func configured(_ folder: String, worktreeOf parent: String? = nil) -> Workspace {
+            Workspace(
+                key: UUID(), folder: folder, configured: true, name: nil, pinnedName: nil,
+                worktree: parent.map { LayoutDocument.Worktree(parentTitle: "a", parentFolder: $0, name: "one") },
+                tabs: [Self.tab(folder)])
+        }
+        let (app, other) = (configured("/app"), configured("/other"))
+        let worktree = configured("/app-one", worktreeOf: "/app")
+
+        let merged = Self.merged(base: [app, other], mine: [other, app], stored: [app, worktree, other])
+
+        #expect(merged.map(\.folder) == ["/other", "/app-one", "/app"])
+    }
+
     @Test func aWorkspaceBothChangedTakesEachNameFromTheSideThatChangedIt() {
         let mine = Self.renamed(a, name: "Mine", pinnedName: nil)
         let stored = Self.renamed(a, name: nil, pinnedName: "Theirs")

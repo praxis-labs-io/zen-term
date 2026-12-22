@@ -15,6 +15,22 @@ final class LayoutSync {
         let storedSchema: Int?
         let seed: LayoutSyncSlot.Seed?
         var machineName: String?
+
+        // Windows that share a machine show its order window by window, which is not a reorder of this Mac's to write.
+        func arranged(as captured: LayoutDocument) -> Restored {
+            guard let seed else { return self }
+            let place = Dictionary(captured.workspaces.enumerated().map { ($1.key, $0) }) { first, _ in first }
+            let shown = LayoutDocument(
+                workspaces: seed.shown.workspaces.sorted {
+                    place[$0.key, default: .max] < place[$1.key, default: .max]
+                },
+                core: seed.shown.core)
+            return Restored(
+                storedSchema: storedSchema,
+                seed: LayoutSyncSlot.Seed(
+                    document: seed.document, version: seed.version, shown: shown, isRead: seed.isRead),
+                machineName: machineName)
+        }
     }
 
     nonisolated struct Launch: Sendable {
@@ -68,7 +84,7 @@ final class LayoutSync {
         self.apply = apply
         self.keepCopy = keepCopy
         self.clock = clock
-        for (machine, restored) in restored { add(machine, restored) }
+        for (machine, restored) in restored { add(machine, restored.arranged(as: capture(machine))) }
         if syncs[nil] == nil { add(nil, Restored(storedSchema: nil, seed: nil)) }
     }
 

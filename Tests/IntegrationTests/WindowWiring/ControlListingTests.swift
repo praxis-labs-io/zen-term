@@ -87,4 +87,39 @@ final class ControlListingTests: WindowTestCase {
         XCTAssertEqual(shown.pane?.drawer, .bottom)
         XCTAssertEqual(workspace.tabs[0].panes.count, 1)
     }
+
+    func test_workspaceMove_answersTheNewOrder_keepsTheActiveWorkspace_andRefusesAtTheEnd() throws {
+        let c = makeWindow()
+        openWorktree(in: c)
+        let active = c.activeWorkspaceID
+        func move(by step: Int) throws -> ControlReply {
+            var reply: ControlReply?
+            ControlResponder(windows: { [c] }, keyWindow: { c }).respond(
+                to: ControlRequest(id: 1, cmd: .workspaceMove, args: ControlArgs(workspace: "alpha: one", step: step))
+            ) { reply = $0 }
+            return try XCTUnwrap(reply)
+        }
+        let before = c.order.navigableWorkspaces
+
+        let moved = try XCTUnwrap(try move(by: -1).get() as? WorkspaceMoveResult)
+
+        XCTAssertEqual(moved.workspaces.first?.title, "alpha: one")
+        XCTAssertEqual(moved.workspaces.first?.worktree?.name, "one")
+        XCTAssertEqual(moved.workspaces.count, before.count)
+        XCTAssertEqual(c.order.navigableWorkspaces, before.reversed())
+        XCTAssertEqual(c.activeWorkspaceID, active)
+        guard case .failure(let error) = try move(by: -1) else { return XCTFail("a move past the end was answered") }
+        XCTAssertEqual(error.code, .refused)
+    }
+
+    func test_anotherMacsReorderShowsInTheOpenWindow() throws {
+        let c = makeWindow()
+        openWorktree(in: c)
+        let shown = c.layout(address: { _ in nil })
+        XCTAssertEqual(shown.count, 2)
+
+        c.apply(Array(shown.reversed()), on: nil, address: { _ in nil }, detach: { _ in })
+
+        XCTAssertEqual(c.layout(address: { _ in nil }).map(\.key), shown.map(\.key).reversed())
+    }
 }

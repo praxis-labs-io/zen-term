@@ -9,8 +9,29 @@ nonisolated enum LayoutMerge {
             base: base.workspaces, mine: mine.workspaces, stored: stored.workspaces, key: \.key,
             merge: mergedWorkspace, added: addedWorkspace
         ).filter { !$0.tabs.isEmpty }
+        let moved = movedKeys(from: base.workspaces.map(\.key), to: mine.workspaces.map(\.key))
         return LayoutDocument(
-            workspaces: workspaces, core: changed(base: base.core, mine: mine.core, stored: stored.core))
+            workspaces: gatheringBlocks(workspaces, around: moved),
+            core: changed(base: base.core, mine: mine.core, stored: stored.core))
+    }
+
+    // A folder and its worktrees go where this Mac moved one of them, so a worktree opened elsewhere follows the move.
+    private static func gatheringBlocks(
+        _ workspaces: [LayoutDocument.Workspace], around moved: Set<UUID>
+    ) -> [LayoutDocument.Workspace] {
+        let folders = workspaces.map { workspace in
+            WorkspaceOrder.groupFolder(
+                worktreeOf: workspace.worktree.map { URL(fileURLWithPath: $0.parentFolder) },
+                isConfigured: workspace.configured, folder: URL(fileURLWithPath: workspace.folder))
+        }
+        var anchors: [String: Int] = [:]
+        for (index, folder) in folders.enumerated() where moved.contains(workspaces[index].key) {
+            if let folder, anchors[folder] == nil { anchors[folder] = index }
+        }
+        return workspaces.indices.flatMap { index -> [LayoutDocument.Workspace] in
+            guard let folder = folders[index], let anchor = anchors[folder] else { return [workspaces[index]] }
+            return anchor == index ? workspaces.indices.filter { folders[$0] == folder }.map { workspaces[$0] } : []
+        }
     }
 
     private static func mergedWorkspace(

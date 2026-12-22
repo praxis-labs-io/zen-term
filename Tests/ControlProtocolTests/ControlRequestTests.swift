@@ -108,7 +108,8 @@ final class ControlRequestTests: XCTestCase {
         XCTAssertEqual(
             ControlCommand.allCases.map(\.rawValue),
             [
-                "view", "workspace.open", "workspace.switch", "workspace.rename", "workspace.close",
+                "view", "workspace.open", "workspace.switch", "workspace.rename", "workspace.move",
+                "workspace.close",
                 "tab.select", "tab.rename", "tab.close", "pane.can_split", "pane.drawer", "pane.scratch",
                 "pane.focus", "pane.close", "pane.place",
                 "pane.snapshot", "pane.resize", "page.open", "page.navigate", "page.read", "page.eval",

@@ -2,7 +2,8 @@ import Foundation
 import TerminalKit
 import WorktreeKit
 
-// The sidebar's order: a section per machine, this Mac first, each grouped by seat in open order.
+// The sidebar's order: a section per machine, this Mac first, each in the workspace list's order, a folder and its
+// worktrees together.
 struct WorkspaceOrder {
     enum Entry: Equatable {
         case workspace(WorkspaceID)
@@ -35,13 +36,68 @@ struct WorkspaceOrder {
     var entries: [Entry] { sections.flatMap(\.entries) }
 
     static func groupFolder(of workspace: WorkspaceController) -> String? {
-        if let origin = workspace.origin { return origin.parent.path.standardizedFileURL.path }
-        return workspace.isConfigured ? workspace.folder.standardizedFileURL.path : nil
+        groupFolder(
+            worktreeOf: workspace.origin?.parent.path, isConfigured: workspace.isConfigured, folder: workspace.folder)
     }
 
-    // A group is a folder on one machine, so a workspace opening there takes the seat of that machine's group alone.
-    static func seat(joining folder: String, on machine: String?, among workspaces: [WorkspaceController]) -> Int? {
-        workspaces.first { $0.machineID == machine && groupFolder(of: $0) == folder }?.seat
+    nonisolated static func groupFolder(worktreeOf parent: URL?, isConfigured: Bool, folder: URL) -> String? {
+        (parent ?? (isConfigured ? folder : nil))?.standardizedFileURL.path
+    }
+
+    // A group is a folder on one machine. It stays together in the list, so it keeps its place as members close.
+    private static func blocks(of workspaces: [WorkspaceController]) -> [[WorkspaceController]] {
+        var blocks: [[WorkspaceController]] = []
+        for workspace in workspaces {
+            if let at = blocks.firstIndex(where: { shareBlock($0[0], workspace) }) {
+                blocks[at].append(workspace)
+            } else {
+                blocks.append([workspace])
+            }
+        }
+        return blocks
+    }
+
+    private static func shareBlock(_ a: WorkspaceController, _ b: WorkspaceController) -> Bool {
+        guard let folder = groupFolder(of: a) else { return false }
+        return a.machineID == b.machineID && folder == groupFolder(of: b)
+    }
+
+    static func adding(_ workspace: WorkspaceController, to workspaces: [WorkspaceController]) -> [WorkspaceController]
+    {
+        let last = workspaces.lastIndex { shareBlock($0, workspace) }
+        var added = workspaces
+        added.insert(workspace, at: last.map { $0 + 1 } ?? workspaces.count)
+        return added
+    }
+
+    // The list with `id`'s block moved `step` places down its machine's section, up when negative, as far as the
+    // section's end. Nil when it is already there.
+    static func moving(
+        _ id: WorkspaceID, by step: Int, in workspaces: [WorkspaceController]
+    ) -> [WorkspaceController]? {
+        guard let moved = workspaces.first(where: { $0.id == id }) else { return nil }
+        var blocks = blocks(of: workspaces.filter { $0.machineID == moved.machineID })
+        guard let from = blocks.firstIndex(where: { $0.contains { $0.id == id } }) else { return nil }
+        let to = from + min(max(step, -from), blocks.count - 1 - from)
+        guard to != from else { return nil }
+        blocks.insert(blocks.remove(at: from), at: to)
+        return replacing(blocks.flatMap { $0 }, in: workspaces)
+    }
+
+    // The list with the workspaces `keys` names in its order. The rest keep their places.
+    static func arranging(_ workspaces: [WorkspaceController], by keys: [UUID]) -> [WorkspaceController] {
+        let place = Dictionary(keys.enumerated().map { ($1, $0) }) { first, _ in first }
+        let named = workspaces.compactMap { workspace in place[workspace.key].map { (workspace, $0) } }
+        return replacing(blocks(of: named.sorted { $0.1 < $1.1 }.map(\.0)).flatMap { $0 }, in: workspaces)
+    }
+
+    // Puts `ordered`, some of the list, back in its order into the places its members hold.
+    private static func replacing(
+        _ ordered: [WorkspaceController], in workspaces: [WorkspaceController]
+    ) -> [WorkspaceController] {
+        let members = Set(ordered.map(\.id))
+        var next = ordered.makeIterator()
+        return workspaces.map { members.contains($0.id) ? next.next() ?? $0 : $0 }
     }
 
     // A machine only a workspace or a newer document names comes after the listed ones, under its last known name.
@@ -63,7 +119,7 @@ struct WorkspaceOrder {
     }
 
     private static func grouped(_ workspaces: [WorkspaceController]) -> [Entry] {
-        var seats: [(key: GroupKey, seat: Int)] = []
+        var keys: [GroupKey] = []
         var leads: [GroupKey: WorkspaceID] = [:]
         var ghosts: [GroupKey: Workspace] = [:]
         var worktrees: [GroupKey: [WorkspaceID]] = [:]
@@ -78,9 +134,9 @@ struct WorkspaceOrder {
                 key = folder.flatMap { leads[$0] == nil ? $0 : nil } ?? .alone(workspace.id)
                 leads[key] = workspace.id
             }
-            if !seats.contains(where: { $0.key == key }) { seats.append((key, workspace.seat)) }
+            if !keys.contains(key) { keys.append(key) }
         }
-        return seats.sorted { $0.seat < $1.seat }.flatMap { key, _ -> [Entry] in
+        return keys.flatMap { key -> [Entry] in
             let lead = leads[key].map(Entry.workspace) ?? ghosts[key].map(Entry.ghost)
             return (lead.map { [$0] } ?? []) + (worktrees[key] ?? []).map(Entry.worktree)
         }

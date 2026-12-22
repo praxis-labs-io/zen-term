@@ -5,8 +5,8 @@ import ServerKit
 
 struct WorkspaceCommands: ParsableCommand {
     static let configuration = CommandConfiguration(
-        commandName: "workspace", abstract: "Open, switch to and close workspaces.",
-        subcommands: [Open.self, New.self, Switch.self, Rename.self, Close.self])
+        commandName: "workspace", abstract: "Open, switch to, move and close workspaces.",
+        subcommands: [Open.self, New.self, Switch.self, Move.self, Rename.self, Close.self])
 
     struct Open: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -70,6 +70,40 @@ struct WorkspaceCommands: ParsableCommand {
         func run() throws {
             let args = ControlArgs(workspace: workspace.map(CommandPath.workspace))
             _ = try connection.client(for: .workspaceSwitch).send(.workspaceSwitch, args, expecting: NoPayload.self)
+        }
+    }
+
+    struct Move: ParsableCommand {
+        enum Direction: String, ExpressibleByArgument, CaseIterable {
+            case up, down
+        }
+
+        static let configuration = CommandConfiguration(
+            abstract: "Move a workspace and its worktrees up or down in the sidebar, and print the new order as JSON.",
+            discussion: "It stays among its machine's workspaces. Refuses when it is already at that end.")
+
+        @OptionGroup var connection: ConnectionOptions
+
+        @Argument(help: "A folder, or a title. This pane's workspace by default.")
+        var workspace: String?
+
+        @Option(help: "up or down.")
+        var dir: Direction
+
+        @Option(help: "How many places. It stops at the end.")
+        var by = 1
+
+        var step: Int { dir == .up ? -by : by }
+
+        func validate() throws {
+            guard by > 0 else { throw ValidationError("--by takes 1 or more.") }
+        }
+
+        func run() throws {
+            let args = ControlArgs(workspace: workspace.map(CommandPath.workspace), step: step)
+            let moved = try connection.client(for: .workspaceMove).send(
+                .workspaceMove, args, expecting: WorkspaceMoveResult.self)
+            print(try JSONOutput.text(moved))
         }
     }
 

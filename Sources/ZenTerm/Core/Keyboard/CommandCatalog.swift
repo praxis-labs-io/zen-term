@@ -132,6 +132,8 @@ enum CommandCatalog {
         case .nextWorkspace: return workspace("Next Workspace", glyph, chord)
         case .closeWorkspace: return workspace("Close Workspace", glyph, chord)
         case .renameWorkspace: return workspace("Rename Workspace…", glyph, chord)
+        case .moveWorkspaceUp: return workspace("Move Workspace Up", glyph, chord)
+        case .moveWorkspaceDown: return workspace("Move Workspace Down", glyph, chord)
         case .nextWaitingAgent: return workspace("Jump to Waiting Agent", glyph, chord)
         case .toggleAgentPicker: return workspace("Open Agent Picker", glyph, chord)
         case .keepAwake: return app("Keep Awake", glyph, chord)
@@ -159,7 +161,10 @@ enum CommandCatalog {
         if workspaceCount > 0 {
             chords += (1...min(workspaceCount, 9)).map { .selectWorkspace($0) }
         }
-        chords += [.renameWorkspace, .nextWaitingAgent, .toggleAgentPicker, .closeWorkspace]
+        chords += [
+            .moveWorkspaceUp, .moveWorkspaceDown, .renameWorkspace, .nextWaitingAgent, .toggleAgentPicker,
+            .closeWorkspace,
+        ]
         chords += [.newTab, .prevTab, .nextTab]
         if tabCount > 0 {
             chords += (1...min(tabCount, 9)).map { .selectTab($0) }

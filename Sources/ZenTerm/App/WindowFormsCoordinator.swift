@@ -136,7 +136,7 @@ final class WindowFormsCoordinator {
             presentNewWorktree(forEntryAt: workspace.folder, named: workspace.name)
         case .ghost(_, machine: _?): return
         case .ghost(let path, machine: nil):
-            guard let parent = owner.ghostParent(at: path) else { return }
+            guard let parent = owner.workspacesCoordinator.ghostParent(at: path) else { return }
             presentNewWorktree(forEntryAt: parent.path, named: parent.title)
         }
     }

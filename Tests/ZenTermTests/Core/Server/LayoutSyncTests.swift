@@ -475,6 +475,21 @@ struct LayoutSyncTests {
         #expect(!server.writes.contains("id-air"))
     }
 
+    @Test func windowsThatSplitAMachinesWorkspaces_neverWriteTheirOrderOverItsOwnAtLaunch() async throws {
+        let workspaces = ["/a", "/b", "/c", "/d"].map { Self.workspace($0) }
+        try server.store(LayoutDocument(workspaces: workspaces), on: nil)
+        let stored = try #require(server.documents[nil])
+        let launch = LayoutSync.launch(
+            local: StoredDocument(json: stored.json, version: stored.version), copies: [], machines: nil)
+        let byWindow = [0, 2, 1, 3].map { workspaces[$0] }
+        let sync = sync(launch) { machine in LayoutDocument(workspaces: machine == nil ? byWindow : []) }
+
+        sync.layoutChanged()
+        await settle(sync)
+
+        #expect(server.stored(nil)?.workspaces.map(\.folder) == ["/a", "/b", "/c", "/d"])
+    }
+
     @Test func aMachineThisMacShowedNothingOfKeepsItsWorkspaces_whenThisMacFirstWritesIt() async throws {
         let theirs = Self.workspace("/air", terminal: "t7")
         try server.store(LayoutDocument(workspaces: [theirs]), on: "id-air")

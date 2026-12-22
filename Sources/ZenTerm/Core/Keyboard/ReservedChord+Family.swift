@@ -12,8 +12,9 @@ extension ReservedChord {
             scrollToTop, scrollToBottom, scrollPageUp, scrollPageDown, findNext, findPrevious, searchSelection,
             clearScreen, scrollToSelection, writeScreenFile, copyScreenFilePath, openScreenFile, selectAll,
             pasteSelection, jumpToPreviousPrompt, jumpToNextPrompt, dismissToast, dismissAllToasts, selectWorkspace,
-            prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, nextWaitingAgent, toggleAgentPicker,
-            keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish, keepAwakeForOneHour, keepAwakeWithDisplay,
+            prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, moveWorkspaceUp, moveWorkspaceDown,
+            nextWaitingAgent, toggleAgentPicker, keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish,
+            keepAwakeForOneHour, keepAwakeWithDisplay,
             newPage, clearPageHistory
 
         nonisolated struct Surfaces: OptionSet {
@@ -35,8 +36,9 @@ extension ReservedChord {
                 .scrollPageDown, .searchSelection, .clearScreen, .scrollToSelection, .writeScreenFile,
                 .copyScreenFilePath, .openScreenFile, .pasteSelection, .jumpToPreviousPrompt,
                 .jumpToNextPrompt, .dismissToast, .dismissAllToasts, .selectWorkspace, .prevWorkspace,
-                .nextWorkspace, .closeWorkspace, .renameWorkspace, .nextWaitingAgent, .toggleAgentPicker,
-                .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish, .keepAwakeForOneHour,
+                .nextWorkspace, .closeWorkspace, .renameWorkspace, .moveWorkspaceUp, .moveWorkspaceDown,
+                .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
+                .keepAwakeForOneHour,
                 .keepAwakeWithDisplay, .newPage:
                 return .everywhere
             case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
@@ -121,6 +123,8 @@ extension ReservedChord {
             case .nextWorkspace: return [.nextWorkspace]
             case .closeWorkspace: return [.closeWorkspace]
             case .renameWorkspace: return [.renameWorkspace]
+            case .moveWorkspaceUp: return [.moveWorkspaceUp]
+            case .moveWorkspaceDown: return [.moveWorkspaceDown]
             case .nextWaitingAgent: return [.nextWaitingAgent]
             case .toggleAgentPicker: return [.toggleAgentPicker]
             case .keepAwake: return [.keepAwake]
@@ -205,6 +209,8 @@ extension ReservedChord {
         case .nextWorkspace: return .nextWorkspace
         case .closeWorkspace: return .closeWorkspace
         case .renameWorkspace: return .renameWorkspace
+        case .moveWorkspaceUp: return .moveWorkspaceUp
+        case .moveWorkspaceDown: return .moveWorkspaceDown
         case .nextWaitingAgent: return .nextWaitingAgent
         case .toggleAgentPicker: return .toggleAgentPicker
         case .keepAwake: return .keepAwake

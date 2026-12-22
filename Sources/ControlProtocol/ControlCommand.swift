@@ -4,6 +4,7 @@ public enum ControlCommand: String, Codable, Sendable, CaseIterable {
     case workspaceOpen = "workspace.open"
     case workspaceSwitch = "workspace.switch"
     case workspaceRename = "workspace.rename"
+    case workspaceMove = "workspace.move"
     case workspaceClose = "workspace.close"
     case tabSelect = "tab.select"
     case tabRename = "tab.rename"

@@ -314,6 +314,21 @@ folder or title matches, with its tabs and launch focus, in the caller's window.
 workspaces file is never written. An empty `title` clears the session rename and restores the
 workspace's name according to the same rules as `zen list`.
 
+### `workspace.move`
+
+`args`: `workspace`, `step` (required, not 0). Moves the workspace that many places down its
+machine's section of the sidebar, up when `step` is negative, and stops at the section's end. Its
+worktrees move with it, and naming a worktree moves the whole block. It never changes which workspace is
+active. Answers the machine's workspaces in their new order, top first. `machine` is absent for this Mac,
+and `worktree` for a workspace that is not one. `refused` when it is already at that end, or when its
+machine is not connected.
+
+```json
+{"window":"w1","workspaces":[{"title":"api","folder":"/Users/me/src/api"},
+  {"title":"zen-term","folder":"/Users/me/src/zen-term"},
+  {"title":"fix","folder":"/Users/me/src/zen-term-fix","worktree":{"name":"fix","parent":"/Users/me/src/zen-term"}}]}
+```
+
 ### `workspace.close`
 
 `args`: `workspace`, `force`. Closes each of its tabs. `refused` without `force` when

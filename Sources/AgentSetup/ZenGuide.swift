@@ -2,7 +2,7 @@ import Foundation
 
 /// What `zen guide` prints: how to do one kind of work with zen, the skill, or how to set an agent up.
 public enum ZenGuide: String, CaseIterable, Sendable {
-    case run, helpers, pages, show, machines, awake, layout, skill, harness
+    case run, helpers, pages, show, machines, awake, layout, move, skill, harness
 
     static let resourceFolder = "Shared"
 
@@ -14,7 +14,8 @@ public enum ZenGuide: String, CaseIterable, Sendable {
         case .show: "show the user a spec, a tracker, a preview or a choice between options"
         case .machines: "run something on another machine"
         case .awake: "keep the Mac awake for long work"
-        case .layout: "address, close and arrange panes, tabs, workspaces and worktrees"
+        case .layout: "address, close and resize panes, tabs, workspaces and worktrees"
+        case .move: "move a workspace in the sidebar"
         case .skill: "the zen skill itself, as a SKILL.md to install"
         case .harness: "set zen up in an agent that zen setup doesn't cover"
         }

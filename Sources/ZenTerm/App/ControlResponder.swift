@@ -38,6 +38,7 @@ struct ControlResponder {
         case .workspaceOpen: openWorkspace(request, reply: reply)
         case .workspaceSwitch: reply(switchWorkspace(request))
         case .workspaceRename: reply(renameWorkspace(request))
+        case .workspaceMove: reply(moveWorkspace(request))
         case .workspaceClose: reply(closeWorkspace(request))
         case .tabSelect: reply(selectTab(request))
         case .tabRename: reply(renameTab(request))

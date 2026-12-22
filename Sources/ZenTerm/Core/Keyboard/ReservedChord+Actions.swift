@@ -78,6 +78,8 @@ extension ReservedChord {
         case .nextWorkspace: return "next_workspace"
         case .closeWorkspace: return "close_workspace"
         case .renameWorkspace: return "rename_workspace"
+        case .moveWorkspaceUp: return "move_workspace_up"
+        case .moveWorkspaceDown: return "move_workspace_down"
         case .nextWaitingAgent: return "next_waiting_agent"
         case .toggleAgentPicker: return "toggle_agent_picker"
         case .newPage(let placement): return placement.actionToken
@@ -106,7 +108,8 @@ extension ReservedChord {
             .copyScreenFilePath, .openScreenFile,
             .dismissToast, .dismissAllToasts,
             .selectWorkspace, .prevWorkspace, .nextWorkspace, .closeWorkspace, .renameWorkspace,
-            .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
+            .moveWorkspaceUp, .moveWorkspaceDown, .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake,
+            .keepAwakeUntilAgentsFinish,
             .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory:
             return false
         }
@@ -195,6 +198,8 @@ extension ReservedChord {
         case "next_workspace": self = .nextWorkspace
         case "close_workspace": self = .closeWorkspace
         case "rename_workspace": self = .renameWorkspace
+        case "move_workspace_up": self = .moveWorkspaceUp
+        case "move_workspace_down": self = .moveWorkspaceDown
         case "next_waiting_agent": self = .nextWaitingAgent
         case "toggle_agent_picker": self = .toggleAgentPicker
         case "keep_awake": self = .keepAwake
