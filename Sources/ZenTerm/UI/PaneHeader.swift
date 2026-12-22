@@ -403,6 +403,52 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // A press on the strip reaches the pane around it, which focuses the pane.
     override var mouseDownCanMoveWindow: Bool { false }
 
+    enum Drag { case began, moved, ended, cancelled }
+
+    // The strip is the handle that moves its pane. Its buttons and a page's address pill keep their own presses.
+    var onDrag: ((Drag, NSPoint) -> Void)?
+    private var pressPoint: NSPoint?
+    private var isDragging = false
+
+    // The chip, the name and a plain path are part of the handle. Left to themselves they would drag the window.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        let isText = hit === chip || hit === nameField || (!holdsAddress && hit.isDescendant(of: addressBox))
+        return isText ? self : hit
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        pressPoint = onDrag == nil ? nil : event.locationInWindow
+        super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let pressPoint else { return super.mouseDragged(with: event) }
+        let point = event.locationInWindow
+        if !isDragging {
+            guard hypot(point.x - pressPoint.x, point.y - pressPoint.y) > ChromeMetrics.Spacing.s4 else { return }
+            isDragging = true
+            onDrag?(.began, pressPoint)
+        }
+        onDrag?(.moved, point)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        pressPoint = nil
+        guard isDragging else { return super.mouseUp(with: event) }
+        isDragging = false
+        onDrag?(.ended, event.locationInWindow)
+    }
+
+    // A layout change mid-drag takes the header out of its window, and its release may never arrive.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        guard newWindow == nil, isDragging else { return }
+        pressPoint = nil
+        isDragging = false
+        onDrag?(.cancelled, .zero)
+    }
+
     override func hoverDidChange() {
         if !showsHover { noticeTip.hide(from: self) }
     }

@@ -414,6 +414,7 @@ final class TabController: NSObject {
         }
         paneCanvas.onSurfaceStartFailed = { [weak self] retry, close in self?.onPaneStartFailed?(retry, close) }
         paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
+        paneCanvas.onHeaderDrag = { [weak self] token, phase, point in self?.dragPane(token, phase, at: point) }
         paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         paneCanvas.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
@@ -596,6 +597,45 @@ final class TabController: NSObject {
         case nil: Log.info("panes rearranged (\(change.actionToken))", category: .panes)
         case .nothingToChange?: NSSound.beep()
         case let refusal?: toastRearrangeRefused(refusal, change)
+        }
+    }
+
+    func dragPane(_ token: Int, _ phase: PaneHeader.Drag, at point: NSPoint) {
+        switch phase {
+        case .began:
+            if isZoomed { return toastZoomBlocked("move a pane") }
+            paneDrag = PaneDrag(
+                over: content,
+                answer: { [weak self] point, view in self?.dropAnswer(for: token, at: point, in: view) },
+                drop: { [weak self] target in self?.drop(token, on: target) })
+        case .moved:
+            paneDrag?.move(to: point)
+        case .ended:
+            paneDrag?.end(at: point)
+            paneDrag = nil
+        case .cancelled:
+            paneDrag?.cancel()
+            paneDrag = nil
+        }
+    }
+
+    private func dropAnswer(for token: Int, at point: CGPoint, in view: NSView) -> PaneDrag.Answer? {
+        guard let (slot, drop) = paneCanvas.drop(of: token, at: point, in: view) else { return nil }
+        switch drop {
+        case .lands(let frame):
+            return PaneDrag.Answer(target: .slot(slot), shows: .preview(frame, label: nil))
+        case .refused:
+            var refusing = PaneGeometry.flipped(canvas, in: view)
+            if case .edge(let pane, _) = slot { refusing = paneCanvas.leafFrames(in: view)[pane] ?? refusing }
+            return PaneDrag.Answer(target: .slot(slot), shows: .refused(refusing))
+        }
+    }
+
+    private func drop(_ token: Int, on target: PaneDrag.Target) {
+        switch target {
+        case .slot(let slot):
+            guard paneCanvas.place(token: token, at: slot) == nil else { return NSSound.beep() }
+            Log.info("pane dragged to a slot", category: .panes)
         }
     }
 
@@ -1145,6 +1185,8 @@ final class TabController: NSObject {
         focusDrawer(edge)
         if let panel = drawers[edge]?.panel { popZoom(panel, growing: true) }
     }
+
+    private(set) var paneDrag: PaneDrag?
 
     private var zoomBlockToasts = ToastThrottle<String>()
 
