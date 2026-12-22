@@ -87,7 +87,7 @@ final class WindowFormsCoordinator {
             return
         }
         let palette = CommandPaletteOverlay(
-            commands: { [weak owner] in owner?.paletteCommands() ?? [] },
+            commands: { [weak owner] in owner.map(CommandCatalog.commands(for:)) ?? [] },
             folder: owner.sessionCWD, local: owner.activeWorkspaceIsLocal, capturer: owner.keybindCapturer,
             onRun: { [weak self] action in self?.runPaletteAction(action) },
             onShortcutFailed: { [weak owner] in owner?.showToast($0) },
