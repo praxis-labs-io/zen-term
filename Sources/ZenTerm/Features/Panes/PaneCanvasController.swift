@@ -175,7 +175,7 @@ final class PaneCanvasController: NSObject {
         initialCWD: URL? = nil, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil, arriving: PaneInTransit? = nil,
-        isCovered: @escaping () -> Bool = { false },
+        transit: LayoutTransit? = nil, isCovered: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
         startSurface: @escaping SurfaceStart = startSurfaceNow
@@ -196,7 +196,8 @@ final class PaneCanvasController: NSObject {
             cwdByLeaf = [:]
             var kept: [String: PaneID] = [:]
             var keptPages: [Int: PaneID] = [:]
-            let root = restoredNode(layout, fallbackCWD: initialCWD, kept: &kept, keptPages: &keptPages)
+            let root = restoredNode(
+                layout, fallbackCWD: initialCWD, transit: transit, kept: &kept, keptPages: &keptPages)
             let leaves = root.leafIDs
             tree = PaneTree(root: root, focusedLeaf: leaves[min(max(focusedPane, 0), leaves.count - 1)])
         } else if let initialCWD {
@@ -626,18 +627,21 @@ final class PaneCanvasController: NSObject {
     // Another writer's tree: a pane whose address stays keeps its surface, and one that left detaches before it goes.
     // A page has no terminal, so its token matches it, and it keeps the URL it shows here until an agent navigates it.
     func apply(
-        _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+        _ layout: LayoutDocument.Pane, transit: LayoutTransit? = nil, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void
     ) {
-        applyTree(layout, address: address, detach: detach)
+        applyTree(layout, transit: transit, address: address, detach: detach)
         for stored in layout.terminals.compactMap(\.page) {
             stored.token.flatMap(leafID(token:)).flatMap(registry.page(for:))?.follow(stored)
         }
     }
 
     private func applyTree(
-        _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
+        _ layout: LayoutDocument.Pane, transit: LayoutTransit? = nil, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void
     ) {
-        guard Self.shape(of: layout) != Self.shape(of: self.layout(address: address)) else { return }
+        let isFilled = tree.leafIDs.allSatisfy { registry.content(for: $0) != nil }
+        guard !isFilled || Self.shape(of: layout) != Self.shape(of: self.layout(address: address)) else { return }
         let held = keyFocusInCanvas
         var kept: [String: PaneID] = [:]
         for id in tree.leafIDs.reversed() {
@@ -645,7 +649,8 @@ final class PaneCanvasController: NSObject {
         }
         var keptPages: [Int: PaneID] = [:]
         for id in tree.leafIDs where registry.page(for: id) != nil { tokenByLeaf[id].map { keptPages[$0] = id } }
-        let root = restoredNode(layout, fallbackCWD: nil, kept: &kept, keptPages: &keptPages)
+        let root = restoredNode(
+            layout, fallbackCWD: nil, transit: transit, kept: &kept, keptPages: &keptPages)
         let stays = Set(root.leafIDs)
         let departed = tree.leafIDs.filter { !stays.contains($0) }
         detach(departed.compactMap(registry.surface(for:)))
@@ -667,9 +672,11 @@ final class PaneCanvasController: NSObject {
         }
     }
 
-    // A leaf whose address `kept`, or whose page token `keptPages`, holds takes that pane, and any other is a new pane.
+    // A leaf whose address `kept`, or whose page token `keptPages`, holds takes that pane. One `transit` holds arrives
+    // live, and any other is a new pane.
     private func restoredNode(
-        _ pane: LayoutDocument.Pane, fallbackCWD: URL?, kept: inout [String: PaneID], keptPages: inout [Int: PaneID]
+        _ pane: LayoutDocument.Pane, fallbackCWD: URL?, transit: LayoutTransit?, kept: inout [String: PaneID],
+        keptPages: inout [Int: PaneID]
     ) -> PaneNode {
         switch pane {
         case .leaf(let terminal):
@@ -681,6 +688,10 @@ final class PaneCanvasController: NSObject {
                 return .leaf(id)
             }
             let id = mintPaneID()
+            if let arrived = transit?.take(terminal) {
+                take(arrived, as: id)
+                return .leaf(id)
+            }
             cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD
             restoredTokenByLeaf[id] = terminal.page?.token ?? terminal.pane
             if let page = terminal.page {
@@ -693,8 +704,8 @@ final class PaneCanvasController: NSObject {
             let id = mintSplitID()
             return .split(
                 id: id, axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
-                a: restoredNode(a, fallbackCWD: fallbackCWD, kept: &kept, keptPages: &keptPages),
-                b: restoredNode(b, fallbackCWD: fallbackCWD, kept: &kept, keptPages: &keptPages))
+                a: restoredNode(a, fallbackCWD: fallbackCWD, transit: transit, kept: &kept, keptPages: &keptPages),
+                b: restoredNode(b, fallbackCWD: fallbackCWD, transit: transit, kept: &kept, keptPages: &keptPages))
         }
     }
 
