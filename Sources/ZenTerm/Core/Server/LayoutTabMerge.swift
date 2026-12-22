@@ -65,6 +65,36 @@ nonisolated enum LayoutTabMerge {
         return added
     }
 
+    // A page counts only when `base` has it: each Mac mints page tokens, so two new pages can share one.
+    static func holdingOnce(_ tabs: [Tab], asIn stored: [Tab], since base: [Tab]) -> [Tab?] {
+        let moved = { (tab: Tab) in served(tab.panes.terminals + tab.floats.map(\.pane)) }
+        var places: [PaneIdentity: Int] = [:]
+        for tab in tabs { for id in moved(tab) { places[id, default: 0] += 1 } }
+        let known = base.reduce(into: Set<PaneIdentity>()) { $0.formUnion(moved($1)) }
+        let repeated = Set(places.filter { $0.value > 1 }.keys).filter { id in
+            if case .page = id { known.contains(id) } else { true }
+        }
+        guard !repeated.isEmpty else { return tabs }
+        var home: [PaneIdentity: UUID] = [:]
+        for tab in stored { for id in moved(tab).intersection(repeated) where home[id] == nil { home[id] = tab.key } }
+        var held: Set<PaneIdentity> = []
+        return tabs.map { tab in
+            let strays = moved(tab).intersection(repeated).filter { id in
+                home[id].map { $0 != tab.key } ?? !held.insert(id).inserted
+            }
+            guard !strays.isEmpty else { return tab }
+            guard let panes = keeping(tab.panes, where: { !strays.contains($0) }) else { return nil }
+            let main = mainPane(of: tab)
+            var kept = tab
+            kept.panes = panes
+            kept.floats = tab.floats.filter { served([$0.pane]).isDisjoint(with: strays) }
+            kept.recipe = tab.recipe.map {
+                LayoutDocument.Recipe(tab: $0.tab, mainPane: main.flatMap { index(of: $0, in: panes) })
+            }
+            return kept
+        }
+    }
+
     private static func mergedPanes(base: Pane?, mine: Pane, stored: Pane) -> Pane? {
         if let base, same(base, mine) { return stored }
         if let base, same(base, stored) { return mine }

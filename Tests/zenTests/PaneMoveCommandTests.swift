@@ -1,0 +1,34 @@
+import ArgumentParser
+import ControlProtocol
+import XCTest
+
+@testable import zen
+
+final class PaneMoveCommandTests: XCTestCase {
+    private func move(_ words: String...) throws -> PaneCommands.Move {
+        try XCTUnwrap(try Zen.parseAsRoot(["pane", "move"] + words) as? PaneCommands.Move)
+    }
+
+    func test_aMoveTakesATab_orANewTabWithAnOptionalWorkspace() throws {
+        XCTAssertEqual(try move("31", "--tab", "w1.t3").args, ControlArgs(tab: "w1.t3", pane: 31))
+        XCTAssertEqual(
+            try move("--pane", "31", "--new-tab", "--focus").args, ControlArgs(focus: true, pane: 31, newTab: true))
+        XCTAssertEqual(
+            try move("31", "--tab", "w1.t3", "--force").args, ControlArgs(tab: "w1.t3", force: true, pane: 31))
+        XCTAssertEqual(
+            try move("31", "--new-tab", "--workspace", "api").args,
+            ControlArgs(workspace: "api", pane: 31, newTab: true))
+        XCTAssertEqual(
+            try move("31", "--new-tab", "--workspace", "/code/api").args.workspace, "/code/api")
+    }
+
+    func test_aMoveTakesExactlyOneWay_andAWorkspaceOnlyWithANewTab() {
+        for words in [
+            ["31"], ["31", "--dir", "left", "--tab", "w1.t3"], ["31", "--tab", "w1.t3", "--new-tab"],
+            ["31", "--dir", "left", "--new-tab"], ["31", "--tab", "w1.t3", "--workspace", "api"],
+            ["31", "--dir", "left", "--workspace", "api"], ["--new-tab"],
+        ] {
+            XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "move"] + words), "\(words)")
+        }
+    }
+}
