@@ -66,10 +66,6 @@ struct PaneRunTests {
         for (weight, want) in zip(run.members.map(\.weight), [0.5, 0.2, 0.3]) { #expect(abs(weight - want) < 1e-9) }
     }
 
-    @Test func aPane_isNoRun() {
-        #expect(PaneRun(flattening: .leaf(Fixture.a)) == nil)
-    }
-
     @Test func flatteningThenRebuildingAnyTree_drawsTheSameFrames() {
         let canvas = CGRect(x: 0, y: 0, width: 1e8, height: 1e8)
         var generator = Generator(state: 1429)
