@@ -264,6 +264,35 @@ final class WindowControlCoordinator {
         }
     }
 
+    func dockFloat(_ token: Int, in tab: TabID) async -> FloatDock.Refusal? {
+        guard let c = owner.controller(tab), let workspace = workspace(of: tab) else { return .closed }
+        guard let server = owner.terminalServer else { return .notStarted }
+        owner.layOutUnmounted(c)
+        let dock = FloatDock(
+            floatArea: owner.floatPaneSize, workspaceMachine: workspace.machineID.map(MachineNames.name),
+            address: { server.address(of: $0) }, outliveParent: { try await server.outliveParent($0) },
+            detach: { server.detach($0) }, reattaching: reattachments.reattaching, adopting: reattachments.adopting)
+        let refusal = await dock.dock(token, in: c)
+        guard refusal == nil, !owner.didTearDown else { return refusal }
+        owner.attentionCoordinator.renderAgents()
+        owner.onLayoutChanged?()
+        return nil
+    }
+
+    // The palette closes a float to open, so its command reaches the float it hid.
+    func dockShownFloat() {
+        let shown = owner.floats.shownPaneSurface ?? owner.floats.lastHiddenPaneSurface
+        guard let shown, let (tab, pane) = pane(where: { $0.location == .float && $0.surfaceID == shown }) else {
+            return owner.toasts.show(FloatDock.Refusal.notAgentFloat.toast)
+        }
+        Task { [weak owner] in
+            let refusal = await owner?.controlCoordinator.dockFloat(pane.token, in: tab)
+            guard let owner, !owner.didTearDown else { return }
+            if let refusal { return owner.toasts.show(refusal.toast) }
+            owner.controller(tab)?.focusPane(token: pane.token)
+        }
+    }
+
     private func floatPanes() -> [(tab: TabID, pane: PaneHandle)] {
         owner.workspaces.flatMap { workspace in
             workspace.tabIDs.flatMap { id in
@@ -276,14 +305,15 @@ final class WindowControlCoordinator {
         for peer in familyWindows { peer.controlCoordinator.closeChildren(of: tokens, terminals: !appliesElsewhere) }
     }
 
-    // Async: a release lands mid-rebuild of the canvas it came from, which may hold a child too.
+    // Async: a release lands mid-rebuild of the canvas it came from, which may hold a child too. A docked float's
+    // token is live again by then, on its tiled pane, so its children stay.
     // A page lives only in this app, so the app closes it with its parent even where the server closes terminals.
     private func closeChildren(of parents: [Int], terminals: Bool) {
         guard !owner.didTearDown else { return }
-        let parents = Set(parents)
         DispatchQueue.main.async { [weak owner] in
             guard let owner, !owner.didTearDown else { return }
             let control = owner.controlCoordinator
+            let parents = Set(parents.filter { !NavRegistry.shared.isLive(token: $0) })
             let pages = control.pages().map(\.page).filter { $0.record.closes(with: parents) }.map(\.token)
             let panes = terminals ? control.tabs.flatMap(\.tab.paneHandles).filter { $0.closes(with: parents) } : []
             for token in pages + panes.map(\.token) {

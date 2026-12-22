@@ -107,6 +107,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return shownPane
     }
 
+    // The pane float the last close hid, nil once a tool float closes after it.
+    private(set) var lastHiddenPaneSurface: SurfaceID?
+
     var hasBusy: Bool { allSurfaces.contains(where: \.isBusy) }
 
     func surfaces(in tab: TabID) -> [TerminalSurface] { liveFloats.values.filter { $0.tab == tab }.map(\.surface) }
@@ -448,6 +451,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func close() {
         cancelPendingOpen()
         guard let active = activeFloat else { return }
+        lastHiddenPaneSurface = active.spec == nil ? shownPane : nil
         activeFloat = nil
         let overlay = active.overlay
         if active.spec?.persist != .ephemeral {

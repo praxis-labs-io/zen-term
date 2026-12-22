@@ -3,6 +3,7 @@ nonisolated enum ReservedChord: Hashable, Sendable {
     case navLeft, navRight, navUp, navDown
     case prevPane, nextPane
     case closePane
+    case dockFloat
     case closeTab, closeWindow
     case newTab, newWindow
     case selectTab(Int)

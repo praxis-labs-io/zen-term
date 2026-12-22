@@ -500,6 +500,46 @@ final class TabController: NSObject {
         }
     }
 
+    private func dockedLayout(ofFloat token: Int, address: (TerminalSurface) -> String?)
+        -> Result<LayoutDocument.Tab, FloatDock.Refusal>
+    {
+        guard let float = paneFloats.handles.first(where: { $0.token == token }) else { return .failure(.closed) }
+        guard let at = float.surface.flatMap(address) else { return .failure(.notStarted) }
+        let docked = LayoutDocument.Terminal(cwd: float.cwd?.path, terminal: at, record: float.record)
+        guard let panes = paneCanvas.layout(placingAtRootEnd: docked, address: address) else {
+            return .failure(.noRoom)
+        }
+        var tab = layout(address: address)
+        tab.panes = panes
+        tab.floats.removeAll { $0.pane.terminal == at }
+        return .success(tab)
+    }
+
+    func dockRefusal(float token: Int, address: (TerminalSurface) -> String?) -> FloatDock.Refusal? {
+        guard case .failure(let refusal) = dockedLayout(ofFloat: token, address: address) else { return nil }
+        return refusal
+    }
+
+    // The float's terminal joins the end of the root run by the path a synced layout takes, and keeps its token.
+    func dock(
+        float token: Int, floatArea: NSSize, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
+        adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
+    ) -> FloatDock.Refusal? {
+        guard var record = paneFloats.handles.first(where: { $0.token == token })?.record else { return .closed }
+        record.outlivesParent = true
+        let tab: LayoutDocument.Tab
+        switch dockedLayout(ofFloat: token, address: address) {
+        case .failure(let refusal): return refusal
+        case .success(let docked): tab = docked
+        }
+        exitZoomIfNeeded(animated: false)
+        apply(
+            tab, floatArea: floatArea, address: address, detach: detach, reattaching: reattaching, adopting: adopting)
+        updateRecord(pane: token) { $0 = record }
+        return nil
+    }
+
     // A shell's own exit closes its drawer, so another writer's document ends one only to put a page there. A page has
     // no terminal to end, so it goes when that document drops its token.
     private func keepsDrawer(_ edge: DrawerEdge, for stored: LayoutDocument.Terminal?) -> Bool {

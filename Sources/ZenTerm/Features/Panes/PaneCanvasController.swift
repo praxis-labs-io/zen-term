@@ -589,9 +589,26 @@ final class PaneCanvasController: NSObject {
         layout(of: tree.root, address: address)
     }
 
-    private func layout(of node: PaneNode, address: (TerminalSurface) -> String?) -> LayoutDocument.Pane {
+    // Nil when the canvas cannot hold another pane at the floor.
+    func layout(placingAtRootEnd terminal: LayoutDocument.Terminal, address: (TerminalSurface) -> String?)
+        -> LayoutDocument.Pane?
+    {
+        let arriving = mintPaneID()
+        guard let placed = tree.placing(arriving, at: .rootEnd, newSplit: mintSplitID)?.root else { return nil }
+        let gap = Double(ChromeMetrics.panelGap)
+        guard Double(canvasView.bounds.width) >= placed.minimumExtent(on: .vertical, gap: gap),
+            Double(canvasView.bounds.height) >= placed.minimumExtent(on: .horizontal, gap: gap)
+        else { return nil }
+        return layout(of: placed, address: address, arriving: (arriving, terminal))
+    }
+
+    private func layout(
+        of node: PaneNode, address: (TerminalSurface) -> String?,
+        arriving: (id: PaneID, terminal: LayoutDocument.Terminal)? = nil
+    ) -> LayoutDocument.Pane {
         switch node {
         case .leaf(let id):
+            if let arriving, arriving.id == id { return .leaf(arriving.terminal) }
             let surface = registry.surface(for: id)
             return .leaf(
                 LayoutDocument.Terminal(
@@ -600,7 +617,8 @@ final class PaneCanvasController: NSObject {
         case .split(_, let axis, let ratio, let a, let b):
             return .split(
                 axis: axis == .vertical ? .vertical : .horizontal, ratio: ratio,
-                a: layout(of: a, address: address), b: layout(of: b, address: address))
+                a: layout(of: a, address: address, arriving: arriving),
+                b: layout(of: b, address: address, arriving: arriving))
         }
     }
 

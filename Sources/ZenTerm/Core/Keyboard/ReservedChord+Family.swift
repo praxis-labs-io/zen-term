@@ -15,7 +15,8 @@ extension ReservedChord {
             prevWorkspace, nextWorkspace, closeWorkspace, renameWorkspace, moveWorkspaceUp, moveWorkspaceDown,
             nextWaitingAgent, toggleAgentPicker, keepAwake, turnOffKeepAwake, keepAwakeUntilAgentsFinish,
             keepAwakeForOneHour, keepAwakeWithDisplay,
-            newPage, clearPageHistory
+            newPage, clearPageHistory,
+            dockFloat
 
         nonisolated struct Surfaces: OptionSet {
             let rawValue: Int
@@ -39,7 +40,8 @@ extension ReservedChord {
                 .nextWorkspace, .closeWorkspace, .renameWorkspace, .moveWorkspaceUp, .moveWorkspaceDown,
                 .nextWaitingAgent, .toggleAgentPicker, .keepAwake, .turnOffKeepAwake, .keepAwakeUntilAgentsFinish,
                 .keepAwakeForOneHour,
-                .keepAwakeWithDisplay, .newPage:
+                .keepAwakeWithDisplay, .newPage,
+                .dockFloat:
                 return .everywhere
             case .newWindow, .createWorktree, .removeWorktree, .toggleCommandPalette, .findNext, .findPrevious:
                 return [.settings, .zen]
@@ -71,6 +73,7 @@ extension ReservedChord {
             case .newWindow: return [.newWindow]
             case .prevTab: return [.prevTab]
             case .nextTab: return [.nextTab]
+            case .dockFloat: return [.dockFloat]
             case .moveTabLeft: return [.moveTabLeft]
             case .moveTabRight: return [.moveTabRight]
             case .renameTab: return [.renameTab]
@@ -155,6 +158,7 @@ extension ReservedChord {
         case .selectTab: return .selectTab
         case .prevTab: return .prevTab
         case .nextTab: return .nextTab
+        case .dockFloat: return .dockFloat
         case .moveTabLeft: return .moveTabLeft
         case .moveTabRight: return .moveTabRight
         case .renameTab: return .renameTab

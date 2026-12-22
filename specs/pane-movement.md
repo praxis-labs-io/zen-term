@@ -134,9 +134,16 @@ Dock turns an agent float into a tiled pane that outlives its parent.
 - `TabController.apply` already turns a float into a tiled pane when a synced layout places its terminal in the
   tree. Dock drives that path.
 
-**zen-server.** A terminal's `die_with_parent` is set once at creation, and `runtime.rs` ends a child that has it
-when the parent's program ends. Dock needs a verb that clears it on a live terminal. The app's own close path reads
-the `zen.outlive-parent` label, which `terminal.label` can set today.
+- Dock Float acts on the float that is open. The command palette closes a float to open, so from the palette it
+  acts on the float the palette hid.
+- A tab in Focus Mode leaves it first. A tab with no room for another pane at `PaneFloor` refuses, with a toast.
+- `zen pane dock` with no pane docks the caller's own float.
+
+**zen-server.** A terminal's `die_with_parent` is set at creation, and `runtime.rs` ends a child that has it when
+the parent's program ends. `terminal.outlive_parent` clears it on a live terminal. The app's own close path reads
+the `zen.outlive-parent` label, which `terminal.label` sets. Dock calls the first, sets the second, then moves the
+pane, so a refusal leaves the float as it was. A server older than the verb refuses the dock with a message that
+says to update it.
 
 ## Keyboard
 

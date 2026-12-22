@@ -57,6 +57,7 @@ struct ControlResponder {
         case .panePlace: placePane(request, reply: reply)
         case .paneSnapshot: snapshotPane(request, reply: reply)
         case .paneResize: reply(resizePane(request))
+        case .paneDock: dockPane(request, reply: reply)
         case .pageOpen: openPage(request, reply: reply)
         case .pageNavigate: pages.navigatePage(request, reply: reply)
         case .pageRead: pages.readPage(request, reply: reply)

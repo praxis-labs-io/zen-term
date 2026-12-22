@@ -632,7 +632,7 @@ final class WindowAttentionCoordinator {
             endAgent(surface)
         }
         renderAgents()
-        owner.closeFloatsOutlivingTheirAgents()
+        owner.controlCoordinator.closeFloatsOutlivingTheirAgents()
         return crashed
     }
 
@@ -658,7 +658,7 @@ final class WindowAttentionCoordinator {
         }
         let processesExited = trackProcessExits()
         if !settling.isEmpty || agents.agents != before || processesExited { renderAgents() }
-        if !exitsAwaitingResult.isEmpty { owner.closeFloatsOutlivingTheirAgents() }
+        if !exitsAwaitingResult.isEmpty { owner.controlCoordinator.closeFloatsOutlivingTheirAgents() }
     }
 
     // Unlisted too: a pane with no agent above it can gain one later, and must not return as live.

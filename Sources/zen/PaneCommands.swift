@@ -18,6 +18,7 @@ struct PaneCommands: ParsableCommand {
         subcommands: [
             Run.self, Split.self, Drawer.self, Scratch.self, Open.self, Navigate.self, Eval.self, Console.self,
             Focus.self, Resize.self,
+            Dock.self,
             Close.self, Send.self, Keys.self, Interrupt.self, Read.self, Get.self, Snapshot.self,
         ])
 
