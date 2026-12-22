@@ -87,7 +87,8 @@ enum MoveDestinations {
             rows.append(
                 Row(
                     title: title(of: edge), detail: occupant.map { "Swaps With \($0)" } ?? "",
-                    target: .pane(.drawer(edge, of: nil)), searched: [title(of: edge)] + [occupant].compactMap { $0 }))
+                    target: .pane(.drawer(edge, of: source.tab)),
+                    searched: [title(of: edge)] + [occupant].compactMap { $0 }))
         }
         return rows
     }

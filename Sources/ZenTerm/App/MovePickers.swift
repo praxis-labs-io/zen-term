@@ -26,7 +26,7 @@ final class MovePickers {
         else { return }
         if kind == .moveTab {
             present(
-                MoveDestinations.forTab(in: workspace.id, among: workspaces { _ in true }), as: kind,
+                MoveDestinations.forTab(in: workspace.id, among: workspaces { _, _ in true }), as: kind,
                 noneText: "No other workspace on this machine"
             ) { [weak owner] target in
                 guard case .workspace(let id) = target else { return }
@@ -62,19 +62,22 @@ final class MovePickers {
     {
         guard let controller = owner.controller(tab) else { return [] }
         let drawers = DrawerEdge.allCases.compactMap(controller.drawerHandle)
-        let occupants = drawers.compactMap { handle in handle.drawer.map { ($0, Self.name(of: handle)) } }
+        let occupants = drawers.compactMap { handle in handle.drawer.map { ($0, name(of: handle)) } }
         let source = MoveDestinations.Source(
             tab: tab, workspace: workspace.id, drawer: drawers.first { $0.token == pane }?.drawer,
             isOnlyTiled: controller.isSinglePane, occupants: Dictionary(uniqueKeysWithValues: occupants))
-        return MoveDestinations.forPane(source, in: workspaces(takesPane: takesPane), recent: shownTabs)
+        return MoveDestinations.forPane(
+            source, in: workspaces { machine, tab in machine == workspace.machineID && takesPane(tab) },
+            recent: shownTabs)
     }
 
-    private func workspaces(takesPane: (TabID) -> Bool) -> [MoveDestinations.Workspace] {
+    private func workspaces(takesPane: (_ machine: String?, TabID) -> Bool) -> [MoveDestinations.Workspace] {
         owner.workspaces.map { workspace in
             MoveDestinations.Workspace(
                 id: workspace.id, name: workspace.name, machine: workspace.machineID,
                 tabs: workspace.tabIDs.map { id in
-                    MoveDestinations.Tab(id: id, title: owner.title(of: id), takesPane: takesPane(id))
+                    MoveDestinations.Tab(
+                        id: id, title: owner.title(of: id), takesPane: takesPane(workspace.machineID, id))
                 })
         }
     }
@@ -86,10 +89,14 @@ final class MovePickers {
     }
 
     // What the drawer's header calls its pane.
-    private static func name(of pane: PaneHandle) -> String {
+    private func name(of pane: PaneHandle) -> String {
         if let name = pane.record.name, !name.isEmpty { return name }
         switch pane.content {
-        case .terminal(let surface): return PaneIdentity.running(in: surface).name
+        case .terminal(let surface):
+            let running = pane.surfaceID.map {
+                AgentPanes.running($0, surface, in: owner.attentionCoordinator)
+            }
+            return (running ?? PaneIdentity.running(in: surface)).name
         case .page(let page): return page.title.isEmpty ? "Page" : page.title
         }
     }

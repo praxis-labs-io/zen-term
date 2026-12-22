@@ -48,7 +48,7 @@ struct MoveDestinationsTests {
             ])
         #expect(
             sections.flatMap(\.rows).map(\.target) == [
-                .pane(.drawer(.bottom, of: nil)), .pane(.drawer(.right, of: nil)),
+                .pane(.drawer(.bottom, of: TabID(1))), .pane(.drawer(.right, of: TabID(1))),
                 .pane(.newTab(in: nil)), .pane(.newTab(in: WorkspaceID(raw: 2))),
                 .pane(.tab(TabID(2))), .pane(.tab(TabID(3))),
             ])
