@@ -176,9 +176,17 @@ The test I’d use: **closing the comparison doesn’t kill the build, and stopp
 
 The design question: **when an agent leaves, what does it mean to keep its work?** I’d start by letting the workspace keep the result without inheriting the ability to act for the agent. If you want to keep a live preview running too, that’s a separate choice about the process. Don’t make **Keep This** silently mean both.
 
-### 6. Promotion into a workspace tool
+### #6: Keep the tool, not the session
 
-What should a person keep when a scratch comparison proves useful again: the source, the entry point, or a way to run it against new inputs? Promotion should not inherit the original agent's authority or decision channel.
+The benchmark comparison was useful enough that you want it for the next regression. You don’t want yesterday’s chart or yesterday’s agent. You want to open the same interface, give it two new result files, and compare them.
+
+I’d make **Save as Workspace Tool** a choice the person makes. The agent can prepare what’s needed: the interface source, an entry point, and a description of the inputs. The workspace keeps that package, not a bookmark to the helper’s localhost URL. Opening it starts a new instance with fresh inputs and no access to the original agent’s messages, permissions, or decisions.
+
+The important distinction from #4: **saving work preserves what happened; saving a tool preserves a way to do it again.** If you revise the tool next week, yesterday’s comparison is still yesterday’s comparison.
+
+The design question: **does a workspace tool need to run things, or just make things you already have easier to work with?** I’d start with a tool that takes two files you choose and renders a comparison. If you later want it to run the benchmark too, make that a separate capability the user can see and grant, not something the Page inherits because its creator could run commands.
+
+The test: close the original agent and remove its scratch folder. Can you find the tool in the workspace and open it with two new files, without asking an agent to rebuild it?
 
 ### 7. Human-only interactions
 
