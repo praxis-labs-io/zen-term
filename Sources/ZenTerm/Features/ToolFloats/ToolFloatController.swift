@@ -375,6 +375,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         discard(key, by: .agent)
         let surface = spawn(spec, tab: scopedTab(for: spec), anchor: anchor, on: machine) { surface, id, token in
             let launch = ToolFloatLaunch.config(spec, cwd: cwd, on: machine, token: token)
+            liveFloats[key]?.pane?.launch = launch
             startShell(spec.id, surface, id, launch, spec.command.isEmpty || machine.name != nil)
             if !spec.command.isEmpty { onProgramLaunched?(id, spec.command) }
         }
@@ -426,8 +427,11 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         onScratchChanged?()
     }
 
-    func setScratchFolder(in tab: TabID, to folder: URL?) {
+    func takeScratchPage(in tab: TabID, record: PaneRecord, folder: URL?) {
+        guard let live = liveFloats[ToolFloat.scratchKey(tab)] else { return }
+        if live.pane?.record.parent != record.parent { live.content.page?.messages.endPending() }
         liveFloats[ToolFloat.scratchKey(tab)]?.pane?.pageFolder = folder
+        updateScratchRecord(in: tab) { $0 = record }
     }
 
     func startScratch(
@@ -440,12 +444,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             var launch = config
             if let pane { launch.environment = PaneEnvironment.variables(base: launch.environment, token: pane) }
             if size.width > 0, size.height > 0 { surface.view.setFrameSize(size) }
+            liveFloats[ToolFloat.scratchKey(tab)]?.pane?.launch = launch
             start(surface, id, launch, [:])
             if let command { onProgramLaunched?(id, command) }
         }
         if surfaceID(of: surface) != nil {
             liveFloats[ToolFloat.scratchKey(tab)]?.pane?.record = record
-            liveFloats[ToolFloat.scratchKey(tab)]?.pane?.launch = config
         }
         onStateChanged?()
     }
@@ -476,6 +480,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             surface.delegate = self
             idBySurface[ObjectIdentifier(surface)] = pane.surfaceID
         }
+        pane.content.page?.delegate = scratchTab?(tab)
         pane.content.view.removeFromSuperview()
         if size.width > 0, size.height > 0 { pane.content.view.setFrameSize(size) }
         NavRegistry.shared.register(token: pane.token) { _ in }

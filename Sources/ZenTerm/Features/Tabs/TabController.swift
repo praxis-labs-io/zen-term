@@ -797,8 +797,7 @@ final class TabController: NSObject {
     func scratchHeader(
         for page: PageSurface, folder: @escaping () -> URL?, onControl: @escaping (PaneHeader.Control) -> Void
     ) -> PaneHeader {
-        page.delegate = self
-        return PagePanel(
+        PagePanel(
             controls: [.back, .reload] + ToolFloat.scratch.headerControls, workspace: openedCWD, folder: folder,
             openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
             recent: paneCanvas.pageHistory, focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },

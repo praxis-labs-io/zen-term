@@ -16,6 +16,7 @@ final class WindowLayoutChange {
     private let openTabs: [TabID]
     private let showing: WorkspaceController
     private let shownTab: TabID?
+    private let tabShowingScratch: TabID?
     private var released: [(id: LayoutRelocation.Pane, pane: PaneInTransit)] = []
     private var movedTabs: Set<TabID> = []
     // What another window builds again: each pane's token by terminal address, and each Scratch by tab key.
@@ -31,6 +32,7 @@ final class WindowLayoutChange {
         openTabs = open.flatMap(\.tabIDs)
         showing = owner.activeWorkspace
         shownTab = owner.activeWorkspace.activeID
+        tabShowingScratch = openTabs.first(where: owner.floats.showsScratch(in:))
     }
 
     func release() {
@@ -70,7 +72,8 @@ final class WindowLayoutChange {
                 detach: layout.detach,
                 reattaching: { owner.controlCoordinator.reattaching($0, from: transit) },
                 adopting: { owner.controlCoordinator.adopting($0, from: transit) })
-            TabPlace.applyScratch(stored.scratch, to: id, in: owner, transit: transit, layout: layout)
+            TabPlace.applyScratch(
+                of: stored, to: id, in: owner, transit: transit, layout: layout, wasShown: tabShowingScratch == id)
         }
         settleReleased()
     }

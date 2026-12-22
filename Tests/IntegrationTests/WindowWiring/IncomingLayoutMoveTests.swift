@@ -171,6 +171,35 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         XCTAssertEqual(detached, [])
     }
 
+    func test_anotherMacsSwapWithAShownScratch_showsThePaneThatArrives() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+        c.controller(id)?.split(.vertical)
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        let moved = try XCTUnwrap(c.controller(id)?.paneHandles.last)
+
+        try applyDocument { workspaces in
+            let terminals = workspaces[0].tabs[0].panes.terminals
+            let scratch = try XCTUnwrap(workspaces[0].tabs[0].scratch)
+            workspaces[0].tabs[0].panes = Self.row(.leaf(terminals[0]), scratch)
+            workspaces[0].tabs[0].scratch = terminals[1]
+        }
+
+        XCTAssertTrue(c.floats.shownSurface === moved.surface)
+    }
+
+    func test_aScratchWithNoAddress_orOneTheLayoutAlsoLists_startsNothingHere() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(c.activeWorkspace.activeID)
+
+        try applyDocument { $0[0].tabs[0].scratch = LayoutDocument.Terminal(cwd: "/tmp") }
+        XCTAssertNil(c.floats.scratch(in: id))
+
+        try applyDocument { $0[0].tabs[0].scratch = $0[0].tabs[0].panes.terminals[0] }
+        XCTAssertNil(c.floats.scratch(in: id))
+        XCTAssertEqual(spawned.count, 1)
+    }
+
     func test_aSecondScratchFoundForATab_joinsTheEndOfItsLayout() throws {
         let c = makeWindow()
         let id = try XCTUnwrap(c.activeWorkspace.activeID)
@@ -234,6 +263,7 @@ final class IncomingLayoutMoveTests: WindowTestCase {
 
         XCTAssertEqual(c.floats.scratch(in: id)?.token, token)
         XCTAssertTrue(c.floats.scratch(in: id)?.page === page)
+        XCTAssertTrue(page.delegate === c.controller(id), "a hidden Scratch's page reports to no one")
         let opened = try XCTUnwrap(c.allTabIDs.first { c.controller($0)?.key == key })
         XCTAssertEqual(c.floats.scratch(in: opened)?.token, 9088)
         XCTAssertNotNil(c.floats.scratch(in: opened)?.page)

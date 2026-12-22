@@ -127,29 +127,36 @@ extension TabPlace {
     // As a drawer: another writer's document ends a Scratch terminal only to put another pane there, and a page once it
     // drops the page's token.
     static func applyScratch(
-        _ stored: LayoutDocument.Terminal?, to id: TabID, in window: WindowController, transit: LayoutTransit,
-        layout: IncomingLayout
+        of listed: LayoutDocument.Tab, to id: TabID, in window: WindowController, transit: LayoutTransit,
+        layout: IncomingLayout, wasShown: Bool
     ) {
         let floats = window.floats
-        let shown = floats.showsScratch(in: id)
+        let stored = listed.scratch
         if let own = floats.scratch(in: id) {
             if keepsScratch(own, for: stored, address: layout.address) {
                 guard let navigated = stored?.page, own.page?.follow(navigated) == true else { return }
-                floats.setScratchFolder(in: id, to: stored?.cwd.map { URL(fileURLWithPath: $0) })
-                return floats.updateScratchRecord(in: id) { record in
-                    record = PaneRecord()
-                    stored?.record?.apply(to: &record)
-                }
+                var record = PaneRecord()
+                stored?.record?.apply(to: &record)
+                let folder = stored?.cwd.map { URL(fileURLWithPath: $0) }
+                return floats.takeScratchPage(in: id, record: record, folder: folder)
             }
             own.surface.map { layout.detach([$0]) }
             floats.endScratch(in: id, by: .agent)
         }
         guard let stored else { return }
-        let control = window.controlCoordinator
-        restoreScratch(
-            transit.holds(stored) || stored.page != nil ? stored : control.adopting(stored, from: transit), in: id,
-            of: window, transit: transit)
-        if shown { floats.revealScratch(in: id) }
+        if stored.page != nil || transit.holds(stored) {
+            restoreScratch(stored, in: id, of: window, transit: transit)
+        } else if isOnlyInScratch(stored, of: listed) {
+            restoreScratch(
+                window.controlCoordinator.adopting(stored, from: transit), in: id, of: window, transit: transit)
+        }
+        if wasShown { floats.revealScratch(in: id) }
+    }
+
+    // A Scratch with no address yet has nothing to attach, and a merge can leave one address in two places.
+    private static func isOnlyInScratch(_ stored: LayoutDocument.Terminal, of tab: LayoutDocument.Tab) -> Bool {
+        guard let address = stored.terminal else { return false }
+        return tab.terminals.filter { $0.terminal == address }.count == 1
     }
 
     private static func keepsScratch(
