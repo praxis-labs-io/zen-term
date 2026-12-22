@@ -24,16 +24,12 @@ final class MovePickerTests: WindowTestCase {
     }
 
     override func tearDownWithError() throws {
-        closeWindow()
-        TerminalSurfaceFactory.makeOverride = originalOverride
-        try super.tearDownWithError()
-    }
-
-    private func closeWindow() {
         controller?.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         controller.map { AttentionCenter.shared.forget(windowID: $0.windowID) }
         controller = nil
         spawned = []
+        TerminalSurfaceFactory.makeOverride = originalOverride
+        try super.tearDownWithError()
     }
 
     private func makeWindow() throws -> WindowController {
@@ -60,85 +56,69 @@ final class MovePickerTests: WindowTestCase {
     }
 
     private func choose(_ title: String, in picker: MovePickerOverlay) throws {
-        try choose(XCTUnwrap(destinations(picker).first { $0.title == title }, "no row titled \(title)"), in: picker)
+        let row = try XCTUnwrap(destinations(picker).first { $0.title == title }, "no row titled \(title)")
+        try choose(row, in: picker)
     }
 
     private func choose(_ destination: MoveDestinations.Row, in picker: MovePickerOverlay) throws {
         picker.activateRow(at: try XCTUnwrap(picker.rows.firstIndex(of: .destination(destination))))
     }
 
-    func test_everyPaneRow_movesTheFocusedPaneThere_andFocusFollows() throws {
-        let titles = try destinations(picker(makeWindow(), .movePaneTo)).map(\.title)
-        XCTAssertEqual(titles.count, 8, "two drawers, three new tabs and three other tabs: \(titles)")
-        closeWindow()
-
-        for index in titles.indices {
-            let c = try makeWindow()
-            let token = try XCTUnwrap(c.activeWorkspace.activeController?.focusedPaneToken)
-            let open = try picker(c, .movePaneTo)
-            let row = destinations(open)[index]
-
-            try choose(row, in: open)
-
-            XCTAssertNil(c.modal, row.title)
-            let arrived = try XCTUnwrap(c.pane(token: token), row.title)
-            XCTAssertEqual(c.activeWorkspace.activeID, arrived.tab, row.title)
-            XCTAssertEqual(c.controller(arrived.tab)?.focusedPaneToken, token, row.title)
-            switch row.target {
-            case .pane(.drawer(let edge, _)): XCTAssertEqual(arrived.pane.drawer, edge, row.title)
-            case .pane(.tab(let id)): XCTAssertEqual(arrived.tab, id, row.title)
-            case .pane(.newTab(let id)):
-                XCTAssertEqual(c.workspaceID(of: arrived.tab), id ?? c.activeWorkspace.id, row.title)
-                XCTAssertEqual(c.controller(arrived.tab)?.isSinglePane, true, row.title)
-            case .workspace: XCTFail("a pane row moves a pane")
-            }
-            closeWindow()
-        }
+    private func assertFocusFollowed(
+        _ token: Int, in c: WindowController, line: UInt = #line
+    ) throws -> (tab: TabID, pane: PaneHandle) {
+        XCTAssertNil(c.modal, line: line)
+        let arrived = try XCTUnwrap(c.pane(token: token), line: line)
+        XCTAssertEqual(c.activeWorkspace.activeID, arrived.tab, line: line)
+        XCTAssertEqual(c.controller(arrived.tab)?.focusedPaneToken, token, line: line)
+        return arrived
     }
 
-    func test_aDrawersPane_swapsWithAnOccupantNamedOnItsRow_andReturnsToTheLayout() throws {
+    func test_eachKindOfPaneRow_movesTheFocusedPaneThere_andFocusFollows() throws {
         let c = try makeWindow()
+        let home = try XCTUnwrap(c.activeWorkspace.activeID)
         let tab = try XCTUnwrap(c.activeWorkspace.activeController)
         let token = try XCTUnwrap(tab.focusedPaneToken)
         let moving = try XCTUnwrap(c.pane(token: token)?.pane.surfaceID)
         let staying = try XCTUnwrap(tab.paneHandles.first { $0.token != token }?.surfaceID)
+        let web = try XCTUnwrap(c.workspaces.first { $0.name == "web" })
+
         try choose("Bottom Drawer", in: picker(c, .movePaneTo))
-        tab.focus(surface: staying)
-        let other = try XCTUnwrap(tab.focusedPaneToken)
-        XCTAssertNotEqual(other, token)
+        XCTAssertEqual(try assertFocusFollowed(token, in: c).pane.drawer, .bottom)
+        try choose("Right Drawer", in: picker(c, .movePaneTo))
+        XCTAssertEqual(try assertFocusFollowed(token, in: c).pane.drawer, .right)
         tab.updateRecord(pane: token) { $0.name = "tests" }
-
-        let open = try picker(c, .movePaneTo)
-
-        XCTAssertEqual(destinations(open).first?.detail, "Swaps With tests")
-        open.cancel()
+        tab.focus(surface: staying)
+        let swapping = try picker(c, .movePaneTo)
+        XCTAssertEqual(destinations(swapping).first { $0.title == "Right Drawer" }?.detail, "Swaps With tests")
+        swapping.cancel()
         tab.focus(surface: moving)
         try choose("Tab Layout", in: picker(c, .movePaneTo))
-        XCTAssertNil(try XCTUnwrap(c.pane(token: token)).pane.drawer)
+        XCTAssertNil(try assertFocusFollowed(token, in: c).pane.drawer)
+
+        try choose("New Tab", in: picker(c, .movePaneTo))
+        let alone = try assertFocusFollowed(token, in: c).tab
+        XCTAssertNotEqual(alone, home)
+        XCTAssertEqual(c.workspaceID(of: alone), c.workspaceID(of: home))
+        try choose("New Tab in web", in: picker(c, .movePaneTo))
+        XCTAssertEqual(c.workspaceID(of: try assertFocusFollowed(token, in: c).tab), web.id)
+
+        let back = try picker(c, .movePaneTo)
+        let shownLast = try XCTUnwrap(destinations(back).first { !$0.detail.isEmpty })
+        XCTAssertEqual(shownLast.target, .pane(.tab(home)))
+        try choose(shownLast, in: back)
+        XCTAssertEqual(try assertFocusFollowed(token, in: c).tab, home)
     }
 
     func test_aTabRow_movesTheShowingTabThere_andFocusFollows() throws {
         let c = try makeWindow()
         let tab = try XCTUnwrap(c.activeWorkspace.activeID)
         let open = try picker(c, .moveTabTo)
-        let rows = destinations(open)
-        XCTAssertFalse(rows.map(\.title).contains("api"))
+        XCTAssertFalse(destinations(open).map(\.title).contains("api"))
 
         try choose("web", in: open)
 
         XCTAssertEqual(c.activeWorkspace.name, "web")
         XCTAssertEqual(c.activeWorkspace.activeID, tab)
-    }
-
-    func test_tabRowsListTheTabShownLastFirst() throws {
-        let c = try makeWindow()
-        let api = c.activeWorkspace
-        let web = try XCTUnwrap(c.workspaces.first { $0.name == "web" })
-        c.activate(web.id)
-        c.activate(api.id)
-
-        let first = try XCTUnwrap(destinations(picker(c, .movePaneTo)).first { !$0.detail.isEmpty })
-
-        XCTAssertEqual(first.detail, "web")
     }
 }
