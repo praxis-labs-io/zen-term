@@ -260,7 +260,8 @@ A pane is matched across Macs by its terminal address or page token.
 - **Two Macs rearranging one tab at once:** no pane is lost, and the stored arrangement wins.
 - **Two Macs moving one pane to different tabs:** the per-tab merge has no rule against the pane showing twice.
   `shownElsewhere` runs only when one side removed the tab. Ticket 3 settles this with a test.
-- **One Mac moving a tab to another workspace:** the tab ends in the target alone.
+- **One Mac moving a tab to another workspace:** the tab ends in the target alone. Another Mac with it open in the
+  same window moves it still running, with its drawers, Scratch and floats.
 - **One Mac moving a tab while another adds a pane to it:** the merge keeps two tabs under one key. The target
   holds the moved tab. The source holds a tab with only the added pane, so no pane is lost. Tabs merge inside one
   workspace, which never sees the target.

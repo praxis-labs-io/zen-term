@@ -237,6 +237,127 @@ final class ControlTabMoveTests: WindowTestCase {
             in: c, from: XCTUnwrap(c.workspaces.first), to: XCTUnwrap(c.workspaces.last))
     }
 
+    private func applyDocument(
+        in c: WindowController, opening opened: UUID? = nil, _ change: (inout [LayoutDocument.Workspace]) throws -> Void
+    ) throws {
+        let addresses = Dictionary(
+            uniqueKeysWithValues: spawned.enumerated().map { (ObjectIdentifier($1), "t\($0 + 1)") })
+        let address = { (surface: TerminalSurface) in addresses[ObjectIdentifier(surface)] }
+        let live = c.allTabIDs.flatMap { c.controlCoordinator.panes(in: $0, of: c.controller($0)) }
+            .compactMap { pane in
+                pane.surface.flatMap(address).map {
+                    LiveTerminal(address: $0, cwd: "/tmp", labels: [ServerLabel.pane: String(pane.token)])
+                }
+            }
+        var workspaces = c.layout(address: address)
+        try change(&workspaces)
+        let restored = LayoutRestore(
+            document: LayoutDocument(workspaces: workspaces), live: live, views: [], configs: [], repoRoot: { _ in nil }
+        ).windows.flatMap(\.workspaces)
+        c.apply(
+            workspaces, on: nil, opening: restored.filter { $0.layout.key == opened },
+            gaining: Dictionary(uniqueKeysWithValues: restored.map { ($0.layout.key, $0) }), address: address,
+            detach: { _ in })
+    }
+
+    func test_anotherMacsMoveOfTheLastTab_closesTheWorkspaceItLeft_andKeepsTheTab() throws {
+        let c = makeWindow()
+        let target = try home(in: c)
+        let source = try XCTUnwrap(c.workspaces.first { $0.name == "api" })
+        let moved = try XCTUnwrap(source.activeID)
+        let tab = try XCTUnwrap(source.controller(moved))
+        XCTAssertEqual(c.activeWorkspaceID, source.id)
+
+        try applyDocument(in: c) { workspaces in
+            let from = try XCTUnwrap(workspaces.firstIndex { $0.key == source.key })
+            let left = workspaces.remove(at: from)
+            workspaces[0].tabs += left.tabs
+        }
+
+        XCTAssertEqual(c.workspaces.map(\.id), [target.id])
+        XCTAssertTrue(target.controller(moved) === tab)
+        XCTAssertEqual(c.activeWorkspaceID, target.id)
+        XCTAssertNotNil(target.activeController?.view.superview)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_anotherMacsMoveOfTheTabOnScreen_showsTheNextTabOfTheWorkspaceItLeft() throws {
+        let c = makeWindow()
+        let target = try home(in: c)
+        let source = try XCTUnwrap(c.workspaces.first { $0.name == "api" })
+        let next = try XCTUnwrap(source.activeID)
+        c.handle(.newTab)
+        let moved = try XCTUnwrap(source.activeID)
+        let tab = try XCTUnwrap(source.controller(moved))
+        c.handle(.toggleToolFloat(ToolFloat.scratch.id))
+        XCTAssertTrue(c.floats.isOpen)
+        XCTAssertNotNil(tab.view.superview)
+
+        try applyDocument(in: c) { workspaces in
+            let from = try XCTUnwrap(workspaces.firstIndex { $0.key == source.key })
+            let to = try XCTUnwrap(workspaces.firstIndex { $0.key == target.key })
+            workspaces[to].tabs.append(workspaces[from].tabs.removeLast())
+        }
+
+        XCTAssertTrue(target.controller(moved) === tab)
+        XCTAssertEqual(c.activeWorkspaceID, source.id)
+        XCTAssertEqual(source.activeID, next)
+        XCTAssertNotNil(source.activeController?.view.superview)
+        XCTAssertNil(tab.view.superview)
+        XCTAssertFalse(c.floats.isOpen)
+        XCTAssertNotNil(c.floats.scratch(in: moved))
+    }
+
+    func test_anotherMacsMoveIntoAWorkspaceNotOpenHere_opensItWithTheRunningTab() throws {
+        let c = makeWindow()
+        let source = try XCTUnwrap(c.workspaces.first { $0.name == "api" })
+        c.handle(.newTab)
+        let moved = try XCTUnwrap(source.activeID)
+        let tab = try XCTUnwrap(source.controller(moved))
+        let opened = UUID()
+        let added = UUID()
+        let started = spawned.count
+
+        try applyDocument(in: c, opening: opened) { workspaces in
+            let from = try XCTUnwrap(workspaces.firstIndex { $0.key == source.key })
+            let fresh = LayoutDocument.Tab(
+                key: added, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp")),
+                drawers: LayoutDocument.Drawers(), floats: [], recipe: nil)
+            workspaces.append(
+                LayoutDocument.Workspace(
+                    key: opened, folder: "/usr", configured: false, name: "new", pinnedName: nil, worktree: nil,
+                    tabs: [workspaces[from].tabs.removeLast(), fresh]))
+        }
+
+        let target = try XCTUnwrap(c.workspaces.first { $0.key == opened })
+        XCTAssertEqual(target.tabIDs.map { target.controller($0)?.key }, [tab.key, added])
+        XCTAssertTrue(target.controller(moved) === tab)
+        XCTAssertNil(source.controller(moved))
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+        XCTAssertEqual(spawned.count, started + 1)
+    }
+
+    func test_aTabAMergeLeftInBothWorkspaces_staysWhereItIsOpen() throws {
+        let c = makeWindow()
+        let target = try home(in: c)
+        let source = try XCTUnwrap(c.workspaces.first { $0.name == "api" })
+        let kept = try XCTUnwrap(source.activeID)
+        let tab = try XCTUnwrap(source.controller(kept))
+
+        try applyDocument(in: c) { workspaces in
+            let to = try XCTUnwrap(workspaces.firstIndex { $0.key == target.key })
+            workspaces[to].tabs.append(
+                LayoutDocument.Tab(
+                    key: tab.key, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: "/tmp")),
+                    drawers: LayoutDocument.Drawers(), floats: [], recipe: nil))
+        }
+
+        XCTAssertTrue(source.controller(kept) === tab)
+        XCTAssertNil(target.controller(kept))
+        XCTAssertEqual(target.controllers.filter { $0.key == tab.key }.count, 1)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
     func test_aMoveToAnotherMachine_orNowhereNew_isRefused() throws {
         let c = makeWindow()
         let source = try XCTUnwrap(c.workspaces.first { $0.name == "api" })

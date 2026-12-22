@@ -398,7 +398,7 @@ final class WindowControlCoordinator {
     func restore(_ restored: [LayoutRestore.RestoredWorkspace], active: Int) {
         owner.window.contentView?.layoutSubtreeIfNeeded()
         let blank = owner.workspaces
-        let opened = restored.map(restoreWorkspace)
+        let opened = restored.map { restoreWorkspace($0) }
         guard !opened.isEmpty else { return }
         owner.replaceInitialWorkspaces(blank, active: opened[min(max(active, 0), opened.count - 1)])
     }
@@ -467,9 +467,12 @@ final class WindowControlCoordinator {
         return true
     }
 
-    private func restoreWorkspace(_ restored: LayoutRestore.RestoredWorkspace) -> WorkspaceController {
+    // A tab in `moved`, by tab key, comes from the workspace holding it, still running.
+    private func restoreWorkspace(
+        _ restored: LayoutRestore.RestoredWorkspace, receiving moved: [UUID: TabID] = [:]
+    ) -> WorkspaceController {
         let layout = restored.layout
-        let tabs = layout.tabs.map { _ in owner.mintTabID() }
+        let tabs = layout.tabs.map { moved[$0.key] ?? owner.mintTabID() }
         let workspace = WorkspaceController(
             id: owner.mintWorkspaceID(), isConfigured: restored.isConfigured, name: layout.name,
             folder: restored.folder,
@@ -480,6 +483,12 @@ final class WindowControlCoordinator {
         for (index, id) in tabs.enumerated() {
             if index > 0 { workspace.append(id) }
             let tab = layout.tabs[index]
+            if moved[tab.key] != nil, let source = owner.workspaces.first(where: { $0.controller(id) != nil }) {
+                owner.workspacesCoordinator.hand(id, from: source, to: workspace) {
+                    workspace.setController($0, for: id)
+                }
+                continue
+            }
             restoreTab(
                 tab, as: id, in: workspace, config: restored.config, recipeTab: restored.recipeTab(of: tab),
                 focusedPane: restored.focusedPane(of: tab), view: restored.view(of: tab))
@@ -518,21 +527,66 @@ final class WindowControlCoordinator {
     ) {
         appliesElsewhere = true
         defer { appliesElsewhere = false }
-        let opened = Set(opening.map { restoreWorkspace($0).key })
         let byKey = Dictionary(layouts.map { ($0.key, $0) }) { first, _ in first }
-        for workspace in owner.workspaces
-        where workspace.machineID == machine && workspace.isRecordedInLayout && !opened.contains(workspace.key) {
+        let open = owner.workspaces.filter { $0.machineID == machine && $0.isRecordedInLayout }
+        let showing = owner.activeWorkspace
+        let shownTab = showing.activeID
+        let moved = receiveMovedTabs(of: layouts, in: open, opening: opening, on: machine)
+        for workspace in owner.workspaces where !open.contains(where: { $0 === workspace }) {
+            for tab in byKey[workspace.key]?.tabs ?? [] {
+                guard let id = moved[tab.key], let c = workspace.controller(id) else { continue }
+                update(c, to: tab, address: address, detach: detach)
+            }
+        }
+        for workspace in open {
             guard let layout = byKey[workspace.key] else {
                 detach(workspace.allSurfaces + workspace.tabIDs.flatMap(owner.floats.surfaces(in:)))
-                owner.removeWorkspace(workspace.id, by: .agent)
+                if workspace.tabIDs.isEmpty {
+                    owner.closeWorkspace(workspace, by: .agent)
+                } else {
+                    owner.removeWorkspace(workspace.id, by: .agent)
+                }
                 continue
             }
             workspace.pinnedName = layout.pinnedName
             apply(layout.tabs, to: workspace, as: gaining[workspace.key], address: address, detach: detach)
         }
+        if let shownTab, moved.values.contains(shownTab), owner.activeWorkspace === showing {
+            owner.workspacesCoordinator.showActiveTab()
+        }
         owner.workspacesCoordinator.arrange(WorkspaceOrder.arranging(owner.workspaces, by: layouts.map(\.key)))
         owner.refreshWorkspaceNames()
         owner.renderTabBar()
+    }
+
+    // Before anything restores or closes, so a tab that changed workspace keeps its panes. A source it empties stays for
+    // the caller, which can still give it tabs. Answers the tabs that moved, by tab key.
+    private func receiveMovedTabs(
+        of layouts: [LayoutDocument.Workspace], in open: [WorkspaceController],
+        opening: [LayoutRestore.RestoredWorkspace], on machine: String?
+    ) -> [UUID: TabID] {
+        let coordinator = owner.workspacesCoordinator
+        var waiting = coordinator.tabsMovedElsewhere(in: layouts, on: machine)
+        var moved: [UUID: TabID] = [:]
+        func take(_ keys: [UUID]) -> [UUID: TabID] {
+            var taken: [UUID: TabID] = [:]
+            for key in keys { taken[key] = waiting.removeValue(forKey: key) }
+            if let shown = owner.activeWorkspace.activeID, taken.values.contains(shown) {
+                coordinator.dismissOverShowingTab()
+            }
+            moved.merge(taken) { $1 }
+            return taken
+        }
+        for layout in layouts {
+            guard let target = open.first(where: { $0.key == layout.key }) else { continue }
+            let held = Set(target.controllers.map(\.key))
+            for id in take(layout.tabs.map(\.key).filter { !held.contains($0) }).values {
+                guard let source = owner.workspace(of: id) else { continue }
+                coordinator.hand(id, from: source, to: target) { target.receive($0, as: id) }
+            }
+        }
+        for restored in opening { _ = restoreWorkspace(restored, receiving: take(restored.layout.tabs.map(\.key))) }
+        return moved
     }
 
     // New tabs open first, so a workspace whose every tab another writer replaced never closes on the way.
@@ -561,11 +615,18 @@ final class WindowControlCoordinator {
                 owner.removeTab(id, by: .agent)
                 continue
             }
-            c.apply(
-                tab, floatArea: owner.floatPaneSize, address: address, detach: detach,
-                reattaching: reattachments.reattaching, adopting: reattachments.adopting)
+            update(c, to: tab, address: address, detach: detach)
         }
         workspace.arrange(tabs.map(\.key))
+    }
+
+    private func update(
+        _ c: TabController, to tab: LayoutDocument.Tab, address: (TerminalSurface) -> String?,
+        detach: ([TerminalSurface]) -> Void
+    ) {
+        c.apply(
+            tab, floatArea: owner.floatPaneSize, address: address, detach: detach,
+            reattaching: reattachments.reattaching, adopting: reattachments.adopting)
     }
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {

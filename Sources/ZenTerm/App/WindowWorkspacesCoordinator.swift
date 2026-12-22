@@ -1,5 +1,6 @@
 import AppLog
 import Foundation
+import LayoutKit
 import ServerKit
 import TabKit
 import TerminalKit
@@ -145,28 +146,57 @@ final class WindowWorkspacesCoordinator {
         guard let source = owner.workspace(of: id), let target = owner.workspace(id: destination), source !== target
         else { return }
         let wasShowing = source === owner.activeWorkspace && source.activeID == id
-        if wasShowing, !following {
-            if owner.floats.isOpen { owner.floats.close() }
-            owner.forms.cancelConfirm(navigating: true)
-        }
-        guard let controller = source.release(id) else { return }
-        Log.info("tab moved to another workspace", category: .tabs)
-        controller.takeRecipe(nil, at: nil)
-        controller.workspaceEnv = [:]
-        target.receive(controller, as: id)
-        relabel(controller, tab: id, into: target)
+        if wasShowing, !following { dismissOverShowingTab() }
+        guard hand(id, from: source, to: target, placing: { target.receive($0, as: id) }) else { return }
         if following { owner.reveal(id) }
         if source.tabIDs.isEmpty {
             owner.closeWorkspace(source, by: .agent)
         } else if wasShowing, !following {
-            if let next = source.activeID { owner.attentionCoordinator.visit(next) }
-            owner.mount(.instant)
+            showActiveTab()
         }
         owner.refreshWorkspaceNames()
         owner.renderTabBar()
         owner.attentionCoordinator.renderAttention()
         refreshPalette()
         owner.onLayoutChanged?()
+    }
+
+    // The tab keeps running. The caller shows another tab where this one was showing, and closes a source it emptied.
+    @discardableResult
+    func hand(
+        _ id: TabID, from source: WorkspaceController, to target: WorkspaceController,
+        placing place: (TabController) -> Void
+    ) -> Bool {
+        guard let controller = source.release(id) else { return false }
+        Log.info("tab moved to another workspace", category: .tabs)
+        controller.takeRecipe(nil, at: nil)
+        controller.workspaceEnv = [:]
+        place(controller)
+        relabel(controller, tab: id, into: target)
+        return true
+    }
+
+    func dismissOverShowingTab() {
+        if owner.floats.isOpen { owner.floats.close() }
+        owner.forms.cancelConfirm(navigating: true)
+    }
+
+    func showActiveTab() {
+        if let active = owner.activeWorkspace.activeID { owner.attentionCoordinator.visit(active) }
+        owner.mount(.instant)
+    }
+
+    // Open tabs another writer moved to another of `layouts`, by tab key. One its own workspace still lists stays,
+    // since a merge can leave one key in two workspaces.
+    func tabsMovedElsewhere(in layouts: [LayoutDocument.Workspace], on machine: String?) -> [UUID: TabID] {
+        let listed = Dictionary(layouts.map { ($0.key, Set($0.tabs.map(\.key))) }) { first, _ in first }
+        let everywhere = Set(listed.values.joined())
+        let moved = owner.workspaces.filter { $0.machineID == machine }.flatMap { workspace in
+            workspace.tabIDs.compactMap { id in workspace.controller(id).map { ($0.key, id) } }.filter { key, _ in
+                everywhere.contains(key) && listed[workspace.key]?.contains(key) != true
+            }
+        }
+        return Dictionary(moved) { first, _ in first }
     }
 
     // zen and a relaunch read a terminal's workspace from its labels, and `zen workspace close` ends by them.

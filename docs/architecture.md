@@ -1962,7 +1962,9 @@ reports none.
   connected reread that slot, and a machine coming back then writes what changed here while it
   was away. An event at the slot's version is the echo of its own write. A reread that changes the
   stored copy, or a write that merged onto another writer's change, shows that copy live through
-  `AppDelegate.applyLayout`, one document at a time. A new workspace builds as a restore builds
+  `AppDelegate.applyLayout`, one document at a time. A tab open here that the document lists in another
+  of the window's workspaces, and no longer in its own, moves there still running before anything restores or
+  closes (`WindowWorkspacesCoordinator.tabsMovedElsewhere`). A new workspace builds as a restore builds
   it, in the window holding its machine's others, else the key window. Each window's workspaces take the
   document's order. Windows that share a machine cannot show that order across them, so a launch takes their order as
   its slot's base and never writes it as a reorder. A workspace or tab the
