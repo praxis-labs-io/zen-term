@@ -59,8 +59,12 @@ A message:
 | `data` | optional JSON, 64 KiB at most; a `page` message's value goes here |
 | `sent_at` | the server's clock |
 
-A mailbox holds 200 undelivered messages. A send past that is `refused` and names the receiver. A message leaves the
-mailbox when the adapter takes it, or when a wait answers with it, so the receiver hears each once.
+A mailbox has two parts. **Waiting** holds 200 undelivered messages, and a send past that is `refused` and names the
+receiver. **History** holds the last 200 delivered messages, each with `delivered_at` and `delivered_by` (`take`,
+`wait` or `typed`), and drops the oldest past that. A message moves from waiting to history when the adapter takes
+it, or when a wait answers with it, so the receiver hears each once. History is for the person's view: no verb
+delivers from it. A message the server typed as an envelope goes straight to history, so the view covers a typed
+receiver too. Both parts are in memory and gone with the terminal.
 
 ## Protocol (zen-server)
 
@@ -69,9 +73,10 @@ mailbox when the adapter takes it, or when a wait answers with it, so the receiv
 - `mailbox.send {to, kind, text, data, in_reply_to}` with the caller. Answers `{id, delivery}`, `delivery` being
   `mailbox` or `typed`. Into a terminal with no attachment the server types today's envelope under today's rules,
   refusals included.
-- `mailbox.take {terminal, max}`: answers the oldest messages and removes them. Only the terminal's own caller may
-  take.
-- `mailbox.list {terminal}`: answers messages delivered and waiting, without removing any, for the app's view.
+- `mailbox.take {terminal, max}`: answers the oldest waiting messages and moves them to history. Only the
+  terminal's own caller may take.
+- `mailbox.list {terminal}`: answers `{waiting, history}`, oldest first, and moves nothing. It is for the app's
+  view, and `zen inbox --peek` reads its `waiting`.
 - `terminal.send` with `enter: true` into an attached terminal is stored as a `text` message, so `zen pane send`
   keeps working. Without `enter` it types, as a person's paste does.
 - The server's helper notes become `note` messages, with the facts as `data`: `event` (`stopped`, `blocked`,
@@ -114,7 +119,8 @@ mailbox when the adapter takes it, or when a wait answers with it, so the receiv
    reply checks, the fall back to a typed envelope, and the attachment ending with its process.
    Done when: a send to an attached terminal is stored and typed nowhere; a send to an unattached one types today's
    envelope; `from` is the caller whatever the text says; a `task` from a non-parent and an `answer` to a message
-   the sender never received are refused; the attachment drops when the agent exits; send 201 is refused.
+   the sender never received are refused; the attachment drops when the agent exits; send 201 is refused; a taken message and a typed one both show in
+   `mailbox.list`'s `history` with how they were delivered, and delivery 201 drops the oldest.
 2. **zen-server: notes, waits and the nudge.** Helper notes as `note` messages, `terminal.wait` answering with the
    message and taking it, `terminal.send` with `enter` stored as `text`, the `nudge` wake queued behind a draft, and
    delivery held while the receiver is blocked on the user.
