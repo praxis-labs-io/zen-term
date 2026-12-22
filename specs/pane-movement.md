@@ -262,6 +262,9 @@ A pane is matched across Macs by its terminal address or page token.
   `shownElsewhere` runs only when one side removed the tab. Ticket 3 settles this with a test.
 - **One Mac moving a tab to another workspace:** the tab ends in the target alone. Another Mac with it open in the
   same window moves it still running, with its drawers, Scratch and floats.
+- **One Mac moving a tab between workspaces another Mac has in different windows:** the other Mac rebuilds the tab.
+  Its Scratch is lost until a relaunch, and its pane tokens can change. Programs keep running. This is inferred from
+  the code and has not been run.
 - **One Mac moving a tab while another adds a pane to it:** the merge keeps two tabs under one key. The target
   holds the moved tab. The source holds a tab with only the added pane, so no pane is lost. Tabs merge inside one
   workspace, which never sees the target.
