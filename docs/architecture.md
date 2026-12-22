@@ -393,6 +393,13 @@ folder it holds one `folder.watch` call to the server, a long poll that answers 
 files change and a burst of writes has settled, and tells each page holding the folder, which
 reloads when it shows one of its files. The watch reads only the files pages have requested from the
 folder, so its cost follows what the pages load, not the folder's size.
+`PageFolderReload` first dispatches a cancelable `zenchange` event on the page's window, and a page that cancels it
+reads the change itself and stays. The watch answers that the folder changed and not which file, so such a page never
+takes a change to its own HTML until something reloads it. A page that reloads takes back its scroll offset and what
+the person entered: `PageFieldCarry` runs in the client world, which the page's scripts cannot reach, notes a field's
+value before a trusted event changes it, and hands the changed fields and the focused one to the new document. A field
+goes back only where the new document still gives it the value it had before the edit, so a value the page changed
+since stands. A field the new document's scripts add late is waited for 5 seconds. Password and file fields are never read.
 A watch that fails while a page holds its folder, as when
 the server restarted, serves the folder again, since a new server run serves it at another port and
 token. `PageServedHistory` then puts the new address in WebKit's saved history and restores that, so

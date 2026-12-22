@@ -187,16 +187,13 @@ struct PageScriptReads {
         }
     }
 
-    func scrollOffset() async throws -> CGPoint? {
-        let coordinates =
-            try await races.race(within: .milliseconds(250)) { complete in
-                webView.callAsyncJavaScript(
-                    "return [window.scrollX, window.scrollY]", arguments: [:], in: nil, in: .defaultClient
-                ) {
-                    complete($0.map { $0 as? [Double] ?? [] })
-                }
-            } ?? []
-        return coordinates.count == 2 ? CGPoint(x: coordinates[0], y: coordinates[1]) : nil
+    // A page that holds the script past the deadline reloads with nothing kept.
+    func changeAnswer() async throws -> PageChangeAnswer {
+        try await races.race(within: .milliseconds(250)) { complete in
+            webView.callAsyncJavaScript(PageFieldCarry.asks, arguments: [:], in: nil, in: .defaultClient) {
+                complete($0.map(PageChangeAnswer.init))
+            }
+        } ?? .reload(PageReloadKept())
     }
 }
 

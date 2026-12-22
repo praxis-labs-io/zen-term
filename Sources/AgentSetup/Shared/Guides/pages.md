@@ -27,8 +27,15 @@ zen pane close app                             # once you have what you need
   `fetch` the files beside it and import their modules. Don't start an http
   server for it. `url` is the served address; the header shows the file.
   The page reloads on its own when a file it requested changes or appears,
-  keeping its scroll position. The watch covers only the files pages have
-  requested from that folder, so other writes there don't reload it.
+  keeping its scroll position and what the user entered in its fields. The
+  watch covers only the files pages have requested from that folder, so
+  other writes there don't reload it.
+- A page that keeps changing, such as a tracker, can read its data from a file
+  beside it and skip the reload:
+  `addEventListener('zenchange', (event) => { event.preventDefault(); read(); })`
+  with `read` fetching the data file with `{ cache: 'no-store' }`. The event
+  fires in place of the reload and does not say which file changed. After you
+  change that page's own HTML, run `zen pane navigate <pane> --reload`.
 - A page opens in a tab behind the one showing. Pass `--split right` or
   `--split down` when the user should watch it beside you, such as a page you
   change as you work. `--focus` shows it, only when the user asked to see it.
