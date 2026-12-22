@@ -117,10 +117,39 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         XCTAssertEqual(detached, [])
     }
 
+    func test_anotherMacsSwapWithAnotherTabsDrawer_keepsBothSurfacesAndTheirWaits() throws {
+        let c = makeWindow()
+        let from = try XCTUnwrap(c.activeWorkspace.activeID)
+        let pane = try XCTUnwrap(c.controller(from)?.paneHandles.first)
+        c.handle(.newTab)
+        let to = try XCTUnwrap(c.activeWorkspace.activeID)
+        c.handle(.toggleRightDrawer)
+        let drawer = try XCTUnwrap(c.controller(to)?.drawerHandle(.right))
+        let id = try XCTUnwrap(pane.surfaceID)
+        ask(id, in: c)
+        let started = spawned.count
+
+        try applyDocument { workspaces in
+            let moved = workspaces[0].tabs[0].panes.terminals[0]
+            let displaced = try XCTUnwrap(workspaces[0].tabs[1].drawers.right)
+            workspaces[0].tabs[0].panes = .leaf(displaced)
+            workspaces[0].tabs[1].drawers.right = moved
+        }
+
+        XCTAssertTrue(c.controller(to)?.drawerHandle(.right)?.surface === pane.surface)
+        XCTAssertEqual(c.controller(to)?.drawerHandle(.right)?.token, pane.token)
+        XCTAssertEqual(c.controller(from)?.paneHandles.map(\.token), [drawer.token])
+        XCTAssertEqual(c.attentionCoordinator.registeredTab(for: id), to)
+        XCTAssertEqual(c.attentionCoordinator.agentListing(for: id)?.state, .waiting)
+        XCTAssertEqual(spawned.count, started)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+        XCTAssertEqual(detached, [])
+    }
+
     func test_anotherMacsPageMoveBetweenOpenTabs_keepsThePage() throws {
         let c = makeWindow()
         let from = try XCTUnwrap(c.activeWorkspace.activeID)
-        let anchor = try XCTUnwrap(c.controller(from)?.focusedTiledPane)
+        let anchor = try XCTUnwrap(c.controller(from)?.focusedPaneToken)
         let token = try XCTUnwrap(
             c.openPage(PageLaunch(address: "about:blank"), beside: anchor, in: from, toward: .right, cwd: nil))
         let page = try XCTUnwrap(c.page(token: token)?.page.page)
@@ -312,7 +341,7 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         let (first, second) = (makeWindow(), makeWindow())
         first.handle(.newTab)
         let tab = try XCTUnwrap(first.activeWorkspace.activeID)
-        let agent = try XCTUnwrap(first.controller(tab)?.focusedTiledPane)
+        let agent = try XCTUnwrap(first.controller(tab)?.focusedPaneToken)
         let page = try XCTUnwrap(
             first.openPage(
                 PageLaunch(address: "about:blank", record: PaneRecord(name: "spec", parent: agent)), beside: agent,

@@ -1599,7 +1599,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
                 .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
-                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneToNewTab:
+                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneToNewTab, .movePaneToDrawer:
                 toastFloatBlocked()
                 return
             case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
@@ -1641,7 +1641,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeDown: active?.resize(.down)
         case .rearrangePanes(let change):
             if !offline.refuses(activeWorkspace, .move) { active?.rearrange(change) }
-        case .movePaneToNewTab: workspacesCoordinator.moveFocusedPaneToNewTab()
+        case .movePaneToNewTab, .movePaneToDrawer: workspacesCoordinator.moveFocusedPane(chord)
         case .newTab: newTab()
         case .selectTab(let n):
             let idx = n - 1

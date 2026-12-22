@@ -30,7 +30,7 @@ zen pane arrange tests --equalize-all        # even out every one in the tab
   `bounds`.
 - The user's focus stays where it is. Pass `--focus` only when the user asked to
   see the result.
-- A drawer and a float are not in the layout, so neither moves.
+- A drawer and a float are not in the layout, so neither moves this way.
 - They need ZenTerm running on this Mac, and exit 3 without it.
 - Move only a pane you started, or one the user names.
 
@@ -67,17 +67,42 @@ zen pane move tests --new-tab --workspace api   # to a new tab in another worksp
 - The user's focus stays where it is. Pass `--focus` only when the user asked to
   see the pane.
 - A tab in Focus Mode takes no pane, and a pane leaving a tab ends Focus Mode there.
-- A drawer and a float are not in the layout, so neither moves.
+- A drawer's pane moves too. `--tab` with its own tab puts it back in that tab's
+  layout. A float does not move.
 
 A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
-| `refused` | it is already in that tab, it is the only pane in its tab and the new tab is in the same workspace, the target is in another window, on another machine or in Focus Mode, its machine is not connected, or the tab it empties has a program running |
+| `refused` | it is a tiled pane already in that tab, it is the only pane in its tab and the new tab is in the same workspace, the target is in another window, on another machine or in Focus Mode, its machine is not connected, or the tab it empties has a program running |
 | `failed` | the tab has no room: each pane needs 320 by 240 points |
-| `bad_request` | it is a drawer or a float, or the command names more than one of `--dir`, `--tab` and `--new-tab` |
+| `bad_request` | it is a float, or the command names more than one of `--dir`, `--tab` and `--new-tab` |
 | `not_found` | no pane, tab or workspace has that address, name or token |
 | `ambiguous` | more than one pane has that name |
+
+## Move a pane into a drawer
+
+```sh
+zen pane move tests --drawer bottom              # its own tab's bottom drawer
+zen pane move tests --tab w1.t3 --drawer right   # another tab's right drawer
+zen pane move tests --tab w1.t1                  # out again, to the end of a tab's layout
+```
+
+- A hidden drawer shows when a pane moves in.
+- A drawer holds one pane. A pane already there takes the exact place the moved
+  pane left, so the two swap and nothing ends.
+- It prints the tiled panes of the tab, so a pane in a drawer is not listed.
+  `zen list` shows it.
+- The rules for a move to another tab apply. An empty drawer takes the last
+  tiled pane of another tab, and that tab closes. A swap closes nothing.
+
+A refusal exits 1 with a code:
+
+| Code | Means |
+| --- | --- |
+| `refused` | it is already in that drawer, it is the only pane in its tab's layout and that tab's drawer is empty, or a move to another tab would be refused |
+| `bad_request` | it is a float, or the command names `--dir` or `--new-tab` too |
+| `not_found` | no pane or tab has that address, name or token |
 
 ## Move a workspace
 

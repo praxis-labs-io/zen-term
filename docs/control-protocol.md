@@ -475,8 +475,8 @@ prints the answer.
 
 ### `pane.move`
 
-`args`: `pane`, one of `toward` (`left`, `right`, `up` or `down`), `tab` and `new_tab`, `workspace`, `focus`,
-`force`. With `toward` it moves the pane one step in its
+`args`: `pane`, one of `toward` (`left`, `right`, `up` or `down`), `edge`, `tab` and `new_tab`, `workspace`,
+`focus`, `force`. With `toward` it moves the pane one step in its
 tab's layout. It exchanges places with the pane beside it, joins the row or column beside it, leaves its own for
 the one around it, or takes the full height or width at that edge of the tab. Focus stays where it is unless
 `focus` is true. A hidden tab is laid out first, as `pane.resize` does.
@@ -486,19 +486,26 @@ Answers the tab's new layout: its canvas `size`, and each tiled pane's token, te
 when the workspace's machine is not connected. `failed` when the new layout would put a pane under its floor. A
 drawer or a float pane is a `bad_request`. `zen pane move <pane> --dir left` sends it.
 
+With `edge` (`bottom` or `right`) in place of `toward`, the pane moves into that drawer of its own tab, or of the one
+`tab` names, and the drawer shows. A pane already there swaps: it takes the exact place the moved pane left, in the
+layout or in another drawer. The answer lists tiled panes only, so the moved pane is not in it.
+
 With `tab` (an address like `w1.t3`) or `new_tab` in place of `toward`, the pane leaves its tab for that tab, or
-for a new tab in its own workspace or the one `workspace` names by folder or title. Exactly one of `toward`, `tab`
-and `new_tab` is given, and `workspace` goes only with `new_tab`: anything else is a `bad_request`. The pane keeps
+for a new tab in its own workspace or the one `workspace` names by folder or title. A drawer's pane
+can name its own tab, which moves it to the end of that tab's layout. Exactly one of `toward`, `tab`, `edge` and
+`new_tab` is given, except that `tab` can go with `edge`, and `workspace` goes only with `new_tab`: anything else is a
+`bad_request`, as is a float pane. The pane keeps
 what it shows, its token and its address, and joins the end of the target's root run. Its float panes go with it, and a page it floated stays.
 A tab left with no tiled pane closes, and a workspace left with no tab closes. `force` lets that close end a
 drawer or Scratch that is running. The answer is the layout of the tab the pane is now in.
 
-`refused` when the target is the pane's own tab, in another window, on another machine or in Focus Mode, when the
+`refused` when the target is a tiled pane's own tab or the drawer the pane is in, when the pane is the only one in its
+tab's layout and `edge` names that tab's empty drawer, when the target is in another window, on another machine or in Focus Mode, when the
 pane is the only one in its tab and the new tab would open in the same workspace, when the workspace's machine is
 not connected, and when the tab the move empties has a program running and `force` is not true: that error
-carries `details` as a close does. `failed` when the target has no room for another pane at the floor. `not_found`
-for a tab or workspace that is not open. `zen pane move <pane> --tab w1.t3` and `--new-tab [--workspace <name>]`
-send it.
+carries `details` as a close does. `failed` when the target's layout has no room for another pane at the floor, which a drawer never is. `not_found`
+for a tab or workspace that is not open. `zen pane move <pane> --tab w1.t3`, `--new-tab [--workspace <name>]`
+and `[--tab w1.t3] --drawer bottom` send it.
 
 ```json
 {"tab":"w1.t3","size":{"width":1200,"height":800},

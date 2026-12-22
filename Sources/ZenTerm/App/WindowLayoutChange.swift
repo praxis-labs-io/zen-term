@@ -114,8 +114,8 @@ final class WindowLayoutChange {
     private func token(of pane: LayoutRelocation.Pane, in tab: TabController) -> Int? {
         switch pane {
         case .terminal(let address):
-            tab.paneHandles.first { $0.drawer == nil && $0.surface.flatMap(layout.address) == address }?.token
-        case .page(let token, _): tab.isTreePane(token: token) ? token : nil
+            tab.paneHandles.first { $0.surface.flatMap(layout.address) == address }?.token
+        case .page(let token, _): tab.holdsPageInLayout(token: token) ? token : nil
         }
     }
 

@@ -119,7 +119,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(source.tabIDs.count, 3)
         XCTAssertEqual(tiled(c.controller(shown)), [panes[2]])
         XCTAssertNotNil(c.controller(shown)?.view.superview)
-        XCTAssertEqual(c.controller(shown)?.focusedTiledPane, panes[2])
+        XCTAssertEqual(c.controller(shown)?.focusedPaneToken, panes[2])
         XCTAssertEqual(spawned.count, 4)
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
@@ -150,7 +150,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
-    func test_aMoveToAnotherMachine_itsOwnTab_orADrawersMove_isRefusedWithItsCode() throws {
+    func test_aMoveToAnotherMachine_orItsOwnTab_isRefusedWithItsCode() throws {
         let c = makeWindow()
         let source = try api(in: c)
         let tab = try XCTUnwrap(source.activeID)
@@ -168,7 +168,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(try code(c, ControlArgs(tab: address(remoteTab, in: c), pane: .token(pane))), .refused)
         XCTAssertEqual(try code(c, ControlArgs(tab: address(tab, in: c), pane: .token(pane))), .refused)
         XCTAssertEqual(try code(c, ControlArgs(pane: .token(pane), newTab: true)), .refused)
-        XCTAssertEqual(try code(c, ControlArgs(pane: .token(drawer), newTab: true)), .badRequest)
+        XCTAssertEqual(try code(c, ControlArgs(workspace: "remote", pane: .token(drawer), newTab: true)), .refused)
         XCTAssertEqual(try code(c, ControlArgs(tab: "w\(c.windowID).t999", pane: .token(pane))), .notFound)
         XCTAssertEqual(tiled(c.controller(tab)), [pane])
         XCTAssertEqual(source.tabIDs, [tab])
@@ -262,7 +262,7 @@ final class ControlPaneMoveTests: WindowTestCase {
         let source = try api(in: c)
         let from = try XCTUnwrap(source.activeID)
         c.handle(.splitVertical)
-        let focused = try XCTUnwrap(c.controller(from)?.focusedTiledPane)
+        let focused = try XCTUnwrap(c.controller(from)?.focusedPaneToken)
 
         c.handle(.movePaneToNewTab)
 
@@ -270,6 +270,49 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertNotEqual(shown, from)
         XCTAssertEqual(tiled(c.controller(shown)), [focused])
         XCTAssertEqual(tiled(c.controller(from)).count, 1)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_aPaneSwapsWithAnotherTabsDrawer_andEachRefusalLeavesItInPlace() throws {
+        let c = makeWindow()
+        let source = try api(in: c)
+        let to = try XCTUnwrap(source.activeID)
+        c.handle(.toggleBottomDrawer)
+        let displaced = try XCTUnwrap(c.controller(to)?.drawerHandle(.bottom))
+        c.handle(.newTab)
+        let from = try XCTUnwrap(source.activeID)
+        let pane = try XCTUnwrap(c.controller(from)?.paneHandles.first)
+        XCTAssertEqual(try code(c, ControlArgs(pane: .token(pane.token), edge: .right)), .refused)
+        XCTAssertEqual(try code(c, ControlArgs(pane: .token(displaced.token), edge: .bottom)), .refused)
+
+        _ = try move(c, ControlArgs(tab: address(to, in: c), pane: .token(pane.token), edge: .bottom)).get()
+
+        XCTAssertEqual(source.tabIDs, [to, from])
+        XCTAssertEqual(source.activeID, from)
+        XCTAssertEqual(tiled(c.controller(from)), [displaced.token])
+        XCTAssertEqual(c.controller(to)?.drawerHandle(.bottom)?.token, pane.token)
+        XCTAssertEqual(pane.surfaceID.flatMap(c.attentionCoordinator.registeredTab), to)
+        XCTAssertEqual(displaced.surfaceID.flatMap(c.attentionCoordinator.registeredTab), from)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
+    func test_theDrawerCommandMovesTheFocusedPaneIn_andRunAgainMovesItBack() throws {
+        let c = makeWindow()
+        let tab = try XCTUnwrap(try api(in: c).activeController)
+        c.handle(.splitVertical)
+        let pane = try XCTUnwrap(tab.focusedPaneToken)
+
+        c.handle(.movePaneToDrawer(.right))
+
+        XCTAssertEqual(tab.drawerHandle(.right)?.token, pane)
+        XCTAssertEqual(tab.focusedPaneToken, pane)
+        XCTAssertEqual(tiled(tab).count, 1)
+
+        c.handle(.movePaneToDrawer(.right))
+
+        XCTAssertNil(tab.drawerHandle(.right))
+        XCTAssertEqual(tiled(tab).last, pane)
+        XCTAssertEqual(tab.focusedPaneToken, pane)
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 }

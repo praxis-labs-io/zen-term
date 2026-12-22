@@ -35,7 +35,8 @@ nonisolated struct LayoutRelocation: Equatable {
         let crossesWindows: Bool
     }
 
-    private enum Slot { case tree, float }
+    // In the order a tab takes a terminal its document lists twice.
+    private enum Slot: CaseIterable { case tree, bottomDrawer, rightDrawer, float }
 
     private struct Listing: Equatable {
         let place: Place
@@ -79,12 +80,10 @@ nonisolated struct LayoutRelocation: Equatable {
                 Self.panes(of: tab).map { ($0.pane, Listing(place: Place(workspace, tab), slot: $0.slot)) }
             }
         }
-        // A tab's tree wins over its drawers and floats, as a merge holds a terminal they share.
         var settled = Set(
             shownPanes.filter { pane, at in
                 guard let home = home[at.place], let listed = listings[pane] else { return false }
-                let inTree = listed.contains(Listing(place: home, slot: .tree))
-                return at.slot == .tree ? inTree : !inTree && listed.contains(Listing(place: home, slot: .float))
+                return Slot.allCases.first { listed.contains(Listing(place: home, slot: $0)) } == at.slot
             }.map(\.0))
         let repeated = Self.repeated(in: layouts)
         for (pane, at) in shownPanes {
@@ -105,7 +104,9 @@ nonisolated struct LayoutRelocation: Equatable {
 
     private static func panes(of tab: LayoutDocument.Tab) -> [(pane: Pane, slot: Slot)] {
         tab.panes.terminals.compactMap { Pane($0).map { ($0, .tree) } }
-            + tab.floats.compactMap { Pane($0.pane).map { ($0, .float) } }
+            + [(tab.drawers.bottom, Slot.bottomDrawer), (tab.drawers.right, .rightDrawer)].compactMap { stored, slot in
+                stored.flatMap(Pane.init).map { ($0, slot) }
+            } + tab.floats.compactMap { Pane($0.pane).map { ($0, .float) } }
     }
 
     private static func listings(in layouts: [LayoutDocument.Workspace]) -> [Pane: [Listing]] {
@@ -120,17 +121,15 @@ nonisolated struct LayoutRelocation: Equatable {
         return listings
     }
 
-    // A terminal a drawer lists too has no one new place. Each Mac mints page tokens, so one token listed twice can name
-    // two pages.
+    // Each Mac mints page tokens, so one token listed twice can name two pages.
     private static func repeated(in layouts: [LayoutDocument.Workspace]) -> (Pane) -> Bool {
         let tabs = layouts.flatMap(\.tabs)
-        let drawers = Set(tabs.flatMap { [$0.drawers.bottom, $0.drawers.right] }.compactMap(\.?.terminal))
         let pages = tabs.flatMap(\.terminals).compactMap(\.page?.token).reduce(into: [Int: Int]()) {
             $0[$1, default: 0] += 1
         }
         return { pane in
             switch pane {
-            case .terminal(let address): drawers.contains(address)
+            case .terminal: false
             case .page(let token, _): pages[token] != 1
             }
         }

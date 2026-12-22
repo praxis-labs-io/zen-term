@@ -312,7 +312,9 @@ ratios and swaps their constraints in place. The Move Pane, Flip, Rotate and Equ
 the new tree renders as a split's does, unless a pane would go under its floor. A pane moves to another tab
 alive: `PaneCanvasController.release` and `PaneFloats.release` give up a `PaneInTransit`, which carries the live
 `PaneContent`, the token, the `SurfaceID` and the record, and `receive` on either files it in the other tab, so
-nothing detaches or restarts. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
+nothing detaches or restarts. `TabController` releases and receives a drawer's pane the same way. A move onto an occupied
+drawer swaps: `PaneCanvasController.exchange` puts the drawer's pane in the leaf the moved pane held, so every split
+and ratio stays. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
 its terminal for the new tab and workspace, and closes a tab left with no tiled pane. An incoming layout uses the
 same release. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
@@ -342,7 +344,7 @@ JSON without a `reply` attribute and sends it through `TerminalServer.send` to t
 unblocked `PaneRecord.parent` agent.
 
 **A drawer can hold a page.** `TabController` keeps one `Drawer` per edge: its `PaneContent`, panel and
-token. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no
+token, and the record a pane brings when it moves in. `PagePanel` builds the header and host for a page in a pane or a drawer. A drawer's page runs no
 program, so it counts as no busy or hidden running drawer, and closing it frees the edge for a shell.
 
 **A page loads any http address.** The bundle's Info.plist, which `bin/package-app` writes, sets
@@ -1943,7 +1945,8 @@ reports none.
   since the base onto the stored copy by workspace key, tab key and pane, and it writes again, up to five
   times. `LayoutTabMerge` tells panes apart by terminal address or page token: a pane either Mac added
   stays, one either Mac closed goes, and a terminal both placed is held once, in the tree over a drawer
-  over a float. A tab or workspace one Mac closed stays with only the panes another added to its trees
+  over a float. When both filled one drawer, this Mac's pane keeps it and the stored one joins the tree. A pane one Mac
+  moved to a drawer goes back to the tree when the other closed every other tiled pane. A tab or workspace one Mac closed stays with only the panes another added to its trees
   meanwhile. A workspace this Mac moved goes to its new place, and its worktrees opened elsewhere go with it. When both changed the tree, the stored one's split ratios stand. The base is this Mac's capture, never the merge, so a merge reads only this Mac's own
   edits as its change. Any field change an older app cannot ignore bumps
   `LayoutDocument.currentSchema`, since apps of several versions write the same document. A
@@ -1969,9 +1972,9 @@ reports none.
   stored copy, or a write that merged onto another writer's change, shows that copy live through
   `AppDelegate.applyLayout`, one document at a time. `IncomingLayout`
   first hands over what moved: `LayoutRelocation` plans, from the document and what every window shows, each open tab,
-  tiled pane and float the document lists in another container and no longer in its own. Then every window
+  tiled pane, drawer pane and float the document lists in another container and no longer in its own. Then every window
   releases, places and closes in turn (`WindowLayoutChange`), so nothing closes before its new container holds it. A
-  released pane waits live in `LayoutTransit`, and the tree or floats that list it take it from there. A thing that
+  released pane waits live in `LayoutTransit`, and the tree, drawer or floats that list it take it from there. A thing that
   changes window is detached instead and built again under the same token, and its Scratch is adopted. A new workspace builds as a restore builds
   it, in the window holding its machine's others, else the key window. Each window's workspaces take the
   document's order. Windows that share a machine cannot show that order across them, so a launch takes their order as
@@ -1986,9 +1989,11 @@ reports none.
   The tab then takes its main pane from the document's recipe, and keeps its own when the document
   holds no recipe.
   A drawer or pane float the document adds to a kept tab, on an address the tab does not show, opens
-  hidden as a restore opens it, and a drawer's terminal only into an empty slot. It attaches as an adoption does, so a terminal
+  hidden as a restore opens it. A drawer takes the terminal the document names in place of another, which detaches, and
+  keeps its own when the document names none. A pane that moves into a drawer shows it. An added pane attaches as an adoption does, so a terminal
   gone meanwhile ends it rather than starting a fresh shell. A page the document adds to a drawer takes the
-  edge from a shell, which detaches, and a drawer's page the document dropped closes. Whether one shows stays per Mac, so a page that replaces another in an open drawer shows.
+  edge from a shell, which detaches, and a drawer's page the document dropped closes. Whether one shows stays per Mac, so in an open drawer a page that replaces a page shows,
+  and so does a terminal that replaces any pane.
   `LayoutRecorder.applying` then takes what the app shows as written and the slot takes it as its
   base, so the change is never written back. A change of this Mac's not yet written stays
   unwritten through the apply and writes merged onto it. A document readied for a slot that was

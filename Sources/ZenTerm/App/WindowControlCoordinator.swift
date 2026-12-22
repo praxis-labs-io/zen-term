@@ -504,7 +504,7 @@ final class WindowControlCoordinator {
         return workspace
     }
 
-    // A tiled or float pane `transit` holds arrives still running.
+    // A pane `transit` holds arrives still running.
     func restoreTab(
         _ layout: LayoutDocument.Tab, as id: TabID, in workspace: WorkspaceController, config: Workspace?,
         recipeTab: Int?, focusedPane: Int = 0, view: LayoutViewMemory.Tab? = nil, transit: LayoutTransit
@@ -519,7 +519,7 @@ final class WindowControlCoordinator {
         workspace.setController(c, for: id)
         owner.wire(c, id: id)
         c.start()
-        c.restoreDrawers(tab.drawers, view: view)
+        c.restoreDrawers(tab.drawers, view: view, transit: transit)
         c.restoreFloats(tab.floats, in: owner.floatPaneSize, transit: transit)
         for terminal in tab.panes.terminals {
             guard let token = terminal.pane, let record = terminal.record else { continue }
