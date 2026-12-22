@@ -345,7 +345,7 @@ its tab bar, left when negative, and stops at the end. `workspace` moves it to t
 workspace's tab bar, in the same window and on the same machine. The tab keeps its address, panes,
 drawers, Scratch and floats, and its programs keep running. Its old workspace closes when it was the last
 tab there. The active workspace and tab stay as they are unless `focus` is true, which shows the moved
-tab. A move of the tab that is showing leaves the view on its old workspace. Answers the workspace the tab
+tab. A move of the tab that is showing leaves the view on its old workspace, unless that closed it. Answers the workspace the tab
 is in and its tabs, leftmost first. `bad_request` without exactly one of `step` and `workspace`.
 `not_found` for a tab or workspace that is not open. `ambiguous` for a title two workspaces have.
 `refused` when the tab is already at that end or in that workspace, when the workspace is in another window

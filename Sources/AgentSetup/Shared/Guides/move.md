@@ -43,7 +43,7 @@ zen tab move w1.t3 --workspace api --focus       # and show it there
 - It prints the workspace the tab is in and that workspace's tabs, leftmost
   first.
 - It keeps the user's focus where it is unless you pass `--focus`. A tab that
-  was showing leaves the user in its old workspace.
+  was showing leaves the user in its old workspace, unless that closed it.
 - It needs ZenTerm running on this Mac, and exits 3 without it.
 - Move only a tab you opened or one the user names.
 
