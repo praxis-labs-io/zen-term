@@ -135,7 +135,39 @@ struct LayoutRelocationTests {
         #expect(moved(to: Self.page(7, agentID: "x"), Self.page(7)).isEmpty)
     }
 
-    @Test func aTerminalADrawerListsToo_doesNotMove() {
+    private static func drawn(_ tree: String, bottom: String? = nil, right: String? = nil, key: UUID) -> Tab {
+        var tab = tab(tree, key: key)
+        tab.drawers.bottom = bottom.map { Terminal(cwd: nil, terminal: $0) }
+        tab.drawers.right = right.map { Terminal(cwd: nil, terminal: $0) }
+        return tab
+    }
+
+    @Test func aPaneMovesBetweenTheTreeAndADrawer_andOneStillInItsDrawerStays() {
+        let key = UUID()
+        let open = Self.workspace(Self.drawn("t1", bottom: "t2", right: "t3", key: key))
+        func moved(to tab: Tab) -> [LayoutRelocation.Pane] {
+            LayoutRelocation(from: [[open]], to: [Self.workspace(tab, key: open.key)], opening: 0).panes.map(\.pane)
+        }
+
+        #expect(moved(to: Self.drawn("t1", bottom: "t2", right: "t3", key: key)).isEmpty)
+        #expect(moved(to: Self.drawn("t2", bottom: "t1", right: "t3", key: key)) == [.terminal("t1"), .terminal("t2")])
+        #expect(moved(to: Self.drawn("t1", bottom: "t3", right: "t2", key: key)) == [.terminal("t2"), .terminal("t3")])
+        #expect(moved(to: Self.drawn("t1", bottom: "t2", key: key)).isEmpty)
+    }
+
+    @Test func aDrawersPaneAnotherTabListsMovesFromTheTabThatHasItOpen() {
+        let (a, b) = (Self.drawn("t1", bottom: "t2", key: UUID()), Self.tab("t3"))
+        let open = Self.workspace(a, b)
+
+        let moved = LayoutRelocation(
+            from: [[open]],
+            to: [Self.workspace(Self.tab("t1", key: a.key), Self.drawn("t3", right: "t2", key: b.key), key: open.key)],
+            opening: 0)
+
+        #expect(moved.panes == [.init(pane: .terminal("t2"), from: Self.place(open, a), crossesWindows: false)])
+    }
+
+    @Test func aTerminalATreeAndADrawerBothList_movesOnce() {
         let (a, b) = (Self.tab("t1", "t2"), Self.tab("t3"))
         let open = Self.workspace(a, b)
         var target = Self.tab("t3", "t2", key: b.key)
@@ -144,6 +176,6 @@ struct LayoutRelocationTests {
         let moved = LayoutRelocation(
             from: [[open]], to: [Self.workspace(Self.tab("t1", key: a.key), target, key: open.key)], opening: 0)
 
-        #expect(moved.panes.isEmpty)
+        #expect(moved.panes.map(\.pane) == [.terminal("t2")])
     }
 }

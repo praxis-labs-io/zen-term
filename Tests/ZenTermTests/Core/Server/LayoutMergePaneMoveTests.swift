@@ -189,4 +189,113 @@ struct LayoutMergePaneMoveTests {
 
         #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
     }
+
+    private static func showing(_ tab: Tab, _ panes: Pane, bottom: String? = nil, right: String? = nil) -> Tab {
+        var tab = showing(tab, panes, floats: [])
+        tab.drawers.bottom = bottom.map { LayoutDocument.Terminal(cwd: "/a", terminal: $0) }
+        tab.drawers.right = right.map { LayoutDocument.Terminal(cwd: "/a", terminal: $0) }
+        return tab
+    }
+
+    private static func served(in tab: Tab?) -> [String] { tab?.terminals.compactMap(\.terminal).sorted() ?? [] }
+
+    private static func merged(base: Tab, mine: Tab, stored: Tab) -> Tab? {
+        let workspace = workspace("/a", [base])
+        return merged(base: [workspace], mine: [holding(workspace, [mine])], stored: [holding(workspace, [stored])])
+            .first?.tabs.first
+    }
+
+    @Test func aPaneMovedBetweenTheTreeAndADrawerIsHeldOnce_whileTheOtherSideSplits() {
+        let tiled = Self.showing(source, Self.row("t1", "t2"), bottom: nil)
+        let drawn = Self.showing(source, Self.leaf("t1"), bottom: "t2")
+
+        for (base, moved, split) in [
+            (tiled, drawn, Self.showing(source, Self.row("t1", "t2", "t4"), bottom: nil)),
+            (drawn, tiled, Self.showing(source, Self.row("t1", "t4"), bottom: "t2")),
+        ] {
+            for (mine, stored) in [(moved, split), (split, moved)] {
+                let merged = Self.merged(base: base, mine: mine, stored: stored)
+
+                #expect(Self.served(in: merged) == ["t1", "t2", "t4"])
+                #expect(merged?.drawers == moved.drawers)
+            }
+        }
+    }
+
+    @Test func aSwapWithADrawerSurvivesTheOtherSidesSplit() {
+        let base = Self.showing(source, Self.row("t1", "t2"), bottom: "t9")
+        let swapped = Self.showing(source, Self.row("t1", "t9"), bottom: "t2")
+        let split = Self.showing(source, Self.row("t1", "t2", "t4"), bottom: "t9")
+
+        for (mine, stored) in [(swapped, split), (split, swapped)] {
+            let merged = Self.merged(base: base, mine: mine, stored: stored)
+
+            #expect(Self.served(in: merged) == ["t1", "t2", "t4", "t9"])
+            #expect(merged?.drawers.bottom?.terminal == "t2")
+        }
+    }
+
+    @Test func twoSidesFillingOneDrawer_putTheStoredPaneInTheLayout() {
+        let base = Self.showing(source, Self.row("t1", "t2", "t3"), bottom: nil)
+        let mine = Self.showing(source, Self.row("t1", "t3"), bottom: "t2")
+        let stored = Self.showing(source, Self.row("t1", "t2"), bottom: "t3")
+
+        let moved = Self.merged(base: base, mine: mine, stored: stored)
+        let opened = Self.merged(
+            base: base, mine: Self.showing(source, base.panes, bottom: "t8"),
+            stored: Self.showing(source, base.panes, bottom: "t9"))
+
+        #expect(moved?.drawers.bottom?.terminal == "t2")
+        #expect(moved?.panes == Self.row("t1", "t3"))
+        #expect(opened?.drawers.bottom?.terminal == "t8")
+        #expect(opened?.panes == Self.row("t1", "t2", "t3", "t9"))
+    }
+
+    @Test func aDrawersPaneOneSideClosedStaysClosed_whileTheOtherReplacesIt() {
+        let base = Self.showing(source, Self.row("t1", "t2"), bottom: "t9")
+        let replaced = Self.showing(source, Self.row("t1", "t2"), bottom: "t8")
+
+        #expect(Self.merged(base: base, mine: replaced, stored: base) == replaced)
+        #expect(Self.merged(base: base, mine: base, stored: replaced) == replaced)
+    }
+
+    @Test func aPaneMovedToADrawerKeepsItsTab_whenTheOtherSideClosesTheRest() {
+        let base = Self.showing(source, Self.row("t1", "t2"), bottom: nil)
+        let moved = Self.showing(source, Self.leaf("t1"), bottom: "t2")
+        let closed = Self.showing(source, Self.leaf("t2"), bottom: nil)
+        let home = Self.showing(source, Self.leaf("t2"), bottom: nil)
+
+        #expect(Self.merged(base: base, mine: moved, stored: closed) == home)
+        #expect(Self.merged(base: base, mine: closed, stored: moved) == home)
+    }
+
+    @Test func aPaneTwoSidesMovedToTwoTabsDrawersStaysWhereTheStoredCopyHasIt() {
+        let base = Self.workspace("/a", [source, target, other])
+        let left = Self.showing(source, Self.leaf("t1"), bottom: nil)
+        let mine = Self.holding(base, [left, Self.showing(target, target.panes, bottom: "t2"), other])
+        let stored = Self.holding(base, [left, target, Self.showing(other, other.panes, right: "t2")])
+
+        #expect(Self.merged(base: [base], mine: [mine], stored: [stored]) == [stored])
+    }
+
+    @Test func aPaneOneSideClosedStaysClosed_whenTheOtherMovedItBetweenTheTreeAndADrawer() {
+        let tiled = Self.showing(source, Self.row("t1", "t2"), bottom: nil)
+        let drawn = Self.showing(source, Self.leaf("t1"), bottom: "t2")
+        let closed = Self.showing(source, Self.row("t1", "t4"), bottom: nil)
+
+        for (base, moved) in [(tiled, drawn), (drawn, tiled)] {
+            #expect(Self.merged(base: base, mine: closed, stored: moved) == closed)
+            #expect(Self.merged(base: base, mine: moved, stored: closed) == closed)
+        }
+    }
+
+    @Test func aTabOneSideClosedStaysClosed_whenTheOtherMovedItsDrawersPaneIntoTheTree() {
+        let drawn = Self.showing(source, Self.leaf("t1"), bottom: "t2")
+        let base = Self.workspace("/a", [drawn, other])
+        let closed = Self.holding(base, [other])
+        let moved = Self.holding(base, [Self.showing(source, Self.row("t1", "t2"), bottom: nil), other])
+
+        #expect(Self.merged(base: [base], mine: [closed], stored: [moved]) == [closed])
+        #expect(Self.merged(base: [base], mine: [moved], stored: [closed]) == [closed])
+    }
 }

@@ -18,10 +18,17 @@ nonisolated enum LayoutTabMerge {
 
     private typealias Identified = (id: PaneIdentity, terminal: Terminal)
 
+    // A drawer both sides filled keeps `mine`, and the pane `stored` put there joins the layout.
     // Nil when the two sides closed every pane between them. With no `base`, both sides added the tab.
     static func merged(base: Tab?, mine: Tab, stored: Tab) -> Tab? {
-        guard let panes = mergedPanes(base: base?.panes, mine: mine.panes, stored: stored.panes) else { return nil }
-        var shown = served(panes.terminals)
+        let closed = served(base?.terminals ?? []).subtracting(
+            served(mine.terminals).intersection(served(stored.terminals)))
+        guard
+            var panes = mergedPanes(base: base?.panes, mine: mine.panes, stored: stored.panes)
+                .flatMap({ keeping($0, where: { !closed.contains($0) }) })
+                ?? leftInDrawer(base: base, mine: mine, stored: stored).map(Pane.leaf)
+        else { return nil }
+        var shown = served(panes.terminals).union(closed)
         func unshown(_ terminal: Terminal?) -> Terminal? {
             guard let terminal else { return nil }
             let ids = served([terminal])
@@ -36,14 +43,26 @@ nonisolated enum LayoutTabMerge {
         let floats = mergedFloats(base: base?.floats ?? [], mine: mine.floats, stored: stored.floats).filter {
             unshown($0.pane) != nil
         }
+        for (id, terminal) in identified([stored.drawers.bottom, stored.drawers.right].compactMap { $0 })
+        where id.isServed && shown.insert(id).inserted {
+            panes = inserting(terminal, id, into: panes, asIn: stored.panes)
+        }
         return Tab(
             key: stored.key, name: changed(base: base?.name, mine: mine.name, stored: stored.name), panes: panes,
             drawers: drawers, floats: floats, recipe: mergedRecipe(base: base, mine: mine, stored: stored, in: panes))
     }
 
+    // One side moved this pane out of the layout and the other closed the rest, so it goes back to keep the tab.
+    private static func leftInDrawer(base: Tab?, mine: Tab, stored: Tab) -> Terminal? {
+        let open = served(mine.terminals).intersection(served(stored.terminals))
+            .intersection(served(base?.panes.terminals ?? []))
+        let drawers = [mine.drawers.bottom, mine.drawers.right, stored.drawers.bottom, stored.drawers.right]
+        return drawers.compactMap { $0 }.first { !served([$0]).isDisjoint(with: open) }
+    }
+
     // What one side added to a tab the other closed, or nil when it added no pane to the tree.
     static func added(to base: Tab, by tab: Tab, shownElsewhere: [Tab]) -> Tab? {
-        let before = Set(identified(base.panes.terminals).map(\.id))
+        let before = Set(identified(base.panes.terminals).map(\.id)).union(served(base.terminals))
         let elsewhere = served(shownElsewhere.flatMap(\.terminals))
         guard let panes = keeping(tab.panes, where: { !before.contains($0) && !elsewhere.contains($0) }) else {
             return nil
@@ -67,7 +86,7 @@ nonisolated enum LayoutTabMerge {
 
     // A page counts only when `base` has it: each Mac mints page tokens, so two new pages can share one.
     static func holdingOnce(_ tabs: [Tab], asIn stored: [Tab], since base: [Tab]) -> [Tab?] {
-        let moved = { (tab: Tab) in served(tab.panes.terminals + tab.floats.map(\.pane)) }
+        let moved = { (tab: Tab) in served(tab.terminals) }
         var places: [PaneIdentity: Int] = [:]
         for tab in tabs { for id in moved(tab) { places[id, default: 0] += 1 } }
         let known = base.reduce(into: Set<PaneIdentity>()) { $0.formUnion(moved($1)) }
@@ -87,7 +106,10 @@ nonisolated enum LayoutTabMerge {
             let main = mainPane(of: tab)
             var kept = tab
             kept.panes = panes
-            kept.floats = tab.floats.filter { served([$0.pane]).isDisjoint(with: strays) }
+            let isKept = { (terminal: Terminal) in served([terminal]).isDisjoint(with: strays) }
+            kept.drawers.bottom = tab.drawers.bottom.flatMap { isKept($0) ? $0 : nil }
+            kept.drawers.right = tab.drawers.right.flatMap { isKept($0) ? $0 : nil }
+            kept.floats = tab.floats.filter { isKept($0.pane) }
             kept.recipe = tab.recipe.map {
                 LayoutDocument.Recipe(tab: $0.tab, mainPane: main.flatMap { index(of: $0, in: panes) })
             }

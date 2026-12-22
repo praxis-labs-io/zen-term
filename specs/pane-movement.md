@@ -53,8 +53,8 @@ A page pane moves under every rule a terminal pane does.
 - **A pane moves alive.** The surface, its token, its address and its record are handed to the target tab. Nothing
   detaches or reattaches, and a waiting agent is still waiting where it lands.
 - **A move to another tab refuses** a target in another window or on another machine, the pane's own tab, a target
-  tab in Focus Mode, a target with no room at `PaneFloor`, a drawer or a float as the source, and a new tab in the
-  same workspace for a tab's only pane.
+  tab in Focus Mode, a target with no room at `PaneFloor`, a float as the source, and a new tab in the
+  same workspace for a tab's only pane. A move to a drawer has the same refusals but room, since a drawer has no floor.
 - **No undo.** Another move reverses a move.
 
 ## A second Mac
@@ -73,10 +73,9 @@ agent's waiting state and a page's loaded document.
 - **Across two windows on the receiving Mac** the window losing the thing lets go first, then the other rebuilds it
   under the same tokens and adopts its Scratch. The tab redraws, a page loads again, a waiting agent reads idle until
   its next event, and a page an agent floated is lost. No window closes before the other holds what it lost.
-- **Rebuilt, not moved:** a pane whose terminal address has not landed, a terminal the layout also lists in a drawer unless
-  its own tab's tree has it,
-  a page whose token the layout lists twice, and a pane moved into or out of a drawer. Ticket 4 settles drawers and
-  Scratch.
+- **A drawer a pane moves into shows** on the receiving Mac too, so a pane that was on screen does not vanish.
+- **Rebuilt, not moved:** a pane whose terminal address has not landed, a page whose token the layout lists twice, and a
+  pane moved into or out of Scratch, which ZEN-1443 settles.
 - Two Macs changing one thing at once is a merge, and the stored arrangement wins.
 
 ## The tiled layout
@@ -156,7 +155,14 @@ scope, one per tab, outside the pane tree.
 - **A drop on an occupied one swaps.** The pane that was there takes the exact slot the moved pane left, so the
   source layout does not reflow. This holds when the source is another tab, another drawer, or Scratch.
 - **A hidden drawer is revealed** by a drop on its edge, then the rule above applies.
-- **A pane leaving one** lands in the tab's layout at the slot the move names.
+- **A pane leaving one** lands in the tab's layout at the slot the move names. `zen pane move --tab` with a drawer
+  pane's own tab puts it at the end of the root run.
+- **A tab's only tiled pane is refused by that tab's own empty drawer**, since the layout needs a pane. An occupied
+  drawer swaps with it.
+- **A drawer's own command takes its pane back.** Move Pane to Bottom Drawer, run on the bottom drawer's pane, moves it
+  to the end of the tab's layout, and the right drawer's does the same.
+- **A swap is never refused for room.** The displaced pane takes a place that already exists.
+- **The displaced pane's floats go with it** when the swap is between two tabs.
 
 Drawer edges are bottom and right. There is no left drawer.
 
@@ -310,7 +316,13 @@ A pane is matched across Macs by its terminal address or page token.
   showed the pane, and an agent float that moved with it, in both target tabs. `LayoutMerge.merged` now runs one
   pass after the list merge, `LayoutTabMerge.holdingOnce`: a pane or float pane found in more than one tab stays in
   the tab the stored copy shows it in, or in the first tab that has it when the stored copy has it nowhere. A tab
-  the pass leaves with no tiled pane goes, and so does a workspace left with no tab. Drawers are left out.
+  the pass leaves with no tiled pane goes, and so does a workspace left with no tab. Drawers are included.
+- **Two Macs filling one empty drawer at once:** the writing Mac's pane keeps the drawer. The stored pane joins the
+  tab's layout, so neither is lost.
+- **One Mac moving a pane to a drawer while the other closes every other tiled pane:** the pane goes back to the
+  layout, so the tab and the pane stay.
+- **One Mac closing a pane or its tab while the other moves the pane between the layout and a drawer:** the close
+  stands.
 - **Known gap:** a pane moved into a tab the other Mac closed in the same interval is lost from the layout.
 - A page counts as moved twice only when the base copy has it, since each Mac mints its own page tokens and two
   new pages can share one.
@@ -340,11 +352,14 @@ A pane is matched across Macs by its terminal address or page token.
    out closes its tab and the last tab out closes its workspace; a target on another machine is refused; a merge
    test moves a pane across tabs on one side and keeps exactly one copy; a merge test moves one pane to two tabs on
    two sides and the spec records the result.
-4. **Drawers and Scratch.** Move in, move out, swap, hidden drawer reveal. `pane.move` with a drawer edge or
-   Scratch. The four direct commands.
-   Done when: each of tiled, drawer and Scratch moves to each other; a drop on an occupied one leaves the displaced
-   pane in the exact slot the moved pane left; Scratch holding a moved pane survives a restart; the merge keeps a
+4. **Drawers** (ZEN-1436). Move in, move out, swap, hidden drawer reveal. `pane.move` with a drawer edge. Move Pane to
+   Bottom Drawer and Move Pane to Right Drawer. Move Pane to New Tab shipped with ticket 3.
+   Done when: each of tiled and drawer moves to the other, and a drawer to the other drawer; a drop on an occupied one
+   leaves the displaced pane in the exact slot the moved pane left, in the same tab and in another; the merge keeps a
    pane in one place when it moved between the tree and a drawer.
+   **Scratch** (ZEN-1443). The same moves with Scratch, `pane.move` with Scratch, and Move Pane to Scratch.
+   Done when: each of tiled, drawer and Scratch moves to each other; a swap leaves the displaced pane in the exact slot
+   the moved pane left; Scratch holding a moved pane survives a restart.
 5. **Tab moves.** A tab to another workspace, `tab.move`.
    Done when: a moved tab keeps its drawers, Scratch and floats; the source workspace closes when its last tab
    leaves; a workspace on another machine is refused; after a relaunch a configured source still lacks the tab and

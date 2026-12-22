@@ -5,10 +5,11 @@ import TabKit
 extension ControlResponder {
     func movePane(_ request: ControlRequest) -> ControlReply {
         let args = request.args
-        guard [args.toward != nil, args.tab != nil, args.newTab == true].filter({ $0 }).count == 1,
+        let ways = [args.toward != nil, args.edge != nil || args.tab != nil, args.newTab == true]
+        guard ways.filter({ $0 }).count == 1,
             args.workspace == nil || args.newTab == true
         else { return .failure(ControlError(.badRequest, Self.paneMoveNeeds)) }
-        guard let side = args.toward else { return movePaneToAnotherTab(request) }
+        guard let side = args.toward else { return movePaneToAContainer(request) }
         return rearrange(PaneRearrangement(moving: side), for: request)
     }
 
