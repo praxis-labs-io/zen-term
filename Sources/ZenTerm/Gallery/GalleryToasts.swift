@@ -95,6 +95,13 @@ import WorktreeKit
                 ("Focus Mode", [TabController.zoomBlockedToast("split"), TabController.focusModeUnavailableToast]),
                 ("Navigation", [TabController.noNeighborToast(.left, hint: nil)]),
                 (
+                    "Layout",
+                    [
+                        TabController.rearrangeRefusedToast(.tooSmall, .rotate),
+                        TabController.rearrangeRefusedToast(.drawer, .moveLeft),
+                    ]
+                ),
+                (
                     "Surfaces",
                     [
                         TabController.surfaceFailedToast(descriptor: "A pane"),

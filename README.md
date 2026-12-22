@@ -142,6 +142,7 @@ your current shortcut for each action.
 | Split right | ⌘D |
 | Split down | ⌘⇧D |
 | Move focus by direction | ⌘⌥ + arrow |
+| Move a pane | ⌘⌥⇧ + arrow |
 | Toggle bottom drawer | ⌘B |
 | Toggle right drawer | ⌘\ |
 | Select tab 1 through 9 | ⌘1 – ⌘9 |
