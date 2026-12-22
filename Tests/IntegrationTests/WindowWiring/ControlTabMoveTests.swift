@@ -103,6 +103,20 @@ final class ControlTabMoveTests: WindowTestCase {
         XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
     }
 
+    func test_aFocusedMoveIntoTheWorkspaceOnScreen_mountsTheMovedTab() throws {
+        let c = makeWindow()
+        let api = try XCTUnwrap(c.workspaces.first { $0.name == "api" })
+        let other = try home(in: c)
+        let moved = try XCTUnwrap(other.activeID)
+        let shown = try XCTUnwrap(api.activeController)
+
+        _ = try move(c, ControlArgs(workspace: "api", tab: address(moved, in: c), focus: true)).get()
+
+        XCTAssertEqual(api.activeID, moved)
+        XCTAssertNotNil(api.activeController?.view.superview)
+        XCTAssertNil(shown.view.superview)
+    }
+
     func test_afterARestore_theSourceLacksTheMovedTab_andTheTargetHoldsItOnceWithNoRecipe() throws {
         let config = Workspace(
             title: "recipes", path: URL(fileURLWithPath: "/usr"),

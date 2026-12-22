@@ -23,6 +23,7 @@ final class TerminalServerLabelTests: ServedSurfaceSuite {
         await waitUntil("the label sent while starting", timeout: Self.serverTimeout) {
             (try? await self.connection.terminal(address).labels[ServerLabel.workspace]) == "starting"
         }
+        server.label(surface, [ServerLabel.workspace: "overtaken"])
         server.label(surface, [ServerLabel.workspace: "running"])
         await waitUntil("the label sent while running", timeout: Self.serverTimeout) {
             (try? await self.connection.terminal(address).labels[ServerLabel.workspace]) == "running"

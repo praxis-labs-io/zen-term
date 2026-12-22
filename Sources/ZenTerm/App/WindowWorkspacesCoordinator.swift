@@ -155,10 +155,7 @@ final class WindowWorkspacesCoordinator {
         controller.workspaceEnv = [:]
         target.receive(controller, as: id)
         relabel(controller, tab: id, into: target)
-        if following {
-            target.select(id)
-            owner.reveal(id)
-        }
+        if following { owner.reveal(id) }
         if source.tabIDs.isEmpty {
             owner.closeWorkspace(source, by: .agent)
         } else if wasShowing, !following {
@@ -183,12 +180,25 @@ final class WindowWorkspacesCoordinator {
     // Read at each start, since a tab moves between workspaces.
     func surfaceStart(tab key: UUID, madeIn made: WorkspaceController) -> SurfaceStart {
         let launcher = owner.paneLauncher
-        return { [weak owner, weak made] surface, id, launch, own in
-            let holder = owner?.workspaces.first { $0.controllers.contains { $0.key == key } } ?? made
-            launcher.start(
-                labels: ServerLabel.forPane(tab: key, workspace: holder?.key),
-                rerun: holder.flatMap { MachineRecipes.rerun(tab: key, of: $0) }
-            )(surface, id, launch, own)
+        // `made` first, since a merge can leave one tab key in two workspaces.
+        let holder = { [weak owner, weak made] () -> WorkspaceController? in
+            let holds = { (workspace: WorkspaceController) in workspace.controllers.contains { $0.key == key } }
+            if let made, holds(made) { return made }
+            return owner?.workspaces.first(where: holds) ?? made
+        }
+        // Looked up again when it runs, since the tab can move while its pane attaches.
+        var rerun: (@MainActor (Int) async -> TerminalSurfaceConfig?)?
+        if made.machineID != nil {
+            rerun = { pane in
+                guard let workspace = holder(), let current = MachineRecipes.rerun(tab: key, of: workspace) else {
+                    return nil
+                }
+                return await current(pane)
+            }
+        }
+        return { [rerun] surface, id, launch, own in
+            launcher.start(labels: ServerLabel.forPane(tab: key, workspace: holder()?.key), rerun: rerun)(
+                surface, id, launch, own)
         }
     }
 

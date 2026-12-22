@@ -225,14 +225,27 @@ public final class TerminalServer {
         addressLanded(link)
     }
 
+    // One sender per link, so an older label never lands after a newer one.
     func addressLanded(_ link: ServerTerminalLink) {
-        let labels = link.relabels
-        guard !labels.isEmpty, let address = link.address else { return }
+        guard !link.relabels.isEmpty, link.address != nil, !link.isRelabeling else { return }
+        link.isRelabeling = true
         Task {
-            do {
-                try await connection.label(address, labels)
-            } catch {
-                Log.warning("labels of \(address) not set: \(error)", category: .surface)
+            defer { link.isRelabeling = false }
+            var sent: (address: String, labels: [String: String])?
+            var attempt = 0
+            while let address = link.address, sent?.address != address || sent?.labels != link.relabels {
+                let labels = link.relabels
+                do {
+                    try await connection.label(address, labels)
+                    sent = (address, labels)
+                } catch let error as ServerError where Self.isWaitedOut(error) && links[link.key] === link {
+                    let delay = attachRetryDelays[min(attempt, attachRetryDelays.count - 1)]
+                    attempt += 1
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    await reconnect(within: delay)
+                } catch {
+                    return Log.warning("labels of \(address) not set: \(error)", category: .surface)
+                }
             }
         }
     }

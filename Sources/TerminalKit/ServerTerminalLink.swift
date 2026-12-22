@@ -52,6 +52,7 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     }
     // Sent again whenever an address lands, since the terminal there may have been asked for with older labels.
     @MainActor var relabels: [String: String] = [:]
+    @MainActor var isRelabeling = false
 
     @MainActor func waitForAddress() async {
         if address != nil { return }
