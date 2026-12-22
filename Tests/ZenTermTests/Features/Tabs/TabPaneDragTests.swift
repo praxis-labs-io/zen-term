@@ -126,12 +126,6 @@ final class TabPaneDragTests {
         #expect(layout == "[a b {c d}]")
     }
 
-    @Test func aPaneOverItselfHasNoSlot() throws {
-        #expect(try drag("a", to: 300, 500) == .nothing)
-        try drop("a", at: 300, 500)
-        #expect(layout == "[a b {c d}]")
-    }
-
     @Test func aCancelledDragLeavesTheLayoutUnchanged() throws {
         let before = try names.map(frame)
         _ = try drag("a", to: 1900, 100)

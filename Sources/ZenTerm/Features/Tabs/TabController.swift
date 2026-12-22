@@ -700,11 +700,12 @@ final class TabController: NSObject {
     private func drop(_ token: Int, on target: PaneDrag.Target) {
         switch target {
         case .slot(let slot):
-            let refusal =
-                drawerEdge(token: token) == nil
-                ? paneCanvas.place(token: token, at: slot) : moveToLayout(drawerPane: token, at: slot)
-            guard refusal == nil else { return NSSound.beep() }
-            focusPane(token: token)
+            if drawerEdge(token: token) == nil {
+                guard paneCanvas.place(token: token, at: slot) == nil else { return NSSound.beep() }
+            } else {
+                guard moveToLayout(drawerPane: token, at: slot) == nil else { return NSSound.beep() }
+                focusPane(token: token)
+            }
             Log.info("pane dragged to a slot", category: .panes)
         case .drawer(let edge):
             focusPane(token: token)
