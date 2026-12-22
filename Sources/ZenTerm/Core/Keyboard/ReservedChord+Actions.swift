@@ -28,6 +28,8 @@ extension ReservedChord {
         case .resizeUp: return "resize_up"
         case .resizeDown: return "resize_down"
         case .rearrangePanes(let change): return change.actionToken
+        case .movePaneTo: return "move_pane_to"
+        case .moveTabTo: return "move_tab_to"
         case .movePaneToNewTab: return "move_pane_to_new_tab"
         case .movePaneToDrawer(.bottom): return "move_pane_to_bottom_drawer"
         case .movePaneToDrawer(.right): return "move_pane_to_right_drawer"
@@ -102,9 +104,8 @@ extension ReservedChord {
         case .splitVertical, .splitHorizontal, .closePane, .closeTab, .closeWindow,
             .newTab, .newWindow, .selectTab,
             .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
-            .rearrangePanes, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .toggleBottomDrawer,
-            .toggleRightDrawer,
-            .toggleZoom, .fillScreen,
+            .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
+            .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen,
             .toggleSidebar,
             .focusSidebar, .peekSidebar, .prevPane, .nextPane,
             .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree,
@@ -127,7 +128,7 @@ extension ReservedChord {
 
     var opensPalette: Bool {
         switch self {
-        case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker: return true
+        case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo: return true
         default: return false
         }
     }
@@ -213,6 +214,8 @@ extension ReservedChord {
         case "move_workspace_down": self = .moveWorkspaceDown
         case "next_waiting_agent": self = .nextWaitingAgent
         case "toggle_agent_picker": self = .toggleAgentPicker
+        case "move_pane_to": self = .movePaneTo
+        case "move_tab_to": self = .moveTabTo
         case "move_pane_to_new_tab": self = .movePaneToNewTab
         case "move_pane_to_bottom_drawer": self = .movePaneToDrawer(.bottom)
         case "move_pane_to_right_drawer": self = .movePaneToDrawer(.right)

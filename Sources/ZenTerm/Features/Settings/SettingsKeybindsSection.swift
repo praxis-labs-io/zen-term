@@ -26,7 +26,7 @@ final class SettingsKeybindsSection: SettingsSection {
         ("Resize", [.resizeLeft, .resizeDown, .resizeUp, .resizeRight]),
         (
             "Layout",
-            PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.movePaneToNewTab]
+            PaneRearrangement.allCases.map { .rearrangePanes($0) } + [.movePaneTo, .movePaneToNewTab]
                 + DrawerEdge.allCases.map { .movePaneToDrawer($0) } + [.movePaneToScratch]
         ),
         (
@@ -40,7 +40,7 @@ final class SettingsKeybindsSection: SettingsSection {
         (
             "Tabs",
             [
-                .newTab, .newWindow, .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
+                .newTab, .newWindow, .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .moveTabTo, .renameTab,
                 .closeTab,
             ]
                 + (1...9).map { .selectTab($0) }

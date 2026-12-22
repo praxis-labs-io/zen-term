@@ -5,8 +5,8 @@ extension ReservedChord {
     enum Family: CaseIterable {
         case splitVertical, splitHorizontal, navLeft, navRight, navUp, navDown, prevPane, nextPane, closePane, closeTab,
             closeWindow, newTab, newWindow, selectTab, prevTab, nextTab, moveTabLeft, moveTabRight, renameTab,
-            resizeLeft, resizeRight, resizeUp, resizeDown, rearrangePanes, movePaneToNewTab, movePaneToDrawer,
-            movePaneToScratch, toggleBottomDrawer,
+            resizeLeft, resizeRight, resizeUp, resizeDown, rearrangePanes, movePaneTo, moveTabTo, movePaneToNewTab,
+            movePaneToDrawer, movePaneToScratch, toggleBottomDrawer,
             toggleRightDrawer,
             toggleZoom, fillScreen, toggleSidebar, focusSidebar, peekSidebar, toggleToolFloat, toggleRepoPicker,
             newWorkspace,
@@ -34,8 +34,8 @@ extension ReservedChord {
             case .splitVertical, .splitHorizontal, .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane,
                 .closePane, .closeTab, .closeWindow, .newTab, .selectTab, .prevTab, .nextTab, .moveTabLeft,
                 .moveTabRight, .renameTab, .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
-                .rearrangePanes, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .toggleBottomDrawer,
-                .toggleRightDrawer, .toggleZoom, .fillScreen,
+                .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
+                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen,
                 .toggleSidebar,
                 .focusSidebar, .peekSidebar, .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .openSettings,
                 .newTool, .toggleScrollMode, .toggleSearch, .scrollToTop, .scrollToBottom, .scrollPageUp,
@@ -87,6 +87,8 @@ extension ReservedChord {
             case .resizeUp: return [.resizeUp]
             case .resizeDown: return [.resizeDown]
             case .rearrangePanes: return PaneRearrangement.allCases.map { .rearrangePanes($0) }
+            case .movePaneTo: return [.movePaneTo]
+            case .moveTabTo: return [.moveTabTo]
             case .movePaneToNewTab: return [.movePaneToNewTab]
             case .movePaneToDrawer: return DrawerEdge.allCases.map { .movePaneToDrawer($0) }
             case .movePaneToScratch: return [.movePaneToScratch]
@@ -176,6 +178,8 @@ extension ReservedChord {
         case .resizeUp: return .resizeUp
         case .resizeDown: return .resizeDown
         case .rearrangePanes: return .rearrangePanes
+        case .movePaneTo: return .movePaneTo
+        case .moveTabTo: return .moveTabTo
         case .movePaneToNewTab: return .movePaneToNewTab
         case .movePaneToDrawer: return .movePaneToDrawer
         case .movePaneToScratch: return .movePaneToScratch

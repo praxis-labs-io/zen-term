@@ -12,6 +12,7 @@ nonisolated enum ReservedChord: Hashable, Sendable {
     case renameTab
     case resizeLeft, resizeRight, resizeUp, resizeDown
     case rearrangePanes(PaneRearrangement)
+    case movePaneTo, moveTabTo
     case movePaneToNewTab
     case movePaneToDrawer(DrawerEdge)
     case movePaneToScratch

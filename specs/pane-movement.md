@@ -220,16 +220,22 @@ Every new chord gets a runbook line, since a chord crosses `KeyInterceptor` befo
 
 ### The picker
 
-A `PaletteOverlay` subclass, beside `CommandPaletteOverlay`, `RepoPickerOverlay` and `AgentPickerOverlay`. The
-palette has no nested step, so this is its own overlay, opened by its own commands.
+A `PaletteOverlay` subclass, `MovePickerOverlay`, beside `CommandPaletteOverlay`, `RepoPickerOverlay` and
+`AgentPickerOverlay`. The palette has no nested step, so this is its own overlay, opened by its own commands, Move
+Pane To… and Move Tab To…, both unbound by default.
 
 | Group | Rows for Move Pane To |
 | --- | --- |
-| This Tab | Bottom Drawer, Right Drawer, Scratch |
+| This Tab | Tab Layout for a drawer's pane, Bottom Drawer, Right Drawer, Scratch |
 | New | New Tab, and New Tab in each other workspace on this machine |
 | Tabs | every other tab on this machine, as workspace and tab title, most recent first |
 
-- The pane's current place is not listed.
+- The pane's current place is not listed, and neither is a place the move would refuse: a new tab for a tab's only
+  pane, an empty drawer for the only pane in a layout, Tab Layout when the layout has no room, and a tab in Focus
+  Mode or with no room at `PaneFloor`.
+- Scratch has no row until ZEN-1443 adds it as a destination.
+- "Most recent" is the order this window last showed its tabs in. It is not saved, so after a launch the tabs not
+  yet shown follow in workspace order.
 - An occupied drawer or Scratch row reads "Swaps With" and the occupant's name.
 - Tabs and workspaces on another machine are left out. A palette row has no disabled state.
 - A pane sent to a tab joins the end of that tab's root run. A directional move refines it.
