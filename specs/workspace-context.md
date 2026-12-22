@@ -90,6 +90,48 @@ At each gate compare with a shell, a Page and a short message. Count manual look
 - **Keep the tool without keeping the session.** If a scratch comparison earns repeat use, let the user promote its source to a workspace-owned location, name the entry point, and reopen it without the original agent. Reopening must not restore the old agent's authority or connect to an old decision channel. First find out which Pages people reopen and whether the source is portable; saving a URL to a dead helper is not promotion.
 - **Make more kinds of interfaces without multiplying pane types.** A Page could gather a proposed ticket order, show a visual diff, or collect notes on voice takes. Add typed Page-to-agent messages or a native confirmation bridge only when a use case needs more than data plus a native choice. Keep presentation logic in the Page and ownership, recovery, and the meaning of a recorded decision in the host.
 
+## Discussion threads: agent-made panes
+
+What would ZenTerm give an agent so it can build the pane a task needs, without ZenTerm having to know that kind of pane in advance? These threads are separate questions to revisit, not a build plan or a set of commitments. The decision handoff above explores one of them.
+
+### 1. Temporary interface lifecycle
+
+An agent makes a benchmark pane with before-and-after timings, inputs, and a chart. It may make five scratch panes before it has one worth showing. ZenTerm should let the person ignore scratch work without inheriting cleanup, and put away work the agent meant to leave without losing it.
+
+- **Show** opens the interface. Hiding it changes visibility, not whether the work continues.
+- **Leave for You** is an explicit handoff: the agent names what it is leaving and why. The handoff can remain after the agent exits. If the pane depended on a server that stopped, show the handoff and say the preview is unavailable.
+- **Discard** ends the interface. Looking away is not discarding it. Consider keeping an open view in place if the agent exits while the person is using it, with its live controls unavailable as needed.
+
+Open question: does Close mean “put this away” or “I'm done with this”? Starting point: Escape hides a float, Close ends a scratch pane, and closing the view of an explicit handoff leaves that handoff intact. Leaving a pane for someone does not promote it into a workspace tool.
+
+### 2. Permissioned Page-to-agent channel
+
+`window.zen.send` is the starting point. What should a Page be able to send to its owning agent, what can the owner send back, and what should happen when the Page reloads or the owner is gone? Keep Page data separate from human decisions.
+
+### 3. Structured human decisions
+
+This is the slice explored in [The user experience](#the-user-experience) and [Proposed model](#proposed-model). ZenTerm records who asked, what revisions the choice was about, and the answer from a native control. The requester can read it without a live wait. What decisions need more than a bounded choice, and which actions should stay outside this channel?
+
+### 4. Workspace-aware storage
+
+What is worth keeping across sessions: a question, its inputs, the Page source, or the state needed to reopen it? Separate what the workspace can preserve from what still needs a live process or connected machine.
+
+### 5. Ownership of agents, processes, and surfaces
+
+For a comparison assembled by one agent from two helpers' builds, who can update the Page, stop a build, or withdraw the question? Don't infer all three from which pane is next to which.
+
+### 6. Promotion into a workspace tool
+
+What should a person keep when a scratch comparison proves useful again: the source, the entry point, or a way to run it against new inputs? Promotion should not inherit the original agent's authority or decision channel.
+
+### 7. Human-only interactions
+
+What can the agent know about a sign-in or a private review without being able to inspect its contents, act in its place, or replay the interaction? Decide what the agent learns on completion as well as during the interaction.
+
+### 8. Discovery and recovery
+
+Where does someone look for work left by an agent that has since exited? Can they recover the question or result without the original pane, and tell what is still actionable? Start by testing whether the existing agent and work surfaces can answer that without a second inbox.
+
 ## Decisions to make before an epic
 
 - Which existing identities survive a process restart, a pane move, a helper on another machine, and an app relaunch? Which should *not* survive?
