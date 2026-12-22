@@ -1,355 +1,305 @@
-# Pane and tab movement
+# Pane movement
 
-## Status
+A person can rearrange what is open without closing and reopening it. A pane, a tab or a workspace is picked up
+and dropped in a slot, by keyboard, by mouse, or by `zen`.
 
-In flight. This spec defines the first shippable movement model for live panes and
-whole tabs. The implementation must update this file when the model changes.
+Nothing of this exists today: no move, swap, flip, rotate or equalize in `PaneKit`, no drag source or drop
+destination anywhere in the app, no `zen` move verb. The keyboard tab reorder, `TabList.move`, is the one exception.
 
-## Problem
+## The model
 
-ZenTerm can focus panes, resize them, reorder tabs within a workspace, and create
-terminals as splits, tabs or floats. It cannot move an existing live pane to a new
-place. It cannot promote a tab-owned float into a tiled pane or tab.
+**Three things move:** a pane, a tab, a workspace. A branch of panes never moves as a unit. There is no
+multi-selection. A tab never joins another tab. Its panes move one at a time.
 
-Movement must be a transfer of an existing surface, not a close followed by a new
-launch. A running shell, page, agent, scrollback, title, token and process
-lifecycle must survive the move.
+**A move never crosses a window or a machine.** A workspace lives on one machine, so a move inside a workspace is
+always allowed. A pane or tab aimed at a workspace on another machine is refused.
 
-## Decisions
+| Thing | Destinations |
+| --- | --- |
+| Pane | a slot in its own tab, another tab, a new tab, another workspace, the bottom or right drawer, Scratch |
+| Tab | a place in the tab bar, another workspace |
+| Workspace | a place in its machine's section of the nav |
+| Agent float | the tab's tiled layout, one way. See Dock. |
 
-1. **Move preserves identity.** A successful move keeps the pane token, terminal
-   address, live terminal or page surface, process, scrollback, title, agent state,
-   parent relationship and attention state.
-2. **Focus and move are separate.** Existing directional commands remain named
-   `Focus Pane Left`, `Focus Pane Right`, `Focus Pane Up` and `Focus Pane Down`.
-   Movement uses explicit `Move` commands.
-3. **A move is validated before mutation.** Source and destination are resolved,
-   the resulting layout is checked, and only then are source removal and
-   destination insertion committed. A refusal leaves the layout unchanged.
-4. **Keyboard pane movement swaps.** A directional move swaps the selected pane
-   with the nearest pane in that direction. The moved pane remains focused.
-5. **Pointer movement uses drop intent.** Dropping in the center of a pane swaps.
-   Dropping in an outer edge zone inserts beside that pane. The preview shows the
-   exact resulting side before release.
-6. **Cross-tab pane movement is explicit.** A pane can move to an existing tab or
-   to a new tab. The destination tab is shown before confirmation and the moved
-   pane is focused after the transfer.
-7. **Tab reorder stays local.** Move Tab Left and Move Tab Right continue to reorder
-   tabs inside their current workspace. Cross-workspace tab moves are not part of
-   the first slice.
-8. **Terminal floats can be promoted.** A tab-owned terminal float can move into a
-   tiled destination or a new tab. The float closes only after the destination
-   accepts the live surface.
-9. **Tool floats are not panes.** Configured tool floats and Scratch keep their
-   current toggle and lifetime semantics. They do not participate in the first
-   movement slice.
-10. **Movement does not silently change ownership.** Moving a pane changes its
-    layout location, but does not change its logical parent or agent lifetime.
-11. **Detachment is an explicit operation.** A pane may be detached from its logical
-    parent as part of the movement flow. Detachment clears the parent relationship,
-    makes the pane outlive that parent, and transfers responsibility for cleanup to
-    its destination tab. It never happens as a side effect of an ordinary move.
-12. **No implicit empty-container repair.** A move that would leave an invalid tab,
-    workspace or window is refused. The first implementation does not create a
-    replacement shell or silently close the source container.
-12. **Focus Mode blocks movement.** Movement is disabled while the source or
-    destination tab is in Focus Mode.
+A page pane moves under every rule a terminal pane does.
 
-## User model
+## Rules for every move
 
-### Pane movement inside a tab
+- **Focus follows the moved thing** when a person moves it. A move by `zen` keeps focus where it is unless
+  `--focus` is passed.
+- **The pane takes the size its target gives it.** It keeps nothing of its old size.
+- **An emptied container closes as it does today.** The last pane leaving a tab closes the tab. The last tab leaving
+  a workspace closes the workspace. No workspace is ever empty.
+- **An agent's floats follow its pane** to the pane's new tab, since the tab owns them.
+- **A tab keeps its drawers, its Scratch and its floats** when it moves to another workspace.
+- **A move that would push a pane under `PaneFloor` is refused**, with the toast a refused split shows.
+- **Focus Mode.** A directional move, a flip, a rotate and an equalize are refused with a toast while a pane is
+  zoomed, as split and resize are today. A move to another container exits Focus Mode first, and the pane arrives
+  unzoomed.
+- **A tab's recipe main pane stays the same pane** through a move inside the tab.
+- **No undo.** Another move reverses a move.
 
-The focused pane receives a rebindable action:
+## The tiled layout
 
-- Move Pane Left
-- Move Pane Right
-- Move Pane Up
-- Move Pane Down
+`PaneNode` stays a binary tree, in memory, in `LayoutDocument` and in the merge. The operations below work on a
+**run**: a chain of nested splits on one axis, read as one flat list of members with weights. A member is a pane or
+a branch on the other axis. An operation flattens the run, changes the list, and rebuilds the nested splits with new
+`SplitID`s. A three-way row and its nested binary form draw the same frames.
 
-The action finds the nearest pane in that direction and swaps the two leaves in the
-split tree. If no pane exists in that direction, the action does nothing and emits
-no toast.
+This spec says **row** for members side by side and **column** for members stacked. `SplitAxis.vertical` is a row
+and `.horizontal` is a column, which reads backwards.
 
-The command palette also exposes **Move Pane…**. It opens a destination list with
-pane names and positions. Selecting a pane opens a placement choice:
+The worked example is a row of A, B and a column. The column holds C over D.
 
-- Swap With Pane
-- Insert Left
-- Insert Right
-- Insert Above
-- Insert Below
-
-The first release may expose only Swap With Pane for keyboard movement. Pointer
-edge drops expose insertion because the drop position supplies the intent.
-
-### Pane movement between tabs
-
-The pane header and command palette expose:
-
-- Move Pane to Tab…
-- Move Pane to New Tab
-
-The destination picker lists tabs in the current workspace, including tab title and
-pane count. A destination preview shows the pane's final location. The source pane
-is removed only after the destination can accept it. The moved pane is focused in
-the destination tab.
-
-A tab that would become empty is not a valid destination state. The move is refused
-before mutation and explains that the source tab must keep a pane.
-
-### Float promotion
-
-A tab-owned terminal float's header has a **Move** control with:
-
-- Move to Pane…
-- Move to New Tab
-- Cancel
-
-Move to Pane uses the same destination and drop preview as a tiled pane. The float
-remains visible until the destination commits. The terminal surface is transferred,
-not restarted. The float's temporary presentation state ends after success.
-
-Configured tool floats and Scratch do not show this control.
-
-For a pane with a parent, the move flow also offers **Detach From Parent**. It is a
-separate, consequential choice. The confirmation states that the pane will stay open
-when its parent exits. After detachment, the pane has no parent and is cleaned up by
-its destination tab or by an explicit close.
-
-### Tab movement
-
-Move Tab Left and Move Tab Right remain unchanged and continue to operate within
-the current workspace. A live tab drag may be added as a second interaction for the
-same operation, using the existing tab reorder primitive and keeping the tab active.
-
-Moving a whole tab to another workspace is deferred. The first movement release
-must not imply that a tab can cross workspaces.
-
-## Interaction design
-
-### Drag preview
-
-- Drag starts from the pane header, not the terminal surface, so terminal mouse
-  reporting remains untouched.
-- A center drop target is a swap target.
-- An outer quarter is an insertion target.
-- The preview uses the pane focus accent and existing surface elevation tokens.
-- Escape cancels the drag and restores the original layout.
-- The source retains its identity while dragging and does not close or disappear.
-- A drop on an invalid target is rejected without a layout change.
-
-The same preview applies when a float is promoted to a tiled pane.
-
-### Accessibility
-
-Every movement action has a text command and a VoiceOver label. The destination
-picker names the source and destination, for example:
-
-> Move api to Tests, beside logs
-
-The result announcement names the destination and preserves the pane title. No
-movement depends on hover, color or a pointer-only affordance.
-
-### Errors and disabled states
-
-Controls are disabled when the operation cannot act, including:
-
-- no valid pane in the requested direction;
-- Focus Mode active;
-- source is a configured tool float or Scratch;
-- destination is the source itself;
-- destination is in another window or machine;
-- source would leave an invalid empty tab;
-- detachment would leave a child relationship inconsistent;
-- source or destination is unavailable during teardown or layout restore.
-
-Protocol callers receive structured errors. UI callers see a concise message only
-for an attempted operation that was enabled and became invalid before commit.
-
-## Model and layout
-
-### Pane tree
-
-PaneTree gains transfer operations that preserve leaf identity:
-
-- swap two leaves;
-- insert a leaf beside a target on a selected side;
-- remove a leaf while collapsing its parent;
-- validate minimum split sizes and tree invariants before commit.
-
-The operation must preserve unaffected split ratios. The destination tree is built
-before the source tree is committed. PaneCanvasController keeps the existing
-surface registry entry and reconciles the view at the new location.
-
-### Cross-tab transfer
-
-WindowController owns one transaction spanning source and destination tabs:
-
-1. Resolve both tabs and the source pane.
-2. Reject unsupported ownership, Focus Mode and empty-source outcomes.
-3. Build destination and source trees without ending the surface.
-4. Update pane records, tab membership, navigation return state and focus.
-5. Commit both layout documents through the existing layout-change path.
-6. Focus the moved pane and announce the destination.
-
-A failed step leaves both tabs unchanged.
-
-### Float transfer
-
-PaneFloats transfers the existing surface into the destination tab's pane tree.
-The transfer must not call the normal close path, because normal close ends the
-terminal and its children. The float record is removed only after the destination
-has registered the surface.
-
-The terminal's operating-system process remains unchanged. The logical pane parent
-may be cleared only by an explicit detach operation. The server labels and app layout
-records must agree before the move is reported as successful.
-
-## Creation surfaces for zen
-
-The current `zen` CLI can open split panes, tabs and pages, but it cannot create
-or run a program in a bottom or right drawer. It can toggle configured actions, but
-it has no first-class Scratch command or a way to create Scratch for a specific tab.
-Movement and agent workflows need these surfaces as explicit destinations.
-
-Add:
-
-```text
-zen pane run --drawer bottom|right [--pane <pane>] [--name <name>] <command>
-zen scratch open [--pane <pane>] [--focus]
-zen scratch close [--pane <pane>]
+```
++-------+-------+-------+
+|       |       |   C   |
+|   A   |   B   +-------+
+|       |       |   D   |
++-------+-------+-------+
 ```
 
-`--drawer` is exclusive with `--split`, `--float` and `--tab`. It creates the
-requested drawer in the target pane's tab and runs the command there. A drawer is
-not a split destination and cannot be moved into the pane tree by this feature.
+### Inserting and removing
 
-Scratch remains a singleton tab-owned tool surface. `zen scratch open` creates or
-shows that tab's Scratch and focuses it when requested. It is idempotent: opening
-an existing Scratch does not launch a second process. Scratch is not a movable pane
-and does not participate in pane promotion.
+- **Insert into a run of n members:** the new member takes 1/(n+1) of the run. The others keep their proportions.
+- **Split one pane:** the new pane takes half of it, as `splitting` does today.
+- **Remove:** the layout closes up as `closing` does today.
 
-Add matching control-protocol commands `drawer.open`, `scratch.open` and
-`scratch.close`. Return the resulting pane listing, including its drawer or float
-classification, so agents can address the created surface. Reuse the existing
-lifecycle and close refusal rules.
+### Directional move
 
-## zen CLI and control protocol
+Move Pane Left, Right, Up and Down act on the focused tiled pane. For a direction on a given axis:
 
-Add these commands:
+1. **The pane has a neighbor on that side in its own run.** A neighbor that is a pane exchanges places with it. Each
+   place keeps its weight. A neighbor that is a branch takes the pane in, beside the branch's nearest pane, as
+   `nearestLeaf` finds it.
+2. **Else the pane leaves its run.** It joins the nearest enclosing run on that axis, beside the branch it left, on
+   the side it moved toward.
+3. **Else no enclosing run exists on that axis.** The pane becomes a full-height or full-width member at that edge
+   of the tab.
+4. **Else it is already that edge.** Nothing happens. A directional move never enters a drawer.
 
-```text
-zen pane move [<pane>] --target <pane> --placement swap|left|right|above|below
-zen pane move [<pane>] --tab <tab> [--placement main|right|down]
-zen pane move [<pane>] --new-tab [--placement main|right|down]
-zen tab move [<tab>] --left|--right
-```
+In the example: A moved right exchanges with B. B moved right enters the column beside the nearer of C and D. C moved
+left leaves the column and sits between B and the column, at full height. C moved down exchanges with D.
 
-The exact flag spelling may follow the existing ArgumentParser conventions, but a
-move must name one source and one destination mode. It must not overload `pane`
-to mean both source and target.
+### Layout commands
 
-Add protocol commands:
+| Command | Acts on | In the example, from C |
+| --- | --- | --- |
+| Flip Vertical | the nearest column above the focused pane | C and D exchange |
+| Flip Horizontal | the nearest row above the focused pane | the order becomes column, B, A |
+| Rotate Panes | the focused pane's own run | C and D sit side by side |
+| Equalize Panes | the focused pane's own run | C and D get equal height |
+| Equalize All Panes | every run in the tab | every run evens out |
 
-```text
-pane.move
- tab.move
-```
+A flip reverses the members, and each member keeps its weight, so the result is a mirror. A flip or rotate with no
+matching run does nothing. An outer run on the same axis as an inner one is reached by focusing a pane that sits in
+the outer run.
 
-`pane.move` carries a source pane, an optional target pane, a placement, an
-optional destination tab and an optional focus flag. It returns the pane token,
-its resulting tab address and bounds when the app can provide them.
+## Single-pane containers
 
-`tab.move` carries a source tab and a signed local order delta or an explicit local
-index. It returns the tab address and resulting index.
+A drawer and Scratch each hold one pane. `Drawer` holds one `PaneContent` by type. Scratch is a `ToolFloat` with tab
+scope, one per tab, outside the pane tree.
 
-The protocol keeps version 1. Unknown commands remain the compatibility response
-for older apps. Cross-window, cross-machine and cross-workspace moves are rejected
-as unsupported rather than partially applied.
+- **A drop on an empty one moves the pane in.**
+- **A drop on an occupied one swaps.** The pane that was there takes the exact slot the moved pane left, so the
+  source layout does not reflow. This holds when the source is another tab, another drawer, or Scratch.
+- **A hidden drawer is revealed** by a drop on its edge, then the rule above applies.
+- **A pane leaving one** lands in the tab's layout at the slot the move names.
 
-## Testing
+Drawer edges are bottom and right. There is no left drawer.
 
-### Logic tests
+`ToolFloatController` starts Scratch's own shell today. Taking an existing pane is new for it.
 
-- nearest directional swap chooses the expected pane;
-- no neighbor is a no-op;
-- center drop swaps;
-- edge drop inserts on the requested side;
-- nested trees preserve unaffected ratios;
-- removal collapses only the source's ancestors;
-- invalid trees and insufficient space refuse without mutation;
-- source and destination cannot be the same pane;
-- moving a running terminal preserves surface identity and parent;
-- moving a page preserves page identity and history;
-- moving a float promotes the same surface and removes the float only after commit;
-- an empty source tab is refused;
-- Focus Mode is refused;
-- tab reorder remains active and keeps the selected tab active.
+## Dock
 
-### Wiring tests
+Dock turns an agent float into a tiled pane that outlives its parent.
 
-One real-window event test proves each new path reaches its action:
+- The pane joins the end of the root run of its tab.
+- It keeps `zen.parent`, so its reports still reach its parent, and gains `zen.outlive-parent`. That is what
+  `zen pane run --tab --outlive-parent` produces, in the parent's tab.
+- It is one way. Nothing turns a pane into an agent float. A docked pane is an ordinary pane and moves as one.
+- A float running on another machine is refused: a tab's tiled panes all run on the workspace's machine.
+- `TabController.apply` already turns a float into a tiled pane when a synced layout places its terminal in the
+  tree. Dock drives that path.
 
-- pane header Move control;
-- pane drag and edge preview;
-- command palette Move Pane;
-- destination picker selection;
-- float Move control;
-- live tab drag, if shipped in the same slice.
+**zen-server.** A terminal's `die_with_parent` is set once at creation, and `runtime.rs` ends a child that has it
+when the parent's program ends. Dock needs a verb that clears it on a live terminal. The app's own close path reads
+the `zen.outlive-parent` label, which `terminal.label` can set today.
 
-All remaining behavior tests run without a window. Add tests for palette labels,
-VoiceOver labels, shortcut lookup, and disabled states.
+## Keyboard
 
-### Protocol tests
+- **Directional move:** four commands, one per direction. Defaults are picked from chords free in
+  `KeymapDefaults`. Focus is Command Option arrows and resize is Command Control arrows.
+- **Layout commands:** the five above, in the palette, unbound by default.
+- **Move Pane To:** opens the picker.
+- **Direct commands,** in the palette, unbound by default: Move Pane to New Tab, Move Pane to Bottom Drawer, Move
+  Pane to Right Drawer, Move Pane to Scratch, Dock Float.
+- **Move Tab To:** opens the picker with workspace rows.
+- **Move Tab Left and Right** exist. **Move Workspace Up and Down** are new.
 
-- command parsing and malformed arguments;
-- source and destination resolution by token and name;
-- ambiguous and missing targets;
-- refusal with zero mutation;
-- returned pane and tab addresses;
-- app-required behavior and no-app exit behavior;
-- one socket-to-responder test per command.
+Every new chord gets a runbook line, since a chord crosses `KeyInterceptor` before the responder chain.
 
-### Persistence tests
+### The picker
 
-- capture after a move contains exactly one copy of the moved terminal;
-- relaunch restores the moved pane in its destination;
-- a float promotion restores as a tiled pane;
-- layout merge does not resurrect the source copy;
-- a failed label or layout write does not report success.
+A `PaletteOverlay` subclass, beside `CommandPaletteOverlay`, `RepoPickerOverlay` and `AgentPickerOverlay`. The
+palette has no nested step, so this is its own overlay, opened by its own commands.
 
-## Implementation slices
+| Group | Rows for Move Pane To |
+| --- | --- |
+| This Tab | Bottom Drawer, Right Drawer, Scratch |
+| New | New Tab, and New Tab in each other workspace on this machine |
+| Tabs | every other tab on this machine, as workspace and tab title, most recent first |
 
-### Slice 1: same-tab pane moves
+- The pane's current place is not listed.
+- An occupied drawer or Scratch row reads "Swaps With" and the occupant's name.
+- Tabs and workspaces on another machine are left out. A palette row has no disabled state.
+- A pane sent to a tab joins the end of that tab's root run. A directional move refines it.
+- Typing filters with `FuzzyMatch`, across workspace names and tab titles.
+- Move Tab To lists the other workspaces on this machine.
 
-Done when directional swaps, destination picker swaps and edge-drop insertion work
-for tiled terminals and pages, preserve identity, save correctly and pass the
-window wiring tests.
+## Mouse
 
-### Slice 2: cross-tab moves and float promotion
+`PaneHeader` is the drag handle. Tiled panes, drawers and floats all use it, so one handle serves every source. A
+tab chip and a nav workspace row are the handles for a tab and a workspace. Escape cancels a drag.
 
-Done when a pane can move to an existing or new tab, a tab-owned terminal float can
-promote to a pane, focus and persistence work, and configured tool floats remain
-unchanged.
+| A pane dropped on | Does |
+| --- | --- |
+| an edge of a tiled pane | splits that pane on that side |
+| a divider between two members | joins that run between them |
+| an outer edge of the tab's layout | joins the root at full height or width |
+| a drawer edge or drawer | moves in, or swaps |
+| Scratch, when shown | moves in, or swaps |
+| a tab chip | joins that tab. Holding over the chip shows the tab, so an edge can be picked |
+| the empty end of the tab bar | opens a new tab |
+| a workspace row in the nav | opens a new tab in that workspace. Holding over the row shows the workspace |
 
-### Slice 3: zen CLI and protocol
+| A tab dropped on | Does |
+| --- | --- |
+| a gap in the tab bar | reorders |
+| a workspace row in the nav | moves to that workspace |
 
-Done when `zen pane move` and `zen tab move` use the same transaction as the UI,
-return stable results, document refusal behavior and pass socket coverage.
+| A workspace dropped on | Does |
+| --- | --- |
+| a gap in its machine's section | reorders |
 
-### Deferred
+**The preview.** A tinted rectangle shows the exact frame the pane will take. The panes on screen hold still until
+the drop. A tab bar or nav reorder shows an insertion line. A workspace row or tab chip that will take the drop
+highlights. A refused target dims and shows no preview. A swap names the pane it displaces. Every color, radius and
+duration comes from a chrome token.
 
-Cross-workspace, cross-window and cross-machine moves; tab tear-out into a new
-window; changes to the operating-system process parent; tool-float and Scratch
-movement; and automatic replacement of an emptied source container. Explicit logical
-pane detachment is included in Slice 2.
+`WorkspaceTabStrip` has a chip drag reorder, used by the workspace form. The live tab bar is its second use.
 
-## References
+## Workspace order
 
-- `docs/design-system.md`
-- `docs/swift-conventions.md`
-- `docs/control-protocol.md`
-- Herdr desktop movement: local Herdr checkout, pane drag and `pane.swap` paths
-- Herdr TUI movement: <https://herdr.dev/tui/docs/keyboard/>
-- Herdr CLI: <https://herdr.dev/tui/docs/cli-reference/#panes>
-- Ghostty split transfer: vendored Ghostty source and its macOS split drag behavior
+The nav sorts each machine's section by `seat`, an integer fixed when the workspace opens. A workspace and its
+worktrees share a seat and show as one block. Nothing stores a seat: a restart reads order from the document's
+workspace list, which `LayoutMerge` already reorders by key.
+
+- **The workspace list is the one order.** The seat is derived from it, so a reorder survives a restart and reaches
+  another Mac.
+- **The block moves as a unit.** A workspace drags with its worktrees. A worktree does not reorder inside its block
+  or leave it.
+- **A reorder stays inside one machine's section.**
+
+## zen and the control protocol
+
+| Verb | Arguments |
+| --- | --- |
+| `pane.move` | a pane, and one of: a direction, a tab, a new tab with an optional workspace, a drawer edge, Scratch |
+| `pane.dock` | a float pane |
+| `pane.arrange` | a pane, and one of: flip with an axis, rotate, equalize, equalize all |
+| `tab.move` | a tab, and one of: a step in the tab bar, a workspace |
+| `workspace.move` | a workspace and a step |
+
+`zen pane move`, `zen pane dock`, `zen pane arrange`, `zen tab move` and `zen workspace move` send them. Each
+refusal has a code. `docs/control-protocol.md` changes with each verb.
+
+**Every move a person can make, an agent can make.** No move is mouse only or keyboard only: each row of the mouse
+tables and each command maps to one of the five verbs. A positional drop maps to `pane.move` with a target pane and
+a side, a run position, or a root edge.
+
+### The move guide
+
+`zen guide move` is a new `ZenGuide` topic, beside `layout`. It holds what an agent reads before it rearranges
+anything:
+
+- the five verbs with one example each, and the refusal codes
+- the model: what moves, where it can go, and that a move never crosses a window or a machine
+- the size and focus rules, the swap rule for a drawer and Scratch, and what closes when it empties
+- how a directional move reads the layout, with the worked example
+- that Dock is one way and what it changes about the pane's lifetime
+- the conduct rules: move only a pane you started or one the user names, and pass `--focus` only when the user
+  asked to see the result. A move by `zen` keeps the user's focus where it is unless `--focus` is passed.
+
+The `layout` guide keeps addressing, closing and worktrees, and its summary drops "arrange". The zen skill's table
+gains a row: before you move or rearrange panes, tabs or workspaces, run `zen guide move`. The guide grows with each
+ticket that adds a verb, and ticket 12 finishes it.
+
+## Layout merge
+
+A pane is matched across Macs by its terminal address or page token.
+
+- **A move on one Mac survives.** Inside a tab the merge takes the changed side whole. Across tabs the pane is
+  dropped from the source tab and inserted in the target tab.
+- **Two Macs rearranging one tab at once:** no pane is lost, and the stored arrangement wins.
+- **Two Macs moving one pane to different tabs:** the per-tab merge has no rule against the pane showing twice.
+  `shownElsewhere` runs only when one side removed the tab. Ticket 3 settles this with a test.
+
+## Tickets
+
+1. **PaneKit: runs and tree operations.** Run flattening and rebuilding, insert an existing leaf at a pane edge, a
+   run position or a root edge, remove without closing, the four directional rules, flip, rotate, equalize.
+   Done when: unit tests cover each rule on the worked example and on a row inside a column inside a row; a flatten
+   then rebuild of any tree draws the same frames; an insert into n members gives 1/(n+1); a flip mirrors weights;
+   each test is shown to fail with `bin/red-proof`.
+2. **Directional move and layout commands.** The nine commands in `CommandCatalog`, default chords for the four
+   moves, `pane.move` with a direction, `pane.arrange`, the Focus Mode and `PaneFloor` refusals, the keymap
+   reference in `docs/config`.
+   Done when: each command changes a live tab as ticket 1's rules say; a zoomed tab refuses with a toast; the
+   layout a move produces survives a restart; `zen pane move --dir` and `zen pane arrange` answer with the new
+   layout or a refusal code; a runbook line exists per chord.
+3. **Pane moves between tabs and workspaces.** Another tab, a new tab, another workspace. Floats follow their
+   agent's pane. Emptied tabs and workspaces close. `pane.move` with a tab or a new tab.
+   Done when: a moved terminal keeps its program and scrollback, and a moved page keeps its session; the last pane
+   out closes its tab and the last tab out closes its workspace; a target on another machine is refused; a merge
+   test moves a pane across tabs on one side and keeps exactly one copy; a merge test moves one pane to two tabs on
+   two sides and the spec records the result.
+4. **Drawers and Scratch.** Move in, move out, swap, hidden drawer reveal. `pane.move` with a drawer edge or
+   Scratch. The four direct commands.
+   Done when: each of tiled, drawer and Scratch moves to each other; a drop on an occupied one leaves the displaced
+   pane in the exact slot the moved pane left; Scratch holding a moved pane survives a restart; the merge keeps a
+   pane in one place when it moved between the tree and a drawer.
+5. **Tab moves.** A tab to another workspace, `tab.move`.
+   Done when: a moved tab keeps its drawers, Scratch and floats; the source workspace closes when its last tab
+   leaves; a workspace on another machine is refused.
+6. **Workspace order.** The list becomes the order, the seat derives from it, Move Workspace Up and Down,
+   `workspace.move`.
+   Done when: a reorder moves the block with its worktrees; it stops at the section's ends; the order survives a
+   restart and a merge with another Mac's reorder.
+7. **The picker.** The `PaletteOverlay` subclass, Move Pane To and Move Tab To.
+   Done when: every row performs its move; the current place and other machines are absent; an occupied drawer or
+   Scratch row names what it swaps with; the tooltip or hint that names a shortcut reads it from the keymap.
+8. **Pane drag.** The `PaneHeader` handle, the drop zones in a tab, the drawer and Scratch targets, the preview,
+   Escape.
+   Done when: each row of the pane table that stays inside one tab works by mouse; the preview frame equals the
+   frame the pane takes; a refused target shows no preview; a runbook covers the zones and the preview.
+9. **Tab bar and nav drags.** Tab reorder with `WorkspaceTabStrip`'s drag, a pane or tab held over a chip or a
+   workspace row, workspace reorder.
+   Done when: each remaining row of the three tables works by mouse; holding over a chip or row shows it; a tab
+   dropped on a pane does nothing; a workspace cannot be dropped outside its section.
+10. **zen-server: clear die with parent.** A verb that lets a live terminal outlive its parent.
+    Done when: a child cleared this way keeps running after its parent's program ends; a child not cleared still
+    ends; an older server's refusal is reported.
+11. **Dock.** Dock Float, `pane.dock`, driving `TabController.apply`.
+    Done when: a docked float is a tiled pane at the end of the root run; it survives its parent's pane closing
+    and its parent agent ending; its notes still reach a live parent; a float on another machine is refused; the
+    zen guide for helpers names it.
+
+12. **The move guide.** The `move` topic in `ZenGuide`, the `layout` summary, the zen skill's table row, and
+    `pane.move` with a target pane and a side, a run position or a root edge.
+    Done when: `zen guide` lists `move`; every row of the mouse tables and every command in this spec has a `zen`
+    example in the guide that runs against a live build; an agent given only the guide rearranges the worked
+    example into a stated layout; a `zen` move leaves the user's focus alone without `--focus`.
+
+Tickets 1 to 7 give the whole feature to the keyboard and to `zen`. Tickets 8 and 9 add the mouse. Tickets 10 and
+11 depend on nothing else here. Ticket 2 creates the guide with its first verbs, and each later ticket adds its own.
