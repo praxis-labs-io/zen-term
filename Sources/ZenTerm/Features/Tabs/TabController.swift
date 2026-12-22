@@ -697,21 +697,24 @@ final class TabController: NSObject {
         return "Swaps With \(name ?? (edge == .bottom ? "Bottom Drawer" : "Right Drawer"))"
     }
 
-    // A drawer move goes the way its command does, so its confirm and its refusals are the command's.
+    // The window performs a drop, as it does a command, so the offline gate, the confirm and the refusals are one.
     private func drop(_ token: Int, on target: PaneDrag.Target) {
         switch target {
         case .slot(let slot):
-            if drawerEdge(token: token) == nil {
-                guard paneCanvas.place(token: token, at: slot) == nil else { return NSSound.beep() }
-            } else {
-                guard moveToLayout(drawerPane: token, at: slot) == nil else { return NSSound.beep() }
-                focusPane(token: token)
-            }
-            Log.info("pane dragged to a slot", category: .panes)
+            onPaneDrop?(token, slot)
         case .drawer(let edge):
             focusPane(token: token)
             onHeaderControl?(.movePaneToDrawer(edge))
         }
+    }
+
+    var onPaneDrop: ((Int, PaneSlot) -> Void)?
+
+    func holdsInDrawer(pane token: Int) -> Bool { drawerEdge(token: token) != nil }
+
+    func place(pane token: Int, at slot: PaneSlot) {
+        guard paneCanvas.place(token: token, at: slot) == nil else { return NSSound.beep() }
+        Log.info("pane dragged to a slot", category: .panes)
     }
 
     func rearrange(_ change: PaneRearrangement, pane token: Int) -> PaneRearrangeRefusal? {

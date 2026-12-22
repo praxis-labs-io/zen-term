@@ -22,6 +22,9 @@ final class KeyInterceptor {
 
     private var captureHandler: ((NSEvent) -> Void)?
 
+    // A pointer drag in flight takes Escape before a capture, a chord or a mode, in whichever window has the key.
+    static var endDragOnEscape: (() -> Void)?
+
     var isCapturing: Bool { captureHandler != nil }
     func beginCapture(_ handler: @escaping (NSEvent) -> Void) { captureHandler = handler }
     func endCapture() { captureHandler = nil }
@@ -46,6 +49,10 @@ final class KeyInterceptor {
 
     func route(_ event: NSEvent) -> NSEvent? {
         if event.type == .keyDown { PointerRest.restUntilPointerMoves() }
+        if event.type == .keyDown, KeyboardFocus.key(for: event) == .escape, let endDrag = Self.endDragOnEscape {
+            endDrag()
+            return nil
+        }
         if let captureHandler {
             captureHandler(event)
             return nil

@@ -16,6 +16,14 @@ final class TabDrawerDragTests {
     init() {
         tab.split(.vertical)
         mounted.settle()
+        tab.onPaneDrop = { [weak tab = mounted.tab] token, slot in
+            guard let tab else { return }
+            if tab.holdsInDrawer(pane: token) {
+                _ = tab.moveToLayout(drawerPane: token, at: slot)
+            } else {
+                tab.place(pane: token, at: slot)
+            }
+        }
     }
 
     isolated deinit {
@@ -151,7 +159,6 @@ final class TabDrawerDragTests {
 
         #expect(tiled == ["drawer", "a", "b"])
         #expect(tab.drawerHandle(.bottom) == nil)
-        #expect(tab.focusedPaneToken == (try token("drawer")))
         try expect("drawer", took: preview)
         #expect(mounted.spawned.count == 3)
     }

@@ -1947,10 +1947,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self.controlCoordinator.paneTokensReleased(tokens)
         }
         AgentPanes.connect(c, to: attentionCoordinator)
-        c.onHeaderControl = { [weak self, weak c] chord in
-            guard let self, c === self.activeController else { return }
-            self.handle(chord)
-        }
+        workspacesCoordinator.connectHeaders(of: c, id: id)
         c.floatPanePresenter = floats
         c.removedWorktree = { [weak self] in self?.workspace(of: id)?.removedWorktree }
         c.onOverlayStateChanged = { [weak self] in self?.attentionCoordinator.renderDock() }

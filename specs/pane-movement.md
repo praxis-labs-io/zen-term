@@ -264,10 +264,12 @@ An open drawer takes a drop anywhere on it. A closed drawer takes it in the oute
 tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane.
 
 - **A drop on a slot** places a tiled pane with `PaneCanvasController.place`. A drawer's pane lands there through
-  `TabController.moveToLayout`, measured with the room its drawer gives back.
+  `movePane`, measured with the room its drawer gives back. An offline machine's workspace refuses both, as it
+  refuses the keyboard move.
 - **A drop on a drawer** sends that drawer's Move Pane command for the dragged pane, so the swap, the confirm and
   the refusals are the command's.
 - **A tab in Focus Mode refuses a drag** with the Focus Mode toast.
+- **Escape goes to the drag first,** before scroll mode, find or a shortcut capture.
 - **A layout already short of room refuses every slot,** since no frame can be previewed for it. The keyboard move
   still applies its own rule.
 - **Scratch** is one more `PaneDrag.Target` beside `slot` and `drawer`, answered in `TabController.dropAnswer`.

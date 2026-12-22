@@ -318,12 +318,12 @@ and ratio stays. `WindowWorkspacesCoordinator.movePane` moves the pane's attenti
 its terminal for the new tab and workspace, and closes a tab left with no tiled pane. An incoming layout uses the
 same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane or a drawer. `TabController` runs one
 `PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, asks what lies under the pointer,
-and takes Escape through a key monitor that lives only for the drag. `PaneTree.slot(at:)` turns the drawn frames
+and takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
 and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane takes there from `placing` and
 `PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. The overlay previews that frame and no pane moves until the
-release. A drop on a slot goes through `PaneCanvasController.place`, or `TabController.moveToLayout` for a drawer's
-pane. A drop on a drawer sends the drawer's Move Pane command for the dragged pane, so its confirm and refusals are
-the command's. `TabPanelFrames` gives the frame a drawer takes once it opens. A split refuses
+release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
+keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
+`movePane`, and a drawer takes the drawer's Move Pane command, so its confirm and refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens. A split refuses
 unless the pane holds two panes at the floor, and its other side meets its floor too. A window
 resize drag stops where a pane of the active tab meets its floor (`HostWindow.sizeKeepingPaneFloors`), and
 `setFrameWithinLimits` grows a restored or pre-fill frame to hold the floors, as far as the screen allows.
