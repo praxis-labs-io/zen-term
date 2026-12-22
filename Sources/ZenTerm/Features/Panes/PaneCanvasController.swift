@@ -573,6 +573,8 @@ final class PaneCanvasController: NSObject {
             })
     }
 
+    var orderedTokens: [Int] { tree.leafIDs.compactMap { tokenByLeaf[$0] } }
+
     var focusedLeafID: PaneID { tree.focusedLeaf }
 
     var focusedSurface: TerminalSurface? { registry.surface(for: tree.focusedLeaf) }
@@ -646,7 +648,7 @@ final class PaneCanvasController: NSObject {
         _ layout: LayoutDocument.Pane, address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void
     ) {
         guard Self.shape(of: layout) != Self.shape(of: self.layout(address: address)) else { return }
-        let keepsKeyFocus = holdsKeyFocusInCanvas
+        let held = keyFocusInCanvas
         var kept: [String: PaneID] = [:]
         for id in tree.leafIDs.reversed() {
             if let shown = registry.surface(for: id).flatMap(address) { kept[shown] = id }
@@ -663,7 +665,7 @@ final class PaneCanvasController: NSObject {
             root: root, focusedLeaf: stays.contains(closed.focusedLeaf) ? closed.focusedLeaf : root.leafIDs[0])
         clearZoomIfLeafGone()
         reconcileAndRender(endingRemovedBy: .agent)
-        if keepsKeyFocus { focusActivePane() }
+        restoreKeyFocus(held)
     }
 
     // A page's URL is left out, so a navigation alone never rebuilds the tree.
@@ -718,12 +720,12 @@ final class PaneCanvasController: NSObject {
 
     func split(token: Int, axis: SplitAxis, command: PaneProgram?, cwd: URL?, restoring: Int? = nil) -> Int? {
         guard let leaf = leafID(token: token) else { return nil }
-        let keepsKeyFocus = holdsKeyFocusInCanvas
+        let held = keyFocusInCanvas
         guard
             let opened = split(
                 leaf, axis: axis, command: command, cwd: cwd, restoring: restoring, focusing: false)
         else { return nil }
-        if keepsKeyFocus { registry.surface(for: tree.focusedLeaf)?.focus() }
+        restoreKeyFocus(held)
         return tokenByLeaf[opened]
     }
 
@@ -760,6 +762,34 @@ final class PaneCanvasController: NSObject {
         return newLeaf
     }
 
+    // Each pane keeps its surface, its header and its token. Nil once the layout changed.
+    func rearrange(_ change: PaneRearrangement, focusing: Bool) -> PaneRearrangeRefusal? {
+        rearrange(change, around: tree.focusedLeaf, focusing: focusing)
+    }
+
+    func rearrange(_ change: PaneRearrangement, token: Int) -> PaneRearrangeRefusal? {
+        leafID(token: token).map { rearrange(change, around: $0, focusing: false) } ?? .nothingToChange
+    }
+
+    private func rearrange(_ change: PaneRearrangement, around leaf: PaneID, focusing: Bool) -> PaneRearrangeRefusal? {
+        guard zoomedLeaf == nil else { return .focusMode }
+        canvasView.layoutSubtreeIfNeeded()
+        guard
+            let next = change.applied(
+                to: tree, around: leaf, frames: leafFrames(in: canvasView), newSplit: mintSplitID)
+        else { return .nothingToChange }
+        guard
+            next.root.keepsFloors(
+                in: canvasView.bounds.size, gap: Double(ChromeMetrics.panelGap), replacing: tree.root)
+        else { return .tooSmall }
+        let held = keyFocusInCanvas
+        tree = next
+        reconcileAndRender(endingRemovedBy: .agent)
+        canvasView.layoutSubtreeIfNeeded()
+        if focusing { focusActivePane() } else { restoreKeyFocus(held) }
+        return nil
+    }
+
     // How far the canvas can shrink before a pane meets its floor, negative where a pane is already under it. Nil
     // until the canvas is laid out, since an empty canvas says nothing about the room around it.
     var roomAboveFloors: NSSize? {
@@ -789,10 +819,13 @@ final class PaneCanvasController: NSObject {
     }
 
     // A rebuild takes the canvas's views out of the window, which drops a pane's first responder.
-    private var holdsKeyFocusInCanvas: Bool {
-        guard let responder = canvasView.window?.firstResponder as? NSView else { return false }
-        return responder.isDescendant(of: canvasView)
-            || hostByLeaf.values.contains { $0.header?.holdsResponder(responder) == true }
+    private var keyFocusInCanvas: CanvasKeyFocus? {
+        CanvasKeyFocus(in: canvasView, headers: hostByLeaf.values.compactMap(\.header))
+    }
+
+    private func restoreKeyFocus(_ held: CanvasKeyFocus?) {
+        guard let held, !held.restoreField(in: canvasView) else { return }
+        focusActivePane()
     }
 
     func contains(token: Int) -> Bool { leafID(token: token) != nil }
@@ -861,22 +894,23 @@ final class PaneCanvasController: NSObject {
     }
 
     @discardableResult
-    func closeFocused() -> Bool { close(tree.focusedLeaf, refocusing: true, by: .user) }
+    func closeFocused() -> Bool { close(tree.focusedLeaf, by: .user) { $0.focusActivePane() } }
 
     @discardableResult
     func close(token: Int, by closer: TerminalCloser) -> Bool {
         guard let leaf = leafID(token: token) else { return false }
-        return close(leaf, refocusing: holdsKeyFocusInCanvas, by: closer)
+        let held = keyFocusInCanvas
+        return close(leaf, by: closer) { $0.restoreKeyFocus(held) }
     }
 
-    private func close(_ leaf: PaneID, refocusing: Bool, by closer: TerminalCloser) -> Bool {
+    private func close(_ leaf: PaneID, by closer: TerminalCloser, refocus: (PaneCanvasController) -> Void) -> Bool {
         guard let next = tree.closing(leaf) else { return false }
         let closing = captureDyingPane(leaf)
         tree = next
         clearZoomIfLeafGone()
         reconcileAndRender(endingRemovedBy: closer)
+        refocus(self)
         dissolveClosedPane(closing)
-        if refocusing { focusActivePane() }
         return true
     }
 
@@ -1082,14 +1116,14 @@ extension PaneCanvasController: TerminalSurfaceDelegate {
 
     func openPage(_ page: PageLaunch, beside token: Int, toward side: Direction, cwd: URL?) -> Int? {
         guard let leaf = leafID(token: token) else { return nil }
-        let keepsKeyFocus = holdsKeyFocusInCanvas
+        let held = keyFocusInCanvas
         let axis: SplitAxis = side == .left || side == .right ? .vertical : .horizontal
         guard
             let opened = split(
                 leaf, axis: axis, newLeafFirst: side == .left || side == .up, command: nil, cwd: cwd, page: page,
                 focusing: false)
         else { return nil }
-        if keepsKeyFocus { focusActivePane() }
+        restoreKeyFocus(held)
         return tokenByLeaf[opened]
     }
 

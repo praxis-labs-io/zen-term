@@ -27,6 +27,7 @@ extension ReservedChord {
         case .resizeRight: return "resize_right"
         case .resizeUp: return "resize_up"
         case .resizeDown: return "resize_down"
+        case .rearrangePanes(let change): return change.actionToken
         case .toggleBottomDrawer: return "toggle_bottom_drawer"
         case .toggleRightDrawer: return "toggle_right_drawer"
         case .toggleZoom: return "toggle_focus_mode"
@@ -97,8 +98,8 @@ extension ReservedChord {
         case .splitVertical, .splitHorizontal, .closePane, .closeTab, .closeWindow,
             .newTab, .newWindow, .selectTab,
             .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
-            .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar, .focusSidebar,
-            .peekSidebar, .prevPane, .nextPane,
+            .rearrangePanes, .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen, .toggleSidebar,
+            .focusSidebar, .peekSidebar, .prevPane, .nextPane,
             .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree,
             .toggleCommandPalette,
             .openSettings,
@@ -213,6 +214,8 @@ extension ReservedChord {
         default:
             if let placement = PagePlacement.allCases.first(where: { $0.actionToken == token }) {
                 self = .newPage(placement)
+            } else if let change = PaneRearrangement.allCases.first(where: { $0.actionToken == token }) {
+                self = .rearrangePanes(change)
             } else if let rest = token.dropPrefixIfPresent("select_tab_"), let n = Int(rest), (1...9).contains(n) {
                 self = .selectTab(n)
             } else if let rest = token.dropPrefixIfPresent("select_workspace_"), let n = Int(rest), (1...9).contains(n)

@@ -24,6 +24,7 @@ final class SettingsKeybindsSection: SettingsSection {
         ),
         ("Navigation", [.navLeft, .navDown, .navUp, .navRight, .prevPane, .nextPane]),
         ("Resize", [.resizeLeft, .resizeDown, .resizeUp, .resizeRight]),
+        ("Layout", PaneRearrangement.allCases.map { .rearrangePanes($0) }),
         (
             "Workspaces",
             [.toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree, .prevWorkspace, .nextWorkspace]

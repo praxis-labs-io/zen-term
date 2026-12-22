@@ -1,4 +1,5 @@
 import AppKit
+import AppLog
 import ControlProtocol
 import LayoutKit
 import PageKit
@@ -609,6 +610,32 @@ final class TabController: NSObject {
         } ?? .tooSmall
     }
 
+    // A person's change, so the keyboard stays with the pane. A drawer outside the layout leaves only Equalize All.
+    func rearrange(_ change: PaneRearrangement) {
+        if isZoomed { return toastZoomBlocked(change.verb) }
+        if isDrawerFocused, change != .equalizeAll { return toastRearrangeRefused(.drawer, change) }
+        switch paneCanvas.rearrange(change, focusing: !isDrawerFocused) {
+        case nil: Log.info("panes rearranged (\(change.actionToken))", category: .panes)
+        case .nothingToChange?: NSSound.beep()
+        case let refusal?: toastRearrangeRefused(refusal, change)
+        }
+    }
+
+    func rearrange(_ change: PaneRearrangement, pane token: Int) -> PaneRearrangeRefusal? {
+        switch location(ofPane: token) {
+        case .drawer?: return .drawer
+        case .float?: return .float
+        case .tree?, nil: break
+        }
+        return isZoomed ? .focusMode : paneCanvas.rearrange(change, token: token)
+    }
+
+    // The tiled panes in layout order, with the frame each takes in the canvas.
+    var tiledFrames: [(token: Int, frame: CGRect)] {
+        let placed = geometry().byToken
+        return paneCanvas.orderedTokens.compactMap { token in placed[token].map { (token, $0.frame) } }
+    }
+
     func treePane(showing address: String, of addressOf: (TerminalSurface) -> String?) -> PaneHandle? {
         paneCanvas.paneHandles.first { $0.surface.flatMap(addressOf) == address }
     }
@@ -1100,6 +1127,8 @@ final class TabController: NSObject {
 
     private var zoomBlockToasts = ToastThrottle<String>()
 
+    private var rearrangeToasts = ToastThrottle<PaneRearrangement>()
+
     private var focusUnavailableToasts = ToastThrottle<Bool>()
 
     private var noNeighborToasts = ToastThrottle<Direction>()
@@ -1115,6 +1144,19 @@ final class TabController: NSObject {
 
     static func zoomBlockedToast(_ verb: String) -> ToastContent {
         ToastContent(variant: .info, title: "Focus Mode", message: "Exit Focus Mode (\(focusModeChord)) to \(verb).")
+    }
+
+    private func toastRearrangeRefused(_ refusal: PaneRearrangeRefusal, _ change: PaneRearrangement) {
+        guard rearrangeToasts.allows(change) else { return }
+        onRequestToast?(Self.rearrangeRefusedToast(refusal, change))
+    }
+
+    static func rearrangeRefusedToast(_ refusal: PaneRearrangeRefusal, _ change: PaneRearrangement) -> ToastContent {
+        let message =
+            refusal == .tooSmall
+            ? "The panes don't fit that way.\nEach needs \(Int(PaneFloor.width)) × \(Int(PaneFloor.height)) pt."
+            : "A drawer is not part of the layout.\nFocus a pane first."
+        return ToastContent(variant: .info, title: change.commandTitle, message: message)
     }
 
     private func toastFocusModeUnavailable() {
@@ -1299,12 +1341,16 @@ final class TabController: NSObject {
         return PaneGeometry(canvas: drawsCanvas ? canvas.bounds.size : nil, byToken: byToken)
     }
 
+    private func location(ofPane token: Int) -> PaneHandle.Location? {
+        (paneHandles + pageHandles).first { $0.token == token }?.location
+    }
+
     enum ResizeRefusal: Error {
         case focusMode, noSplit, drawer, float
     }
 
     func resize(token: Int, axis: SplitAxis, to size: PaneExtent) -> Result<CGRect, ResizeRefusal> {
-        switch (paneHandles + pageHandles).first(where: { $0.token == token })?.location {
+        switch location(ofPane: token) {
         case .drawer?: return .failure(.drawer)
         case .float?: return .failure(.float)
         case .tree?, nil: break

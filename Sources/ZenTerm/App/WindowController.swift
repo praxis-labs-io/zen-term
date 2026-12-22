@@ -1612,8 +1612,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 floats.close()
                 return
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
-                .splitVertical, .splitHorizontal,
-                .resizeLeft, .resizeRight, .resizeUp, .resizeDown,
+                .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
                 .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom:
                 toastFloatBlocked()
                 return
@@ -1623,8 +1622,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .toggleToolFloat, .newTab, .newWindow, .closeTab, .closeWindow,
                 .selectTab, .prevTab, .nextTab,
                 .moveTabLeft, .moveTabRight, .moveWorkspaceUp, .moveWorkspaceDown, .fillScreen, .toggleSidebar,
-                .peekSidebar,
-                .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
+                .peekSidebar, .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
                 .toggleScrollMode, .toggleSearch, .searchSelection, .findNext, .findPrevious,
                 .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown, .scrollToSelection,
                 .jumpToPreviousPrompt, .jumpToNextPrompt, .pasteSelection, .clearScreen,
@@ -1655,6 +1653,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeRight: active?.resize(.right)
         case .resizeUp: active?.resize(.up)
         case .resizeDown: active?.resize(.down)
+        case .rearrangePanes(let change):
+            if !offline.refuses(activeWorkspace, .move) { active?.rearrange(change) }
         case .newTab: newTab()
         case .selectTab(let n):
             let idx = n - 1
