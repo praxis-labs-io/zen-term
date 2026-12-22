@@ -349,11 +349,13 @@ final class OrphanPlacer {
     }
 
     // Runs after the orphans, which can open a Scratch's tab. A late listing also finds a Scratch a tab opened meanwhile.
-    private func adoptScratch(_ scratch: [UUID: LiveTerminal], endingStray stray: [String], endsUnclaimed: Bool) {
+    private func adoptScratch(_ scratch: [UUID: [LiveTerminal]], endingStray stray: [String], endsUnclaimed: Bool) {
         var ending = stray
-        for (tab, terminal) in scratch where !isHeld(terminal.address) {
-            if !adopters().contains(where: { $0.adoptScratch(terminal, forTab: tab) }) {
-                ending.append(terminal.address)
+        for (tab, terminals) in scratch {
+            for terminal in terminals where !isHeld(terminal.address) {
+                if !adopters().contains(where: { $0.adoptScratch(terminal, forTab: tab) }) {
+                    ending.append(terminal.address)
+                }
             }
         }
         guard endsUnclaimed else { return }

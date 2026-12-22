@@ -28,6 +28,11 @@ struct ControlPaneMoveRefusalTests {
         #expect(refusal(ControlArgs(pane: 5, newTab: false)) == .badRequest)
         #expect(refusal(ControlArgs(pane: 5, edge: .bottom, toward: .left)) == .badRequest)
         #expect(refusal(ControlArgs(pane: 5, newTab: true, edge: .bottom)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, toward: .left, scratch: true)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, newTab: true, scratch: true)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, edge: .bottom, scratch: true)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, scratch: true)) == .notFound)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, scratch: true)) == .notFound)
         #expect(refusal(ControlArgs(pane: 5, edge: .bottom)) == .notFound)
         #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, edge: .right)) == .notFound)
         #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5)) == .notFound)
@@ -37,7 +42,8 @@ struct ControlPaneMoveRefusalTests {
 
     @Test func eachRefusalHasItsCode() {
         let refusals: [PaneMove.Refusal] = [
-            .float, .sameTab, .sameDrawer, .onlyPane, .onlyPaneInLayout, .otherMachine("air"), .offline("air"),
+            .float, .sameTab, .sameDrawer, .sameScratch, .onlyPane, .onlyPaneInLayout, .otherMachine("air"),
+            .offline("air"),
             .focusMode, .noRoom,
             .notStarted, .gone,
             .endsWork(Self.close),
@@ -45,7 +51,8 @@ struct ControlPaneMoveRefusalTests {
         let codes = refusals.map { ControlResponder.error($0, moving: 5).code }
         #expect(
             codes == [
-                .badRequest, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .failed, .failed,
+                .badRequest, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .failed,
+                .failed,
                 .notFound, .refused,
             ])
     }

@@ -18,7 +18,7 @@ struct PagePanel {
     let onAddressBegin: () -> Void
     let onFocusRequest: () -> Void
 
-    func host(for page: PageSurface) -> PanelHostView {
+    func header(for page: PageSurface) -> PaneHeader {
         let header = PaneHeader(
             content: PaneCanvasController.pageHeaderContent(page, workspace: workspace), controls: controls,
             onControl: { [weak page, onControl] control in
@@ -43,13 +43,17 @@ struct PagePanel {
             of: page, workspace: workspace, openPages: openPages, recent: recent, focus: focusOpenPage,
             open: openRecentPage)
         header.onAddressEnd = { [weak page] in page?.focus() }
+        Self.refresh(header, showing: page, workspace: workspace)
+        return header
+    }
+
+    func host(for page: PageSurface) -> PanelHostView {
         page.view.wantsLayer = true
         page.view.layer?.cornerRadius = ChromeMetrics.Radius.control
         page.view.layer?.cornerCurve = .continuous
         page.view.layer?.masksToBounds = true
-        let host = PanelHostView(content: page.view, header: header, onFocusRequest: onFocusRequest)
+        let host = PanelHostView(content: page.view, header: header(for: page), onFocusRequest: onFocusRequest)
         host.onThemeChange = { [weak page] in page?.theme = PageTheme.variables() }
-        Self.refresh(header, showing: page, workspace: workspace)
         return host
     }
 

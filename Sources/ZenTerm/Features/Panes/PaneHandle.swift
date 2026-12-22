@@ -10,6 +10,7 @@ struct PaneHandle {
         case tree
         case drawer(DrawerEdge)
         case float
+        case scratch
     }
 
     let token: Int

@@ -5,8 +5,9 @@ import TabKit
 extension ControlResponder {
     func movePane(_ request: ControlRequest) -> ControlReply {
         let args = request.args
-        let ways = [args.toward != nil, args.edge != nil || args.tab != nil, args.newTab == true]
-        guard ways.filter({ $0 }).count == 1,
+        let isToAContainer = args.edge != nil || args.tab != nil || args.scratch == true
+        let ways = [args.toward != nil, isToAContainer, args.newTab == true]
+        guard ways.filter({ $0 }).count == 1, args.edge == nil || args.scratch != true,
             args.workspace == nil || args.newTab == true
         else { return .failure(ControlError(.badRequest, Self.paneMoveNeeds)) }
         guard let side = args.toward else { return movePaneToAContainer(request) }
@@ -32,7 +33,8 @@ extension ControlResponder {
                 return .failure(ControlError(.refused, OfflineRefusal.message(machine)))
             }
             window.layOutUnmounted(tab)
-            if let refusal = tab.rearrange(change, pane: token) {
+            let isInScratch = window.floats.scratch(in: id)?.token == token
+            if let refusal = isInScratch ? .float : tab.rearrange(change, pane: token) {
                 return .failure(Self.error(refusal, change, pane: token, verb: request.cmd.rawValue))
             }
             if request.args.focus == true { _ = pages.focusPageIfAddressed(request) ?? focusPane(request) }

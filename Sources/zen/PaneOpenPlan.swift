@@ -69,7 +69,7 @@ struct PaneOpenPlan {
         let tabs = panes.live.documents.flatMap { $0.document.workspaces.flatMap(\.tabs) }
         let drawers = tabs.flatMap { [$0.drawers.bottom, $0.drawers.right].compactMap(\.?.terminal) }
         if listed.drawer != nil || drawers.contains(target.address) { return "drawer" }
-        let floats = tabs.flatMap { $0.floats.compactMap(\.pane.terminal) }
+        let floats = tabs.flatMap { [$0.scratch?.terminal].compactMap(\.self) + $0.floats.compactMap(\.pane.terminal) }
         let tree = tabs.contains { $0.panes.terminals.contains { $0.terminal == target.address } }
         let labeled = target.labels[ServerLabel.place] == "float" && !tree
         return listed.float == true || floats.contains(target.address) || labeled ? "float" : nil

@@ -1,5 +1,7 @@
 import ControlProtocol
 import Foundation
+import LayoutKit
+import PaneKit
 import ServerKit
 import TabKit
 import TerminalKit
@@ -8,8 +10,8 @@ extension TabPlace {
     // Takes window directly because Swift 6.4 release builds falsely flag a temporary TabPlace as a dead weak store.
     static func focusedPane(of id: TabID, in window: WindowController) -> PaneHandle? {
         guard let tab = window.controller(id) else { return nil }
-        if let scratch = window.floats.scratch(in: id), scratch.surface === window.floats.shownSurface {
-            return scratch
+        if window.floats.showsScratch(in: id) {
+            return window.controlCoordinator.panes(in: id, of: tab).first { $0.location == .scratch }
         }
         let focused = window.floats.shownPaneSurface.flatMap { tab.isFloatPane($0) ? $0 : nil } ?? tab.focusedSurfaceID
         return tab.paneHandles.first { $0.surfaceID == focused }
@@ -32,6 +34,13 @@ extension TabPlace {
         tab?.focus(surface: surface)
     }
 
+    func focus(token: Int) {
+        window.reveal(id)
+        if window.floats.scratch(in: id)?.token == token { return window.floats.revealScratch(in: id) }
+        if window.floats.isOpen { window.floats.close() }
+        window.controller(id)?.focusPane(token: token)
+    }
+
     func openAuxiliary(_ args: ControlArgs, edge: DrawerEdge?) -> Result<PaneHandle, ControlError> {
         guard let tab = window.controller(id), let workspace = window.workspace(of: id) else {
             return .failure(ControlError(.notFound, "That tab is gone."))
@@ -39,10 +48,11 @@ extension TabPlace {
         let existing = if let edge { tab.drawerHandle(edge) } else { window.floats.scratch(in: id) }
         if let existing {
             guard existing.page == nil else {
+                let holder = edge == nil ? "Scratch" : "The drawer"
                 return .failure(
                     ControlError(
                         .refused,
-                        "The drawer holds page \(existing.token), so no shell can start there. Close it first."))
+                        "\(holder) holds page \(existing.token), so no shell can start there. Close it first."))
             }
             guard args.command == nil else {
                 return .failure(ControlError(.refused, "Pane \(existing.token) is already running."))
@@ -62,32 +72,104 @@ extension TabPlace {
             tab.startDrawer(edge, command: args.command, cwd: folder, start: start)
             opened = tab.drawerHandle(edge)
         } else {
-            Self.startScratch(in: tab, of: id, in: window, command: args.command, cwd: folder, on: machine)
+            Self.startScratch(
+                in: tab, of: id, in: window, command: args.command, cwd: folder, on: machine, requiresServer: true)
             opened = window.floats.scratch(in: id)
         }
         guard let opened else { return .failure(ControlError(.refused, "The pane could not start.")) }
         return .success(opened)
     }
 
+    // Two Macs can each start a Scratch in one tab. The tab's own stays, and the one found joins the end of its layout.
     static func adoptScratch(_ terminal: LiveTerminal, key: UUID, in window: WindowController) -> Bool {
         guard let id = window.allTabIDs.first(where: { window.controller($0)?.key == key }),
-            let tab = window.controller(id), window.floats.canRestoreScratch(in: id)
+            let tab = window.controller(id)
         else { return false }
-        let shown =
-            window.floats.scratch(in: id)?.surface === window.floats.shownSurface
-            && window.floats.shownSurface != nil
+        let shown = window.floats.showsScratch(in: id)
+        guard window.floats.canRestoreScratch(in: id) else {
+            let own = window.floats.releaseScratch(in: id)
+            startScratch(
+                in: tab, of: id, in: window, command: nil, cwd: URL(fileURLWithPath: terminal.cwd), on: tab.machine(),
+                reattaching: terminal)
+            let found = window.floats.releaseScratch(in: id)
+            own.map { window.floats.receiveScratch($0, in: id, on: tab.machine(), size: scratchSize(in: window)) }
+            if shown { window.floats.revealScratch(in: id) }
+            found.map { window.workspacesCoordinator.joinLayout($0, of: id) }
+            return true
+        }
         window.floats.endScratch(in: id, by: .agent)
         Self.startScratch(
             in: tab, of: id, in: window, command: nil, cwd: URL(fileURLWithPath: terminal.cwd), on: tab.machine(),
             reattaching: terminal)
-        if shown, let surface = window.floats.scratch(in: id)?.surfaceID { window.floats.reveal(surface) }
+        if shown { window.floats.revealScratch(in: id) }
         return true
+    }
+
+    static func restoreScratch(
+        _ stored: LayoutDocument.Terminal, in id: TabID, of window: WindowController, transit: LayoutTransit
+    ) {
+        guard let tab = window.controller(id) else { return }
+        let folder = stored.cwd.map { URL(fileURLWithPath: $0) }
+        var record = PaneRecord()
+        stored.record?.apply(to: &record)
+        let arrived =
+            transit.take(stored)
+            ?? stored.page.map { tab.restoredScratchPage($0, in: folder, record: record) }
+        if let arrived {
+            return window.floats.receiveScratch(
+                arrived, in: id, on: tab.machine(), size: scratchSize(in: window))
+        }
+        startScratch(
+            in: tab, of: id, in: window, command: nil, cwd: folder, on: tab.machine(), restoring: stored.pane,
+            record: record)
+    }
+
+    // As a drawer: another writer's document ends a Scratch terminal only to put another pane there, and a page once it
+    // drops the page's token.
+    static func applyScratch(
+        _ stored: LayoutDocument.Terminal?, to id: TabID, in window: WindowController, transit: LayoutTransit,
+        layout: IncomingLayout
+    ) {
+        let floats = window.floats
+        let shown = floats.showsScratch(in: id)
+        if let own = floats.scratch(in: id) {
+            if keepsScratch(own, for: stored, address: layout.address) {
+                guard let navigated = stored?.page, own.page?.follow(navigated) == true else { return }
+                floats.setScratchFolder(in: id, to: stored?.cwd.map { URL(fileURLWithPath: $0) })
+                return floats.updateScratchRecord(in: id) { record in
+                    record = PaneRecord()
+                    stored?.record?.apply(to: &record)
+                }
+            }
+            own.surface.map { layout.detach([$0]) }
+            floats.endScratch(in: id, by: .agent)
+        }
+        guard let stored else { return }
+        let control = window.controlCoordinator
+        restoreScratch(
+            transit.holds(stored) || stored.page != nil ? stored : control.adopting(stored, from: transit), in: id,
+            of: window, transit: transit)
+        if shown { floats.revealScratch(in: id) }
+    }
+
+    private static func keepsScratch(
+        _ own: PaneHandle, for stored: LayoutDocument.Terminal?, address: (TerminalSurface) -> String?
+    ) -> Bool {
+        if let page = own.page { return own.token == stored?.page?.token && page.agentID == stored?.page?.agentID }
+        guard stored?.page == nil else { return false }
+        guard let shown = own.surface.flatMap(address), let named = stored?.terminal else { return true }
+        return shown == named
+    }
+
+    static func scratchSize(in window: WindowController) -> NSSize {
+        ToolFloat.paneContentSize(in: window.floatPaneSize)
     }
 
     // Takes window directly because Swift 6.4 release builds falsely flag a temporary TabPlace as a dead weak store.
     private static func startScratch(
         in tab: TabController, of id: TabID, in window: WindowController, command: String?, cwd: URL?,
-        on machine: ShellMachine, reattaching terminal: LiveTerminal? = nil
+        on machine: ShellMachine, reattaching terminal: LiveTerminal? = nil, restoring token: Int? = nil,
+        record: PaneRecord = PaneRecord(), requiresServer: Bool = false
     ) {
         guard let workspace = window.workspace(of: id) else { return }
         let folder = cwd ?? tab.sessionCWD
@@ -97,11 +179,11 @@ extension TabPlace {
         launch.backingScale = window.window.backingScaleFactor
         let start = window.paneLauncher.start(
             labels: ServerLabel.forTool(tab: tab.key, workspace: workspace.key), reattaching: terminal?.address,
-            requiresServer: terminal == nil)
+            requiresServer: requiresServer)
         window.floats.startScratch(
-            in: id, config: launch, on: machine, size: ToolFloat.paneContentSize(in: window.floatPaneSize),
-            restoring: terminal?.labels[ServerLabel.pane].flatMap(Int.init), keepsOnRestore: true, command: command,
-            start: start)
+            in: id, config: launch, on: machine, size: scratchSize(in: window),
+            restoring: token ?? terminal?.labels[ServerLabel.pane].flatMap(Int.init), keepsOnRestore: true,
+            record: record, command: command, start: start)
     }
 
     private static func launchFolder(_ cwd: String?, on machine: ShellMachine) -> Result<URL?, ControlError> {

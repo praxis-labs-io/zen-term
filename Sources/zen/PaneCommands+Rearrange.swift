@@ -8,13 +8,14 @@ extension PaneCommands {
 
     struct Move: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Move a pane one step in its tab's layout, or to another tab, a new tab or a drawer.",
-            discussion: "Pass one of --dir, --tab, --new-tab and --drawer. --tab can go with --drawer to name another "
-                + "tab's drawer. With --dir it exchanges places with the pane beside "
+            abstract: "Move a pane one step in its tab's layout, or to another tab, a new tab, a drawer or Scratch.",
+            discussion: "Pass one of --dir, --tab, --new-tab, --drawer and --scratch. --tab can go with --drawer or "
+                + "--scratch to name another tab's. With --dir it exchanges places with the pane beside "
                 + "it, joins the row or column beside it, or leaves its own, and refuses at the edge of the tab. With "
                 + "--tab or --new-tab it joins the end of that tab's layout with its program still running, in the "
-                + "same window and on the same machine, and prints that tab's layout. --tab with a drawer pane's own tab "
-                + "moves it back to the layout. With --drawer it moves into that drawer and shows it. A pane "
+                + "same window and on the same machine, and prints that tab's layout. --tab with the own tab of a "
+                + "drawer's or Scratch's pane moves it back to the layout. With --drawer it moves into that drawer and "
+                + "shows it. With --scratch it moves into Scratch, which stays hidden unless --focus is passed. A pane "
                 + "already there takes the exact place this one left. A tab it empties closes. "
                 + PaneCommands.answer)
 
@@ -34,6 +35,9 @@ extension PaneCommands {
         @Option(help: "bottom or right: that drawer of its own tab, or of the one --tab names.")
         var drawer: ListResult.Drawer?
 
+        @Flag(help: "Move it to Scratch of its own tab, or of the one --tab names.")
+        var scratch = false
+
         @Option(help: "The workspace the new tab opens in: a folder, or a title.")
         var workspace: String?
 
@@ -46,13 +50,16 @@ extension PaneCommands {
         var args: ControlArgs {
             ControlArgs(
                 workspace: workspace.map(CommandPath.workspace), tab: tab, focus: focus ? true : nil,
-                force: force ? true : nil, pane: target.pane, newTab: newTab ? true : nil, edge: drawer, toward: dir)
+                force: force ? true : nil, pane: target.pane, newTab: newTab ? true : nil, edge: drawer, toward: dir,
+                scratch: scratch ? true : nil)
         }
 
         func validate() throws {
             _ = try target.required()
-            guard [dir != nil, tab != nil || drawer != nil, newTab].filter({ $0 }).count == 1 else {
-                throw ValidationError("Pass one of --dir, --tab, --new-tab and --drawer.")
+            guard [dir != nil, tab != nil || drawer != nil || scratch, newTab].filter({ $0 }).count == 1,
+                drawer == nil || !scratch
+            else {
+                throw ValidationError("Pass one of --dir, --tab, --new-tab, --drawer and --scratch.")
             }
             guard workspace == nil || newTab else { throw ValidationError("--workspace goes with --new-tab.") }
         }

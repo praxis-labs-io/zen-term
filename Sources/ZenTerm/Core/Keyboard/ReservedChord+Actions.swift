@@ -31,6 +31,7 @@ extension ReservedChord {
         case .movePaneToNewTab: return "move_pane_to_new_tab"
         case .movePaneToDrawer(.bottom): return "move_pane_to_bottom_drawer"
         case .movePaneToDrawer(.right): return "move_pane_to_right_drawer"
+        case .movePaneToScratch: return "move_pane_to_scratch"
         case .toggleBottomDrawer: return "toggle_bottom_drawer"
         case .toggleRightDrawer: return "toggle_right_drawer"
         case .toggleZoom: return "toggle_focus_mode"
@@ -101,8 +102,9 @@ extension ReservedChord {
         case .splitVertical, .splitHorizontal, .closePane, .closeTab, .closeWindow,
             .newTab, .newWindow, .selectTab,
             .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
-            .rearrangePanes, .movePaneToNewTab, .movePaneToDrawer, .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom,
-            .fillScreen,
+            .rearrangePanes, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .toggleBottomDrawer,
+            .toggleRightDrawer,
+            .toggleZoom, .fillScreen,
             .toggleSidebar,
             .focusSidebar, .peekSidebar, .prevPane, .nextPane,
             .toggleToolFloat, .toggleRepoPicker, .newWorkspace, .createWorktree, .removeWorktree,
@@ -214,6 +216,7 @@ extension ReservedChord {
         case "move_pane_to_new_tab": self = .movePaneToNewTab
         case "move_pane_to_bottom_drawer": self = .movePaneToDrawer(.bottom)
         case "move_pane_to_right_drawer": self = .movePaneToDrawer(.right)
+        case "move_pane_to_scratch": self = .movePaneToScratch
         case "keep_awake": self = .keepAwake
         case "keep_awake_off": self = .turnOffKeepAwake
         case "keep_awake_until_agents_finish": self = .keepAwakeUntilAgentsFinish

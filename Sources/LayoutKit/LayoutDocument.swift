@@ -5,8 +5,9 @@ import Foundation
 public struct LayoutDocument: Codable, Equatable, Sendable {
     /// The server document's name.
     public static let name = "zenterm"
-    /// The schema a layout with agent-owned pages uses.
-    public static let currentSchema = 4
+    /// The schema a layout with a page in Scratch uses. An older app would drop that page on its next write.
+    public static let currentSchema = 5
+    private static let agentPageSchema = 4
     private static let pageSchema = 3
     /// The schema a document without a page is written in. An app that predates pages reads a page leaf as a
     /// pane with no terminal and writes a new shell over it, so a document holding a page is written newer than it reads.
@@ -58,23 +59,27 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         public var name: String?
         public var panes: Pane
         public var drawers: Drawers
+        /// What Scratch holds. An app that predates it drops a terminal here, which its `zen.tool` label still finds.
+        public var scratch: Terminal?
         public var floats: [Float]
         public var recipe: Recipe?
 
         public init(
-            key: UUID, name: String?, panes: Pane, drawers: Drawers, floats: [Float], recipe: Recipe? = nil
+            key: UUID, name: String?, panes: Pane, drawers: Drawers, scratch: Terminal? = nil, floats: [Float],
+            recipe: Recipe? = nil
         ) {
             self.key = key
             self.name = name
             self.panes = panes
             self.drawers = drawers
+            self.scratch = scratch
             self.floats = floats
             self.recipe = recipe
         }
 
-        /// Its pane tree's terminals in tree order, then its drawers', then its float panes'.
+        /// Its pane tree's terminals in tree order, then its drawers', Scratch's and its float panes'.
         public var terminals: [Terminal] {
-            panes.terminals + [drawers.bottom, drawers.right].compactMap { $0 } + floats.map(\.pane)
+            panes.terminals + [drawers.bottom, drawers.right, scratch].compactMap { $0 } + floats.map(\.pane)
         }
 
         public func mapTerminals(_ transform: (Terminal) -> Terminal) -> Tab {
@@ -82,6 +87,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
             tab.panes = panes.mapTerminals(transform)
             tab.drawers.bottom = drawers.bottom.map(transform)
             tab.drawers.right = drawers.right.map(transform)
+            tab.scratch = scratch.map(transform)
             tab.floats = floats.map { float in
                 var float = float
                 float.pane = transform(float.pane)
@@ -221,8 +227,10 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
     }
 
     public var schema: Int {
-        let pages = workspaces.lazy.flatMap(\.tabs).flatMap(\.terminals).compactMap(\.page)
-        if pages.contains(where: { $0.agentID != nil }) { return Self.currentSchema }
+        let tabs = workspaces.flatMap(\.tabs)
+        if tabs.contains(where: { $0.scratch?.page != nil }) { return Self.currentSchema }
+        let pages = tabs.lazy.flatMap(\.terminals).compactMap(\.page)
+        if pages.contains(where: { $0.agentID != nil }) { return Self.agentPageSchema }
         return pages.isEmpty ? Self.pagelessSchema : Self.pageSchema
     }
 
@@ -258,7 +266,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
         }
         let current: Data
         switch header.schema {
-        case pagelessSchema?, pageSchema?, currentSchema?: current = data
+        case pagelessSchema?, pageSchema?, agentPageSchema?, currentSchema?: current = data
         case 1?: current = try migratingSchemaOne(data)
         case let schema? where schema > currentSchema: throw Unreadable.newer(schema)
         default: throw Unreadable.schema(header.schema)

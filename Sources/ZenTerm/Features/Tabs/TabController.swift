@@ -621,7 +621,7 @@ final class TabController: NSObject {
     func rearrange(_ change: PaneRearrangement, pane token: Int) -> PaneRearrangeRefusal? {
         switch location(ofPane: token) {
         case .drawer?: return .drawer
-        case .float?: return .float
+        case .float?, .scratch?: return .float
         case .tree?, nil: break
         }
         return isZoomed ? .focusMode : paneCanvas.rearrange(change, token: token)
@@ -656,6 +656,11 @@ final class TabController: NSObject {
         let following = floats(following: token)
         guard let pane = releaseTiledOrDrawer(token) else { return nil }
         return (pane, following.compactMap(paneFloats.release))
+    }
+
+    // The float panes that follow a pane this tab does not hold, as Scratch's.
+    func releaseFloats(following token: Int) -> [PaneInTransit] {
+        floats(following: token).compactMap(paneFloats.release)
     }
 
     // One tiled, drawer or float pane, without the floats that follow it in a move by hand.
@@ -784,6 +789,35 @@ final class TabController: NSObject {
     }
 
     func closePageFloat() -> Bool { pageFloats.closeTopmost() }
+
+    // Tells whether a page this tab answers for is in Scratch, by the token it has there.
+    var scratchToken: ((PageSurface) -> Int?)?
+    var onScratchPageChanged: ((PageSurface) -> Void)?
+
+    func scratchHeader(
+        for page: PageSurface, folder: @escaping () -> URL?, onControl: @escaping (PaneHeader.Control) -> Void
+    ) -> PaneHeader {
+        page.delegate = self
+        return PagePanel(
+            controls: [.back, .reload] + ToolFloat.scratch.headerControls, workspace: openedCWD, folder: folder,
+            openPages: { [weak self] in self?.openPagesElsewhere?() ?? [] },
+            recent: paneCanvas.pageHistory, focusOpenPage: { [weak self] in self?.onFocusOpenPage?($0) },
+            openRecentPage: { [weak self] in self?.onOpenRecentPage?($0) }, onControl: onControl,
+            onAddressBegin: {}, onFocusRequest: {}
+        ).header(for: page)
+    }
+
+    func restoredScratchPage(_ stored: LayoutDocument.Page, in folder: URL?, record: PaneRecord) -> PaneInTransit {
+        let page = PageSurface(
+            folders: paneCanvas.pageFolders, markdown: MarkdownPage.renderer, baseStylesheet: PageTheme.base,
+            favicons: paneCanvas.pageFavicons, agentID: stored.agentID)
+        page.delegate = self
+        let token = NavRegistry.shared.mintToken(restoring: stored.token)
+        page.start(
+            loading: stored.url, in: folder, restoring: stored, token: token, on: machine(),
+            images: paneCanvas.pageImages)
+        return PaneInTransit(content: .page(page), token: token, cwd: folder, record: record)
+    }
 
     func openFloatPage(_ page: PageLaunch, cwd: URL?) -> Int {
         pageFloats.open(page, cwd: cwd ?? sessionCWD)
@@ -1498,7 +1532,7 @@ final class TabController: NSObject {
                     switch pane.location {
                     case .tree: false
                     case .drawer(let edge): openDrawers.contains(edge)
-                    case .float: pane.surfaceID == shownFloat
+                    case .float, .scratch: pane.surfaceID == shownFloat
                     }
                 guard isDrawn, let view = pane.surface?.view ?? pane.page?.view,
                     let chrome = PaneGeometry.chrome(of: view),
@@ -1523,7 +1557,7 @@ final class TabController: NSObject {
     func resize(token: Int, axis: SplitAxis, to size: PaneExtent) -> Result<CGRect, ResizeRefusal> {
         switch location(ofPane: token) {
         case .drawer?: return .failure(.drawer)
-        case .float?: return .failure(.float)
+        case .float?, .scratch?: return .failure(.float)
         case .tree?, nil: break
         }
         guard !isZoomed else { return .failure(.focusMode) }
@@ -1928,7 +1962,7 @@ extension TabController: PageSurfaceDelegate {
     func pageDidChange(_ page: PageSurface) {
         PageFailureView.reflect(page)
         paneCanvas.pageHistory.record(page)
-        guard let edge = drawerEdge(showing: page) else { return }
+        guard let edge = drawerEdge(showing: page) else { return onScratchPageChanged?(page) ?? () }
         refreshDrawerHeader(edge)
         onLayoutChanged?()
     }
@@ -1945,7 +1979,8 @@ extension TabController: PageSurfaceDelegate {
     func page(_ page: PageSurface, ended download: PageDownloads.Item) { paneCanvas.page(page, ended: download) }
 
     func pageDidFinishLoad(_ page: PageSurface) {
-        guard let edge = drawerEdge(showing: page), let token = drawers[edge]?.token else { return }
+        let drawer = drawerEdge(showing: page).flatMap { drawers[$0]?.token }
+        guard let token = drawer ?? scratchToken?(page) else { return }
         paneCanvas.keepImage(of: page, for: token)
     }
 

@@ -29,6 +29,12 @@ final class PaneMoveCommandTests: XCTestCase {
             ControlArgs(tab: "w1.t3", pane: 31, edge: .right))
     }
 
+    func test_aMoveTakesScratch_ofItsOwnTabOrAnother() throws {
+        XCTAssertEqual(try move("31", "--scratch").args, ControlArgs(pane: 31, scratch: true))
+        XCTAssertEqual(
+            try move("31", "--tab", "w1.t3", "--scratch").args, ControlArgs(tab: "w1.t3", pane: 31, scratch: true))
+    }
+
     func test_aMoveTakesExactlyOneWay_andAWorkspaceOnlyWithANewTab() {
         for words in [
             ["31"], ["31", "--dir", "left", "--tab", "w1.t3"], ["31", "--tab", "w1.t3", "--new-tab"],
@@ -36,6 +42,8 @@ final class PaneMoveCommandTests: XCTestCase {
             ["31", "--dir", "left", "--workspace", "api"], ["--new-tab"],
             ["31", "--dir", "left", "--drawer", "bottom"],
             ["31", "--new-tab", "--drawer", "bottom"], ["31", "--drawer", "left"],
+            ["31", "--scratch", "--drawer", "right"], ["31", "--scratch", "--new-tab"],
+            ["31", "--scratch", "--dir", "left"],
         ] {
             XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "move"] + words), "\(words)")
         }

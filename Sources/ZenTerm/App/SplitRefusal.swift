@@ -9,7 +9,7 @@ enum SplitRefusal {
         let token = place.pane.token
         switch place.pane.location {
         case .drawer: return ControlError(.badRequest, "Pane \(token) is a drawer, and a drawer does not split.")
-        case .float: return ControlError(.badRequest, "Pane \(token) is a float, and a float does not split.")
+        case .float, .scratch: return ControlError(.badRequest, "Pane \(token) is a float, and a float does not split.")
         case .tree: break
         }
         return place.window.splitRefusal(token, in: place.tab, axis: direction.axis).map {

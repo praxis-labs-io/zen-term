@@ -186,7 +186,7 @@ final class ControlTabMoveTests: WindowTestCase {
         let before = panes.map(HeldPane.init)
         XCTAssertEqual(
             panes.map { String(describing: $0.location) },
-            ["tree", "tree", "drawer(ZenTerm.DrawerEdge.bottom)", "float", "float"])
+            ["tree", "tree", "drawer(ZenTerm.DrawerEdge.bottom)", "float", "scratch"])
         let scratch = try XCTUnwrap(c.floats.scratch(in: moved)).token
         let started = spawned.count
         let addresses = Dictionary(

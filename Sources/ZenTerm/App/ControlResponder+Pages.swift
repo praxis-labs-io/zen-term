@@ -219,6 +219,7 @@ extension ControlResponder {
         case .tree: nil
         case .drawer: "a drawer"
         case .float: "a float"
+        case .scratch: "Scratch"
         }
     }
 

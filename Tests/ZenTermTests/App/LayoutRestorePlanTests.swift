@@ -189,7 +189,7 @@ final class LayoutRestorePlanTests: XCTestCase {
             "the deepest folder, the only folder, no folder, and a pane's terminal keeps the existing rules")
     }
 
-    func test_aScratchTerminalIsKeptForItsTab_andASecondOneForThatTabIsStray() throws {
+    func test_aScratchTerminalIsKeptForItsTab_andSoIsASecondOneForThatTab() throws {
         let app = try folder("app")
         let saved = workspace(app, tabs: [tab(leaf(app))])
         let tabKey = UUID()
@@ -206,8 +206,8 @@ final class LayoutRestorePlanTests: XCTestCase {
 
         let restore = LayoutRestore(document: Doc(workspaces: [saved]), live: live, views: [], configs: [])
 
-        XCTAssertEqual(restore.scratchByTab, [tabKey: live[0], otherKey: live[1]])
-        XCTAssertEqual(restore.strayScratch, ["s3"])
+        XCTAssertEqual(restore.scratchByTab, [tabKey: [live[0], live[2]], otherKey: [live[1]]])
+        XCTAssertEqual(restore.strayScratch, [])
         XCTAssertEqual(restore.orphans, [], "a Scratch terminal is never an orphan")
     }
 

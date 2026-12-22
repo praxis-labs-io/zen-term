@@ -35,8 +35,9 @@ final class WindowLayoutChange {
 
     func release() {
         for move in relocation.panes {
-            guard let tab = tab(at: move.from)?.controller, let token = token(of: move.pane, in: tab),
-                let pane = tab.release(only: token)
+            guard let (id, tab, _) = tab(at: move.from), let token = token(of: move.pane, in: tab, id),
+                let pane = owner.floats.scratch(in: id)?.token == token
+                    ? owner.floats.releaseScratch(in: id) : tab.release(only: token)
             else { continue }
             pane.surfaceID.map(owner.floats.hidePane)
             if move.crossesWindows {
@@ -69,6 +70,7 @@ final class WindowLayoutChange {
                 detach: layout.detach,
                 reattaching: { owner.controlCoordinator.reattaching($0, from: transit) },
                 adopting: { owner.controlCoordinator.adopting($0, from: transit) })
+            TabPlace.applyScratch(stored.scratch, to: id, in: owner, transit: transit, layout: layout)
         }
         settleReleased()
     }
@@ -111,11 +113,13 @@ final class WindowLayoutChange {
         return (id, controller, workspace)
     }
 
-    private func token(of pane: LayoutRelocation.Pane, in tab: TabController) -> Int? {
+    private func token(of pane: LayoutRelocation.Pane, in tab: TabController, _ id: TabID) -> Int? {
         switch pane {
         case .terminal(let address):
-            tab.paneHandles.first { $0.surface.flatMap(layout.address) == address }?.token
-        case .page(let token, _): tab.holdsPageInLayout(token: token) ? token : nil
+            owner.controlCoordinator.panes(in: id, of: tab).first { $0.surface.flatMap(layout.address) == address }?
+                .token
+        case .page(let token, _):
+            tab.holdsPageInLayout(token: token) || owner.floats.scratch(in: id)?.token == token ? token : nil
         }
     }
 
@@ -193,7 +197,7 @@ final class WindowLayoutChange {
         layout.detach(tab.allSurfaces + owner.floats.surfaces(in: id))
         for surface in tab.surfaceIDs { owner.attentionCoordinator.dropAgent(surface) }
         tab.shutdown(by: .agent, keepingPageImages: true)
-        owner.floats.shutdownScope(id, by: .agent)
+        owner.floats.shutdownScope(id, by: .agent, keepingPageImages: true)
     }
 
     private func end(_ pane: PaneInTransit) {

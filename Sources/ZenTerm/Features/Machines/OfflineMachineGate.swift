@@ -15,7 +15,9 @@ final class OfflineMachineGate {
         case closeFloat = "Close Float"
         case closeAgent = "Close Agent"
 
-        static func closing(_ pane: PaneHandle?) -> Action { pane?.location == .float ? .closeFloat : .close }
+        static func closing(_ pane: PaneHandle?) -> Action {
+            pane?.location == .float || pane?.location == .scratch ? .closeFloat : .close
+        }
     }
 
     // By machine id, which a rename keeps.

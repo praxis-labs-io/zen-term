@@ -144,21 +144,13 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             self?.attentionCoordinator.floatNotified(surface: surface, n, from: spec, owner: owner)
         }
         controller.onSurfaceEvent = { [weak self] surface, event in self?.report(surface, event) }
-        controller.paneHeaderContent = { [weak self] id, surface in self?.floatPaneHeader(id, surface) }
+        controlCoordinator.wireScratch(controller)
         controller.program = { [weak self] id, surface in
             self.map { AgentPanes.running(id, surface, in: $0.attentionCoordinator) }
         }
         controller.onHeaderControl = { [weak self] in self?.controlCoordinator.floatHeaderPressed($0) }
         return controller
     }()
-
-    private func floatPaneHeader(_ id: SurfaceID, _ surface: TerminalSurface) -> PaneHeader.Content? {
-        guard let found = pane(where: { $0.surfaceID == id }) else { return nil }
-        return PaneIdentity.header(
-            named: found.pane.record.name, running: AgentPanes.running(id, surface, in: attentionCoordinator),
-            directory: found.pane.cwd
-        )
-    }
 
     func requestCloseFloat() {
         if let pane = floats.shownPaneSurface {
@@ -596,7 +588,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     }
 
     private var modeTarget: (surface: TerminalSurface, host: TerminalModeHost)? {
-        if let shown = floats.shownTarget { return shown }
+        if floats.isOpen { return floats.shownTarget }
         guard let panel = activeController?.focusedScrollTarget else { return nil }
         return (panel.surface, panel.panel)
     }
@@ -1484,11 +1476,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         if address.isEmpty { controller(opened.tab)?.editAddress(ofPage: opened.pane) }
     }
 
-    func focusPage(_ token: Int, in tab: TabID) {
-        reveal(tab)
-        if floats.isOpen { closeFloatForTabChange() }
-        controller(tab)?.focusPane(token: token)
-    }
+    func focusPage(_ token: Int, in tab: TabID) { TabPlace(window: self, id: tab).focus(token: token) }
 
     func closeStakes(tab id: TabID, sparingWorkOf spared: Int? = nil) -> CloseStakes? {
         controlCoordinator.closeStakes(tab: id, sparingWorkOf: spared)
@@ -1595,9 +1583,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .closePane:
                 floats.close()
                 return
+            case .movePaneToScratch where floats.showsScratch: break
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
                 .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
-                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneToNewTab, .movePaneToDrawer:
+                .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneToNewTab, .movePaneToDrawer,
+                .movePaneToScratch:
                 toastFloatBlocked()
                 return
             case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
@@ -1639,7 +1629,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeDown: active?.resize(.down)
         case .rearrangePanes(let change):
             if !offline.refuses(activeWorkspace, .move) { active?.rearrange(change) }
-        case .movePaneToNewTab, .movePaneToDrawer: workspacesCoordinator.moveFocusedPane(chord)
+        case .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch: workspacesCoordinator.moveFocusedPane(chord)
         case .newTab: newTab()
         case .selectTab(let n):
             let idx = n - 1

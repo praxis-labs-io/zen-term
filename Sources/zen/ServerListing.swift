@@ -159,7 +159,9 @@ enum ServerListing {
             + [(tab.drawers.bottom, ListResult.Drawer.bottom), (tab.drawers.right, .right)].compactMap { pane, edge in
                 pane.map { ($0, PaneListing.Placement(drawer: edge, tabNamed: named)) }
             }
-            + tab.floats.map { ($0.pane, PaneListing.Placement(float: true, tabNamed: named)) }
+            + ([tab.scratch].compactMap(\.self) + tab.floats.map(\.pane)).map {
+                ($0, PaneListing.Placement(float: true, tabNamed: named))
+            }
         return placed.map { pane(of: $0, placement: $1, in: layout) }
     }
 

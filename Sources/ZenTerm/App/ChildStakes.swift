@@ -146,6 +146,8 @@ struct ChildStakes {
             guard let surface = pane.surface else { return true }
             if let shown = window.floats.shownPaneSurface, pane.surfaceID == shown { return true }
             return surface === window.floats.shownSurface
+        case .scratch:
+            return pane.surface.map { $0 === window.floats.shownSurface } ?? true
         }
     }
 
