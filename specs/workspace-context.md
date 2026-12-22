@@ -92,7 +92,18 @@ At each gate compare with a shell, a Page and a short message. Count manual look
 
 ## Discussion threads: agent-made panes
 
-What would ZenTerm give an agent so it can build the pane a task needs, without ZenTerm having to know that kind of pane in advance? These threads are separate questions to revisit, not a build plan or a set of commitments. The decision handoff above explores one of them.
+These threads are separate questions to revisit, not a build plan or a set of commitments. The decision handoff above explores one of them.
+
+> What capabilities would make it easier for an agent to construct exactly the pane you need, without us having to anticipate what that pane is?
+>
+> 1. An established lifecycle for temporary agent-created interfaces.
+> 2. A reliable, permissioned communication channel between a page and its owning agent.
+> 3. Structured delivery of human decisions back to the agent.
+> 4. Workspace-aware storage for interfaces that should survive a session.
+> 5. Explicit ownership between an agent, its processes and its presentation surfaces.
+> 6. A way to promote a useful temporary interface into a reusable workspace tool.
+> 7. Clear privacy and permission boundaries around human-only interactions.
+> 8. Consistent discovery and recovery of the work an agent has left for you.
 
 ### 1. A lifecycle for temporary interfaces
 
