@@ -133,7 +133,7 @@ final class TabPaneTransferTests {
     }
 
     @Test func aMoveEndsFocusModeInTheTabItLeaves_andAZoomedTargetRefuses() throws {
-        source.tab.focusPane(token: try token("b", in: source.tab))
+        source.tab.focusPane(token: try token("c", in: source.tab))
         source.tab.toggleZoom()
         source.settle()
         try #require(source.tab.isZoomed)
