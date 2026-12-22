@@ -1,0 +1,205 @@
+import Foundation
+import LayoutKit
+import ServerKit
+import TabKit
+import TerminalKit
+
+// One window's part of an incoming layout: `release`, then `place`, then `close`, each run on every window in turn.
+@MainActor
+final class WindowLayoutChange {
+    let owner: WindowController
+    private let layout: IncomingLayout
+    private let relocation: LayoutRelocation
+    private let transit: LayoutTransit
+    private let listed: [UUID: LayoutDocument.Workspace]
+    private let open: [WorkspaceController]
+    private let openTabs: [TabID]
+    private let showing: WorkspaceController
+    private let shownTab: TabID?
+    private var released: [(id: LayoutRelocation.Pane, pane: PaneInTransit)] = []
+    private var movedTabs: Set<TabID> = []
+
+    init(owner: WindowController, layout: IncomingLayout, relocation: LayoutRelocation, transit: LayoutTransit) {
+        self.owner = owner
+        self.layout = layout
+        self.relocation = relocation
+        self.transit = transit
+        listed = Dictionary(layout.workspaces.map { ($0.key, $0) }) { first, _ in first }
+        open = owner.workspaces.filter { $0.machineID == layout.machine && $0.isRecordedInLayout }
+        openTabs = open.flatMap(\.tabIDs)
+        showing = owner.activeWorkspace
+        shownTab = owner.activeWorkspace.activeID
+    }
+
+    // Answers each Scratch another window's tab is to take, by tab key.
+    func release() -> [(UUID, LiveTerminal)] {
+        for move in relocation.panes {
+            guard let tab = tab(at: move.from)?.controller, let token = token(of: move.pane, in: tab),
+                let pane = tab.release(only: token)
+            else { continue }
+            pane.surfaceID.map(owner.floats.hidePane)
+            if move.crossesWindows {
+                letGo(pane)
+            } else {
+                transit.hold(pane, as: move.pane)
+                released.append((move.pane, pane))
+            }
+        }
+        return relocation.tabs.filter(\.crossesWindows).compactMap { move in
+            tab(at: move.tab).flatMap { letGo($0.controller, tab: $0.id, in: $0.workspace.folder) }
+        }
+    }
+
+    func place(opening: [LayoutRestore.RestoredWorkspace]) {
+        placeMovedTabs(opening: opening)
+        for workspace in open {
+            guard let layout = listed[workspace.key] else { continue }
+            workspace.pinnedName = layout.pinnedName
+            openNewTabs(of: layout, in: workspace)
+        }
+        for id in openTabs {
+            guard let workspace = owner.workspace(of: id), let tab = workspace.controller(id),
+                let stored = listed[workspace.key]?.tabs.first(where: { $0.key == tab.key })
+            else { continue }
+            tab.apply(
+                stored, floatArea: owner.floatPaneSize, transit: transit, address: layout.address,
+                detach: layout.detach,
+                reattaching: { owner.controlCoordinator.reattaching($0, from: transit) },
+                adopting: { owner.controlCoordinator.adopting($0, from: transit) })
+        }
+        settleReleased()
+    }
+
+    func close() {
+        for workspace in open {
+            let keys = listed[workspace.key]?.tabs.map(\.key) ?? []
+            for id in goneTabs(of: workspace, keeping: Set(keys)) {
+                layout.detach((workspace.controller(id)?.allSurfaces ?? []) + owner.floats.surfaces(in: id))
+                owner.removeTab(id, by: .agent)
+            }
+            if workspace.tabIDs.isEmpty { owner.closeWorkspace(workspace, by: .agent) }
+            workspace.arrange(keys)
+        }
+        if let shownTab, movedTabs.contains(shownTab), owner.activeWorkspace === showing {
+            owner.workspacesCoordinator.showActiveTab()
+        }
+        owner.workspacesCoordinator.arrange(
+            WorkspaceOrder.arranging(owner.workspaces, by: layout.workspaces.map(\.key)))
+        owner.refreshWorkspaceNames()
+        owner.renderTabBar()
+        guard !released.isEmpty else { return }
+        owner.attentionCoordinator.renderAttention()
+        owner.attentionCoordinator.renderAgents()
+    }
+
+    // The showing tab goes last, so a workspace that closes never shows its other tabs on the way.
+    private func goneTabs(of workspace: WorkspaceController, keeping keys: Set<UUID>) -> [TabID] {
+        let gone = workspace.tabIDs.filter { id in workspace.controller(id).map { !keys.contains($0.key) } ?? true }
+        return gone.filter { $0 != workspace.activeID } + gone.filter { $0 == workspace.activeID }
+    }
+
+    private func tab(
+        at place: LayoutRelocation.Place
+    ) -> (id: TabID, controller: TabController, workspace: WorkspaceController)? {
+        guard let workspace = open.first(where: { $0.key == place.workspace }),
+            let id = workspace.tabIDs.first(where: { workspace.controller($0)?.key == place.tab }),
+            let controller = workspace.controller(id)
+        else { return nil }
+        return (id, controller, workspace)
+    }
+
+    private func token(of pane: LayoutRelocation.Pane, in tab: TabController) -> Int? {
+        switch pane {
+        case .terminal(let address):
+            tab.paneHandles.first { $0.drawer == nil && $0.surface.flatMap(layout.address) == address }?.token
+        case .page(let token, _): tab.isTreePane(token: token) ? token : nil
+        }
+    }
+
+    private func placeMovedTabs(opening: [LayoutRestore.RestoredWorkspace]) {
+        let coordinator = owner.workspacesCoordinator
+        let moves = relocation.tabs.filter { !$0.crossesWindows }.compactMap { move in
+            tab(at: move.tab).map { (id: $0.id, key: move.tab.tab, source: $0.workspace, to: move.to) }
+        }
+        movedTabs = Set(moves.map(\.id))
+        if let shownTab, movedTabs.contains(shownTab) { coordinator.dismissOverShowingTab() }
+        for move in moves {
+            guard let target = open.first(where: { $0.key == move.to }) else { continue }
+            coordinator.hand(move.id, from: move.source, to: target) { target.receive($0, as: move.id) }
+        }
+        for restored in opening {
+            let arriving = moves.filter { $0.to == restored.layout.key }.map { ($0.key, $0.id) }
+            _ = owner.controlCoordinator.restoreWorkspace(
+                restored, receiving: Dictionary(arriving) { first, _ in first }, transit: transit)
+        }
+    }
+
+    // Tabs that are gone keep their place until `close`, so closing one shows its neighbor.
+    private func openNewTabs(of stored: LayoutDocument.Workspace, in workspace: WorkspaceController) {
+        let restored = layout.gaining[workspace.key]
+        let shown = workspace.tabIDs.compactMap { workspace.controller($0)?.key }
+        for tab in stored.tabs where !shown.contains(tab.key) {
+            let id = owner.mintTabID()
+            workspace.append(id)
+            let resolved = restored?.layout.tabs.first { $0.key == tab.key } ?? tab
+            let recipe = MachineRecipes.recipe(of: tab, in: workspace, restored: restored)
+            owner.controlCoordinator.restoreTab(
+                resolved, as: id, in: workspace, config: recipe.config, recipeTab: recipe.tab, transit: transit)
+        }
+        var order = stored.tabs.map(\.key)
+        let listed = Set(order)
+        for (index, key) in shown.enumerated() where !listed.contains(key) {
+            order.insert(key, at: min(index, order.count))
+        }
+        workspace.arrange(order)
+    }
+
+    // A pane no tab took ends here, detached first so its terminal keeps running.
+    private func settleReleased() {
+        for (id, pane) in released {
+            if let left = transit.take(id) {
+                end(left)
+                continue
+            }
+            guard let tab = owner.pane(token: pane.token)?.tab ?? owner.page(token: pane.token)?.tab,
+                let workspace = owner.workspace(of: tab), let controller = workspace.controller(tab)
+            else { continue }
+            owner.workspacesCoordinator.settle([pane], in: tab, of: workspace)
+            owner.layOutUnmounted(controller)
+        }
+    }
+
+    private func letGo(_ pane: PaneInTransit) {
+        pane.content.terminal.flatMap(layout.address).map { transit.letGo(token: pane.token, of: $0) }
+        end(pane)
+    }
+
+    // Leaves the tab with nothing in it, for `close` to remove.
+    private func letGo(_ tab: TabController, tab id: TabID, in folder: URL) -> (UUID, LiveTerminal)? {
+        if id == shownTab { owner.workspacesCoordinator.dismissOverShowingTab() }
+        for pane in owner.controlCoordinator.panes(in: id, of: tab) {
+            pane.surface.flatMap(layout.address).map { transit.letGo(token: pane.token, of: $0) }
+        }
+        let scratch = owner.floats.scratch(in: id).flatMap { pane in
+            pane.surface.flatMap(layout.address).map { at in
+                LiveTerminal(
+                    address: at, cwd: (pane.cwd ?? folder).path,
+                    labels: [ServerLabel.pane: String(pane.token)])
+            }
+        }
+        layout.detach(tab.allSurfaces + owner.floats.surfaces(in: id))
+        for surface in tab.surfaceIDs { owner.attentionCoordinator.dropAgent(surface) }
+        tab.shutdown(by: .agent, keepingPageImages: true)
+        owner.floats.shutdownScope(id, by: .agent)
+        return scratch.map { (tab.key, $0) }
+    }
+
+    private func end(_ pane: PaneInTransit) {
+        pane.content.terminal.map { layout.detach([$0]) }
+        pane.content.end(by: .agent)
+        NavRegistry.shared.unregister(token: pane.token)
+        pane.surfaceID.map { owner.attentionCoordinator.release([$0]) }
+        for workspace in owner.workspaces { workspace.recipeReadEnded(panes: [pane.token]) }
+        owner.controlCoordinator.paneTokensReleased([pane.token])
+    }
+}

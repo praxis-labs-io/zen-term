@@ -129,7 +129,7 @@ final class TabControllerSurfaceStartTests {
         #expect(controller.treePane(showing: "air/t4", of: addressOf) == nil)
     }
 
-    @Test func aTreeTakingTheTerminalAFloatShows_detachesAndClosesTheFloat_andReattachesTheTerminalInTheTree() throws {
+    @Test func aTreeTakingTheTerminalAFloatShows_takesTheFloatsLiveSurface_underItsToken() throws {
         let controller = makeController()
         controller.start()
         controller.view.layoutSubtreeIfNeeded()
@@ -145,23 +145,41 @@ final class TabControllerSurfaceStartTests {
                 axis: .vertical, ratio: 0.5, a: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: "air/t1")),
                 b: .leaf(LayoutDocument.Terminal(cwd: nil, terminal: "air/t9"))),
             drawers: LayoutDocument.Drawers(bottom: nil, right: nil), floats: [])
+        let transit = LayoutTransit()
+        let before = starts.count
         var detached: [TerminalSurface] = []
-        var reattached: [String?] = []
-        var tokens: [Int?] = []
+        transit.hold(try #require(controller.release(only: float.token)), as: .terminal("air/t9"))
 
         controller.apply(
-            split, floatArea: NSSize(width: 800, height: 500), address: addressOf, detach: { detached += $0 },
-            reattaching: { terminal in
-                reattached.append(terminal.terminal)
-                tokens.append(terminal.pane)
-                return terminal
-            }, adopting: { $0 })
+            split, floatArea: NSSize(width: 800, height: 500), transit: transit, address: addressOf,
+            detach: { detached += $0 }, reattaching: { $0 }, adopting: { $0 })
 
-        #expect(detached.count == 1 && detached.first === float.surface, "the float's terminal stayed attached to it")
+        #expect(detached.isEmpty)
+        #expect(starts.count == before, "the split's pane started again")
         #expect(!controller.paneHandles.contains { $0.location == .float }, "the float stayed open beside the split")
-        #expect(reattached == ["air/t9"], "the split's pane started a fresh shell, or the kept pane reattached")
-        #expect(tokens == [float.token], "the pane the float handed over took a new id")
-        #expect(controller.paneHandles.filter { $0.location == .tree }.map(\.token).contains(float.token))
+        let docked = try #require(controller.treePane(showing: "air/t9", of: addressOf))
+        #expect(docked.surface === float.surface)
+        #expect(docked.token == float.token)
+        #expect(docked.surfaceID == float.surfaceID)
+    }
+
+    @Test func aTabWhoseLastPaneLeft_fillsItsTree_whenTheDocumentNamesAPaneWithNoTerminalYet() throws {
+        let controller = makeController()
+        controller.start()
+        let last = try #require(controller.paneHandles.first)
+        let left = try #require(controller.release(only: last.token))
+        defer { left.content.end(by: .agent) }
+        let before = starts.count
+
+        controller.apply(
+            LayoutDocument.Tab(
+                key: controller.key, name: nil, panes: .leaf(LayoutDocument.Terminal(cwd: nil)),
+                drawers: LayoutDocument.Drawers(), floats: []),
+            floatArea: NSSize(width: 800, height: 500), address: { _ in nil }, detach: { _ in },
+            reattaching: { $0 }, adopting: { $0 })
+
+        #expect(starts.count == before + 1, "the tab kept a leaf with nothing in it")
+        #expect(controller.paneHandles.count == 1)
     }
 
     @Test func anotherWritersFloatAndDrawers_openHiddenOnTheirAddresses_once() throws {

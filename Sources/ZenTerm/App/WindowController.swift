@@ -796,7 +796,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
     func makeController(
         cwd: URL?, key: UUID = UUID(), in workspace: WorkspaceController, command: PaneProgram? = nil,
         config ws: Workspace? = nil, tab index: Int? = 0, restoring layout: LayoutDocument.Pane? = nil,
-        focusedPane: Int = 0, mainPane: Int? = 0, page: PageLaunch? = nil, arriving: PaneInTransit? = nil
+        focusedPane: Int = 0, mainPane: Int? = 0, page: PageLaunch? = nil, arriving: PaneInTransit? = nil,
+        transit: LayoutTransit? = nil
     ) -> TabController {
         let tab = index.flatMap { index in ws.flatMap { $0.tabs.indices.contains(index) ? $0.tabs[index] : nil } }
         let mainCommand =
@@ -805,7 +806,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         let c = TabController(
             key: key, initialCWD: cwd, initialCommand: mainCommand, env: ws?.env ?? [:], restoring: layout,
             focusedPane: focusedPane, mainPane: mainPane, backingScale: window.backingScaleFactor, initialPage: page,
-            arriving: arriving, isCovered: { [weak self] in self?.isTabCovered ?? false },
+            arriving: arriving, transit: transit, isCovered: { [weak self] in self?.isTabCovered ?? false },
             machine: { ShellMachine.on(id, among: machines()) },
             floatMachine: { ShellMachine.ofFloat(at: $0, inTabOn: id, among: machines()) },
             startSurface: workspacesCoordinator.surfaceStart(tab: key, madeIn: workspace),
@@ -1555,15 +1556,6 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
 
     func adopt(_ orphan: LayoutRestore.Orphan, into placement: OrphanPlacement) -> Bool {
         controlCoordinator.adopt(orphan, into: placement)
-    }
-
-    func apply(
-        _ layouts: [LayoutDocument.Workspace], on machine: String?, opening: [LayoutRestore.RestoredWorkspace] = [],
-        gaining: [UUID: LayoutRestore.RestoredWorkspace] = [:], address: (TerminalSurface) -> String?,
-        detach: ([TerminalSurface]) -> Void
-    ) {
-        controlCoordinator.apply(
-            layouts, on: machine, opening: opening, gaining: gaining, address: address, detach: detach)
     }
 
     func layoutView(address: (TerminalSurface) -> String?) -> LayoutViewMemory.Window {

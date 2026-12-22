@@ -354,7 +354,7 @@ final class TabController: NSObject {
         key: UUID = UUID(), initialCWD: URL?, initialCommand: PaneProgram? = nil, env: [String: String] = [:],
         restoring layout: LayoutDocument.Pane? = nil, focusedPane: Int = 0, mainPane: Int? = 0,
         backingScale: CGFloat? = nil, initialPage: PageLaunch? = nil, arriving: PaneInTransit? = nil,
-        isCovered: @escaping () -> Bool = { false },
+        transit: LayoutTransit? = nil, isCovered: @escaping () -> Bool = { false },
         machine: @escaping () -> ShellMachine = { .thisMac },
         floatMachine: @escaping (String) -> ShellMachine? = { _ in nil },
         makeSurface: @escaping () -> TerminalSurface = TerminalSurfaceFactory.make,
@@ -373,7 +373,8 @@ final class TabController: NSObject {
         paneCanvas = PaneCanvasController(
             initialCWD: initialCWD, initialCommand: initialCommand, env: env, restoring: layout,
             focusedPane: focusedPane, mainPane: initialPage == nil && arriving == nil ? mainPane : nil,
-            backingScale: backingScale, initialPage: initialPage, arriving: arriving, isCovered: isCovered,
+            backingScale: backingScale, initialPage: initialPage, arriving: arriving, transit: transit,
+            isCovered: isCovered,
             machine: machine, makeSurface: makeSurface, startSurface: startSurface)
         paneCanvas.pageFolders = pageFolders
         paneFloats = PaneFloats(
@@ -446,28 +447,19 @@ final class TabController: NSObject {
 
     func start() { paneCanvas.start() }
 
-    // A float showing a terminal the tree now holds, as another Mac placed it, hands that terminal to the tree.
+    // `transit` holds the live panes this tab takes from elsewhere, or from its own floats.
     func apply(
-        _ tab: LayoutDocument.Tab, floatArea: NSSize, address: (TerminalSurface) -> String?,
-        detach: ([TerminalSurface]) -> Void, reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
+        _ tab: LayoutDocument.Tab, floatArea: NSSize, transit: LayoutTransit? = nil,
+        address: (TerminalSurface) -> String?, detach: ([TerminalSurface]) -> Void,
+        reattaching: (LayoutDocument.Terminal) -> LayoutDocument.Terminal,
         adopting: (LayoutDocument.Terminal) -> LayoutDocument.Terminal
     ) {
         pinnedTitle = tab.name
-        let inTree = Set(tab.panes.terminals.compactMap(\.terminal))
-        let moving = paneFloats.handles.compactMap { float in
-            float.surface.flatMap(address).flatMap { inTree.contains($0) ? (float, $0) : nil }
-        }
-        let movedTokens = Dictionary(moving.map { ($0.1, $0.0.token) }) { first, _ in first }
-        if !moving.isEmpty { detach(moving.compactMap(\.0.surface)) }
-        for (float, _) in moving { paneFloats.close(token: float.token, by: .agent) }
         let attached = Set(paneCanvas.allSurfaces.compactMap(address))
         let panes = tab.panes.mapTerminals { terminal in
-            guard terminal.terminal.map(attached.contains) != true else { return terminal }
-            var moved = terminal
-            if moved.pane == nil { moved.pane = terminal.terminal.flatMap { movedTokens[$0] } }
-            return reattaching(moved)
+            terminal.terminal.map(attached.contains) == true ? terminal : reattaching(terminal)
         }
-        paneCanvas.apply(panes, address: address, detach: detach)
+        paneCanvas.apply(panes, transit: transit, address: address, detach: detach)
         if let recipe = tab.recipe { paneCanvas.mainPaneIndex = recipe.mainPane }
         let stored: [(DrawerEdge, LayoutDocument.Terminal?)] = [
             (.bottom, tab.drawers.bottom), (.right, tab.drawers.right),
@@ -497,7 +489,8 @@ final class TabController: NSObject {
         }
         for float in tab.floats {
             guard let pane = unshown(float.pane) else { continue }
-            restoreFloats([LayoutDocument.Float(pane: adopting(pane))], in: floatArea)
+            let stored = transit?.holds(pane) == true ? pane : adopting(pane)
+            restoreFloats([LayoutDocument.Float(pane: stored)], in: floatArea, transit: transit)
         }
     }
 
@@ -524,8 +517,12 @@ final class TabController: NSObject {
         drawers[edge]?.record = record
     }
 
-    func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize) {
+    func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize, transit: LayoutTransit? = nil) {
         for float in floats {
+            if let arrived = transit?.take(float.pane) {
+                paneFloats.receive(arrived)
+                continue
+            }
             let token = openFloatPane(
                 running: nil, cwd: float.pane.cwd.map { URL(fileURLWithPath: $0) }, in: area,
                 restoring: float.pane.pane, terminal: float.pane.terminal)
@@ -614,6 +611,11 @@ final class TabController: NSObject {
         let following = floats(following: token)
         guard let pane = paneCanvas.release(token: token) else { return nil }
         return (pane, following.compactMap(paneFloats.release))
+    }
+
+    // One tiled or float pane, without the floats that follow it in a move by hand.
+    func release(only token: Int) -> PaneInTransit? {
+        paneFloats.release(token: token) ?? paneCanvas.release(token: token)
     }
 
     func receive(_ pane: PaneInTransit, floats: [PaneInTransit]) -> Bool {

@@ -209,9 +209,11 @@ final class ControlTabMoveTests: WindowTestCase {
         ).windows.flatMap(\.workspaces)
         var detached: [ObjectIdentifier] = []
 
-        c.apply(
-            stored.workspaces, on: nil, gaining: Dictionary(uniqueKeysWithValues: gaining.map { ($0.layout.key, $0) }),
-            address: address, detach: { detached += $0.map { ObjectIdentifier($0) } })
+        IncomingLayout(
+            workspaces: stored.workspaces, machine: nil,
+            gaining: Dictionary(uniqueKeysWithValues: gaining.map { ($0.layout.key, $0) }), address: address,
+            detach: { detached += $0.map { ObjectIdentifier($0) } }
+        ).apply(to: [c], openingIn: c)
 
         XCTAssertFalse(source.controllers.contains { $0.key == tab.key }, "the source still has the tab")
         XCTAssertEqual(target.controllers.filter { $0.key == tab.key }.count, 1)
@@ -254,10 +256,11 @@ final class ControlTabMoveTests: WindowTestCase {
         let restored = LayoutRestore(
             document: LayoutDocument(workspaces: workspaces), live: live, views: [], configs: [], repoRoot: { _ in nil }
         ).windows.flatMap(\.workspaces)
-        c.apply(
-            workspaces, on: nil, opening: restored.filter { $0.layout.key == opened },
+        IncomingLayout(
+            workspaces: workspaces, machine: nil, opening: restored.filter { $0.layout.key == opened },
             gaining: Dictionary(uniqueKeysWithValues: restored.map { ($0.layout.key, $0) }), address: address,
-            detach: { _ in })
+            detach: { _ in }
+        ).apply(to: [c], openingIn: c)
     }
 
     func test_anotherMacsMoveOfTheLastTab_closesTheWorkspaceItLeft_andKeepsTheTab() throws {
