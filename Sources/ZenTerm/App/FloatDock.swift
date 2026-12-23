@@ -46,22 +46,27 @@ struct FloatDock {
 }
 
 extension FloatDock.Refusal {
-    var message: String {
+    var message: String { message(breakingAt: " ") }
+
+    var toast: ToastContent {
+        ToastContent(variant: .warning, title: "Dock Float", message: message(breakingAt: "\n"))
+    }
+
+    private func message(breakingAt br: String) -> String {
         switch self {
         case .notAgentFloat: "Open a float pane, then dock it."
         case .notStarted: "The float's terminal has not started."
-        case .focusMode: "The tab is in Focus Mode. Exit Focus Mode, then dock the float."
+        case .focusMode: "The tab is in Focus Mode.\(br)Exit Focus Mode, then dock the float."
         case .otherMachine(let machine):
-            "The float runs on \(machine ?? "this Mac"). A tab's panes all run on its workspace's machine."
+            "The float runs on \(machine ?? "this Mac").\(br)A tab's panes all run on\(br)its workspace's machine."
         case .noRoom:
-            "The tab has no room for another pane. Each pane needs \(Int(PaneFloor.width)) pt of width and "
-                + "\(Int(PaneFloor.height)) pt of height."
+            "The tab has no room for another pane.\(br)Each pane needs \(Int(PaneFloor.width)) pt of width\(br)"
+                + "and \(Int(PaneFloor.height)) pt of height."
         case .serverNeedsUpdate(let machine):
-            "ZenTerm Server on \(machine ?? "this Mac") is older than this app. Update it, then dock the float."
-        case .serverFailed(let detail): "The server did not let the float outlive its parent: \(detail)"
+            "ZenTerm Server on \(machine ?? "this Mac")\(br)is older than this app.\(br)Update it, then dock the float."
+        case .serverFailed(let detail):
+            "The server did not let the float\(br)outlive its parent:\(br)\(detail)"
         case .closed: "The float closed before it docked."
         }
     }
-
-    var toast: ToastContent { ToastContent(variant: .warning, title: "Dock Float", message: message) }
 }

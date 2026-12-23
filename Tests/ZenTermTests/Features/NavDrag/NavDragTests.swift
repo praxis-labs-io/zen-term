@@ -13,7 +13,6 @@ final class NavDragTests {
     private var shown: [NavDropPlan.Place] = []
     private let frame = CGRect(x: 0, y: 0, width: 100, height: 20)
 
-    // A chip at each hundred points: the first holds tab 1, the second tab 2, and the rest is empty.
     private func drag() -> NavDrag {
         NavDrag(
             over: host, clock: clock,
