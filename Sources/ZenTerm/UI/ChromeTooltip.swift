@@ -30,7 +30,7 @@ final class ChromeTooltip: HoverCardView {
             case .title: Self.makeTitleLabel(label)
             }
         super.init(frame: .zero)
-        if style == .title { layer?.cornerRadius = ChromeMetrics.Radius.control }
+        if style == .title || tone != .card { layer?.cornerRadius = ChromeMetrics.Radius.control }
         var views: [NSView] = [labelField]
         var leadingInset = ChromeMetrics.Spacing.controlInset
         if let process {
