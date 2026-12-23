@@ -195,7 +195,7 @@ final class TabRearrangeTests {
         case .sameTab: .sameDrawer
         case .sameDrawer: .sameScratch
         case .sameScratch: .onlyPane
-        case .onlyPane: .otherMachine("studio")
+        case .onlyPane: .otherMachine("drews-macbook-pro-16.local")
         case .otherMachine: .offline("studio")
         case .offline: .focusMode
         case .focusMode: .noRoom
@@ -205,7 +205,7 @@ final class TabRearrangeTests {
         case .noParent: .parentClosed
         case .parentClosed: .parentAgentEnded
         case .parentAgentEnded: .otherWindow
-        case .otherWindow: .serverNeedsUpdate(machine: "studio")
+        case .otherWindow: .serverNeedsUpdate(machine: "drews-macbook-pro-16.local")
         case .serverNeedsUpdate: .serverFailed("The request timed out.")
         case .serverFailed: .serverUnconfirmed
         case .serverUnconfirmed: .endsWithParentNow(after: .noRoom)

@@ -52,7 +52,7 @@ extension PaneMove.Refusal {
         case .sameScratch: "The pane is already in Scratch."
         case .onlyPane: "The pane is the only one in its tab,\(br)so a new tab would hold what this one does."
         case .otherMachine(let machine):
-            "That workspace is on \(machine ?? "this Mac"),\(br)and a pane cannot move to another machine."
+            "That workspace is on\(br)\(machine ?? "this Mac"), and a pane\(br)cannot move to another machine."
         case .offline(let machine): OfflineRefusal.message(machine, breakingAt: br)
         case .focusMode: "That tab is in Focus Mode.\(br)Exit Focus Mode there, then move the pane."
         case .noRoom:
@@ -65,7 +65,7 @@ extension PaneMove.Refusal {
         case .parentAgentEnded: "The agent that started this pane has ended,\(br)so it has no float to move to."
         case .otherWindow: "A pane cannot move to another window."
         case .serverNeedsUpdate(let machine):
-            "ZenTerm Server on \(machine ?? "this Mac")\(br)is older than this app.\(br)Update it, then move the pane."
+            "ZenTerm Server on\(br)\(machine ?? "this Mac") is older than\(br)this app. Update it, then move the pane."
         case .serverFailed(let detail):
             "The server did not let the pane\(br)end with its parent:\(br)\(detail)"
         case .serverUnconfirmed: "The server did not answer.\(br)The pane may already end with its parent."
