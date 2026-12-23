@@ -5,7 +5,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// A layout 1000 by 600 with a gap of 8: a beside a column that holds b over c.
 @Suite(.leakChecked)
 struct PaneDropAreasTests {
     private let a = PaneID(1)

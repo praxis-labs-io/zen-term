@@ -4,7 +4,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// A window 800 by 600, measured from its top left, and a tooltip 120 by 24.
 @Suite(.leakChecked)
 @MainActor
 struct DragTooltipTests {

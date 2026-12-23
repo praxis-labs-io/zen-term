@@ -5,8 +5,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// A nav 200 wide over a bar at y 600. Workspace 1 heads worktrees 2 and 3, a closed workspace heads worktree 5, and
-// workspace 7 is on another machine. The bar shows workspace 1's tabs 10, 11 and 12, each 100 wide.
 @Suite(.leakChecked)
 @MainActor
 struct NavDropPlanTests {

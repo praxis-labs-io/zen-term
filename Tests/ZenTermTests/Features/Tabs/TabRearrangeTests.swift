@@ -7,7 +7,6 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-// The spec's worked example: a row of a, b and a column that holds c over d.
 @Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class TabRearrangeTests {
@@ -47,7 +46,6 @@ final class TabRearrangeTests {
 
     private var layout: String { Self.text(tab.layout(address: address).panes) }
 
-    // A row reads [a b], a column {a b}, and a chain on one axis as the one run it draws.
     private static func text(_ pane: LayoutDocument.Pane) -> String {
         guard case .split(let axis, _, _, _) = pane else { return pane.terminals.first?.terminal ?? "?" }
         let members = run(pane, on: axis).map(text).joined(separator: " ")
@@ -176,11 +174,26 @@ final class TabRearrangeTests {
         #expect(shown.panes == saved)
     }
 
+    private static func dockRefusal(after refusal: FloatDock.Refusal) -> FloatDock.Refusal? {
+        switch refusal {
+        case .notAgentFloat: .notStarted
+        case .notStarted: .focusMode
+        case .focusMode: .otherMachine("studio")
+        case .otherMachine: .noRoom
+        case .noRoom: .serverNeedsUpdate(machine: "studio")
+        case .serverNeedsUpdate: .serverFailed("The request timed out.")
+        case .serverFailed: .closed
+        case .closed: nil
+        }
+    }
+
     @Test func theRefusalToastsFitWithoutWrapping() {
+        let docks = sequence(first: FloatDock.Refusal.notAgentFloat, next: Self.dockRefusal(after:))
         let toasts =
             [PaneRearrangeRefusal.tooSmall, .drawer].map {
                 TabController.rearrangeRefusedToast($0, .equalizeAll)
             } + PaneRearrangement.allCases.map { TabController.zoomBlockedToast($0.verb) }
+            + docks.map(\.toast)
         for line in toasts.compactMap(\.message).flatMap({ $0.split(separator: "\n") }) {
             let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
             #expect(width <= ToastView.messageMaxWidth, "wraps at \(Int(width))pt: \(line)")
