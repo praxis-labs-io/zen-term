@@ -60,7 +60,7 @@ final class HostWindow: NSWindow {
         )
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
-        isMovable = false
+        isMovableByWindowBackground = true
         contentMinSize = Self.minimumContentSize
         tabbingMode = .disallowed
         isReleasedWhenClosed = false
@@ -130,47 +130,6 @@ final class HostWindow: NSWindow {
         default: break
         }
         super.sendEvent(event)
-    }
-
-    // The window moves only from here. Left to AppKit, the titlebar's strip moves it under a press on a pane header
-    // in the top row, whatever that view answers.
-    override func mouseDown(with event: NSEvent) {
-        guard Self.movesWindow(pressOn: contentView?.superview?.hitTest(event.locationInWindow)) else {
-            return super.mouseDown(with: event)
-        }
-        let isOnTitlebar = titlebarContainer?.frame.contains(event.locationInWindow) ?? false
-        guard event.clickCount == 2, isOnTitlebar else { return move(from: event) }
-        switch TitlebarDoubleClick(setting: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
-        case .zoom: zoom(nil)
-        case .minimize: miniaturize(nil)
-        case .nothing: break
-        }
-    }
-
-    // `performDrag` moves only a movable window, and it may return before the move ends, with no `mouseUp` after
-    // it. So the window is movable from this press until the button is up, and never while a pane header can be pressed.
-    private func move(from event: NSEvent) {
-        isMovable = true
-        performDrag(with: event)
-        moveWatch?.invalidate()
-        let watch = Timer(timeInterval: Self.buttonCheck, repeats: true) { [weak self] timer in
-            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
-            timer.invalidate()
-            MainActor.assumeIsolated { self?.isMovable = false }
-        }
-        RunLoop.main.add(watch, forMode: .common)
-        moveWatch = watch
-    }
-
-    private var moveWatch: Timer?
-
-    // Sooner than a person can press again after a release.
-    private static let buttonCheck: TimeInterval = 1.0 / 60
-
-    // A pane's card is the pane's all the way through: its padding hits plain views that answer true themselves.
-    static func movesWindow(pressOn view: NSView?) -> Bool {
-        guard let view else { return true }
-        return view.mouseDownCanMoveWindow && !sequence(first: view, next: \.superview).contains { $0 is PanelHostView }
     }
 
     // A menu shortcut such as Paste comes here and never through `sendEvent`.

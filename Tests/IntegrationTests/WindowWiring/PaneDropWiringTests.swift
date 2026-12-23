@@ -82,30 +82,29 @@ final class PaneDropWiringTests: WindowTestCase {
         XCTAssertEqual(tab.focusedPaneToken, drawer.token)
     }
 
-    func test_theWindowMovesOnlyWhenItStartsTheMove_andNeverUnderAPaneOrItsHeader() throws {
+    func test_aPressAnywhereOnAPanesCard_hitsAViewThatDoesNotMoveTheWindow() throws {
         let (c, _) = try makeWindow()
         let header = PaneHeader(
             content: PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev"), controls: [.close],
             onControl: { _ in })
+        let content = NSView()
+        let panel = PanelHostView(content: content, header: header, onFocusRequest: {})
+        panel.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        c.window.contentView?.addSubview(panel)
+        panel.layoutSubtreeIfNeeded()
 
-        XCTAssertFalse(c.window.isMovable)
-        XCTAssertFalse(c.window.isMovableByWindowBackground)
-        XCTAssertFalse(HostWindow.movesWindow(pressOn: header))
-        let panel = PanelHostView(content: NSView(), header: header, onFocusRequest: {})
-        XCTAssertFalse(HostWindow.movesWindow(pressOn: panel))
-        var inside = panel.subviews
-        var checked = 0
-        while let view = inside.popLast() {
-            checked += 1
-            XCTAssertFalse(HostWindow.movesWindow(pressOn: view), "\(type(of: view)) inside a pane's card")
-            inside += view.subviews
+        XCTAssertTrue(c.window.isMovable)
+        XCTAssertTrue(c.window.isMovableByWindowBackground)
+        var padding = 0
+        for x in stride(from: CGFloat(1), to: 400, by: 7) {
+            for y in stride(from: CGFloat(1), to: 300, by: 3) {
+                guard let hit = panel.hitTest(NSPoint(x: x, y: y)), !hit.isDescendant(of: content),
+                    !(hit is IconButton)
+                else { continue }
+                if hit === panel { padding += 1 }
+                XCTAssertFalse(hit.mouseDownCanMoveWindow, "\(type(of: hit)) at \(x),\(y)")
+            }
         }
-        XCTAssertGreaterThan(checked, 3, "the card's own views were checked")
-        let (sidebar, row) = (NSView(), NSView())
-        sidebar.addSubview(row)
-        c.window.contentView?.addSubview(sidebar)
-        XCTAssertTrue(HostWindow.movesWindow(pressOn: row), "a plain view outside a pane")
-        XCTAssertTrue(HostWindow.movesWindow(pressOn: c.window.contentView))
-        XCTAssertTrue(HostWindow.movesWindow(pressOn: nil))
+        XCTAssertGreaterThan(padding, 50, "the card's padding was pressed")
     }
 }

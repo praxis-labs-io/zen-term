@@ -321,11 +321,9 @@ same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane o
 `PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, asks what lies under the pointer,
 and takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
 and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane takes there from `placing` and
-`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. `HostWindow` is not movable by AppKit, since
-the titlebar's strip lies over the top row of panes and would move the window under a press on a pane header. A press
-no view takes comes up to `HostWindow.mouseDown`, which makes the window movable until the button is up and starts the move with `performDrag`, unless the view under it
-answers false to `mouseDownCanMoveWindow`, as a terminal, a pane's header and a divider do, or sits inside a
-`PanelHostView`. A double-click on the titlebar's strip does what System Settings says (`TitlebarDoubleClick`). The overlay previews that frame and no pane moves until the
+`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. A pane's card never moves the
+window: a terminal, a `PaneHeader` and a `PanelHostView` answer false to `mouseDownCanMoveWindow`, and
+`PanelHostView.hitTest` takes a press on its padding itself. The overlay previews that frame and no pane moves until the
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
 keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
 `movePane`, and a drawer takes the drawer's Move Pane command, so its confirm and refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
