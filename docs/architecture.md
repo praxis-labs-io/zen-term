@@ -319,8 +319,10 @@ as a drawer does. `WindowWorkspacesCoordinator.movePane` moves the pane's attent
 its terminal for the new tab and workspace, sets or clears `zen.tool` when Scratch is involved, and closes a tab left with no tiled pane. When that close would stop a
 program, `PaneCanvasController.release(token:startingShellIn:)` keeps the leaf and starts a shell there. An incoming
 layout uses the same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane or a drawer. `TabController` runs one
-`PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, asks what lies under the pointer,
-and takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
+`PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, and asks what lies under the pointer.
+`DragHandle` turns the press into the drag, for a header, a tab chip and a nav row alike. It follows the pointer with a
+local event monitor, so a drag goes on when the pressed view leaves the window, as a header does when its drag shows
+another tab. It takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
 and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane takes there from `placing` and
 `PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. The middle of a pane is `PaneSlot.swap`, which `placing`
 answers with `PaneTree.swapping`: the two leaves trade places and no split changes. A pane's card never moves the
@@ -330,8 +332,15 @@ content view under the press answers, and `HostWindow` stretches the titlebar ov
 window buttons. So `HostWindow.update` keeps a `TitlebarStillView` in the titlebar over each pane card that reaches
 into it. The gutter around the cards stays uncovered and moves the window. The overlay previews that frame and no pane moves until the
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
-keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
-`movePane`, and a drawer takes the drawer's Move Pane command, so its refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
+keyboard move has: a slot takes the tab's own tiled pane through `PaneCanvasController.place`, and a drawer's or another
+tab's pane through `movePane`, as a drawer takes any pane, so the refusals are the keyboard move's. `TabPanelFrames` gives the frame a drawer takes once it opens.
+
+`NavDrags` runs a window's drags over the tab bar and the nav, of a pane, a tab or a workspace. At each move it hands
+the chip and row frames to `NavDropPlan`, a pure type that answers what shows, what a release does, and what a rest
+there shows. `NavDrag` draws that answer in a `NavDropOverlay` over the window and waits out the rest. A dragged pane
+also has its tab's `PaneDrag`, which starts again in the tab a rest shows. A target in the bar or the nav wins over a
+slot. A drop runs `movePane`, `moveTab`, `stepTab` or `moveWorkspace`, so its refusals are the commands'. A pane that
+closes ends its drag through `onPaneTokensReleased`.
 
 Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
 place the move would refuse, since a palette row has no disabled state. `MovePickers` gathers the window's
@@ -2255,5 +2264,5 @@ reports none.
 - Restore does not refocus a page. No built-in floats
   besides Scratch, no second backend
   (DEBUG `makeOverride` is for test stubs).
-- No smooth scroll, no drag-to-reorder in the tab bar.
+- No smooth scroll. A drag does not scroll the tab bar or the nav.
 - `surfaceDidRingBell` is emitted with no consumers.

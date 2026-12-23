@@ -16,6 +16,7 @@ final class NavDrags {
     private var dragged: Dragged?
     // The tab on screen, whose layout previews a dragged pane too. Resting on a chip or a row changes it.
     private var layout: TabController?
+    private var opensTabHere = true
     private var arrivals: [TabID: NavDropPlan.Arrival] = [:]
 
     init(owner: WindowController) {
@@ -44,6 +45,10 @@ final class NavDrags {
         tab.dragPane(token, .began, at: point)
         guard tab.paneDrag != nil else { return }
         layout = tab
+        let leaving = holder(of: token).flatMap {
+            owner.workspacesCoordinator.lastPaneMove(token, leaving: $0, toNewTabBeside: true)
+        }
+        opensTabHere = leaving != .refused
         start(.pane(token))
     }
 
@@ -136,11 +141,8 @@ final class NavDrags {
         guard let home = home(of: dragged) else { return nil }
         let item: NavDropPlan.Item
         switch dragged {
-        case .pane(let token):
-            let onlyPane = holder(of: token).flatMap(owner.controller).map {
-                $0.isSinglePane && !$0.holdsInDrawer(pane: token)
-            }
-            item = .pane(in: home.id, opensTabHere: onlyPane != true)
+        case .pane:
+            item = .pane(in: home.id, opensTabHere: opensTabHere)
         case .tab(let id): item = .tab(id, in: home.id)
         case .workspace(let id): item = .workspace(id, isWorktree: home.origin != nil)
         }

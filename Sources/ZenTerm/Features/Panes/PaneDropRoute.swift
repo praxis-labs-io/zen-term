@@ -1,10 +1,10 @@
-// The path a pane dropped on a slot of its own tab takes through its window.
+// The path a pane dropped on a slot of the shown tab takes through its window.
 enum PaneDropRoute: Equatable {
     case refused
     case move
     case place
 
-    init(offline: Bool, fromDrawer: Bool) {
-        self = offline ? .refused : fromDrawer ? .move : .place
+    init(offline: Bool, isTiledHere: Bool) {
+        self = offline ? .refused : isTiledHere ? .place : .move
     }
 }

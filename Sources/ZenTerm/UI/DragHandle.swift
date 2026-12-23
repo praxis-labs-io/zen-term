@@ -14,6 +14,7 @@ final class DragHandle {
 
     func press(_ event: NSEvent, in window: NSWindow?) {
         guard onDrag != nil else { return }
+        abandon()
         self.window = window
         pressPoint = event.locationInWindow
         travelled = false
@@ -45,8 +46,15 @@ final class DragHandle {
     }
 
     private func cancel() {
+        let wasDragging = travelled && pressPoint != nil
         letGo()
-        if travelled { onDrag?(.cancelled, .zero) }
+        if wasDragging { onDrag?(.cancelled, .zero) }
+    }
+
+    // A menu that opens during a press takes its release, so the next press ends what that one left.
+    private func abandon() {
+        cancel()
+        finish()
     }
 
     private func letGo() {

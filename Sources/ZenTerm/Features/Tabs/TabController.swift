@@ -713,12 +713,12 @@ final class TabController: NSObject {
         case .slot(let slot):
             onPaneDrop?(token, slot)
         case .drawer(let edge):
-            focusPane(token: token)
-            onHeaderControl?(.movePaneToDrawer(edge))
+            onDrawerDrop?(token, edge)
         }
     }
 
     var onPaneDrop: ((Int, PaneSlot) -> Void)?
+    var onDrawerDrop: ((Int, DrawerEdge) -> Void)?
 
     func holdsInDrawer(pane token: Int) -> Bool { drawerEdge(token: token) != nil }
 

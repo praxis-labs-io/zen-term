@@ -98,4 +98,13 @@ struct PaneHeaderDragTests {
         #expect(try send(.leftMouseDragged, 90, 40))
         #expect(try send(.leftMouseUp, 90, 40))
     }
+
+    @Test func aPressWhoseReleaseWasLostEndsItsDragAtTheNextPress() throws {
+        let seen = phases()
+        try send(.leftMouseDown, 50, 10)
+        try send(.leftMouseDragged, 90, 40)
+        try send(.leftMouseDown, 20, 10)
+        #expect(seen() == ["began 50,10", "moved 90,40", "cancelled 0,0"])
+        #expect(try !send(.leftMouseUp, 20, 10), "the new press is a click again")
+    }
 }
