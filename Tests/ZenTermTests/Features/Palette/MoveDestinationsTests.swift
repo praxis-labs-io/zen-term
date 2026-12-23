@@ -23,11 +23,11 @@ struct MoveDestinationsTests {
     }
 
     private func source(
-        drawer: DrawerEdge? = nil, isOnlyTiled: Bool = false, occupants: [DrawerEdge: String] = [:],
+        drawer: DrawerEdge? = nil, takesNewTabHere: Bool = true, occupants: [DrawerEdge: String] = [:],
         scratch: String? = nil
     ) -> Destinations.Source {
         Destinations.Source(
-            tab: TabID(1), workspace: WorkspaceID(raw: 1), drawer: drawer, isOnlyTiled: isOnlyTiled,
+            tab: TabID(1), workspace: WorkspaceID(raw: 1), drawer: drawer, takesNewTabHere: takesNewTabHere,
             occupants: occupants, scratchOccupant: scratch)
     }
 
@@ -63,7 +63,8 @@ struct MoveDestinationsTests {
     }
 
     @Test func anOccupiedScratch_namesWhatItSwapsWith_andTakesATabsOnlyPane() {
-        let sections = Destinations.forPane(source(isOnlyTiled: true, scratch: "claude"), in: workspaces, recent: [])
+        let sections = Destinations.forPane(
+            source(takesNewTabHere: false, scratch: "claude"), in: workspaces, recent: [])
 
         #expect(
             Array(listed(sections).prefix(5)) == [
@@ -74,7 +75,7 @@ struct MoveDestinationsTests {
 
     @Test func aTabsOnlyPane_hasNoNewTabThere_butTakesAnyDrawerAndScratch() {
         let sections = Destinations.forPane(
-            source(isOnlyTiled: true, occupants: [.bottom: "htop"]), in: workspaces, recent: [])
+            source(takesNewTabHere: false, occupants: [.bottom: "htop"]), in: workspaces, recent: [])
 
         #expect(
             listed(sections) == [
@@ -86,7 +87,7 @@ struct MoveDestinationsTests {
 
     @Test func aDrawersPane_leavesItsOwnDrawerOut_andCanReturnToTheLayout() {
         let sections = Destinations.forPane(
-            source(drawer: .bottom, isOnlyTiled: true, occupants: [.bottom: "htop"]), in: workspaces, recent: [])
+            source(drawer: .bottom, occupants: [.bottom: "htop"]), in: workspaces, recent: [])
 
         #expect(
             Array(listed(sections).prefix(6)) == [

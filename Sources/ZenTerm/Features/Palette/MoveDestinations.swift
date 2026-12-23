@@ -24,7 +24,7 @@ enum MoveDestinations {
         var workspace: WorkspaceID
         var drawer: DrawerEdge?
         var layoutTakesPane = true
-        var isOnlyTiled: Bool
+        var takesNewTabHere = true
         var occupants: [DrawerEdge: String]
         var scratchOccupant: String?
     }
@@ -98,8 +98,8 @@ enum MoveDestinations {
 
     private static func newTabs(_ source: Source, home: Workspace, among reachable: [Workspace]) -> [Row] {
         let here =
-            source.drawer == nil && source.isOnlyTiled
-            ? [] : [Row(title: newTabTitle, target: .pane(.newTab(in: nil)), searched: [newTabTitle, home.name])]
+            source.takesNewTabHere
+            ? [Row(title: newTabTitle, target: .pane(.newTab(in: nil)), searched: [newTabTitle, home.name])] : []
         return here
             + reachable.filter { $0.id != home.id }.map {
                 let title = "\(newTabTitle) in \($0.name)"

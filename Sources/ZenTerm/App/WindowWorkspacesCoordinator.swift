@@ -268,6 +268,17 @@ final class WindowWorkspacesCoordinator {
         }
     }
 
+    // Nil unless the pane is its tab's only tiled one. The move and the picker's New Tab row both ask here.
+    func lastPaneMove(_ token: Int, leaving tab: TabID, toNewTabBeside: Bool) -> LastPaneMove? {
+        guard let source = owner.controller(tab), source.isSinglePane, source.isTreePane(token: token) else {
+            return nil
+        }
+        let gone = Set([token] + source.floats(following: token))
+        return .outcome(
+            toNewTabBeside: toNewTabBeside,
+            closingStopsSomething: owner.controlCoordinator.closeStakes(tab: tab, leaving: gone)?.needsForce == true)
+    }
+
     func movePaneByHand(_ token: Int, to destination: PaneMove.Destination) {
         if case .failure(let refusal) = movePane(token, to: destination, following: true) {
             owner.toasts.show(refusal.toast)
@@ -294,7 +305,6 @@ final class WindowWorkspacesCoordinator {
             (target, to) = (controller, workspace)
         case .newTab(let id):
             guard let workspace = id.map(owner.workspace(id:)) ?? from else { return .failure(.gone) }
-            if workspace === from, isTiled, source.isSinglePane { return .failure(.onlyPane) }
             (target, to) = (nil, workspace)
         case .drawer(let edge, let id):
             let tab = id ?? found.tab
@@ -311,6 +321,8 @@ final class WindowWorkspacesCoordinator {
             if controller === source, found.pane.location == .scratch { return .failure(.sameScratch) }
             (target, to) = (controller, workspace)
         }
+        let lastPane = lastPaneMove(token, leaving: found.tab, toNewTabBeside: target == nil && to === from)
+        if lastPane == .refused { return .failure(.onlyPane) }
         guard to.machineID == from.machineID else {
             return .failure(.otherMachine(to.machineID.map(MachineNames.name)))
         }
@@ -332,12 +344,8 @@ final class WindowWorkspacesCoordinator {
         }
         let displaced = slot.flatMap(occupant)
         let scratches = Set([found.tab, slot?.tab].compactMap(\.self).filter(owner.floats.showsScratch(in:)))
-        let takesLastPane = isTiled && source.isSinglePane && displaced == nil
-        let leaving = Set([token] + source.floats(following: token))
-        let keepsTab =
-            takesLastPane
-            && owner.controlCoordinator.closeStakes(tab: found.tab, leaving: leaving)?.needsForce == true
-        let emptiesTab = takesLastPane && !keepsTab
+        let keepsTab = displaced == nil && lastPane == .keepsTab
+        let emptiesTab = displaced == nil && lastPane == .closesTab
         let landed: TabID
         if case .tab(found.tab) = destination {
             guard moveToLayout(found.pane, of: found.tab, in: source) else { return .failure(.noRoom) }

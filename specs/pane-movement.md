@@ -47,14 +47,15 @@ A page pane moves under every rule a terminal pane does.
 - **A move never stops a program.** A tab whose last tiled pane leaves closes, unless closing it would stop
   something: a program in a drawer or Scratch, or a running float. Then the tab stays, and a new shell takes the
   pane's place, the one an empty Scratch starts. No confirm shows. One `closeStakes` call decides, and it leaves
-  out the moved pane and its floats. A new tab in the same workspace is still refused for a tab's only pane.
+  out the moved pane and its floats. A new tab in the same workspace is refused for a tab's only pane only when closing the tab would stop
+  nothing, since the new tab would hold what the old one did.
 - **Known gap:** a page an agent floated does not follow its pane. It stays in the tab the pane left and ends if
   that tab closes.
 - **A pane moves alive.** The surface, its token, its address and its record are handed to the target tab. Nothing
   detaches or reattaches, and a waiting agent is still waiting where it lands.
 - **A move to another tab refuses** a target in another window or on another machine, the pane's own tab, a target
   tab in Focus Mode, a target with no room at `PaneFloor`, a float as the source, and a new tab in the
-  same workspace for a tab's only pane. A move to a drawer has the same refusals but room, since a drawer has no floor.
+  same workspace for a tab's only pane when closing that tab would stop nothing. A move to a drawer has the same refusals but room, since a drawer has no floor.
 - **No undo.** Another move reverses a move.
 
 ## A second Mac
@@ -236,7 +237,7 @@ Pane To… and Move Tab To…, both unbound by default.
 | Tabs | every other tab on this machine, as workspace and tab title, most recent first |
 
 - The pane's current place is not listed, and neither is a place the move would refuse: a new tab for a tab's only
-  pane, Tab Layout when the layout has no room, and a tab in Focus
+  pane whose tab nothing keeps, Tab Layout when the layout has no room, and a tab in Focus
   Mode or with no room at `PaneFloor`.
 - "Most recent" is the order this window last showed its tabs in. It is not saved, so after a launch the tabs not
   yet shown follow in workspace order.
