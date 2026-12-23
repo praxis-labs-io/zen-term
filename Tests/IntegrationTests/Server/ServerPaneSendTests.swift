@@ -10,6 +10,9 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class ServerPaneSendTests: ServerSuite {
+    // The agent is new, so the send would first wait for its output to hold still.
+    override class var serverEnvironment: [String: String] { ["HC_SETTLE_MS": "0"] }
+
     private func screen(_ address: String) async throws -> String {
         try await connection.read(address, lines: 0).text
     }
