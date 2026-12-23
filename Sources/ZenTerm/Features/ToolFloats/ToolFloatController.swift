@@ -344,9 +344,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         onStateChanged?()
     }
 
-    private func home(of spec: ToolFloat?, pane: SurfaceID?) -> NSView? {
-        if let spec { return toolHome(spec.id) }
-        return pane.flatMap(paneHome)
+    private func home(of spec: ToolFloat?, pane: SurfaceID?) -> FloatHome? {
+        if let spec { return toolHome(spec.id).map { FloatHome(view: $0, edge: .above) } }
+        return pane.flatMap(paneHome).map { FloatHome(view: $0, edge: .trailing) }
     }
 
     private func pageOverlay(_ page: PageSurface, in tab: TabID?) -> SurfaceFloatOverlay? {

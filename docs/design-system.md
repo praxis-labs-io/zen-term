@@ -258,7 +258,7 @@ Animation goes through `Motion`. Its helpers check Reduce Motion themselves, exc
 | `dragHold` | How long a dragged pane or tab is held over a tab chip or a workspace row before that tab or workspace shows |
 | `Linger.ack`, `.readout`, `.notice`, `.toast` | How long a confirmation, a readout, a notice and a toast stay on screen |
 | `springScaleFade` | Modals, standalone page floats and float removal, toasts leaving |
-| `floatFlight` | Scratch, tool floats and float panes appearing or minimizing. Transforms the live card over the window chrome without changing its layout. Scratch and tools use their visible toolbar button. A helper uses its own visible Agents row. Without a visible home, the card uses `springScaleFade` in place. Ready swaps overlap; a pending preflight does not hold the outgoing card. |
+| `floatFlight` | Window floats appearing or minimizing. Transforms the live card over the chrome without laying it out each frame. Scratch and tools travel from and to a compact origin above their visible toolbar button. A helper's origin is just beyond the right edge of its own visible Agents row. The card lands with one scale return, and minimizes along a shallow curve. With no visible home it uses `springScaleFade`. A ready swap opens the incoming card as the old card recedes in place; a pending preflight does not hold the old card. |
 | `fade` | Plain opacity changes, tooltips, the link preview, and find in the header |
 | `crossfade` | A process chip swapping its mark when its program changes, find or scroll mode takes its header, or its link state changes; with `whenReduced`, a dissolve that stands in for movement |
 | `MachineConnect` | A machine emblem's choreography: its rain, and the settle into its answer |
