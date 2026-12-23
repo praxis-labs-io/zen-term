@@ -10,7 +10,7 @@ final class ToolFloatHeaderTests {
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 700))
     private var spawned: [RecordingSurface] = []
     private var cards: [SurfaceFloatOverlay] = []
-    private var headerCloses = 0
+    private var windowControls: [PaneHeader.Control] = []
     private var floats: ToolFloatController!
 
     init() {
@@ -31,7 +31,7 @@ final class ToolFloatHeaderTests {
                 $2(.notARepo)
                 return .init()
             })
-        floats.onHeaderControl = { [weak self] _ in self?.headerCloses += 1 }
+        floats.onHeaderControl = { [weak self] in self?.windowControls.append($0) }
     }
 
     isolated deinit {
@@ -112,7 +112,7 @@ final class ToolFloatHeaderTests {
         let (header, surface) = try open(.scratch)
 
         try press(.end, on: header)
-        #expect(headerCloses == 1, "close hands the decision to the window")
+        #expect(windowControls == [.end], "close hands the decision to the window")
         floats.endActive()
 
         #expect(!floats.isOpen)
@@ -143,7 +143,7 @@ final class ToolFloatHeaderTests {
 
         try press(.moveToLayout, on: header)
 
-        #expect(headerCloses == 1)
+        #expect(windowControls == [.moveToLayout])
         #expect(floats.isOpen, "a refused move leaves Scratch as it was")
     }
 
