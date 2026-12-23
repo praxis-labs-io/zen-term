@@ -326,6 +326,21 @@ struct SampleSessionPlayerTests {
         #expect(shown[0].onVisibilityChange == nil)
     }
 
+    @Test(ReducedMotion(enabled: false)) func theSessionPlaysOnWhileEitherTerminalIsInSight() {
+        let clock = ManualClock()
+        let player = SampleSessionPlayer(clock: clock)
+        let pair = SampleSession([SampleTerminal(), SampleTerminal()], steps: [.init(delay: 1, action: .submit)])
+        var kept = pair
+        let shown = player.play(pair) { kept = $0 }
+        shown[0].onVisibilityChange?(false)
+        #expect(clock.hasPendingWork)
+        shown[1].onVisibilityChange?(false)
+        #expect(!clock.hasPendingWork)
+        shown[1].onVisibilityChange?(true)
+        clock.advance(by: 1)
+        #expect(kept.remaining == 0)
+    }
+
     @Test(ReducedMotion(enabled: nil)) func reducedMotionTurnedOnShowsTheEnd() {
         var isReduced = false
         Motion.isReduceMotionEnabled = { isReduced }

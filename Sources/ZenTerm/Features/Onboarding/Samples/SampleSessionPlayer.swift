@@ -1,9 +1,10 @@
 import AppKit
 
-// Plays the session on screen. It waits while its window is hidden, and Reduce Motion shows the end at once.
+// Plays the session on screen. It waits while none of its terminals is in sight, and Reduce Motion shows the end at once.
 final class SampleSessionPlayer {
     private var session = SampleSession([])
     private var transcripts: [SampleTranscript] = []
+    private var outOfSight: Set<Int> = []
     private var onChange: (SampleSession) -> Void = { _ in }
     private lazy var steps = SampleTour(
         clock: clock, every: { [weak self] in self?.session.nextDelay }, advance: { [weak self] in self?.advance() })
@@ -28,7 +29,9 @@ final class SampleSessionPlayer {
             SampleTranscript(terminal, isFocused: index == 0)
         }
         steps.hold(.hidden, false)
-        transcripts.first?.onVisibilityChange = { [weak self] isVisible in self?.steps.hold(.hidden, !isVisible) }
+        for (index, transcript) in transcripts.enumerated() {
+            transcript.onVisibilityChange = { [weak self] in self?.setInSight($0, at: index) }
+        }
         steps.start(after: self.session.nextDelay)
         return transcripts
     }
@@ -40,7 +43,13 @@ final class SampleSessionPlayer {
             transcript.stopBlinking()
         }
         transcripts = []
+        outOfSight = []
         onChange = { _ in }
+    }
+
+    private func setInSight(_ isInSight: Bool, at index: Int) {
+        if isInSight { outOfSight.remove(index) } else { outOfSight.insert(index) }
+        steps.hold(.hidden, !transcripts.isEmpty && outOfSight.count == transcripts.count)
     }
 
     private func advance() {

@@ -19,7 +19,10 @@ final class SampleTranscript: NSView, ThemeReapplying {
     private var inputRow: NSView?
     private let composerRow = NSView()
     private var cursor: SampleCursor?
-    private var isVisible = true
+    private lazy var visibility = SampleVisibility(of: self) { [weak self] isVisible in
+        self?.refreshBlink()
+        self?.onVisibilityChange?(isVisible)
+    }
     private var isStopped = false
 
     init(_ terminal: SampleTerminal, isFocused: Bool = false) {
@@ -45,24 +48,17 @@ final class SampleTranscript: NSView, ThemeReapplying {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        NotificationCenter.default.removeObserver(
-            self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
-        guard let window else { return }
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification,
-            object: window)
-        occlusionChanged()
+        visibility.attach()
     }
 
-    @objc private func occlusionChanged() {
-        isVisible = window?.occlusionState.contains(.visible) == true
-        refreshBlink()
-        onVisibilityChange?(isVisible)
+    override func layout() {
+        super.layout()
+        visibility.refresh()
     }
 
     func refreshBlink() {
         cursor?.blink(
-            isVisible && !isStopped && GeneralConfig.current.cursorBlink && !Motion.isReduceMotionEnabled())
+            visibility.isVisible && !isStopped && GeneralConfig.current.cursorBlink && !Motion.isReduceMotionEnabled())
     }
 
     func stopBlinking() {

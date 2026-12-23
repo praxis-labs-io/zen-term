@@ -11,6 +11,9 @@ final class SampleStage: NSView {
     private let sidebarCard: SampleCard
     private let workspaceCard: SampleCard
     private var tour: SampleTour?
+    private lazy var visibility = SampleVisibility(of: workspaceCard) { [weak self] isVisible in
+        self?.tour?.hold(.hidden, !isVisible)
+    }
     private var pendingArrivals: [NSView]?
     private var arrivals: [NSView] = []
     private var isStacked: Bool?
@@ -108,7 +111,7 @@ final class SampleStage: NSView {
         for (index, chip) in followers.enumerated() { Motion.Sample.arrive(chip, as: .tab(index)) }
     }
 
-    // The tour waits while the pointer or the keyboard is in the example, the window is hidden or motion is reduced.
+    // The tour waits while the pointer or the keyboard is in the example, the panes are out of sight or motion is reduced.
     func pause(_ tour: SampleTour, center: NotificationCenter = .default) {
         self.tour = tour
         var focused: Set<ObjectIdentifier> = []
@@ -128,17 +131,15 @@ final class SampleStage: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        NotificationCenter.default.removeObserver(
-            self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
-        guard let window else { return }
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification,
-            object: window)
-        occlusionChanged()
+        guard window != nil else { return }
+        visibility.attach()
         needsDisplay = true
     }
 
-    @objc private func occlusionChanged() { tour?.hold(.hidden, window?.occlusionState.contains(.visible) != true) }
+    override func layout() {
+        super.layout()
+        visibility.refresh()
+    }
 
     // Reads the pointer too: AppKit sends no `mouseEntered` for one already here when the stage arrived.
     override func updateTrackingAreas() {
