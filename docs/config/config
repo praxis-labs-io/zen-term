@@ -412,8 +412,8 @@
 #   nav_left  nav_right  nav_up  nav_down  prev_pane  next_pane
 #   resize_left  resize_right  resize_up  resize_down
 #   move_pane_left  move_pane_right  move_pane_up  move_pane_down
-#   flip_vertical  flip_horizontal  rotate_panes  equalize_panes
-#   equalize_all_panes  (no default binding for these five; also in the command palette.
+#   flip_vertical  flip_horizontal  equalize_panes
+#   equalize_all_panes  (no default binding for these four; also in the command palette.
 #                        flip_vertical reverses a column, flip_horizontal a row)
 #   new_tab  new_window  close_tab  close_window  prev_tab  next_tab  select_tab_1 … select_tab_9
 #   move_tab_left  move_tab_right

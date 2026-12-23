@@ -5,7 +5,7 @@ struct PaneRun {
         var weight: Double
     }
 
-    var axis: SplitAxis
+    let axis: SplitAxis
     private(set) var members: [Member]
 
     init?(flattening node: PaneNode) {

@@ -546,11 +546,10 @@ pane has no row or column to change.
 |---|---|
 | `flip_vertical` | reverses the nearest column that holds the pane |
 | `flip_horizontal` | reverses the nearest row that holds the pane |
-| `rotate` | turns the pane's own row into a column, or its column into a row |
 | `equalize` | gives each member of the pane's own row or column the same share |
 | `equalize_all` | does that for every row and column in the tab |
 
-`zen pane arrange <pane>` with `--flip vertical`, `--flip horizontal`, `--rotate`, `--equalize` or
+`zen pane arrange <pane>` with `--flip vertical`, `--flip horizontal`, `--equalize` or
 `--equalize-all` sends it.
 
 ### `pane.dock`

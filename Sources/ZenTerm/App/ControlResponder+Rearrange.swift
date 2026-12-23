@@ -83,7 +83,7 @@ extension ControlResponder {
         case .moveDown: "Pane \(token) is already at the bottom edge of its tab."
         case .flipVertical: "Pane \(token) is not in a column."
         case .flipHorizontal: "Pane \(token) is not in a row."
-        case .rotate, .equalize, .equalizeAll: "Pane \(token) is the only pane in its tab's layout."
+        case .equalize, .equalizeAll: "Pane \(token) is the only pane in its tab's layout."
         }
     }
 }
@@ -102,7 +102,6 @@ extension PaneRearrangement {
         switch arrangement {
         case .flipVertical: self = .flipVertical
         case .flipHorizontal: self = .flipHorizontal
-        case .rotate: self = .rotate
         case .equalize: self = .equalize
         case .equalizeAll: self = .equalizeAll
         }

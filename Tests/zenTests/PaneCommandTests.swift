@@ -63,15 +63,15 @@ final class PaneCommandTests: XCTestCase {
         XCTAssertEqual(move.args, ControlArgs(pane: 31, toward: .left))
         for (words, arrangement) in [
             (["--flip", "vertical"], PaneArrangement.flipVertical), (["--flip", "horizontal"], .flipHorizontal),
-            (["--rotate"], .rotate), (["--equalize"], .equalize), (["--equalize-all"], .equalizeAll),
+            (["--equalize"], .equalize), (["--equalize-all"], .equalizeAll),
         ] {
             let arrange = try XCTUnwrap(
                 try Zen.parseAsRoot(["pane", "arrange", "--pane", "31", "--focus"] + words) as? PaneCommands.Arrange)
             XCTAssertEqual(arrange.args, ControlArgs(focus: true, pane: 31, arrangement: arrangement))
         }
         for words in [
-            ["move", "31"], ["move", "--dir", "left"], ["arrange", "31"], ["arrange", "--rotate"],
-            ["arrange", "31", "--rotate", "--equalize"],
+            ["move", "31"], ["move", "--dir", "left"], ["arrange", "31"], ["arrange", "--equalize"],
+            ["arrange", "31", "--equalize-all", "--equalize"],
         ] {
             XCTAssertThrowsError(try Zen.parseAsRoot(["pane"] + words), "\(words)")
         }

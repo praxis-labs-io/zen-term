@@ -109,8 +109,8 @@ extension PaneCommands {
         }
 
         static let configuration = CommandConfiguration(
-            abstract: "Flip, rotate or equalize the row or column that holds a pane.",
-            discussion: "Pass one of --flip, --rotate, --equalize and --equalize-all. " + PaneCommands.answer)
+            abstract: "Flip or equalize the row or column that holds a pane.",
+            discussion: "Pass one of --flip, --equalize and --equalize-all. " + PaneCommands.answer)
 
         @OptionGroup var connection: ConnectionOptions
 
@@ -118,9 +118,6 @@ extension PaneCommands {
 
         @Option(help: "vertical reverses the nearest column, horizontal the nearest row.")
         var flip: Flip?
-
-        @Flag(help: "Turn the pane's row into a column, or its column into a row.")
-        var rotate = false
 
         @Flag(help: "Give each member of the pane's row or column the same share.")
         var equalize = false
@@ -133,7 +130,7 @@ extension PaneCommands {
 
         private var asked: [PaneArrangement] {
             [
-                flip.map { $0 == .vertical ? .flipVertical : .flipHorizontal }, rotate ? .rotate : nil,
+                flip.map { $0 == .vertical ? .flipVertical : .flipHorizontal },
                 equalize ? .equalize : nil, equalizeAll ? .equalizeAll : nil,
             ].compactMap(\.self)
         }
@@ -145,7 +142,7 @@ extension PaneCommands {
         func validate() throws {
             _ = try target.required()
             guard asked.count == 1 else {
-                throw ValidationError("Pass one of --flip, --rotate, --equalize and --equalize-all.")
+                throw ValidationError("Pass one of --flip, --equalize and --equalize-all.")
             }
         }
 
