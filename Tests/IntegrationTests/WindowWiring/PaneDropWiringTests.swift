@@ -99,7 +99,7 @@ final class PaneDropWiringTests: WindowTestCase {
         for x in stride(from: CGFloat(1), to: 400, by: 7) {
             for y in stride(from: CGFloat(1), to: 300, by: 3) {
                 guard let hit = panel.hitTest(NSPoint(x: x, y: y)), !hit.isDescendant(of: content),
-                    !(hit is IconButton)
+                    !sequence(first: hit, next: \.superview).contains(where: { $0 is IconButton })
                 else { continue }
                 if hit === panel { padding += 1 }
                 XCTAssertFalse(hit.mouseDownCanMoveWindow, "\(type(of: hit)) at \(x),\(y)")
