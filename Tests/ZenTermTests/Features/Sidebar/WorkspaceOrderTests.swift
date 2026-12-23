@@ -136,8 +136,27 @@ final class WorkspaceOrderTests: XCTestCase {
 
         XCTAssertEqual(ids(WorkspaceOrder.moving(id(1), by: 1, in: list)), [3, 4, 1, 2, 5])
         XCTAssertEqual(ids(WorkspaceOrder.moving(id(5), by: -1, in: list)), [1, 2, 5, 3, 4])
-        XCTAssertEqual(
-            ids(WorkspaceOrder.moving(id(4), by: -1, in: list)), [3, 4, 1, 2, 5], "a worktree moves its whole block")
+    }
+
+    func test_aMovedWorktree_reordersInsideItsBlock_andStopsAtTheBlocksEnds() {
+        let list = [
+            repo(1, on: nil, at: "/a"), worktree(2, on: nil, of: "/a"), worktree(3, on: nil, of: "/a"),
+            worktree(4, on: nil, of: "/a"), repo(5, on: nil, at: "/b"), worktree(6, on: nil, of: "/b"),
+        ]
+
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(2), by: 1, in: list)), [1, 3, 2, 4, 5, 6])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(2), by: .max, in: list)), [1, 3, 4, 2, 5, 6])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(4), by: .min, in: list)), [1, 4, 2, 3, 5, 6])
+        XCTAssertNil(WorkspaceOrder.moving(id(2), by: -1, in: list), "it never goes above its workspace")
+        XCTAssertNil(WorkspaceOrder.moving(id(4), by: 1, in: list), "it never enters the block below")
+        XCTAssertNil(WorkspaceOrder.moving(id(6), by: -1, in: list), "it never enters the block above")
+    }
+
+    func test_aWorktreeUnderAClosedWorkspace_reordersAmongItsPeers() {
+        let list = [worktree(1, on: nil, of: "/a"), workspace(2), worktree(3, on: nil, of: "/a")]
+
+        XCTAssertEqual(ids(WorkspaceOrder.moving(id(3), by: -1, in: list)), [3, 2, 1])
+        XCTAssertNil(WorkspaceOrder.moving(id(1), by: -1, in: list))
     }
 
     func test_aSecondWorkspaceAtAFolder_opensBesideTheFirst_andMovesAsTheRowItIs() {

@@ -227,7 +227,7 @@ final class TabController: NSObject {
         DrawerEdge.allCases.first { drawers[$0]?.surfaceID == id }
     }
 
-    private func drawerEdge(token: Int) -> DrawerEdge? {
+    func drawerEdge(token: Int) -> DrawerEdge? {
         DrawerEdge.allCases.first { drawers[$0]?.token == token }
     }
 
@@ -415,7 +415,7 @@ final class TabController: NSObject {
         }
         paneCanvas.onSurfaceStartFailed = { [weak self] retry, close in self?.onPaneStartFailed?(retry, close) }
         paneCanvas.onRequestToast = { [weak self] content in self?.onRequestToast?(content) }
-        paneCanvas.onHeaderDrag = { [weak self] token, phase, point in self?.dragPane(token, phase, at: point) }
+        paneCanvas.onHeaderDrag = { [weak self] token, phase, point in self?.onPaneDrag(token, phase, point) }
         paneCanvas.openPagesElsewhere = { [weak self] in self?.openPagesElsewhere?() ?? [] }
         paneCanvas.onFocusOpenPage = { [weak self] in self?.onFocusOpenPage?($0) }
         paneCanvas.onOpenRecentPage = { [weak self] in self?.onOpenRecentPage?($0) }
@@ -619,7 +619,10 @@ final class TabController: NSObject {
         }
     }
 
-    func dragPane(_ token: Int?, _ phase: PaneHeader.Drag, at point: NSPoint) {
+    // A drag of one of this tab's headers. A window takes it over, since the drag can leave the tab.
+    lazy var onPaneDrag: (Int?, DragHandle.Phase, NSPoint) -> Void = { [weak self] in self?.dragPane($0, $1, at: $2) }
+
+    func dragPane(_ token: Int?, _ phase: DragHandle.Phase, at point: NSPoint) {
         switch phase {
         case .began:
             guard let token else { return }
@@ -710,12 +713,12 @@ final class TabController: NSObject {
         case .slot(let slot):
             onPaneDrop?(token, slot)
         case .drawer(let edge):
-            focusPane(token: token)
-            onHeaderControl?(.movePaneToDrawer(edge))
+            onDrawerDrop?(token, edge)
         }
     }
 
     var onPaneDrop: ((Int, PaneSlot) -> Void)?
+    var onDrawerDrop: ((Int, DrawerEdge) -> Void)?
 
     func holdsInDrawer(pane token: Int) -> Bool { drawerEdge(token: token) != nil }
 
@@ -1205,8 +1208,8 @@ final class TabController: NSObject {
         return panel
     }
 
-    private func dragDrawer(_ edge: DrawerEdge, _ phase: PaneHeader.Drag, at point: NSPoint) {
-        dragPane(drawers[edge]?.token, phase, at: point)
+    private func dragDrawer(_ edge: DrawerEdge, _ phase: DragHandle.Phase, at point: NSPoint) {
+        onPaneDrag(drawers[edge]?.token, phase, point)
     }
 
     private func startDrawerShell(
@@ -1886,8 +1889,7 @@ final class TabController: NSObject {
     }
 
     private func relayoutPanels() {
-        paneDrag?.cancel()
-        paneDrag = nil
+        if paneDrag != nil { onPaneDrag(nil, .cancelled, .zero) }
         NSLayoutConstraint.deactivate(tileConstraints)
         tileConstraints = []
 

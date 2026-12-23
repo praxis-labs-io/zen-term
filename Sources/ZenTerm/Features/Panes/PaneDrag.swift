@@ -1,7 +1,7 @@
 import AppKit
 import PaneKit
 
-// One drag of a pane by its header: what lies under the pointer, the preview of it, the drop, and Escape.
+// One drag of a pane by its header: what lies under the pointer, the preview of it, and the drop.
 final class PaneDrag {
     enum Target: Equatable {
         case slot(PaneSlot)
@@ -28,8 +28,6 @@ final class PaneDrag {
         overlay.frame = host.bounds
         overlay.autoresizingMask = [.width, .height]
         host.addSubview(overlay)
-        overlay.window?.disableCursorRects()
-        KeyInterceptor.endDragOnEscape = { [weak self] in self?.cancel() }
     }
 
     func move(to windowPoint: NSPoint) {
@@ -37,6 +35,12 @@ final class PaneDrag {
         under = answer(overlay.convert(windowPoint, from: nil), overlay)
         NSCursor.closedHand.set()
         overlay.shown = under?.shows ?? .nothing
+    }
+
+    // The pointer is over something that covers the panes.
+    func leave() {
+        under = nil
+        overlay.shown = .nothing
     }
 
     func end(at windowPoint: NSPoint) {
@@ -54,9 +58,6 @@ final class PaneDrag {
 
     private func finish() {
         isOver = true
-        KeyInterceptor.endDragOnEscape = nil
-        overlay.window?.enableCursorRects()
-        NSCursor.arrow.set()
         overlay.removeFromSuperview()
     }
 

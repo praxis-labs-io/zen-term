@@ -16,8 +16,10 @@ extension ControlResponder {
             }
             guard place.window.workspacesCoordinator.moveWorkspace(place.id, by: step) else {
                 let end = step < 0 ? "first" : "last"
-                return .failure(
-                    ControlError(.refused, "\(workspace.name) is already \(end) on \(machine ?? "this Mac")."))
+                let among =
+                    workspace.origin.map { "among the worktrees of \($0.parent.title)" }
+                    ?? "on \(machine ?? "this Mac")"
+                return .failure(ControlError(.refused, "\(workspace.name) is already \(end) \(among)."))
             }
             return .success(Self.moved(workspace, in: place.window, machine: machine))
         }

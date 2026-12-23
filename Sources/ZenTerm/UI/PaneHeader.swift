@@ -407,12 +407,16 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // A press on the strip reaches the pane around it, which focuses the pane, and a drag of it moves the pane.
     override var mouseDownCanMoveWindow: Bool { false }
 
-    enum Drag { case began, moved, ended, cancelled }
-
     // The strip is the handle that moves its pane. Its buttons and a page's address pill keep their own presses.
-    var onDrag: ((Drag, NSPoint) -> Void)? {
-        didSet { window?.invalidateCursorRects(for: self) }
+    var onDrag: ((DragHandle.Phase, NSPoint) -> Void)? {
+        get { dragHandle.onDrag }
+        set {
+            dragHandle.onDrag = newValue
+            window?.invalidateCursorRects(for: self)
+        }
     }
+
+    let dragHandle = DragHandle()
 
     // The open hand shows what drags the pane: the strip but its buttons and a page's address pill.
     override func resetCursorRects() {
@@ -433,8 +437,6 @@ final class PaneHeader: ControlView, ThemeReapplying {
         super.layout()
         window?.invalidateCursorRects(for: self)
     }
-    private var pressPoint: NSPoint?
-    private var isDragging = false
 
     // The chip, the name and a plain path are part of the handle. Left to themselves they would drag the window.
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -444,45 +446,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
 
     override func mouseDown(with event: NSEvent) {
-        pressPoint = onDrag == nil ? nil : event.locationInWindow
-        if pressPoint != nil { KeyInterceptor.endDragOnEscape = { [weak self] in self?.endPress() } }
+        dragHandle.press(event, in: window)
         super.mouseDown(with: event)
-    }
-
-    // Escape before the press has travelled far enough to drag, so that going on does not start the drag.
-    private func endPress() {
-        pressPoint = nil
-        KeyInterceptor.endDragOnEscape = nil
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let pressPoint else { return super.mouseDragged(with: event) }
-        let point = event.locationInWindow
-        if !isDragging {
-            guard hypot(point.x - pressPoint.x, point.y - pressPoint.y) > ChromeMetrics.Spacing.s4 else { return }
-            isDragging = true
-            onDrag?(.began, pressPoint)
-        }
-        onDrag?(.moved, point)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        if pressPoint != nil, !isDragging { endPress() }
-        pressPoint = nil
-        guard isDragging else { return super.mouseUp(with: event) }
-        isDragging = false
-        onDrag?(.ended, event.locationInWindow)
-    }
-
-    // A layout change mid-drag takes the header out of its window, and its release may never arrive.
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        guard newWindow == nil else { return }
-        if pressPoint != nil, !isDragging { endPress() }
-        guard isDragging else { return }
-        pressPoint = nil
-        isDragging = false
-        onDrag?(.cancelled, .zero)
     }
 
     override func hoverDidChange() {

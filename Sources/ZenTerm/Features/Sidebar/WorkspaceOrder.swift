@@ -78,18 +78,26 @@ struct WorkspaceOrder {
         return added
     }
 
-    // The list with `id`'s block moved `step` places down its machine's section, up when negative, as far as the
-    // section's end. Nil when it is already there.
+    // What `id` reorders among: its machine's blocks for a workspace, its block's worktrees for a worktree.
+    static func peers(of id: WorkspaceID, in workspaces: [WorkspaceController]) -> [[WorkspaceController]] {
+        guard let moved = workspaces.first(where: { $0.id == id }) else { return [] }
+        let blocks = blocks(of: workspaces.filter { $0.machineID == moved.machineID })
+        guard moved.origin != nil else { return blocks }
+        let block = blocks.first { $0.contains { $0.id == id } } ?? []
+        return block.filter { $0.origin != nil }.map { [$0] }
+    }
+
+    // The list with `id` moved `step` places down among its peers, up when negative, as far as the last of them. Nil
+    // when it is already there.
     static func moving(
         _ id: WorkspaceID, by step: Int, in workspaces: [WorkspaceController]
     ) -> [WorkspaceController]? {
-        guard let moved = workspaces.first(where: { $0.id == id }) else { return nil }
-        var blocks = blocks(of: workspaces.filter { $0.machineID == moved.machineID })
-        guard let from = blocks.firstIndex(where: { $0.contains { $0.id == id } }) else { return nil }
-        let to = from + min(max(step, -from), blocks.count - 1 - from)
+        var peers = peers(of: id, in: workspaces)
+        guard let from = peers.firstIndex(where: { $0.contains { $0.id == id } }) else { return nil }
+        let to = from + min(max(step, -from), peers.count - 1 - from)
         guard to != from else { return nil }
-        blocks.insert(blocks.remove(at: from), at: to)
-        return replacing(blocks.flatMap { $0 }, in: workspaces)
+        peers.insert(peers.remove(at: from), at: to)
+        return replacing(peers.flatMap { $0 }, in: workspaces)
     }
 
     // The list with the workspaces `keys` names in its order. The rest keep their places.

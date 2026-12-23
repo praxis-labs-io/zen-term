@@ -280,7 +280,7 @@ final class WindowWorkspacesCoordinator {
             toNewTabBeside: toNewTabBeside, stakes: owner.controlCoordinator.closeStakes(tab: tab, leaving: gone))
     }
 
-    // What a pane's header asks of its window: a command, or a drop on a slot of its own tab.
+    // What a pane's header asks of its window: a command, or a drop on a slot or a drawer of the tab.
     func connectHeaders(of tab: TabController, id: TabID) {
         tab.onHeaderControl = { [weak self, weak tab] chord in
             guard let self, tab === owner.activeController else { return }
@@ -289,12 +289,16 @@ final class WindowWorkspacesCoordinator {
         tab.onPaneDrop = { [weak self, weak tab] token, slot in
             guard let self, let tab else { return }
             let offline = owner.offline.refuses(owner.workspace(of: id), .move)
-            switch PaneDropRoute(offline: offline, fromDrawer: tab.holdsInDrawer(pane: token)) {
+            switch PaneDropRoute(offline: offline, isTiledHere: tab.isTreePane(token: token)) {
             case .refused: break
             case .move: movePaneByHand(token, to: .tab(id), at: slot)
             case .place:
                 if tab.place(pane: token, at: slot, focusing: true) != nil { NSSound.beep() }
             }
+        }
+        tab.onDrawerDrop = { [weak self] token, edge in
+            guard let self, !owner.offline.refuses(owner.workspace(of: id), .move) else { return }
+            movePaneByHand(token, to: .drawer(edge, of: id))
         }
     }
 

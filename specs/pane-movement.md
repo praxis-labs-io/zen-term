@@ -5,7 +5,7 @@ and dropped in a slot, by keyboard, by mouse, or by `zen`.
 
 `PaneKit` holds the tree operations: `PaneTree.placing`, `moving`, `flippingRun`, `rotatingRun`, `equalizingRun` and
 `equalizingAllRuns`. A `PaneRearrangement` runs each of them but `placing` on a live tab, from its command,
-`pane.move` or `pane.arrange`. A pane drags by its header inside its tab. A tab chip and a nav row do not drag yet.
+`pane.move` or `pane.arrange`. A pane drags by its header, a tab by its chip and a workspace by its nav row.
 
 ## The model
 
@@ -293,8 +293,9 @@ what the card's views answer. Escape during a press on a header ends that press,
 - **A drop on a slot** places a tiled pane with `PaneCanvasController.place`. A drawer's pane lands there through
   `movePane`, measured with the room its drawer gives back. An offline machine's workspace refuses both, as it
   refuses the keyboard move.
-- **A drop on a drawer** sends that drawer's Move Pane command for the dragged pane, so the swap, the new shell for a tab's only pane and
-  the refusals are the command's.
+  A pane of another tab, once a hold shows this one, lands through `movePane` too.
+- **A drop on a drawer** goes through `movePane`, so the swap, the new shell for a tab's only pane and the refusals
+  are the keyboard move's.
 - **A tab in Focus Mode refuses a drag** with the Focus Mode toast.
 - **Escape goes to the drag first,** before scroll mode, find or a shortcut capture.
 - **A layout already short of room refuses every slot,** since no frame can be previewed for it. The keyboard move
@@ -306,7 +307,20 @@ the drop. A tab bar or nav reorder shows an insertion line. A workspace row or t
 highlights. A refused target dims and shows no preview. A swap names the pane it displaces. Every color, radius and
 duration comes from a chrome token.
 
-`WorkspaceTabStrip` has a chip drag reorder, used by the workspace form. The live tab bar is its second use.
+**The tab bar and the nav.** `NavDropPlan` decides every drop there.
+
+- **A reorder** lands past each other chip or block whose middle the pointer passed, the rule `WorkspaceTabStrip`
+  has (`ReorderSlot`). A drop on the thing's own place does nothing.
+- **A hold** lasts `Motion.hoverIntent`. A tab with no room for the pane dims and still shows, since its drawers may
+  take it. A tab in Focus Mode dims and does not show. Neither does anything on another machine.
+- **A tab dropped on a pane, or on the bar of a workspace it is not in,** does nothing. It moves by the row.
+- **A new tab in the pane's own workspace** follows the only-pane rule: its row dims, and the bar's empty end takes
+  nothing.
+- **A drawer's pane dropped on its own tab's chip** moves to the layout.
+- **The sidebar and the tab bar cover the panes.** A pane released there never lands in a slot beneath, as under an
+  undocked sidebar.
+- **A closed workspace's row** is part of its block and takes no drop. In a folded section nothing reorders.
+- **An offline machine's** tab or workspace refuses the drag with the move's toast.
 
 ## Workspace order
 

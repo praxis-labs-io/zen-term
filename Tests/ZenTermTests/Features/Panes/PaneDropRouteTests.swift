@@ -6,15 +6,15 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 struct PaneDropRouteTests {
     @Test func aTiledPaneIsPlaced() {
-        #expect(PaneDropRoute(offline: false, fromDrawer: false) == .place)
+        #expect(PaneDropRoute(offline: false, isTiledHere: true) == .place)
     }
 
-    @Test func aDrawersPaneMovesAsItsCommandDoes() {
-        #expect(PaneDropRoute(offline: false, fromDrawer: true) == .move)
+    @Test func aPaneFromADrawerOrAnotherTabMovesAsItsCommandDoes() {
+        #expect(PaneDropRoute(offline: false, isTiledHere: false) == .move)
     }
 
     @Test func anOfflineMachinesWorkspaceRefusesBoth() {
-        #expect(PaneDropRoute(offline: true, fromDrawer: false) == .refused)
-        #expect(PaneDropRoute(offline: true, fromDrawer: true) == .refused)
+        #expect(PaneDropRoute(offline: true, isTiledHere: true) == .refused)
+        #expect(PaneDropRoute(offline: true, isTiledHere: false) == .refused)
     }
 }

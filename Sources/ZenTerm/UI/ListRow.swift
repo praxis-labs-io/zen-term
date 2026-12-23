@@ -119,7 +119,7 @@ class ListRow: ControlView, ThemeReapplying {
     }
     private(set) var content: Content
     private(set) var isTakingKeyboardFocus = false
-    private var isPressed = false
+    private(set) var isPressed = false
     private let stack = NSStackView()
     // Kept across rebuilds, so a row that re-renders on hover keeps the label its layout and callers hold.
     private let titleLabel = NSTextField(labelWithString: "")
@@ -562,6 +562,9 @@ class ListRow: ControlView, ThemeReapplying {
         isPressed = true
         if focusesOnClick { window?.makeFirstResponder(self) }
     }
+
+    // A press that became a drag is no click, wherever it is released.
+    func abandonPress() { isPressed = false }
 
     override func rightMouseDown(with event: NSEvent) {
         guard let onSecondaryClick else { return super.rightMouseDown(with: event) }

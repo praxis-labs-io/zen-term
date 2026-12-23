@@ -8,6 +8,7 @@ final class TerminalTabChip: TabChip {
     private let onClose: () -> Void
     private let onDoubleClick: () -> Void
     private let directory: () -> URL?
+    let dragHandle = DragHandle()
     private lazy var tooltip = TooltipHost(label: "") { [weak self] in
         guard let self, self.tabIndex <= 9 else { return nil }
         return CommandCatalog.spec(for: .selectTab(self.tabIndex)).shortcut
@@ -59,8 +60,12 @@ final class TerminalTabChip: TabChip {
             onDoubleClick()
         } else {
             onClick()
+            dragHandle.press(event, in: window)
         }
     }
+
+    // A press on the tab bar around the chips moves the window.
+    override var mouseDownCanMoveWindow: Bool { false }
 
     override func otherMouseDown(with event: NSEvent) {
         if Self.closesOn(mouseButton: event.buttonNumber) { onClose() }

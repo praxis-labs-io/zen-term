@@ -318,10 +318,10 @@ workspace's name according to the same rules as `zen list`.
 
 `args`: `workspace`, `step` (required, not 0). Moves the workspace that many places down its
 machine's section of the sidebar, up when `step` is negative, and stops at the section's end. Its
-worktrees move with it, and naming a worktree moves the whole block. It never changes which workspace is
-active. Answers the machine's workspaces in their new order, top first. `machine` is absent for this Mac,
-and `worktree` for a workspace that is not one. `refused` when it is already at that end, or when its
-machine is not connected.
+worktrees move with it. A worktree moves among its workspace's worktrees instead, and stops at the first and
+last of them. It never changes which workspace is active. Answers the machine's workspaces in their new
+order, top first. `machine` is absent for this Mac, and `worktree` for a workspace that is not one. `refused`
+when it is already at that end, or when its machine is not connected.
 
 ```json
 {"window":"w1","workspaces":[{"title":"api","folder":"/Users/me/src/api"},

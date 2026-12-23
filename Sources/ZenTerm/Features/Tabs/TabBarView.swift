@@ -33,6 +33,7 @@ final class TabBarView: NSView, ThemeReapplying {
     // A move changes the slot but not the active tab; only this separates it from a title poll.
     private var activeTabIndex: Int?
     private var lastItems: [TabBarItem] = []
+    var onDrag: ((TabID, DragHandle.Phase, NSPoint) -> Void)?
 
     init(
         onSelect: @escaping (TabID) -> Void,
@@ -102,6 +103,7 @@ final class TabBarView: NSView, ThemeReapplying {
                         onClose: { [weak self] in self?.onClose(id) },
                         onDoubleClick: { [weak self] in self?.onRename(id) },
                         directory: { [weak self] in self?.directory(id) })
+                    fresh.dragHandle.onDrag = { [weak self] in self?.onDrag?(id, $0, $1) }
                     docView.addSubview(fresh)
                     return fresh
                 }()
@@ -137,6 +139,10 @@ final class TabBarView: NSView, ThemeReapplying {
     func reapplyTheme() {
         pill.backgroundColor = Theme.current.chrome.fill(.active).cgColor
         render(lastItems)
+    }
+
+    func chipFrames(in view: NSView) -> [(id: TabID, frame: CGRect)] {
+        chips.map { ($0.id, PaneGeometry.flipped($0, in: view)) }
     }
 
     var chipsForTesting: [TerminalTabChip] { chips }

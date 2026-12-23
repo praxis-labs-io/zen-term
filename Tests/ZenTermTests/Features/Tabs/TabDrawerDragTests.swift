@@ -12,6 +12,7 @@ import ZenTermTestSupport
 @MainActor
 final class TabDrawerDragTests {
     private let mounted = MountedTab(size: NSSize(width: 2000, height: 1000))
+    private var drawerDrops: [String] = []
 
     init() {
         tab.split(.vertical)
@@ -23,6 +24,11 @@ final class TabDrawerDragTests {
             } else {
                 tab.place(pane: token, at: slot, focusing: true)
             }
+        }
+        tab.onDrawerDrop = { [weak self] token, edge in
+            guard let self else { return }
+            let pane = tab.paneHandles.first { $0.token == token }?.surface.flatMap(address)
+            drawerDrops.append("\(pane ?? "another tab's pane") \(edge)")
         }
     }
 
@@ -94,7 +100,7 @@ final class TabDrawerDragTests {
         try drop("a", at: 600, 960)
         try expect("a", took: rootEdge)
         #expect(tab.drawerHandle(.bottom) == nil)
-        #expect(mounted.headerChords.isEmpty)
+        #expect(drawerDrops.isEmpty)
     }
 
     @Test(arguments: [(DrawerEdge.bottom, 600.0, 985.0), (.right, 1978.0, 400.0)])
@@ -105,12 +111,9 @@ final class TabDrawerDragTests {
             edge == .bottom
             ? CGRect(x: 0, y: 972, width: 1984, height: 20) : CGRect(x: 1964, y: 0, width: 20, height: 992)
         #expect(try drag("a", to: x, y) == .preview(bar, label: edge == .bottom ? "Bottom Drawer" : nil))
-        let a = try token("a")
         tab.focusPane(token: try token("b"))
         try drop("a", at: x, y)
-        #expect(mounted.headerChords == [.movePaneToDrawer(edge)])
-        #expect(tab.focusedPaneToken == a, "the command moves the focused pane")
-
+        #expect(drawerDrops == ["a \(edge)"], "the dragged pane moves, focused or not")
     }
 
     @Test func anOccupiedDrawerNamesThePaneItSwapsOut_andThePreviewIsTheDrawer() throws {
@@ -126,8 +129,28 @@ final class TabDrawerDragTests {
         #expect(label.hasPrefix("Swaps With "))
         #expect(label.count > "Swaps With ".count)
         try drop("a", at: 600, occupied.midY)
-        #expect(mounted.headerChords == [.movePaneToDrawer(.bottom)])
+        #expect(drawerDrops == ["a bottom"])
         try expect("drawer", took: preview)
+    }
+
+    @Test func aPaneOfAnotherTabPreviewsAnEdge_andDropsOnADrawer_andSwapsWithNoTiledPane() {
+        let visitor = -1
+        var landed: PaneSlot?
+        tab.onPaneDrop = { landed = $1 }
+        tab.dragPane(visitor, .began, at: pointer(10, 10))
+        tab.dragPane(visitor, .moved, at: pointer(500, 496))
+        guard case .preview(_, nil) = tab.paneDrag?.shown else {
+            Issue.record("the middle of a pane showed \(String(describing: tab.paneDrag?.shown))")
+            return
+        }
+        tab.dragPane(visitor, .ended, at: pointer(200, 496))
+        guard case .edge(_, .left) = landed else {
+            Issue.record("the pane landed at \(String(describing: landed))")
+            return
+        }
+        tab.dragPane(visitor, .began, at: pointer(10, 10))
+        tab.dragPane(visitor, .ended, at: pointer(600, 985))
+        #expect(drawerDrops == ["another tab's pane bottom"])
     }
 
     @Test func theOnlyTiledPaneIsTakenByAnEmptyDrawer() throws {
@@ -138,7 +161,7 @@ final class TabDrawerDragTests {
             return
         }
         try drop("a", at: 600, 985)
-        #expect(mounted.headerChords == [.movePaneToDrawer(.bottom)])
+        #expect(drawerDrops == ["a bottom"])
     }
 
     @Test func aDrawersPaneDropsOnASlot_takesThePreviewedFrame_andItsDrawerCloses() throws {
