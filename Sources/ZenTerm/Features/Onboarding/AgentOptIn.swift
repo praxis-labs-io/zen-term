@@ -21,6 +21,7 @@ final class AgentOptIn {
 
     struct FinalAction: Equatable {
         static let exitTitle = "Start Using ZenTerm"
+        static let connectTitle = "Connect and Start Using ZenTerm"
         let title: String
         var isEnabled = true
         var offersExit = false
@@ -53,7 +54,7 @@ final class AgentOptIn {
         let selected = selected
         guard !selected.isEmpty else { return FinalAction(title: FinalAction.exitTitle) }
         let failures = selected.filter(hasFailed).count
-        if failures == 0 { return FinalAction(title: "Connect and Start Using ZenTerm") }
+        if failures == 0 { return FinalAction(title: FinalAction.connectTitle) }
         return FinalAction(title: failures == selected.count ? "Try Again" : "Connect", offersExit: true)
     }
 
@@ -112,7 +113,8 @@ final class AgentOptIn {
     }
 
     private func read(_ agent: ManagedAgent, _ result: Result<AgentSetupState, AgentSetupError>) {
-        if interrupted.contains(agent), Self.couldBeInterrupted(result) { return }
+        let isConnectedElsewhere = !staged.contains(agent) && result == .success(.current)
+        if interrupted.contains(agent), Self.couldBeInterrupted(result), !isConnectedElsewhere { return }
         interrupted.remove(agent)
         switch result {
         case .success(let state): settle(agent, state)

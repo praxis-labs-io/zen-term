@@ -223,6 +223,16 @@ struct AgentOptInTests {
         #expect(navigation.exit == .finished)
     }
 
+    @Test func aDeselectedFailureConnectedElsewhereReadsAsExisting() {
+        fake.outcomes[.claude] = .failure(Self.error)
+        optIn.select(.claude, true)
+        send(.advance)
+        optIn.select(.claude, false)
+        fake.states[.claude] = .success(.current)
+        optIn.begin {}
+        #expect(optIn.status(of: .claude) == .existing(.current))
+    }
+
     @Test func aSetupReplacedAfterAFailureIsNoLongerRetried() {
         fake.outcomes[.claude] = .failure(Self.error)
         optIn.select(.claude, true)
