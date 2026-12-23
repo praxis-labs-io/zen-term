@@ -37,4 +37,17 @@ final class PaneFloatsTests {
         #expect(floats.handles.map(\.token) == [first, second])
         #expect(floats.handles.allSatisfy { $0.location == .float })
     }
+
+    @Test func aPaneThatOutlivedItsParentEndsWithItAgain_onceItArrivesAsAFloat() throws {
+        let token = floats.open(running: nil, cwd: nil, size: nil)
+        var docked = try #require(floats.release(token: token))
+        docked.record.parent = 7
+        docked.record.outlivesParent = true
+
+        floats.receive(docked)
+
+        let record = try #require(floats.handles.first).record
+        #expect(record.parent == 7)
+        #expect(!record.outlivesParent)
+    }
 }

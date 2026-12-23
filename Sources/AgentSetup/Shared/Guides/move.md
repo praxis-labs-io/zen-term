@@ -11,6 +11,7 @@
 | send a pane to another tab | `zen pane move tests --tab w1.t3` |
 | send a pane to a new tab | `zen pane move tests --new-tab` |
 | put a pane in a drawer or Scratch | `zen pane move tests --drawer bottom` |
+| turn a pane back into its agent's float | `zen pane move review --float` |
 | reorder a tab, or send it to a workspace | `zen tab move w1.t3 --dir left` |
 | reorder a workspace in the sidebar | `zen workspace move api --dir up` |
 | turn an agent float into a pane | `zen pane dock review` |
@@ -167,6 +168,22 @@ zen pane move tests --left-of api                # out, beside a tiled pane
   and its own tab, or a place: `--left-of`, `--between`, `--edge` and the like.
 - The output lists tiled panes only. `zen list` shows the rest.
 
+## Back to an agent's float
+
+```sh
+zen pane move review --float            # a float of the agent that started it
+zen pane move review --float --focus    # and shows it
+```
+
+- It works on a docked pane, and on one an agent started with `zen pane run
+  --tab`, while that agent still runs in its pane.
+- The float opens over the tab that holds the agent's pane, and stays hidden
+  unless you pass `--focus`.
+- The pane keeps its program, scrollback, address and name. It closes when that
+  agent exits or its pane closes, as before a dock.
+- A tab the pane empties closes. When the agent's pane is in that same tab, the
+  tab stays.
+
 ## Tabs and workspaces
 
 ```sh
@@ -216,7 +233,7 @@ zen pane dock review --focus    # and shows it
 - A float closes when the agent that started it exits, or when that agent's pane
   closes. A docked pane runs until its program exits or someone closes it.
 - It stays its parent's child, so its reports still reach a running parent.
-- It is one way. Nothing turns a pane into a float.
+- `zen pane move review --float` turns it back while its parent agent runs.
 - Without a pane it docks your own, when you run in a float.
 - Dock only a float you started, or one the user names.
 - After a timeout, run `zen list --pretty` before you dock again.
@@ -251,6 +268,10 @@ combination of flags exits 2. A pane move's message can start with
 | `The tab has no room`, `The tab is in Focus Mode`, from `dock` | `refused` | tell the user |
 | `is older than this app. Update it` | `refused` | ask the user to update ZenTerm Server |
 | `The panes don't fit that way`, `That tab has no room for another pane` | `failed` | pick a larger pane, another edge or another tab |
+| `has no float to move to` | `refused` | leave it a pane: no agent started it, or that agent is gone |
+| `cannot move to another window` | `refused` | leave it a pane |
+| `did not let the pane end with its parent` | `failed` | tell the user what it says |
+| `A page cannot move to a float` | `bad_request` | move only a terminal pane there |
 | `has not started` | `failed` | wait, then try again |
 | `did not let the float outlive its parent` | `failed` | tell the user what it says |
 | `docked, and its tab has not drawn it` | `failed` | check `zen list --pretty`; the dock landed |

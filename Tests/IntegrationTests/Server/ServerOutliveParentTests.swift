@@ -4,6 +4,7 @@ import Testing
 import ZenTermTestSupport
 
 @testable import ServerKit
+@testable import TerminalKit
 
 @MainActor
 @Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
@@ -28,5 +29,22 @@ final class ServerOutliveParentTests: ServerSuite {
         }
         #expect(try await connection.terminal(docked.address).isLive)
         _ = try await connection.kill(docked.address, caller: nil, byUser: false)
+    }
+
+    @Test func aChildToldToEndWithItsParentAgainDoes_andLosesTheLabel() async throws {
+        let server = root.terminalServer()
+        let parent = try await connection.run(
+            TerminalRunRequest(argv: ["/bin/cat"], labels: ["owner": "zen-1451-tests"]))
+        let docked = try await child(of: parent)
+        try await server.outliveParent(docked.address)
+        #expect(try await connection.terminal(docked.address).labels[ServerLabel.outlivesParent] == "true")
+
+        try await server.endWithParent(docked.address)
+
+        #expect(try await connection.terminal(docked.address).labels[ServerLabel.outlivesParent] == nil)
+        _ = try await connection.kill(parent.address, caller: nil, byUser: false)
+        await waitUntil("the child to end with its parent", timeout: Self.serverTimeout) {
+            try await !self.connection.terminal(docked.address).isLive
+        }
     }
 }

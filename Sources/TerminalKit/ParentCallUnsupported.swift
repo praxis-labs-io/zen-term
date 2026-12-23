@@ -1,8 +1,9 @@
 import ServerKit
 
-/// The terminal's server is older than `terminal.outlive_parent`, so the terminal still ends with its parent.
+/// The terminal's server is older than `terminal.outlive_parent` or `terminal.end_with_parent`, whichever was called, so
+/// the terminal still ends with its parent, or outlives it, as before.
 /// `machine` names an added machine's server, nil for this Mac's.
-public struct OutliveParentUnsupported: Error, Equatable, Sendable {
+public struct ParentCallUnsupported: Error, Equatable, Sendable {
     public let machine: String?
 
     public init(machine: String?) { self.machine = machine }

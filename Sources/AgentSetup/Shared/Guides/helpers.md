@@ -71,8 +71,8 @@ zen pane close review                           # once you have its result
   its result. Its parent closes it without `--force`.
 - A helper in a float closes when you exit. `zen pane dock <name>` turns it
   into a pane in the tab that keeps running after you and still reports to
-  you. Nothing turns it back, so dock one only when the user asks or its work
-  has to outlast yours. `zen guide move` has the rest.
+  you. `zen pane move <name> --float` turns it back. Dock one only when the
+  user asks or its work has to outlast yours. `zen guide move` has the rest.
 - As a helper, your task arrives in your parent's envelope, as its later
   messages do.
 - As a helper, report to your parent with

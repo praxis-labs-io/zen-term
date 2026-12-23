@@ -157,6 +157,13 @@ final class WindowControlCoordinator {
         return nil
     }
 
+    func familyPlace(token: Int) -> (window: WindowController, tab: TabID)? {
+        for window in familyWindows {
+            if let found = window.pane(token: token) { return (window, found.tab) }
+        }
+        return nil
+    }
+
     private func familyPane(token: Int) -> (window: WindowController, pane: PaneHandle)? {
         for window in familyWindows {
             if let found = window.pane(token: token) { return (window, found.pane) }

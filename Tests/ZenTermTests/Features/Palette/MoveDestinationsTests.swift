@@ -24,11 +24,11 @@ struct MoveDestinationsTests {
 
     private func source(
         drawer: DrawerEdge? = nil, takesNewTabHere: Bool = true, occupants: [DrawerEdge: String] = [:],
-        scratch: String? = nil
+        scratch: String? = nil, floatAgent: String? = nil
     ) -> Destinations.Source {
         Destinations.Source(
             tab: TabID(1), workspace: WorkspaceID(raw: 1), drawer: drawer, takesNewTabHere: takesNewTabHere,
-            occupants: occupants, scratchOccupant: scratch)
+            occupants: occupants, scratchOccupant: scratch, floatAgent: floatAgent)
     }
 
     private func listed(_ sections: [Destinations.Section]) -> [String] {
@@ -71,6 +71,17 @@ struct MoveDestinationsTests {
                 "# This Tab", "Bottom Drawer", "Right Drawer", "Scratch | Swaps With claude", "# New",
             ])
         #expect(sections[0].rows.last?.target == .pane(.scratch(of: TabID(1))))
+    }
+
+    @Test func aPaneWithAParentAgent_listsItsFloatLast_andIsFoundByTheAgentsName() {
+        let sections = Destinations.forPane(source(floatAgent: "claude"), in: workspaces, recent: [])
+
+        #expect(
+            Array(listed(sections).prefix(5)) == [
+                "# This Tab", "Bottom Drawer", "Right Drawer", "Scratch", "Float | Of claude",
+            ])
+        #expect(sections[0].rows.last?.target == .pane(.float))
+        #expect(listed(Destinations.matching("claude", in: sections)) == ["# This Tab", "Float | Of claude"])
     }
 
     @Test func aTabsOnlyPane_hasNoNewTabThere_butTakesAnyDrawerAndScratch() {

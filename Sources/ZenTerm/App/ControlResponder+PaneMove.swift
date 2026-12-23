@@ -4,24 +4,44 @@ import TabKit
 extension ControlResponder {
     static let paneMoveNeeds =
         "pane.move needs one of: a toward (left, right, up or down), beside with a side, between two panes, swap, "
-        + "a layout_edge, a tab, new_tab, an edge (bottom or right), or scratch. A workspace goes with new_tab, and "
+        + "a layout_edge, a tab, new_tab, an edge (bottom or right), scratch, or float. A workspace goes with new_tab, and "
         + "a tab can go with a layout_edge, an edge or scratch."
 
     func movePaneToAContainer(_ request: ControlRequest) -> ControlReply {
         terminalOrPage(request).flatMap { window, _, token in
             destination(of: request, in: window).flatMap { destination in
                 let following = request.args.focus == true
-                switch window.workspacesCoordinator.movePane(token, to: destination, following: following) {
-                case .failure(let refusal): return .failure(Self.error(refusal, moving: token))
-                case .success(let id):
-                    guard let tab = window.controller(id) else {
-                        return .failure(ControlError(.notFound, "Pane \(token) closed as it moved."))
-                    }
-                    if following { raise(window) }
-                    window.layOutUnmounted(tab)
-                    return .success(layout(of: tab, id, in: window))
-                }
+                return answer(
+                    window.workspacesCoordinator.movePane(token, to: destination, following: following),
+                    moving: token, in: window, following: following)
             }
+        }
+    }
+
+    func movePaneToFloat(_ request: ControlRequest, reply: @escaping (ControlReply) -> Void) {
+        switch terminalOrPage(request) {
+        case .failure(let error): reply(.failure(error))
+        case .success(let (window, _, token)):
+            let following = request.args.focus == true
+            Task {
+                let moved = await window.workspacesCoordinator.movePaneToFloat(token, following: following)
+                reply(answer(moved, moving: token, in: window, following: following))
+            }
+        }
+    }
+
+    private func answer(
+        _ moved: Result<TabID, PaneMove.Refusal>, moving token: Int, in window: WindowController, following: Bool
+    ) -> ControlReply {
+        switch moved {
+        case .failure(let refusal): return .failure(Self.error(refusal, moving: token))
+        case .success(let id):
+            guard let tab = window.controller(id) else {
+                return .failure(ControlError(.notFound, "Pane \(token) closed as it moved."))
+            }
+            if following { raise(window) }
+            window.layOutUnmounted(tab)
+            return .success(layout(of: tab, id, in: window))
         }
     }
 
@@ -51,11 +71,11 @@ extension ControlResponder {
     static func error(_ refusal: PaneMove.Refusal, moving token: Int) -> ControlError {
         let code: ControlErrorCode =
             switch refusal {
-            case .float: .badRequest
+            case .float, .page: .badRequest
             case .sameTab, .sameDrawer, .sameScratch, .onlyPane, .otherMachine, .offline,
-                .focusMode:
+                .focusMode, .noParent, .parentClosed, .parentAgentEnded, .otherWindow, .serverNeedsUpdate:
                 .refused
-            case .noRoom, .notStarted: .failed
+            case .noRoom, .notStarted, .serverFailed: .failed
             case .gone: .notFound
             }
         return ControlError(code, "Pane \(token) did not move. \(refusal.message)")

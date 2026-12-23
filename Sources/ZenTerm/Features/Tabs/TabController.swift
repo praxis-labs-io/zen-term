@@ -128,6 +128,9 @@ final class TabController: NSObject {
     var onHeaderControl: ((ReservedChord) -> Void)? {
         didSet { paneCanvas.onHeaderControl = onHeaderControl }
     }
+    var movesToFloat: ((Int) -> Bool)? {
+        didSet { paneCanvas.movesToFloat = movesToFloat }
+    }
 
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) } {
         didSet { paneCanvas.running = running }

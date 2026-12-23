@@ -28,6 +28,9 @@ struct ControlPaneMoveRefusalTests {
         #expect(refusal(ControlArgs(pane: 5, toward: .left, scratch: true)) == .badRequest)
         #expect(refusal(ControlArgs(pane: 5, newTab: true, scratch: true)) == .badRequest)
         #expect(refusal(ControlArgs(pane: 5, edge: .bottom, scratch: true)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, float: true, scratch: true)) == .badRequest)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, float: true)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, float: true)) == .notFound)
         #expect(refusal(ControlArgs(pane: 5, scratch: true)) == .notFound)
         #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, scratch: true)) == .notFound)
         #expect(refusal(ControlArgs(pane: 5, edge: .bottom)) == .notFound)
@@ -50,6 +53,17 @@ struct ControlPaneMoveRefusalTests {
                 .badRequest, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .failed,
                 .failed,
                 .notFound,
+            ])
+    }
+
+    @Test func eachFloatRefusalHasItsCode() {
+        let refusals: [PaneMove.Refusal] = [
+            .page, .noParent, .parentClosed, .parentAgentEnded, .otherWindow, .serverNeedsUpdate(machine: nil),
+            .serverFailed("no"),
+        ]
+        #expect(
+            refusals.map { ControlResponder.error($0, moving: 5).code } == [
+                .badRequest, .refused, .refused, .refused, .refused, .refused, .failed,
             ])
     }
 

@@ -3,8 +3,8 @@ import PaneKit
 import ServerKit
 import TerminalKit
 
-// Dock turns an agent float into a tiled pane at the end of its tab's root run that outlives its parent. Nothing
-// turns it back.
+// Dock turns an agent float into a tiled pane at the end of its tab's root run that outlives its parent.
+// `PaneFloatMove` turns it back.
 @MainActor
 struct FloatDock {
     enum Refusal: Error, Equatable {
@@ -24,7 +24,7 @@ struct FloatDock {
     let outliveParent: (String) async throws -> Void
 
     // The server call is the one step that fails for a reason the app cannot see first, so it runs before the float
-    // changes, and a float it refused stays as it was. Nothing takes the call back, so a tab that fills while it is
+    // changes, and a float it refused stays as it was. A tab that fills while the call is
     // out leaves a float that outlives its parent.
     func dock(_ token: Int, in tab: TabController) async -> Refusal? {
         guard let float = tab.paneHandles.first(where: { $0.token == token }), float.location == .float,
@@ -36,7 +36,7 @@ struct FloatDock {
         if let refusal = tab.dockRefusal(float: token) { return refusal }
         do {
             try await outliveParent(at)
-        } catch let error as OutliveParentUnsupported {
+        } catch let error as ParentCallUnsupported {
             return .serverNeedsUpdate(machine: error.machine)
         } catch {
             return .serverFailed(error.localizedDescription)

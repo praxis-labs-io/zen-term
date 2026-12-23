@@ -12,9 +12,11 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     enum Control {
         // A float's `end` stops its program, where ⌘W only hides it: that is `minimize`'s shortcut.
-        case splitHorizontal, splitVertical, focusMode, minimize, dock, moveToLayout, close, end
+        case splitHorizontal, splitVertical, focusMode, minimize, dock, moveToLayout, moveToFloat, close, end
         case hideBottomDrawer, hideRightDrawer, hideScratch
         case back, reload
+
+        nonisolated static let floatSymbol = "pip.enter"
 
         var symbol: String {
             switch self {
@@ -23,6 +25,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .focusMode: return "arrow.up.left.and.arrow.down.right"
             case .minimize: return "minus"
             case .dock, .moveToLayout: return "pip.exit"
+            case .moveToFloat: return Self.floatSymbol
             case .close, .end: return "xmark"
             case .hideBottomDrawer: return DrawerEdge.bottom.symbol
             case .hideRightDrawer: return DrawerEdge.right.symbol
@@ -39,6 +42,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .focusMode: return .toggleZoom
             case .dock: return .dockFloat
             case .moveToLayout: return .movePaneToLayout
+            case .moveToFloat: return .movePaneToFloat
             case .close: return .closePane
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord

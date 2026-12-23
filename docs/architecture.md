@@ -1080,7 +1080,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   Its Agents row toggles it instead (`toggleAgentRow`). `close_pane` over any shown float hides
   it, so ending one takes its program exiting, `zen pane close` or the row menu's Close.
   A tab's close confirmation names a running one that is hidden.
-- **Dock turns a float pane into a tiled pane, one way.** `FloatDock` asks the terminal's server to
+- **Dock turns a float pane into a tiled pane.** `FloatDock` asks the terminal's server to
   let it outlive its parent (`TerminalServer.outliveParent`: `terminal.outlive_parent`, then the
   `zen.outlive-parent` label) before anything in the app changes, so a refusal leaves the float as
   it was. A float on another machine than its workspace, and a tab in Focus Mode or with no room at
@@ -1091,6 +1091,12 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   Agents row and its own children. Dock Float acts only on the float pane that is showing. The
   command palette hides a float to open, so it does not list the command: a float pane's header has
   a Dock button (`PaneHeader.Control.dock`), and the command takes a shortcut in Settings.
+- **A pane moves back to its parent agent's float as a pane move**, `PaneMove.Destination.float`.
+  `PaneFloatMove` decides whether the parent is open here with an agent at or above it, and which tab
+  holds the float. `WindowWorkspacesCoordinator.movePaneToFloat` asks the terminal's server to end it
+  with its parent (`TerminalServer.endWithParent`: `terminal.end_with_parent`, then the label's removal)
+  and then runs `movePane`, which decides again. `PaneFloats.receive` clears the record's
+  `outlivesParent`, on this Mac and on another that applies the layout.
 - **Every silent no-op is a toast**, throttled at 3s per kind because held chords repeat.
 - **A surface stating current state is retracted when the cause clears.**
 - **A toast never takes the keyboard.** Its buttons answer clicks only;

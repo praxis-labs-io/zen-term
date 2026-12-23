@@ -419,7 +419,7 @@
 #   move_tab_left  move_tab_right
 #   move_tab_to         (no default binding; pick the workspace the tab moves to)
 #   move_pane_to        (no default binding; pick where the focused pane goes: a drawer, Scratch,
-#                        a new tab or another tab)
+#                        its agent's float, a new tab or another tab)
 #   move_pane_to_new_tab  (no default binding; the focused pane leaves its tab for a new one, still running)
 #   move_pane_to_bottom_drawer  move_pane_to_right_drawer
 #                       (no default binding; the focused pane swaps with the drawer's. A tab's only
@@ -429,6 +429,9 @@
 #                       (no default binding; the focused pane swaps with Scratch's, as for a drawer)
 #   move_pane_to_layout (no default binding; a drawer's pane, or Scratch's while it shows, goes back to
 #                        the tab's layout, as Scratch's header button does)
+#   move_pane_to_float  (no default binding; the focused pane goes to a float of the agent that
+#                        started it, while that agent runs, and closes with it. Also a button in
+#                        the pane's header)
 #   rename_tab          (no default binding; double-click a tab, or use the palette)
 #   toggle_sidebar  toggle_bottom_drawer  toggle_right_drawer  toggle_focus_mode  fill_screen
 #   focus_sidebar       (no default binding; ⌘⌥← past the leftmost pane gets there too)

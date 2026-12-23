@@ -27,6 +27,8 @@ enum MoveDestinations {
         var takesNewTabHere = true
         var occupants: [DrawerEdge: String]
         var scratchOccupant: String?
+        // The pane's parent agent, nil when a move to its float would be refused.
+        var floatAgent: String?
     }
 
     struct Workspace: Equatable {
@@ -49,6 +51,7 @@ enum MoveDestinations {
     static let newTabTitle = "New Tab"
     static let layoutTitle = "Tab Layout"
     static let scratchTitle = "Scratch"
+    static let floatTitle = "Float"
 
     static func title(of edge: DrawerEdge) -> String {
         switch edge {
@@ -86,6 +89,9 @@ enum MoveDestinations {
         }
         return rows
             + [container(scratchTitle, holding: source.scratchOccupant, as: .scratch(of: source.tab))]
+            + (source.floatAgent.map {
+                [Row(title: floatTitle, detail: "Of \($0)", target: .pane(.float), searched: [floatTitle, $0])]
+            } ?? [])
     }
 
     private static func container(

@@ -11,6 +11,7 @@ struct MovePickerIconTests {
         (PaneMove.Destination.drawer(.bottom, of: nil), DrawerEdge.bottom.symbol),
         (.drawer(.right, of: nil), DrawerEdge.right.symbol),
         (.scratch(of: nil), ToolFloat.scratch.icon),
+        (.float, PaneHeader.Control.floatSymbol),
     ])
     func aPlaceRowShowsItsOwnSymbolInThePaneTint(destination: PaneMove.Destination, symbol: String) throws {
         guard case .process(let chip, _) = MovePickerOverlay.leading(.pane(destination)) else {

@@ -29,4 +29,11 @@ struct LastPaneMoveTests {
 
         #expect(LastPaneMove.outcome(toNewTabBeside: c.beside, stakes: stakes) == (c.keeps ? .keepsTab : otherwise))
     }
+
+    @Test func aTabThatKeepsThePaneInAFloatStays() {
+        let stakes = CloseStakes(
+            closesWindow: false, closesOtherWindows: 0, isRunning: false, panes: [], floats: [])
+
+        #expect(LastPaneMove.outcome(toNewTabBeside: false, staysInTab: true, stakes: stakes) == .keepsTab)
+    }
 }

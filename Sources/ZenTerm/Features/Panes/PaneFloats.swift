@@ -122,14 +122,17 @@ final class PaneFloats: NSObject {
             cwd: entry.surface.currentDirectory ?? entry.cwd, record: entry.record, launch: entry.launch)
     }
 
+    // A float ends with its parent, so a pane that outlived it no longer does.
     func receive(_ float: PaneInTransit) {
         guard let surface = float.content.terminal, let surfaceID = float.surfaceID, let launch = float.launch
         else { return }
         surface.delegate = self
+        var record = float.record
+        record.outlivesParent = false
         entries.append(
             Entry(
                 token: float.token, surfaceID: surfaceID, surface: surface, launch: launch, cwd: float.cwd,
-                record: float.record))
+                record: record))
     }
 
     func shutdown(by closer: TerminalCloser) {

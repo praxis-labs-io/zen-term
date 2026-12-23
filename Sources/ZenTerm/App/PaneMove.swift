@@ -11,6 +11,8 @@ enum PaneMove {
         case drawer(DrawerEdge, of: TabID?)
         // Nil for the pane's own tab.
         case scratch(of: TabID?)
+        // The float slot of the tab that holds the pane's parent.
+        case float
     }
 
     enum Refusal: Error, Equatable {
@@ -22,6 +24,11 @@ enum PaneMove {
         case focusMode
         case noRoom
         case notStarted
+        case page
+        case noParent, parentClosed, parentAgentEnded
+        case otherWindow
+        case serverNeedsUpdate(machine: String?)
+        case serverFailed(String)
         case gone
     }
 }
@@ -44,6 +51,14 @@ extension PaneMove.Refusal {
             "That tab has no room for another pane. Each pane needs \(Int(PaneFloor.width)) pt of width and "
                 + "\(Int(PaneFloor.height)) pt of height."
         case .notStarted: "The pane has not started. Move it once it has."
+        case .page: "A page cannot move to a float."
+        case .noParent: "No agent started this pane, so it has no float to move to."
+        case .parentClosed: "The pane that started this one is closed, so it has no float to move to."
+        case .parentAgentEnded: "The agent that started this pane has ended, so it has no float to move to."
+        case .otherWindow: "A pane cannot move to another window."
+        case .serverNeedsUpdate(let machine):
+            "ZenTerm Server on \(machine ?? "this Mac") is older than this app. Update it, then move the pane."
+        case .serverFailed(let detail): "The server did not let the pane end with its parent: \(detail)"
         case .gone: "The pane or the place it was going closed first."
         }
     }

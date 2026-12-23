@@ -17,10 +17,10 @@ always allowed. A pane or tab aimed at a workspace on another machine is refused
 
 | Thing | Destinations |
 | --- | --- |
-| Pane | a slot in its own tab, another tab, a new tab, another workspace, the bottom or right drawer, Scratch |
+| Pane | a slot in its own tab, another tab, a new tab, another workspace, the bottom or right drawer, Scratch, its parent agent's float |
 | Tab | a place in the tab bar, another workspace |
 | Workspace | a place in its machine's section of the nav |
-| Agent float | the tab's tiled layout, one way. See Dock. |
+| Agent float | the tab's tiled layout. See Dock. |
 
 A page pane moves under every rule a terminal pane does.
 
@@ -187,7 +187,7 @@ Dock turns an agent float into a tiled pane that outlives its parent.
 - The pane joins the end of the root run of its tab.
 - It keeps `zen.parent`, so its reports still reach its parent, and gains `zen.outlive-parent`. That is what
   `zen pane run --tab --outlive-parent` produces, in the parent's tab.
-- It is one way. Nothing turns a pane into an agent float. A docked pane is an ordinary pane and moves as one.
+- A docked pane is an ordinary pane and moves as one. Move Pane to Float turns it back.
 - A float running on another machine is refused: a tab's tiled panes all run on the workspace's machine.
 
 - Dock Float acts only on the float that is showing. The command palette closes a float to open, so the palette
@@ -207,6 +207,26 @@ the `zen.outlive-parent` label, which `terminal.label` sets. Dock calls the firs
 pane, so a refusal leaves the float as it was. A server older than the verb refuses the dock with a message that
 says to update it.
 
+## Move Pane to Float
+
+A pane an agent started moves to a float of that agent, over the tab that holds the agent's pane. It is one more
+destination of a pane move, `PaneMove.Destination.float`. It takes a docked pane, one started with `zen pane run --tab`,
+and either of those in a drawer or Scratch.
+
+- **`PaneFloatMove` decides.** The pane's parent is open in this window, on the same machine, and an agent runs in the
+  parent's pane or in one above it. A float with no such agent closes, so the move refuses and says why.
+- **The outlive-parent label is cleared.** `terminal.end_with_parent` sets `die_with_parent` again on the live terminal,
+  then the app removes `zen.outlive-parent`. The pane closes with its parent again. A server older than the verb
+  refuses with a message that says to update it, and the pane stays as it was.
+- **The app decides again after the server answers.** A parent that ended while the call was out leaves the pane where
+  it is, set to end with its parent.
+- **A tab the pane empties closes**, by the rule for any move. When the agent's pane is a drawer or Scratch of that same
+  tab, the tab stays and a new shell takes the pane's place.
+- **The pane's own floats go with it.** A page is refused.
+- **The header has a button** first in its controls, in `pip.enter`. It shows only while the move would be allowed.
+- **A second Mac applies it as a move.** The layout lists the pane as a float, so its live surface moves there under
+  the same token, and its record says it ends with its parent.
+
 ## Keyboard
 
 - **Directional move:** four commands, one per direction, on Command Option Shift arrows. Focus is Command Option
@@ -214,7 +234,7 @@ says to update it.
 - **Layout commands:** the five above, in the palette, unbound by default.
 - **Move Pane To:** opens the picker.
 - **Direct commands,** in the palette, unbound by default: Move Pane to New Tab, Move Pane to Bottom Drawer, Move
-  Pane to Right Drawer, Move Pane to Scratch, Move Pane to Tab Layout.
+  Pane to Right Drawer, Move Pane to Scratch, Move Pane to Tab Layout, Move Pane to Float.
 - **Dock Float** is unbound by default and takes a shortcut in Settings. The palette does not list it. Its button
   in the float's header names the shortcut, read from the keymap.
 - **Move Tab To:** opens the picker with workspace rows.
@@ -230,7 +250,7 @@ Pane To… and Move Tab To…, both unbound by default.
 
 | Group | Rows for Move Pane To |
 | --- | --- |
-| This Tab | Tab Layout for a drawer's pane, Bottom Drawer, Right Drawer, Scratch |
+| This Tab | Tab Layout for a drawer's pane, Bottom Drawer, Right Drawer, Scratch, Float for a pane whose parent agent runs |
 | New | New Tab, and New Tab in each other workspace on this machine |
 | Tabs | every other tab on this machine, as workspace and tab title, most recent first |
 
@@ -351,7 +371,7 @@ token.
 
 | Verb | Arguments |
 | --- | --- |
-| `pane.move` | a pane, and one of: a direction, a place in a layout, a tab, a new tab with an optional workspace, a drawer edge, Scratch |
+| `pane.move` | a pane, and one of: a direction, a place in a layout, a tab, a new tab with an optional workspace, a drawer edge, Scratch, its agent's float |
 | `pane.dock` | a float pane |
 | `pane.arrange` | a pane, and one of: flip with an axis, equalize, equalize all |
 | `tab.move` | a tab, and one of: a step in the tab bar, a workspace |
@@ -376,7 +396,7 @@ anything:
 - the model: what moves, where it can go, and that a move never crosses a window or a machine
 - the size and focus rules, the swap rule for a drawer and Scratch, and what closes when it empties
 - how a directional move reads the layout, with the worked example
-- that Dock is one way and what it changes about the pane's lifetime
+- how Dock and a move to a float reverse each other, and what each changes about the pane's lifetime
 - the conduct rules: move only a pane you started or one the user names, and pass `--focus` only when the user
   asked to see the result. A move by `zen` keeps the user's focus where it is unless `--focus` is passed.
 

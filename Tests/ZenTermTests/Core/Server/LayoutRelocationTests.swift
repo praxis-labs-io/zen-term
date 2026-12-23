@@ -108,6 +108,27 @@ struct LayoutRelocationTests {
         #expect(moved.panes.map(\.pane) == [.terminal("t2")])
     }
 
+    @Test func aTiledPaneListedAsAFloatMoves_inItsOwnTabAndInAnother() {
+        let a = Self.tab("t1", "t2")
+        let b = Self.tab("t3")
+        let open = Self.workspace(a, b)
+        func moved(_ tabs: Tab...) -> [LayoutRelocation.Pane] {
+            LayoutRelocation(
+                from: [[open]],
+                to: [
+                    Workspace(
+                        key: open.key, folder: "/tmp", configured: false, name: nil, pinnedName: nil, worktree: nil,
+                        tabs: tabs)
+                ], opening: 0
+            ).panes.map(\.pane)
+        }
+
+        #expect(moved(Self.tab("t1", floats: ["t2"], key: a.key), b) == [.terminal("t2")])
+        #expect(
+            moved(Self.tab("t1", key: a.key), Self.tab("t3", floats: ["t2"], key: b.key))
+                == [.terminal("t2")])
+    }
+
     @Test func aFloatItsOwnTabsTreeListsMoves_evenWhenADrawerListsItToo() {
         let a = Self.tab("t1", floats: ["t2"])
         let open = Self.workspace(a)

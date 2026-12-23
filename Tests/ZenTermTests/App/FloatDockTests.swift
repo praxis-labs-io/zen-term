@@ -158,7 +158,7 @@ final class FloatDockTests {
         let tab = mountTab(Self.leaf("t1"))
         let token = try openFloat(at: "t9", in: tab)
 
-        let refusal = await dock(token, in: tab, failing: OutliveParentUnsupported(machine: nil))
+        let refusal = await dock(token, in: tab, failing: ParentCallUnsupported(machine: nil))
 
         #expect(refusal == .serverNeedsUpdate(machine: nil))
         #expect(refusal?.message.contains("Update") == true)
