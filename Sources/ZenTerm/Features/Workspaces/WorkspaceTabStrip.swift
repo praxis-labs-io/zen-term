@@ -228,6 +228,7 @@ final class WorkspaceTabStrip: NSView, ThemeReapplying {
         chip.onTab = { [weak self] in self?.onTab?() }
         chip.onBacktab = { [weak self] in self?.onBacktab?() }
         chip.onDragBegan = { [weak self, weak chip] in
+            self?.commitRename()
             self?.withIndex(of: chip) { self?.drag = ($0, 0) }
         }
         chip.onDragged = { [weak self] offset in
