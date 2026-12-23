@@ -9,6 +9,9 @@ import ZenTermTestSupport
 @MainActor
 @Suite(.leakChecked, .serialized, ServerSuite.serverBuilt, .testServer)
 final class ServerPaneReadTests: ServerSuite {
+    // The fixture reports done, never working, after its first task, so the send would wait out its full window.
+    override class var serverEnvironment: [String: String] { ["HC_STARTED_MS": "0", "HC_SETTLE_MS": "0"] }
+
     private func numbered() async throws -> (ServerTerminal, ServerAttachment) {
         let terminal = try await connection.run(
             TerminalRunRequest(
