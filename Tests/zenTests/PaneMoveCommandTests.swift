@@ -18,7 +18,7 @@ final class PaneMoveCommandTests: XCTestCase {
         XCTAssertEqual(
             try move("--pane", "31", "--new-tab", "--focus").args, ControlArgs(focus: true, pane: 31, newTab: true))
         XCTAssertEqual(
-            try move("31", "--tab", "w1.t3", "--force").args, ControlArgs(tab: "w1.t3", force: true, pane: 31))
+            try move("31", "--tab", "w1.t3").args, ControlArgs(tab: "w1.t3", pane: 31))
         XCTAssertEqual(
             try move("31", "--new-tab", "--workspace", "api").args,
             ControlArgs(workspace: "api", pane: 31, newTab: true))

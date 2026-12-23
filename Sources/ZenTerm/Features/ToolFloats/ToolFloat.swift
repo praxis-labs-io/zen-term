@@ -96,7 +96,7 @@ extension ToolFloat {
 
 extension PaneHeader.Control {
     // Any other control on a float's header hides the float.
-    var isDecidedByWindow: Bool { self == .end || self == .dock }
+    var isDecidedByWindow: Bool { self == .end || self == .dock || self == .moveToLayout }
 }
 
 extension ToolFloat {
@@ -109,7 +109,7 @@ extension ToolFloat {
     // Scratch hides with its toolbar toggle's glyph, as a drawer does.
     var headerControls: [PaneHeader.Control] {
         if persist == .ephemeral { return [.end] }
-        return id == Self.scratch.id ? [.hideScratch, .end] : Self.toolHeaderControls
+        return id == Self.scratch.id ? [.hideScratch, .moveToLayout, .end] : Self.toolHeaderControls
     }
 
     // The launch shell is in front until it starts the command; a prompt in front means the command is done.

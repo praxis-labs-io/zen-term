@@ -26,14 +26,14 @@ final class PaneDropWiringTests: WindowTestCase {
         try super.tearDownWithError()
     }
 
-    private func makeWindow(machineID: String? = nil) throws -> (WindowController, TabController) {
+    private func makeWindow() throws -> (WindowController, TabController) {
         let c = WindowController(contentRect: NSRect(x: 0, y: 0, width: 1600, height: 900), initialCWD: nil)
         c.mountAndStart()
         controller = c
         let id = c.mintTabID()
         let workspace = WorkspaceController(
             id: c.mintWorkspaceID(), isConfigured: false, name: "api", folder: URL(fileURLWithPath: "/tmp"),
-            firstTab: id, machineID: machineID)
+            firstTab: id)
         c.appendWorkspace(workspace)
         c.installController(id: id, in: workspace, cwd: nil, config: nil)
         c.reveal(id)
@@ -55,71 +55,35 @@ final class PaneDropWiringTests: WindowTestCase {
         XCTAssertEqual(tiled(tab), [panes[1], panes[0]])
     }
 
-    func test_aDropInAnOfflineMachinesWorkspace_isRefused() throws {
-        let (c, tab) = try makeWindow(machineID: "air")
-        let panes = tiled(tab)
-        tab.toggleDrawer(.bottom)
-        let drawer = try XCTUnwrap(tab.drawerHandle(.bottom)?.token)
-        c.listMachines = { [TerminalKit.Machine(id: "air", name: "air", state: .unreachable)] }
-
-        tab.onPaneDrop?(panes[1], .rootEdge(.left))
-        tab.onPaneDrop?(drawer, .rootEdge(.left))
-
-        XCTAssertEqual(tiled(tab), panes)
-        XCTAssertEqual(tab.drawerHandle(.bottom)?.token, drawer)
-    }
-
-    func test_aDrawersPaneDroppedOnASlot_movesAsItsCommandDoes() throws {
-        let (_, tab) = try makeWindow()
-        let panes = tiled(tab)
-        tab.toggleDrawer(.bottom)
-        let drawer = try XCTUnwrap(tab.drawerHandle(.bottom))
-
-        tab.onPaneDrop?(drawer.token, .rootEdge(.left))
-
-        XCTAssertEqual(tiled(tab), [drawer.token] + panes)
-        XCTAssertNil(tab.drawerHandle(.bottom))
-        XCTAssertEqual(tab.focusedPaneToken, drawer.token)
-    }
-
-    private func pointer(_ type: NSEvent.EventType, y: CGFloat) throws -> NSEvent {
-        if type == .mouseEntered || type == .mouseExited {
-            return try XCTUnwrap(
-                NSEvent.enterExitEvent(
-                    with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                    eventNumber: 0, trackingNumber: 0, userData: nil))
-        }
-        return try XCTUnwrap(
-            NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: 50, y: y), modifierFlags: [], timestamp: 0, windowNumber: 0,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-    }
-
-    func test_aHeaderThatDragsItsPane_holdsTheWindowStillUnderThePointer() throws {
+    func test_aPaneCardUnderTheTitlebar_isCoveredByAViewThatRefusesTheWindowMove() throws {
         let (c, _) = try makeWindow()
-        let window = c.window
+        let contentView = try XCTUnwrap(c.window.contentView)
+        let frameView = try XCTUnwrap(contentView.superview)
         let header = PaneHeader(
             content: PaneHeader.Content(process: .shell, name: "zsh", path: "~/Dev"), controls: [.close],
             onControl: { _ in })
-        header.frame = NSRect(x: 0, y: 870, width: 400, height: 30)
-        window.contentView?.addSubview(header)
+        let panel = PanelHostView(content: NSView(), header: header, onFocusRequest: {})
+        panel.frame = NSRect(x: 300, y: contentView.bounds.maxY - 308, width: 400, height: 300)
+        contentView.addSubview(panel)
 
-        header.mouseEntered(with: try pointer(.mouseEntered, y: 880))
-        XCTAssertTrue(window.isMovable, "a header with no drag leaves the window as it was")
+        c.window.update()
 
-        header.onDrag = { _, _ in }
-        header.mouseEntered(with: try pointer(.mouseEntered, y: 880))
-        XCTAssertFalse(window.isMovable)
-        header.mouseExited(with: try pointer(.mouseExited, y: 880))
-        XCTAssertTrue(window.isMovable)
+        XCTAssertTrue(c.window.isMovable)
+        XCTAssertTrue(c.window.isMovableByWindowBackground)
+        let card = panel.convert(panel.bounds, to: nil)
+        let covering: () -> [TitlebarStillView] = {
+            frameView.descendants(ofType: TitlebarStillView.self).filter {
+                let covered = $0.convert($0.bounds, to: nil)
+                return covered.minX == card.minX && covered.maxX == card.maxX && covered.maxY == card.maxY
+                    && covered.height > 0
+            }
+        }
+        XCTAssertEqual(covering().count, 1)
+        XCTAssertEqual(covering().first?.mouseDownCanMoveWindow, false)
 
-        header.mouseDown(with: try pointer(.leftMouseDown, y: 880))
-        XCTAssertFalse(window.isMovable, "a press the pointer never entered for")
-        header.mouseUp(with: try pointer(.leftMouseUp, y: 100))
-        XCTAssertTrue(window.isMovable, "a release outside the header")
+        panel.removeFromSuperview()
+        c.window.update()
 
-        header.mouseEntered(with: try pointer(.mouseEntered, y: 880))
-        header.removeFromSuperview()
-        XCTAssertTrue(window.isMovable)
+        XCTAssertTrue(covering().isEmpty)
     }
 }

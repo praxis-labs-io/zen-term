@@ -18,8 +18,7 @@ extension ControlResponder {
                 if id == own, found?.pane.location == .tree {
                     return place(token, at: slot, in: id, of: window, following: following)
                 }
-                let move = window.workspacesCoordinator.movePane(
-                    token, to: .tab(id), at: slot, following: following, force: request.args.force == true)
+                let move = window.workspacesCoordinator.movePane(token, to: .tab(id), at: slot, following: following)
                 switch move {
                 case .failure(let refusal): return .failure(Self.error(refusal, moving: token))
                 case .success(let landed):

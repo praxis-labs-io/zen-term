@@ -316,17 +316,22 @@ nothing detaches or restarts. `TabController` releases and receives a drawer's p
 drawer swaps: `PaneCanvasController.exchange` puts the drawer's pane in the leaf the moved pane held, so every split
 and ratio stays. Scratch gives up and takes a pane by `ToolFloatController.releaseScratch` and `receiveScratch`, and swaps
 as a drawer does. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
-its terminal for the new tab and workspace, sets or clears `zen.tool` when Scratch is involved, and closes a tab left with no tiled pane. An incoming layout uses the
-same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane or a drawer. `TabController` runs one
+its terminal for the new tab and workspace, sets or clears `zen.tool` when Scratch is involved, and closes a tab left with no tiled pane. When that close would stop a
+program, `PaneCanvasController.release(token:startingShellIn:)` keeps the leaf and starts a shell there. An incoming
+layout uses the same release. A pane also moves by a drag of its `PaneHeader`, in a tiled pane or a drawer. `TabController` runs one
 `PaneDrag` per drag: it mounts a `PaneDropOverlay` over the canvas and drawers, asks what lies under the pointer,
 and takes Escape first in `KeyInterceptor.route`, before a capture, a chord or a mode. `PaneTree.slot(at:)` turns the drawn frames
 and a point into a `PaneSlot`, and `PaneTree.drop` gives the frame the pane takes there from `placing` and
-`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. A header that drags its pane sets the window's
-`isMovable` off while the pointer is over it or pressed on it, since in the titlebar's strip a press moves the window
-whatever `mouseDownCanMoveWindow` says. The overlay previews that frame and no pane moves until the
+`PaneNode.frames(in:gap:)`, or refuses under `PaneFloor`. The middle of a pane is `PaneSlot.swap`, which `placing`
+answers with `PaneTree.swapping`: the two leaves trade places and no split changes. A pane's card never moves the
+window: a terminal, a `PaneHeader` and a `PanelHostView` answer false to `mouseDownCanMoveWindow`, and
+`PanelHostView.hitTest` takes a press on its padding itself. Inside the titlebar AppKit moves the window whatever the
+content view under the press answers, and `HostWindow` stretches the titlebar over the top of the canvas to place the
+window buttons. So `HostWindow.update` keeps a `TitlebarStillView` in the titlebar over each pane card that reaches
+into it. The gutter around the cards stays uncovered and moves the window. The overlay previews that frame and no pane moves until the
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
 keyboard move has: a slot takes a tiled pane through `PaneCanvasController.place` and a drawer's pane through
-`movePane`, and a drawer takes the drawer's Move Pane command, so its confirm and refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
+`movePane`, and a drawer takes the drawer's Move Pane command, so its refusals are the command's. `TabPanelFrames` gives the frame a drawer takes once it opens.
 `pane.move` with `beside`, `between` or `layout_edge` reaches the same slots (`ControlResponder+PaneSlot`).
 
 Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
@@ -366,6 +371,11 @@ program, so it counts as no busy or hidden running drawer, and closing it frees 
 **Scratch can hold a page.** `LiveFloat` holds its `PaneContent`, and the page's delegate stays the tab. Its
 `PaneHandle.location` is `.scratch`, which `zen` reads as it reads a split. An agent's page float is `.float`, which
 `PageResponder.floatRefusal` keeps unread.
+
+**Scratch's header moves its pane back.** The palette closes a float to open, so the header has a button
+(`PaneHeader.Control.moveToLayout`) that runs Move Pane to Tab Layout. That command, the picker's
+Tab Layout row and `pane.move` with the pane's own tab all reach `movePane(_:to: .tab)`. A tab's only tiled pane sent
+to its own empty drawer or Scratch starts that place's shell first, then swaps with it.
 
 **A page loads any http address.** The bundle's Info.plist, which `bin/package-app` writes, sets
 `NSAllowsArbitraryLoadsInWebContent`: App Transport Security stops applying to WebKit, and the app's

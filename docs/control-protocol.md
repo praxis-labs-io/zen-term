@@ -476,7 +476,7 @@ prints the answer.
 ### `pane.move`
 
 `args`: `pane`, one of `toward` (`left`, `right`, `up` or `down`), `beside`, `between`, `layout_edge`, `edge`,
-`scratch`, `tab` and `new_tab`, `side`, `workspace`, `focus`, `force`. With `toward` it moves the pane one step in its
+`scratch`, `tab` and `new_tab`, `side`, `workspace`, `focus`. With `toward` it moves the pane one step in its
 tab's layout. It exchanges places with the pane beside it, joins the row or column beside it, leaves its own for
 the one around it, or takes the full height or width at that edge of the tab. Focus stays where it is unless
 `focus` is true. A hidden tab is laid out first, as `pane.resize` does.
@@ -514,14 +514,15 @@ Scratch's pane can name its own tab, which moves it to the end of that tab's lay
 `layout_edge`, `edge` or `scratch`, and `workspace` goes only with `new_tab`: anything else is a
 `bad_request`, as is a float pane. The pane keeps
 what it shows, its token and its address, and joins the end of the target's root run. Its float panes go with it, and a page it floated stays.
-A tab left with no tiled pane closes, and a workspace left with no tab closes. `force` lets that close end a
-drawer or Scratch that is running. The answer is the layout of the tab the pane is now in.
+A tab left with no tiled pane closes, and a workspace left with no tab closes. When that close would stop a
+running program, the tab stays and a new shell takes the pane's place. The answer is the layout of the tab the pane is now in.
 
-`refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the pane is the only
-one in its tab's layout and the target is that tab's empty drawer or Scratch, when the target is in another window, on another machine or in Focus Mode,
-which does not stop a move to Scratch, when the pane is the only one in its tab and the new tab would open in the same workspace, when the workspace's machine is
-not connected, and when the tab the move empties has a program running and `force` is not true: that error
-carries `details` as a close does. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is, or when the pane's terminal has not
+A tab's only tiled pane sent to that tab's empty drawer or Scratch leaves a new shell in its place, the one that
+drawer or Scratch starts when first shown, a drawer's configured command included.
+
+`refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the target is in another window, on another machine or in Focus Mode,
+which does not stop a move to Scratch, when the pane is the only one in its tab and the new tab would open in the same workspace, and when the workspace's machine is
+not connected. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is, or when the pane's terminal has not
 started. `not_found` for a pane, tab or workspace that is not open. `ambiguous` for a pane name or workspace title
 that two have. `zen pane move <pane> --tab w1.t3`, `--new-tab [--workspace <name>]`
 `[--tab w1.t3] --drawer bottom` and `[--tab w1.t3] --scratch` send it.

@@ -114,6 +114,26 @@ final class TabPaneDragTests {
         #expect(tab.paneDrag == nil)
     }
 
+    @Test func aDropOnTheMiddleOfAPaneSwapsTheTwo_andEveryFrameStays() throws {
+        let before = try names.map(frame)
+        let tokens = try names.map(token)
+        let target = try frame("d")
+
+        guard case .preview(let preview, let label?) = try drag("a", to: target.midX, target.midY) else {
+            Issue.record("the middle of d showed no labeled preview")
+            return
+        }
+        #expect(preview == target)
+        #expect(label.hasPrefix("Swaps With "))
+        try drop("a", at: target.midX, target.midY)
+
+        #expect(layout == "[d b {c a}]")
+        #expect(try ["d", "b", "c", "a"].map(frame) == before)
+        #expect(focused == "a")
+        #expect(try names.map(token) == tokens, "a pane restarted")
+        #expect(mounted.spawned.count == 4)
+    }
+
     @Test func aTargetWithNoRoomShowsNoPreview_andADropThereChangesNothing() throws {
         mounted.resize(to: NSSize(width: 1100, height: 1000))
         try #require(layout == "[a b {c d}]")

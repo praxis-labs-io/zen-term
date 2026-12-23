@@ -4,7 +4,7 @@ import ZenTermTestSupport
 
 @testable import ZenTerm
 
-@Suite(.leakChecked)
+@Suite(.leakChecked, .scopedAppConfig)
 @MainActor
 final class ToolFloatHeaderTests {
     private let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 700))
@@ -59,7 +59,6 @@ final class ToolFloatHeaderTests {
 
     @Test func scratchsHideButton_hidesIt_andKeepsItsProgram() throws {
         let (header, surface) = try open(.scratch)
-        #expect(cards.last?.header?.controlsForTesting == [.hideScratch, .end])
 
         try press(.hideScratch, on: header)
 
@@ -115,7 +114,8 @@ final class ToolFloatHeaderTests {
     @Test func aFloatPaneThatCanDock_hasDockBesideClose_andTheWindowDecidesBoth() {
         #expect(ToolFloat.paneHeaderControls(docks: true) == [.minimize, .dock, .end])
         #expect(ToolFloat.paneHeaderControls(docks: false) == [.minimize, .end])
-        #expect(ToolFloat.scratch.headerControls == [.hideScratch, .end])
+        #expect(ToolFloat.scratch.headerControls == [.hideScratch, .moveToLayout, .end])
+        #expect(!ToolFloat.paneHeaderControls(docks: true).contains(.moveToLayout))
         #expect(probe().headerControls == [.minimize, .end], "a tool float never docks")
 
         #expect(PaneHeader.Control.dock.isDecidedByWindow, "the float stays open until the dock lands")
@@ -126,6 +126,25 @@ final class ToolFloatHeaderTests {
     @Test func theDockButton_isNamedByItsCommand_andReadsItsShortcutFromTheKeymap() {
         #expect(PaneHeader.Control.dock.label == "Dock Float")
         #expect(PaneHeader.Control.dock.shortcut == CommandCatalog.spec(for: .dockFloat).shortcut)
+    }
+
+    @Test func scratchsMoveButton_leavesTheMoveToTheWindow_andKeepsScratchShowing() throws {
+        let (header, _) = try open(.scratch)
+
+        try press(.moveToLayout, on: header)
+
+        #expect(headerCloses == 1)
+        #expect(floats.isOpen, "a refused move leaves Scratch as it was")
+    }
+
+    @Test func theMoveToLayoutButton_namesTheMove_andReadsItsShortcutFromTheKeymap() {
+        AppConfig.state.general = GeneralConfigParser.parse(
+            "keybind = move_pane_to_layout=cmd+alt+s", fallback: .builtIn)
+
+        #expect(PaneHeader.Control.moveToLayout.label == "Move Pane to Tab Layout")
+        let shortcut = PaneHeader.Control.moveToLayout.shortcut
+        #expect(shortcut?.isEmpty == false, "premise: the rebind took")
+        #expect(shortcut == CommandCatalog.spec(for: .movePaneToLayout).shortcut)
     }
 
     @Test func aFloatThatEndsOnDismiss_offersOnlyClose() throws {

@@ -808,6 +808,8 @@ final class PaneCanvasController: NSObject {
 
     static let dropReach = ChromeMetrics.Spacing.s20
 
+    func headerContent(of leaf: PaneID) -> PaneHeader.Content? { hostByLeaf[leaf]?.header?.content }
+
     // Nil once the layout changed. `focusing` gives the pane the keyboard where it lands, as a person's move does.
     func place(token: Int, at slot: PaneSlot, focusing: Bool) -> PaneRearrangeRefusal? {
         guard zoomedLeaf == nil else { return .focusMode }
@@ -860,6 +862,19 @@ final class PaneCanvasController: NSObject {
         guard let leaf = leafID(token: token), let pane = lift(leaf) else { return nil }
         take(arriving, as: leaf)
         rebuildViews()
+        restoreKeyFocus(held)
+        if leaf == tree.focusedLeaf { onTitleChanged?() }
+        onLayoutChanged?()
+        return pane
+    }
+
+    // The leaf stays and starts a new shell in `cwd`, so the tab outlives its last pane.
+    func release(token: Int, startingShellIn cwd: URL?) -> PaneInTransit? {
+        let held = keyFocusInCanvas
+        guard let leaf = leafID(token: token), let pane = lift(leaf) else { return nil }
+        cwdByLeaf[leaf] = cwd
+        reconcileAndRender(endingRemovedBy: .agent)
+        canvasView.layoutSubtreeIfNeeded()
         restoreKeyFocus(held)
         if leaf == tree.focusedLeaf { onTitleChanged?() }
         onLayoutChanged?()

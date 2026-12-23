@@ -1578,11 +1578,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .closePane:
                 floats.close()
                 return
-            case .movePaneToScratch where floats.showsScratch: break
+            case .movePaneToScratch where floats.showsScratch, .movePaneToLayout where floats.showsScratch: break
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
                 .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
                 .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneTo, .movePaneToNewTab, .movePaneToDrawer,
-                .movePaneToScratch:
+                .movePaneToScratch, .movePaneToLayout:
                 toastFloatBlocked()
                 return
             case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
@@ -1622,10 +1622,10 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeRight: active?.resize(.right)
         case .resizeUp: active?.resize(.up)
         case .resizeDown: active?.resize(.down)
-        case .rearrangePanes(let change):
-            if !offline.refuses(activeWorkspace, .move) { active?.rearrange(change) }
+        case .rearrangePanes(let change): workspacesCoordinator.rearrangeFocusedRun(change)
         case .movePaneTo, .moveTabTo: movePickers.toggle(chord)
-        case .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch: workspacesCoordinator.moveFocusedPane(chord)
+        case .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .movePaneToLayout:
+            workspacesCoordinator.moveFocusedPane(chord)
         case .newTab: newTab()
         case .selectTab(let n):
             let idx = n - 1

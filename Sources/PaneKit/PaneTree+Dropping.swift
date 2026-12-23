@@ -11,7 +11,8 @@ public enum PaneDrop: Equatable, Sendable {
 extension PaneTree {
     /// The slot under `point` for a pane dragged over the layout that fills `bounds`, where `frames` holds each drawn
     /// pane. Within `reach` of an edge of `bounds` it is that root edge, within `reach` of a divider that divider, and
-    /// otherwise the nearest edge of the pane under the point. Nil outside `bounds` and over `dragged`.
+    /// otherwise the pane under the point: its middle half each way swaps with a `dragged` pane of this tree, and the
+    /// rest is its nearest edge. Nil outside `bounds` and over `dragged`.
     public func slot(
         at point: CGPoint, dragging dragged: PaneID?, frames: [PaneID: CGRect], in bounds: CGRect, reach: Double
     ) -> PaneSlot? {
@@ -30,9 +31,14 @@ extension PaneTree {
         else { return nil }
         let across = (point.x - frame.midX) / frame.width
         let down = (point.y - frame.midY) / frame.height
+        let reachesCenter = abs(across) < Self.centerShare / 2 && abs(down) < Self.centerShare / 2
+        if reachesCenter, let dragged, root.contains(dragged) { return .swap(with: pane) }
         if abs(across) > abs(down) { return .edge(of: pane, across < 0 ? .left : .right) }
         return .edge(of: pane, down < 0 ? .up : .down)
     }
+
+    /// The share of a pane's width and of its height that swaps, about its middle.
+    public static let centerShare = 0.5
 
     /// What dropping `leaf` at `slot` does when the layout fills `rect` with `gap` between panes. A leaf outside the
     /// tree arrives. Nil when `placing` gives nothing, or when the layout would keep its shape and change only weights.

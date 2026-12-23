@@ -98,23 +98,19 @@ final class TabDrawerDragTests {
     }
 
     @Test(arguments: [(DrawerEdge.bottom, 600.0, 985.0), (.right, 1978.0, 400.0)])
-    func aDropOnAClosedDrawersEdgeAsksForTheDrawerMove_andThePaneTakesThePreviewedFrame(
+    func aDropOnAClosedDrawersEdgeShowsABarAlongIt_andAsksForTheDrawerMove(
         _ edge: DrawerEdge, x: Double, y: Double
     ) throws {
-        let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
-        guard case .preview(let preview, name) = try drag("a", to: x, y) else {
-            Issue.record("the \(edge) edge showed no drawer named \(name)")
-            return
-        }
+        let bar =
+            edge == .bottom
+            ? CGRect(x: 0, y: 972, width: 1984, height: 20) : CGRect(x: 1964, y: 0, width: 20, height: 992)
+        #expect(try drag("a", to: x, y) == .preview(bar, label: edge == .bottom ? "Bottom Drawer" : nil))
         let a = try token("a")
         tab.focusPane(token: try token("b"))
         try drop("a", at: x, y)
         #expect(mounted.headerChords == [.movePaneToDrawer(edge)])
         #expect(tab.focusedPaneToken == a, "the command moves the focused pane")
 
-        tab.receive(try #require(tab.release(pane: a)), in: edge)
-        mounted.settle()
-        try expect("a", took: preview)
     }
 
     @Test func anOccupiedDrawerNamesThePaneItSwapsOut_andThePreviewIsTheDrawer() throws {
@@ -134,15 +130,15 @@ final class TabDrawerDragTests {
         try expect("drawer", took: preview)
     }
 
-    @Test func theOnlyTiledPaneIsRefusedByAnEmptyDrawer() throws {
+    @Test func theOnlyTiledPaneIsTakenByAnEmptyDrawer() throws {
         tab.close(pane: try token("b"), by: .agent)
         mounted.settle()
-        guard case .refused = try drag("a", to: 600, 985) else {
-            Issue.record("the layout's only pane was offered an empty drawer")
+        guard case .preview = try drag("a", to: 600, 985) else {
+            Issue.record("the layout's only pane was refused an empty drawer")
             return
         }
         try drop("a", at: 600, 985)
-        #expect(mounted.headerChords.isEmpty)
+        #expect(mounted.headerChords == [.movePaneToDrawer(.bottom)])
     }
 
     @Test func aDrawersPaneDropsOnASlot_takesThePreviewedFrame_andItsDrawerCloses() throws {

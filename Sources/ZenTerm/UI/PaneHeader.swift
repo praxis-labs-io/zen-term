@@ -12,7 +12,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
 
     enum Control {
         // A float's `end` stops its program, where ⌘W only hides it: that is `minimize`'s shortcut.
-        case splitHorizontal, splitVertical, focusMode, minimize, dock, close, end
+        case splitHorizontal, splitVertical, focusMode, minimize, dock, moveToLayout, close, end
         case hideBottomDrawer, hideRightDrawer, hideScratch
         case back, reload
 
@@ -22,7 +22,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .splitVertical: return "rectangle.split.2x1"
             case .focusMode: return "arrow.up.left.and.arrow.down.right"
             case .minimize: return "minus"
-            case .dock: return "pip.exit"
+            case .dock, .moveToLayout: return "pip.exit"
             case .close, .end: return "xmark"
             case .hideBottomDrawer: return DrawerEdge.bottom.symbol
             case .hideRightDrawer: return DrawerEdge.right.symbol
@@ -38,6 +38,7 @@ final class PaneHeader: ControlView, ThemeReapplying {
             case .splitVertical: return .splitVertical
             case .focusMode: return .toggleZoom
             case .dock: return .dockFloat
+            case .moveToLayout: return .movePaneToLayout
             case .close: return .closePane
             case .hideBottomDrawer: return DrawerEdge.bottom.toggleChord
             case .hideRightDrawer: return DrawerEdge.right.toggleChord
@@ -259,7 +260,10 @@ final class PaneHeader: ControlView, ThemeReapplying {
     var chipTrailingAnchor: NSLayoutXAxisAnchor { chip.trailingAnchor }
 
     var isZoomed = false {
-        didSet { buttons[.focusMode]?.isActive = isZoomed }
+        didSet {
+            buttons[.focusMode]?.isActive = isZoomed
+            window?.invalidateCursorRects(for: self)
+        }
     }
 
     func setEnabled(_ enabled: Bool, _ control: Control) {
@@ -400,56 +404,56 @@ final class PaneHeader: ControlView, ThemeReapplying {
         return gap
     }
 
-    // A press on the strip reaches the pane around it, which focuses the pane.
+    // A press on the strip reaches the pane around it, which focuses the pane, and a drag of it moves the pane.
     override var mouseDownCanMoveWindow: Bool { false }
 
     enum Drag { case began, moved, ended, cancelled }
 
     // The strip is the handle that moves its pane. Its buttons and a page's address pill keep their own presses.
-    var onDrag: ((Drag, NSPoint) -> Void)?
+    var onDrag: ((Drag, NSPoint) -> Void)? {
+        didSet { window?.invalidateCursorRects(for: self) }
+    }
+
+    // The open hand shows what drags the pane: the strip but its buttons and a page's address pill.
+    override func resetCursorRects() {
+        guard onDrag != nil, !isZoomed else { return }
+        var kept = [controlStack.frame]
+        if holdsAddress { kept.append(addressBox.frame) }
+        var from = bounds.minX
+        for frame in kept.sorted(by: { $0.minX < $1.minX }) {
+            addCursorRect(
+                NSRect(x: from, y: 0, width: max(frame.minX - from, 0), height: bounds.height), cursor: .openHand)
+            from = max(from, frame.maxX)
+        }
+        addCursorRect(
+            NSRect(x: from, y: 0, width: max(bounds.maxX - from, 0), height: bounds.height), cursor: .openHand)
+    }
+
+    override func layout() {
+        super.layout()
+        window?.invalidateCursorRects(for: self)
+    }
     private var pressPoint: NSPoint?
     private var isDragging = false
 
     // The chip, the name and a plain path are part of the handle. Left to themselves they would drag the window.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        let isPath = !holdsAddress && hit.isDescendant(of: addressBox)
-        return hit.isDescendant(of: chip) || hit === nameField || isPath ? self : hit
+        let isButton = sequence(first: hit, next: \.superview).prefix { $0 !== self }.contains { $0 is IconButton }
+        return isButton || (holdsAddress && hit.isDescendant(of: addressBox)) ? hit : self
     }
 
     override func mouseDown(with event: NSEvent) {
         pressPoint = onDrag == nil ? nil : event.locationInWindow
-        holdWindowStill(onDrag != nil)
+        if pressPoint != nil { KeyInterceptor.endDragOnEscape = { [weak self] in self?.endPress() } }
         super.mouseDown(with: event)
     }
 
-    // In the titlebar's strip of the window a press moves the window whatever `mouseDownCanMoveWindow` says.
-    private var hoverArea: NSTrackingArea?
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
-        let area = NSTrackingArea(
-            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        hoverArea = area
+    // Escape before the press has travelled far enough to drag, so that going on does not start the drag.
+    private func endPress() {
+        pressPoint = nil
+        KeyInterceptor.endDragOnEscape = nil
     }
-
-    override func mouseEntered(with event: NSEvent) {
-        holdWindowStill(onDrag != nil)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        holdWindowStill(false)
-    }
-
-    private func holdWindowStill(_ holds: Bool) {
-        guard holdsWindowStill != holds else { return }
-        holdsWindowStill = holds
-        window?.isMovable = !holds
-    }
-
-    private var holdsWindowStill = false
 
     override func mouseDragged(with event: NSEvent) {
         guard let pressPoint else { return super.mouseDragged(with: event) }
@@ -463,8 +467,8 @@ final class PaneHeader: ControlView, ThemeReapplying {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if pressPoint != nil, !isDragging { endPress() }
         pressPoint = nil
-        if !bounds.contains(convert(event.locationInWindow, from: nil)) { holdWindowStill(false) }
         guard isDragging else { return super.mouseUp(with: event) }
         isDragging = false
         onDrag?(.ended, event.locationInWindow)
@@ -473,8 +477,9 @@ final class PaneHeader: ControlView, ThemeReapplying {
     // A layout change mid-drag takes the header out of its window, and its release may never arrive.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
-        holdWindowStill(false)
-        guard newWindow == nil, isDragging else { return }
+        guard newWindow == nil else { return }
+        if pressPoint != nil, !isDragging { endPress() }
+        guard isDragging else { return }
         pressPoint = nil
         isDragging = false
         onDrag?(.cancelled, .zero)

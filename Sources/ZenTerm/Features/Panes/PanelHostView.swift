@@ -140,7 +140,13 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
         CATransaction.commit()
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        (window as? HostWindow)?.paneCardsChanged()
+    }
+
     override func viewDidMoveToWindow() {
+        (window as? HostWindow)?.paneCardsChanged()
         super.viewDidMoveToWindow()
         needsLayout = true
         veil.setRaised((window as? HostWindow)?.floatCoversPanes ?? false, animated: false)
@@ -160,7 +166,14 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     var shownHeaderForTesting: PaneHeader? { chrome.shownHeaderForTesting }
 
     var isHitTransparent = false
-    override func hitTest(_ point: NSPoint) -> NSView? { isHitTransparent ? nil : super.hitTest(point) }
+    // The card's own plain views would let a press on its padding move the window, since AppKit asks the hit view.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !isHitTransparent, let hit = super.hitTest(point) else { return nil }
+        return hit === pane || hit === clip || hit === ring ? self : hit
+    }
+
+    // A press on a pane's padding focuses the pane. Beside a header a near miss would otherwise move the window.
+    override var mouseDownCanMoveWindow: Bool { false }
 
     override func mouseDown(with event: NSEvent) {
         onFocusRequest()

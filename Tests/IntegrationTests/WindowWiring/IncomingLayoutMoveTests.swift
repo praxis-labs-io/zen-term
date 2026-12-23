@@ -118,6 +118,31 @@ final class IncomingLayoutMoveTests: WindowTestCase {
         XCTAssertEqual(detached, [])
     }
 
+    func test_anotherMacsMoveThatLeftANewShell_keepsTheTabAndItsDrawer() throws {
+        let c = makeWindow()
+        let from = try XCTUnwrap(c.activeWorkspace.activeID)
+        let pane = try XCTUnwrap(c.controller(from)?.paneHandles.first)
+        c.handle(.toggleBottomDrawer)
+        let drawer = try XCTUnwrap(c.controller(from)?.drawerHandle(.bottom)?.surface as? RecordingSurface)
+        drawer.isBusy = true
+        c.handle(.newTab)
+        let to = try XCTUnwrap(c.activeWorkspace.activeID)
+
+        try applyDocument { workspaces in
+            let moved = workspaces[0].tabs[0].panes.terminals[0]
+            workspaces[0].tabs[0].panes = .leaf(LayoutDocument.Terminal(cwd: "/tmp"))
+            workspaces[0].tabs[1].panes = Self.row(workspaces[0].tabs[1].panes, moved)
+        }
+
+        let arrived = try XCTUnwrap(c.pane(token: pane.token))
+        XCTAssertEqual(arrived.tab, to)
+        XCTAssertTrue(arrived.pane.surface === pane.surface)
+        XCTAssertEqual(c.controller(from)?.tiledFrames.count, 1)
+        XCTAssertNotNil(c.controller(from)?.drawerHandle(.bottom))
+        XCTAssertFalse(drawer.terminated)
+        XCTAssertTrue(spawned.allSatisfy { !$0.terminated })
+    }
+
     func test_anotherMacsSwapWithAnotherTabsDrawer_keepsBothSurfacesAndTheirWaits() throws {
         let c = makeWindow()
         let from = try XCTUnwrap(c.activeWorkspace.activeID)

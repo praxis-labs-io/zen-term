@@ -64,9 +64,6 @@ extension PaneCommands {
         @Flag(help: "Show the pane and give it the keyboard.")
         var focus = false
 
-        @Flag(help: "Move the last pane out of a tab that has a drawer or Scratch running, which ends them.")
-        var force = false
-
         private var halves: [(pane: ControlAddress.Pane, side: PaneSide)] {
             [(leftOf, PaneSide.left), (rightOf, .right), (above, .up), (below, .down)].compactMap { pane, side in
                 pane.map { ($0, side) }
@@ -76,7 +73,7 @@ extension PaneCommands {
         var args: ControlArgs {
             ControlArgs(
                 workspace: workspace.map(CommandPath.workspace), tab: tab, focus: focus ? true : nil,
-                force: force ? true : nil, pane: target.pane, newTab: newTab ? true : nil, edge: drawer, toward: dir,
+                pane: target.pane, newTab: newTab ? true : nil, edge: drawer, toward: dir,
                 scratch: scratch ? true : nil, beside: halves.first?.pane, side: halves.first?.side,
                 between: between.isEmpty ? nil : between, layoutEdge: edge)
         }
