@@ -16,6 +16,7 @@ final class PaneDropOverlay: NSView {
     // The frame of the pane in hand, which nothing else is drawn over.
     var dimmed: CGRect? {
         didSet {
+            guard dimmed != oldValue else { return }
             dim.frame = backingAlignedRect(dimmed ?? .zero, options: .alignAllEdgesNearest)
             dim.setRaised(dimmed != nil, animated: true)
         }

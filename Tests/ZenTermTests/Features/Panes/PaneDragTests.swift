@@ -17,11 +17,11 @@ final class PaneDragTests {
         target: .slot(.rootEdge(.right)),
         shows: PaneDropMark(
             shape: .line(CGRect(x: 798, y: 0, width: 2, height: 600)), label: PaneDropMark.noRoom, tone: .refused))
-    private let inHand = CGRect(x: 300, y: 0, width: 200, height: 600)
+    private var inHand = CGRect(x: 300, y: 0, width: 200, height: 600)
 
     private func drag() -> PaneDrag {
         PaneDrag(
-            over: host, dimming: { [inHand] _ in inHand },
+            over: host, dimming: { [weak self] _ in self?.inHand },
             answer: { [landing, refusal] point, _ in
                 if point.x < 100 { return landing }
                 return point.x > 700 ? refusal : nil
@@ -39,6 +39,9 @@ final class PaneDragTests {
         drag.move(to: NSPoint(x: 750, y: 300))
         #expect(drag.mark == refusal.shows)
         #expect(drag.dimmed == inHand)
+        inHand = CGRect(x: 300, y: 0, width: 200, height: 300)
+        drag.move(to: NSPoint(x: 400, y: 300))
+        #expect(drag.dimmed == inHand, "the dim follows a layout that reflows under the drag")
         drag.cancel()
     }
 

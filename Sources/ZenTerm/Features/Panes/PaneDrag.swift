@@ -15,6 +15,7 @@ final class PaneDrag {
 
     private let overlay = PaneDropOverlay()
     private let answer: (CGPoint, NSView) -> Answer?
+    private let dimming: (NSView) -> CGRect?
     private let drop: (Target) -> Void
     private var under: Answer?
     private(set) var isOver = false
@@ -23,12 +24,13 @@ final class PaneDrag {
     var dimmed: CGRect? { overlay.dimmed }
 
     // `answer` takes a point in the given view's coordinates, from its top left, and `dimming` gives the frame of
-    // the pane in hand there.
+    // the pane in hand there, asked again at each move since the layout can reflow under a drag.
     init(
-        over host: NSView, dimming: (NSView) -> CGRect? = { _ in nil },
+        over host: NSView, dimming: @escaping (NSView) -> CGRect? = { _ in nil },
         answer: @escaping (CGPoint, NSView) -> Answer?, drop: @escaping (Target) -> Void
     ) {
         self.answer = answer
+        self.dimming = dimming
         self.drop = drop
         overlay.frame = host.bounds
         overlay.autoresizingMask = [.width, .height]
@@ -40,6 +42,7 @@ final class PaneDrag {
         guard !isOver else { return }
         under = answer(overlay.convert(windowPoint, from: nil), overlay)
         NSCursor.closedHand.set()
+        overlay.dimmed = dimming(overlay)
         overlay.mark = under?.shows
     }
 
