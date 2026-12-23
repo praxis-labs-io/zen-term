@@ -19,7 +19,7 @@ final class BrandForge {
         // swiftlint:disable:next hand_built_shadow - The mark emits light, not a chrome elevation shadow.
         trace.shadowOpacity = 1
         trace.shadowOffset = .zero
-        trace.shadowRadius = trace.lineWidth
+        trace.shadowRadius = ChromeMetrics.Brand.traceGlow
         layer.addSublayer(trace)
         for particle in particles { layer.addSublayer(particle.dot) }
     }

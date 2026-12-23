@@ -33,7 +33,8 @@ final class BrandIcon {
 
     func tint(_ chrome: ChromeTheme) {
         func accent(_ alpha: CGFloat) -> CGColor { chrome.tint(chrome.accent, alpha: alpha).cgColor }
-        func shine(_ alpha: CGFloat) -> CGColor { chrome.tint(chrome.foreground, alpha: alpha).cgColor }
+        let highlight = chrome.background.isDark ? chrome.foreground : chrome.background
+        func shine(_ alpha: CGFloat) -> CGColor { chrome.tint(highlight, alpha: alpha).cgColor }
         facet.borderColor = accent(0.17)
         flare.fillColor = shine(1)
         sheen.colors = [accent(0), accent(0.1), shine(0.36), shine(0.58), shine(0), accent(0.12), accent(0)]

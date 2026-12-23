@@ -25,6 +25,8 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     ) {
         self.title = NSTextField(wrappingLabelWithString: title)
         detail = NSTextField(wrappingLabelWithString: subtitle)
+        self.title.isSelectable = false
+        detail.isSelectable = false
         self.actions = actions
         playback = BrandPlayback(entrance)
         super.init(frame: .zero)
@@ -73,7 +75,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
     override func mouseExited(with event: NSEvent) { aim = 0 }
 
     private func stop() {
-        playback.cancel()
+        playback.cancel(at: CACurrentMediaTime())
         link?.invalidate()
         link = nil
         NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
@@ -111,6 +113,7 @@ final class ShowcaseBrandStage: NSView, ThemeReapplying {
         let chrome = Theme.current.chrome
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        layer?.backgroundColor = chrome.background.nsColor.cgColor
         BrandHalo.tint(halo)
         ribbons.tint(chrome)
         forge.tint(chrome.accent.nsColor.cgColor, shine: chrome.foreground.nsColor.cgColor)

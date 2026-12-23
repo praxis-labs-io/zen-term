@@ -23,6 +23,7 @@ enum ChromeMetrics {
 
     enum Brand {
         static let traceWidth: CGFloat = 14
+        static let traceGlow: CGFloat = 8
         static let sparkWidth: CGFloat = 1.7
         static let haloLimit: CGFloat = 1150
         static let minimumSilkWidth: CGFloat = 800

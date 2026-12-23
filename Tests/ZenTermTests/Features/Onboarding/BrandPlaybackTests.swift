@@ -16,9 +16,16 @@ struct BrandPlaybackTests {
         #expect(playback.age(at: 40) == 2)
         playback.update(visible: true, reduced: false, at: 50)
         #expect(playback.age(at: 51) == 3)
-        playback.cancel()
+        playback.cancel(at: 51)
+        #expect(playback.age(at: 52) == 3)
         playback.update(visible: true, reduced: false, at: 60)
         #expect(!playback.playing)
+    }
+
+    @Test func shortEntranceReturnsToNormalSpeedAtRest() {
+        var playback = BrandPlayback(.short)
+        playback.update(visible: true, reduced: false, at: 0)
+        #expect(playback.age(at: 10) - playback.age(at: 9) == 1)
     }
 
     @Test func reduceMotionSettlesWithoutReplaying() {

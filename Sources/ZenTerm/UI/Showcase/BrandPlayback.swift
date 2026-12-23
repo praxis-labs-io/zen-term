@@ -14,7 +14,8 @@ struct BrandPlayback {
 
     func age(at now: TimeInterval) -> TimeInterval {
         let active = resumed.map { max(0, now - $0) } ?? 0
-        return (elapsed + active) * (entrance == .short ? 2 : 1)
+        let time = elapsed + active
+        return entrance == .short ? time + min(time, Motion.Brand.idle / 2) : time
     }
 
     mutating func update(visible: Bool, reduced: Bool, at now: TimeInterval) {
@@ -28,8 +29,8 @@ struct BrandPlayback {
         }
     }
 
-    mutating func cancel() {
+    mutating func cancel(at now: TimeInterval) {
+        update(visible: false, reduced: false, at: now)
         cancelled = true
-        resumed = nil
     }
 }
