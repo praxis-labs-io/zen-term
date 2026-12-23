@@ -178,14 +178,39 @@ final class TabRearrangeTests {
         switch refusal {
         case .notAgentFloat: .notStarted
         case .notStarted: .focusMode
-        case .focusMode: .otherMachine("studio")
+        case .focusMode: .otherMachine("drews-macbook-pro-16.local")
         case .otherMachine: .noRoom
-        case .noRoom: .serverNeedsUpdate(machine: "studio")
+        case .noRoom: .serverNeedsUpdate(machine: "drews-macbook-pro-16.local")
         case .serverNeedsUpdate: .serverFailed("The request timed out.")
         case .serverFailed: .serverUnconfirmed
         case .serverUnconfirmed: .outlivesParentNow(after: .noRoom)
         case .outlivesParentNow: .closed
         case .closed: nil
+        }
+    }
+
+    private static func moveRefusal(after refusal: PaneMove.Refusal) -> PaneMove.Refusal? {
+        switch refusal {
+        case .float: .sameTab
+        case .sameTab: .sameDrawer
+        case .sameDrawer: .sameScratch
+        case .sameScratch: .onlyPane
+        case .onlyPane: .otherMachine("drews-macbook-pro-16.local")
+        case .otherMachine: .offline("drews-macbook-pro-16.local")
+        case .offline: .focusMode
+        case .focusMode: .noRoom
+        case .noRoom: .notStarted
+        case .notStarted: .page
+        case .page: .noParent
+        case .noParent: .parentClosed
+        case .parentClosed: .parentAgentEnded
+        case .parentAgentEnded: .otherWindow
+        case .otherWindow: .serverNeedsUpdate(machine: "drews-macbook-pro-16.local")
+        case .serverNeedsUpdate: .serverFailed("The request timed out.")
+        case .serverFailed: .serverUnconfirmed
+        case .serverUnconfirmed: .endsWithParentNow(after: .noRoom)
+        case .endsWithParentNow: .gone
+        case .gone: nil
         }
     }
 
@@ -196,6 +221,7 @@ final class TabRearrangeTests {
                 TabController.rearrangeRefusedToast($0, .equalizeAll)
             } + PaneRearrangement.allCases.map { TabController.zoomBlockedToast($0.verb) }
             + docks.map(\.toast)
+            + sequence(first: PaneMove.Refusal.float, next: Self.moveRefusal(after:)).map(\.toast)
         for line in toasts.compactMap(\.message).flatMap({ $0.split(separator: "\n") }) {
             let width = (String(line) as NSString).size(withAttributes: [.font: ToastView.messageFont]).width
             #expect(width <= ToastView.messageMaxWidth, "wraps at \(Int(width))pt: \(line)")

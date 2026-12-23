@@ -79,7 +79,7 @@ extension FloatDock.Refusal {
             "The tab has no room for another pane.\(br)Each pane needs \(Int(PaneFloor.width)) pt of width\(br)"
                 + "and \(Int(PaneFloor.height)) pt of height."
         case .serverNeedsUpdate(let machine):
-            "ZenTerm Server on \(machine ?? "this Mac")\(br)is older than this app.\(br)Update it, then dock the float."
+            "ZenTerm Server on\(br)\(machine ?? "this Mac") is older than\(br)this app. Update it, then dock the float."
         case .serverFailed(let detail):
             "The server did not let the float\(br)outlive its parent:\(br)\(detail)"
         case .serverUnconfirmed: "The server did not answer.\(br)The float may already outlive its parent."
