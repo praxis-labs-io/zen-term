@@ -9,19 +9,25 @@ import ZenTermTestSupport
 @MainActor
 struct PageTunnelTests {
     @Test func aForwardedRootWithoutASlashLoadsWithoutOpeningItsForwardAgain() async throws {
+        let t0 = ContinuousClock.now
         let site = try await LoopbackSite(["/": .init(status: 200, html: "<p>Forwarded root</p>")])
         defer { site.stop() }
         let remote = try #require(URL(string: "http://localhost:3000"))
         let tunnel = FakeTunnel()
         tunnel.destinations[remote] = site.url("")
+        print("PROBE tunnel-site \(ContinuousClock.now - t0)")
         let page = page(through: tunnel)
         defer { page.end() }
+        print("PROBE tunnel-made \(ContinuousClock.now - t0)")
 
         page.load(remote)
+        print("PROBE tunnel-load \(ContinuousClock.now - t0)")
         let load = await page.settled(within: 5)
+        print("PROBE tunnel-settled \(ContinuousClock.now - t0)")
         #expect(load.status == 200)
         #expect(tunnel.opened == [remote])
         #expect(try await page.text(within: 2) == "Forwarded root")
+        print("PROBE tunnel-text \(ContinuousClock.now - t0)")
     }
 
     @Test func aForwardWebKitSpellsDifferentlyLoadsWithoutOpeningItAgain() async throws {
