@@ -275,8 +275,7 @@ final class WindowWorkspacesCoordinator {
         }
         let gone = Set([token] + source.floats(following: token))
         return .outcome(
-            toNewTabBeside: toNewTabBeside,
-            closingStopsSomething: owner.controlCoordinator.closeStakes(tab: tab, leaving: gone)?.needsForce == true)
+            toNewTabBeside: toNewTabBeside, stakes: owner.controlCoordinator.closeStakes(tab: tab, leaving: gone))
     }
 
     func movePaneByHand(_ token: Int, to destination: PaneMove.Destination) {

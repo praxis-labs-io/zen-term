@@ -4,8 +4,9 @@ enum LastPaneMove: Equatable {
     case closesTab
     case refused
 
-    static func outcome(toNewTabBeside: Bool, closingStopsSomething: Bool) -> LastPaneMove {
-        if closingStopsSomething { return .keepsTab }
+    // The pane lands before its tab would close, so a window that close would take stops nothing.
+    static func outcome(toNewTabBeside: Bool, stakes: CloseStakes?) -> LastPaneMove {
+        if let stakes, stakes.isRunning || stakes.closesOtherWindows > 0 { return .keepsTab }
         return toNewTabBeside ? .refused : .closesTab
     }
 }
