@@ -74,6 +74,29 @@ Candidate operations, not wire names:
 
 Keep `window.zen.send` for Page data. Don't elevate it based on origin, markup, or apparent clicks. Reuse the existing protections for human-only Pages; do not surface their contents through context queries. The decision conveys a selection about named work, not permission to run a command, grant access, merge, or sign in. Those actions retain their own controls. Start with pull/wait delivery; don't add automatic terminal injection, callbacks to arbitrary URLs, or cross-provider session migration to this slice.
 
+## Declared Page methods
+
+A second candidate slice, independent of the handoff records above. Today an agent drives a Page with `page.eval`, so only the agent that wrote the Page knows what to run. A Page that **declares its methods** can be driven by an agent that did not build it, or by a person from the shell, without reading its source. That is what a kept tool needs: the session tracker in thread 6 is useful to the next parent session only if that session can find out how to report to it.
+
+This is the agent-to-Page direction. `window.zen.send` stays the Page-to-agent direction, and neither replaces the other.
+
+| Part | Contract |
+| --- | --- |
+| Declare | Page script registers named methods, each with a one-line description and the shape of its arguments. Only where `window.zen` exists today: a main frame under a served folder or a loopback host. A declaration belongs to the loaded document. A reload or a navigation clears it, and nothing persists it. |
+| List | `zen` returns the methods the page shown declares now, with descriptions and argument shapes. A Page that declares none answers an empty list, not an error. |
+| Call | `zen` names a method and passes JSON arguments. ZenTerm checks that the method is declared and that the arguments parse and fit the size cap `window.zen.send` uses, then runs it and answers with the method's JSON result or its error. A call to a method the document no longer declares is refused by name. |
+
+Candidate operations, not wire names. Under the hood a call is a scoped `page.eval`, so it has the same reach and no more:
+
+- **Same callers.** `PageCallerScope` and the relayed caller scope decide who may list and call, as they decide who may eval. A method name is not a capability.
+- **Same refusals.** List and call are refused on a page float while it is open.
+- **Not a person's action.** A call is script. It cannot answer a handoff, and a Page cannot treat one as a click. Decisions keep their native control.
+- **The Page owns the language.** ZenTerm does not define method names, a catalog of Page types, or what a method means. It carries the declaration and the call.
+
+Leave out of this slice: calls from one Page to another, palette entries or shortcuts for methods, events pushed from ZenTerm into a Page, and argument validation past JSON shape. Palette entries belong with tool promotion, once a Page can be kept.
+
+Done when a new parent session can open a tracker it did not build, list its methods, and report what is in flight and what is blocked through calls alone, with no read of the tracker's source and no `page.eval`. Compare the agent's effort against the same session using `page.eval` and a paragraph of instructions. If the instructions cost about the same, keep `page.eval` and drop this.
+
 ## Build in steps
 
 1. **Record a real handoff with what exists.** Take a comparison from current work. Run one helper locally and another on a connected machine, publish a scratch Page, and use `zen` to exchange findings. Exercise both `page.wait` and returning after the wait has ended. Close the Page, move a pane, replace a build, and disconnect the helper. Done when we have the observed points where the agent or person had to reconstruct context, and know which existing IDs survive which transitions. If all the friction is finding the pane, fix navigation first.
@@ -224,4 +247,5 @@ The design question: **do you need an inbox, or just a way to see what’s waiti
 - What is the smallest trustworthy version check for artifacts people actually review? What do we refuse to attach in v1?
 - Where is the originating workspace record stored and removed? What can a connected client see when that origin is offline?
 - Which existing agent/work surface can show a request without a second inbox or conflating requests with run failures?
+- Who may call a declared method on a Page kept as a workspace tool, once the agent that built it is gone? The opener scope has no answer for a Page with no live opener.
 - Can the second agent find the right result from explicit references, or does it need the primary agent to curate a narrower task scope? Do not default to sharing a transcript.

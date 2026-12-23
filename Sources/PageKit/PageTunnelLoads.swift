@@ -15,7 +15,7 @@ final class PageTunnelLoads {
 
     func open(
         _ request: URLRequest, through tunnel: PageTunnel, reloading: Bool,
-        downloadPolicy: PageDownloadPolicy = .confirm, preservingScroll offset: CGPoint? = nil
+        downloadPolicy: PageDownloadPolicy = .confirm, keeping kept: PageReloadKept? = nil
     ) {
         guard let url = request.url else { return }
         open([url], through: tunnel) { [weak page] locals in
@@ -27,8 +27,8 @@ final class PageTunnelLoads {
                 forwarded.url = local
                 page.loadRequest(forwarded, in: page.webView, downloadPolicy: downloadPolicy)
             }
-            if let navigation = page.awaited, let offset {
-                page.folderReload.keep(offset, for: navigation, at: local)
+            if let navigation = page.awaited, let kept {
+                page.folderReload.keep(kept, for: navigation, at: local)
             }
         }
     }

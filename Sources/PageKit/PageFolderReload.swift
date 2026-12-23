@@ -1,10 +1,11 @@
 import WebKit
 
-// Reloads a page whose served file changed, keeping its scroll offset, set again once the reloaded document commits
-// and once its diagrams, which change the page's height, are drawn.
+// Tells a page its served file changed, and reloads it unless the page takes the change itself. The reload keeps the
+// scroll offset, set again once the reloaded document commits and once its diagrams, which change the page's height,
+// are drawn, and the fields the person changed.
 @MainActor
 final class PageFolderReload {
-    private var pending: (navigation: WKNavigation, url: URL, offset: CGPoint)?
+    private var pending: (navigation: WKNavigation, url: URL, kept: PageReloadKept)?
     private var check: WKNavigation?
     weak var page: PageSurface?
 
@@ -46,36 +47,40 @@ final class PageFolderReload {
         });
         """
 
-    func folderChanged(_ folder: URL) {
+    // `asking` is false when the page was asked about this change already and moved within its document since.
+    func folderChanged(_ folder: URL, asking: Bool = true) {
         guard let page, !page.hasEnded, !page.servedFolderSet.isServing, !page.coversCommittedPage,
             let made = page.readyWebView,
             let base = page.servedFolders[folder], let shown = made.url,
             (page.tunnel?.remote(shown) ?? shown).absoluteString.hasPrefix(base.absoluteString)
         else { return }
-        if let pending, pending.url == shown { return page.reload(preservingScroll: pending.offset) }
+        if let pending, pending.url == shown { return page.reload(keeping: pending.kept) }
         let wasLoading = page.isNavigating || made.isLoading
         let previous = page.awaited
         Task { [weak self, weak page, weak made] in
             guard let page, let made else { return }
-            let offset: CGPoint?
-            do { offset = try await page.reads.scrollOffset() } catch PageScriptError.replaced { return } catch {
-                offset = nil
+            let kept: PageReloadKept
+            do {
+                guard case .reload(let asked) = try await page.reads.changeAnswer(asking: asking) else { return }
+                kept = asked
+            } catch PageScriptError.replaced { return } catch {
+                kept = PageReloadKept()
             }
             guard let self, !page.hasEnded, !page.servedFolderSet.isServing, page.readyWebView != nil,
                 !page.tunnelLoads.isOpening, let current = made.url
             else { return }
             if current != shown {
                 let document = { (url: URL) in url.absoluteString.prefix { $0 != "#" } }
-                if document(current) == document(shown) { self.folderChanged(folder) }
+                if document(current) == document(shown) { self.folderChanged(folder, asking: false) }
                 return
             }
             guard page.awaited === previous, wasLoading || (!page.isNavigating && !made.isLoading) else { return }
-            page.reload(preservingScroll: offset)
+            page.reload(keeping: kept)
         }
     }
 
-    func keep(_ offset: CGPoint, for navigation: WKNavigation, at url: URL) {
-        pending = (navigation, url, offset)
+    func keep(_ kept: PageReloadKept, for navigation: WKNavigation, at url: URL) {
+        pending = kept.isEmpty ? nil : (navigation, url, kept)
     }
 
     func forget() {
@@ -89,14 +94,20 @@ final class PageFolderReload {
     }
 
     func committed(_ navigation: WKNavigation?, in webView: WKWebView) {
-        guard let scroll = pending, scroll.navigation === navigation, webView.url == scroll.url else {
+        guard let reload = pending, reload.navigation === navigation, webView.url == reload.url else {
             return forget()
         }
-        check = scroll.navigation
+        if let fields = reload.kept.fields {
+            webView.callAsyncJavaScript(
+                PageFieldCarry.restores, arguments: ["kept": fields, "wait": PageFieldCarry.lateFieldWait], in: nil,
+                in: .defaultClient)
+        }
+        guard let offset = reload.kept.offset else { return forget() }
+        check = reload.navigation
         webView.callAsyncJavaScript(
-            Self.restores, arguments: ["left": scroll.offset.x, "top": scroll.offset.y], in: nil, in: .defaultClient
+            Self.restores, arguments: ["left": offset.x, "top": offset.y], in: nil, in: .defaultClient
         ) { [weak self] _ in
-            if self?.pending?.navigation === scroll.navigation { self?.pending = nil }
+            if self?.pending?.navigation === reload.navigation { self?.pending = nil }
         }
     }
 

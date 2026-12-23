@@ -29,6 +29,7 @@ final class PageUserScripts {
         scripts.addUserScript(PageConsoleRelay.forwardsConsole)
         scripts.addUserScript(PagePaintRelay.reportsPaint)
         if carried.bridge { scripts.addUserScript(PageBridgeRelay.installsBridge) }
+        if carried.served { scripts.addUserScript(PageFieldCarry.tracksFields) }
         if let condition = carried.themeCondition {
             scripts.addUserScript(PageThemeScript.userScript(theme: theme, base: baseStylesheet, when: condition))
         }

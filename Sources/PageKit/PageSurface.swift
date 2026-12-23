@@ -398,7 +398,8 @@ public final class PageSurface: NSObject, ServedPage {
         retryFailedLoad()
     }
 
-    /// Reloads the page when it shows a file in `folder` and restores its current scroll offset.
+    /// Tells the page a file in `folder` changed when it shows one. A page that cancels `zenchange` stays. Any other
+    /// reloads and takes back its scroll offset and the fields the person changed.
     public func servedFolderChanged(_ folder: URL) { folderReload.folderChanged(folder) }
 
     /// Loads the file the page shows at `folder`'s new `base`, with its history, since its URLs went with the old one.
@@ -470,10 +471,10 @@ public final class PageSurface: NSObject, ServedPage {
     /// found to have no favicon is asked again. After a failed load it retries the failed address.
     public func reload() {
         guard failure?.url == nil else { return retryFailedLoad() }
-        reload(preservingScroll: nil)
+        reload(keeping: nil)
     }
 
-    func reload(preservingScroll offset: CGPoint?) {
+    func reload(keeping kept: PageReloadKept?) {
         guard !cover.isLoading else { return }
         guard let made else {
             _ = webView
@@ -485,12 +486,12 @@ public final class PageSurface: NSObject, ServedPage {
         faviconFinder.forgetMiss(for: faviconSite)
         if let tunnel, let url, PageAddress.isLoopback(url) {
             tunnelLoads.cancel()
-            tunnelLoads.open(URLRequest(url: url), through: tunnel, reloading: true, preservingScroll: offset)
+            tunnelLoads.open(URLRequest(url: url), through: tunnel, reloading: true, keeping: kept)
         } else if made.url == nil, let pendingURL {
             start(URLRequest(url: pendingURL), in: made)
         } else {
             awaited = made.reload()
-            if let awaited, let url = made.url, let offset { folderReload.keep(offset, for: awaited, at: url) }
+            if let awaited, let url = made.url, let kept { folderReload.keep(kept, for: awaited, at: url) }
         }
     }
 

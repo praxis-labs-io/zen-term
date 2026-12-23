@@ -259,6 +259,35 @@ final class ServedPageTests {
         #expect(try await page.evaluate("return document.body.dataset.pageshowOffset", within: 2) == #""0""#)
     }
 
+    @Test func aPageThatCancelsTheChangeEventReadsTheChangeItself_withNoReload() async throws {
+        let page = PageSurface(folders: folders)
+        defer { page.end() }
+        let data = site.appending(path: "live.json")
+        try #"{"said": "first"}"#.write(to: data, atomically: true, encoding: .utf8)
+        let live = site.appending(path: "live.html")
+        try """
+        <p id="said">waiting</p>
+        <script>
+        const read = () => fetch('live.json', { cache: 'no-store' }).then(r => r.json())
+            .then(d => { document.getElementById('said').textContent = d.said; });
+        addEventListener('zenchange', (event) => { event.preventDefault(); read(); });
+        read();
+        </script>
+        """.write(to: live, atomically: true, encoding: .utf8)
+        page.load(live)
+        #expect(await page.settled(within: 10).error == nil)
+        #expect(await page.waitForText("first", within: 5))
+        await waitUntil("the folder to be watched", timeout: TestServerRoot.answerTimeout) {
+            !folders.watchedFolders.isEmpty
+        }
+        _ = try await page.evaluate("window.sameDocument = true", within: 5)
+
+        try #"{"said": "second"}"#.write(to: data, atomically: true, encoding: .utf8)
+
+        #expect(await page.waitForText("second", within: 5))
+        #expect(try await page.evaluate("return window.sameDocument === true", within: 5) == "true")
+    }
+
     private func expectReloadAtScrollPosition(_ page: PageSurface) async {
         #expect(await page.waitForText("two", within: 5))
         #expect(await page.settled(within: 5).error == nil)
