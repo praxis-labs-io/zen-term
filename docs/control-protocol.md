@@ -504,7 +504,7 @@ A tab left with no tiled pane closes, and a workspace left with no tab closes. W
 running program, the tab stays and a new shell takes the pane's place. The answer is the layout of the tab the pane is now in.
 
 A tab's only tiled pane sent to that tab's empty drawer or Scratch leaves a new shell in its place, the one that
-drawer or Scratch starts when first shown.
+drawer or Scratch starts when first shown, a drawer's configured command included.
 
 `refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the target is in another window, on another machine or in Focus Mode,
 which does not stop a move to Scratch, when the pane is the only one in its tab and the new tab would open in the same workspace, and when the workspace's machine is

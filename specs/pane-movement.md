@@ -158,7 +158,8 @@ scope, one per tab, outside the pane tree.
 - **A pane leaving one** lands in the tab's layout at the slot the move names. `zen pane move --tab` with a drawer
   pane's own tab puts it at the end of the root run.
 - **A tab's only tiled pane swaps with a new shell** when it goes to that tab's own empty drawer or Scratch. The
-  shell is the one that place starts when first shown, and it takes the pane's place in the layout. An offline
+  shell is what that place starts when first shown, a drawer's configured command included, and it takes the pane's
+  place in the layout. An offline
   machine refuses the move, since no shell can start there.
 - **Move Pane to Tab Layout takes a pane back.** It moves the focused drawer pane, or Scratch's pane while Scratch
   shows, to the end of the tab's layout. A tiled pane is refused. The picker's Tab Layout row and `zen pane move

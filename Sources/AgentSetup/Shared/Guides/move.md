@@ -91,8 +91,9 @@ zen pane move tests --tab w1.t1                  # out again, to the end of a ta
 - A hidden drawer shows when a pane moves in.
 - A drawer holds one pane. A pane already there takes the exact place the moved
   pane left, so the two swap and nothing ends.
-- A tab's only tiled pane can go into its own empty drawer. A new shell, the one
-  that drawer starts when first shown, takes the pane's place in the layout.
+- A tab's only tiled pane can go into its own empty drawer. What that drawer
+  starts when first shown, its configured command or a shell, takes the pane's
+  place in the layout.
 - It prints the tiled panes of the tab, so a pane in a drawer is not listed.
   `zen list` shows it.
 - The rules for a move to another tab apply. An empty drawer takes the last
