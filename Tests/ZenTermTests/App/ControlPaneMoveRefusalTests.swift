@@ -7,9 +7,6 @@ import ZenTermTestSupport
 @Suite(.leakChecked)
 @MainActor
 struct ControlPaneMoveRefusalTests {
-    private static let close = CloseStakes(closesWindow: false, isRunning: true, panes: [], floats: ["Scratch"])
-        .refusal(closing: "that tab")
-
     private func refusal(_ args: ControlArgs) -> ControlErrorCode? {
         var reply: ControlReply?
         ControlResponder(windows: { [] }, keyWindow: { nil }).respond(
@@ -42,33 +39,18 @@ struct ControlPaneMoveRefusalTests {
 
     @Test func eachRefusalHasItsCode() {
         let refusals: [PaneMove.Refusal] = [
-            .float, .sameTab, .sameDrawer, .sameScratch, .onlyPane, .onlyPaneInLayout, .otherMachine("air"),
+            .float, .sameTab, .sameDrawer, .sameScratch, .onlyPane, .otherMachine("air"),
             .offline("air"),
             .focusMode, .noRoom,
             .notStarted, .gone,
-            .endsWork(Self.close),
         ]
         let codes = refusals.map { ControlResponder.error($0, moving: 5).code }
         #expect(
             codes == [
-                .badRequest, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .failed,
+                .badRequest, .refused, .refused, .refused, .refused, .refused, .refused, .refused, .failed,
                 .failed,
-                .notFound, .refused,
+                .notFound,
             ])
-    }
-
-    @Test func aMoveThatEmptiesATabWithWorkRunningNamesWhatWouldEnd() {
-        let error = ControlResponder.error(.endsWork(Self.close), moving: 5)
-
-        #expect(
-            error.message
-                == "Pane 5 did not move. It is the last pane in its tab. Closing that tab would stop Scratch.")
-        #expect(error.details?.floats == ["Scratch"])
-        guard case .message(let asked) = PaneMove.Refusal.confirm(ending: Self.close).body else {
-            Issue.record("the confirm has no message")
-            return
-        }
-        #expect(asked == "Moving this pane will close its tab and stop Scratch.")
     }
 
     @Test func aMachineRefusalNamesTheMachine() {

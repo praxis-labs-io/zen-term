@@ -658,6 +658,13 @@ final class TabController: NSObject {
         return (pane, following.compactMap(paneFloats.release))
     }
 
+    func releaseLastPane(_ token: Int) -> Moved? {
+        exitZoomIfNeeded(animated: false)
+        let following = floats(following: token)
+        guard let pane = paneCanvas.release(token: token, startingShellIn: sessionCWD) else { return nil }
+        return (pane, following.compactMap(paneFloats.release))
+    }
+
     // The float panes that follow a pane this tab does not hold, as Scratch's.
     func releaseFloats(following token: Int) -> [PaneInTransit] {
         floats(following: token).compactMap(paneFloats.release)

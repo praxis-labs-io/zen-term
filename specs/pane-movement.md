@@ -44,10 +44,10 @@ A page pane moves under every rule a terminal pane does.
 - **A tab's recipe main pane stays the same pane** through a move inside the tab. A main pane that leaves its tab
   leaves the tab with no main pane and arrives as an ordinary pane, so a restart reruns the recipe's command in
   neither tab.
-- **A move that empties a tab is a close of that tab.** When the tab still has a drawer program or a Scratch
-  running, `zen` answers `refused` and names what would end, and `--force` goes through, as `zen pane close` does.
-  A person's move shows a confirm that names what would end. Confirm performs the move and Cancel changes nothing.
-  One `closeStakes` call decides both, and it leaves out the moved pane's own program.
+- **A move never stops a program.** A tab whose last tiled pane leaves closes, unless closing it would stop
+  something: a program in a drawer or Scratch, or a running float. Then the tab stays, and a new shell takes the
+  pane's place, the one an empty Scratch starts. No confirm shows. One `closeStakes` call decides, and it leaves
+  out the moved pane and its floats. A new tab in the same workspace is still refused for a tab's only pane.
 - **Known gap:** a page an agent floated does not follow its pane. It stays in the tab the pane left and ends if
   that tab closes.
 - **A pane moves alive.** The surface, its token, its address and its record are handed to the target tab. Nothing
@@ -157,12 +157,17 @@ scope, one per tab, outside the pane tree.
 - **A hidden drawer is revealed** by a drop on its edge, then the rule above applies.
 - **A pane leaving one** lands in the tab's layout at the slot the move names. `zen pane move --tab` with a drawer
   pane's own tab puts it at the end of the root run.
-- **A tab's only tiled pane is refused by that tab's own empty drawer or Scratch**, since the layout needs a pane. An
-  occupied one swaps with it.
-- **A drawer's own command takes its pane back.** Move Pane to Bottom Drawer, run on the bottom drawer's pane, moves it
-  to the end of the tab's layout, and the right drawer's does the same.
-- **Move Pane to Scratch does the same** on Scratch's own pane, while Scratch shows. The command palette closes a float to
-  open, so from the palette the command acts on the layout's focused pane.
+- **A tab's only tiled pane swaps with a new shell** when it goes to that tab's own empty drawer or Scratch. The
+  shell is what that place starts when first shown, a drawer's configured command included, and it takes the pane's
+  place in the layout. An offline
+  machine refuses the move, since no shell can start there.
+- **Move Pane to Tab Layout takes a pane back.** It moves the focused drawer pane, or Scratch's pane while Scratch
+  shows, to the end of the tab's layout. A tiled pane is refused. The picker's Tab Layout row and `zen pane move
+  --tab` with the pane's own tab make the same move.
+- **A drawer's or Scratch's own command refuses its own pane** as already there. The command palette closes a float to
+  open, so from the palette a command acts on the layout's focused pane.
+- **Scratch's header has a button** beside its close button, in `pip.exit`, that runs Move Pane to Tab Layout. A
+  page in Scratch has it too.
 - **A person's move shows Scratch.** A move by `zen` leaves it hidden without `--focus`.
 - **Focus Mode in the target tab does not refuse a move into Scratch**, which is outside the layout.
 - **A swap is never refused for room.** The displaced pane takes a place that already exists.
@@ -210,7 +215,7 @@ says to update it.
 - **Layout commands:** the five above, in the palette, unbound by default.
 - **Move Pane To:** opens the picker.
 - **Direct commands,** in the palette, unbound by default: Move Pane to New Tab, Move Pane to Bottom Drawer, Move
-  Pane to Right Drawer, Move Pane to Scratch.
+  Pane to Right Drawer, Move Pane to Scratch, Move Pane to Tab Layout.
 - **Dock Float** is unbound by default and takes a shortcut in Settings. The palette does not list it. Its button
   in the float's header names the shortcut, read from the keymap.
 - **Move Tab To:** opens the picker with workspace rows.
@@ -231,7 +236,7 @@ Pane To… and Move Tab To…, both unbound by default.
 | Tabs | every other tab on this machine, as workspace and tab title, most recent first |
 
 - The pane's current place is not listed, and neither is a place the move would refuse: a new tab for a tab's only
-  pane, an empty drawer or Scratch for the only pane in a layout, Tab Layout when the layout has no room, and a tab in Focus
+  pane, Tab Layout when the layout has no room, and a tab in Focus
   Mode or with no room at `PaneFloor`.
 - "Most recent" is the order this window last showed its tabs in. It is not saved, so after a launch the tabs not
   yet shown follow in workspace order.

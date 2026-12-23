@@ -27,11 +27,12 @@ final class MovePickerOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    private static func icon(_ target: MoveDestinations.Target) -> ProcessIcon {
+    private static func leading(_ target: MoveDestinations.Target) -> ListRow.Leading {
         switch target {
-        case .pane(.drawer): .pane
-        case .pane: .tab
-        case .workspace: .workspace
+        case .pane(.drawer(let edge, _)): .symbol(edge.symbol)
+        case .pane(.scratch): .symbol(ToolFloat.scratch.icon)
+        case .pane: .process(.tab)
+        case .workspace: .process(.workspace)
         }
     }
 
@@ -42,7 +43,7 @@ final class MovePickerOverlay: PaletteOverlay {
         case .header(let title): return PaletteSectionHeader(title: title)
         case .destination(let destination):
             let row = SelectableRowView(
-                ListRow.Content(title: destination.title, leading: .process(Self.icon(destination.target))))
+                ListRow.Content(title: destination.title, leading: Self.leading(destination.target)))
             row.detail = destination.detail
             return row
         }

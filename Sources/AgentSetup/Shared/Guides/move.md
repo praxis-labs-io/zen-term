@@ -58,9 +58,9 @@ zen pane move tests --new-tab --workspace api   # to a new tab in another worksp
 - An agent's float panes go with its pane. A page it floated stays in the tab
   it left, and ends if that tab closes.
 - The tab it leaves closes when that was its last tiled pane, and the workspace
-  closes when that was its last tab. A drawer or Scratch still running there
-  ends with the tab, so that move is `refused` until you pass `--force`. Pass
-  it only when the user asked for what it ends.
+  closes when that was its last tab. A move never stops a program: when a drawer,
+  Scratch or float there is running one, the tab stays and a new shell takes the
+  pane's place.
 - It stays in its window and on its machine. Name another workspace by its
   folder or title.
 - It prints the layout of the tab the pane is now in.
@@ -74,7 +74,7 @@ A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
-| `refused` | it is a tiled pane already in that tab, it is the only pane in its tab and the new tab is in the same workspace, the target is in another window, on another machine or in Focus Mode, its machine is not connected, or the tab it empties has a program running |
+| `refused` | it is a tiled pane already in that tab, it is the only pane in its tab and the new tab is in the same workspace, the target is in another window, on another machine or in Focus Mode, or its machine is not connected |
 | `failed` | the tab has no room: each pane needs 320 by 240 points |
 | `bad_request` | it is a float, or the command names more than one of `--dir`, `--tab` and `--new-tab` |
 | `not_found` | no pane, tab or workspace has that address, name or token |
@@ -91,6 +91,9 @@ zen pane move tests --tab w1.t1                  # out again, to the end of a ta
 - A hidden drawer shows when a pane moves in.
 - A drawer holds one pane. A pane already there takes the exact place the moved
   pane left, so the two swap and nothing ends.
+- A tab's only tiled pane can go into its own empty drawer. What that drawer
+  starts when first shown, its configured command or a shell, takes the pane's
+  place in the layout.
 - It prints the tiled panes of the tab, so a pane in a drawer is not listed.
   `zen list` shows it.
 - The rules for a move to another tab apply. An empty drawer takes the last
@@ -100,7 +103,7 @@ A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
-| `refused` | it is already in that drawer, it is the only pane in its tab's layout and that tab's drawer is empty, or a move to another tab would be refused |
+| `refused` | it is already in that drawer, or a move to another tab would be refused |
 | `bad_request` | it is a float, or the command names `--dir` or `--new-tab` too |
 | `not_found` | no pane or tab has that address, name or token |
 
@@ -118,6 +121,8 @@ zen pane move notes --drawer bottom          # out again, into a drawer
 - Scratch stays hidden when a pane moves in, unless you pass `--focus`.
 - Scratch holds one pane. A pane already there takes the exact place the moved
   pane left, so the two swap and nothing ends.
+- A tab's only tiled pane can go into its own empty Scratch. A new shell takes
+  the pane's place in the layout.
 - It prints the tiled panes of the tab, so a pane in Scratch is not listed.
   `zen list` shows it as a float.
 - The rules for a move to another tab apply, but Focus Mode in the target tab
@@ -128,7 +133,7 @@ A refusal exits 1 with a code:
 
 | Code | Means |
 | --- | --- |
-| `refused` | it is already in that Scratch, it is the only pane in its tab's layout and that tab's Scratch is empty, or a move to another tab would be refused |
+| `refused` | it is already in that Scratch, or a move to another tab would be refused |
 | `bad_request` | it is an agent's float, or the command names `--dir`, `--new-tab` or `--drawer` too |
 | `not_found` | no pane or tab has that address, name or token |
 
