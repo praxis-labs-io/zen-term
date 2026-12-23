@@ -143,14 +143,12 @@ final class GhosttyHostView: NSView {
         guard !isSizeSyncSuspended else { return }
         sizePushesForTesting += 1
         lastPushedFrameForTesting = bounds.size
-        guard let backing = backingSize, backing.width >= 1, backing.height >= 1 else { return }
-        guard let surfacePtr else { return }
-        hasPushedSize = true
         let placement = placement
-        let pixels = drawnGrid == nil ? (Int(backing.width), Int(backing.height)) : placement.pixelSize
-        ghostty_surface_set_size(surfacePtr, UInt32(pixels.0), UInt32(pixels.1))
+        guard let surfacePtr, let push = placement.sizePush(backing: backingSize) else { return }
+        if push.laysOutPane { hasPushedSize = true }
+        ghostty_surface_set_size(surfacePtr, UInt32(push.pixels.width), UInt32(push.pixels.height))
         layoutCanvas()
-        if drawnGrid != nil { externalIO?.fits(columns: placement.fitted.columns, rows: placement.fitted.rows) }
+        if let fitted = push.fitted { externalIO?.fits(columns: fitted.columns, rows: fitted.rows) }
     }
 
     // Detached, `convertToBacking` is the identity and the size lands at half on Retina, so it needs a known scale.

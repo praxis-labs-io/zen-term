@@ -149,13 +149,11 @@ final class WindowControlCoordinator {
     }
 
     func agentPane(atOrAbove token: Int) -> Int? {
-        var seen: Set<Int> = []
-        var next: Int? = token
-        while let current = next, seen.insert(current).inserted, let found = familyPane(token: current) {
-            if found.window.runsAgent(found.pane) { return current }
-            next = found.pane.record.parent
-        }
-        return nil
+        AgentLineage.agentPane(atOrAbove: token, pane: lineagePane(token:))
+    }
+
+    private func lineagePane(token: Int) -> (parent: Int?, runsAgent: Bool)? {
+        familyPane(token: token).map { ($0.pane.record.parent, $0.window.runsAgent($0.pane)) }
     }
 
     func familyPlace(token: Int) -> (window: WindowController, tab: TabID)? {
@@ -291,13 +289,25 @@ final class WindowControlCoordinator {
         guard !owner.didTearDown else { return }
         DispatchQueue.main.async { [weak owner] in
             guard let owner, !owner.didTearDown else { return }
-            for window in owner.controlCoordinator.familyWindows {
-                for (tab, pane) in window.controlCoordinator.floatPanes()
-                where pane.record.parent.map({ window.agentPane(atOrAbove: $0) == nil }) ?? false {
-                    window.removePane(pane.token, in: tab, by: .agent)
+            let floats = owner.controlCoordinator.familyWindows.flatMap { window in
+                window.controlCoordinator.floatPanes().map {
+                    (scope: (window: window, tab: $0.tab), token: $0.pane.token, parent: $0.pane.record.parent)
                 }
             }
+            for orphan in AgentLineage.floatsOutlivingAgents(
+                floats: floats, pane: owner.controlCoordinator.lineagePane(token:))
+            {
+                orphan.scope.window.removePane(orphan.token, in: orphan.scope.tab, by: .agent)
+            }
         }
+    }
+
+    func paneReplaced(_ surface: SurfaceID) {
+        guard owner.attentionCoordinator.runsAgent(surface) else { return }
+        let tab = owner.attentionCoordinator.registeredTab(for: surface)
+        owner.attentionCoordinator.release([surface])
+        owner.attentionCoordinator.register(surface, tab: tab)
+        closeFloatsOutlivingTheirAgents()
     }
 
     func dockFloat(_ token: Int, in tab: TabID) async -> FloatDock.Refusal? {

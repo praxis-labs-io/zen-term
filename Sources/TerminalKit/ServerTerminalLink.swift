@@ -72,6 +72,9 @@ final class ServerTerminalLink: ExternalTerminalIO, @unchecked Sendable {
     // The pane's token, which a child's run names as its parent.
     let token: String?
     @MainActor var awaitsRelaunchOutcome: Bool
+    @MainActor var reportedPreAttachStatus = false
+
+    var isStreamUp: Bool { lock.withLock { attachment?.isStreamUp == true } }
 
     init(
         surface: GhosttySurface, server: TerminalServer, pane: String, token: String?, awaitsRelaunchOutcome: Bool,

@@ -163,7 +163,12 @@ public final class TerminalServer {
         startingFreshWhenGone: Bool = true, onFreshLaunch: ((TerminalSurfaceConfig) -> Void)? = nil,
         rerun: (() async -> TerminalSurfaceConfig?)? = nil
     ) {
-        guard let ghostty = surface as? GhosttySurface, !isDetaching else {
+        guard !isDetaching else {
+            return Self.startDirect(surface, config, onStart: { onFreshLaunch?(config) })
+        }
+        let initialStatus = programStatuses[address]?.status
+        if let initialStatus { surface.delegate?.surface(surface, programStatusDidChange: initialStatus) }
+        guard let ghostty = surface as? GhosttySurface else {
             return Self.startDirect(surface, config, onStart: { onFreshLaunch?(config) })
         }
         let pane = Self.pane(labels)
@@ -171,11 +176,13 @@ public final class TerminalServer {
         let link = ServerTerminalLink(
             surface: ghostty, server: self, pane: pane, token: labels[ServerLabel.pane], awaitsRelaunchOutcome: true,
             inputCutoff: inputCutoff)
+        link.reportedPreAttachStatus = initialStatus != nil
         link.address = address
         links[ObjectIdentifier(surface)] = link
         applyMachineState(to: link)
         resolveChildren(of: address, token: labels[ServerLabel.pane])
         if let listed = listedLabels.removeValue(forKey: address) { _ = deliver(listed, at: address, to: link) }
+        report(foregrounds[address], to: ghostty)
         Task {
             let attaches: Bool
             var recorded: ServerTerminal?
@@ -190,9 +197,12 @@ public final class TerminalServer {
                 Log.warning("server terminal \(address) not checked, attaching anyway: \(error)", category: .surface)
                 attaches = true
             }
+            if let recorded, recorded.isLive { noteLiveTerminal(recorded, at: address) }
             guard attaches else {
                 Log.info("\(pane): server terminal \(address) is gone, starting a fresh one", category: .surface)
-                guard links[link.key] === link else { return settle(.failed, pane: pane, detail: "its pane closed") }
+                guard links[link.key] === link, let surface = link.surface else {
+                    return settle(.failed, pane: pane, detail: "its pane closed")
+                }
                 link.address = nil
                 forget(link)
                 onAddressesChanged?()
@@ -201,6 +211,7 @@ public final class TerminalServer {
                     surface.delegate?.surfaceDidExit(surface, code: nil)
                     return
                 }
+                clearPreAttachAgent(of: link)
                 let current = labels.merging(link.relabels) { $1 }
                 return start(surface, config, labels: current, relaunching: true, onStart: { onFreshLaunch?(config) })
             }
@@ -267,6 +278,7 @@ public final class TerminalServer {
     /// live terminal's labels, on any reachable machine, go to the pane that reattaches to it, before its attach.
     public func relaunchTerminals() async throws -> RelaunchTerminals {
         try await connection.connect()
+        watchTerminals()
         let (listed, machines, renames) = try await Self.listedTogether(
             terminals: { [connection] in try await connection.terminals(includingFinished: true) },
             machines: { [connection] in
@@ -280,6 +292,9 @@ public final class TerminalServer {
                 }
             })
         if let machines { machinesChanged(machines, at: connection.streamPosition) }
+        for terminal in listed where terminal.isLive {
+            noteLiveTerminal(terminal, at: renames.renamed(terminal.address) ?? terminal.address)
+        }
         let renamed = Self.live(listed).map {
             LiveTerminal(address: renames.renamed($0.address) ?? $0.address, cwd: $0.cwd, labels: $0.labels)
         }
@@ -879,6 +894,7 @@ public final class TerminalServer {
                 }
                 link.dropUnsentInput()
                 link.address = terminal.address
+                clearPreAttachAgent(of: link)
                 if stranded == nil { replacement.didStart() }
                 resolveChildren(of: terminal.address, token: link.token)
                 onAddressesChanged?()
@@ -1057,11 +1073,13 @@ public final class TerminalServer {
     private func follow(_ renames: MachineRenames) {
         guard !renames.isEmpty else { return }
         foregrounds = renames.renamingKeys(foregrounds)
+        programStatuses = renames.renamingKeys(programStatuses)
         awaitingParent.renameParents { renames.renamed($0) }
         for link in links.values {
             guard let address = link.address.flatMap(renames.renamed) else { continue }
             link.address = address
             if let surface = link.surface { report(foregrounds[address], to: surface) }
+            reportPreAttachStatus(at: address, to: link)
         }
     }
 
@@ -1090,11 +1108,40 @@ public final class TerminalServer {
         }
     }
 
+    private func noteLiveTerminal(_ terminal: ServerTerminal, at address: String) {
+        if let foreground = terminal.foreground { foregrounds[address] = foreground }
+        let status =
+            terminal.status != nil || terminal.turn > 0
+            ? ServerProgramStatus(report: terminal.status, turn: terminal.turn) : nil
+        statusChanged(address, status)
+    }
+
     func statusChanged(_ address: String, _ status: ServerProgramStatus?) {
         let record = status.map(TerminalStatusRecord.init)
         guard programStatuses[address] != record else { return }
         programStatuses[address] = record
+        for link in links.values where link.address == address {
+            reportPreAttachStatus(at: address, to: link)
+        }
         onProgramStatusesChanged?()
+    }
+
+    private func reportPreAttachStatus(at address: String, to link: ServerTerminalLink) {
+        guard !link.isStreamUp, let surface = link.surface else { return }
+        if let status = programStatuses[address]?.status {
+            link.reportedPreAttachStatus = true
+            surface.delegate?.surface(surface, programStatusDidChange: status)
+        } else if link.reportedPreAttachStatus {
+            surface.delegate?.surface(surface, programStatusDidChange: nil)
+            if foregrounds[address]?.shell == true { clearPreAttachAgent(of: link) }
+        }
+    }
+
+    private func clearPreAttachAgent(of link: ServerTerminalLink) {
+        guard link.reportedPreAttachStatus, let surface = link.surface else { return }
+        link.reportedPreAttachStatus = false
+        surface.delegate?.surface(surface, programStatusDidChange: nil)
+        surface.delegate?.surface(surface, commandDidFinish: TerminalCommandResult(exitCode: 0, duration: 0))
     }
 
     func awakeChanged(_ address: String, _ held: Bool) {
@@ -1107,6 +1154,9 @@ public final class TerminalServer {
         foregrounds[address] = foreground
         for link in links.values where link.address == address {
             if let surface = link.surface { report(foreground, to: surface) }
+            if !link.isStreamUp, foreground?.shell == true, programStatuses[address]?.status == nil {
+                clearPreAttachAgent(of: link)
+            }
         }
     }
 

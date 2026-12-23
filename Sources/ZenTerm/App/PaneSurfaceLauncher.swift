@@ -8,14 +8,17 @@ final class PaneSurfaceLauncher {
     private weak var reattachments: PaneReattachments?
     private let appProfileSurfaces = NSHashTable<AnyObject>.weakObjects()
     private let onProfileReady: (SurfaceID) -> Void
+    private let onReplaced: (SurfaceID) -> Void
 
     init(
         terminalServer: TerminalServer?, reattachments: PaneReattachments?,
-        onProfileReady: @escaping (SurfaceID) -> Void = { _ in }
+        onProfileReady: @escaping (SurfaceID) -> Void = { _ in },
+        onReplaced: @escaping (SurfaceID) -> Void = { _ in }
     ) {
         self.terminalServer = terminalServer
         self.reattachments = reattachments
         self.onProfileReady = onProfileReady
+        self.onReplaced = onReplaced
     }
 
     func agentSetupProfile(for surface: TerminalSurface?) -> AgentSetupOffer.Profile {
@@ -61,10 +64,22 @@ final class PaneSurfaceLauncher {
             if let address = kept ?? pane.flatMap({ self.reattachments?.take(token: $0) }) {
                 appProfileSurfaces.remove(surface)
                 let isAdoption = reattachments?.takeAdoption(of: address) == true
+                var wasServed = false
                 terminalServer.reattach(
                     surface, to: address, config, labels: labels, startingFreshWhenGone: !isAdoption,
-                    onFreshLaunch: started,
-                    rerun: pane.flatMap { pane in rerun.map { rerun in { await rerun(pane) } } })
+                    onFreshLaunch: { [weak self] config in
+                        if wasServed, config.command == nil { self?.onReplaced(id) }
+                        started(config)
+                    },
+                    rerun: pane.flatMap { pane in
+                        rerun.map { rerun in
+                            { [weak self] in
+                                self?.onReplaced(id)
+                                return await rerun(pane)
+                            }
+                        }
+                    })
+                wasServed = terminalServer.serves(surface)
             } else {
                 terminalServer.start(
                     surface, config, labels: labels, requiresServer: requiresServer, onStart: { started(launch) })

@@ -7,6 +7,16 @@ struct GridPlacement: Equatable {
         var rows: Int
     }
 
+    struct SizePush: Equatable {
+        var pixels: (width: Int, height: Int)
+        var laysOutPane: Bool
+        var fitted: Size?
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.pixels == rhs.pixels && lhs.laysOutPane == rhs.laysOutPane && lhs.fitted == rhs.fitted
+        }
+    }
+
     var bounds: CGSize
     var scale: CGFloat
     var cellWidthPixels: Int
@@ -33,6 +43,17 @@ struct GridPlacement: Equatable {
     var pixelSize: (width: Int, height: Int) {
         guard let drawn else { return boundsPixels }
         return (drawn.columns * cellWidthPixels + 2 * paddingPixels, drawn.rows * cellHeightPixels + 2 * paddingPixels)
+    }
+
+    func sizePush(backing: CGSize?) -> SizePush? {
+        let laidOut = backing.flatMap {
+            $0.width >= 1 && $0.height >= 1 ? (width: Int($0.width), height: Int($0.height)) : nil
+        }
+        guard let pixels = drawn == nil ? laidOut : pixelSize, pixels.width >= 1, pixels.height >= 1 else {
+            return nil
+        }
+        return SizePush(
+            pixels: pixels, laysOutPane: laidOut != nil, fitted: drawn != nil && laidOut != nil ? fitted : nil)
     }
 
     // At least the pane, so libghostty fills the padding; top-anchored, shifted up to keep the cursor's row in view.
