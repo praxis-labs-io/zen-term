@@ -33,6 +33,13 @@ extension Motion {
             if let layer = view.layer { Motion.cancel(layer, keyPath: animationKey) }
         }
 
+        static func springResume(on view: NSView) -> (transform: CATransform3D, opacity: Float)? {
+            guard let layer = view.layer, Motion.isRunning(on: layer, keyPath: animationKey) else { return nil }
+            let state = layer.presentation().map { ($0.transform, $0.opacity) }
+            cancel(on: view)
+            return state
+        }
+
         static func isRunning(on view: NSView) -> Bool {
             guard let layer = view.layer else { return false }
             return Motion.isRunning(on: layer, keyPath: animationKey)
