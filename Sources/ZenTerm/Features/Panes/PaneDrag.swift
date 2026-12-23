@@ -28,6 +28,7 @@ final class PaneDrag {
         overlay.frame = host.bounds
         overlay.autoresizingMask = [.width, .height]
         host.addSubview(overlay)
+        overlay.window?.disableCursorRects()
         KeyInterceptor.endDragOnEscape = { [weak self] in self?.cancel() }
     }
 
@@ -54,6 +55,7 @@ final class PaneDrag {
     private func finish() {
         isOver = true
         KeyInterceptor.endDragOnEscape = nil
+        overlay.window?.enableCursorRects()
         NSCursor.arrow.set()
         overlay.removeFromSuperview()
     }

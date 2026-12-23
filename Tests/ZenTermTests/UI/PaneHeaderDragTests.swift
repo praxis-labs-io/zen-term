@@ -40,6 +40,24 @@ struct PaneHeaderDragTests {
         #expect(seen() == ["began 50,10", "moved 90,40", "moved 120,80", "ended 121,81"])
     }
 
+    @Test func escapeDuringAPressThatHasNotTravelled_endsThePress_soGoingOnStartsNoDrag() throws {
+        let seen = phases()
+        let keys = KeyInterceptor()
+        try send(.leftMouseDown, 50, 10)
+        try send(.leftMouseDragged, 52, 10)
+
+        #expect(keys.route(try TypedKey.escape.event()) == nil, "the press takes Escape")
+
+        try send(.leftMouseDragged, 50, 200)
+        try send(.leftMouseUp, 50, 200)
+        #expect(seen().isEmpty)
+        #expect(keys.route(try TypedKey.escape.event()) != nil, "with the press over, Escape is the pane's")
+
+        try send(.leftMouseDown, 50, 10)
+        try send(.leftMouseUp, 50, 10)
+        #expect(keys.route(try TypedKey.escape.event()) != nil, "a click leaves Escape alone")
+    }
+
     @Test func aClick_isNoDrag() throws {
         let seen = phases()
         try send(.leftMouseDown, 50, 10)

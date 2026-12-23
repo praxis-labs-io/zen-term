@@ -60,7 +60,7 @@ final class HostWindow: NSWindow {
         )
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
-        isMovableByWindowBackground = true
+        isMovable = false
         contentMinSize = Self.minimumContentSize
         tabbingMode = .disallowed
         isReleasedWhenClosed = false
@@ -131,6 +131,17 @@ final class HostWindow: NSWindow {
         }
         super.sendEvent(event)
     }
+
+    // The window moves only from here. Left to AppKit, the titlebar's strip moves it under a press on a pane header
+    // in the top row, whatever that view answers.
+    override func mouseDown(with event: NSEvent) {
+        guard Self.movesWindow(pressOn: contentView?.superview?.hitTest(event.locationInWindow)) else {
+            return super.mouseDown(with: event)
+        }
+        performDrag(with: event)
+    }
+
+    static func movesWindow(pressOn view: NSView?) -> Bool { view?.mouseDownCanMoveWindow ?? true }
 
     // A menu shortcut such as Paste comes here and never through `sendEvent`.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

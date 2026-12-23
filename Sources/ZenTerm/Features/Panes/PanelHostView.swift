@@ -162,6 +162,9 @@ final class PanelHostView: NSView, TerminalModeHost, ThemeReapplying {
     var isHitTransparent = false
     override func hitTest(_ point: NSPoint) -> NSView? { isHitTransparent ? nil : super.hitTest(point) }
 
+    // A press on a pane's padding focuses the pane. Beside a header it would otherwise move the window.
+    override var mouseDownCanMoveWindow: Bool { false }
+
     override func mouseDown(with event: NSEvent) {
         onFocusRequest()
         super.mouseDown(with: event)
