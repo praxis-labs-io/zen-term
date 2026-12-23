@@ -29,7 +29,7 @@ extension WindowWorkspacesCoordinator {
         let owner = owner
         guard let server = owner.terminalServer else { return .failure(.notStarted) }
         let (floatMove, address) = (floatMove, owner.pane(token: token)?.pane.surface.flatMap(server.address))
-        let moved = await floatMoves.run(token) {
+        let moved = await floatMoves.run(token, following: following) { follows in
             await floatMove.run(
                 token, at: address,
                 on: PaneFloatMove.Server(
@@ -42,7 +42,7 @@ extension WindowWorkspacesCoordinator {
                 move: { tab in
                     owner.didTearDown
                         ? .failure(.gone)
-                        : owner.workspacesCoordinator.movePane(token, to: .float(over: tab), following: following)
+                        : owner.workspacesCoordinator.movePane(token, to: .float(over: tab), following: follows())
                 })
         }
         return withExtendedLifetime(owner) { moved }

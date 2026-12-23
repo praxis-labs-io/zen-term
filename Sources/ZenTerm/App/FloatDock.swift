@@ -29,7 +29,8 @@ struct FloatDock {
 
     // The server call is the one step that fails for a reason the app cannot see first, so it runs before the float
     // changes, and a float it refused stays as it was. A float refused after it, by a tab that filled while the call was
-    // out, is set back to end with its parent.
+    // out, is set back to end with its parent. One whose set-back failed or lost its answer is recorded as outliving it,
+    // so the app never closes a float its server may have kept.
     func dock(_ token: Int, in tab: TabController) async -> Refusal? {
         guard let float = tab.paneHandles.first(where: { $0.token == token }), float.location == .float,
             let surface = float.surface
@@ -55,7 +56,7 @@ struct FloatDock {
         } catch {
             guard tab.paneHandles.contains(where: { $0.token == token }) else { return late }
             tab.updateRecord(pane: token) { $0.outlivesParent = true }
-            return .outlivesParentNow(after: late)
+            return error is ParentCallUnconfirmed ? .serverUnconfirmed : .outlivesParentNow(after: late)
         }
     }
 }

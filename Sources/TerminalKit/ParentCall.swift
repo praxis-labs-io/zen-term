@@ -8,15 +8,14 @@ struct ParentCall {
     // Nil from a server that does not say.
     let read: () async throws -> Bool?
 
-    // A call whose answer was lost may have run, so the terminal's own record decides.
+    // A call whose answer was lost may have run, or may still run, so only a record that shows the change settles it.
     func run() async throws {
         do {
             try await send()
         } catch {
             if let unsupported = ParentCallUnsupported(error, at: address) { throw unsupported }
             guard Self.mayHaveRun(error, at: address) else { throw error }
-            guard let endsNow = try? await read() else { throw ParentCallUnconfirmed() }
-            if endsNow != endsWithParent { throw error }
+            guard let endsNow = try? await read(), endsNow == endsWithParent else { throw ParentCallUnconfirmed() }
         }
     }
 

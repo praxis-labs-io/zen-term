@@ -141,6 +141,12 @@ final class PaneFloatMoveTests {
         #expect(message.hasPrefix(PaneMove.Refusal.parentAgentEnded.message))
     }
 
+    @Test func aSetBackWhoseAnswerWasLostKeepsThePaneFromClosingWithItsParent() async {
+        let refused = await run(restoring: { throw ParentCallUnconfirmed() }, during: { self.parents[7] = nil })
+        #expect(refused == .failure(.serverUnconfirmed))
+        #expect(panes[9]?.outlivesParent == true)
+    }
+
     @Test func aPaneThatNeverOutlivedItsParentIsNotMadeToByALateRefusal() async {
         panes[9]?.outlivesParent = false
         #expect(await run(during: { self.parents[7] = nil }) == .failure(.parentClosed))

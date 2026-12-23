@@ -536,8 +536,8 @@ nothing, and when the workspace's machine is
 not connected. A move to a float is `refused` when no agent started the pane, when the pane that did is closed or in
 another window, when no agent runs in it or above it, and when the terminal's server is older than
 `terminal.end_with_parent`, with a message that says to update it. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is, when the pane's terminal has not
-started, or when its server did not answer, with a message that says the pane may already end with its parent when the app could
-not read whether it does. `not_found` for a pane, tab or workspace that is not open. `ambiguous` for a pane name or workspace title
+started, or when its server did not answer, with a message that says the pane may already end with its parent when the
+terminal's record does not show the change. `not_found` for a pane, tab or workspace that is not open. `ambiguous` for a pane name or workspace title
 that two have. `zen pane move <pane> --tab w1.t3`, `--new-tab [--workspace <name>]`
 `[--tab w1.t3] --drawer bottom` `[--tab w1.t3] --scratch` and `--float` send it.
 
@@ -575,8 +575,8 @@ and its new `bounds`, as `view` gives them. Focus stays where it is unless `focu
 Scratch or a page. `refused` when the float runs on another machine than its workspace, when the tab
 is in Focus Mode or has no room for another pane at the floor, or when the terminal's server is older than
 `terminal.outlive_parent`, with a message that says to update it. `failed` when the float's terminal has not
-started, or the server did not answer, with a message that says the float may already outlive its parent when the app
-could not read whether it does. `zen pane dock <pane>` sends it, needs the app and prints the
+started, or the server did not answer, with a message that says the float may already outlive its parent when the
+terminal's record does not show the change. `zen pane dock <pane>` sends it, needs the app and prints the
 answer.
 
 ```json

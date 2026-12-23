@@ -309,7 +309,7 @@ final class WindowControlCoordinator {
             workspaceMachine: workspace.machineID.map(MachineNames.name), address: { server.address(of: $0) },
             outliveParent: { try await server.outliveParent($0) },
             endWithParent: { try await server.endWithParent($0) })
-        let refusal = await docks.run(token) { await dock.dock(token, in: c) }
+        let refusal = await docks.run(token) { _ in await dock.dock(token, in: c) }
         guard refusal == nil, !owner.didTearDown else { return refusal }
         shown.map(owner.floats.hidePane)
         owner.attentionCoordinator.renderAgents()

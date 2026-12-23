@@ -221,8 +221,8 @@ and either of those in a drawer or Scratch.
 - **The app decides again after the server answers.** A move refused then leaves the pane where it is, and the app sets
   it back to outlive its parent with `terminal.outlive_parent`. If that fails, the refusal says the pane now ends with its
   parent. Dock does the reverse for a float it refuses late.
-- **A lost answer is settled by the terminal's record**, whose `die_with_parent` says what the server did. When it cannot
-  be read, the message says the pane may already end with its parent.
+- **A lost answer is settled by the terminal's record**, when its `die_with_parent` shows the change. Otherwise
+  the call may still run, and the message says the pane may already end with its parent.
 - **A tab the pane empties closes**, by the rule for any move. When the agent's pane is a drawer or Scratch of that same
   tab, the tab stays and a new shell takes the pane's place.
 - **The pane's own floats go with it.** A page is refused.

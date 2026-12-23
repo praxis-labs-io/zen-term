@@ -20,10 +20,10 @@ struct ParentCallTests {
 
     @Test func aLostAnswerIsSettledByTheTerminalsRecord() async throws {
         try await call(failing: lost) { true }
-        await #expect(throws: lost) { try await call(failing: lost) { false } }
     }
 
-    @Test func aLostAnswerWithNoRecordToReadIsUnconfirmed() async {
+    @Test func aLostAnswerTheRecordDoesNotShowIsUnconfirmed_sinceTheCallMayStillRun() async {
+        await #expect(throws: ParentCallUnconfirmed()) { try await call(failing: lost) { false } }
         await #expect(throws: ParentCallUnconfirmed()) { try await call(failing: lost) { throw Unreadable() } }
         await #expect(throws: ParentCallUnconfirmed()) { try await call(failing: lost) { nil } }
     }

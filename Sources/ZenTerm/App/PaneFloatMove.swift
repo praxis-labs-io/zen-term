@@ -47,6 +47,7 @@ struct PaneFloatMove {
 
     // The server call runs before the pane moves, so a pane it refused stays as it was. The decision is made again after
     // it, since the parent can close while the call is out, and a pane refused then is set back to outlive its parent.
+    // A set-back whose answer was lost is recorded as made, so the app never closes a pane its server may have kept.
     // Another Mac can move the pane to the float while the call is out, and the request then has what it asked for.
     func run(
         _ token: Int, at address: String?, on server: Server, recordOutlives: (Bool) -> Void,
@@ -81,6 +82,9 @@ struct PaneFloatMove {
             try await server.outliveParent(address)
             recordOutlives(true)
             return .failure(late)
+        } catch is ParentCallUnconfirmed {
+            recordOutlives(true)
+            return .failure(pane(token) == nil ? late : .serverUnconfirmed)
         } catch {
             recordOutlives(false)
             return .failure(pane(token) == nil ? late : .endsWithParentNow(after: late))

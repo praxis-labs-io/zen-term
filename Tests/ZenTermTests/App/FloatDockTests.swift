@@ -199,6 +199,16 @@ final class FloatDockTests {
         #expect(tab.paneHandles.first { $0.token == token }?.record.outlivesParent == true)
     }
 
+    @Test func aSetBackWhoseAnswerWasLostKeepsTheFloatFromClosingWithItsParent() async throws {
+        let tab = mountTab(.split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")))
+        let token = try openFloat(at: "t9", in: tab)
+
+        let refusal = await dock(token, in: tab, restoring: ParentCallUnconfirmed(), during: { tab.toggleZoom() })
+
+        #expect(refusal == .serverUnconfirmed)
+        #expect(tab.paneHandles.first { $0.token == token }?.record.outlivesParent == true)
+    }
+
     @Test func aDockWhoseAnswerWasLostSaysTheFloatMayOutliveItsParent() async throws {
         let tab = mountTab(Self.leaf("t1"))
         let token = try openFloat(at: "t9", in: tab)

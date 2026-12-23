@@ -1083,7 +1083,7 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **Dock turns a float pane into a tiled pane.** `FloatDock` asks the terminal's server to
   let it outlive its parent (`TerminalServer.outliveParent`: `terminal.outlive_parent`, then the
   `zen.outlive-parent` label) before anything in the app changes, so a refusal leaves the float as
-  it was. `ParentCall` settles a lost answer from the terminal's own `die_with_parent`, the label is resent until it
+  it was. `ParentCall` counts a lost answer as done only when the terminal's own `die_with_parent` shows it, the label is resent until it
   lands while the pane is open, and a float refused after the call is set back. A float on another machine than its workspace, and a tab in Focus Mode or with no room at
   `PaneFloor`, are refused before that call. `TabController.dock` then hands the float's live
   surface to the tree: `PaneFloats.release` gives a `PaneInTransit` and
