@@ -2,8 +2,10 @@ import AppKit
 
 final class WelcomeScreen: OnboardingScreen {
     func mount(_ context: OnboardingScreenContext) -> ShowcaseWindow.Composition {
-        context.placeholder(
-            "Welcome to ZenTerm", subtitle: "One workspace for you and your agents.",
-            action: ShowcaseAction("Get Started", size: .welcome, onTap: context.advance))
+        let start = ShowcaseAction("Get Started", size: .welcome, onTap: context.advance)
+        let stage = ShowcaseBrandStage(
+            title: "Welcome to ZenTerm", subtitle: "One workspace for you and your agents.", actions: start,
+            lifetime: context.lifetime)
+        return ShowcaseWindow.Composition(content: stage, focusStops: [start])
     }
 }

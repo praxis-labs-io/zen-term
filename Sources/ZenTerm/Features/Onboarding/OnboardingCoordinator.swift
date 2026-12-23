@@ -24,15 +24,16 @@ final class OnboardingCoordinator {
     }
 
     private func send(_ action: OnboardingNavigation.Action) {
+        let leavingWelcome = navigation.screen == .welcome
         guard navigation.send(action) else { return }
         if navigation.exit != nil {
             window.dismiss()
         } else {
-            present()
+            present(fromWelcome: leavingWelcome)
         }
     }
 
-    private func present() {
+    private func present(fromWelcome: Bool = false) {
         let screen = navigation.screen
         guard let slot = screens[screen] else { preconditionFailure("Missing onboarding screen") }
         window.present { visit in
@@ -42,6 +43,10 @@ final class OnboardingCoordinator {
                 self?.send(.advance)
             }
             var composition = slot.mount(context)
+            if fromWelcome {
+                composition.transitionDuration = Motion.Brand.departure
+                handoff(in: window, lifetime: visit)
+            }
             if screen != .welcome {
                 footer.update(screen)
                 composition.controls = footer
