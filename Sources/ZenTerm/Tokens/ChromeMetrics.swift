@@ -21,6 +21,22 @@ enum ChromeMetrics {
         static let modalInsets = NSEdgeInsets(top: s16, left: s20, bottom: s16, right: s20)
     }
 
+    enum ShowcaseAction {
+        case welcome, footer
+
+        var height: CGFloat { self == .welcome ? 45 : 39 }
+        var padding: CGFloat { self == .welcome ? 29 : 23 }
+        var radius: CGFloat { self == .welcome ? 13 : 11 }
+
+        static let depth: CGFloat = 3
+        static let lift: CGFloat = 1
+        static let travel: CGFloat = 2
+        static let glowReach: CGFloat = 72
+        static let restBlur: CGFloat = 32
+        static let hoverBlur: CGFloat = 40
+        static let pressBlur: CGFloat = 18
+    }
+
     enum Height {
         static let xs: CGFloat = 20
         static let sm: CGFloat = 24

@@ -139,7 +139,8 @@ final class ShowcaseWindow: NSWindow {
             let stops = focusStops.filter { !$0.isHiddenOrHasHiddenAncestor && $0.acceptsFirstResponder }
             let current = stops.firstIndex { KeyboardFocus.isFocused($0, in: self) }
             if let next = KeyboardFocus.step(from: current, delta: shift ? -1 : 1, count: stops.count, wrap: true) {
-                makeFirstResponder(stops[next])
+                guard makeFirstResponder(stops[next]) else { return }
+                (stops[next] as? ShowcaseAction)?.showKeyboardFocus()
                 (stops[next].enclosingScrollView as? FadingScrollView)?.reveal(stops[next])
             }
             return

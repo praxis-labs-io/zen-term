@@ -37,7 +37,10 @@ enum ChromeType {
     enum Showcase {
         static let heading = NSFont.systemFont(ofSize: 30, weight: .semibold)
         static let supporting = ChromeType.font(.title, weight: .regular)
-        static let action = ChromeType.font(.title)
+        static func action(_ size: ChromeMetrics.ShowcaseAction) -> NSFont {
+            .systemFont(ofSize: size == .welcome ? 15 : 14, weight: .semibold)
+        }
+        static let actionTracking: CGFloat = -0.015
     }
 
     enum Face {

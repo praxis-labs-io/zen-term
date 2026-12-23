@@ -1,62 +1,110 @@
 import AppKit
 
 final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
-    private typealias Space = ChromeMetrics.Spacing
-    private static let radius = ChromeMetrics.Radius.surface
+    typealias Size = ChromeMetrics.ShowcaseAction
+    private let size: Size
     private let onTap: () -> Void
+    private let base = CALayer()
+    private let face = CALayer()
+    private let ring = CALayer()
+    private var lastState: ShowcaseActionSkin.State?
     private lazy var controlState = ControlState(
         host: self, hoverChanged: { [weak self] in self?.needsDisplay = true },
         focusChanged: { [weak self] in self?.updateFocus() })
 
-    init(_ title: String, onTap: @escaping () -> Void) {
+    init(_ title: String, size: Size, onTap: @escaping () -> Void) {
+        self.size = size
         self.onTap = onTap
         super.init(frame: .zero)
         self.title = title
-        font = ChromeType.Showcase.action
         isBordered = false
+        setButtonType(.momentaryChange)
         wantsLayer = true
-        layer?.cornerRadius = Self.radius
+        clipsToBounds = false
+        layer?.masksToBounds = false
+        layer?.addSublayer(base)
+        layer?.addSublayer(face)
+        ring.borderColor = NSColor.clear.cgColor
+        ring.borderWidth = ChromeMetrics.Border.paneFocus
+        face.addSublayer(ring)
         target = self
         action = #selector(activate)
-        setAccessibilityLabel(title)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    override var title: String {
+        didSet {
+            // Setting a title restores AppKit's text layer above the moving face.
+            imagePosition = .imageOnly
+            setAccessibilityLabel(title)
+            invalidateIntrinsicContentSize()
+            needsDisplay = true
+        }
+    }
+
     override var intrinsicContentSize: NSSize {
-        NSSize(width: ceil(label.size().width) + Space.s24 * 2, height: ChromeMetrics.Height.xl)
+        NSSize(width: ceil(label.size().width) + size.padding * 2, height: size.height)
     }
 
     private var label: NSAttributedString {
-        NSAttributedString(
+        let font = ChromeType.Showcase.action(size)
+        let chrome = Theme.current.chrome
+        let ink = isEnabled ? ChromeThemeDeriver.showcaseInk(chrome).nsColor : chrome.ink(.faint)
+        return NSAttributedString(
             string: title,
             attributes: [
-                .font: ChromeType.Showcase.action,
-                .foregroundColor: Theme.current.chrome.ink(isEnabled ? .normal : .faint),
+                .font: font, .kern: font.pointSize * ChromeType.Showcase.actionTracking, .foregroundColor: ink,
             ])
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        let chrome = Theme.current.chrome
-        let pressed = isEnabled && isHighlighted
-        let hovered = isEnabled && controlState.showsHover
-        let depth = pressed ? ChromeMetrics.Border.width : hovered ? Space.s4 : Space.s2
-        let base = bounds.insetBy(dx: ChromeMetrics.Border.width, dy: Space.s4)
-        let face = base.offsetBy(dx: 0, dy: isFlipped ? -depth : depth)
-        let lip = NSBezierPath(roundedRect: base, xRadius: Self.radius, yRadius: Self.radius)
-        chrome.fill(.active).setFill()
-        lip.fill()
-        let path = NSBezierPath(roundedRect: face, xRadius: Self.radius, yRadius: Self.radius)
-        let tint = chrome.tint(chrome.accent, alpha: ChromeTheme.badgeTint)
-        let surface = ChromeTheme.surface(tint: tint, over: chrome.background.nsColor)
-        let light = ChromeTheme.surface(tint: chrome.fill(hovered ? .hover : .rest), over: surface)
-        NSGradient(starting: light, ending: surface)?.draw(in: path, angle: isFlipped ? 90 : -90)
-        chrome.fill(alpha: ChromeTheme.border).setStroke()
-        path.lineWidth = ChromeMetrics.Border.width
-        path.stroke()
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        guard !bounds.isEmpty else { return }
+        let state: ShowcaseActionSkin.State =
+            isEnabled && isHighlighted ? .press : isEnabled && controlState.showsHover ? .hover : .rest
+        let skin = ShowcaseActionSkin(size: size, state: state)
+        let animated = lastState != nil && lastState != state && face.bounds.size == bounds.size
+        lastState = state
+        let scale = window?.backingScaleFactor ?? layer?.contentsScale ?? 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        base.frame = bounds.insetBy(dx: -Size.glowReach, dy: -Size.glowReach)
+        face.bounds = bounds
+        let inset = ChromeMetrics.Spacing.s6 + ring.borderWidth
+        ring.frame = bounds.insetBy(dx: -inset, dy: -inset)
+        ring.cornerRadius = size.radius + inset
+        updateFocus()
+        let center = NSPoint(x: bounds.midX, y: bounds.midY + (isFlipped ? -state.lift : state.lift))
+        if animated {
+            let duration = state == .press ? Motion.Showcase.actionPress : Motion.Showcase.actionLift
+            Motion.ease(face, keyPath: "position.y", to: center.y, duration: duration)
+            Motion.crossfade(base, duration: state == .press ? duration : Motion.Showcase.actionGlow)
+        } else {
+            if face.position.x != center.x { Motion.cancel(face, keyPath: "position.y") }
+            face.position = center
+        }
         let text = label
-        let size = text.size()
-        text.draw(at: NSPoint(x: face.midX - size.width / 2, y: face.midY - size.height / 2))
+        paint(base, scale: scale) { skin.base(in: $0) }
+        paint(face, scale: scale) { skin.face(in: $0, label: text) }
+    }
+
+    private func paint(_ layer: CALayer, scale: CGFloat, draw: @escaping (NSRect) -> Void) {
+        let image = NSImage(size: layer.bounds.size, flipped: false) { rect in
+            draw(rect)
+            return true
+        }
+        layer.contentsScale = scale
+        layer.contents = image.layerContents(forContentsScale: scale)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsDisplay = true
     }
 
     @objc private func activate() { onTap() }
@@ -72,11 +120,8 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
         }
     }
 
-    override func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        if accepted { controlState.setKeyboardFocus(true) }
-        return accepted
-    }
+    // Return works on the default action without a ring. Tab also reaches an already focused default.
+    func showKeyboardFocus() { controlState.setKeyboardFocus(true) }
 
     override func resignFirstResponder() -> Bool {
         let accepted = super.resignFirstResponder()
@@ -84,17 +129,15 @@ final class ShowcaseAction: NSButton, HoverSuppressing, ThemeReapplying {
         return accepted
     }
 
-    private func updateFocus() { controlState.showFocusRing(isEnabled && controlState.hasKeyboardFocus) }
-
-    func reapplyTheme() {
-        needsDisplay = true
-        updateFocus()
+    private func updateFocus() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.borderColor = ChromeThemeDeriver.showcaseInk(Theme.current.chrome).nsColor.cgColor
+        ring.isHidden = !isEnabled || !controlState.hasKeyboardFocus
+        CATransaction.commit()
     }
 
-    override func layout() {
-        super.layout()
-        controlState.layoutFocusRing()
-    }
+    func reapplyTheme() { needsDisplay = true }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

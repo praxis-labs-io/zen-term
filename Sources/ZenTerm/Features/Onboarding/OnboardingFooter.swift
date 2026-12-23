@@ -10,7 +10,7 @@ final class OnboardingFooter: NSView {
     var focusStops: [NSView] { [skip, back, primary].filter { !$0.isHidden } }
 
     init(send: @escaping (OnboardingNavigation.Action) -> Void) {
-        primary = ShowcaseAction("Continue") { send(.advance) }
+        primary = ShowcaseAction("Continue", size: .footer) { send(.advance) }
         super.init(frame: .zero)
         skip.onTap = { send(.skip) }
         back.onTap = { send(.back) }
@@ -28,7 +28,6 @@ final class OnboardingFooter: NSView {
         skip.isHidden = !screen.canSkip
         back.isHidden = !screen.canGoBack
         primary.title = screen == .connect ? "Start Using ZenTerm" : "Continue"
-        primary.setAccessibilityLabel(primary.title)
         progress.select(screen.rawValue)
         needsLayout = true
     }
