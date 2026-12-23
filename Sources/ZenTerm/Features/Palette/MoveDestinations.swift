@@ -90,7 +90,11 @@ enum MoveDestinations {
         return rows
             + [container(scratchTitle, holding: source.scratchOccupant, as: .scratch(of: source.tab))]
             + (source.floatAgent.map {
-                [Row(title: floatTitle, detail: "Of \($0)", target: .pane(.float), searched: [floatTitle, $0])]
+                [
+                    Row(
+                        title: floatTitle, detail: "Of \($0)", target: .pane(.float(over: nil)),
+                        searched: [floatTitle, $0])
+                ]
             } ?? [])
     }
 

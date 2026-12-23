@@ -37,7 +37,9 @@ extension WindowWorkspacesCoordinator {
                 owner.updateRecord(pane: token) { $0.outlivesParent = outlives }
                 owner.onLayoutChanged?()
             },
-            move: { owner.didTearDown ? .failure(.gone) : movePane(token, to: .float, following: following) })
+            move: { tab in
+                owner.didTearDown ? .failure(.gone) : movePane(token, to: .float(over: tab), following: following)
+            })
         return withExtendedLifetime(owner) { moved }
     }
 

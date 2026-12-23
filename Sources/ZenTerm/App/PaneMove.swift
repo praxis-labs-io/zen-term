@@ -11,8 +11,8 @@ enum PaneMove {
         case drawer(DrawerEdge, of: TabID?)
         // Nil for the pane's own tab.
         case scratch(of: TabID?)
-        // The float slot of the tab that holds the pane's parent.
-        case float
+        // The float slot of the tab that holds the pane's parent, nil until `PaneFloatMove` has found it.
+        case float(over: TabID?)
     }
 
     indirect enum Refusal: Error, Equatable {

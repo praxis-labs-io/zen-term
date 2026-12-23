@@ -266,7 +266,7 @@ final class WindowWorkspacesCoordinator {
         case .movePaneToDrawer(let edge): movePaneByHand(pane, to: .drawer(edge, of: nil))
         case .movePaneToScratch: movePaneByHand(pane, to: .scratch(of: nil))
         case .movePaneToLayout: movePaneByHand(pane, to: .tab(id))
-        case .movePaneToFloat: movePaneByHand(pane, to: .float)
+        case .movePaneToFloat: movePaneByHand(pane, to: .float(over: nil))
         default: movePaneByHand(pane, to: .newTab(in: nil))
         }
     }
@@ -320,7 +320,7 @@ final class WindowWorkspacesCoordinator {
     }
 
     func movePaneByHand(_ token: Int, to destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd) {
-        guard destination == .float else {
+        guard case .float = destination else {
             if case .failure(let refusal) = movePane(token, to: destination, at: landing, following: true) {
                 owner.toasts.show(refusal.toast)
             }
@@ -372,16 +372,12 @@ final class WindowWorkspacesCoordinator {
             }
             if controller === source, found.pane.location == .scratch { return .failure(.sameScratch) }
             (target, to) = (controller, workspace)
-        case .float:
-            switch floatMove.target(of: token) {
-            case .failure(let refusal): return .failure(refusal)
-            case .success(let id):
-                guard let controller = owner.controller(id), let workspace = owner.workspace(of: id) else {
-                    return .failure(.gone)
-                }
-                (target, to) = (controller, workspace)
-                floatTab = id
+        case .float(let id):
+            guard let id, let controller = owner.controller(id), let workspace = owner.workspace(of: id) else {
+                return .failure(.gone)
             }
+            (target, to) = (controller, workspace)
+            floatTab = id
         }
         let lastPane = lastPaneMove(
             token, leaving: found.tab, toNewTabBeside: target == nil && to === from,

@@ -18,13 +18,13 @@ final class PaneFloatMoveTests {
     ]
     private var asked: [String] = []
     private var restored: [String] = []
-    private var moves = 0
+    private var moved: [TabID] = []
     private var records: [Bool] = []
 
     private var floatMove: PaneFloatMove { PaneFloatMove(pane: { self.panes[$0] }, parent: { self.parents[$0] }) }
 
     private func run(
-        at address: String? = "t9", moving: Result<TabID, PaneMove.Refusal> = .success(TabID(2)),
+        at address: String? = "t9", refusingToMove refusal: PaneMove.Refusal? = nil,
         restoring: () throws -> Void = {}, during call: () throws -> Void = {}
     ) async -> Result<TabID, PaneMove.Refusal> {
         await withoutActuallyEscaping(call) { call in
@@ -45,8 +45,8 @@ final class PaneFloatMoveTests {
                         self.panes[9]?.outlivesParent = $0
                     },
                     move: {
-                        self.moves += 1
-                        return moving
+                        self.moved.append($0)
+                        return refusal.map { .failure($0) } ?? .success($0)
                     })
             }
         }
@@ -55,7 +55,7 @@ final class PaneFloatMoveTests {
     @Test func aPaneGoesToTheTabThatHoldsItsParent_onceItsServerEndsItWithThatParent() async {
         #expect(await run() == .success(TabID(2)))
         #expect(asked == ["t9"])
-        #expect(moves == 1)
+        #expect(moved == [TabID(2)])
         #expect(records == [false])
         #expect(restored.isEmpty)
     }
@@ -97,7 +97,7 @@ final class PaneFloatMoveTests {
         parents[7] = .init(tab: TabID(2))
         #expect(await run(at: nil) == .failure(.notStarted))
         #expect(asked.isEmpty)
-        #expect(moves == 0)
+        #expect(moved.isEmpty)
     }
 
     @Test func aPaneItsServerRefusedStaysWhereItIs_andAnOlderServerNeedsAnUpdate() async {
@@ -108,7 +108,7 @@ final class PaneFloatMoveTests {
             Issue.record("a server that did not answer gave \(down)")
             return
         }
-        #expect(moves == 0)
+        #expect(moved.isEmpty)
         #expect(records.isEmpty)
         #expect(await run(during: { throw ParentCallUnconfirmed() }) == .failure(.serverUnconfirmed))
         #expect(PaneMove.Refusal.serverUnconfirmed.message.contains("may already end with its parent"))
@@ -116,13 +116,18 @@ final class PaneFloatMoveTests {
 
     @Test func aParentThatClosesWhileTheServerAnswersStopsTheMove_andThePaneOutlivesItAgain() async {
         #expect(await run(during: { self.parents[7] = nil }) == .failure(.parentClosed))
-        #expect(moves == 0)
+        #expect(moved.isEmpty)
         #expect(restored == ["t9"])
         #expect(panes[9]?.outlivesParent == true)
     }
 
+    @Test func aParentThatChangesTabWhileTheServerAnswersIsFollowed() async {
+        #expect(await run(during: { self.parents[7]?.tab = TabID(3) }) == .success(TabID(3)))
+        #expect(moved == [TabID(3)])
+    }
+
     @Test func aMoveRefusedAfterTheServerAnswersSetsThePaneBack() async {
-        #expect(await run(moving: .failure(.offline("air"))) == .failure(.offline("air")))
+        #expect(await run(refusingToMove: .offline("air")) == .failure(.offline("air")))
         #expect(restored == ["t9"])
         #expect(panes[9]?.outlivesParent == true)
     }
@@ -145,12 +150,12 @@ final class PaneFloatMoveTests {
 
     @Test func aPaneThatClosesWhileTheServerAnswersIsOnlyGone() async {
         #expect(await run(restoring: { throw ServerDown() }, during: { self.panes[9] = nil }) == .failure(.gone))
-        #expect(moves == 0)
+        #expect(moved.isEmpty)
     }
 
     @Test func aSecondRequestThatFindsThePaneMovedSucceeds_andMovesNothing() async {
         #expect(await run(during: { self.panes[9]?.isFloat = true }) == .success(TabID(2)))
-        #expect(moves == 0)
+        #expect(moved.isEmpty)
         #expect(restored.isEmpty)
     }
 }

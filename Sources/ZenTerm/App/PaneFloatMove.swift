@@ -50,7 +50,7 @@ struct PaneFloatMove {
     // A second request that was out at the same time finds the pane moved, and has what it asked for.
     func run(
         _ token: Int, at address: String?, on server: Server, recordOutlives: (Bool) -> Void,
-        move: () -> Result<TabID, PaneMove.Refusal>
+        move: (TabID) -> Result<TabID, PaneMove.Refusal>
     ) async -> Result<TabID, PaneMove.Refusal> {
         if case .failure(let refusal) = target(of: token) { return .failure(refusal) }
         guard let address else { return .failure(.notStarted) }
@@ -69,10 +69,10 @@ struct PaneFloatMove {
         case .failure(.float):
             return pane(token)?.parent.flatMap(parent).map { .success($0.tab) } ?? .failure(.float)
         case .failure(let refusal): late = refusal
-        case .success:
+        case .success(let tab):
             recordOutlives(false)
-            switch move() {
-            case .success(let tab): return .success(tab)
+            switch move(tab) {
+            case .success(let landed): return .success(landed)
             case .failure(let refusal): late = refusal
             }
         }

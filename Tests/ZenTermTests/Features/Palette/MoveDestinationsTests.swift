@@ -80,7 +80,7 @@ struct MoveDestinationsTests {
             Array(listed(sections).prefix(5)) == [
                 "# This Tab", "Bottom Drawer", "Right Drawer", "Scratch", "Float | Of claude",
             ])
-        #expect(sections[0].rows.last?.target == .pane(.float))
+        #expect(sections[0].rows.last?.target == .pane(.float(over: nil)))
         #expect(listed(Destinations.matching("claude", in: sections)) == ["# This Tab", "Float | Of claude"])
     }
 
