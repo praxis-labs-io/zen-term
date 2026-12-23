@@ -27,10 +27,10 @@ final class MovePickerOverlay: PaletteOverlay {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    private static func leading(_ target: MoveDestinations.Target) -> ListRow.Leading {
+    static func leading(_ target: MoveDestinations.Target) -> ListRow.Leading {
         switch target {
-        case .pane(.drawer(let edge, _)): .symbol(edge.symbol)
-        case .pane(.scratch): .symbol(ToolFloat.scratch.icon)
+        case .pane(.drawer(let edge, _)): .process(.place(MoveDestinations.title(of: edge), symbol: edge.symbol))
+        case .pane(.scratch): .process(.place(MoveDestinations.scratchTitle, symbol: ToolFloat.scratch.icon))
         case .pane: .process(.tab)
         case .workspace: .process(.workspace)
         }

@@ -144,6 +144,8 @@ zen pane move tests --new-tab --workspace api       # to a new tab in another wo
 - A tab closes when its last tiled pane leaves, and a workspace when its last tab
   does. A move never stops a program: when a drawer, Scratch or float there is
   running one, the tab stays and a new shell takes the pane's place.
+- A tab's only pane is refused a new tab in the same workspace when closing the
+  tab would stop nothing.
 - Leaving a tab ends Focus Mode there. A tab in Focus Mode takes no pane from
   another tab, and a move to a place in its layout is refused.
 
@@ -239,7 +241,7 @@ combination of flags exits 2. A pane move's message can start with
 | `already in that place`, `that tab`, `that drawer` or `in Scratch` | `refused` | nothing, it is there |
 | `are not neighbors in a row or column` | `refused` | name two neighbors, or use `--right-of` or the like |
 | `is in Focus Mode. Exit Focus Mode` | `refused` | ask the user to exit Focus Mode in that tab |
-| `only one in its tab, so a new tab would hold what this one does` | `refused` | leave it where it is |
+| `only one in its tab, so a new tab would hold what this one does` | `refused` | leave it, since closing its tab would stop nothing |
 | `two panes swap only inside one` | `refused` | move one into the other's tab first |
 | `cannot move to another window` | `refused` | pick a place in the pane's or tab's window |
 | `cannot move to another machine` | `refused` | pick a place on the same machine |
