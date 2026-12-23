@@ -311,7 +311,9 @@ final class WindowControlCoordinator {
     func floatHeaderPressed(_ control: PaneHeader.Control) {
         switch control {
         case .dock: dockShownFloat()
-        case .moveToLayout: owner.workspacesCoordinator.moveFocusedPane(.movePaneToScratch)
+        case .moveToLayout:
+            guard owner.floats.showsScratch else { return }
+            owner.workspacesCoordinator.moveFocusedPane(.movePaneToScratch)
         default: owner.requestCloseFloat()
         }
     }

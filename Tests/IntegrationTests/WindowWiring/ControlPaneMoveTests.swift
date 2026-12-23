@@ -372,6 +372,19 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(tab.focusedPaneToken, page)
     }
 
+    func test_scratchsHeaderButtonPressedAfterScratchHid_movesNothing() throws {
+        let c = makeWindow()
+        let id = try XCTUnwrap(try api(in: c).activeID)
+        let tab = try XCTUnwrap(c.controller(id))
+        c.handle(.splitVertical)
+        let before = tiled(tab)
+
+        c.controlCoordinator.floatHeaderPressed(.moveToLayout)
+
+        XCTAssertEqual(tiled(tab), before)
+        XCTAssertNil(c.floats.scratch(in: id))
+    }
+
     private func pressMoveToLayout(in c: WindowController) throws {
         var views = [try XCTUnwrap(c.window.contentView)]
         while let view = views.popLast() {
