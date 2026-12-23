@@ -42,6 +42,13 @@ final class PaneMoveCommandTests: XCTestCase {
             try move("31", "--float", "--focus").args, ControlArgs(focus: true, pane: 31, float: true))
     }
 
+    func test_aMoveToAFloatOutwaitsTheServerCallTheAppMakesFirst() throws {
+        let client = ControlClient(path: "/nowhere", caller: nil)
+        XCTAssertEqual(
+            try move("31", "--float").waiting(client).replyTimeout, time_t(ControlWire.longestReplyWait + 5))
+        XCTAssertEqual(try move("31", "--new-tab").waiting(client).replyTimeout, client.replyTimeout)
+    }
+
     func test_aMoveTakesExactlyOneWay_andAWorkspaceOnlyWithANewTab() {
         for words in [
             ["31"], ["31", "--dir", "left", "--tab", "w1.t3"], ["31", "--tab", "w1.t3", "--new-tab"],

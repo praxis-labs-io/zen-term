@@ -102,8 +102,15 @@ extension PaneCommands {
             guard workspace == nil || newTab else { throw ValidationError("--workspace goes with --new-tab.") }
         }
 
+        // The app asks the terminal's server before it moves a pane to a float.
+        func waiting(_ client: ControlClient) -> ControlClient {
+            var client = client
+            if float { client.replyTimeout = ControlClient.replyTimeout(for: .paneMove) }
+            return client
+        }
+
         func run() throws {
-            let layout = try connection.client(for: .paneMove).send(
+            let layout = try waiting(connection.client(for: .paneMove)).send(
                 .paneMove, args, expecting: PaneLayoutResult.self)
             print(try JSONOutput.text(layout))
         }

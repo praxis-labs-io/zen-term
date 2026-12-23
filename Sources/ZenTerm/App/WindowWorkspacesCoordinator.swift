@@ -10,6 +10,7 @@ import WorktreeKit
 @MainActor
 final class WindowWorkspacesCoordinator {
     unowned let owner: WindowController
+    let floatMoves = PaneParentRequests<Result<TabID, PaneMove.Refusal>>()
 
     init(owner: WindowController) {
         self.owner = owner

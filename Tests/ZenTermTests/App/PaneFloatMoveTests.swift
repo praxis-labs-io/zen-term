@@ -153,7 +153,7 @@ final class PaneFloatMoveTests {
         #expect(moved.isEmpty)
     }
 
-    @Test func aSecondRequestThatFindsThePaneMovedSucceeds_andMovesNothing() async {
+    @Test func aPaneAlreadyMovedWhileTheServerAnswersSucceeds_andMovesNothing() async {
         #expect(await run(during: { self.panes[9]?.isFloat = true }) == .success(TabID(2)))
         #expect(moved.isEmpty)
         #expect(restored.isEmpty)

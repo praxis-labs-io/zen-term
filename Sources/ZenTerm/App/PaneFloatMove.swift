@@ -47,7 +47,7 @@ struct PaneFloatMove {
 
     // The server call runs before the pane moves, so a pane it refused stays as it was. The decision is made again after
     // it, since the parent can close while the call is out, and a pane refused then is set back to outlive its parent.
-    // A second request that was out at the same time finds the pane moved, and has what it asked for.
+    // Another Mac can move the pane to the float while the call is out, and the request then has what it asked for.
     func run(
         _ token: Int, at address: String?, on server: Server, recordOutlives: (Bool) -> Void,
         move: (TabID) -> Result<TabID, PaneMove.Refusal>

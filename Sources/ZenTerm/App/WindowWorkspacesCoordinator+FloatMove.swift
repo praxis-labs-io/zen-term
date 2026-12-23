@@ -28,18 +28,23 @@ extension WindowWorkspacesCoordinator {
     func movePaneToFloat(_ token: Int, following: Bool) async -> Result<TabID, PaneMove.Refusal> {
         let owner = owner
         guard let server = owner.terminalServer else { return .failure(.notStarted) }
-        let moved = await floatMove.run(
-            token, at: owner.pane(token: token)?.pane.surface.flatMap(server.address),
-            on: PaneFloatMove.Server(
-                endWithParent: { try await server.endWithParent($0) },
-                outliveParent: { try await server.outliveParent($0) }),
-            recordOutlives: { outlives in
-                owner.updateRecord(pane: token) { $0.outlivesParent = outlives }
-                owner.onLayoutChanged?()
-            },
-            move: { tab in
-                owner.didTearDown ? .failure(.gone) : movePane(token, to: .float(over: tab), following: following)
-            })
+        let (floatMove, address) = (floatMove, owner.pane(token: token)?.pane.surface.flatMap(server.address))
+        let moved = await floatMoves.run(token) {
+            await floatMove.run(
+                token, at: address,
+                on: PaneFloatMove.Server(
+                    endWithParent: { try await server.endWithParent($0) },
+                    outliveParent: { try await server.outliveParent($0) }),
+                recordOutlives: { outlives in
+                    owner.updateRecord(pane: token) { $0.outlivesParent = outlives }
+                    owner.onLayoutChanged?()
+                },
+                move: { tab in
+                    owner.didTearDown
+                        ? .failure(.gone)
+                        : owner.workspacesCoordinator.movePane(token, to: .float(over: tab), following: following)
+                })
+        }
         return withExtendedLifetime(owner) { moved }
     }
 
