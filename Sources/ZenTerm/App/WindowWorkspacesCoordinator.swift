@@ -326,9 +326,9 @@ final class WindowWorkspacesCoordinator {
             }
             return
         }
-        Task { [weak self] in
-            guard case .failure(let refusal)? = await self?.movePaneToFloat(token, following: true), let self,
-                !owner.didTearDown
+        Task { [weak owner] in
+            guard let moved = await owner?.workspacesCoordinator.movePaneToFloat(token, following: true),
+                case .failure(let refusal) = moved, let owner, !owner.didTearDown
             else { return }
             owner.toasts.show(refusal.toast)
         }

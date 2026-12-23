@@ -22,9 +22,11 @@ extension WindowWorkspacesCoordinator {
             })
     }
 
+    // Holds the window while the server answers, since the coordinator does not own it.
     func movePaneToFloat(_ token: Int, following: Bool) async -> Result<TabID, PaneMove.Refusal> {
+        let owner = owner
         guard let server = owner.terminalServer else { return .failure(.notStarted) }
-        return await floatMove.run(
+        let moved = await floatMove.run(
             token, at: owner.pane(token: token)?.pane.surface.flatMap(server.address),
             endWithParent: { try await server.endWithParent($0) },
             endsAgain: {
@@ -32,5 +34,6 @@ extension WindowWorkspacesCoordinator {
                 owner.onLayoutChanged?()
             },
             move: { owner.didTearDown ? .failure(.gone) : movePane(token, to: .float, following: following) })
+        return withExtendedLifetime(owner) { moved }
     }
 }
