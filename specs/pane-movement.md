@@ -280,8 +280,9 @@ duration comes from a chrome token.
   document's list, so a reorder survives a restart and reaches another Mac.
 - **A workspace and its worktrees sit together in the list.** One that opens joins after its block's last member. A
   merge moves a worktree opened on another Mac along with a block this Mac moved.
-- **The block moves as a unit.** A workspace drags with its worktrees. A worktree does not reorder inside its block
-  or leave it.
+- **The block moves as a unit.** A workspace drags with its worktrees.
+- **A worktree reorders inside its block.** It moves among the block's worktrees by drag, by Move Workspace Up and
+  Down, and by `workspace.move`. It never leaves the block, and it never moves above its workspace.
 - **A reorder stays inside one machine's section.**
 
 ## zen and the control protocol
