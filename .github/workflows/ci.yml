@@ -126,15 +126,14 @@ jobs:
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         run: swift --version
 
-      # A PR restores the caches its base branch saved. Branches other than main save
-      # theirs in build-caches.yml. SwiftPM saves on main only, so its large entries don't
-      # fill the repo's 10 GB quota.
+      # A PR restores the caches its base branch saved, and saves GhosttyKit and ZenTerm Server to its own PR scope so
+      # pin-bump PRs do not rebuild them on every push. SwiftPM saves on main only, to stay inside the 10 GB quota.
       - name: Build inputs
         if: "!(needs.changes.result == 'success' && needs.changes.outputs.code == 'false')"
         uses: ./.github/actions/build-inputs
         with:
           server: 'false'
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
       - &restore-swiftpm
         name: Restore SwiftPM
@@ -237,7 +236,7 @@ jobs:
         uses: ./.github/actions/build-inputs
         with:
           server: 'true'
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          save: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
 
       - *restore-swiftpm
       - *test-build

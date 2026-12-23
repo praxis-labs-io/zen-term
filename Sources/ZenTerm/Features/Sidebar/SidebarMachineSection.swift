@@ -199,6 +199,8 @@ final class SidebarMachineSection: NSView {
 
     func shows(_ row: ListRow) -> Bool { !isFolded || row.isCurrent }
 
+    var holdsVisibleFlightHomes: Bool { !isFolded && foldHeight?.isActive != true }
+
     private func showRows() {
         for row in rows { row.isHidden = !shows(row) }
         noticeRow.isHidden = isFolded

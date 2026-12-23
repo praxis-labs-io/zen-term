@@ -90,10 +90,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
     }
 
-    // Lazy so `container`, `tabBar` and the tab machinery exist before its closures run.
     private(set) lazy var floats: ToolFloatController = {
         let controller = ToolFloatController(
             presentOverlay: { [weak self] overlay in self?.presentWindowFloat(overlay) },
+            toolHome: { [weak self] in self?.dock.floatButton($0) },
+            paneHome: { [weak self] in self?.sidebar.floatHome(for: $0) },
             sessionCWD: { [weak self] in self?.activeController?.sessionCWD },
             sessionMachine: { [weak self] in self?.activeController?.machine() ?? .thisMac },
             servesSurface: { [weak self] in self?.terminalServer?.serves($0) == true },
@@ -934,7 +935,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         ])
     }
 
-    private func closeFloatForTabChange() { floats.close() }
+    private func closeFloatForTabChange() { floats.removePresentation() }
 
     private func focusActive() {
         if floats.isOpen {
@@ -973,16 +974,8 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         sidebar.markShownAgent(shownSurface)
     }
 
-    // Below `tabBar`, so the ⌘W guard toast fired over an open float stays visible.
-    private func presentWindowFloat(_ overlay: NSView) {
-        overlay.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(overlay, positioned: .below, relativeTo: tabBar)
-        NSLayoutConstraint.activate([
-            overlay.leadingAnchor.constraint(equalTo: floatArea.leadingAnchor),
-            overlay.trailingAnchor.constraint(equalTo: floatArea.trailingAnchor),
-            overlay.topAnchor.constraint(equalTo: floatArea.topAnchor),
-            overlay.bottomAnchor.constraint(equalTo: floatArea.bottomAnchor),
-        ])
+    private func presentWindowFloat(_ overlay: SurfaceFloatOverlay) {
+        overlay.mount(in: container, above: sidebar.floatFlightFloor, covering: floatArea)
     }
 
     private func installFloatArea() {
@@ -1588,7 +1581,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
                 return
             case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
                 .renameTab, .renameWorkspace, .moveTabTo:
-                floats.close()
+                floats.removePresentation()
             case .toggleToolFloat, .newTab, .newWindow, .closeTab, .closeWindow,
                 .selectTab, .prevTab, .nextTab,
                 .moveTabLeft, .moveTabRight, .moveWorkspaceUp, .moveWorkspaceDown, .fillScreen, .toggleSidebar,
@@ -1968,7 +1961,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         }
         c.onSurfacesReleased = { [weak self] ids in
             self?.onLayoutChanged?()
-            for pane in ids { self?.floats.hidePane(pane) }
+            for pane in ids { self?.floats.removePanePresentation(pane) }
             self?.attentionCoordinator.release(ids)
         }
         c.onProgramLaunched = { [weak self] surface, command in

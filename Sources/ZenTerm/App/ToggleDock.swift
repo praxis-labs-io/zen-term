@@ -99,6 +99,10 @@ final class ToggleDock: NSView {
         }
     }
 
+    func floatButton(_ id: String) -> NSView? {
+        id == ToolFloat.scratch.id ? scratchBtn : toolFloatBtns[id]
+    }
+
     func setToolFloats(_ toolFloats: [ToolFloat]) {
         for button in toolFloatBtns.values {
             stack.removeArrangedSubview(button)

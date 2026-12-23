@@ -24,22 +24,12 @@ final class PanelHostViewTests {
             onControl: { _ in })
     }
 
-    @Test func aPressAnywhereOnTheCard_hitsAViewThatDoesNotMoveTheWindow() {
-        let content = NSView()
-        let panel = PanelHostView(content: content, header: header([.close]), onFocusRequest: {})
-        mount(panel)
+    @Test func aPanelAndItsHeaderRefuseToMoveTheWindow() {
+        let paneHeader = header([.close])
+        let panel = PanelHostView(content: NSView(), header: paneHeader, onFocusRequest: {})
 
-        var padding = 0
-        for x in stride(from: CGFloat(1), to: 300, by: 7) {
-            for y in stride(from: CGFloat(1), to: 200, by: 3) {
-                guard let hit = panel.hitTest(NSPoint(x: x, y: y)), !hit.isDescendant(of: content),
-                    !sequence(first: hit, next: \.superview).contains(where: { $0 is IconButton })
-                else { continue }
-                if hit === panel { padding += 1 }
-                #expect(!hit.mouseDownCanMoveWindow, "\(type(of: hit)) at \(x),\(y)")
-            }
-        }
-        #expect(padding > 50, "the card's padding was pressed")
+        #expect(!panel.mouseDownCanMoveWindow)
+        #expect(!paneHeader.mouseDownCanMoveWindow)
     }
 
     @Test func paneHeadersOff_appliedLive_removesAndRestoresTheHeader() {

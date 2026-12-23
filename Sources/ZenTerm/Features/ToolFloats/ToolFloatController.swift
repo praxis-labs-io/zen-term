@@ -9,6 +9,8 @@ import WorktreeKit
 /// Per window, not per app: a surface is one `NSView` and lives in one view hierarchy.
 final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private let presentOverlay: (SurfaceFloatOverlay) -> Void
+    private let toolHome: (String) -> NSView?
+    private let paneHome: (SurfaceID) -> NSView?
     private let sessionCWD: () -> URL?
     private let sessionMachine: () -> ShellMachine
     private let servesSurface: (TerminalSurface) -> Bool
@@ -34,8 +36,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private var shownPane: SurfaceID?
     private var liveFloats: [String: LiveFloat] = [:]
 
-    /// Its constraints can hold a persistent float's shared `surface.view`, so a fast re-show snaps it away first.
-    private var dismissingOverlay: SurfaceFloatOverlay?
+    private var departures: [ObjectIdentifier: (overlay: SurfaceFloatOverlay, tab: TabID?, pane: SurfaceID?)] = [:]
 
     var onStateChanged: (() -> Void)?
     var onRequestToast: ((ToastContent) -> Void)?
@@ -77,6 +78,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     init(
         presentOverlay: @escaping (SurfaceFloatOverlay) -> Void,
+        toolHome: @escaping (String) -> NSView? = { _ in nil },
+        paneHome: @escaping (SurfaceID) -> NSView? = { _ in nil },
         sessionCWD: @escaping () -> URL?,
         sessionMachine: @escaping () -> ShellMachine = { .thisMac },
         servesSurface: @escaping (TerminalSurface) -> Bool = { _ in true },
@@ -91,6 +94,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         }
     ) {
         self.presentOverlay = presentOverlay
+        self.toolHome = toolHome
+        self.paneHome = paneHome
         self.sessionCWD = sessionCWD
         self.sessionMachine = sessionMachine
         self.servesSurface = servesSurface
@@ -228,9 +233,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         let cwd = machine.name == nil ? spec.dir ?? sessionCWD() : sessionCWD()
         let resolves = spec.requiresGitRepo || spec.persist == .directory
         let checks = machine.name != nil && !spec.command.isEmpty
-        guard resolves || checks else {
+        if !resolves, !checks || reusable(spec, anchor: nil, on: machine) != nil {
             holdsCover = false
-            if activeFloat != nil { close() }
             show(spec, cwd: cwd, anchor: nil, on: machine)
             return
         }
@@ -281,20 +285,25 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     private func reveal(_ live: LiveFloat) {
         cancelPendingOpen()
-        if activeFloat != nil { close() }
         present(live.spec, live.content, tab: live.tab)
     }
 
     func showPane(_ surface: TerminalSurface, id: SurfaceID, tab: TabID, docks: Bool) {
         if shownPaneSurface == id { return refocus() }
         cancelPendingOpen()
-        if activeFloat != nil { close() }
         present(nil, .terminal(surface), tab: tab, pane: id, docks: docks)
     }
 
     func hidePane(_ id: SurfaceID) {
         guard shownPaneSurface == id else { return }
         close()
+    }
+
+    func removePanePresentation(_ id: SurfaceID) {
+        for (key, departure) in departures where departure.pane == id {
+            departures.removeValue(forKey: key)?.overlay.removeFromSuperview()
+        }
+        if shownPaneSurface == id { removePresentation() }
     }
 
     private func show(_ spec: ToolFloat, cwd: URL?, anchor: URL?, on machine: ShellMachine) {
@@ -306,11 +315,12 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     private func present(
         _ spec: ToolFloat?, _ content: PaneContent, tab: TabID?, pane: SurfaceID? = nil, docks: Bool = false
     ) {
-        if let dismissing = dismissingOverlay, content.view.isDescendant(of: dismissing) {
-            dismissing.removeFromSuperview()
-            dismissingOverlay = nil
-        }
         let overlay: SurfaceFloatOverlay
+        let key = ObjectIdentifier(content.view)
+        let prior = departures.removeValue(forKey: key)?.overlay
+        let pose = prior?.flightPose
+        prior?.removeFromSuperview()
+        let swapping = activeFloat != nil
         switch content {
         case .terminal(let surface):
             overlay = SurfaceFloatOverlay(
@@ -323,14 +333,20 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             guard let made = pageOverlay(page, in: tab) else { return }
             overlay = made
         }
+        if swapping { close(transition: .swapOut) }
         presentOverlay(overlay)
         activeFloat = (spec, content, overlay, tab)
         shownPane = pane
+        overlay.flyIn(from: home(of: spec, pane: pane), swapping: swapping, resuming: pose)
         yieldFocus()
         refocus()
-        overlay.animateIn()
         (pane ?? content.terminal.flatMap(surfaceID(of:))).map { onShown?($0) }
         onStateChanged?()
+    }
+
+    private func home(of spec: ToolFloat?, pane: SurfaceID?) -> FloatHome? {
+        if let spec { return toolHome(spec.id).map { FloatHome(view: $0, edge: .above) } }
+        return pane.flatMap(paneHome).map { FloatHome(view: $0, edge: .trailing) }
     }
 
     private func pageOverlay(_ page: PageSurface, in tab: TabID?) -> SurfaceFloatOverlay? {
@@ -364,7 +380,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func endActive() {
         guard let active = activeFloat, active.spec != nil else { return }
         let persists = active.spec?.persist != .ephemeral
-        close()
+        removePresentation()
         guard persists, let key = key(showing: active.content.view) else { return }
         discard(key, by: .user)
     }
@@ -398,7 +414,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
     func prune(against catalog: [ToolFloat]) {
         let ids = Set(catalog.map(\.id))
         if let pending = pendingOpen, !ids.contains(pending.id) { cancelPendingOpen() }
-        if let active = activeFloat, let spec = active.spec, !ids.contains(spec.id) { close() }
+        if let active = activeFloat, let spec = active.spec, !ids.contains(spec.id) { removePresentation() }
         for key in Array(liveFloats.keys) where !ids.contains(liveFloats[key]?.spec.id ?? key) {
             discard(key, by: .agent)
         }
@@ -460,10 +476,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         guard let live = liveFloats.removeValue(forKey: ToolFloat.scratchKey(tab)), let pane = live.pane else {
             return nil
         }
-        for overlay in [wasShown ? activeFloat?.overlay : nil, dismissingOverlay].compactMap(\.self)
-        where live.content.view.isDescendant(of: overlay) {
-            overlay.removeFromSuperview()
-        }
+        removeDeparture(for: live.content.view)
+        if wasShown { activeFloat?.overlay.removeFromSuperview() }
         if wasShown { activeFloat = nil }
         let id = live.surface.flatMap { idBySurface.removeValue(forKey: ObjectIdentifier($0)) }
         if wasShown { restoreFocus() }
@@ -512,8 +526,26 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         return live.surface?.hasTakenInput == false && live.pane?.keepsOnRestore != true
     }
 
+    func adoptScratch(
+        in tab: TabID, on machine: ShellMachine, size: NSSize, start: () -> Void, overflow: (PaneInTransit) -> Void
+    ) {
+        let shown = showsScratch(in: tab)
+        guard canRestoreScratch(in: tab) else {
+            let own = releaseScratch(in: tab)
+            start()
+            let found = releaseScratch(in: tab)
+            own.map { receiveScratch($0, in: tab, on: machine, size: size) }
+            if shown { revealScratch(in: tab) }
+            found.map(overflow)
+            return
+        }
+        endScratch(in: tab, by: .agent)
+        start()
+        if shown { revealScratch(in: tab) }
+    }
+
     func endScratch(in tab: TabID, by closer: TerminalCloser) {
-        if showsScratch(in: tab) { close() }
+        if showsScratch(in: tab) { removePresentation() }
         discard(ToolFloat.scratchKey(tab), by: closer)
     }
 
@@ -577,23 +609,38 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         liveFloats.first { $0.value.content.view === view }?.key
     }
 
-    /// Parks the overlay before `animateOut`: under Reduce Motion the completion runs synchronously and clears the slot.
-    func close() {
+    func close() { close(transition: .hide) }
+    func removePresentation() { close(transition: nil) }
+
+    private func close(transition: Motion.FloatFlight?) {
         cancelPendingOpen()
         guard let active = activeFloat else { return }
         activeFloat = nil
         let overlay = active.overlay
-        if active.spec?.persist != .ephemeral {
-            dismissingOverlay?.removeFromSuperview()
-            dismissingOverlay = overlay
-        }
-        overlay.animateOut { [weak self] in
+        let key = ObjectIdentifier(active.content.view)
+        let survives = active.spec?.persist != .ephemeral
+        if survives { departures[key] = (overlay, active.tab, shownPane) }
+        active.content.terminal?.setFocused(false)
+        let cleanup = { [weak self, weak overlay] in
+            guard let overlay else { return }
             overlay.removeFromSuperview()
-            if self?.dismissingOverlay === overlay { self?.dismissingOverlay = nil }
+            if self?.departures[key]?.overlay === overlay { self?.departures[key] = nil }
         }
-        if active.spec?.persist == .ephemeral { active.content.terminal.map { release($0, by: .user) } }
-        restoreFocus()
-        onStateChanged?()
+        if let transition, survives {
+            overlay.flyOut(
+                to: home(of: active.spec, pane: shownPane), swapping: transition == .swapOut, completion: cleanup)
+        } else {
+            overlay.animateOut(completion: cleanup)
+        }
+        if !survives { active.content.terminal.map { release($0, by: .user) } }
+        if transition != .swapOut {
+            restoreFocus()
+            onStateChanged?()
+        }
+    }
+
+    private func removeDeparture(for view: NSView) {
+        departures.removeValue(forKey: ObjectIdentifier(view))?.overlay.removeFromSuperview()
     }
 
     func shutdownScope(_ tab: TabID, by closer: TerminalCloser, keepingPageImages: Bool = false) {
@@ -601,6 +648,9 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             cancelPendingOpen()
             activeFloat = nil
             active.overlay.removeFromSuperview()
+        }
+        for (key, departure) in departures where departure.tab == tab {
+            departures.removeValue(forKey: key)?.overlay.removeFromSuperview()
         }
         for key in Array(liveFloats.keys) where liveFloats[key]?.tab == tab {
             liveFloats.removeValue(forKey: key).map { end($0, by: closer, keepingPageImage: keepingPageImages) }
@@ -623,8 +673,8 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             active.content.terminal.map { release($0, by: closer) }
         }
         activeFloat = nil
-        dismissingOverlay?.removeFromSuperview()
-        dismissingOverlay = nil
+        for departure in departures.values { departure.overlay.removeFromSuperview() }
+        departures.removeAll()
         for id in Array(liveFloats.keys) { discard(id, by: closer) }
     }
 
@@ -711,6 +761,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
 
     func surfaceDidExit(_ s: TerminalSurface, code: Int32?) {
         onSurfaceExited?(s)
+        removeDeparture(for: s.view)
         let live = key(showing: s.view).flatMap { liveFloats.removeValue(forKey: $0) }
         let shown = activeFloat.flatMap { s === $0.content.terminal ? $0.overlay : nil }
         guard live != nil || shown != nil else { return }

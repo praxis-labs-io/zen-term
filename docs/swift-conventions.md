@@ -217,6 +217,10 @@ layer-backed view's `layer.transform` back to identity whenever it moves the vie
 undoes `frameCenterRotation` the same way. `Motion.fold` turns the chevron's sublayers this way, and its
 fill stays put.
 
+**A tilted layer can intersect its siblings.** For a flat face at z = 0, `BrandIcon` clears
+`m13` and `m23` after rotation to keep the perspective projection without crossing the background
+plane. Check the result with `CARenderer` on Metal: `CALayer.render(in:)` can miss the seam.
+
 **A drop shadow cannot be made outside-only by reshaping `shadowPath`.** Core Animation fills the
 path, so a ring path ramps the glow up outward. Clip to outside the card at draw time, set the shadow,
 fill the card path at full alpha. A context shadow takes its alpha from the fill, so a translucent fill
@@ -249,6 +253,10 @@ pair explicitly.
 movement (`slideFade`). A caller whose remaining work sits
 after the call sees completion work run first.
 A call that may or may not animate should report which, and let the caller sequence it.
+
+**A card that travels over window chrome needs a window-wide host.** Clearing a canvas-sized
+host's clipping does not put its layers above sibling chrome. Keep the card and backdrop pinned
+to the canvas guide, and let hit testing pass through outside it.
 
 **Every completion that waits on Core Animation goes through `Motion.landing`.** Wrap the block before
 handing it to `CATransaction.setCompletionBlock` or `runAnimationGroup`'s `completionHandler`. A window

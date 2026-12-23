@@ -41,7 +41,7 @@ final class WindowLayoutChange {
                 let pane = owner.floats.scratch(in: id)?.token == token
                     ? owner.floats.releaseScratch(in: id) : tab.release(only: token)
             else { continue }
-            pane.surfaceID.map(owner.floats.hidePane)
+            pane.surfaceID.map(owner.floats.removePanePresentation)
             if move.crossesWindows {
                 letGo(pane)
             } else {
@@ -79,16 +79,26 @@ final class WindowLayoutChange {
     }
 
     func close() {
-        for workspace in open {
-            let keys = listed[workspace.key]?.tabs.map(\.key) ?? []
-            for id in goneTabs(of: workspace, keeping: Set(keys)) {
+        let plan = LayoutClosePlan(
+            open: open.map { workspace in
+                LayoutClosePlan.Workspace(
+                    id: workspace.id, key: workspace.key,
+                    tabs: workspace.tabIDs.map { LayoutClosePlan.Tab(id: $0, key: workspace.controller($0)?.key) },
+                    activeTab: workspace.activeID)
+            },
+            listed: listed.mapValues { $0.tabs.map(\.key) },
+            showingWorkspace: showing.id, shownTab: shownTab, movedTabs: movedTabs)
+        let openByID = Dictionary(uniqueKeysWithValues: open.map { ($0.id, $0) })
+        for action in plan.workspaces {
+            guard let workspace = openByID[action.workspace] else { continue }
+            for id in action.removeTabs {
                 layout.detach((workspace.controller(id)?.allSurfaces ?? []) + owner.floats.surfaces(in: id))
                 owner.removeTab(id, by: .agent)
             }
-            if workspace.tabIDs.isEmpty { owner.closeWorkspace(workspace, by: .agent) }
-            workspace.arrange(keys)
+            if action.closesWorkspace { owner.closeWorkspace(workspace, by: .agent) }
+            workspace.arrange(action.tabOrder)
         }
-        if let shownTab, movedTabs.contains(shownTab), owner.activeWorkspace === showing {
+        if plan.showsActiveTab, owner.activeWorkspace === showing {
             owner.workspacesCoordinator.showActiveTab()
         }
         owner.workspacesCoordinator.arrange(
@@ -98,12 +108,6 @@ final class WindowLayoutChange {
         guard !released.isEmpty else { return }
         owner.attentionCoordinator.renderAttention()
         owner.attentionCoordinator.renderAgents()
-    }
-
-    // The showing tab goes last, so a workspace that closes never shows its other tabs on the way.
-    private func goneTabs(of workspace: WorkspaceController, keeping keys: Set<UUID>) -> [TabID] {
-        let gone = workspace.tabIDs.filter { id in workspace.controller(id).map { !keys.contains($0.key) } ?? true }
-        return gone.filter { $0 != workspace.activeID } + gone.filter { $0 == workspace.activeID }
     }
 
     private func tab(

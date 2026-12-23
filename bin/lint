@@ -125,5 +125,7 @@ if $whole_tree; then
     lint_docs_copy || status=1
     echo "▸ oversized types"
     bin/check-type-sizes || status=1
+    echo "▸ integration test counts"
+    bin/check-integration-test-counts || status=1
 fi
 exit "$status"

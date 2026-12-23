@@ -1,6 +1,7 @@
 import AppKit
 import LayoutKit
 import PaneKit
+import TabKit
 import TerminalKit
 import Testing
 import ZenTermTestSupport
@@ -10,8 +11,14 @@ import ZenTermTestSupport
 @Suite(.leakChecked, .serialized, .scopedMotion)
 @MainActor
 final class TabDrawerMoveTests {
+    private let sourceID = TabID(1)
+    private let targetID = TabID(2)
     private let source = MountedTab(size: NSSize(width: 2000, height: 1000))
     private let target = MountedTab(size: NSSize(width: 2000, height: 1000))
+    private let floats = ToolFloatController(
+        presentOverlay: { _ in }, sessionCWD: { nil }, yieldFocus: {}, restoreFocus: {},
+        currentTabID: { TabID(1) }, makeSurface: { RecordingSurface() },
+        startShell: { _, _, _, _, _ in })
 
     init() {
         source.tab.split(.vertical)
@@ -20,8 +27,22 @@ final class TabDrawerMoveTests {
     }
 
     isolated deinit {
+        floats.shutdown(by: .agent)
         source.shutdown()
         target.shutdown()
+    }
+
+    private var handover: PaneHandover {
+        PaneHandover(
+            tab: { [self] id in
+                switch id {
+                case sourceID: source.tab
+                case targetID: target.tab
+                default: nil
+                }
+            },
+            floats: floats, floatSize: { NSSize(width: 800, height: 500) },
+            startShell: { _ in }, openTab: { _ in TabID(99) })
     }
 
     private func address(_ surface: TerminalSurface) -> String? {
@@ -42,12 +63,23 @@ final class TabDrawerMoveTests {
         return [ratio] + ratios(a) + ratios(b)
     }
 
-    private func swap(_ name: String, with edge: DrawerEdge, of other: MountedTab) throws {
-        let occupant = try #require(other.tab.releaseOccupant(of: edge))
-        let moved = try #require(source.tab.exchange(pane: try pane(name, in: source.tab).token, for: occupant))
-        other.tab.receive(moved, in: edge)
+    private func move(
+        _ name: String, from origin: MountedTab, to place: PaneMovePlan.Place
+    ) throws -> Result<PaneHandover.Handed, PaneMove.Refusal> {
+        let originID = origin === source ? sourceID : targetID
+        let handle = try pane(name, in: origin.tab)
+        let plan = PaneMovePlan(
+            pane: PaneMovePlan.Pane(token: handle.token, tab: originID, location: handle.location),
+            place: place, workspace: WorkspaceID(raw: 1), startsShell: false, sourceTab: .stays, focus: .stays)
+        let result = handover.perform(plan, moving: handle)
         source.settle()
         target.settle()
+        return result
+    }
+
+    private func swap(_ name: String, with edge: DrawerEdge, of other: MountedTab) throws {
+        let otherID = other === source ? sourceID : targetID
+        _ = try move(name, from: source, to: .container(SinglePaneContainer(tab: otherID, drawer: edge))).get()
     }
 
     @Test func aPaneMovesIntoAHiddenDrawer_whichShows_andTheSurfaceIsTheSame() throws {
@@ -56,7 +88,7 @@ final class TabDrawerMoveTests {
         var seen: [SurfaceID] = []
         target.tab.onSurfaceShown = { seen.append($0) }
 
-        target.tab.receive(try #require(source.tab.release(pane: moving.token)), in: .bottom)
+        _ = try move("b", from: source, to: .container(SinglePaneContainer(tab: targetID, drawer: .bottom))).get()
 
         let arrived = try #require(target.tab.drawerHandle(.bottom))
         #expect(arrived.surface === moving.surface)
@@ -115,7 +147,7 @@ final class TabDrawerMoveTests {
         source.tab.toggleDrawer(.bottom)
         source.settle()
 
-        #expect(source.tab.moveToLayout(drawerPane: try pane("d", in: source.tab).token) == nil)
+        _ = try move("d", from: source, to: .layout(sourceID, .rootEnd)).get()
 
         #expect(tiled(source.tab) == ["a", "b", "c", "d"])
         #expect(source.tab.drawerHandle(.bottom) == nil)
@@ -129,7 +161,7 @@ final class TabDrawerMoveTests {
         try #require(target.tab.arrivalRefusal == .tooSmall)
 
         #expect(target.tab.layoutTakesDrawerPane(.right))
-        #expect(target.tab.moveToLayout(drawerPane: try pane("y", in: target.tab).token) == nil)
+        _ = try move("y", from: target, to: .layout(targetID, .rootEnd)).get()
 
         #expect(tiled(target.tab) == ["x", "y"])
     }
@@ -140,7 +172,10 @@ final class TabDrawerMoveTests {
         target.settle()
 
         #expect(!target.tab.layoutTakesDrawerPane(.right))
-        #expect(target.tab.moveToLayout(drawerPane: try pane("y", in: target.tab).token) == .tooSmall)
+        if case .failure(.noRoom) = try move("y", from: target, to: .layout(targetID, .rootEnd)) {
+        } else {
+            Issue.record("expected .noRoom refusal")
+        }
 
         #expect(layout(target.tab).drawers.right?.terminal == "y")
         #expect(target.tab.overlayState.isRightOpen)

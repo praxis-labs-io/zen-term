@@ -85,23 +85,14 @@ extension TabPlace {
         guard let id = window.allTabIDs.first(where: { window.controller($0)?.key == key }),
             let tab = window.controller(id)
         else { return false }
-        let shown = window.floats.showsScratch(in: id)
-        guard window.floats.canRestoreScratch(in: id) else {
-            let own = window.floats.releaseScratch(in: id)
-            startScratch(
-                in: tab, of: id, in: window, command: nil, cwd: URL(fileURLWithPath: terminal.cwd), on: tab.machine(),
-                reattaching: terminal)
-            let found = window.floats.releaseScratch(in: id)
-            own.map { window.floats.receiveScratch($0, in: id, on: tab.machine(), size: scratchSize(in: window)) }
-            if shown { window.floats.revealScratch(in: id) }
-            found.map { window.workspacesCoordinator.joinLayout($0, of: id) }
-            return true
-        }
-        window.floats.endScratch(in: id, by: .agent)
-        Self.startScratch(
-            in: tab, of: id, in: window, command: nil, cwd: URL(fileURLWithPath: terminal.cwd), on: tab.machine(),
-            reattaching: terminal)
-        if shown { window.floats.revealScratch(in: id) }
+        window.floats.adoptScratch(
+            in: id, on: tab.machine(), size: scratchSize(in: window),
+            start: {
+                startScratch(
+                    in: tab, of: id, in: window, command: nil, cwd: URL(fileURLWithPath: terminal.cwd),
+                    on: tab.machine(), reattaching: terminal)
+            },
+            overflow: { window.workspacesCoordinator.joinLayout($0, of: id) })
         return true
     }
 
@@ -131,41 +122,40 @@ extension TabPlace {
         layout: IncomingLayout, wasShown: Bool
     ) {
         let floats = window.floats
-        let stored = listed.scratch
-        if let own = floats.scratch(in: id) {
-            if keepsScratch(own, for: stored, address: layout.address) {
-                guard let navigated = stored?.page, own.page?.follow(navigated) == true else { return }
-                var record = PaneRecord()
-                stored?.record?.apply(to: &record)
-                let folder = stored?.cwd.map { URL(fileURLWithPath: $0) }
-                return floats.takeScratchPage(in: id, record: record, folder: folder)
+        let own = floats.scratch(in: id)
+        let current: IncomingScratchPlan.Current? = own.map { pane in
+            if let page = pane.page {
+                .page(token: pane.token, agentID: page.agentID)
+            } else {
+                .terminal(address: pane.surface.flatMap(layout.address))
             }
-            own.surface.map { layout.detach([$0]) }
-            floats.endScratch(in: id, by: .agent)
         }
-        guard let stored else { return }
-        if stored.page != nil || transit.holds(stored) {
-            restoreScratch(stored, in: id, of: window, transit: transit)
-        } else if isOnlyInScratch(stored, of: listed) {
-            restoreScratch(
-                window.controlCoordinator.adopting(stored, from: transit), in: id, of: window, transit: transit)
+        let inTransit = listed.scratch.map(transit.holds) ?? false
+        switch IncomingScratchPlan(current: current, listed: listed, inTransit: inTransit, wasShown: wasShown).action {
+        case .keep:
+            return
+        case .followPage(let stored):
+            guard let navigated = stored.page, own?.page?.follow(navigated) == true else { return }
+            var record = PaneRecord()
+            stored.record?.apply(to: &record)
+            let folder = stored.cwd.map { URL(fileURLWithPath: $0) }
+            floats.takeScratchPage(in: id, record: record, folder: folder)
+        case .replace(let endsCurrent, let arrival, let reveals):
+            if endsCurrent {
+                own?.surface.map { layout.detach([$0]) }
+                floats.endScratch(in: id, by: .agent)
+            }
+            switch arrival {
+            case .direct(let stored):
+                restoreScratch(stored, in: id, of: window, transit: transit)
+            case .adopting(let stored):
+                restoreScratch(
+                    window.controlCoordinator.adopting(stored, from: transit), in: id, of: window, transit: transit)
+            case nil:
+                break
+            }
+            if reveals { floats.revealScratch(in: id) }
         }
-        if wasShown { floats.revealScratch(in: id) }
-    }
-
-    // A Scratch with no address yet has nothing to attach, and a merge can leave one address in two places.
-    private static func isOnlyInScratch(_ stored: LayoutDocument.Terminal, of tab: LayoutDocument.Tab) -> Bool {
-        guard let address = stored.terminal else { return false }
-        return tab.terminals.filter { $0.terminal == address }.count == 1
-    }
-
-    private static func keepsScratch(
-        _ own: PaneHandle, for stored: LayoutDocument.Terminal?, address: (TerminalSurface) -> String?
-    ) -> Bool {
-        if let page = own.page { return own.token == stored?.page?.token && page.agentID == stored?.page?.agentID }
-        guard stored?.page == nil else { return false }
-        guard let shown = own.surface.flatMap(address), let named = stored?.terminal else { return true }
-        return shown == named
     }
 
     static func scratchSize(in window: WindowController) -> NSSize {

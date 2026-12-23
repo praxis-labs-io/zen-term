@@ -137,6 +137,8 @@ final class WorkspaceController {
         tabs.close(id)
         controllerByTab[id] = nil
         titleByTab[id] = nil
+        controller.takeRecipe(nil, at: nil)
+        controller.workspaceEnv = [:]
         return controller
     }
 
