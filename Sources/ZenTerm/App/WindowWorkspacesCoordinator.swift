@@ -272,17 +272,16 @@ final class WindowWorkspacesCoordinator {
         }
     }
 
-    // Nil unless the pane is its tab's only tiled one. The move and the picker's New Tab row both ask here.
-    func lastPaneMove(
-        _ token: Int, leaving tab: TabID, toNewTabBeside: Bool, stayingInTab: Bool = false
-    ) -> LastPaneMove? {
-        guard let source = owner.controller(tab), source.isSinglePane, source.isTreePane(token: token) else {
-            return nil
-        }
-        let gone = Set([token] + source.floats(following: token))
-        return .outcome(
-            toNewTabBeside: toNewTabBeside, staysInTab: stayingInTab,
-            stakes: owner.controlCoordinator.closeStakes(tab: tab, leaving: gone))
+    func lastPaneMove(_ token: Int, leaving tab: TabID, toNewTabBeside: Bool) -> LastPaneMove? {
+        guard let source = owner.controller(tab) else { return nil }
+        let pane = PaneMovePlan.Pane(
+            token: token, tab: tab, isOnlyTiled: source.isSinglePane && source.isTreePane(token: token),
+            floats: source.floats(following: token))
+        return .of(pane, toNewTabBeside: toNewTabBeside, closeStakes: closeStakes)
+    }
+
+    private func closeStakes(tab: TabID, leaving: Set<Int>) -> CloseStakes? {
+        owner.controlCoordinator.closeStakes(tab: tab, leaving: leaving)
     }
 
     // What a pane's header asks of its window: a command, or a drop on a slot or a drawer of the tab.
@@ -341,138 +340,81 @@ final class WindowWorkspacesCoordinator {
         _ token: Int, to destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd, following: Bool
     ) -> Result<TabID, PaneMove.Refusal> {
         let page = owner.page(token: token).map { (tab: $0.tab, pane: $0.page) }
-        guard let found = owner.pane(token: token) ?? page, let source = owner.controller(found.tab),
-            let from = owner.workspace(of: found.tab)
-        else { return .failure(.gone) }
-        guard found.pane.location != .float else { return .failure(.float) }
-        let isTiled = found.pane.location == .tree
-        let target: TabController?
-        let to: WorkspaceController
-        var floatTab: TabID?
-        switch destination {
-        case .tab(let id):
-            guard id != found.tab || !isTiled else { return .failure(.sameTab) }
-            guard let controller = owner.controller(id), let workspace = owner.workspace(of: id) else {
-                return .failure(.gone)
-            }
-            (target, to) = (controller, workspace)
-        case .newTab(let id):
-            guard let workspace = id.map(owner.workspace(id:)) ?? from else { return .failure(.gone) }
-            (target, to) = (nil, workspace)
-        case .drawer(let edge, let id):
-            let tab = id ?? found.tab
-            guard let controller = owner.controller(tab), let workspace = owner.workspace(of: tab) else {
-                return .failure(.gone)
-            }
-            if controller === source, found.pane.drawer == edge { return .failure(.sameDrawer) }
-            (target, to) = (controller, workspace)
-        case .scratch(let id):
-            let tab = id ?? found.tab
-            guard let controller = owner.controller(tab), let workspace = owner.workspace(of: tab) else {
-                return .failure(.gone)
-            }
-            if controller === source, found.pane.location == .scratch { return .failure(.sameScratch) }
-            (target, to) = (controller, workspace)
-        case .float(let id):
-            guard let id, let controller = owner.controller(id), let workspace = owner.workspace(of: id) else {
-                return .failure(.gone)
-            }
-            (target, to) = (controller, workspace)
-            floatTab = id
+        guard let found = owner.pane(token: token) ?? page, let source = owner.controller(found.tab) else {
+            return .failure(.gone)
         }
-        let lastPane = lastPaneMove(
-            token, leaving: found.tab, toNewTabBeside: target == nil && to === from,
-            stayingInTab: floatTab == found.tab)
-        if lastPane == .refused { return .failure(.onlyPane) }
-        guard to.machineID == from.machineID else {
-            return .failure(.otherMachine(to.machineID.map(MachineNames.name)))
+        let pane = PaneMovePlan.Pane(
+            token: token, tab: found.tab, location: found.pane.location,
+            isOnlyTiled: found.pane.location == .tree && source.isSinglePane,
+            floats: source.floats(following: token))
+        let plan: PaneMovePlan
+        switch PaneMovePlan.decide(moving: pane, to: destination, at: landing, following: following, in: moveWindow) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let decided): plan = decided
         }
-        if let machine = from.machineID.map(MachineNames.name), owner.offline.offlineState(from) != nil {
-            return .failure(.offline(machine))
+        guard let targetWorkspace = owner.workspace(id: plan.workspace) else { return .failure(.gone) }
+        plan.place.tab.flatMap(owner.controller).map(owner.layOutUnmounted)
+        let handed: PaneHandover.Handed
+        switch handover(openingIn: targetWorkspace).perform(plan, moving: found.pane) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let done): handed = done
         }
-        let slot = Slot(destination, from: found.tab)
-        if let target {
-            owner.layOutUnmounted(target)
-            switch target === source || slot?.isScratch == true || floatTab != nil
-                ? nil : target.arrivalRefusal(at: landing)
-            {
-            case .focusMode?: return .failure(.focusMode)
-            case .some where slot == nil: return .failure(.noRoom)
-            case .some, nil: break
-            }
+        for arrival in handed.relabeled {
+            owner.workspace(of: arrival.tab).map { settle(arrival.moved, in: arrival.tab, of: $0) }
         }
-        if isTiled, source.isSinglePane, target === source, let slot, occupant(of: slot) == nil {
-            startShell(in: slot)
-            guard occupant(of: slot) != nil else { return .failure(.notStarted) }
-        }
-        let displaced = slot.flatMap(occupant)
-        let scratches = Set([found.tab, slot?.tab].compactMap(\.self).filter(owner.floats.showsScratch(in:)))
-        let keepsTab = displaced == nil && lastPane == .keepsTab
-        let emptiesTab = displaced == nil && lastPane == .closesTab
-        let landed: TabID
-        if case .tab(found.tab) = destination {
-            guard moveToLayout(found.pane, of: found.tab, in: source, at: landing) else { return .failure(.noRoom) }
-            landed = found.tab
-        } else {
-            let occupant = slot.flatMap(releaseOccupant)
-            let left =
-                keepsTab ? source.releaseLastPane(token) : lift(found.pane, from: found.tab, putting: occupant)
-            guard let moved = left else {
-                if let slot, let occupant { put(occupant, in: slot) }
-                return .failure(.notStarted)
-            }
-            if let floatTab {
-                landed = floatTab
-                target?.receive(floats: [moved.pane] + moved.floats)
-                moved.pane.content.view.setFrameSize(TabPlace.scratchSize(in: owner))
-            } else {
-                landed = land(moved, on: destination, at: landing, from: found.tab, in: to)
-            }
-            let changesLabel = slot?.isScratch == true || found.pane.location == .scratch
-            if landed != found.tab || changesLabel {
-                settle(moved, in: landed, of: to)
-                if let occupant { settle(occupant, in: found.tab, of: from) }
-            }
-        }
-        if landed == found.tab {
-            for pane in [found.pane, displaced] { pane?.surfaceID.map(owner.attentionCoordinator.takeDownNotice) }
-        }
+        handed.surfaces.forEach(owner.attentionCoordinator.takeDownNotice)
         Log.info("pane moved to another container", category: .panes)
-        if following, floatTab != nil, let surface = found.pane.surfaceID {
-            TabPlace(window: owner, id: landed).focus(surface)
-        } else if following {
-            TabPlace(window: owner, id: landed).focus(token: token)
-        } else {
-            for tab in scratches where tab == owner.activeWorkspace.activeID { owner.floats.revealScratch(in: tab) }
+        let arrived = TabPlace(window: owner, id: handed.tab)
+        switch plan.focus {
+        case .pane:
+            if case .float = plan.place, let surface = found.pane.surfaceID {
+                arrived.focus(surface)
+            } else {
+                arrived.focus(token: token)
+            }
+        case .scratch(let tab): owner.floats.revealScratch(in: tab)
+        case .stays: break
         }
-        if emptiesTab { owner.removeTab(found.tab, by: .agent) }
+        if plan.sourceTab == .closes { owner.removeTab(found.tab, by: .agent) }
         owner.refreshWorkspaceNames()
         owner.renderTabBar()
         owner.attentionCoordinator.renderAttention()
         owner.attentionCoordinator.renderAgents()
         refreshPalette()
         owner.onLayoutChanged?()
-        return .success(landed)
+        return .success(handed.tab)
     }
 
-    private func land(
-        _ moved: TabController.Moved, on destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd,
-        from source: TabID, in workspace: WorkspaceController
-    ) -> TabID {
-        switch destination {
-        case .drawer(let edge, let id):
-            let tab = id ?? source
-            put(moved, in: Slot(tab: tab, edge: edge))
-            return tab
-        case .scratch(let id):
-            let tab = id ?? source
-            put(moved, in: Slot(tab: tab, edge: nil))
-            return tab
-        case .tab(let id) where owner.controller(id)?.receive(moved.pane, floats: moved.floats, at: landing) == true:
-            return id
-        case .tab, .newTab, .float:
-            return openTab(holding: moved.pane, floats: moved.floats, in: workspace)
+    private var moveWindow: PaneMovePlan.Window {
+        let place = { [owner] (workspace: WorkspaceController) in
+            PaneMovePlan.Workspace(
+                id: workspace.id, machine: workspace.machineID,
+                offlineMachine: owner.offline.offlineState(workspace) == nil
+                    ? nil : workspace.machineID.map(MachineNames.name))
         }
+        return PaneMovePlan.Window(
+            workspaceHolding: { [owner] in
+                owner.controller($0) == nil ? nil : owner.workspace(of: $0).map(place)
+            },
+            workspace: { [owner] in owner.workspace(id: $0).map(place) },
+            holdsPane: { [owner] in
+                PaneHandover.occupant(of: $0, tab: { owner.controller($0) }, floats: owner.floats) != nil
+            },
+            arrivalRefusal: { [owner] in
+                guard let target = owner.controller($0) else { return nil }
+                owner.layOutUnmounted(target)
+                return target.arrivalRefusal(at: $1)
+            },
+            closeStakes: closeStakes,
+            shownScratch: owner.activeWorkspace.activeID.flatMap { owner.floats.showsScratch(in: $0) ? $0 : nil })
+    }
+
+    private func handover(openingIn workspace: WorkspaceController) -> PaneHandover {
+        PaneHandover(
+            tab: { [owner] in owner.controller($0) }, floats: owner.floats,
+            floatSize: { [owner] in TabPlace.scratchSize(in: owner) },
+            startShell: { [self] in startShell(in: $0) },
+            openTab: { [self] in openTab(holding: $0, in: workspace) })
     }
 
     private func settle(_ moved: TabController.Moved, in tab: TabID, of workspace: WorkspaceController) {
@@ -497,105 +439,33 @@ final class WindowWorkspacesCoordinator {
         }
     }
 
-    // One place that holds a pane: a drawer of a tab, or its Scratch.
-    private struct Slot {
-        let tab: TabID
-        let edge: DrawerEdge?
-
-        var isScratch: Bool { edge == nil }
-
-        init(tab: TabID, edge: DrawerEdge?) {
-            self.tab = tab
-            self.edge = edge
-        }
-
-        init?(_ destination: PaneMove.Destination, from source: TabID) {
-            switch destination {
-            case .drawer(let edge, let tab): self.init(tab: tab ?? source, edge: edge)
-            case .scratch(let tab): self.init(tab: tab ?? source, edge: nil)
-            case .tab, .newTab, .float: return nil
-            }
-        }
-    }
-
-    private func occupant(of slot: Slot) -> PaneHandle? {
-        slot.edge.map { owner.controller(slot.tab)?.drawerHandle($0) } ?? owner.floats.scratch(in: slot.tab)
-    }
-
     // The shell an empty drawer or Scratch starts when first shown.
-    private func startShell(in slot: Slot) {
-        guard let tab = owner.controller(slot.tab) else { return }
-        if let edge = slot.edge { return tab.startDrawer(edge, command: nil, cwd: nil) }
-        TabPlace.startScratch(in: tab, of: slot.tab, in: owner, command: nil, cwd: nil, on: tab.machine())
-    }
-
-    private func releaseOccupant(of slot: Slot) -> TabController.Moved? {
-        if let edge = slot.edge { return owner.controller(slot.tab)?.releaseOccupant(of: edge) }
-        return liftScratch(of: slot.tab)
-    }
-
-    private func liftScratch(of tab: TabID) -> TabController.Moved? {
-        guard let pane = owner.floats.releaseScratch(in: tab) else { return nil }
-        return (pane, owner.controller(tab)?.releaseFloats(following: pane.token) ?? [])
-    }
-
-    private func put(_ moved: TabController.Moved, in slot: Slot) {
-        guard let tab = owner.controller(slot.tab) else { return }
-        if let edge = slot.edge { return tab.receive(moved, in: edge) }
-        owner.floats.receiveScratch(
-            moved.pane, in: slot.tab, on: tab.machine(), size: TabPlace.scratchSize(in: owner))
-        tab.receive(floats: moved.floats)
-    }
-
-    // `arriving` takes the exact place the pane leaves.
-    private func lift(
-        _ pane: PaneHandle, from id: TabID, putting arriving: TabController.Moved?
-    ) -> TabController.Moved? {
-        guard pane.location == .scratch else {
-            let tab = owner.controller(id)
-            return arriving.map { tab?.exchange(pane: pane.token, for: $0) } ?? tab?.release(pane: pane.token)
-        }
-        let left = liftScratch(of: id)
-        if left != nil, let arriving { put(arriving, in: Slot(tab: id, edge: nil)) }
-        return left
-    }
-
-    private func moveToLayout(_ pane: PaneHandle, of id: TabID, in tab: TabController, at landing: PaneSlot) -> Bool {
-        guard pane.location == .scratch else { return tab.moveToLayout(drawerPane: pane.token, at: landing) == nil }
-        tab.exitZoomIfNeeded(animated: false)
-        guard tab.arrivalRefusal(at: landing) == nil, let left = owner.floats.releaseScratch(in: id),
-            let workspace = owner.workspace(of: id)
-        else { return false }
-        guard tab.receive(left, floats: [], at: landing) else {
-            put((left, []), in: Slot(tab: id, edge: nil))
-            return false
-        }
-        settle([left], in: id, of: workspace)
-        return true
+    private func startShell(in container: SinglePaneContainer) {
+        guard let tab = owner.controller(container.tab) else { return }
+        if let edge = container.drawer { return tab.startDrawer(edge, command: nil, cwd: nil) }
+        TabPlace.startScratch(in: tab, of: container.tab, in: owner, command: nil, cwd: nil, on: tab.machine())
     }
 
     // Joins the end of the tab's layout, or opens beside it as a tab when it has no room.
     func joinLayout(_ pane: PaneInTransit, of id: TabID) {
         guard let workspace = owner.workspace(of: id) else { return }
         owner.controller(id).map(owner.layOutUnmounted)
-        let landed = land((pane, []), on: .tab(id), from: id, in: workspace)
+        let landed = handover(openingIn: workspace).land((pane, []), at: .layout(id, .rootEnd))
         settle([pane], in: landed, of: workspace)
         owner.renderTabBar()
         owner.onLayoutChanged?()
     }
 
-    private func openTab(
-        holding pane: PaneInTransit, floats: [PaneInTransit], in workspace: WorkspaceController
-    ) -> TabID {
+    private func openTab(holding moved: TabController.Moved, in workspace: WorkspaceController) -> TabID {
         Log.info("tab opened", category: .tabs)
         let id = owner.mintTabID()
         workspace.append(id)
         let controller = owner.makeController(
-            cwd: pane.cwd ?? workspace.folder, in: workspace, tab: nil, mainPane: nil, arriving: pane)
+            cwd: moved.pane.cwd ?? workspace.folder, in: workspace, tab: nil, mainPane: nil, arriving: moved.pane)
         workspace.setController(controller, for: id)
         owner.wire(controller, id: id)
         controller.start()
-        controller.receive(floats: floats)
+        controller.receive(floats: moved.floats)
         owner.layOutUnmounted(controller)
         return id
     }
