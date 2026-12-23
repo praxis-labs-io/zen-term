@@ -13,6 +13,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     private let elevation = OutsideShadowView(tier: .float)
     private let blur = NSVisualEffectView()
     private var dismiss = DismissGate()
+    private var usesWindowFlight = false
     var onThemeChange: (() -> Void)?
     let header: PaneHeader?
     var cardView: NSView { card }
@@ -199,6 +200,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
     var flightPose: Motion.FloatFlight.Pose? { Motion.FloatFlight.presentation(of: card) }
 
     func flyIn(from home: NSView?, swapping: Bool, resuming: Motion.FloatFlight.Pose?) {
+        usesWindowFlight = true
         superview?.layoutSubtreeIfNeeded()
         Motion.floatFlight(card, home: homeRect(home), phase: swapping ? .swapIn : .show, resuming: resuming)
     }
@@ -222,7 +224,7 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard !dismiss.isDismissing, cardArea.frame.contains(convert(point, from: superview)) else { return nil }
-        if Motion.FloatFlight.isRunning(on: card) { return card }
+        if usesWindowFlight, Motion.FloatFlight.isRunning(on: card) { return card }
         return super.hitTest(point)
     }
 }

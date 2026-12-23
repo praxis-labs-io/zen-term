@@ -22,21 +22,18 @@ extension Motion {
         fileprivate static let anchoredExitFade: CFTimeInterval = 0.035
         fileprivate static let animationKey = "floatFlight"
 
-        fileprivate func timing(anchored: Bool) -> CAMediaTimingFunction {
+        fileprivate var timing: CAMediaTimingFunction {
             switch self {
-            case .show where anchored: CAMediaTimingFunction(controlPoints: 0.38, 0.10, 0.25, 1)
-            case .hide where anchored: CAMediaTimingFunction(controlPoints: 0.22, 0.12, 0.62, 1)
-            case .show: CAMediaTimingFunction(controlPoints: 0.18, 0.86, 0.26, 1)
-            case .hide: CAMediaTimingFunction(controlPoints: 0.44, 0, 0.74, 0.38)
+            case .show: CAMediaTimingFunction(controlPoints: 0.38, 0.10, 0.25, 1)
+            case .hide: CAMediaTimingFunction(controlPoints: 0.22, 0.12, 0.62, 1)
             case .swapIn, .swapOut: CAMediaTimingFunction(controlPoints: 0.32, 0, 0.2, 1)
             }
         }
 
-        fileprivate func fade(_ animation: CABasicAnimation, anchored: Bool, delay: CFTimeInterval) {
+        fileprivate func fade(_ animation: CABasicAnimation, delay: CFTimeInterval) {
             animation.beginTime = delay
             animation.duration = duration
-            animation.timingFunction = timing(anchored: anchored)
-            guard anchored else { return }
+            animation.timingFunction = timing
             switch self {
             case .show:
                 animation.duration = Self.anchoredEntranceFade
@@ -59,7 +56,9 @@ extension Motion {
         }
 
         static func isRunning(on view: NSView) -> Bool {
-            view.layer.map { Motion.isRunning(on: $0, keyPath: animationKey) } ?? false
+            guard let layer = view.layer else { return false }
+            return Motion.isRunning(on: layer, keyPath: animationKey)
+                || Motion.isRunning(on: layer, keyPath: "transform")
         }
 
         static func presentation(of view: NSView) -> Pose? {
@@ -80,43 +79,47 @@ extension Motion {
         }
         let appearing = phase.isArrival
         let from = resuming ?? FloatFlight.presentation(of: view)
+        let startPose = from.map { (floatTransform(view, layer: layer, destination: $0.frame), $0.opacity) }
+        guard let home else {
+            FloatFlight.cancel(on: view)
+            springScaleFade(view, appearing: appearing, resuming: startPose, completion: completion)
+            return
+        }
         let hidden = floatTransform(view, layer: layer, destination: home)
         let endTransform = appearing ? CATransform3DIdentity : hidden
         let endOpacity: Float = appearing ? 1 : 0
-        let start =
-            from.map { floatTransform(view, layer: layer, destination: $0.frame) }
-            ?? (appearing ? hidden : CATransform3DIdentity)
+        let start = startPose?.0 ?? (appearing ? hidden : CATransform3DIdentity)
         let transform = CABasicAnimation(keyPath: "transform")
         transform.fromValue = NSValue(caTransform3D: start)
         transform.toValue = NSValue(caTransform3D: endTransform)
         let fade = CABasicAnimation(keyPath: "opacity")
-        let entranceOpacity = phase == .show && home != nil ? FloatFlight.anchoredEntranceOpacity : 0
+        let entranceOpacity = phase == .show ? FloatFlight.anchoredEntranceOpacity : 0
         fade.fromValue = from?.opacity ?? (appearing ? entranceOpacity : 1)
         fade.toValue = endOpacity
         let delay = resuming == nil ? phase.delay : 0
         transform.beginTime = delay
         transform.fillMode = .backwards
         transform.duration = phase.duration
-        transform.timingFunction = phase.timing(anchored: home != nil)
+        transform.timingFunction = phase.timing
         fade.fillMode = .backwards
-        phase.fade(fade, anchored: home != nil, delay: delay)
+        phase.fade(fade, delay: delay)
         let group = CAAnimationGroup()
         group.animations = [transform, fade]
         group.duration = delay + phase.duration
         run(completion: completion) {
             CATransaction.setDisableActions(true)
+            cancel(layer, keyPath: "transform")
+            cancel(layer, keyPath: "opacity")
             layer.transform = endTransform
             layer.opacity = endOpacity
             layer.add(group, forKey: key(FloatFlight.animationKey))
         }
     }
 
-    private static func floatTransform(_ view: NSView, layer: CALayer, destination: CGRect?) -> CATransform3D {
+    private static func floatTransform(_ view: NSView, layer: CALayer, destination: CGRect) -> CATransform3D {
         let rest = view.frame
-        let target =
-            destination.flatMap { view.superview?.convert($0, from: nil) }
-            ?? rest.insetBy(dx: rest.width * (1 - entranceScale) / 2, dy: rest.height * (1 - entranceScale) / 2)
-        guard rest.width > 0, rest.height > 0 else { return CATransform3DIdentity }
+        guard rest.width > 0, rest.height > 0, let parent = view.superview else { return CATransform3DIdentity }
+        let target = parent.convert(destination, from: nil)
         let sx = target.width / rest.width
         let sy = target.height / rest.height
         let anchor = layer.anchorPoint

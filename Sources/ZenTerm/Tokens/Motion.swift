@@ -64,7 +64,10 @@ enum Motion {
         set { settings.landing = newValue }
     }
 
-    static func springScaleFade(_ view: NSView, appearing: Bool, completion: (() -> Void)? = nil) {
+    static func springScaleFade(
+        _ view: NSView, appearing: Bool, resuming: (transform: CATransform3D, opacity: Float)? = nil,
+        completion: (() -> Void)? = nil
+    ) {
         view.wantsLayer = true
         view.layoutSubtreeIfNeeded()
         guard let layer = view.layer else {
@@ -87,7 +90,10 @@ enum Motion {
         let interrupting = layer.animation(forKey: key("transform")) != nil
         let fromTransform: CATransform3D
         let fromOpacity: Float
-        if interrupting, let p = layer.presentation() {
+        if let resuming {
+            fromTransform = resuming.transform
+            fromOpacity = resuming.opacity
+        } else if interrupting, let p = layer.presentation() {
             fromTransform = p.transform
             fromOpacity = p.opacity
         } else {
