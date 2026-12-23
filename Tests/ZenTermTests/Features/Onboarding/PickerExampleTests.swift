@@ -17,7 +17,15 @@ struct PickerExampleTests {
                 example, report: { [unowned self] in reports.append($0) }, onCancel: { [unowned self] in cancels += 1 })
         }
 
-        var titles: [String] { picker.rowViews.compactMap { ($0 as? ListRow)?.title } }
+        var selectable: [Int] { (0..<picker.numberOfRows()).filter { picker.isSelectable(at: $0) } }
+
+        // What the listed rows would do, in order, leaving the reports as they were.
+        func offers() -> [String] {
+            let before = reports
+            for index in selectable { picker.activateRow(at: index) }
+            defer { reports = before }
+            return Array(reports.dropFirst(before.count))
+        }
 
         func type(_ query: String) {
             picker.queryField.stringValue = query
@@ -34,15 +42,16 @@ struct PickerExampleTests {
     @Test func workspacesFilterAndOfferANewOneWhenNothingMatches() {
         let sample = Sample(.workspaces)
         #expect(
-            Array(sample.titles.dropFirst(2)) == [
-                "Pulse", "incident-history", "outage-alerts", "Docs", "Pulse API", "retry-backoff",
-                "Infrastructure", "Website",
+            sample.offers() == [
+                "New Workspace", "Add Workspace", "Switch to Pulse", "Switch to incident-history",
+                "Switch to outage-alerts", "Switch to Docs", "Switch to Pulse API", "Switch to retry-backoff",
+                "Switch to Infrastructure", "Switch to Website",
             ])
         sample.type("docs")
-        #expect(sample.titles.contains("Docs"))
-        #expect(!sample.titles.contains("Infrastructure"))
+        #expect(sample.offers().contains("Switch to Docs"))
+        #expect(!sample.offers().contains("Switch to Infrastructure"))
         sample.type("zzzz")
-        #expect(sample.titles == ["New Workspace “zzzz”"])
+        #expect(sample.offers() == ["New Workspace “zzzz”"])
         sample.pressReturn()
         #expect(sample.reports == ["New Workspace “zzzz”"])
     }
@@ -50,7 +59,7 @@ struct PickerExampleTests {
     @Test func agentsFilterArrowsAndReturn() {
         let sample = Sample(.agents)
         sample.type("outage")
-        #expect(sample.titles == ["Build the status page", "Test outage alerts"])
+        #expect(sample.offers() == ["Focus Build the status page", "Focus Test outage alerts"])
         sample.type("")
         for _ in 0..<3 { sample.press(#selector(NSResponder.moveDown(_:))) }
         sample.pressReturn()
@@ -58,7 +67,7 @@ struct PickerExampleTests {
         sample.pressReturn()
         #expect(sample.reports == ["Focus Deploy to staging", "Focus Check the chart on a narrow screen"])
         sample.type("zzzz")
-        #expect(sample.titles.isEmpty)
+        #expect(sample.offers().isEmpty)
         sample.pressReturn()
         #expect(sample.reports.count == 2)
     }
@@ -66,11 +75,11 @@ struct PickerExampleTests {
     @Test func commandsFilterAndReportInsteadOfRunning() {
         let sample = Sample(.commands)
         sample.type("awake")
-        #expect(sample.titles == ["Keep Awake"])
+        #expect(sample.offers() == ["Run Keep Awake"])
         sample.pressReturn()
         #expect(sample.reports == ["Run Keep Awake"])
         sample.type("zzzz")
-        #expect(sample.titles.isEmpty)
+        #expect(sample.offers().isEmpty)
         sample.pressReturn()
         #expect(sample.reports.count == 1)
     }
@@ -78,7 +87,7 @@ struct PickerExampleTests {
     @Test(arguments: PickerExample.allCases)
     func everyRowOnlyReports(_ example: PickerExample) {
         let sample = Sample(example)
-        let rows = sample.picker.rowViews.indices.filter { sample.picker.isSelectable(at: $0) }
+        let rows = sample.selectable
         #expect(!rows.isEmpty)
         for index in rows { sample.picker.activateRow(at: index) }
         #expect(sample.reports.count == rows.count)
@@ -109,14 +118,14 @@ struct PickerExampleTests {
         sample.type("example.com")
         let palette = try #require(sample.picker as? CommandPaletteOverlay)
         #expect(palette.pageLookup == nil)
-        #expect(sample.titles.isEmpty)
+        #expect(sample.offers().isEmpty)
     }
 
     @Test func theUsersFavoritesStayOutOfTheSample() {
         var config = GeneralConfig.builtIn
         config.favoriteCommands = [.toggleAgentPicker]
         AppConfig.state.general = config
-        #expect(Sample(.commands).titles.first == "Open Workspace Picker")
+        #expect(Sample(.commands).offers().first == "Run Open Workspace Picker")
     }
 
     @Test func shortcutsFollowTheKeymap() {
