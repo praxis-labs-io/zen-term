@@ -248,9 +248,9 @@ Pane To… and Move Tab To…, both unbound by default.
 
 ## Mouse
 
-`PaneHeader` is the drag handle. Tiled panes and drawers use it. A float's header is the same handle, and it is not
-built yet: no move takes a float but Dock, so its drag would be `PaneHeader.onDrag` on the float's header calling
-`FloatDock` with the slot. A tab chip and a nav workspace row are the handles for a tab and a workspace. Escape
+`PaneHeader` is the drag handle. Tiled panes and drawers use it. Floats do not drag: the header of an agent float,
+a tool float or Scratch is no drag handle, and neither a float nor Scratch is a drop target. A pane reaches Scratch
+by Move Pane to Scratch and leaves it by Move Pane to Tab Layout. A tab chip and a nav workspace row are the handles for a tab and a workspace. Escape
 cancels a drag.
 
 | A pane dropped on | Does |
@@ -260,7 +260,6 @@ cancels a drag.
 | a divider between two members | joins that run between them |
 | an outer edge of the tab's layout | joins the root at full height or width |
 | a drawer edge or drawer | moves in, or swaps |
-| Scratch, when shown | moves in, or swaps |
 | a tab chip | joins that tab. Holding over the chip shows the tab, so an edge can be picked |
 | the empty end of the tab bar | opens a new tab |
 | a workspace row in the nav | opens a new tab in that workspace. Holding over the row shows the workspace |
@@ -299,7 +298,6 @@ what the card's views answer. Escape during a press on a header ends that press,
 - **Escape goes to the drag first,** before scroll mode, find or a shortcut capture.
 - **A layout already short of room refuses every slot,** since no frame can be previewed for it. The keyboard move
   still applies its own rule.
-- **Scratch** is one more `PaneDrag.Target` beside `slot` and `drawer`, answered in `TabController.dropAnswer`.
 
 **The preview.** A tinted rectangle shows the exact frame the pane will take. An empty drawer is the exception:
 it shows a bar along its edge. The panes on screen hold still until
@@ -424,7 +422,7 @@ A pane is matched across Macs by its terminal address or page token.
    Done when: every row performs its move; the current place and other machines are absent; an occupied drawer or
    Scratch row names what it swaps with; the tooltip or hint that names a shortcut reads it from the keymap.
 8. **Pane drag.** The `PaneHeader` handle on tiled panes and drawers, the drop zones in a tab, the drawer targets, the
-   preview, Escape. The float handle and the Scratch target are not built.
+   preview, Escape. Floats and Scratch take no part in a drag.
    Done when: each row of the pane table that stays inside one tab works by mouse; the preview frame equals the
    frame the pane takes; a refused target shows no preview; a runbook covers the zones and the preview.
 9. **Tab bar and nav drags.** Tab reorder with `WorkspaceTabStrip`'s drag, a pane or tab held over a chip or a
