@@ -94,8 +94,8 @@ struct NavDropPlan {
             let edge = to > from ? spans[to].upperBound + gap : spans[to].lowerBound - gap
             let chip = bar.chips[to].frame
             let line = CGRect(
-                x: min(max(edge, bar.frame.minX), bar.frame.maxX) - Self.lineWidth / 2, y: chip.minY,
-                width: Self.lineWidth, height: chip.height)
+                x: min(max(edge, bar.frame.minX), bar.frame.maxX) - InsertionLine.thickness / 2, y: chip.minY,
+                width: InsertionLine.thickness, height: chip.height)
             return Answer(shows: .line(line), drop: .step(to - from))
         case .pane(let home, let opensTabHere):
             if let chip = bar.chips.first(where: { ($0.frame.minX...$0.frame.maxX).contains(x) }) {
@@ -151,10 +151,10 @@ struct NavDropPlan {
         guard to != from else { return Answer() }
         let edge = to > from ? blocks[to].maxY : blocks[to].minY
         let line = CGRect(
-            x: blocks[to].minX, y: edge - Self.lineWidth / 2, width: blocks[to].width, height: Self.lineWidth)
+            x: blocks[to].minX, y: edge - InsertionLine.thickness / 2, width: blocks[to].width,
+            height: InsertionLine.thickness)
         return Answer(shows: .line(line), drop: .step(to - from))
     }
 
-    static let lineWidth = ChromeMetrics.Border.paneFocus
     private static let reach = ChromeMetrics.Spacing.s8
 }

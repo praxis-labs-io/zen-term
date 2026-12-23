@@ -13,12 +13,13 @@ struct PaneDroppingTests {
     private let new = Fixture.new
     private let reach = 20.0
 
-    private func slot(_ x: Double, _ y: Double, dragging: PaneID? = nil, in tree: PaneTree = Fixture.example())
-        -> PaneSlot?
-    {
+    private func slot(
+        _ x: Double, _ y: Double, dragging: PaneID? = nil, holdsPlace: Bool = false,
+        in tree: PaneTree = Fixture.example()
+    ) -> PaneSlot? {
         tree.slot(
-            at: CGPoint(x: x, y: y), dragging: dragging, frames: Fixture.frames(tree), in: Fixture.canvas,
-            reach: reach)
+            at: CGPoint(x: x, y: y), dragging: dragging, holdsPlace: holdsPlace, frames: Fixture.frames(tree),
+            in: Fixture.canvas, reach: reach)
     }
 
     @Test func aPointNearAnEdgeOfTheLayout_isThatRootEdge() {
@@ -57,14 +58,41 @@ struct PaneDroppingTests {
         #expect(slot(5000, 2600) == .edge(of: d, .down))
     }
 
-    @Test func theMiddleHalfOfAPaneSwapsWithADraggedPaneOfTheLayout_andItsRimIsAnEdge() {
+    @Test func theMiddleThirdOfAPaneSwapsWithADraggedPaneOfTheLayout_andTheRestIsAnEdge() {
         #expect(slot(1000, 1500, dragging: b) == .swap(with: a))
-        #expect(slot(600, 800, dragging: b) == .swap(with: a))
-        #expect(slot(1400, 2200, dragging: b) == .swap(with: a))
-        #expect(slot(400, 1500, dragging: b) == .edge(of: a, .left))
-        #expect(slot(1000, 700, dragging: b) == .edge(of: a, .up))
+        #expect(slot(700, 1050, dragging: b) == .swap(with: a))
+        #expect(slot(1300, 1950, dragging: b) == .swap(with: a))
+        #expect(slot(600, 1500, dragging: b) == .edge(of: a, .left), "in the middle half, outside the middle third")
+        #expect(slot(1400, 1500, dragging: b) == .edge(of: a, .right))
+        #expect(slot(1000, 900, dragging: b) == .edge(of: a, .up))
+        #expect(slot(1000, 2100, dragging: b) == .edge(of: a, .down))
         #expect(slot(1000, 1500, dragging: new) == .edge(of: a, .down), "a pane from outside has no place to trade")
         #expect(slot(1000, 1500) == .edge(of: a, .down))
+    }
+
+    @Test func aPaneOutsideTheLayoutThatHoldsAPlaceSwapsOnTheMiddleThirdToo() {
+        #expect(slot(1000, 1500, holdsPlace: true) == .swap(with: a))
+        #expect(slot(5000, 2250, holdsPlace: true) == .swap(with: d))
+        #expect(slot(600, 1500, holdsPlace: true) == .edge(of: a, .left))
+        #expect(slot(10, 1500, holdsPlace: true) == .rootEdge(.left))
+    }
+
+    @Test func aDividersBandIsTheGapItRunsAlong_asLongAsTheMembersItSeparates() throws {
+        let tree = Fixture.example()
+        let frames = try #require(tree.root.frames(in: Fixture.canvas, gap: 8))
+        let (a, b, c, d) = try (#require(frames[a]), #require(frames[b]), #require(frames[c]), #require(frames[d]))
+
+        let beside = try #require(tree.dividerBand(of: SplitID(2), frames: frames))
+        #expect(beside.axis == .vertical)
+        #expect(beside.band == CGRect(x: b.maxX, y: 0, width: c.minX - b.maxX, height: 3000))
+
+        let between = try #require(tree.dividerBand(of: SplitID(3), frames: frames))
+        #expect(between.axis == .horizontal)
+        #expect(between.band == CGRect(x: c.minX, y: c.maxY, width: c.width, height: d.minY - c.maxY))
+        #expect(between.band.height == 8)
+
+        #expect(try #require(tree.dividerBand(of: SplitID(1), frames: frames)).band.minX == a.maxX)
+        #expect(tree.dividerBand(of: SplitID(7), frames: frames) == nil)
     }
 
     @Test func aSwapLandsOnTheOtherPanesFrame() {

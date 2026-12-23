@@ -58,7 +58,7 @@ final class NavDrags {
         dragged = item
         arrivals = [:]
         drag = NavDrag(
-            over: host, clock: WindowController.clock,
+            over: host, carrying: carried(item), clock: WindowController.clock,
             answer: { [weak self] point in
                 guard let self, let plan = plan(of: item, in: host) else { return NavDropPlan.Answer() }
                 coversPanes = plan.coversPanes(at: point)
@@ -102,6 +102,14 @@ final class NavDrags {
         drag = nil
         dragged = nil
         layout = nil
+    }
+
+    private func carried(_ item: Dragged) -> DragPill.Content? {
+        switch item {
+        case .pane(let token): layout?.carried(pane: token)
+        case .tab(let id): owner.tabBar.carried(id)
+        case .workspace(let row): owner.sidebar.view.carried(row)
+        }
     }
 
     private func home(of item: Dragged) -> WorkspaceController? {

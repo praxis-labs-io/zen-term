@@ -289,11 +289,20 @@ final class WindowWorkspacesCoordinator {
         tab.onPaneDrop = { [weak self, weak tab] token, slot in
             guard let self, let tab else { return }
             let offline = owner.offline.refuses(owner.workspace(of: id), .move)
-            switch PaneDropRoute(offline: offline, isTiledHere: tab.isTreePane(token: token)) {
+            let other = tab.token(tradingPlacesAt: slot)
+            let route = PaneDropRoute(
+                offline: offline, isTiledHere: tab.isTreePane(token: token), tradesPlaces: other != nil)
+            switch route {
             case .refused: break
             case .move: movePaneByHand(token, to: .tab(id), at: slot)
             case .place:
                 if tab.place(pane: token, at: slot, focusing: true) != nil { NSSound.beep() }
+            case .exchange:
+                guard let other, let edge = tab.drawerEdge(token: token) else { return }
+                switch movePane(other, to: .drawer(edge, of: id), following: false) {
+                case .success(let landed): TabPlace(window: owner, id: landed).focus(token: token)
+                case .failure(let refusal): owner.toasts.show(refusal.toast)
+                }
             }
         }
         tab.onDrawerDrop = { [weak self] token, edge in

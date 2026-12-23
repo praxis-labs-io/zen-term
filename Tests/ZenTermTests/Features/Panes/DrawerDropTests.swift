@@ -11,20 +11,26 @@ struct DrawerDropTests {
     private let bottomBar = CGRect(x: 0, y: 580, width: 800, height: 20)
     private let rightBar = CGRect(x: 780, y: 0, width: 20, height: 600)
 
-    private func shown(_ edge: DrawerEdge, swap: String?, openFrame: CGRect? = nil) -> PaneDropOverlay.Shown {
-        DrawerDrop(edge: edge, swap: swap, openFrame: openFrame).shown(in: bounds)
+    private func mark(_ edge: DrawerEdge, swap: String?) -> PaneDropMark {
+        DrawerDrop(edge: edge, swap: swap).mark(in: bounds)
     }
 
-    @Test func aClosedDrawerShowsItsBar_emptyOrHoldingAPane() {
-        #expect(shown(.bottom, swap: nil) == .preview(bottomBar, label: "Bottom Drawer"))
-        #expect(shown(.bottom, swap: "Swaps With zsh") == .preview(bottomBar, label: "Swaps With zsh"))
-        #expect(shown(.right, swap: nil) == .preview(rightBar, label: nil))
-        #expect(shown(.right, swap: "Swaps With zsh") == .preview(rightBar, label: nil))
+    @Test func anEmptyDrawerShowsItsBar_labeledWithItsNameOnBothEdges() {
+        #expect(mark(.bottom, swap: nil) == PaneDropMark(shape: .bar(bottomBar, .bottom), label: "Bottom Drawer"))
+        #expect(mark(.right, swap: nil) == PaneDropMark(shape: .bar(rightBar, .right), label: "Right Drawer"))
     }
 
-    @Test(arguments: DrawerEdge.allCases)
-    func anOpenDrawerShowsItsWholeFrame(edge: DrawerEdge) {
-        let frame = CGRect(x: 400, y: 300, width: 400, height: 300)
-        #expect(shown(edge, swap: "Swaps With zsh", openFrame: frame) == .preview(frame, label: "Swaps With zsh"))
+    @Test func aDrawerThatHoldsAPaneShowsTheSameBar_namingThePaneItSwapsOut() {
+        #expect(
+            mark(.bottom, swap: "Swaps With zsh")
+                == PaneDropMark(shape: .bar(bottomBar, .bottom), label: "Swaps With zsh"))
+        #expect(
+            mark(.right, swap: "Swaps With zsh")
+                == PaneDropMark(shape: .bar(rightBar, .right), label: "Swaps With zsh"))
+    }
+
+    @Test func theBarIsThickerThanAnInsertionLine_soTheTwoNeverLookAlike() {
+        #expect(DrawerDrop.barThickness > 2 * InsertionLine.thickness)
+        #expect(bounds.contains(bottomBar) && bounds.contains(rightBar))
     }
 }

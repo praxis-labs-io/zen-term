@@ -1,25 +1,23 @@
 import CoreGraphics
 
-// What a drag shows over a drawer that will take the pane: an open one's frame, or a bar along a closed one's edge.
+// What a drag shows over a drawer that will take the pane: a labeled bar along its edge of the tab, whether the drawer
+// is open, hidden or empty.
 struct DrawerDrop {
     let edge: DrawerEdge
-    // Names the pane the drop swaps out, held in a closed drawer too.
+    // Names the pane the drop swaps out, held in a hidden drawer too.
     let swap: String?
-    let openFrame: CGRect?
 
     static func name(of edge: DrawerEdge) -> String { edge == .bottom ? "Bottom Drawer" : "Right Drawer" }
 
-    func shown(in bounds: CGRect) -> PaneDropOverlay.Shown {
-        let label = swap ?? Self.name(of: edge)
-        if let openFrame { return .preview(openFrame, label: label) }
-        let reach = PaneCanvasController.dropReach
-        switch edge {
-        case .bottom:
-            let bar = CGRect(x: bounds.minX, y: bounds.maxY - reach, width: bounds.width, height: reach)
-            return .preview(bar, label: label)
-        case .right:
-            let bar = CGRect(x: bounds.maxX - reach, y: bounds.minY, width: reach, height: bounds.height)
-            return .preview(bar, label: nil)
-        }
+    static let barThickness = ChromeMetrics.Spacing.s20
+
+    func mark(in bounds: CGRect) -> PaneDropMark {
+        let thickness = Self.barThickness
+        let bar =
+            switch edge {
+            case .bottom: CGRect(x: bounds.minX, y: bounds.maxY - thickness, width: bounds.width, height: thickness)
+            case .right: CGRect(x: bounds.maxX - thickness, y: bounds.minY, width: thickness, height: bounds.height)
+            }
+        return PaneDropMark(shape: .bar(bar, edge), label: swap ?? Self.name(of: edge))
     }
 }
