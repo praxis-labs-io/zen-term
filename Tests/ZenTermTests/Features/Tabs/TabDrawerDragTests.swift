@@ -53,11 +53,11 @@ final class TabDrawerDragTests {
         return mounted.root.convert(NSPoint(x: gutter + x, y: mounted.root.bounds.height - gutter - y), to: nil)
     }
 
-    private func drag(_ pane: String, to x: CGFloat, _ y: CGFloat) throws -> PaneDropOverlay.Shown {
+    private func drag(_ pane: String, to x: CGFloat, _ y: CGFloat) throws -> PaneDropMark? {
         let token = try token(pane)
         tab.dragPane(token, .began, at: pointer(10, 10))
         tab.dragPane(token, .moved, at: pointer(x, y))
-        return try #require(tab.paneDrag?.shown)
+        return try #require(tab.paneDrag).mark
     }
 
     private func drop(_ pane: String, at x: CGFloat, _ y: CGFloat) throws {
@@ -65,7 +65,7 @@ final class TabDrawerDragTests {
         mounted.settle()
     }
 
-    // In the tab's content, from its top left, as a preview is.
+    // In the tab's content, from its top left, as a mark is.
     private func drawn(_ pane: String) throws -> CGRect {
         let frame = try #require(tab.geometry(in: mounted.root).byToken[try token(pane)]?.frame)
         let inWindow = tab.paneHandles.first { $0.surface.flatMap(address) == pane }?.location != .tree
@@ -73,76 +73,67 @@ final class TabDrawerDragTests {
         return frame.offsetBy(dx: -gutter, dy: -gutter)
     }
 
-    private func expect(_ pane: String, took preview: CGRect, sourceLocation: SourceLocation = #_sourceLocation) throws
-    {
-        let taken = try drawn(pane)
-        let offsets = [
-            taken.minX - preview.minX, taken.minY - preview.minY, taken.width - preview.width,
-            taken.height - preview.height,
-        ]
-        #expect(
-            offsets.allSatisfy { abs($0) <= 1 }, "the preview showed \(preview) and the pane took \(taken)",
-            sourceLocation: sourceLocation)
-    }
-
-    @Test func theOutermostBandOfAClosedDrawersEdgeIsTheDrawer_andTheBandInsideItIsTheLayoutsEdge() throws {
-        guard case .preview(let drawer, "Bottom Drawer") = try drag("a", to: 600, 985) else {
-            Issue.record("the bottom edge showed no drawer")
+    @Test func theOutermostBandOfAClosedDrawersEdgeIsTheDrawersBar_andTheBandInsideItIsTheLayoutsLine() throws {
+        let bar = CGRect(x: 0, y: 972, width: 1984, height: 20)
+        #expect(try drag("a", to: 600, 985) == PaneDropMark(shape: .bar(bar, .bottom), label: "Bottom Drawer"))
+        let line = try #require(try drag("a", to: 600, 960))
+        guard case .line(let edge) = line.shape, line.label == nil, line.tone == .takes else {
+            Issue.record("the band inside the bottom edge showed \(line)")
             return
         }
-        guard case .preview(let rootEdge, nil) = try drag("a", to: 600, 960) else {
-            Issue.record("the band inside the bottom edge showed no slot")
-            return
-        }
-        #expect(drawer != rootEdge)
-        #expect(drawer.maxY == 992 && drawer.width == 1984)
+        #expect(edge.width == 1984 && edge.maxY == 992)
+        #expect(edge.height < bar.height)
 
         try drop("a", at: 600, 960)
-        try expect("a", took: rootEdge)
+        let taken = try drawn("a")
+        #expect(taken.width == 1984 && taken.maxY == 992, "a took \(taken), not the layout's bottom edge")
         #expect(tab.drawerHandle(.bottom) == nil)
         #expect(drawerDrops.isEmpty)
     }
 
-    @Test(arguments: [(DrawerEdge.bottom, 600.0, 985.0), (.right, 1978.0, 400.0)])
-    func aDropOnAClosedDrawersEdgeShowsABarAlongIt_andAsksForTheDrawerMove(
-        _ edge: DrawerEdge, x: Double, y: Double
+    @Test(arguments: [(DrawerEdge.bottom, 600.0, 985.0, "Bottom Drawer"), (.right, 1978.0, 400.0, "Right Drawer")])
+    func aDropOnAClosedDrawersEdgeShowsALabeledBarAlongIt_andAsksForTheDrawerMove(
+        _ edge: DrawerEdge, x: Double, y: Double, label: String
     ) throws {
         let bar =
             edge == .bottom
             ? CGRect(x: 0, y: 972, width: 1984, height: 20) : CGRect(x: 1964, y: 0, width: 20, height: 992)
-        #expect(try drag("a", to: x, y) == .preview(bar, label: edge == .bottom ? "Bottom Drawer" : nil))
+        #expect(try drag("a", to: x, y) == PaneDropMark(shape: .bar(bar, edge), label: label))
         tab.focusPane(token: try token("b"))
         try drop("a", at: x, y)
         #expect(drawerDrops == ["a \(edge)"], "the dragged pane moves, focused or not")
     }
 
-    @Test func anOccupiedDrawerNamesThePaneItSwapsOut_andThePreviewIsTheDrawer() throws {
+    @Test func anOccupiedDrawerShowsTheSameBar_namingThePaneItSwapsOut_openOrHidden() throws {
         tab.toggleDrawer(.bottom)
         mounted.settle()
         let occupied = try drawn("drawer")
+        let bar = PaneDropMark.Shape.bar(CGRect(x: 0, y: 972, width: 1984, height: 20), .bottom)
 
-        let shown = try drag("a", to: 600, occupied.midY)
-        guard case .preview(let preview, let label?) = shown else {
-            Issue.record("an occupied drawer showed \(shown)")
-            return
-        }
+        let open = try #require(try drag("a", to: 600, occupied.midY))
+        #expect(open.shape == bar)
+        let label = try #require(open.label)
         #expect(label.hasPrefix("Swaps With "))
         #expect(label.count > "Swaps With ".count)
         try drop("a", at: 600, occupied.midY)
         #expect(drawerDrops == ["a bottom"])
-        try expect("drawer", took: preview)
+
+        tab.toggleDrawer(.bottom)
+        mounted.settle()
+        #expect(try drag("a", to: 600, 985) == PaneDropMark(shape: bar, label: label))
     }
 
-    @Test func aPaneOfAnotherTabPreviewsAnEdge_andDropsOnADrawer_andSwapsWithNoTiledPane() {
+    @Test func aPaneOfAnotherTabMarksAnEdge_andDropsOnADrawer_andSwapsWithNoTiledPane() {
         let visitor = -1
         var landed: PaneSlot?
         tab.onPaneDrop = { landed = $1 }
         tab.dragPane(visitor, .began, at: pointer(10, 10))
         tab.dragPane(visitor, .moved, at: pointer(500, 496))
-        guard case .preview(_, nil) = tab.paneDrag?.shown else {
-            Issue.record("the middle of a pane showed \(String(describing: tab.paneDrag?.shown))")
+        guard let mark = tab.paneDrag?.mark, mark.label == nil, mark.tone == .takes else {
+            Issue.record("the middle of a pane showed \(String(describing: tab.paneDrag?.mark))")
             return
         }
+        #expect(tab.paneDrag?.dimmed == nil)
         tab.dragPane(visitor, .ended, at: pointer(200, 496))
         guard case .edge(_, .left) = landed else {
             Issue.record("the pane landed at \(String(describing: landed))")
@@ -156,31 +147,44 @@ final class TabDrawerDragTests {
     @Test func theOnlyTiledPaneIsTakenByAnEmptyDrawer() throws {
         tab.close(pane: try token("b"), by: .agent)
         mounted.settle()
-        guard case .preview = try drag("a", to: 600, 985) else {
-            Issue.record("the layout's only pane was refused an empty drawer")
-            return
-        }
+        #expect(try drag("a", to: 600, 985)?.tone == .takes)
         try drop("a", at: 600, 985)
         #expect(drawerDrops == ["a bottom"])
     }
 
-    @Test func aDrawersPaneDropsOnASlot_takesThePreviewedFrame_andItsDrawerCloses() throws {
+    @Test func aDrawersPaneDropsOnASlot_takesItsPlaceInTheLayout_andItsDrawerCloses() throws {
         tab.toggleDrawer(.bottom)
         mounted.settle()
         let own = try drawn("drawer")
-        #expect(try drag("drawer", to: own.midX, own.midY) == .nothing, "a drawer is no target for its own pane")
+        #expect(try drag("drawer", to: own.midX, own.midY) == nil, "a drawer is no target for its own pane")
+        #expect(tab.paneDrag?.dimmed == own)
 
-        guard case .preview(let preview, nil) = try drag("drawer", to: 100, 300) else {
-            Issue.record("a pane's left edge showed no slot for a drawer's pane")
-            return
-        }
-        #expect(preview.height > own.minY, "the layout was measured with the drawer still open")
+        let a = try drawn("a")
+        let mark = try #require(try drag("drawer", to: 100, 300))
+        #expect(mark == PaneDropMark(shape: .area(CGRect(x: a.minX, y: a.minY, width: a.width / 2, height: a.height))))
         try drop("drawer", at: 100, 300)
 
         #expect(tiled == ["drawer", "a", "b"])
         #expect(tab.drawerHandle(.bottom) == nil)
-        try expect("drawer", took: preview)
+        let taken = try drawn("drawer")
+        #expect(taken.minX == 0 && taken.height == 992, "the drawer's pane took \(taken)")
         #expect(mounted.spawned.count == 3)
+    }
+
+    @Test func aDrawersPaneOverTheMiddleOfATiledPaneMarksASwapWithIt_andTheDropAsksForThatSwap() throws {
+        tab.toggleDrawer(.bottom)
+        mounted.settle()
+        var landed: PaneSlot?
+        tab.onPaneDrop = { landed = $1 }
+        let b = try drawn("b")
+
+        let mark = try #require(try drag("drawer", to: b.midX, b.midY))
+        #expect(mark.shape == .area(b))
+        #expect(mark.tone == .takes)
+        #expect(try #require(mark.label).hasPrefix("Swaps With "))
+        try drop("drawer", at: b.midX, b.midY)
+
+        #expect(tab.token(tradingPlacesAt: try #require(landed)) == (try token("b")))
     }
 
     @Test func aDrawerThatOpensMidDragEndsTheDrag_andTheReleaseDropsNothing() throws {

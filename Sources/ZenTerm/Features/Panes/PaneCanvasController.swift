@@ -792,23 +792,41 @@ final class PaneCanvasController: NSObject {
 
     // The slot under `point`, in `view`'s coordinates from its top left, and what dropping the pane there does. The
     // layout takes drops inside `area` and fills `room` once the pane has left where it was. A pane outside the
-    // layout arrives.
+    // layout arrives, or trades places with a pane when it `holdsPlace`, which is never refused for room.
     func drop(
-        of token: Int, at point: CGPoint, in view: NSView, within area: CGRect, landingIn room: CGRect
+        of token: Int, at point: CGPoint, in view: NSView, within area: CGRect, landingIn room: CGRect,
+        holdsPlace: Bool
     ) -> (slot: PaneSlot, drop: PaneDrop)? {
         guard zoomedLeaf == nil else { return nil }
         let leaf = leafID(token: token)
+        let frames = leafFrames(in: view)
         guard
             let slot = tree.slot(
-                at: point, dragging: leaf, frames: leafFrames(in: view), in: area, reach: Double(Self.dropReach)),
-            let drop = tree.drop(leaf ?? PaneID(nextID), at: slot, in: room, gap: Double(ChromeMetrics.panelGap))
+                at: point, dragging: leaf, holdsPlace: holdsPlace, frames: frames, in: area,
+                reach: Double(Self.dropReach))
         else { return nil }
-        return (slot, drop)
+        if case .swap(let other) = slot, leaf == nil { return frames[other].map { (slot, .lands($0)) } }
+        return tree.drop(leaf ?? PaneID(nextID), at: slot, in: room, gap: Double(ChromeMetrics.panelGap)).map {
+            (slot, $0)
+        }
+    }
+
+    func dropAreas(in view: NSView, layout: CGRect) -> PaneDropAreas {
+        PaneDropAreas(layout: layout, frames: leafFrames(in: view), tree: tree)
+    }
+
+    func frame(of token: Int, in view: NSView) -> CGRect? { leafID(token: token).flatMap { leafFrames(in: view)[$0] } }
+
+    func token(tradingPlacesAt slot: PaneSlot) -> Int? {
+        guard case .swap(let pane) = slot else { return nil }
+        return tokenByLeaf[pane]
     }
 
     static let dropReach = ChromeMetrics.Spacing.s20
 
     func headerContent(of leaf: PaneID) -> PaneHeader.Content? { hostByLeaf[leaf]?.header?.content }
+
+    func headerContent(token: Int) -> PaneHeader.Content? { leafID(token: token).flatMap(headerContent) }
 
     // Nil once the layout changed. `focusing` gives the pane the keyboard where it lands, as a person's move does.
     func place(token: Int, at slot: PaneSlot, focusing: Bool) -> PaneRearrangeRefusal? {

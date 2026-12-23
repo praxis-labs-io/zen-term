@@ -1,8 +1,9 @@
 import AppKit
 
-// One drag over the tab bar and the nav: what lies under the pointer, its mark, and what shows once the pointer rests.
+// One drag over the window: the pill of what is in hand, and in the tab bar and the nav what lies under the pointer,
+// its mark, and what shows once the pointer rests.
 final class NavDrag {
-    private let overlay = NavDropOverlay()
+    private let overlay: NavDropOverlay
     private let clock: MainClock
     private let answer: (CGPoint) -> NavDropPlan.Answer
     private let show: (NavDropPlan.Place) -> Void
@@ -13,9 +14,10 @@ final class NavDrag {
 
     // `answer` takes a point in `host`'s coordinates, from its top left.
     init(
-        over host: NSView, clock: MainClock, answer: @escaping (CGPoint) -> NavDropPlan.Answer,
-        show: @escaping (NavDropPlan.Place) -> Void
+        over host: NSView, carrying content: DragPill.Content? = nil, clock: MainClock,
+        answer: @escaping (CGPoint) -> NavDropPlan.Answer, show: @escaping (NavDropPlan.Place) -> Void
     ) {
+        overlay = NavDropOverlay(carrying: content)
         self.clock = clock
         self.answer = answer
         self.show = show
@@ -26,7 +28,9 @@ final class NavDrag {
 
     func move(to windowPoint: NSPoint) {
         NSCursor.closedHand.set()
-        let next = answer(overlay.convert(windowPoint, from: nil))
+        let point = overlay.convert(windowPoint, from: nil)
+        overlay.movePill(to: point)
+        let next = answer(point)
         overlay.shown = next.shows
         let held = under.holds
         under = next

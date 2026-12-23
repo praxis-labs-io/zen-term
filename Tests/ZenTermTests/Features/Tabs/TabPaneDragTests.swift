@@ -65,11 +65,11 @@ final class TabPaneDragTests {
         return mounted.root.convert(NSPoint(x: gutter + x, y: mounted.root.bounds.height - gutter - y), to: nil)
     }
 
-    private func drag(_ pane: String, to x: CGFloat, _ y: CGFloat) throws -> PaneDropOverlay.Shown {
+    private func drag(_ pane: String, to x: CGFloat, _ y: CGFloat) throws -> PaneDropMark? {
         let token = try token(pane)
         tab.dragPane(token, .began, at: pointer(10, 10))
         tab.dragPane(token, .moved, at: pointer(x, y))
-        return try #require(tab.paneDrag?.shown)
+        return try #require(tab.paneDrag).mark
     }
 
     private func drop(_ pane: String, at x: CGFloat, _ y: CGFloat) throws {
@@ -87,27 +87,23 @@ final class TabPaneDragTests {
         ("c", 5.0, 500.0, "[c a b d]"),
         ("a", 1000.0, 960.0, "{[b {c d}] a}"),
     ])
-    func aDropPutsThePaneInTheSlotUnderThePointer_whereThePreviewShowedIt(
+    func aDropPutsThePaneInTheSlotUnderThePointer_andItsMarkStaysOffThePaneInHand(
         _ pane: String, x: Double, y: Double, gives expected: String
     ) throws {
         try #require(layout == "[a b {c d}]")
         let tokens = try names.map(token)
+        let inHand = try frame(pane)
 
-        let shown = try drag(pane, to: x, y)
-        guard case .preview(let preview, nil) = shown else {
-            Issue.record("no preview at \(x), \(y): \(shown)")
+        guard let mark = try drag(pane, to: x, y), mark.tone == .takes, mark.label == nil else {
+            Issue.record("no mark of a plain drop at \(x), \(y)")
             return
         }
+        #expect(tab.paneDrag?.dimmed == inHand)
+        if case .area(let area) = mark.shape { #expect(!area.intersects(inHand)) }
         #expect(layout == "[a b {c d}]", "a pane moved before the drop")
         try drop(pane, at: x, y)
 
         #expect(layout == expected)
-        let taken = try frame(pane)
-        let offsets = [
-            taken.minX - preview.minX, taken.minY - preview.minY, taken.width - preview.width,
-            taken.height - preview.height,
-        ]
-        #expect(offsets.allSatisfy { abs($0) <= 1 }, "the preview showed \(preview) and the pane took \(taken)")
         #expect(focused == pane)
         #expect(try names.map(token) == tokens, "a pane restarted")
         #expect(mounted.spawned.count == 4)
@@ -119,12 +115,10 @@ final class TabPaneDragTests {
         let tokens = try names.map(token)
         let target = try frame("d")
 
-        guard case .preview(let preview, let label?) = try drag("a", to: target.midX, target.midY) else {
-            Issue.record("the middle of d showed no labeled preview")
-            return
-        }
-        #expect(preview == target)
-        #expect(label.hasPrefix("Swaps With "))
+        let mark = try #require(try drag("a", to: target.midX, target.midY))
+        #expect(mark.shape == .area(target))
+        #expect(mark.tone == .takes)
+        #expect(try #require(mark.label).hasPrefix("Swaps With "))
         try drop("a", at: target.midX, target.midY)
 
         #expect(layout == "[d b {c a}]")
@@ -134,13 +128,15 @@ final class TabPaneDragTests {
         #expect(mounted.spawned.count == 4)
     }
 
-    @Test func aTargetWithNoRoomShowsNoPreview_andADropThereChangesNothing() throws {
+    @Test func aTargetWithNoRoomKeepsItsMarkInTheRefusedTone_andADropThereChangesNothing() throws {
         mounted.resize(to: NSSize(width: 1100, height: 1000))
         try #require(layout == "[a b {c d}]")
 
-        let shown = try drag("c", to: 5, 500)
-        guard case .refused = shown else {
-            Issue.record("a fourth column fits no pane at its floor, and the drag showed \(shown)")
+        let mark = try #require(try drag("c", to: 5, 500), "a fourth column fits no pane at its floor")
+        #expect(mark.tone == .refused)
+        #expect(mark.label == "No Room")
+        guard case .line = mark.shape else {
+            Issue.record("the layout's edge showed \(mark.shape)")
             return
         }
         try drop("c", at: 5, 500)

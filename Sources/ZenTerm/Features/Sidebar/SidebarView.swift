@@ -640,6 +640,14 @@ final class SidebarView: NSView, ThemeReapplying {
 
     func rowArea(in view: NSView) -> CGRect { PaneGeometry.flipped(scroll, in: view) }
 
+    func carried(_ id: SidebarRowID) -> DragPill.Content? {
+        guard let content = rows[id]?.content else { return nil }
+        guard case .process(let process, _)? = content.leading else {
+            return DragPill.Content(process: nil, title: content.title)
+        }
+        return DragPill.Content(process: process, title: content.title)
+    }
+
     private var orderedRows: [NavRow] {
         sections.flatMap { section in section.rows.filter(section.shows).compactMap { $0 as? NavRow } }
     }

@@ -145,6 +145,10 @@ final class TabBarView: NSView, ThemeReapplying {
         chips.map { ($0.id, PaneGeometry.flipped($0, in: view)) }
     }
 
+    func carried(_ id: TabID) -> DragPill.Content? {
+        chips.first { $0.id == id }.map { DragPill.Content(process: $0.process, title: $0.title) }
+    }
+
     var chipsForTesting: [TerminalTabChip] { chips }
 
     var chipLabelsForTesting: [NSAttributedString] { chips.map(\.label.attributedStringValue) }

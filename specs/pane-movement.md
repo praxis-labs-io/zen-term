@@ -256,7 +256,7 @@ cancels a drag.
 
 | A pane dropped on | Does |
 | --- | --- |
-| the middle of a tiled pane | swaps the two panes. Every split and ratio stays |
+| the middle of a tiled pane | swaps the two panes. Every split and ratio stays. A drawer's pane swaps with it too |
 | an edge of a tiled pane | splits that pane on that side |
 | a divider between two members | joins that run between them |
 | an outer edge of the tab's layout | joins the root at full height or width |
@@ -276,15 +276,15 @@ cancels a drag.
 
 **Drop zones in a tab.** The layout takes a drop anywhere in it. Within 20 points of one of its outer edges the
 slot is that root edge. Within 20 points of a divider it is that divider. Anywhere else it is the pane under
-the pointer. The middle half of its width and of its height swaps the two panes (`PaneSlot.swap`,
-`PaneTree.swapping`), for a pane of this tab's layout only. The rest is the pane's nearest edge, by the pointer's
-share of its width and height. The dragged pane's own frame is no
+the pointer. The middle third of its width and of its height swaps the two panes (`PaneSlot.swap`,
+`PaneTree.swapping`), for a pane of this tab's layout or of one of its drawers. The rest is the pane's nearest edge, by
+the pointer's share of its width and height. The dragged pane's own frame is no
 slot, and neither is a slot that would leave every pane where it is.
 
 An open drawer takes a drop anywhere on it. A closed drawer takes it in the outermost 20 points of its edge of the
-tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. An
-empty drawer shows a 20 point bar along its edge of the tab, and the bottom one reads Bottom Drawer. A drawer that
-holds a pane shows its whole frame and reads Swaps With and the occupant's name.
+tab, and there the layout's root edge is the 20 points inside that band. A drawer is no target for its own pane. A
+drawer shows a 20 point bar along its edge of the tab, open, hidden or empty. An empty one reads Bottom Drawer or Right
+Drawer. One that holds a pane reads Swaps With and the occupant's name.
 
 A pane header and a pane's padding do not move the window, in the top row too. The window moves by the sidebar, the
 tab bar and the gutter. In the titlebar's strip a `TitlebarStillView` covers each card, because there AppKit ignores
@@ -293,6 +293,8 @@ what the card's views answer. Escape during a press on a header ends that press,
 - **A drop on a slot** places a tiled pane with `PaneCanvasController.place`. A drawer's pane lands there through
   `movePane`, measured with the room its drawer gives back. An offline machine's workspace refuses both, as it
   refuses the keyboard move.
+- **A drawer's pane dropped on a swap target** trades places with the tiled pane. It is the tiled pane's move to
+  that drawer, so the drawer swap performs it, and focus stays with the dragged pane.
   A pane of another tab, once a hold shows this one, lands through `movePane` too.
 - **A drop on a drawer** goes through `movePane`, so the swap, the new shell for a tab's only pane and the refusals
   are the keyboard move's.
@@ -301,20 +303,29 @@ what the card's views answer. Escape during a press on a header ends that press,
 - **A layout already short of room refuses every slot,** since no frame can be previewed for it. The keyboard move
   still applies its own rule.
 
-**The preview.** A tinted rectangle shows the exact frame the pane will take. An empty drawer is the exception:
-it shows a bar along its edge. The panes on screen hold still until
-the drop. A tab bar or nav reorder shows an insertion line. A workspace row or tab chip that will take the drop
-highlights. A refused target dims and shows no preview. A swap names the pane it displaces. Every color, radius and
-duration comes from a chrome token.
+**What a drag shows.** A pill follows the pointer through every drag, of a pane, a tab or a workspace: the icon and
+the title of what is dragged. The dragged pane dims in place, and no area is drawn over it. The panes on screen hold
+still until the drop. Each mark means one thing:
+
+- **An area inside a pane** is that part of that pane. An edge drop is the half the dragged pane takes. A swap is the
+  whole pane, and names the pane it displaces.
+- **A thin line** is where the pane goes in: in the gap between two panes, as long as the divider they share, or
+  along an edge of the layout, inside it. It is the insertion line a tab bar or nav reorder shows. It has no label.
+- **A thick labeled bar** is a drawer, and only a drawer.
+- **A refused drop** keeps its shape in the destructive tone, with the reason as its label. A refused tab chip or
+  workspace row has no label.
+
+A workspace row or tab chip that will take the drop highlights. Every color, radius and duration comes from a chrome
+token.
 
 **The tab bar and the nav.** `NavDropPlan` decides every drop there.
 
 - **A reorder** lands past each other chip or block whose middle the pointer passed, the rule `WorkspaceTabStrip`
   has (`ReorderSlot`). A drop on the thing's own place does nothing.
-- **A hold** lasts `Motion.hoverIntent`. A tab with no room for the pane dims and still shows, since its drawers may
-  take it. A tab in Focus Mode dims and does not show. Neither does anything on another machine.
+- **A hold** lasts `Motion.hoverIntent`. A tab with no room for the pane is marked refused and still shows, since its drawers may
+  take it. A tab in Focus Mode is marked refused and does not show. Neither does anything on another machine.
 - **A tab dropped on a pane, or on the bar of a workspace it is not in,** does nothing. It moves by the row.
-- **A new tab in the pane's own workspace** follows the only-pane rule: its row dims, and the bar's empty end takes
+- **A new tab in the pane's own workspace** follows the only-pane rule: its row is marked refused, and the bar's empty end takes
   nothing.
 - **A drawer's pane dropped on its own tab's chip** moves to the layout.
 - **The sidebar and the tab bar cover the panes.** A pane released there never lands in a slot beneath, as under an

@@ -11,10 +11,12 @@ public enum PaneDrop: Equatable, Sendable {
 extension PaneTree {
     /// The slot under `point` for a pane dragged over the layout that fills `bounds`, where `frames` holds each drawn
     /// pane. Within `reach` of an edge of `bounds` it is that root edge, within `reach` of a divider that divider, and
-    /// otherwise the pane under the point: its middle half each way swaps with a `dragged` pane of this tree, and the
-    /// rest is its nearest edge. Nil outside `bounds` and over `dragged`.
+    /// otherwise the pane under the point: its middle third each way swaps with a `dragged` pane that has a place to
+    /// trade, and the rest is its nearest edge. A pane of this tree has one, and so does a pane outside it when
+    /// `holdsPlace`, as a drawer's pane does. Nil outside `bounds` and over `dragged`.
     public func slot(
-        at point: CGPoint, dragging dragged: PaneID?, frames: [PaneID: CGRect], in bounds: CGRect, reach: Double
+        at point: CGPoint, dragging dragged: PaneID?, holdsPlace: Bool = false, frames: [PaneID: CGRect],
+        in bounds: CGRect, reach: Double
     ) -> PaneSlot? {
         guard bounds.contains(point) else { return nil }
         let edges: [(Direction, Double)] = [
@@ -32,13 +34,19 @@ extension PaneTree {
         let across = (point.x - frame.midX) / frame.width
         let down = (point.y - frame.midY) / frame.height
         let reachesCenter = abs(across) < Self.centerShare / 2 && abs(down) < Self.centerShare / 2
-        if reachesCenter, let dragged, root.contains(dragged) { return .swap(with: pane) }
+        if reachesCenter, holdsPlace || dragged.map(root.contains) == true { return .swap(with: pane) }
         if abs(across) > abs(down) { return .edge(of: pane, across < 0 ? .left : .right) }
         return .edge(of: pane, down < 0 ? .up : .down)
     }
 
     /// The share of a pane's width and of its height that swaps, about its middle.
-    public static let centerShare = 0.5
+    public static let centerShare = 1.0 / 3
+
+    /// The gap the divider of `split` runs along, as long as the two members it separates. Nil for a split that is
+    /// not drawn.
+    public func dividerBand(of split: SplitID, frames: [PaneID: CGRect]) -> (axis: SplitAxis, band: CGRect)? {
+        root.dividers(frames: frames).first { $0.split == split }.map { ($0.axis, $0.band) }
+    }
 
     /// What dropping `leaf` at `slot` does when the layout fills `rect` with `gap` between panes. A leaf outside the
     /// tree arrives. Nil when `placing` gives nothing, or when the layout would keep its shape and change only weights.

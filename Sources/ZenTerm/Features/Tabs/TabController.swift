@@ -628,7 +628,7 @@ final class TabController: NSObject {
             guard let token else { return }
             if isZoomed { return toastZoomBlocked("move a pane") }
             paneDrag = PaneDrag(
-                over: content,
+                over: content, dimming: { [weak self] in self?.frame(ofDragged: token, in: $0) },
                 answer: { [weak self] point, view in self?.dropAnswer(for: token, at: point, in: view) },
                 drop: { [weak self] target in self?.drop(token, on: target) })
         case .moved:
@@ -657,54 +657,55 @@ final class TabController: NSObject {
         for edge in DrawerEdge.allCases where openDrawers.contains(edge) {
             guard let panel = drawers[edge]?.panel, PaneGeometry.flipped(panel, in: view).contains(point)
             else { continue }
-            return edge == source ? nil : drawerAnswer(edge, for: token, in: view)
+            return edge == source ? nil : drawerAnswer(edge, in: view)
         }
         let closed = DrawerEdge.allCases.filter { !openDrawers.contains($0) }
         let bands = closed.map { ($0, $0 == .bottom ? view.bounds.maxY - point.y : view.bounds.maxX - point.x) }
         if let (edge, distance) = bands.min(by: { $0.1 < $1.1 }), distance < reach {
-            return drawerAnswer(edge, for: token, in: view)
+            return drawerAnswer(edge, in: view)
         }
         let drawn = PaneGeometry.flipped(canvas, in: view)
         var area = drawn
         if closed.contains(.bottom) { area.size.height -= reach }
         if closed.contains(.right) { area.size.width -= reach }
         let room = source.map { panelFrames(in: view, open: openDrawers.subtracting([$0])).canvas } ?? drawn
-        guard let (slot, drop) = paneCanvas.drop(of: token, at: point, in: view, within: area, landingIn: room)
+        guard
+            let (slot, drop) = paneCanvas.drop(
+                of: token, at: point, in: view, within: area, landingIn: room, holdsPlace: source != nil),
+            let mark = paneCanvas.dropAreas(in: view, layout: drawn).mark(
+                of: slot, drop,
+                swapLabel: { [paneCanvas] in Self.swapLabel(naming: paneCanvas.headerContent(of: $0), else: "Pane") })
         else { return nil }
-        switch drop {
-        case .lands(let frame):
-            var label: String?
-            if case .swap(let pane) = slot {
-                label = Self.swapLabel(naming: paneCanvas.headerContent(of: pane), else: "Pane")
-            }
-            return PaneDrag.Answer(target: .slot(slot), shows: .preview(frame, label: label))
-        case .refused:
-            var refusing = drawn
-            if case .edge(let pane, _) = slot { refusing = paneCanvas.leafFrames(in: view)[pane] ?? refusing }
-            return PaneDrag.Answer(target: .slot(slot), shows: .refused(refusing))
-        }
+        return PaneDrag.Answer(target: .slot(slot), shows: mark)
     }
 
-    private func drawerAnswer(_ edge: DrawerEdge, for token: Int, in view: NSView) -> PaneDrag.Answer? {
-        let occupant = drawers[edge]
+    // A drawer shows its bar whether it is open, hidden or empty, and one that holds a pane names it.
+    private func drawerAnswer(_ edge: DrawerEdge, in view: NSView) -> PaneDrag.Answer {
         let name = edge == .bottom ? "Bottom Drawer" : "Right Drawer"
-        guard let occupant else {
-            let reach = PaneCanvasController.dropReach
-            var bar = view.bounds
-            switch edge {
-            case .bottom: (bar.origin.y, bar.size.height) = (bar.maxY - reach, reach)
-            case .right: (bar.origin.x, bar.size.width) = (bar.maxX - reach, reach)
-            }
-            return PaneDrag.Answer(target: .drawer(edge), shows: .preview(bar, label: edge == .bottom ? name : nil))
-        }
-        guard let frame = panelFrames(in: view, open: openDrawers.union([edge])).drawers[edge] else { return nil }
-        let label = Self.swapLabel(naming: occupant.panel.header?.content, else: name)
-        return PaneDrag.Answer(target: .drawer(edge), shows: .preview(frame, label: label))
+        let label = drawers[edge].map { Self.swapLabel(naming: $0.panel.header?.content, else: name) } ?? name
+        return PaneDrag.Answer(
+            target: .drawer(edge), shows: PaneDropAreas.bar(edge, in: view.bounds, label: label))
     }
+
+    private func frame(ofDragged token: Int, in view: NSView) -> CGRect? {
+        guard let edge = drawerEdge(token: token) else { return paneCanvas.frame(of: token, in: view) }
+        return openDrawers.contains(edge) ? drawers[edge].map { PaneGeometry.flipped($0.panel, in: view) } : nil
+    }
+
+    func carried(pane token: Int) -> DragPill.Content? {
+        let edge = drawerEdge(token: token)
+        let content = edge.flatMap { drawers[$0]?.panel.header?.content } ?? paneCanvas.headerContent(token: token)
+        return content.map { DragPill.Content(process: $0.process, title: Self.name(of: $0) ?? "Pane") }
+    }
+
+    func token(tradingPlacesAt slot: PaneSlot) -> Int? { paneCanvas.token(tradingPlacesAt: slot) }
 
     static func swapLabel(naming content: PaneHeader.Content?, else fallback: String) -> String {
-        let name = [content?.name, content?.address?.name].compactMap { $0 }.first { !$0.isEmpty }
-        return "Swaps With \(name ?? fallback)"
+        "Swaps With \(content.flatMap { name(of: $0) } ?? fallback)"
+    }
+
+    private static func name(of content: PaneHeader.Content) -> String? {
+        [content.name, content.address?.name].compactMap { $0 }.first { !$0.isEmpty }
     }
 
     // The window performs a drop, as it does a command, so the offline gate and the refusals are one.
