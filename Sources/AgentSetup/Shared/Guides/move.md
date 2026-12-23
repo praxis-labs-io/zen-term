@@ -1,7 +1,80 @@
-## Move a pane in its tab
+## Pick the verb
+
+| You want to | Run |
+| --- | --- |
+| step a pane left, right, up or down | `zen pane move tests --dir left` |
+| put a pane beside another | `zen pane move tests --beside api --side right` |
+| put a pane between two neighbors | `zen pane move tests --between api logs` |
+| give a pane a whole edge of the tab | `zen pane move tests --layout-edge down` |
+| flip, rotate or even out a row or column | `zen pane arrange tests --rotate` |
+| send a pane to another tab | `zen pane move tests --tab w1.t3` |
+| send a pane to a new tab | `zen pane move tests --new-tab` |
+| put a pane in a drawer or Scratch | `zen pane move tests --drawer bottom` |
+| reorder a tab, or send it to a workspace | `zen tab move w1.t3 --dir left` |
+| reorder a workspace in the sidebar | `zen workspace move api --dir up` |
+| turn an agent float into a pane | `zen pane dock review` |
+
+`zen list --pretty` gives each pane's address and name, each tab's `w1.t3`
+address and where each pane sits. A pane is its address, name or token.
+
+## Rules for every move
+
+- Move only a pane you started, or one the user names. The same goes for a tab
+  and a workspace.
+- The user's focus stays where it is. Pass `--focus` only when the user asked to
+  see the result.
+- A moved pane keeps its program and scrollback, or its page and session, and its
+  token and address. Nothing restarts, and a waiting agent is still waiting.
+- It takes the size its new place gives it. Each tiled pane needs 320 by 240
+  points.
+- A move stays in its window and on its machine.
+- There is no undo. Move it back.
+- A move made on another Mac that has this layout open shows here live.
+- These verbs need ZenTerm running on this Mac, and exit 3 without it.
+
+## Place a pane in a tab
+
+A tab's layout is rows and columns, one inside another. Here A, B and a column
+make a row, and the column holds C over D:
+
+```text
++---+---+---+
+|   |   | C |
+| A | B +---+
+|   |   | D |
++---+---+---+
+```
+
+`--dir` steps a pane one place:
 
 ```sh
-zen pane move tests --dir left               # one step left, right, up or down
+zen pane move tests --dir left
+```
+
+- Beside a pane, the two exchange: A moved right gives B, A.
+- Beside a row or column, it joins it: B moved right goes in with C and D.
+- At the end of its own row or column, it leaves it: C moved left sits between B
+  and D, at full height.
+- At the edge of the tab, the move is refused.
+
+The other three name the place:
+
+```sh
+zen pane move tests --beside api --side right    # half of api, on its right
+zen pane move tests --between api logs           # on the divider between them
+zen pane move tests --layout-edge down           # the whole bottom edge
+zen pane move tests --tab w1.t3 --layout-edge left
+```
+
+- `--between` takes two neighbors of one row or column, and gives the pane an
+  even share of it. Above, A and B are neighbors and A and C are not. B is a
+  neighbor of both C and D, since the column is one member of the row.
+- `--beside` and `--between` use the tab their panes are in, so a pane can come
+  from another tab. `--layout-edge` uses the pane's own tab, or the `--tab` one.
+
+`zen pane arrange <pane>` changes the pane's row or column, not its place:
+
+```sh
 zen pane arrange tests --flip vertical       # reverse its column, top to bottom
 zen pane arrange tests --flip horizontal     # reverse its row, left to right
 zen pane arrange tests --rotate              # turn its row into a column, or back
@@ -9,185 +82,117 @@ zen pane arrange tests --equalize            # even out its row or column
 zen pane arrange tests --equalize-all        # even out every one in the tab
 ```
 
-- A tab's layout is rows and columns, one inside another. Here A, B and a column
-  make a row, and the column holds C over D:
+A rotated row or column joins the one around it, so a second `--rotate` turns the
+larger one.
 
-  ```text
-  +---+---+---+
-  |   |   | C |
-  | A | B +---+
-  |   |   | D |
-  +---+---+---+
-  ```
+`move` and `arrange` print the tab's canvas `size` and every tiled pane's
+`bounds`:
 
-- A move exchanges places with the pane beside it: A right gives B, A. Beside a
-  row or column it joins it: B right goes in with C and D. At the end of its own
-  row or column it leaves it: C left sits between B and D, at full height.
-- Rotate is one way: a rotated row or column joins the one around it, so a second
-  `--rotate` turns the larger one.
-- A pane takes the size its new place gives it.
-- Each prints the tab's new layout: its canvas `size`, and every tiled pane's
-  `bounds`.
-- The user's focus stays where it is. Pass `--focus` only when the user asked to
-  see the result.
-- A drawer, Scratch and a float are not in the layout, so none moves this way.
-- They need ZenTerm running on this Mac, and exit 3 without it.
-- Move only a pane you started, or one the user names.
-
-A refusal exits 1 with a code:
-
-| Code | Means |
-| --- | --- |
-| `refused` | it is already at that edge, it has no row or column to change, its tab is in Focus Mode, or its machine is not connected |
-| `failed` | the panes don't fit that way: each needs 320 by 240 points |
-| `bad_request` | it is in a drawer or Scratch, or it is a float |
-| `not_found` | no pane has that address, name or token |
-| `ambiguous` | more than one pane has that name |
-
-## Move a pane to another tab
-
-```sh
-zen pane move tests --tab w1.t3              # to the end of that tab's layout
-zen pane move tests --new-tab                # to a new tab in its own workspace
-zen pane move tests --new-tab --workspace api   # to a new tab in another workspace
+```json
+{
+  "panes" : [
+    { "address" : "t4", "bounds" : { "height" : 422, "width" : 672, "x" : 0, "y" : 0 }, "pane" : 41 },
+    { "address" : "t7", "bounds" : { "height" : 422, "width" : 672, "x" : 0, "y" : 430 }, "pane" : 44 },
+    { "address" : "t5", "bounds" : { "height" : 852, "width" : 332, "x" : 680, "y" : 0 }, "pane" : 42 },
+    { "address" : "t6", "bounds" : { "height" : 852, "width" : 332, "x" : 1020, "y" : 0 }, "pane" : 43 }
+  ],
+  "size" : { "height" : 852, "width" : 1352 },
+  "tab" : "w1.t2"
+}
 ```
 
-- The pane keeps what it is running, its scrollback or its page, and its token
-  and address. Nothing restarts.
-- It joins the end of the tab's outer row or column, and takes the size that gives it.
-- An agent's float panes go with its pane. A page it floated stays in the tab
-  it left, and ends if that tab closes.
-- The tab it leaves closes when that was its last tiled pane, and the workspace
-  closes when that was its last tab. A drawer or Scratch still running there
-  ends with the tab, so that move is `refused` until you pass `--force`. Pass
-  it only when the user asked for what it ends.
-- It stays in its window and on its machine. Name another workspace by its
-  folder or title.
+### Worked example
+
+Start from the layout above, with panes named `a`, `b`, `c` and `d`. The goal is
+A over D on the left, B to their right, and C across the bottom.
+
+```sh
+zen pane move d --beside a --side down       # A over D, then B, then C
+zen pane move c --layout-edge down           # C across the bottom
+```
+
+```text
++---+---+
+| A |   |
++---+ B |
+| D |   |
++---+---+
+|   C   |
++-------+
+```
+
+## Send a pane to another tab
+
+```sh
+zen pane move tests --tab w1.t3                     # to the end of that tab's layout
+zen pane move tests --new-tab                       # to a new tab in its own workspace
+zen pane move tests --new-tab --workspace api       # to a new tab in another workspace
+```
+
 - It prints the layout of the tab the pane is now in.
-- The user's focus stays where it is. Pass `--focus` only when the user asked to
-  see the pane.
-- A tab in Focus Mode takes no pane, and a pane leaving a tab ends Focus Mode there.
-- A drawer's or Scratch's pane moves too. `--tab` with its own tab puts it back in
-  that tab's layout. An agent's float does not move.
+- An agent's float panes go with its pane. A page it floated stays in the tab it
+  left, and ends if that tab closes.
+- A tab closes when its last tiled pane leaves, and a workspace when its last tab
+  does. A drawer or Scratch still running there ends with the tab, so that move
+  is refused until you pass `--force`. Pass it only when the user asked for what
+  it ends.
+- Leaving a tab ends Focus Mode there. A tab in Focus Mode takes no pane into its
+  layout.
 
-A refusal exits 1 with a code:
-
-| Code | Means |
-| --- | --- |
-| `refused` | it is a tiled pane already in that tab, it is the only pane in its tab and the new tab is in the same workspace, the target is in another window, on another machine or in Focus Mode, its machine is not connected, or the tab it empties has a program running |
-| `failed` | the tab has no room: each pane needs 320 by 240 points |
-| `bad_request` | it is a float, or the command names more than one of `--dir`, `--tab` and `--new-tab` |
-| `not_found` | no pane, tab or workspace has that address, name or token |
-| `ambiguous` | more than one pane has that name |
-
-## Move a pane into a drawer
+## Drawers and Scratch
 
 ```sh
 zen pane move tests --drawer bottom              # its own tab's bottom drawer
 zen pane move tests --tab w1.t3 --drawer right   # another tab's right drawer
-zen pane move tests --tab w1.t1                  # out again, to the end of a tab's layout
+zen pane move tests --scratch                    # its own tab's Scratch
+zen pane move tests --tab w1.t3 --scratch        # another tab's Scratch
+zen pane move tests --tab w1.t1                  # out, to the end of that tab's layout
+zen pane move tests --beside api --side left     # out, beside a tiled pane
 ```
 
-- A hidden drawer shows when a pane moves in.
-- A drawer holds one pane. A pane already there takes the exact place the moved
-  pane left, so the two swap and nothing ends.
-- It prints the tiled panes of the tab, so a pane in a drawer is not listed.
-  `zen list` shows it.
-- The rules for a move to another tab apply. An empty drawer takes the last
-  tiled pane of another tab, and that tab closes. A swap closes nothing.
+- A drawer and Scratch each hold one pane. A pane already there takes the exact
+  place the moved pane left, so the two swap and nothing ends.
+- A hidden drawer shows when a pane moves in. Scratch stays hidden unless you
+  pass `--focus`, and its program keeps running.
+- A tab's only tiled pane can't go into that tab's own empty drawer or Scratch.
+- `--dir` and `arrange` act on tiled panes only. Bring a pane out with `--tab`
+  and its own tab, `--beside`, `--between` or `--layout-edge`.
+- The output lists tiled panes only. `zen list` shows the rest.
 
-A refusal exits 1 with a code:
-
-| Code | Means |
-| --- | --- |
-| `refused` | it is already in that drawer, it is the only pane in its tab's layout and that tab's drawer is empty, or a move to another tab would be refused |
-| `bad_request` | it is a float, or the command names `--dir` or `--new-tab` too |
-| `not_found` | no pane or tab has that address, name or token |
-
-## Move a pane into Scratch
-
-```sh
-zen pane move tests --scratch                # its own tab's Scratch
-zen pane move tests --tab w1.t3 --scratch    # another tab's Scratch
-zen pane move notes --tab w1.t1              # out again, to the end of a tab's layout
-zen pane move notes --drawer bottom          # out again, into a drawer
-```
-
-- Scratch is the one float a tab has of its own. A pane, a page included, keeps
-  running in it while it is hidden.
-- Scratch stays hidden when a pane moves in, unless you pass `--focus`.
-- Scratch holds one pane. A pane already there takes the exact place the moved
-  pane left, so the two swap and nothing ends.
-- It prints the tiled panes of the tab, so a pane in Scratch is not listed.
-  `zen list` shows it as a float.
-- The rules for a move to another tab apply, but Focus Mode in the target tab
-  does not stop it. An empty Scratch takes the last tiled pane of another tab,
-  and that tab closes. A swap closes nothing.
-
-A refusal exits 1 with a code:
-
-| Code | Means |
-| --- | --- |
-| `refused` | it is already in that Scratch, it is the only pane in its tab's layout and that tab's Scratch is empty, or a move to another tab would be refused |
-| `bad_request` | it is an agent's float, or the command names `--dir`, `--new-tab` or `--drawer` too |
-| `not_found` | no pane or tab has that address, name or token |
-
-## Move a workspace
-
-```sh
-zen workspace move ~/code/app --dir up       # one place up in the sidebar
-zen workspace move api --dir down --by 2     # two places, or as far as the end
-```
-
-- The workspace is a folder or a title, and your pane's own by default.
-- A workspace moves with its worktrees as one block. Naming a worktree moves the
-  whole block, and nothing reorders inside it.
-- It stays among its machine's workspaces. A move never crosses a window or a
-  machine.
-- It prints the machine's workspaces in their new order, top first.
-- It keeps the user's focus where it is.
-- The order survives a restart and reaches the user's other Macs.
-- It needs ZenTerm running on this Mac, and exits 3 without it.
-- Move only a workspace the user names, or one you opened.
-
-A refusal exits 1 with a code:
-
-| Code | Means |
-| --- | --- |
-| `refused` | it is already at that end, or its machine is not connected |
-| `not_found` | no open workspace has that folder or title |
-| `ambiguous` | more than one does, so name it by its folder |
-
-## Move a tab
+## Tabs and workspaces
 
 ```sh
 zen tab move w1.t3 --dir left                    # one place left in the tab bar
 zen tab move w1.t3 --dir right --by 2            # two places, or as far as the end
 zen tab move w1.t3 --workspace ~/code/api        # to the end of another workspace's bar
-zen tab move w1.t3 --workspace api --focus       # and show it there
+zen workspace move ~/code/app --dir up           # one place up in the sidebar
+zen workspace move api --dir down --by 2         # two places, or as far as the end
 ```
 
-- The tab is a `w1.t3` address, and your pane's own by default. It keeps that
-  address after a move.
-- Pass `--dir` or `--workspace`, not both.
-- The tab keeps its panes, drawers, Scratch and floats. Every program keeps
-  running.
-- It stays in its window and on its machine.
-- A workspace closes when its last tab leaves it.
-- It prints the workspace the tab is in and that workspace's tabs, leftmost
-  first.
-- It keeps the user's focus where it is unless you pass `--focus`. A tab that
-  was showing leaves the user in its old workspace, unless that closed it.
-- It needs ZenTerm running on this Mac, and exits 3 without it.
-- Move only a tab you opened or one the user names.
+- A tab keeps its address, panes, drawers, Scratch and floats. Its old workspace
+  closes when it was the last tab there. It is your pane's own tab by default.
+- `tab move` prints the workspace the tab is in and its tabs, leftmost first:
 
-A refusal exits 1 with a code:
+  ```json
+  {
+    "folder" : "/Users/me/code/api",
+    "tabs" : [ { "id" : "w1.t3", "title" : "shell" }, { "id" : "w1.t2", "title" : "api" } ],
+    "window" : "w1",
+    "workspace" : "api"
+  }
+  ```
 
-| Code | Means |
-| --- | --- |
-| `refused` | it is already there or at that end, or the workspace is in another window or on a machine that differs or is not connected |
-| `not_found` | no tab has that address, or no open workspace has that folder or title |
-| `ambiguous` | more than one workspace does, so name it by its folder |
+- A workspace is a folder or a title, and your pane's own by default. It moves
+  with its worktrees as one block, and naming a worktree moves the block. It
+  stays among its machine's workspaces.
+- `workspace move` prints that machine's workspaces, top first:
+
+  ```json
+  {
+    "window" : "w1",
+    "workspaces" : [ { "folder" : "/Users/me/code/api", "title" : "api" }, { "folder" : "/Users/me", "title" : "me" } ]
+  }
+  ```
 
 ## Dock a float
 
@@ -196,30 +201,59 @@ zen pane dock review            # the float named review becomes a pane in its t
 zen pane dock review --focus    # and shows it
 ```
 
-- Dock turns an agent float into a tiled pane. It joins the end of its tab's
-  layout: the right of a row, the bottom of a column.
-- Dock changes how long the pane lives. A float closes when the agent that
-  started it exits, or when that agent's pane closes. A docked pane keeps
-  running after both, until its program exits or someone closes it.
-- It stays its parent's child. Its reports and notes still reach a parent that
-  is running.
+- It joins the end of its tab's layout: the right of a row, the bottom of a
+  column. It keeps its program, address, name and token.
+- A float closes when the agent that started it exits, or when that agent's pane
+  closes. A docked pane runs until its program exits or someone closes it.
+- It stays its parent's child, so its reports still reach a running parent.
 - It is one way. Nothing turns a pane into a float.
-- Its program keeps running through the dock, and it keeps its address, name
-  and token.
 - Without a pane it docks your own, when you run in a float.
-- It prints the pane's token, address and new bounds.
-- It keeps the user's focus where it is unless you pass `--focus`.
-- It needs ZenTerm running on this Mac, and exits 3 without it.
 - Dock only a float you started, or one the user names.
-- After a timeout, run `zen list --pretty` before you dock again: the dock may
-  have landed.
+- After a timeout, run `zen list --pretty` before you dock again.
+- It prints the pane's token, address and bounds:
 
-A refusal exits 1 with a code:
+  ```json
+  { "address" : "t9", "bounds" : { "height" : 852, "width" : 332, "x" : 1020, "y" : 0 }, "pane" : 61 }
+  ```
 
-| Code | Means |
-| --- | --- |
-| `bad_request` | the pane is not an agent float: it is tiled, a drawer, Scratch or a page |
-| `refused` | the float runs on another machine than its workspace, its tab is in Focus Mode or has no room for another pane, or its ZenTerm Server is older than the app and needs an update |
-| `failed` | its terminal has not started, or its server did not answer |
-| `not_found` | no pane has that name, address or token, or it closed first |
-| `ambiguous` | more than one pane has that name |
+## Refusals
+
+A refusal exits 1, prints a message and a code, and changes nothing. A wrong
+combination of flags exits 2. A pane move's message can start with
+`Pane 41 did not move.`
+
+| The message says | Code | Do |
+| --- | --- | --- |
+| `already at the left edge of its tab`, or right, top, bottom | `refused` | stop, or use `--layout-edge` |
+| `is not in a column`, `is not in a row`, `is the only pane in its tab's layout` | `refused` | nothing to flip, rotate or equalize |
+| `already in that place`, `that tab`, `that drawer` or `in Scratch` | `refused` | nothing, it is there |
+| `are not neighbors in a row or column` | `refused` | name two neighbors, or use `--beside` |
+| `is in Focus Mode. Exit Focus Mode` | `refused` | ask the user to exit Focus Mode in that tab |
+| `only one in its tab, so a new tab would hold what this one does` | `refused` | leave it where it is |
+| `The layout needs a pane` | `refused` | split the tab first, or keep the pane in the layout |
+| `It is the last pane in its tab. Closing that tab would stop` | `refused` | ask the user, then pass `--force` |
+| `cannot move to another window` | `refused` | pick a place in the pane's or tab's window |
+| `cannot move to another machine` | `refused` | pick a place on the same machine |
+| `is not connected, so its workspaces can't change` | `refused` | tell the user |
+| `That tab is already first in` or `last in` | `refused` | stop, it is at that end |
+| `That tab is already in` | `refused` | nothing, it is there |
+| `is already first on` or `last on` | `refused` | stop, the workspace is at that end |
+| `The float runs on` | `refused` | leave it a float |
+| `The tab has no room`, `The tab is in Focus Mode`, from `dock` | `refused` | tell the user |
+| `is older than this app. Update it` | `refused` | ask the user to update ZenTerm Server |
+| `The panes don't fit that way`, `That tab has no room for another pane` | `failed` | pick a larger pane, another edge or another tab |
+| `has not started` | `failed` | wait, then try again |
+| `did not let the float outlive its parent` | `failed` | tell the user what it says |
+| `docked, and its tab has not drawn it` | `failed` | check `zen list --pretty`; the dock landed |
+| `A float stays with the pane that started it` | `bad_request` | move its parent, or dock it first |
+| `is a drawer, which` or `is a float, which` | `bad_request` | bring it into the layout first, or dock it |
+| `is not in a tab's layout, so nothing can be placed against it` | `bad_request` | name a tiled pane |
+| `is not an agent float` | `bad_request` | dock only a float |
+| `is not a tab address like w1.t3` | `bad_request` | copy the address from `zen list` |
+| `There is no pane`, `There is no tab`, `No workspace is open at` | `not_found` | run `zen list --pretty` |
+| `closed first`, `closed as it moved`, `closed before it docked`, `is gone` | `not_found` | run `zen list --pretty` |
+| `No ZenTerm window is open`, `No tab is open`, `No pane is open` | `not_found` | tell the user |
+| `panes are named`, `open workspaces`, `is the name of pane` | `ambiguous` | use the address or token, or the folder |
+
+The Move Pane To and Move Tab To pickers and the mouse drag are the user's. Each
+place they reach has a command above, so look for no other.
