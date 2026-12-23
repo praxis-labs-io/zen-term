@@ -690,11 +690,13 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         row.isSelected = true
     }
 
-    // A list that reloads as it takes another panel's place restarts the glide from where it had got to.
+    // A list that reloads as it takes another panel's place restarts the glide from where it had got to, held from the
+    // top of the list, because the rows' own coordinates start at the bottom and move with their number.
     private func keepingGlide(_ reload: () -> Void) {
         let gliding = isStillSwitching() ? fillSlide.slidingFrame(of: .highlight) : nil
+        let held = gliding.flatMap { frame in rowsStack.superview?.convert(frame, from: rowsStack) }
         reload()
-        if let gliding { glideSelection(from: gliding) }
+        if let held { glideSelection(from: rowsStack.convert(held, from: rowsStack.superview)) }
     }
 
     private func revealSelectionOnPresent() {
@@ -711,7 +713,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         guard laidOutRows.indices.contains(selected) else { return }
         stopScroll()
         let stops = laidOutRows.indices.filter { isSelectable(at: $0) }.map { laidOutRows[$0].view }
-        KeyboardFocus.reveal(laidOutRows[selected].view, among: stops, travelling: travelling)
+        KeyboardFocus.reveal(
+            laidOutRows[selected].view, among: stops, travelling: travelling,
+            in: isResizingList ? settledListHeight : nil)
     }
 }
 
