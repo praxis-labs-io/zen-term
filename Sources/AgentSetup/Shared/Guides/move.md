@@ -136,8 +136,8 @@ zen pane move tests --new-tab --workspace api       # to a new tab in another wo
   does. A drawer or Scratch still running there ends with the tab, so that move
   is refused until you pass `--force`. Pass it only when the user asked for what
   it ends.
-- Leaving a tab ends Focus Mode there. A tab in Focus Mode takes no pane into its
-  layout.
+- Leaving a tab ends Focus Mode there. A tab in Focus Mode takes no pane from
+  another tab, and `--beside`, `--between` and `--layout-edge` are refused in it.
 
 ## Drawers and Scratch
 

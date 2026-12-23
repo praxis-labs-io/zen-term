@@ -205,4 +205,11 @@ struct PanePlacingTests {
         #expect(Fixture.nested().divider(between: b, and: d) == SplitID(3))
         #expect(Fixture.nested().divider(between: d, and: e) == SplitID(2))
     }
+
+    @Test func thePaneBeingPlacedMayAlreadySitBetweenTheTwo() {
+        let tree = Fixture.tree(
+            Fixture.row(1, 0.5, Fixture.leaf(a), Fixture.row(2, 0.5, Fixture.leaf(b), Fixture.leaf(c))))
+        #expect(tree.divider(between: a, and: c) == nil)
+        #expect(tree.divider(between: a, and: c, placing: b) == SplitID(1))
+    }
 }

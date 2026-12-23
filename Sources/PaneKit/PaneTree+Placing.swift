@@ -29,7 +29,10 @@ extension PaneTree {
     }
 
     /// The split whose divider separates `a` from `b`, when they sit in neighboring members of one row or column.
-    public func divider(between a: PaneID, and b: PaneID) -> SplitID? {
+    /// A `leaf` about to be placed there is left out first, so it may already sit between them.
+    public func divider(between a: PaneID, and b: PaneID, placing leaf: PaneID? = nil) -> SplitID? {
+        var root = root
+        if let leaf, leaf != a, leaf != b, let closed = PaneNode.close(node: root, leaf: leaf) { root = closed.node }
         let common = zip(root.path(to: .leaf(a)), root.path(to: .leaf(b))).prefix { $0.ref == $1.ref }.map(\.0)
         guard let parting = common.last, case .split(let id, let axis, _, _, _) = parting,
             let top = common.reversed().prefix(while: { $0.splitAxis == axis }).last,

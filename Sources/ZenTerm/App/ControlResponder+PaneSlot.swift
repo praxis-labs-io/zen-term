@@ -10,11 +10,11 @@ extension ControlResponder {
                 guard let tab = window.controller(id) else {
                     return .failure(ControlError(.notFound, "Pane \(token) closed as it moved."))
                 }
-                if tab.isZoomed {
-                    return .failure(Self.focusModeRefusal(moving: token))
-                }
                 let following = request.args.focus == true
                 let found = window.pane(token: token) ?? window.page(token: token).map { ($0.tab, $0.page) }
+                if tab.isZoomed, found?.pane.location != .float {
+                    return .failure(Self.focusModeRefusal(moving: token))
+                }
                 if id == own, found?.pane.location == .tree {
                     return place(token, at: slot, in: id, of: window, following: following)
                 }
@@ -22,10 +22,13 @@ extension ControlResponder {
                     token, to: .tab(id), at: slot, following: following, force: request.args.force == true)
                 switch move {
                 case .failure(let refusal): return .failure(Self.error(refusal, moving: token))
-                case .success:
+                case .success(let landed):
+                    guard let tab = window.controller(landed) else {
+                        return .failure(ControlError(.notFound, "Pane \(token) closed as it moved."))
+                    }
                     if following { raise(window) }
                     window.layOutUnmounted(tab)
-                    return .success(layout(of: tab, id, in: window))
+                    return .success(layout(of: tab, landed, in: window))
                 }
             }
         }
@@ -76,7 +79,7 @@ extension ControlResponder {
         return tiled(neighbors[0], for: request, in: window).flatMap { first in
             tiled(neighbors[1], for: request, in: window).flatMap { second in
                 guard first.tab == second.tab,
-                    let slot = window.controller(first.tab)?.slot(between: first.token, and: second.token)
+                    let slot = window.controller(first.tab)?.slot(between: first.token, and: second.token, for: token)
                 else {
                     return .failure(
                         ControlError(

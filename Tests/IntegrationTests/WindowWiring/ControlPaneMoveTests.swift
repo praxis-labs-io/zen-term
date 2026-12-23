@@ -9,6 +9,13 @@ import ZenTermTestSupport
 @testable import ZenTerm
 @testable import zen
 
+extension ControlReply {
+    fileprivate var refusalMessage: String? {
+        guard case .failure(let error) = self else { return nil }
+        return error.message
+    }
+}
+
 @MainActor
 final class ControlPaneMoveTests: WindowTestCase {
     private var originalOverride: (() -> TerminalSurface)?
@@ -476,6 +483,9 @@ final class ControlPaneMoveTests: WindowTestCase {
         XCTAssertEqual(tiled(tab), [b, column, d, a])
         _ = try move(c, ControlArgs(pane: .token(column), between: [.token(b), .token(d)])).get()
         XCTAssertEqual(tiled(tab), [b, column, d, a])
+        XCTAssertEqual(
+            try move(c, ControlArgs(pane: .token(column), between: [.token(b), .token(d)])).refusalMessage,
+            "Pane \(column) is already in that place.")
         _ = try move(c, ControlArgs(pane: .token(b), layoutEdge: .down)).get()
         XCTAssertEqual(tiled(tab), [column, d, a, b])
 
