@@ -316,8 +316,9 @@ nothing detaches or restarts. `TabController` releases and receives a drawer's p
 drawer swaps: `PaneCanvasController.exchange` puts the drawer's pane in the leaf the moved pane held, so every split
 and ratio stays. Scratch gives up and takes a pane by `ToolFloatController.releaseScratch` and `receiveScratch`, and swaps
 as a drawer does. `WindowWorkspacesCoordinator.movePane` moves the pane's attention entry, relabels
-its terminal for the new tab and workspace, sets or clears `zen.tool` when Scratch is involved, and closes a tab left with no tiled pane. An incoming layout uses the
-same release.
+its terminal for the new tab and workspace, sets or clears `zen.tool` when Scratch is involved, and closes a tab left with no tiled pane. When that close would stop a
+program, `PaneCanvasController.release(token:startingShellIn:)` keeps the leaf and starts a shell there. An incoming
+layout uses the same release.
 
 Move Pane To and Move Tab To open `MovePickerOverlay`. `MoveDestinations` builds its rows and leaves out every
 place the move would refuse, since a palette row has no disabled state. `MovePickers` gathers the window's

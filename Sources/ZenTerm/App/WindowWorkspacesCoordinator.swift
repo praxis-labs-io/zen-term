@@ -264,22 +264,13 @@ final class WindowWorkspacesCoordinator {
     }
 
     func movePaneByHand(_ token: Int, to destination: PaneMove.Destination) {
-        switch movePane(token, to: destination, following: true) {
-        case .success: break
-        case .failure(.endsWork(let close)):
-            guard let tab = owner.pane(token: token)?.tab ?? owner.page(token: token)?.tab else { return }
-            owner.forms.presentConfirm(PaneMove.Refusal.confirm(ending: close), scope: .tab(tab)) { [weak self] in
-                guard let self else { return }
-                if case .failure(let refusal) = movePane(token, to: destination, following: true, force: true) {
-                    owner.toasts.show(refusal.toast)
-                }
-            }
-        case .failure(let refusal): owner.toasts.show(refusal.toast)
+        if case .failure(let refusal) = movePane(token, to: destination, following: true) {
+            owner.toasts.show(refusal.toast)
         }
     }
 
     func movePane(
-        _ token: Int, to destination: PaneMove.Destination, following: Bool, force: Bool = false
+        _ token: Int, to destination: PaneMove.Destination, following: Bool
     ) -> Result<TabID, PaneMove.Refusal> {
         let page = owner.page(token: token).map { (tab: $0.tab, pane: $0.page) }
         guard let found = owner.pane(token: token) ?? page, let source = owner.controller(found.tab),
@@ -336,20 +327,21 @@ final class WindowWorkspacesCoordinator {
         }
         let displaced = slot.flatMap(occupant)
         let scratches = Set([found.tab, slot?.tab].compactMap(\.self).filter(owner.floats.showsScratch(in:)))
-        let emptiesTab = isTiled && source.isSinglePane && displaced == nil
+        let takesLastPane = isTiled && source.isSinglePane && displaced == nil
         let leaving = Set([token] + source.floats(following: token))
-        if emptiesTab, !force,
-            let stakes = owner.controlCoordinator.closeStakes(tab: found.tab, leaving: leaving), stakes.needsForce
-        {
-            return .failure(.endsWork(stakes.refusal(closing: "that tab")))
-        }
+        let keepsTab =
+            takesLastPane
+            && owner.controlCoordinator.closeStakes(tab: found.tab, leaving: leaving)?.needsForce == true
+        let emptiesTab = takesLastPane && !keepsTab
         let landed: TabID
         if case .tab(found.tab) = destination {
             guard moveToLayout(found.pane, of: found.tab, in: source) else { return .failure(.noRoom) }
             landed = found.tab
         } else {
             let occupant = slot.flatMap(releaseOccupant)
-            guard let moved = lift(found.pane, from: found.tab, putting: occupant) else {
+            let left =
+                keepsTab ? source.releaseLastPane(token) : lift(found.pane, from: found.tab, putting: occupant)
+            guard let moved = left else {
                 if let slot, let occupant { put(occupant, in: slot) }
                 return .failure(.notStarted)
             }

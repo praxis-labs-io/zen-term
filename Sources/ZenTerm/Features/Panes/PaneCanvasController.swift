@@ -815,6 +815,19 @@ final class PaneCanvasController: NSObject {
         return pane
     }
 
+    // The leaf stays and starts a new shell in `cwd`, so the tab outlives its last pane.
+    func release(token: Int, startingShellIn cwd: URL?) -> PaneInTransit? {
+        let held = keyFocusInCanvas
+        guard let leaf = leafID(token: token), let pane = lift(leaf) else { return nil }
+        cwdByLeaf[leaf] = cwd
+        reconcileAndRender(endingRemovedBy: .agent)
+        canvasView.layoutSubtreeIfNeeded()
+        restoreKeyFocus(held)
+        if leaf == tree.focusedLeaf { onTitleChanged?() }
+        onLayoutChanged?()
+        return pane
+    }
+
     private func lift(_ leaf: PaneID) -> PaneInTransit? {
         guard let token = tokenByLeaf[leaf], let content = registry.release(leaf) else { return nil }
         content.terminal?.setSizeSyncSuspended(false)

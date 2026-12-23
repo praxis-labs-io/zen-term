@@ -44,10 +44,10 @@ A page pane moves under every rule a terminal pane does.
 - **A tab's recipe main pane stays the same pane** through a move inside the tab. A main pane that leaves its tab
   leaves the tab with no main pane and arrives as an ordinary pane, so a restart reruns the recipe's command in
   neither tab.
-- **A move that empties a tab is a close of that tab.** When the tab still has a drawer program or a Scratch
-  running, `zen` answers `refused` and names what would end, and `--force` goes through, as `zen pane close` does.
-  A person's move shows a confirm that names what would end. Confirm performs the move and Cancel changes nothing.
-  One `closeStakes` call decides both, and it leaves out the moved pane's own program.
+- **A move never stops a program.** A tab whose last tiled pane leaves closes, unless closing it would stop
+  something: a program in a drawer or Scratch, or a running float. Then the tab stays, and a new shell takes the
+  pane's place, the one an empty Scratch starts. No confirm shows. One `closeStakes` call decides, and it leaves
+  out the moved pane and its floats. A new tab in the same workspace is still refused for a tab's only pane.
 - **Known gap:** a page an agent floated does not follow its pane. It stays in the tab the pane left and ends if
   that tab closes.
 - **A pane moves alive.** The surface, its token, its address and its record are handed to the target tab. Nothing
