@@ -17,14 +17,35 @@ extension Motion {
 
         var delay: CFTimeInterval { self == .swapIn ? 0.025 : 0 }
 
-        fileprivate static let anchoredEntranceOpacity: Float = 0.48
+        fileprivate static let anchoredEntranceOpacity: Float = 0.8
+        fileprivate static let anchoredEntranceFade: CFTimeInterval = 0.070
+        fileprivate static let anchoredExitFade: CFTimeInterval = 0.035
         fileprivate static let animationKey = "floatFlight"
 
-        fileprivate var timing: CAMediaTimingFunction {
+        fileprivate func timing(anchored: Bool) -> CAMediaTimingFunction {
             switch self {
+            case .show where anchored: CAMediaTimingFunction(controlPoints: 0.38, 0.10, 0.25, 1)
+            case .hide where anchored: CAMediaTimingFunction(controlPoints: 0.22, 0.12, 0.62, 1)
             case .show: CAMediaTimingFunction(controlPoints: 0.18, 0.86, 0.26, 1)
             case .hide: CAMediaTimingFunction(controlPoints: 0.44, 0, 0.74, 0.38)
             case .swapIn, .swapOut: CAMediaTimingFunction(controlPoints: 0.32, 0, 0.2, 1)
+            }
+        }
+
+        fileprivate func fade(_ animation: CABasicAnimation, anchored: Bool, delay: CFTimeInterval) {
+            animation.beginTime = delay
+            animation.duration = duration
+            animation.timingFunction = timing(anchored: anchored)
+            guard anchored else { return }
+            switch self {
+            case .show:
+                animation.duration = Self.anchoredEntranceFade
+                animation.timingFunction = Motion.easeOutTiming
+            case .hide:
+                animation.beginTime += duration - Self.anchoredExitFade
+                animation.duration = Self.anchoredExitFade
+                animation.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            case .swapIn, .swapOut: break
             }
         }
 
@@ -69,12 +90,12 @@ extension Motion {
         fade.fromValue = from?.opacity ?? (appearing ? entranceOpacity : 1)
         fade.toValue = endOpacity
         let delay = resuming == nil ? phase.delay : 0
-        for animation in [transform, fade] {
-            animation.beginTime = delay
-            animation.fillMode = .backwards
-            animation.duration = phase.duration
-            animation.timingFunction = phase.timing
-        }
+        transform.beginTime = delay
+        transform.fillMode = .backwards
+        transform.duration = phase.duration
+        transform.timingFunction = phase.timing(anchored: home != nil)
+        fade.fillMode = .backwards
+        phase.fade(fade, anchored: home != nil, delay: delay)
         let group = CAAnimationGroup()
         group.animations = [transform, fade]
         group.duration = delay + phase.duration
