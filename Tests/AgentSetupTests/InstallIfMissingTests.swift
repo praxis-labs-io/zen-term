@@ -53,6 +53,16 @@ final class InstallIfMissingTests: XCTestCase {
         XCTAssertEqual(try setup.installIfMissing(), .current)
     }
 
+    func test_aRetryWritesTheStampAFailedInstallLeftOut() throws {
+        let stamp = hookURL.deletingLastPathComponent().appendingPathComponent("zenterm-context.build")
+        try FileManager.default.createDirectory(at: stamp, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try setup.installIfMissing())
+        XCTAssertEqual(try setup.state(), .current)
+        try FileManager.default.removeItem(at: stamp)
+        XCTAssertEqual(try setup.installIfMissing(), .current)
+        XCTAssertEqual(try String(contentsOf: stamp, encoding: .utf8), "20 \(files.version)\n")
+    }
+
     func test_leavesAnEditedFileInAnUnfinishedInstall() throws {
         try write("my skill", to: skillURL)
         let before = try contents()

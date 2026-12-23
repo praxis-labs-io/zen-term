@@ -178,10 +178,10 @@ public struct AgentSetup: Sendable {
     /// Any other setup stays as it is.
     public func installIfMissing() throws(AgentSetupError) -> AgentSetupState {
         let found = try state()
-        if found == .edited {
-            guard try isUnfinished() else { return found }
-        } else if found != .notInstalled {
-            return found
+        switch found {
+        case .notInstalled: break
+        case .edited, .current: guard try isUnfinished() else { return found }
+        case .outdated, .newer, .conflict: return found
         }
         _ = try install()
         return try state()
