@@ -1,3 +1,4 @@
+import AppKit
 import AppLog
 import Foundation
 import PaneKit
@@ -291,7 +292,8 @@ final class WindowWorkspacesCoordinator {
             switch PaneDropRoute(offline: offline, isTiledHere: tab.isTreePane(token: token)) {
             case .refused: break
             case .move: movePaneByHand(token, to: .tab(id), at: slot)
-            case .place: tab.place(pane: token, at: slot)
+            case .place:
+                if tab.place(pane: token, at: slot, focusing: true) != nil { NSSound.beep() }
             }
         }
         tab.onDrawerDrop = { [weak self] token, edge in
@@ -306,7 +308,7 @@ final class WindowWorkspacesCoordinator {
         }
     }
 
-    // `landing` is where a drawer's pane lands in its own tab's layout.
+    // `landing` is where the pane lands in a tab's layout.
     func movePane(
         _ token: Int, to destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd, following: Bool
     ) -> Result<TabID, PaneMove.Refusal> {
@@ -354,7 +356,7 @@ final class WindowWorkspacesCoordinator {
         let slot = Slot(destination, from: found.tab)
         if let target {
             owner.layOutUnmounted(target)
-            switch target === source || slot?.isScratch == true ? nil : target.arrivalRefusal {
+            switch target === source || slot?.isScratch == true ? nil : target.arrivalRefusal(at: landing) {
             case .focusMode?: return .failure(.focusMode)
             case .some where slot == nil: return .failure(.noRoom)
             case .some, nil: break
@@ -380,7 +382,7 @@ final class WindowWorkspacesCoordinator {
                 if let slot, let occupant { put(occupant, in: slot) }
                 return .failure(.notStarted)
             }
-            landed = land(moved, on: destination, from: found.tab, in: to)
+            landed = land(moved, on: destination, at: landing, from: found.tab, in: to)
             let changesLabel = slot?.isScratch == true || found.pane.location == .scratch
             if landed != found.tab || changesLabel {
                 settle(moved, in: landed, of: to)
@@ -407,8 +409,8 @@ final class WindowWorkspacesCoordinator {
     }
 
     private func land(
-        _ moved: TabController.Moved, on destination: PaneMove.Destination, from source: TabID,
-        in workspace: WorkspaceController
+        _ moved: TabController.Moved, on destination: PaneMove.Destination, at landing: PaneSlot = .rootEnd,
+        from source: TabID, in workspace: WorkspaceController
     ) -> TabID {
         switch destination {
         case .drawer(let edge, let id):
@@ -419,7 +421,7 @@ final class WindowWorkspacesCoordinator {
             let tab = id ?? source
             put(moved, in: Slot(tab: tab, edge: nil))
             return tab
-        case .tab(let id) where owner.controller(id)?.receive(moved.pane, floats: moved.floats) == true:
+        case .tab(let id) where owner.controller(id)?.receive(moved.pane, floats: moved.floats, at: landing) == true:
             return id
         case .tab, .newTab:
             return openTab(holding: moved.pane, floats: moved.floats, in: workspace)
@@ -514,10 +516,10 @@ final class WindowWorkspacesCoordinator {
     private func moveToLayout(_ pane: PaneHandle, of id: TabID, in tab: TabController, at landing: PaneSlot) -> Bool {
         guard pane.location == .scratch else { return tab.moveToLayout(drawerPane: pane.token, at: landing) == nil }
         tab.exitZoomIfNeeded(animated: false)
-        guard tab.arrivalRefusal == nil, let left = owner.floats.releaseScratch(in: id),
+        guard tab.arrivalRefusal(at: landing) == nil, let left = owner.floats.releaseScratch(in: id),
             let workspace = owner.workspace(of: id)
         else { return false }
-        guard tab.receive(left, floats: []) else {
+        guard tab.receive(left, floats: [], at: landing) else {
             put((left, []), in: Slot(tab: id, edge: nil))
             return false
         }

@@ -810,14 +810,29 @@ final class PaneCanvasController: NSObject {
 
     func headerContent(of leaf: PaneID) -> PaneHeader.Content? { hostByLeaf[leaf]?.header?.content }
 
-    // A person's move, so the pane takes the keyboard where it lands. Nil once the layout changed.
-    func place(token: Int, at slot: PaneSlot) -> PaneRearrangeRefusal? {
+    // Nil once the layout changed. `focusing` gives the pane the keyboard where it lands, as a person's move does.
+    func place(token: Int, at slot: PaneSlot, focusing: Bool) -> PaneRearrangeRefusal? {
         guard zoomedLeaf == nil else { return .focusMode }
         canvasView.layoutSubtreeIfNeeded()
-        guard let leaf = leafID(token: token), var next = tree.placing(leaf, at: slot, newSplit: mintSplitID)
+        guard let leaf = leafID(token: token),
+            tree.drop(leaf, at: slot, in: canvasView.bounds, gap: Double(ChromeMetrics.panelGap)) != nil,
+            var next = tree.placing(leaf, at: slot, newSplit: mintSplitID)
         else { return .nothingToChange }
-        next.focusedLeaf = leaf
-        return adopt(next, focusing: true)
+        if focusing { next.focusedLeaf = leaf }
+        return adopt(next, focusing: focusing)
+    }
+
+    func slot(beside token: Int, _ side: Direction) -> PaneSlot? {
+        leafID(token: token).map { .edge(of: $0, side) }
+    }
+
+    func slot(swapping token: Int) -> PaneSlot? {
+        leafID(token: token).map { .swap(with: $0) }
+    }
+
+    func slot(between first: Int, and second: Int, for moving: Int) -> PaneSlot? {
+        guard let a = leafID(token: first), let b = leafID(token: second) else { return nil }
+        return tree.divider(between: a, and: b, placing: leafID(token: moving)).map(PaneSlot.divider)
     }
 
     private func adopt(_ next: PaneTree, focusing: Bool) -> PaneRearrangeRefusal? {

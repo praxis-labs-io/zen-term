@@ -17,7 +17,7 @@ final class TabShortDragTests {
         mounted.settle()
         mounted.resize(to: NSSize(width: 1468, height: 912))
         mounted.settle()
-        tab.onPaneDrop = { [weak tab = mounted.tab] in tab?.place(pane: $0, at: $1) }
+        tab.onPaneDrop = { [weak tab = mounted.tab] in tab?.place(pane: $0, at: $1, focusing: true) }
     }
 
     isolated deinit {

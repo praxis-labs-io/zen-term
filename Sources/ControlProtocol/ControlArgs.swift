@@ -67,6 +67,16 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var arrangement: PaneArrangement?
     /// `pane.move` moves the pane into Scratch, of its own tab or of the one `tab` names.
     public var scratch: Bool?
+    /// `pane.move` splits this pane, on the side `side` names.
+    public var beside: ControlAddress.Pane?
+    /// The side of `beside` the pane takes.
+    public var side: PaneSide?
+    /// `pane.move` puts the pane on the divider between these two neighbors.
+    public var between: [ControlAddress.Pane]?
+    /// `pane.move` puts the pane at this edge of the layout, at full height or width. Sent as `layout_edge`.
+    public var layoutEdge: PaneSide?
+    /// `pane.move` trades this pane's place with another tiled pane of its tab.
+    public var swap: ControlAddress.Pane?
     /// `page.open` keeps the page open after its parent closes. Sent as `outlive_parent`.
     public var outliveParent: Bool?
 
@@ -82,7 +92,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         height: PaneExtent? = nil, float: Bool? = nil, url: String? = nil, exactPath: Bool? = nil, timeout: Int? = nil,
         edge: ListResult.Drawer? = nil, drawer: ListResult.Drawer? = nil, cwd: String? = nil, command: String? = nil,
         outliveParent: Bool? = nil, step: Int? = nil, toward: PaneSide? = nil, arrangement: PaneArrangement? = nil,
-        scratch: Bool? = nil
+        scratch: Bool? = nil, beside: ControlAddress.Pane? = nil, side: PaneSide? = nil,
+        between: [ControlAddress.Pane]? = nil, layoutEdge: PaneSide? = nil, swap: ControlAddress.Pane? = nil
     ) {
         self.workspace = workspace
         self.path = path
@@ -124,6 +135,11 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         self.toward = toward
         self.arrangement = arrangement
         self.scratch = scratch
+        self.beside = beside
+        self.side = side
+        self.between = between
+        self.layoutEdge = layoutEdge
+        self.swap = swap
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -138,6 +154,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
         case exactPath = "exact_path"
         case script, after, float, url, timeout, edge, drawer, cwd, command, step
         case toward, arrangement, scratch
+        case beside, side, between, swap
+        case layoutEdge = "layout_edge"
         case outliveParent = "outlive_parent"
     }
 }

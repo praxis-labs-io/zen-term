@@ -334,6 +334,7 @@ into it. The gutter around the cards stays uncovered and moves the window. The o
 release. The window performs the drop (`WindowWorkspacesCoordinator.connectHeaders`), behind the offline gate the
 keyboard move has: a slot takes the tab's own tiled pane through `PaneCanvasController.place`, and a drawer's or another
 tab's pane through `movePane`, as a drawer takes any pane, so the refusals are the keyboard move's. `TabPanelFrames` gives the frame a drawer takes once it opens.
+`pane.move` with `beside`, `between`, `swap` or `layout_edge` reaches the same slots (`ControlResponder+PaneSlot`).
 
 `NavDrags` runs a window's drags over the tab bar and the nav, of a pane, a tab or a workspace. At each move it hands
 the chip and row frames to `NavDropPlan`, a pure type that answers what shows, what a release does, and what a rest

@@ -57,4 +57,27 @@ struct ControlPaneMoveRefusalTests {
         #expect(PaneMove.Refusal.otherMachine("air").message.contains("air"))
         #expect(PaneMove.Refusal.otherMachine(nil).message.contains("this Mac"))
     }
+
+    @Test func aPlaceInALayoutIsOneWay_andBesideNeedsItsSide() {
+        #expect(refusal(ControlArgs(pane: 5, beside: 6)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, side: .left)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, between: [6])) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, toward: .up, beside: 6, side: .left)) == .badRequest)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, between: [6, 7])) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, scratch: true, layoutEdge: .left)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, beside: 6, side: .left)) == .notFound)
+        #expect(refusal(ControlArgs(pane: 5, between: [6, 7])) == .notFound)
+        #expect(refusal(ControlArgs(pane: 5, toward: .up, swap: 6)) == .badRequest)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, swap: 6)) == .badRequest)
+        #expect(refusal(ControlArgs(pane: 5, swap: 6)) == .notFound)
+        #expect(refusal(ControlArgs(tab: "w1.t2", pane: 5, layoutEdge: .left)) == .notFound)
+    }
+
+    @Test func eachPlacingRefusalHasItsCode() {
+        let codes = [PaneRearrangeRefusal.focusMode, .nothingToChange, .tooSmall, .drawer, .float].map {
+            ControlResponder.error($0, placing: 5).code
+        }
+        #expect(codes == [.refused, .refused, .failed, .badRequest, .badRequest])
+        #expect(ControlResponder.error(.nothingToChange, placing: 5).message == "Pane 5 is already in that place.")
+    }
 }
