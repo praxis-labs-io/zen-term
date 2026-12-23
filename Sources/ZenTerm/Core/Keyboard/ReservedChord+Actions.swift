@@ -129,6 +129,14 @@ extension ReservedChord {
         }
     }
 
+    // Runs over Scratch, on the pane in it.
+    var movesShownScratch: Bool {
+        switch self {
+        case .movePaneToScratch, .movePaneToLayout, .movePaneToFloat: true
+        default: false
+        }
+    }
+
     var opensPalette: Bool {
         switch self {
         case .toggleRepoPicker, .toggleCommandPalette, .toggleAgentPicker, .movePaneTo, .moveTabTo: return true

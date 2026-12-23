@@ -13,6 +13,8 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
     public let labels: [String: String]
     /// The terminal that started it, as `t7` or `machine/t7`. Nil: it has no parent.
     public let parent: String?
+    /// Whether it ends when its parent's program ends. Nil from a server that does not say.
+    public let endsWithParent: Bool?
     public let columns: Int
     public let rows: Int
     public let title: String?
@@ -74,6 +76,7 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         case exitCode = "exit_code"
         case endedByUser = "ended_by_user"
         case firstTask = "first_message"
+        case endsWithParent = "die_with_parent"
     }
 
     public init(from decoder: Decoder) throws {
@@ -86,6 +89,7 @@ public struct ServerTerminal: Decodable, Equatable, Sendable {
         cwd = try c.decode(String.self, forKey: .cwd)
         labels = try c.decode([String: String].self, forKey: .labels)
         parent = try c.decodeIfPresent(String.self, forKey: .parent)
+        endsWithParent = try c.decodeIfPresent(Bool.self, forKey: .endsWithParent)
         columns = try c.decode(Int.self, forKey: .columns)
         rows = try c.decode(Int.self, forKey: .rows)
         title = try c.decodeIfPresent(String.self, forKey: .title)

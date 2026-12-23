@@ -15,7 +15,7 @@ enum PaneMove {
         case float
     }
 
-    enum Refusal: Error, Equatable {
+    indirect enum Refusal: Error, Equatable {
         case float
         case sameTab, sameDrawer, sameScratch
         case onlyPane
@@ -29,6 +29,9 @@ enum PaneMove {
         case otherWindow
         case serverNeedsUpdate(machine: String?)
         case serverFailed(String)
+        case serverUnconfirmed
+        // The server had already made the pane end with its parent, and could not be set back.
+        case endsWithParentNow(after: Refusal)
         case gone
     }
 }
@@ -59,6 +62,8 @@ extension PaneMove.Refusal {
         case .serverNeedsUpdate(let machine):
             "ZenTerm Server on \(machine ?? "this Mac") is older than this app. Update it, then move the pane."
         case .serverFailed(let detail): "The server did not let the pane end with its parent: \(detail)"
+        case .serverUnconfirmed: "The server did not answer. The pane may already end with its parent."
+        case .endsWithParentNow(let refusal): "\(refusal.message) The pane now ends with its parent."
         case .gone: "The pane or the place it was going closed first."
         }
     }

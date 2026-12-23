@@ -7,7 +7,7 @@ import TerminalKit
 // `PaneFloatMove` turns it back.
 @MainActor
 struct FloatDock {
-    enum Refusal: Error, Equatable {
+    indirect enum Refusal: Error, Equatable {
         case notAgentFloat
         case notStarted
         case focusMode
@@ -15,6 +15,9 @@ struct FloatDock {
         case noRoom
         case serverNeedsUpdate(machine: String?)
         case serverFailed(String)
+        case serverUnconfirmed
+        // The server had already let the float outlive its parent, and could not be set back.
+        case outlivesParentNow(after: Refusal)
         case closed
     }
 
@@ -22,10 +25,11 @@ struct FloatDock {
     let workspaceMachine: String?
     let address: (TerminalSurface) -> String?
     let outliveParent: (String) async throws -> Void
+    let endWithParent: (String) async throws -> Void
 
     // The server call is the one step that fails for a reason the app cannot see first, so it runs before the float
-    // changes, and a float it refused stays as it was. A tab that fills while the call is
-    // out leaves a float that outlives its parent.
+    // changes, and a float it refused stays as it was. A float refused after it, by a tab that filled while the call was
+    // out, is set back to end with its parent.
     func dock(_ token: Int, in tab: TabController) async -> Refusal? {
         guard let float = tab.paneHandles.first(where: { $0.token == token }), float.location == .float,
             let surface = float.surface
@@ -38,10 +42,21 @@ struct FloatDock {
             try await outliveParent(at)
         } catch let error as ParentCallUnsupported {
             return .serverNeedsUpdate(machine: error.machine)
+        } catch is ParentCallUnconfirmed {
+            return .serverUnconfirmed
         } catch {
             return .serverFailed(error.localizedDescription)
         }
-        return tab.dock(float: token)
+        guard let late = tab.dock(float: token) else { return nil }
+        guard !float.record.outlivesParent else { return late }
+        do {
+            try await endWithParent(at)
+            return late
+        } catch {
+            guard tab.paneHandles.contains(where: { $0.token == token }) else { return late }
+            tab.updateRecord(pane: token) { $0.outlivesParent = true }
+            return .outlivesParentNow(after: late)
+        }
     }
 }
 
@@ -66,6 +81,9 @@ extension FloatDock.Refusal {
             "ZenTerm Server on \(machine ?? "this Mac")\(br)is older than this app.\(br)Update it, then dock the float."
         case .serverFailed(let detail):
             "The server did not let the float\(br)outlive its parent:\(br)\(detail)"
+        case .serverUnconfirmed: "The server did not answer.\(br)The float may already outlive its parent."
+        case .outlivesParentNow(let refusal):
+            "\(refusal.message(breakingAt: br))\(br)The float now outlives its parent."
         case .closed: "The float closed before it docked."
         }
     }

@@ -306,7 +306,8 @@ final class WindowControlCoordinator {
         let shown = c.paneHandles.first { $0.token == token }?.surfaceID
         let dock = FloatDock(
             workspaceMachine: workspace.machineID.map(MachineNames.name), address: { server.address(of: $0) },
-            outliveParent: { try await server.outliveParent($0) })
+            outliveParent: { try await server.outliveParent($0) },
+            endWithParent: { try await server.endWithParent($0) })
         let refusal = await dock.dock(token, in: c)
         guard refusal == nil, !owner.didTearDown else { return refusal }
         shown.map(owner.floats.hidePane)

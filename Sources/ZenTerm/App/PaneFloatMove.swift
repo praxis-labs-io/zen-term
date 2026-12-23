@@ -10,6 +10,7 @@ struct PaneFloatMove {
         var isFloat = false
         var isPage = false
         var parent: Int?
+        var outlivesParent = false
         var machine: String?
         var offlineMachine: String?
     }
@@ -20,6 +21,11 @@ struct PaneFloatMove {
         var machine: String?
         var isInThisWindow = true
         var hasAgent = true
+    }
+
+    struct Server {
+        let endWithParent: (String) async throws -> Void
+        let outliveParent: (String) async throws -> Void
     }
 
     // Each is nil for a pane that is not open.
@@ -39,25 +45,45 @@ struct PaneFloatMove {
         return .success(parent.tab)
     }
 
-    // The server call runs before the pane moves, so a pane it refused stays as it was. `move` decides again, since the
-    // parent can close while the call is out. The pane then stays put and ends with its parent, which `endsAgain` records.
+    // The server call runs before the pane moves, so a pane it refused stays as it was. The decision is made again after
+    // it, since the parent can close while the call is out, and a pane refused then is set back to outlive its parent.
     // A second request that was out at the same time finds the pane moved, and has what it asked for.
     func run(
-        _ token: Int, at address: String?, endWithParent: (String) async throws -> Void, endsAgain: () -> Void,
+        _ token: Int, at address: String?, on server: Server, recordOutlives: (Bool) -> Void,
         move: () -> Result<TabID, PaneMove.Refusal>
     ) async -> Result<TabID, PaneMove.Refusal> {
         if case .failure(let refusal) = target(of: token) { return .failure(refusal) }
         guard let address else { return .failure(.notStarted) }
+        let outlived = pane(token)?.outlivesParent == true
         do {
-            try await endWithParent(address)
+            try await server.endWithParent(address)
         } catch let error as ParentCallUnsupported {
             return .failure(.serverNeedsUpdate(machine: error.machine))
+        } catch is ParentCallUnconfirmed {
+            return .failure(.serverUnconfirmed)
         } catch {
             return .failure(.serverFailed(error.localizedDescription))
         }
-        endsAgain()
-        let moved = move()
-        if moved == .failure(.float), let parent = pane(token)?.parent.flatMap(parent) { return .success(parent.tab) }
-        return moved
+        let late: PaneMove.Refusal
+        switch target(of: token) {
+        case .failure(.float):
+            return pane(token)?.parent.flatMap(parent).map { .success($0.tab) } ?? .failure(.float)
+        case .failure(let refusal): late = refusal
+        case .success:
+            recordOutlives(false)
+            switch move() {
+            case .success(let tab): return .success(tab)
+            case .failure(let refusal): late = refusal
+            }
+        }
+        guard outlived else { return .failure(late) }
+        do {
+            try await server.outliveParent(address)
+            recordOutlives(true)
+            return .failure(late)
+        } catch {
+            recordOutlives(false)
+            return .failure(pane(token) == nil ? late : .endsWithParentNow(after: late))
+        }
     }
 }

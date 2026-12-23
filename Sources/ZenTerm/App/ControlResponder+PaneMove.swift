@@ -69,15 +69,18 @@ extension ControlResponder {
     }
 
     static func error(_ refusal: PaneMove.Refusal, moving token: Int) -> ControlError {
-        let code: ControlErrorCode =
-            switch refusal {
-            case .float, .page: .badRequest
-            case .sameTab, .sameDrawer, .sameScratch, .onlyPane, .otherMachine, .offline,
-                .focusMode, .noParent, .parentClosed, .parentAgentEnded, .otherWindow, .serverNeedsUpdate:
-                .refused
-            case .noRoom, .notStarted, .serverFailed: .failed
-            case .gone: .notFound
-            }
-        return ControlError(code, "Pane \(token) did not move. \(refusal.message)")
+        ControlError(code(of: refusal), "Pane \(token) did not move. \(refusal.message)")
+    }
+
+    private static func code(of refusal: PaneMove.Refusal) -> ControlErrorCode {
+        switch refusal {
+        case .float, .page: .badRequest
+        case .sameTab, .sameDrawer, .sameScratch, .onlyPane, .otherMachine, .offline,
+            .focusMode, .noParent, .parentClosed, .parentAgentEnded, .otherWindow, .serverNeedsUpdate:
+            .refused
+        case .noRoom, .notStarted, .serverFailed, .serverUnconfirmed: .failed
+        case .endsWithParentNow(let refusal): code(of: refusal)
+        case .gone: .notFound
+        }
     }
 }

@@ -29,6 +29,8 @@ struct ControlDockTests {
         #expect(code(.serverNeedsUpdate(machine: nil)) == .refused)
         #expect(code(.notStarted) == .failed)
         #expect(code(.serverFailed("down")) == .failed)
+        #expect(code(.serverUnconfirmed) == .failed)
+        #expect(code(.outlivesParentNow(after: .focusMode)) == .refused)
 
         let remote = ControlResponder.error(.serverNeedsUpdate(machine: "air"), docking: 3).message
         #expect(remote == "ZenTerm Server on air is older than this app. Update it, then dock the float.")

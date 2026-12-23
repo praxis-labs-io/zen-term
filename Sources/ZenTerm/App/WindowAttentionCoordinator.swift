@@ -33,6 +33,7 @@ final class WindowAttentionCoordinator {
     }
 
     func observeChanges() {
+        agents.onLiveChanged = { [weak owner] in owner?.workspacesCoordinator.liveAgentsChanged() }
         attention.onChange = { [weak owner] in
             guard let owner else { return }
             owner.attentionCoordinator.renderAttention()
@@ -371,10 +372,7 @@ final class WindowAttentionCoordinator {
             guard let owner else { return }
             let coordinator = owner.attentionCoordinator
             guard coordinator.agents.agents[surface]?.hasExited != true else { return }
-            if let status {
-                let name = status.app.map(AgentKey.listed)
-                coordinator.identifyAgent(surface, name: name, source: .status)
-            }
+            if let status { coordinator.identifyAgent(surface, name: status.app.map(AgentKey.listed), source: .status) }
             guard coordinator.agents.contains(surface) else { return }
             let previous = coordinator.agentStates.status(of: surface)
             coordinator.agentStates.noteStatus(status, of: surface)

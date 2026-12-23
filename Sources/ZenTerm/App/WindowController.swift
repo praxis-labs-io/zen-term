@@ -1579,7 +1579,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .closePane:
                 floats.close()
                 return
-            case .movePaneToScratch where floats.showsScratch, .movePaneToLayout where floats.showsScratch: break
+            case let move where floats.showsScratch && move.movesShownScratch: break
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
                 .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
                 .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneTo, .movePaneToNewTab, .movePaneToDrawer,

@@ -59,11 +59,11 @@ struct ControlPaneMoveRefusalTests {
     @Test func eachFloatRefusalHasItsCode() {
         let refusals: [PaneMove.Refusal] = [
             .page, .noParent, .parentClosed, .parentAgentEnded, .otherWindow, .serverNeedsUpdate(machine: nil),
-            .serverFailed("no"),
+            .serverFailed("no"), .serverUnconfirmed, .endsWithParentNow(after: .parentClosed),
         ]
         #expect(
             refusals.map { ControlResponder.error($0, moving: 5).code } == [
-                .badRequest, .refused, .refused, .refused, .refused, .refused, .failed,
+                .badRequest, .refused, .refused, .refused, .refused, .refused, .failed, .failed, .refused,
             ])
     }
 

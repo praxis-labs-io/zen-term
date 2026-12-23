@@ -106,4 +106,21 @@ final class AgentRosterTests: XCTestCase {
         XCTAssertEqual(AgentRoster.agentName(notifying: "aider.chat", listed: ["aider.chat"]), "aider.chat")
         XCTAssertNil(AgentRoster.agentName(notifying: "aider", listed: ["aider.chat"]))
     }
+
+    func test_onlyAnAgentStartingOrEnding_changesTheLiveOnes() {
+        let roster = AgentRoster()
+        var changes = 0
+        roster.onLiveChanged = { changes += 1 }
+
+        roster.identify(id, name: nil, source: .signal)
+        XCTAssertEqual(changes, 1)
+        roster.identify(id, name: "claude", source: .status)
+        roster.setMessage(id, "Running tests")
+        XCTAssertEqual(changes, 1)
+
+        roster.markExited(id, message: "Done")
+        XCTAssertEqual(changes, 2)
+        roster.drop(id)
+        XCTAssertEqual(changes, 2)
+    }
 }

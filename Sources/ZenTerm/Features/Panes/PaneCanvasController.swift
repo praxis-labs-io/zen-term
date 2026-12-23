@@ -470,6 +470,10 @@ final class PaneCanvasController: NSObject {
         refreshFloatControl(of: id, header)
     }
 
+    func refreshFloatControls() {
+        for (id, host) in hostByLeaf { host.header.map { refreshFloatControl(of: id, $0) } }
+    }
+
     // A pane no agent started, or whose parent agent is gone, has no float to move to.
     private func refreshFloatControl(of id: PaneID, _ header: PaneHeader) {
         header.setEnabled(tokenByLeaf[id].map { movesToFloat?($0) == true } ?? false, .moveToFloat)
@@ -705,7 +709,7 @@ final class PaneCanvasController: NSObject {
             }
             let id = mintPaneID()
             if let arrived = transit?.take(terminal) {
-                take(arrived, as: id)
+                take(arrived.moved(toFloat: false), as: id)
                 return .leaf(id)
             }
             cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD

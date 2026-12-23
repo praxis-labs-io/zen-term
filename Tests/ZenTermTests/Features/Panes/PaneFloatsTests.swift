@@ -38,16 +38,28 @@ final class PaneFloatsTests {
         #expect(floats.handles.allSatisfy { $0.location == .float })
     }
 
-    @Test func aPaneThatOutlivedItsParentEndsWithItAgain_onceItArrivesAsAFloat() throws {
+    @Test func aFloatThatOutlivesItsParentStillDoes_afterItFollowsAPaneToAnotherTab() throws {
         let token = floats.open(running: nil, cwd: nil, size: nil)
-        var docked = try #require(floats.release(token: token))
-        docked.record.parent = 7
-        docked.record.outlivesParent = true
+        floats.updateRecord(token: token) {
+            $0.parent = 7
+            $0.outlivesParent = true
+        }
 
-        floats.receive(docked)
+        floats.receive(try #require(floats.release(token: token)))
 
-        let record = try #require(floats.handles.first).record
-        #expect(record.parent == 7)
-        #expect(!record.outlivesParent)
+        #expect(try #require(floats.handles.first).record.outlivesParent)
+    }
+
+    @Test func aPaneAnotherMacDockedOutlivesItsParentHere_andOneItMovedToAFloatEndsWithIt() throws {
+        let token = floats.open(running: nil, cwd: nil, size: nil)
+        let float = try #require(floats.release(token: token))
+        let docked = float.moved(toFloat: false)
+        #expect(docked.record.outlivesParent)
+        #expect(!float.moved(toFloat: true).record.outlivesParent)
+
+        var tiled = docked
+        tiled.wasFloat = false
+        #expect(tiled.moved(toFloat: false).record.outlivesParent)
+        #expect(!tiled.moved(toFloat: true).record.outlivesParent)
     }
 }

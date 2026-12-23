@@ -1083,7 +1083,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
 - **Dock turns a float pane into a tiled pane.** `FloatDock` asks the terminal's server to
   let it outlive its parent (`TerminalServer.outliveParent`: `terminal.outlive_parent`, then the
   `zen.outlive-parent` label) before anything in the app changes, so a refusal leaves the float as
-  it was. A float on another machine than its workspace, and a tab in Focus Mode or with no room at
+  it was. `ParentCall` settles a lost answer from the terminal's own `die_with_parent`, the label is resent until it
+  lands while the pane is open, and a float refused after the call is set back. A float on another machine than its workspace, and a tab in Focus Mode or with no room at
   `PaneFloor`, are refused before that call. `TabController.dock` then hands the float's live
   surface to the tree: `PaneFloats.release` gives a `PaneInTransit` and
   `PaneCanvasController.receive` places it at `PaneSlot.rootEnd`. Nothing is released and nothing
@@ -1095,8 +1096,9 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   `PaneFloatMove` decides whether the parent is open here with an agent at or above it, and which tab
   holds the float. `WindowWorkspacesCoordinator.movePaneToFloat` asks the terminal's server to end it
   with its parent (`TerminalServer.endWithParent`: `terminal.end_with_parent`, then the label's removal)
-  and then runs `movePane`, which decides again. `PaneFloats.receive` clears the record's
-  `outlivesParent`, on this Mac and on another that applies the layout.
+  and decides again before it runs `movePane`. A move refused then sets the pane back to outlive its
+  parent. On another Mac that applies the layout, `PaneInTransit.moved(toFloat:)` gives the record the
+  same `outlivesParent`, for a dock and for a move to a float.
 - **Every silent no-op is a toast**, throttled at 3s per kind because held chords repeat.
 - **A surface stating current state is retracted when the cause clears.**
 - **A toast never takes the keyboard.** Its buttons answer clicks only;
