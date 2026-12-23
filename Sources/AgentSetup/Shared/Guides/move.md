@@ -196,7 +196,9 @@ zen workspace move api --dir down --by 2         # two places, or as far as the 
 
 - A workspace is a folder or a title, and your pane's own by default. It moves
   with its worktrees as one block, and stays among its machine's workspaces. A
-  worktree moves among its workspace's worktrees, and never leaves them.
+  worktree moves among its workspace's worktrees, and never leaves them. No verb
+  moves the worktrees of a closed workspace as a block. The user drags its row in
+  the sidebar.
 - `workspace move` prints that machine's workspaces, top first:
 
   ```json

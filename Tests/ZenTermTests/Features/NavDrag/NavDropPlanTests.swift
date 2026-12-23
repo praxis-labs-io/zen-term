@@ -151,6 +151,7 @@ struct NavDropPlanTests {
 
     @Test func aClosedWorkspacesRowTakesNothing() {
         #expect(plan(pane()).answer(at: at(row: 4)) == Plan.Answer())
+        #expect(plan(.tab(tabs[0], in: one)).answer(at: at(row: 4)) == Plan.Answer())
     }
 
     @Test func theSidebarAndTheTabBarCoverThePanes_whereNothingTakesTheDropToo() {
@@ -178,6 +179,29 @@ struct NavDropPlanTests {
         #expect(answer.drop == .step(step))
         #expect(answer.shows == .line(CGRect(x: 0, y: line - 1, width: 200, height: 2)))
         #expect(answer.holds == nil)
+    }
+
+    @Test(arguments: [
+        (4, 0.2, 0, Double?.none), (5, 0.8, 0, nil), (3, 0.2, -1, 190), (0, 0.2, -2, 100), (6, 0.8, 1, 310),
+    ])
+    func aClosedWorkspacesRow_dragsItsWholeBlock(over: Int, share: Double, step: Int, line: Double?) {
+        let answer = plan(.workspace(five, isWorktree: false)).answer(at: at(row: over, share))
+        #expect(answer.drop == (step == 0 ? nil : .step(step)))
+        #expect(answer.shows == line.map { .line(CGRect(x: 0, y: $0 - 1, width: 200, height: 2)) } ?? .nothing)
+        #expect(answer.holds == nil)
+    }
+
+    @Test func aWorktreeUnderAClosedWorkspace_neverLandsAboveItsHeadingOrOutsideItsBlock() {
+        let rows = [
+            Plan.Row(id: two, machine: nil, frame: Self.row(0), isHeading: true),
+            Plan.Row(id: two, machine: nil, frame: Self.row(1)), Plan.Row(id: three, machine: nil, frame: Self.row(2)),
+            Plan.Row(id: four, machine: nil, frame: Self.row(3)),
+        ]
+        let plan = plan(.workspace(three, isWorktree: true), rows: rows, peers: [[two], [three]])
+        #expect(plan.answer(at: at(row: 1, 0.2)).drop == .step(-1))
+        #expect(plan.answer(at: at(row: 1, 0.2)).shows == .line(CGRect(x: 0, y: 129, width: 200, height: 2)))
+        #expect(plan.answer(at: at(row: 0)) == Plan.Answer())
+        #expect(plan.answer(at: at(row: 3)) == Plan.Answer())
     }
 
     @Test func aWorkspaceCannotLandOutsideItsMachinesSection() {

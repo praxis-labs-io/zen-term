@@ -134,8 +134,8 @@ final class WorkspaceOrderTests: XCTestCase {
             repo(3, on: nil, at: "/b"), worktree(4, on: nil, of: "/b"), workspace(5),
         ]
 
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(1), by: 1, in: list)), [3, 4, 1, 2, 5])
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(5), by: -1, in: list)), [1, 2, 5, 3, 4])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(1)), by: 1, in: list)), [3, 4, 1, 2, 5])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(5)), by: -1, in: list)), [1, 2, 5, 3, 4])
     }
 
     func test_aMovedWorktree_reordersInsideItsBlock_andStopsAtTheBlocksEnds() {
@@ -144,19 +144,60 @@ final class WorkspaceOrderTests: XCTestCase {
             worktree(4, on: nil, of: "/a"), repo(5, on: nil, at: "/b"), worktree(6, on: nil, of: "/b"),
         ]
 
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(2), by: 1, in: list)), [1, 3, 2, 4, 5, 6])
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(2), by: .max, in: list)), [1, 3, 4, 2, 5, 6])
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(4), by: .min, in: list)), [1, 4, 2, 3, 5, 6])
-        XCTAssertNil(WorkspaceOrder.moving(id(2), by: -1, in: list), "it never goes above its workspace")
-        XCTAssertNil(WorkspaceOrder.moving(id(4), by: 1, in: list), "it never enters the block below")
-        XCTAssertNil(WorkspaceOrder.moving(id(6), by: -1, in: list), "it never enters the block above")
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(2)), by: 1, in: list)), [1, 3, 2, 4, 5, 6])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(2)), by: .max, in: list)), [1, 3, 4, 2, 5, 6])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(4)), by: .min, in: list)), [1, 4, 2, 3, 5, 6])
+        XCTAssertNil(WorkspaceOrder.moving(.workspace(id(2)), by: -1, in: list), "it never goes above its workspace")
+        XCTAssertNil(WorkspaceOrder.moving(.workspace(id(4)), by: 1, in: list), "it never enters the block below")
+        XCTAssertNil(WorkspaceOrder.moving(.workspace(id(6)), by: -1, in: list), "it never enters the block above")
     }
 
     func test_aWorktreeUnderAClosedWorkspace_reordersAmongItsPeers() {
         let list = [worktree(1, on: nil, of: "/a"), workspace(2), worktree(3, on: nil, of: "/a")]
 
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(3), by: -1, in: list)), [3, 2, 1])
-        XCTAssertNil(WorkspaceOrder.moving(id(1), by: -1, in: list))
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(3)), by: -1, in: list)), [3, 2, 1])
+        XCTAssertNil(WorkspaceOrder.moving(.workspace(id(1)), by: -1, in: list))
+    }
+
+    private func heading(_ folder: String, on machine: String? = nil) -> SidebarRowID {
+        .ghost(folder, machine: machine)
+    }
+
+    func test_aClosedWorkspacesRow_movesItsWorktreesAsOneBlock_andTheOrderHoldsFromTheLayoutsKeys() throws {
+        let list = [
+            workspace(1), worktree(2, on: nil, of: "/a"), worktree(3, on: nil, of: "/a"),
+            repo(4, on: nil, at: "/b"), worktree(5, on: nil, of: "/b"),
+        ]
+
+        let down = try XCTUnwrap(WorkspaceOrder.moving(heading("/a"), by: 1, in: list))
+        XCTAssertEqual(ids(down), [1, 4, 5, 2, 3])
+        XCTAssertEqual(ids(WorkspaceOrder.arranging(list, by: down.map(\.key))), [1, 4, 5, 2, 3])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(heading("/a"), by: -1, in: list)), [2, 3, 1, 4, 5])
+        XCTAssertNil(WorkspaceOrder.moving(heading("/a"), by: 1, in: down), "it stops at the section's end")
+    }
+
+    func test_aClosedWorkspacesRow_movesOnlyTheBlockOnItsOwnMachine() {
+        let list = [
+            worktree(1, on: "air", of: "/a"), worktree(2, on: nil, of: "/a"), workspace(3),
+            repo(4, on: "air", at: "/b"),
+        ]
+
+        XCTAssertEqual(ids(WorkspaceOrder.moving(heading("/a"), by: 1, in: list)), [1, 3, 2, 4])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(heading("/a", on: "air"), by: 1, in: list)), [4, 2, 3, 1])
+    }
+
+    func test_onlyAnOpenWorktreesRow_staysInItsBlock() {
+        let list = [repo(1, on: nil, at: "/a"), worktree(2, on: nil, of: "/a"), worktree(3, on: nil, of: "/b")]
+
+        XCTAssertTrue(WorkspaceOrder.staysInBlock(.workspace(id(2)), in: list))
+        XCTAssertTrue(WorkspaceOrder.staysInBlock(.workspace(id(3)), in: list))
+        XCTAssertFalse(WorkspaceOrder.staysInBlock(.workspace(id(1)), in: list))
+        XCTAssertFalse(WorkspaceOrder.staysInBlock(heading("/b"), in: list))
+    }
+
+    func test_aClosedWorkspacesRow_namesNothingOnceItsLastWorktreeCloses() {
+        XCTAssertNil(WorkspaceOrder.member(at: heading("/a"), in: [workspace(1)]))
+        XCTAssertNil(WorkspaceOrder.moving(heading("/a"), by: 1, in: [workspace(1), workspace(2)]))
     }
 
     func test_aSecondWorkspaceAtAFolder_opensBesideTheFirst_andMovesAsTheRowItIs() {
@@ -165,7 +206,7 @@ final class WorkspaceOrderTests: XCTestCase {
             second, to: [repo(1, on: nil, at: "/a"), worktree(2, on: nil, of: "/a"), repo(3, on: nil, at: "/b")])
 
         XCTAssertEqual(WorkspaceOrder(list).navigableWorkspaces, [id(1), id(2), id(4), id(3)])
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(4), by: 1, in: list)), [1, 2, 3, 4])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(4)), by: 1, in: list)), [1, 2, 3, 4])
     }
 
     func test_aMove_stopsAtTheEndsOfItsMachinesSection_andLeavesTheOtherMachinesAlone() {
@@ -174,11 +215,11 @@ final class WorkspaceOrderTests: XCTestCase {
             repo(4, on: nil, at: "/d"), repo(5, on: "air", at: "/e"),
         ]
 
-        XCTAssertNil(WorkspaceOrder.moving(id(2), by: -1, in: list))
-        XCTAssertNil(WorkspaceOrder.moving(id(5), by: 1, in: list))
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(2), by: 1, in: list)), [1, 4, 3, 2, 5])
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(1), by: .max, in: list)), [3, 2, 5, 4, 1])
-        XCTAssertEqual(ids(WorkspaceOrder.moving(id(5), by: .min, in: list)), [5, 2, 1, 4, 3])
+        XCTAssertNil(WorkspaceOrder.moving(.workspace(id(2)), by: -1, in: list))
+        XCTAssertNil(WorkspaceOrder.moving(.workspace(id(5)), by: 1, in: list))
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(2)), by: 1, in: list)), [1, 4, 3, 2, 5])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(1)), by: .max, in: list)), [3, 2, 5, 4, 1])
+        XCTAssertEqual(ids(WorkspaceOrder.moving(.workspace(id(5)), by: .min, in: list)), [5, 2, 1, 4, 3])
     }
 
     func test_arrangingByAnotherWritersList_leavesAWorkspaceItDoesNotNameInItsPlace() {

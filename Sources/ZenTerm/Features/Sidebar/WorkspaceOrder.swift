@@ -78,22 +78,39 @@ struct WorkspaceOrder {
         return added
     }
 
-    // What `id` reorders among: its machine's blocks for a workspace, its block's worktrees for a worktree.
-    static func peers(of id: WorkspaceID, in workspaces: [WorkspaceController]) -> [[WorkspaceController]] {
-        guard let moved = workspaces.first(where: { $0.id == id }) else { return [] }
+    // The open workspace a row stands for. A closed workspace's row stands for the first worktree under it.
+    static func member(at row: SidebarRowID, in workspaces: [WorkspaceController]) -> WorkspaceController? {
+        switch row {
+        case .workspace(let id): return workspaces.first { $0.id == id }
+        case .ghost(let folder, let machine):
+            return workspaces.first { $0.machineID == machine && groupFolder(of: $0) == folder }
+        }
+    }
+
+    // Whether a row is an open worktree, which never leaves its block.
+    static func staysInBlock(_ row: SidebarRowID, in workspaces: [WorkspaceController]) -> Bool {
+        guard case .workspace = row else { return false }
+        return member(at: row, in: workspaces)?.origin != nil
+    }
+
+    // What a row reorders among: its block's worktrees for a worktree, its machine's blocks for any other.
+    static func peers(of row: SidebarRowID, in workspaces: [WorkspaceController]) -> [[WorkspaceController]] {
+        guard let moved = member(at: row, in: workspaces) else { return [] }
         let blocks = blocks(of: workspaces.filter { $0.machineID == moved.machineID })
-        guard moved.origin != nil else { return blocks }
-        let block = blocks.first { $0.contains { $0.id == id } } ?? []
+        guard staysInBlock(row, in: workspaces) else { return blocks }
+        let block = blocks.first { $0.contains { $0 === moved } } ?? []
         return block.filter { $0.origin != nil }.map { [$0] }
     }
 
-    // The list with `id` moved `step` places down among its peers, up when negative, as far as the last of them. Nil
-    // when it is already there.
+    // The list with what `row` stands for moved `step` places down among its peers, up when negative, as far as the
+    // last of them. Nil when it is already there.
     static func moving(
-        _ id: WorkspaceID, by step: Int, in workspaces: [WorkspaceController]
+        _ row: SidebarRowID, by step: Int, in workspaces: [WorkspaceController]
     ) -> [WorkspaceController]? {
-        var peers = peers(of: id, in: workspaces)
-        guard let from = peers.firstIndex(where: { $0.contains { $0.id == id } }) else { return nil }
+        var peers = peers(of: row, in: workspaces)
+        guard let member = member(at: row, in: workspaces),
+            let from = peers.firstIndex(where: { $0.contains { $0 === member } })
+        else { return nil }
         let to = from + min(max(step, -from), peers.count - 1 - from)
         guard to != from else { return nil }
         peers.insert(peers.remove(at: from), at: to)

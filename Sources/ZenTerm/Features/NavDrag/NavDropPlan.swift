@@ -8,6 +8,7 @@ struct NavDropPlan {
         // `opensTabHere` is false for a pane whose new tab in its own workspace would hold what its tab does.
         case pane(in: WorkspaceID, opensTabHere: Bool)
         case tab(TabID, in: WorkspaceID)
+        // A closed workspace goes by the first worktree under its heading row, and is no worktree itself.
         case workspace(WorkspaceID, isWorktree: Bool)
     }
 

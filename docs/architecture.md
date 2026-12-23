@@ -667,7 +667,8 @@ the last toggle on this Mac, kept in its defaults, so it lasts across launches.
   parent is closed. A group is a folder on one machine. A new member joins the list after the group's last one
   (`WorkspaceOrder.adding`), so the group holds its place as members close and reopen. A workspace with no config
   entry is never in a group. Move Workspace Up and Down and `workspace.move` reorder the list by whole groups, inside
-  one machine's section, and a worktree among its group's worktrees (`WorkspaceOrder.moving`). The list's order is the layout document's, so it reaches a restart
+  one machine's section, and a worktree among its group's worktrees (`WorkspaceOrder.moving`).
+  A drag of a ghost row moves its group. No command or verb does. The list's order is the layout document's, so it reaches a restart
   and every other Mac. `navigableWorkspaces` skips ghosts, and with folded machines skipped
   drives the sidebar's numbers, ⌘⌃1…9, ⌘⌃[ ], the Command Palette's Select Workspace entries,
   attention card shortcuts and a close's landing (falling back to full order only when no unfolded

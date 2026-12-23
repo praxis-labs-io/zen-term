@@ -14,7 +14,7 @@ extension ControlResponder {
             if let machine, place.window.offline.offlineState(workspace) != nil {
                 return .failure(ControlError(.refused, OfflineRefusal.message(machine)))
             }
-            guard place.window.workspacesCoordinator.moveWorkspace(place.id, by: step) else {
+            guard place.window.workspacesCoordinator.moveWorkspace(.workspace(place.id), by: step) else {
                 let end = step < 0 ? "first" : "last"
                 let among =
                     workspace.origin.map { "among the worktrees of \($0.parent.title)" }

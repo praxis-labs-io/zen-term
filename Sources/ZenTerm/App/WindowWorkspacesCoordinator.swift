@@ -118,13 +118,13 @@ final class WindowWorkspacesCoordinator {
     func moveActiveWorkspace(_ step: Int) {
         let workspace = owner.activeWorkspace
         guard !owner.offline.refuses(workspace, .move) else { return }
-        moveWorkspace(workspace.id, by: step)
+        moveWorkspace(.workspace(workspace.id), by: step)
     }
 
     // False when it is already at that end of its machine's section.
     @discardableResult
-    func moveWorkspace(_ id: WorkspaceID, by step: Int) -> Bool {
-        guard let moved = WorkspaceOrder.moving(id, by: step, in: owner.workspaces) else { return false }
+    func moveWorkspace(_ row: SidebarRowID, by step: Int) -> Bool {
+        guard let moved = WorkspaceOrder.moving(row, by: step, in: owner.workspaces) else { return false }
         Log.info("workspace moved", category: .workspace)
         arrange(moved)
         return true
