@@ -109,6 +109,18 @@ The opening is the most expressive moment. Share easing and rhythm, not identica
 
 A new action settles or supersedes the previous transition. No double entrance, layout jump or late completion that resets selection. Respect ZenTerm's effective Reduce Motion setting: immediate usable content, no looping, particles, spatial transitions or automatic switches. Pause ambient work when hidden. Release timers, observers, animations and example pages on exit.
 
+## Showcase: shared presentation
+
+Onboarding is the first use of Showcase. Build these pieces in the ZenTerm chrome as native views composed in Swift:
+
+- **Shell:** full-window presentation, background, focus transfer and restoration, dismissal and animation cleanup. Accept a content view and optional controls. A single composition can fit the window or scroll when it needs more room. Neither requires a stepper, a footer or a separate welcome screen.
+- **Brand stage:** the icon, particles, ribbons, glimmer and glow. The caller supplies the title, supporting copy and actions and can choose a shorter entrance. The stage knows nothing about the next screen.
+- **Shared treatments:** scoped typography, dimensional actions, assembly and transition motion, and a demonstration area for native components with isolated sample data.
+
+Onboarding owns the six steps, navigation, progress dots, persistence, launch policy, replay, example sequences and agent setup. Keep these dependencies out of Showcase. A future What's New presentation can compose one branded page with optional demonstrations and scrolling, without constructing an onboarding coordinator. Release selection, content and when to interrupt the user belong to that feature.
+
+Build only what onboarding uses in this epic. No What's New screen, release trigger, generic page builder, content schema or remote delivery system.
+
 ## Model and boundaries
 
 - A window-local coordinator owns welcome, step, direction, example selections, pending integrations and exit. A single navigation path handles Continue, Back, Skip, finish and replay. Do not add sample windows, tabs, panes, agents, alerts or sessions to the live workspace model, persistence, control socket or restoration.
@@ -120,8 +132,8 @@ A new action settles or supersedes the previous transition. No double entrance, 
 
 Each entry is one reviewable change. Keep the first-run trigger disabled until the flow is complete.
 
-1. **Onboarding host and navigation.** Done when a full-window host can be opened on demand, a fixture-only coordinator handles the six steps and exit, and shared heading, footer, motion, focus and cancellation behavior are in place.
-2. **Welcome and handoff.** Done when the icon, particle reveal, idle state, Inter assets and license, Get Started and reduced-motion alternative work, and no demo plays behind the welcome.
+1. **Showcase shell and onboarding navigation.** Done when the shell hosts a native composition with or without scrolling and no required navigation, and the onboarding coordinator supplies the six steps, footer and exit. Focus restoration and motion cleanup work independently of the stepper.
+2. **Showcase brand stage and welcome handoff.** Done when the reusable stage accepts caller-supplied copy and actions, the icon, particle reveal, idle state, Inter assets and license and reduced-motion alternative are in place, and onboarding starts its first demo only after Get Started.
 3. **Workspaces and machines.** Done when local and remote examples remember tabs, both axes are correct and the injected-clock loop pauses and resumes without moving the tab bar.
 4. **Tools.** Done when the native pane, tab and toolbar host the two sample tools, with minimize, restore, overlapping swap and Scratch docking.
 5. **Pickers.** Done when all three real picker presentations filter sample data, show current shortcuts and transition in place without performing live actions.
