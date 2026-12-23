@@ -34,7 +34,7 @@ Only Continue and Back change steps. Demos don't gate progress. Skip Setup leave
 Use the production app icon, centered, with the mark and type as one composition. Show **Welcome to ZenTerm**, then **One workspace for you and your agents.** A dimensional **Get Started** button waits for a click or Return. No timeout and no other action required. The workspace loop must not start behind the welcome.
 
 - Particles converge on the strokes of the mark as two ribbons meet behind it. The icon resolves around the mark, settles with a small overshoot, then catches one diagonal glimmer and a highlight on the upper corner.
-- The title and subtitle follow the icon. The button arrives last. Hold the finished composition. Keep the ribbons and halo at their final size throughout. Fade them in and move the ribbon curves around a fixed meeting point behind the icon. At rest, slow, low-amplitude waves and particles changing brightness, not a repeated entrance. Let the background extend behind the text without a visible cutoff.
+- The title and subtitle follow the icon. The button arrives last. Hold the finished composition. Keep the ribbons and halo at their final size throughout. Fade them in as a wave travels along each ribbon toward the fixed meeting point behind the icon. Give the crests a distinct rise and fall during the icon reveal, then ease into the idle drift. At rest, slow, low-amplitude waves and particles changing brightness, not a repeated entrance. Let the background extend behind the text without a visible cutoff.
 - Get Started dissolves the composition. Carry the accent glow into the workspace entrance and let it fade. No persistent splash effects on later steps.
 
 ### Shared layout

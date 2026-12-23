@@ -279,8 +279,11 @@ function greet(startWorkspace) {
   function drift(now) {
     if (!splash.isConnected || motionPreference.matches) return;
     loop = requestAnimationFrame(drift);
-    const t = ((now - born) / 1000 - 2.6) * 0.43;
-    if (t < 0 || now - last < 40) return;
+    const age = (now - born) / 1000;
+    const t = Math.max(0, (age - 2.6) * 0.43);
+    if (age >= 5.6 && now - last < 40) return;
+    const envelope = Math.sin(Math.PI * Math.min(1, age / 5.6)) ** 2;
+    const heave = 24 * envelope * Math.sin(2.65 * age + 0.45);
     last = now;
     const mix = Math.min(1, t / 2.3),
       strength = 0.31 * mix * mix * (3 - 2 * mix);
@@ -293,9 +296,13 @@ function greet(startWorkspace) {
       const q = i / 25,
         k = q - 0.5;
       const y = 150 + q * 144 + strength * (64 * sweep + 78 * k * fold);
-      const crest = -40 + q * 370 + strength * (118 * lift - 220 * k * (1 + fold) + 64 * tilt);
-      const trough = 425 - q * 230 + strength * (96 * sin(0.94 * t + 2) + 185 * k * (1 + sweep));
-      const bend = 210 - 58 * q + strength * (42 * sin(t + q * 2.2) + 36 * k * lift + 42 * tilt);
+      const phase = age * 2.65 - k * 0.7;
+      const crest = -40 + q * 370 + strength * (118 * lift - 220 * k * (1 + fold) + 64 * tilt)
+        + envelope * 48 * sin(phase);
+      const trough = 425 - q * 230 + strength * (96 * sin(0.94 * t + 2) + 185 * k * (1 + sweep))
+        + envelope * 32 * sin(phase - 1.35) - heave;
+      const bend = 210 - 58 * q + strength * (42 * sin(t + q * 2.2) + 36 * k * lift + 42 * tilt)
+        + envelope * 20 * sin(phase - 2.85) - heave;
       const pivot = 346 + strength * (58 * fold + 18 * sin(t + q));
       el.setAttribute(
         "d",
