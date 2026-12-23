@@ -31,11 +31,12 @@ extension ControlResponder {
 
     static func error(_ refusal: FloatDock.Refusal, docking token: Int) -> ControlError {
         switch refusal {
+        case .outlivesParentNow(let late): ControlError(error(late, docking: token).code, refusal.message)
         case .notAgentFloat:
             ControlError(.badRequest, "Pane \(token) is not an agent float, and pane.dock docks only those.")
         case .closed: ControlError(.notFound, "Pane \(token) closed before it docked.")
         case .otherMachine, .noRoom, .focusMode, .serverNeedsUpdate: ControlError(.refused, refusal.message)
-        case .notStarted, .serverFailed: ControlError(.failed, refusal.message)
+        case .notStarted, .serverFailed, .serverUnconfirmed: ControlError(.failed, refusal.message)
         }
     }
 }

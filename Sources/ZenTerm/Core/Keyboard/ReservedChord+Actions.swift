@@ -35,6 +35,7 @@ extension ReservedChord {
         case .movePaneToDrawer(.right): return "move_pane_to_right_drawer"
         case .movePaneToScratch: return "move_pane_to_scratch"
         case .movePaneToLayout: return "move_pane_to_layout"
+        case .movePaneToFloat: return "move_pane_to_float"
         case .toggleBottomDrawer: return "toggle_bottom_drawer"
         case .toggleRightDrawer: return "toggle_right_drawer"
         case .toggleZoom: return "toggle_focus_mode"
@@ -106,7 +107,7 @@ extension ReservedChord {
             .newTab, .newWindow, .selectTab,
             .prevTab, .nextTab, .moveTabLeft, .moveTabRight, .renameTab,
             .rearrangePanes, .movePaneTo, .moveTabTo, .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch,
-            .movePaneToLayout,
+            .movePaneToLayout, .movePaneToFloat,
             .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .fillScreen,
             .toggleSidebar,
             .focusSidebar, .peekSidebar, .prevPane, .nextPane,
@@ -125,6 +126,14 @@ extension ReservedChord {
             .keepAwakeForOneHour, .keepAwakeWithDisplay, .newPage, .clearPageHistory,
             .dockFloat:
             return false
+        }
+    }
+
+    // Runs over Scratch, on the pane in it.
+    var movesShownScratch: Bool {
+        switch self {
+        case .movePaneToScratch, .movePaneToLayout, .movePaneToFloat: true
+        default: false
         }
     }
 
@@ -223,6 +232,7 @@ extension ReservedChord {
         case "move_pane_to_right_drawer": self = .movePaneToDrawer(.right)
         case "move_pane_to_scratch": self = .movePaneToScratch
         case "move_pane_to_layout": self = .movePaneToLayout
+        case "move_pane_to_float": self = .movePaneToFloat
         case "keep_awake": self = .keepAwake
         case "keep_awake_off": self = .turnOffKeepAwake
         case "keep_awake_until_agents_finish": self = .keepAwakeUntilAgentsFinish

@@ -119,7 +119,8 @@ final class PaneFloats: NSObject {
         let entry = entries.remove(at: index)
         return PaneInTransit(
             content: .terminal(entry.surface), token: token, surfaceID: entry.surfaceID,
-            cwd: entry.surface.currentDirectory ?? entry.cwd, record: entry.record, launch: entry.launch)
+            cwd: entry.surface.currentDirectory ?? entry.cwd, record: entry.record, launch: entry.launch, wasFloat: true
+        )
     }
 
     func receive(_ float: PaneInTransit) {

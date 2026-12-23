@@ -15,6 +15,7 @@ final class FloatDockTests {
     private var spawned: [RecordingSurface] = []
     private var addresses: [ObjectIdentifier: String] = [:]
     private var outlived: [String] = []
+    private var restored: [String] = []
     private var released: [SurfaceID] = []
     private let attention = AttentionStore()
     private var controller: TabController?
@@ -67,13 +68,19 @@ final class FloatDockTests {
     }
 
     private func dock(
-        _ token: Int, in tab: TabController, workspaceMachine: String? = nil, failing error: Error? = nil
+        _ token: Int, in tab: TabController, workspaceMachine: String? = nil, failing error: Error? = nil,
+        restoring restoreError: Error? = nil, during call: (() -> Void)? = nil
     ) async -> FloatDock.Refusal? {
         let dock = FloatDock(
             workspaceMachine: workspaceMachine, address: { [weak self] in self?.address($0) },
             outliveParent: { [weak self] address in
                 if let error { throw error }
+                call?()
                 self?.outlived.append(address)
+            },
+            endWithParent: { [weak self] address in
+                if let restoreError { throw restoreError }
+                self?.restored.append(address)
             })
         return await dock.dock(token, in: tab)
     }
@@ -158,7 +165,7 @@ final class FloatDockTests {
         let tab = mountTab(Self.leaf("t1"))
         let token = try openFloat(at: "t9", in: tab)
 
-        let refusal = await dock(token, in: tab, failing: OutliveParentUnsupported(machine: nil))
+        let refusal = await dock(token, in: tab, failing: ParentCallUnsupported(machine: nil))
 
         #expect(refusal == .serverNeedsUpdate(machine: nil))
         #expect(refusal?.message.contains("Update") == true)
@@ -169,6 +176,47 @@ final class FloatDockTests {
         let float = try #require(tab.paneHandles.first { $0.token == token })
         #expect(float.location == .float)
         #expect(!float.record.outlivesParent)
+    }
+
+    @Test func aFloatRefusedAfterTheServerAnswersEndsWithItsParentAgain() async throws {
+        let tab = mountTab(.split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")))
+        let token = try openFloat(at: "t9", in: tab)
+
+        #expect(await dock(token, in: tab, during: { tab.toggleZoom() }) == .focusMode)
+
+        #expect(restored == ["t9"])
+        #expect(tab.paneHandles.first { $0.token == token }?.record.outlivesParent == false)
+    }
+
+    @Test func aFloatThatCannotBeSetBackIsRecordedAsOutlivingItsParent_andTheRefusalSaysSo() async throws {
+        let tab = mountTab(.split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")))
+        let token = try openFloat(at: "t9", in: tab)
+
+        let refusal = await dock(token, in: tab, restoring: ServerDown(), during: { tab.toggleZoom() })
+
+        #expect(refusal == .outlivesParentNow(after: .focusMode))
+        #expect(refusal?.message.hasSuffix("The float now outlives its parent.") == true)
+        #expect(tab.paneHandles.first { $0.token == token }?.record.outlivesParent == true)
+    }
+
+    @Test func aSetBackWhoseAnswerWasLostKeepsTheFloatFromClosingWithItsParent() async throws {
+        let tab = mountTab(.split(axis: .vertical, ratio: 0.5, a: Self.leaf("t1"), b: Self.leaf("t2")))
+        let token = try openFloat(at: "t9", in: tab)
+
+        let refusal = await dock(token, in: tab, restoring: ParentCallUnconfirmed(), during: { tab.toggleZoom() })
+
+        #expect(refusal == .serverUnconfirmed)
+        #expect(tab.paneHandles.first { $0.token == token }?.record.outlivesParent == true)
+    }
+
+    @Test func aDockWhoseAnswerWasLostSaysTheFloatMayOutliveItsParent() async throws {
+        let tab = mountTab(Self.leaf("t1"))
+        let token = try openFloat(at: "t9", in: tab)
+
+        let refusal = await dock(token, in: tab, failing: ParentCallUnconfirmed())
+
+        #expect(refusal == .serverUnconfirmed)
+        #expect(refusal?.message.contains("may already outlive its parent") == true)
     }
 
     @Test func aFloatOnAnotherMachineIsRefused_beforeTheServerHearsOfIt() async throws {

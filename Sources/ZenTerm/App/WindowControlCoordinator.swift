@@ -12,6 +12,7 @@ import WorktreeKit
 final class WindowControlCoordinator {
     private unowned let owner: WindowController
     private let reattachments: PaneReattachments
+    private let docks = PaneParentRequests<FloatDock.Refusal?>()
 
     // Another writer's document says which panes leave, so a parent it removes never closes the children it keeps.
     var appliesElsewhere = false
@@ -153,6 +154,13 @@ final class WindowControlCoordinator {
         while let current = next, seen.insert(current).inserted, let found = familyPane(token: current) {
             if found.window.runsAgent(found.pane) { return current }
             next = found.pane.record.parent
+        }
+        return nil
+    }
+
+    func familyPlace(token: Int) -> (window: WindowController, tab: TabID)? {
+        for window in familyWindows {
+            if let found = window.pane(token: token) { return (window, found.tab) }
         }
         return nil
     }
@@ -299,8 +307,9 @@ final class WindowControlCoordinator {
         let shown = c.paneHandles.first { $0.token == token }?.surfaceID
         let dock = FloatDock(
             workspaceMachine: workspace.machineID.map(MachineNames.name), address: { server.address(of: $0) },
-            outliveParent: { try await server.outliveParent($0) })
-        let refusal = await dock.dock(token, in: c)
+            outliveParent: { try await server.outliveParent($0) },
+            endWithParent: { try await server.endWithParent($0) })
+        let refusal = await docks.run(token) { _ in await dock.dock(token, in: c) }
         guard refusal == nil, !owner.didTearDown else { return refusal }
         shown.map(owner.floats.hidePane)
         owner.attentionCoordinator.renderAgents()

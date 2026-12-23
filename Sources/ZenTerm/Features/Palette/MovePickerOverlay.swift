@@ -31,6 +31,8 @@ final class MovePickerOverlay: PaletteOverlay {
         switch target {
         case .pane(.drawer(let edge, _)): .process(.place(MoveDestinations.title(of: edge), symbol: edge.symbol))
         case .pane(.scratch): .process(.place(MoveDestinations.scratchTitle, symbol: ToolFloat.scratch.icon))
+        case .pane(.float):
+            .process(.place(MoveDestinations.floatTitle, symbol: PaneHeader.Control.floatSymbol))
         case .pane: .process(.tab)
         case .workspace: .process(.workspace)
         }

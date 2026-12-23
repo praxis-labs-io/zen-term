@@ -128,6 +128,9 @@ final class TabController: NSObject {
     var onHeaderControl: ((ReservedChord) -> Void)? {
         didSet { paneCanvas.onHeaderControl = onHeaderControl }
     }
+    var movesToFloat: ((Int) -> Bool)? {
+        didSet { paneCanvas.movesToFloat = movesToFloat }
+    }
 
     var running: (SurfaceID, TerminalSurface) -> PaneIdentity.Running = { PaneIdentity.running(in: $1) } {
         didSet { paneCanvas.running = running }
@@ -563,7 +566,7 @@ final class TabController: NSObject {
     func restoreFloats(_ floats: [LayoutDocument.Float], in area: NSSize, transit: LayoutTransit? = nil) {
         for float in floats {
             if let arrived = transit?.take(float.pane) {
-                paneFloats.receive(arrived)
+                paneFloats.receive(arrived.moved(toFloat: true))
                 continue
             }
             let token = openFloatPane(
@@ -1313,6 +1316,8 @@ final class TabController: NSObject {
     private func drawerContent(_ surface: TerminalSurface, id: SurfaceID, named name: String?) -> PaneHeader.Content {
         PaneIdentity.header(named: name, running: running(id, surface), directory: surface.currentDirectory)
     }
+
+    func refreshFloatControls() { paneCanvas.refreshFloatControls() }
 
     func refreshHeaders() {
         paneCanvas.refreshHeaders()

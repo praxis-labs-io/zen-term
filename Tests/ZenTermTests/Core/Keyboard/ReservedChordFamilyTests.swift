@@ -31,4 +31,12 @@ struct ReservedChordFamilyTests {
         #expect(!ReservedChord.toggleToolFloat("btop").isEditableInSettings)
         #expect(ReservedChord.toggleToolFloat("btop").surfaces.contains(.palette))
     }
+
+    @Test func theDirectMovesAPaneInScratchTakesRunWhileItShows() {
+        let moves = ReservedChord.everyAction.filter(\.movesShownScratch)
+        #expect(
+            moves.map(\.actionToken).sorted() == [
+                "move_pane_to_float", "move_pane_to_layout", "move_pane_to_scratch",
+            ])
+    }
 }

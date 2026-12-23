@@ -238,7 +238,7 @@ public final class TerminalServer {
                 do {
                     try await connection.label(address, labels)
                     sent = (address, labels)
-                } catch let error as ServerError where Self.isWaitedOut(error) && links[link.key] === link {
+                } catch let error as ServerError where Self.canResendLabels(after: error) && links[link.key] === link {
                     let delay = attachRetryDelays[min(attempt, attachRetryDelays.count - 1)]
                     attempt += 1
                     try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -938,6 +938,12 @@ public final class TerminalServer {
     private static func isWaitedOut(_ error: ServerError) -> Bool {
         if case .refused(kind: "unavailable", _, _) = error { return true }
         return isLinkDown(error)
+    }
+
+    // Setting a label twice changes nothing, so one whose answer never came is sent again.
+    static func canResendLabels(after error: ServerError) -> Bool {
+        if case .timedOut = error { return true }
+        return isWaitedOut(error)
     }
 
     private static func isLinkDown(_ error: ServerError) -> Bool {

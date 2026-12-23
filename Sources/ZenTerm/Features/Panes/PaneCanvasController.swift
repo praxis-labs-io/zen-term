@@ -95,6 +95,7 @@ final class PaneCanvasController: NSObject {
     var onZoomEnded: (() -> Void)?
 
     var onHeaderControl: ((ReservedChord) -> Void)?
+    var movesToFloat: ((Int) -> Bool)?
     // The token is nil once the pane has gone, which ends its drag.
     var onHeaderDrag: ((Int?, DragHandle.Phase, NSPoint) -> Void)?
 
@@ -365,7 +366,7 @@ final class PaneCanvasController: NSObject {
         guard let surface = registry.surface(for: id) else { return NSView() }
         let header = PaneHeader(
             content: headerContent(of: id, surface),
-            controls: [.splitHorizontal, .splitVertical, .focusMode, .close],
+            controls: [.moveToFloat, .splitHorizontal, .splitVertical, .focusMode, .close],
             onControl: { [weak self] control in
                 self?.focus(id)
                 control.chord.map { self?.onHeaderControl?($0) }
@@ -386,6 +387,7 @@ final class PaneCanvasController: NSObject {
         host.backgroundOverride = surface.backgroundOverride
         hostByLeaf[id] = host
         refreshHeaderControls(of: id, host)
+        refreshFloatControl(of: id, header)
         host.header?.onDrag = { [weak self] phase, point in
             self?.onHeaderDrag?(self?.tokenByLeaf[id], phase, point)
         }
@@ -465,6 +467,16 @@ final class PaneCanvasController: NSObject {
         }
         guard let header = hostByLeaf[id]?.header, let surface = registry.surface(for: id) else { return }
         header.content = headerContent(of: id, surface)
+        refreshFloatControl(of: id, header)
+    }
+
+    func refreshFloatControls() {
+        for (id, host) in hostByLeaf { host.header.map { refreshFloatControl(of: id, $0) } }
+    }
+
+    // A pane no agent started, or whose parent agent is gone, has no float to move to.
+    private func refreshFloatControl(of id: PaneID, _ header: PaneHeader) {
+        header.setEnabled(tokenByLeaf[id].map { movesToFloat?($0) == true } ?? false, .moveToFloat)
     }
 
     var hostsForTesting: [PaneID: PanelHostView] { hostByLeaf }
@@ -697,7 +709,7 @@ final class PaneCanvasController: NSObject {
             }
             let id = mintPaneID()
             if let arrived = transit?.take(terminal) {
-                take(arrived, as: id)
+                take(arrived.moved(toFloat: false), as: id)
                 return .leaf(id)
             }
             cwdByLeaf[id] = terminal.cwd.map { URL(fileURLWithPath: $0) } ?? fallbackCWD

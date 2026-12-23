@@ -182,7 +182,9 @@ final class TabRearrangeTests {
         case .otherMachine: .noRoom
         case .noRoom: .serverNeedsUpdate(machine: "studio")
         case .serverNeedsUpdate: .serverFailed("The request timed out.")
-        case .serverFailed: .closed
+        case .serverFailed: .serverUnconfirmed
+        case .serverUnconfirmed: .outlivesParentNow(after: .noRoom)
+        case .outlivesParentNow: .closed
         case .closed: nil
         }
     }

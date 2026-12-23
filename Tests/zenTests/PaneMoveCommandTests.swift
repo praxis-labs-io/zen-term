@@ -37,6 +37,18 @@ final class PaneMoveCommandTests: XCTestCase {
             try move("31", "--tab", "w1.t3", "--scratch").args, ControlArgs(tab: "w1.t3", pane: 31, scratch: true))
     }
 
+    func test_aMoveTakesTheParentsFloat() throws {
+        XCTAssertEqual(
+            try move("31", "--float", "--focus").args, ControlArgs(focus: true, pane: 31, float: true))
+    }
+
+    func test_aMoveToAFloatOutwaitsTheServerCallTheAppMakesFirst() throws {
+        let client = ControlClient(path: "/nowhere", caller: nil)
+        XCTAssertEqual(
+            try move("31", "--float").waiting(client).replyTimeout, time_t(ControlWire.longestReplyWait + 5))
+        XCTAssertEqual(try move("31", "--new-tab").waiting(client).replyTimeout, client.replyTimeout)
+    }
+
     func test_aMoveTakesExactlyOneWay_andAWorkspaceOnlyWithANewTab() {
         for words in [
             ["31"], ["31", "--dir", "left", "--tab", "w1.t3"], ["31", "--tab", "w1.t3", "--new-tab"],
@@ -45,7 +57,8 @@ final class PaneMoveCommandTests: XCTestCase {
             ["31", "--dir", "left", "--drawer", "bottom"],
             ["31", "--new-tab", "--drawer", "bottom"], ["31", "--drawer", "left"],
             ["31", "--scratch", "--drawer", "right"], ["31", "--scratch", "--new-tab"],
-            ["31", "--scratch", "--dir", "left"],
+            ["31", "--scratch", "--dir", "left"], ["31", "--float", "--scratch"],
+            ["31", "--float", "--tab", "w1.t3"],
         ] {
             XCTAssertThrowsError(try Zen.parseAsRoot(["pane", "move"] + words), "\(words)")
         }

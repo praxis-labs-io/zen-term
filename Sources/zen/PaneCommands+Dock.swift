@@ -6,7 +6,7 @@ extension PaneCommands {
         static let configuration = CommandConfiguration(
             abstract: "Turn an agent float into a pane in its tab, and print its new bounds as JSON.",
             discussion: "The pane joins the end of the tab's layout and keeps running after its parent ends. It still "
-                + "reports to its parent. Nothing turns it back into a float. " + PaneTarget.thisPaneByDefault)
+                + "reports to its parent. zen pane move --float turns it back. " + PaneTarget.thisPaneByDefault)
 
         @OptionGroup var connection: ConnectionOptions
 

@@ -70,10 +70,15 @@ final class MovePickers {
             takesNewTabHere: owner.workspacesCoordinator.lastPaneMove(pane, leaving: tab, toNewTabBeside: true)
                 != .refused,
             occupants: Dictionary(uniqueKeysWithValues: occupants),
-            scratchOccupant: owner.floats.scratch(in: tab).map(name))
+            scratchOccupant: owner.floats.scratch(in: tab).map(name), floatAgent: floatAgent(of: pane))
         return MoveDestinations.forPane(
             source, in: workspaces { machine, tab in machine == workspace.machineID && takesPane(tab) },
             recent: shownTabs)
+    }
+
+    private func floatAgent(of token: Int) -> String? {
+        guard case .success = owner.workspacesCoordinator.floatMove.target(of: token) else { return nil }
+        return owner.pane(token: token)?.pane.record.parent.flatMap { owner.pane(token: $0) }.map { name(of: $0.pane) }
     }
 
     private func workspaces(takesPane: (_ machine: String?, TabID) -> Bool) -> [MoveDestinations.Workspace] {

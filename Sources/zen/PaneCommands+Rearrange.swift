@@ -8,16 +8,19 @@ extension PaneCommands {
 
     struct Move: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Move a pane in its tab's layout, or to another tab, a new tab, a drawer or Scratch.",
+            abstract: "Move a pane in its tab's layout, or to another tab, a new tab, a drawer, Scratch or a "
+                + "float.",
             discussion: "Pass one of --dir, --left-of, --right-of, --above, --below, --between, --swap, --edge, "
-                + "--tab, --new-tab, --drawer and --scratch. --tab can go with --drawer, --scratch or --edge to name another tab's. With "
+                + "--tab, --new-tab, --drawer, --scratch and --float. --tab can go with --drawer, --scratch or --edge to name another tab's. With "
                 + "--left-of, --right-of, --above or --below it takes that half of the pane named. With --between it "
                 + "goes on the divider between two neighbors. With --swap it trades places with a pane of its own tab. With --edge it takes that edge of the layout at full "
                 + "height or width. With --dir it exchanges places with the pane beside it, joins the row or column beside it, or leaves its own, and refuses at the edge of the tab. With "
                 + "--tab or --new-tab it joins the end of that tab's layout with its program still running, in the "
                 + "same window and on the same machine, and prints that tab's layout. --tab with the own tab of a "
                 + "drawer's or Scratch's pane moves it back to the layout. With --drawer it moves into that drawer and "
-                + "shows it. With --scratch it moves into Scratch, which stays hidden unless --focus is passed. A pane "
+                + "shows it. With --scratch it moves into Scratch, which stays hidden unless --focus is passed. With --float "
+                + "it moves to a float of the agent that started it, hidden unless --focus is passed, and closes with "
+                + "that agent. A pane "
                 + "already there takes the exact place this one left. A tab it empties closes. "
                 + PaneCommands.answer)
 
@@ -61,6 +64,9 @@ extension PaneCommands {
         @Flag(help: "Move it to Scratch of its own tab, or of the one --tab names.")
         var scratch = false
 
+        @Flag(help: "Move it to a float of the agent that started it, while that agent runs.")
+        var float = false
+
         @Option(help: "The workspace the new tab opens in: a folder, or a title.")
         var workspace: String?
 
@@ -76,7 +82,7 @@ extension PaneCommands {
         var args: ControlArgs {
             ControlArgs(
                 workspace: workspace.map(CommandPath.workspace), tab: tab, focus: focus ? true : nil,
-                pane: target.pane, newTab: newTab ? true : nil, edge: drawer, toward: dir,
+                pane: target.pane, newTab: newTab ? true : nil, float: float ? true : nil, edge: drawer, toward: dir,
                 scratch: scratch ? true : nil, beside: halves.first?.pane, side: halves.first?.side,
                 between: between.isEmpty ? nil : between, layoutEdge: edge, swap: swap)
         }
@@ -84,20 +90,27 @@ extension PaneCommands {
         func validate() throws {
             _ = try target.required()
             let toContainer = drawer != nil || scratch || tab != nil && edge == nil
-            let ways = [dir != nil, !between.isEmpty, swap != nil, edge != nil, toContainer, newTab]
+            let ways = [dir != nil, !between.isEmpty, swap != nil, edge != nil, toContainer, newTab, float]
             guard ways.filter({ $0 }).count + halves.count == 1, drawer == nil || !scratch,
                 tab == nil || toContainer || edge != nil
             else {
                 throw ValidationError(
                     "Pass one of --dir, --left-of, --right-of, --above, --below, --between, --swap, --edge, --tab, "
-                        + "--new-tab, --drawer and --scratch.")
+                        + "--new-tab, --drawer, --scratch and --float.")
             }
             guard between.isEmpty || between.count == 2 else { throw ValidationError("--between takes two panes.") }
             guard workspace == nil || newTab else { throw ValidationError("--workspace goes with --new-tab.") }
         }
 
+        // The app asks the terminal's server before it moves a pane to a float.
+        func waiting(_ client: ControlClient) -> ControlClient {
+            var client = client
+            if float { client.replyTimeout = ControlClient.replyTimeout(for: .paneMove) }
+            return client
+        }
+
         func run() throws {
-            let layout = try connection.client(for: .paneMove).send(
+            let layout = try waiting(connection.client(for: .paneMove)).send(
                 .paneMove, args, expecting: PaneLayoutResult.self)
             print(try JSONOutput.text(layout))
         }

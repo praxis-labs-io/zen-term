@@ -510,12 +510,19 @@ With `scratch` true in place of `toward`, the pane moves into Scratch of its own
 Scratch stays hidden unless `focus` is true. A pane already there swaps as a drawer's does, and the answer leaves the
 moved pane out the same way.
 
+With `float` true in place of `toward`, the pane becomes a float of the agent that started it, over the tab that holds
+that agent's pane. The app first asks the terminal's server to end it with its parent again (`terminal.end_with_parent`),
+and changes nothing when the server refuses. The pane then loses the `zen.outlive-parent` label, so it closes with its parent. When
+the move is refused after that call, as when the agent ended while it was out, the app sets the pane back to outlive its
+parent. If that fails too, the message says the pane now ends with its parent. The float stays hidden unless
+`focus` is true, and the answer leaves it out.
+
 With `tab` (an address like `w1.t3`) or `new_tab` in place of `toward`, the pane leaves its tab for that tab, or
 for a new tab in its own workspace or the one `workspace` names by folder or title. A drawer's or
 Scratch's pane can name its own tab, which moves it to the end of that tab's layout. Exactly one of `toward`,
-`beside`, `between`, `swap`, `layout_edge`, `tab`, `edge`, `scratch` and `new_tab` is given, except that `tab` can go with
+`beside`, `between`, `swap`, `layout_edge`, `tab`, `edge`, `scratch`, `float` and `new_tab` is given, except that `tab` can go with
 `layout_edge`, `edge` or `scratch`, and `workspace` goes only with `new_tab`: anything else is a
-`bad_request`, as is a float pane. The pane keeps
+`bad_request`, as is a float pane, or a page with `float`. The pane keeps
 what it shows, its token and its address, and joins the end of the target's root run. Its float panes go with it, and a page it floated stays.
 A tab left with no tiled pane closes, and a workspace left with no tab closes. When that close would stop a
 running program, the tab stays and a new shell takes the pane's place. The answer is the layout of the tab the pane is now in.
@@ -526,10 +533,13 @@ drawer or Scratch starts when first shown, a drawer's configured command include
 `refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the target is in another window, on another machine or in Focus Mode,
 which does not stop a move to Scratch, when the pane is the only one in its tab, the new tab would open in the same workspace and closing the tab would stop
 nothing, and when the workspace's machine is
-not connected. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is, or when the pane's terminal has not
-started. `not_found` for a pane, tab or workspace that is not open. `ambiguous` for a pane name or workspace title
+not connected. A move to a float is `refused` when no agent started the pane, when the pane that did is closed or in
+another window, when no agent runs in it or above it, and when the terminal's server is older than
+`terminal.end_with_parent`, with a message that says to update it. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is, when the pane's terminal has not
+started, or when its server did not answer, with a message that says the pane may already end with its parent when the
+terminal's record does not show the change. `not_found` for a pane, tab or workspace that is not open. `ambiguous` for a pane name or workspace title
 that two have. `zen pane move <pane> --tab w1.t3`, `--new-tab [--workspace <name>]`
-`[--tab w1.t3] --drawer bottom` and `[--tab w1.t3] --scratch` send it.
+`[--tab w1.t3] --drawer bottom` `[--tab w1.t3] --scratch` and `--float` send it.
 
 ```json
 {"tab":"w1.t3","size":{"width":1200,"height":800},
@@ -558,14 +568,15 @@ pane has no row or column to change.
 tab: the right of a row, the bottom of a column. `pane` defaults to the caller's. The terminal keeps
 running and keeps its address and token. It keeps its `parent`, so its notes still reach a live
 parent, and gains the `zen.outlive-parent` label, so it stays open when its parent closes or the agent
-above it exits. Nothing turns it back. The app first asks the terminal's server to let it outlive its
-parent, and changes nothing when that fails. Nothing takes that call back: when the tab loses its room
-or the float closes while it is out, the float stays a float that outlives its parent. The reply has the pane's token, its terminal address,
+above it exits. `pane.move` with `float` turns it back. The app first asks the terminal's server to let it outlive its
+parent, and changes nothing when the server refuses. When the tab loses its room while that call is out, the app sets the
+float back to end with its parent. If that fails too, the message says the float now outlives its parent. The reply has the pane's token, its terminal address,
 and its new `bounds`, as `view` gives them. Focus stays where it is unless `focus` is true. A pane that is not an agent float is a `bad_request`: a tiled pane, a drawer,
 Scratch or a page. `refused` when the float runs on another machine than its workspace, when the tab
 is in Focus Mode or has no room for another pane at the floor, or when the terminal's server is older than
 `terminal.outlive_parent`, with a message that says to update it. `failed` when the float's terminal has not
-started, or the server did not answer. `zen pane dock <pane>` sends it, needs the app and prints the
+started, or the server did not answer, with a message that says the float may already outlive its parent when the
+terminal's record does not show the change. `zen pane dock <pane>` sends it, needs the app and prints the
 answer.
 
 ```json

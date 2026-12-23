@@ -21,7 +21,20 @@ final class AgentRoster {
 
     static let unnamed = "agent"
 
-    private(set) var agents: [SurfaceID: Agent] = [:]
+    // Fires when an agent starts or ends, and not for its name or message.
+    var onLiveChanged: (() -> Void)?
+
+    private(set) var agents: [SurfaceID: Agent] = [:] {
+        didSet {
+            let live = Self.live(in: agents)
+            if live != Self.live(in: oldValue) { onLiveChanged?() }
+        }
+    }
+
+    private static func live(in agents: [SurfaceID: Agent]) -> Set<SurfaceID> {
+        Set(agents.filter { !$0.value.hasExited }.keys)
+    }
+
     private var busy = BusyFallWatch()
 
     static func agentName(launching command: String, listed: [String]) -> String? {

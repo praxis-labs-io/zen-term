@@ -34,6 +34,9 @@
                                         process: ProcessIcon.forAgent("claude"), name: "Claude Code",
                                         path: "~/dev/zen-term"))
                             ]),
+                        GallerySection.Row(
+                            label: "Pane with a parent agent",
+                            samples: [header(shell, controls: [.moveToFloat] + paneControls)]),
                         GallerySection.Row(label: "Focus mode", samples: [zoomed]),
                         GallerySection.Row(label: "Scroll mode", samples: [scrolling]),
                         GallerySection.Row(label: "Disconnected", samples: [linked(.direct)]),

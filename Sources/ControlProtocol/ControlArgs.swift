@@ -44,7 +44,8 @@ public struct ControlArgs: Codable, Equatable, Sendable {
     public var width: PaneExtent?
     /// How tall `pane.resize` makes a pane, or `page.open` the page it splits off.
     public var height: PaneExtent?
-    /// `page.open` opens the page in a float over the caller's tab, for a person to act on.
+    /// `page.open` opens the page in a float over the caller's tab, for a person to act on. `pane.move` moves the pane to
+    /// a float of the agent that started it.
     public var float: Bool?
     /// `page.wait` answers once the page goes to a URL that contains it, or waits for a message when nil.
     public var url: String?

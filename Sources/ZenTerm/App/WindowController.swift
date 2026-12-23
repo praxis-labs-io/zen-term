@@ -1579,11 +1579,11 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
             case .closePane:
                 floats.close()
                 return
-            case .movePaneToScratch where floats.showsScratch, .movePaneToLayout where floats.showsScratch: break
+            case let move where floats.showsScratch && move.movesShownScratch: break
             case .navLeft, .navRight, .navUp, .navDown, .prevPane, .nextPane, .focusSidebar,
                 .splitVertical, .splitHorizontal, .resizeLeft, .resizeRight, .resizeUp, .resizeDown, .rearrangePanes,
                 .toggleBottomDrawer, .toggleRightDrawer, .toggleZoom, .movePaneTo, .movePaneToNewTab, .movePaneToDrawer,
-                .movePaneToScratch, .movePaneToLayout:
+                .movePaneToScratch, .movePaneToLayout, .movePaneToFloat:
                 toastFloatBlocked()
                 return
             case .toggleCommandPalette, .toggleRepoPicker, .toggleAgentPicker, .openSettings, .reportIssue, .newTool,
@@ -1625,7 +1625,7 @@ final class WindowController: NSObject, KeyTarget, OrphanAdopter, UpdateDisplay 
         case .resizeDown: active?.resize(.down)
         case .rearrangePanes(let change): workspacesCoordinator.rearrangeFocusedRun(change)
         case .movePaneTo, .moveTabTo: movePickers.toggle(chord)
-        case .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .movePaneToLayout:
+        case .movePaneToNewTab, .movePaneToDrawer, .movePaneToScratch, .movePaneToLayout, .movePaneToFloat:
             workspacesCoordinator.moveFocusedPane(chord)
         case .newTab: newTab()
         case .selectTab(let n):
