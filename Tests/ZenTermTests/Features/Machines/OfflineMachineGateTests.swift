@@ -29,7 +29,7 @@ final class OfflineMachineGateTests {
 
             #expect(gate.refuses(Self.workspace(on: "air"), .split))
             #expect(shown.map(\.title) == ["Can't Split"])
-            #expect(shown.first?.message?.hasPrefix("air is not connected") == true)
+            #expect(shown.first?.message?.hasPrefix("air is not\nconnected") == true)
         }
     }
 
@@ -51,7 +51,7 @@ final class OfflineMachineGateTests {
 
         #expect(gate.offlineState(Self.workspace(on: "air")) == .unreachable, "the state an agent row dims for")
         #expect(gate.refuses(Self.workspace(on: "air"), .split))
-        #expect(shown.first?.message?.hasPrefix("laptop is not connected") == true)
+        #expect(shown.first?.message?.hasPrefix("laptop is not\nconnected") == true)
     }
 
     @Test func anOfflineMachinesWorkspace_readsItsState_withNoToast_untilItsMachineConnects() {

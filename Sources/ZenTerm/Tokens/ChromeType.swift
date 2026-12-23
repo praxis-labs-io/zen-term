@@ -35,10 +35,27 @@ enum ChromeType {
     }
 
     enum Showcase {
-        static let heading = NSFont.systemFont(ofSize: 30, weight: .semibold)
-        static let supporting = ChromeType.font(.title, weight: .regular)
+        static var heading: NSFont { inter(30, weight: .semibold) }
+        static var supporting: NSFont { inter(Role.title.pointSize, weight: .regular) }
+
+        static func welcomeTitle(_ width: CGFloat) -> NSFont {
+            inter(min(54, max(30, width * 0.0425)), weight: .semibold)
+        }
+
+        static func welcomeDetail(_ width: CGFloat) -> NSFont {
+            inter(min(18, max(14, width * 0.0155)), weight: .regular)
+        }
+
+        private static func inter(_ size: CGFloat, weight: Weight) -> NSFont {
+            let resources = ShowcaseResources.current
+            let face = weight == .regular ? resources?.regular : resources?.semibold
+            guard let face else { return .systemFont(ofSize: size, weight: weight.nsWeight) }
+            return CTFontCreateWithGraphicsFont(face, size, nil, nil) as NSFont
+        }
+
+        static let titleTracking: CGFloat = -0.045
         static func action(_ size: ChromeMetrics.ShowcaseAction) -> NSFont {
-            .systemFont(ofSize: size == .welcome ? 15 : 14, weight: .semibold)
+            inter(size == .welcome ? 15 : 14, weight: .semibold)
         }
         static let actionTracking: CGFloat = -0.015
     }

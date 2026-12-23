@@ -1,0 +1,18 @@
+import AppKit
+
+enum BrandHalo {
+    static func make() -> CAGradientLayer {
+        let halo = CAGradientLayer()
+        halo.type = .radial
+        halo.startPoint = CGPoint(x: 0.5, y: 0.5)
+        halo.endPoint = CGPoint(x: 1, y: 1)
+        halo.locations = [0, 0.52, 1]
+        tint(halo)
+        return halo
+    }
+
+    static func tint(_ halo: CAGradientLayer) {
+        let chrome = Theme.current.chrome
+        halo.colors = [0.16, 0.06, 0].map { chrome.tint(chrome.accent, alpha: $0).cgColor }
+    }
+}

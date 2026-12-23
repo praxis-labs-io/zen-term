@@ -158,7 +158,9 @@ none.
 
 ## Type
 
-Fonts come from `ChromeType.font(_:weight:face:)`, never `systemFont(ofSize:)`.
+Use `ChromeType.font(_:weight:face:)` for chrome. Showcase uses bundled Inter through
+`ChromeType.Showcase` for headings, supporting copy and dimensional actions. Examples
+keep their native fonts.
 
 | Role | For |
 |---|---|
