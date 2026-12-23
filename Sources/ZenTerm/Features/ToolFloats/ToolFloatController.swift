@@ -334,11 +334,15 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
         presentOverlay(overlay)
         activeFloat = (spec, content, overlay, tab)
         shownPane = pane
-        overlay.flyIn(from: spec.flatMap { toolHome($0.id) }, swapping: swapping, resuming: pose)
+        overlay.flyIn(from: home(of: spec), swapping: swapping, resuming: pose)
         yieldFocus()
         refocus()
         (pane ?? content.terminal.flatMap(surfaceID(of:))).map { onShown?($0) }
         onStateChanged?()
+    }
+
+    private func home(of spec: ToolFloat?) -> FloatHome? {
+        spec.flatMap { toolHome($0.id) }.map { FloatHome(view: $0, edge: .above) }
     }
 
     private func pageOverlay(_ page: PageSurface, in tab: TabID?) -> SurfaceFloatOverlay? {
@@ -601,8 +605,7 @@ final class ToolFloatController: NSObject, TerminalSurfaceDelegate {
             if self?.departures[key]?.overlay === overlay { self?.departures[key] = nil }
         }
         if let transition, survives {
-            overlay.flyOut(
-                to: active.spec.flatMap { toolHome($0.id) }, swapping: transition == .swapOut, completion: cleanup)
+            overlay.flyOut(to: home(of: active.spec), swapping: transition == .swapOut, completion: cleanup)
         } else {
             overlay.animateOut(completion: cleanup)
         }

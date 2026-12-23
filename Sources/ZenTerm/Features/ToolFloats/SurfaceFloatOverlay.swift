@@ -199,27 +199,21 @@ class SurfaceFloatOverlay: NSView, TerminalModeHost, ThemeReapplying {
 
     var flightPose: Motion.FloatFlight.Pose? { Motion.FloatFlight.presentation(of: card) }
 
-    func flyIn(from home: NSView?, swapping: Bool, resuming: Motion.FloatFlight.Pose?) {
+    func flyIn(from home: FloatHome?, swapping: Bool, resuming: Motion.FloatFlight.Pose?) {
         usesWindowFlight = true
         superview?.layoutSubtreeIfNeeded()
-        Motion.floatFlight(card, home: homeRect(home), phase: swapping ? .swapIn : .show, resuming: resuming)
+        Motion.floatFlight(card, home: home?.rect(in: window), phase: swapping ? .swapIn : .show, resuming: resuming)
     }
 
-    func flyOut(to home: NSView?, swapping: Bool, completion: @escaping () -> Void) {
+    func flyOut(to home: FloatHome?, swapping: Bool, completion: @escaping () -> Void) {
         guard dismiss.begin() else { return }
         superview?.layoutSubtreeIfNeeded()
-        Motion.floatFlight(card, home: homeRect(home), phase: swapping ? .swapOut : .hide, completion: completion)
+        let target = swapping ? nil : home?.rect(in: window)
+        Motion.floatFlight(card, home: target, phase: swapping ? .swapOut : .hide, completion: completion)
     }
 
     override func accessibilityChildren() -> [Any]? {
         dismiss.isDismissing ? [] : super.accessibilityChildren()
-    }
-
-    private func homeRect(_ view: NSView?) -> CGRect? {
-        guard let view, let window, view.window === window, !view.isHiddenOrHasHiddenAncestor,
-            !view.bounds.isEmpty, view.visibleRect.contains(view.bounds)
-        else { return nil }
-        return view.convert(view.bounds, to: nil)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
