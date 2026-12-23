@@ -507,7 +507,8 @@ A tab's only tiled pane sent to that tab's empty drawer or Scratch leaves a new 
 drawer or Scratch starts when first shown, a drawer's configured command included.
 
 `refused` when the target is a tiled pane's own tab, or the drawer or Scratch the pane is in, when the target is in another window, on another machine or in Focus Mode,
-which does not stop a move to Scratch, when the pane is the only one in its tab and the new tab would open in the same workspace, and when the workspace's machine is
+which does not stop a move to Scratch, when the pane is the only one in its tab, the new tab would open in the same workspace and closing the tab would stop
+nothing, and when the workspace's machine is
 not connected. `failed` when the target's layout has no room for another pane at the floor, which a drawer or Scratch never is. `not_found`
 for a tab or workspace that is not open. `zen pane move <pane> --tab w1.t3`, `--new-tab [--workspace <name>]`
 `[--tab w1.t3] --drawer bottom` and `[--tab w1.t3] --scratch` send it.
