@@ -11,18 +11,20 @@ final class PaletteTransition {
     }
 
     private let card: NSView
-    private(set) var arriving: [NSView] = []
+    // Weak, so a row that a reload removes mid-arrival goes with the list that dropped it.
+    private let arrivals = NSHashTable<NSView>.weakObjects()
+    var arriving: [NSView] { arrivals.allObjects }
     var remnants: [Remnant] { card.subviews.compactMap { $0 as? Remnant } }
 
     init(in card: NSView) { self.card = card }
 
     func open(_ views: [NSView]) {
-        arriving = views
+        track(views)
         for (order, view) in views.enumerated() { Motion.Palette.arrive(view, order: order) }
     }
 
     func dissolveIn(_ views: [NSView]) {
-        arriving = views
+        track(views)
         for view in views { Motion.Palette.dissolveIn(view) }
     }
 
@@ -38,7 +40,12 @@ final class PaletteTransition {
     func settle() {
         for view in arriving { Motion.Palette.settle(view) }
         for remnant in remnants { remnant.removeFromSuperview() }
-        arriving = []
+        arrivals.removeAllObjects()
+    }
+
+    private func track(_ views: [NSView]) {
+        arrivals.removeAllObjects()
+        for view in views { arrivals.add(view) }
     }
 
     private static func fill(_ host: NSView, with view: NSView) {

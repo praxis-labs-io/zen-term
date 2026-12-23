@@ -126,8 +126,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     var animatesPresentation: Bool { false }
     private(set) lazy var transition = PaletteTransition(in: card)
     private let contents = NSStackView()
-    // A list that reloads as it takes another panel's place restarts the highlight's glide from where it had got to.
-    private var keepsGlideOnReload = false
+    // Set as the panel takes another's place. Read it through `isStillSwitching`, which ends it with the motion.
+    private var isSwitching = false
+    var isResizingList: Bool { listHeight.constant != requestedListHeight }
 
     init(
         placeholder: String, emptyText: String, onDismiss: @escaping () -> Void
@@ -429,9 +430,8 @@ class PaletteOverlay: ModalShell, ModalOverlay {
     }
 
     private func setListHeight(_ height: CGFloat) {
-        let isMoving = listHeight.constant != requestedListHeight
         resizeList(
-            from: listHeight.constant, to: height, animated: animatesNextReload || isMoving,
+            from: listHeight.constant, to: height, animated: animatesNextReload || isStillSwitching(),
             over: Motion.fadeDuration, timing: Motion.easeOutTiming)
     }
 
@@ -619,7 +619,7 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         resizeList(
             from: height, to: requestedListHeight, animated: true,
             over: Motion.pageSlideDuration, timing: Motion.landingTiming)
-        keepsGlideOnReload = true
+        isSwitching = true
         if let highlight { glideSelection(fromWindow: highlight) }
     }
 
@@ -632,13 +632,23 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         for shared in [searchGlyph, divider, footer.hairline] { shared.alphaValue = 0 }
     }
 
-    // Ends the motion where it was headed, as the person types, moves or scrolls.
+    // Ends the motion where it was headed, as the person types, moves or scrolls. A list resizing for any other reason
+    // keeps its own pace.
     @objc func settlePresentation() {
-        keepsGlideOnReload = false
+        guard animatesPresentation else { return }
+        let endsResize = isStillSwitching()
+        isSwitching = false
         transition.settle()
-        guard listHeight.constant != requestedListHeight else { return }
+        guard endsResize, isResizingList else { return }
         listHeight.constant = requestedListHeight
         layoutSubtreeIfNeeded()
+    }
+
+    private func isStillSwitching() -> Bool {
+        isSwitching =
+            isSwitching
+            && (isResizingList || !transition.remnants.isEmpty || fillSlide.slidingFrame(of: .highlight) != nil)
+        return isSwitching
     }
 
     private func shownRows() -> [NSView] {
@@ -680,8 +690,9 @@ class PaletteOverlay: ModalShell, ModalOverlay {
         row.isSelected = true
     }
 
+    // A list that reloads as it takes another panel's place restarts the glide from where it had got to.
     private func keepingGlide(_ reload: () -> Void) {
-        let gliding = keepsGlideOnReload ? fillSlide.slidingFrame(of: .highlight) : nil
+        let gliding = isStillSwitching() ? fillSlide.slidingFrame(of: .highlight) : nil
         reload()
         if let gliding { glideSelection(from: gliding) }
     }

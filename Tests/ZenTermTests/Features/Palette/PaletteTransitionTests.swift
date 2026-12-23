@@ -35,19 +35,30 @@ struct PaletteTransitionTests {
         }
         override func activate(index: Int, modifiers: NSEvent.ModifierFlags) { ran.append(shown[index]) }
 
-        func show(_ next: [String]) {
+        func show(_ next: [String], animated: Bool = false) {
             titles = next
             applyFilter(query: currentQuery)
-            refreshRows()
+            refreshRows(animated: animated)
         }
     }
 
     private let host = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 560))
 
+    private func mount(_ picker: Picker) {
+        picker.translatesAutoresizingMaskIntoConstraints = true
+        picker.frame = host.bounds
+        host.addSubview(picker)
+    }
+
     private func switching(from old: Picker, to next: Picker) {
-        host.addSubview(old)
-        host.addSubview(next)
+        mount(old)
+        mount(next)
         next.takePlace(of: old)
+    }
+
+    // AppKit lets go of a removed view on a later turn of the main queue, never within the one that removed it.
+    private func nextMainTurn() async {
+        await withCheckedContinuation { turn in OperationQueue.main.addOperation { turn.resume() } }
     }
 
     private func press(_ selector: Selector, in picker: Picker) {
@@ -154,6 +165,47 @@ struct PaletteTransitionTests {
 
         #expect(next.transition.remnants.count == 1)
         #expect(next.transition.arriving == arriving)
+    }
+
+    @Test func aRowRemovedMidArrival_isReleased_withNoFurtherInput() async {
+        let picker = Picker(["Alpha", "Beta"])
+        weak let removed = autoreleasepool {
+            mount(picker)
+            picker.animateIn()
+            return picker.rowViews.last
+        }
+        let arrived = autoreleasepool { picker.transition.arriving.contains { $0 === removed } }
+
+        autoreleasepool { picker.show(["Alpha"]) }
+        await nextMainTurn()
+
+        #expect(arrived)
+        #expect(removed == nil)
+        #expect(picker.transition.arriving.count == 1)
+    }
+
+    @Test(arguments: [true, false])
+    func anOrdinaryResize_isNotCutShort_byAKeyOrAScroll(isPicker: Bool) {
+        let panel = Picker(["Alpha"], animates: isPicker)
+        mount(panel)
+        panel.animateIn()
+        panel.show(["Alpha", "Beta", "Gamma"], animated: true)
+
+        press(#selector(NSResponder.moveDown(_:)), in: panel)
+        panel.settlePresentation()
+
+        #expect(panel.isResizingList)
+    }
+
+    @Test func aSwitchsResize_endsAtAKey() {
+        let next = Picker(["Beta", "Gamma", "Delta"])
+        switching(from: Picker(["Alpha"]), to: next)
+        let wasResizing = next.isResizingList
+
+        press(#selector(NSResponder.moveDown(_:)), in: next)
+
+        #expect(wasResizing)
+        #expect(!next.isResizingList)
     }
 
     @Test func aPanelOutsideThePickers_swapsWithoutMotion() {
