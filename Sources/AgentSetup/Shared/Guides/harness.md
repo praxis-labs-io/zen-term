@@ -13,8 +13,9 @@ zen guide skill > <skills folder>/zen/SKILL.md
 
 Use the folder your agent loads skills from. With no skills, put the text below
 its frontmatter in the instructions your agent always reads. Don't rewrite it:
-its rules protect the user's other work. Run the same command after a ZenTerm
-update. The guides it names come from `zen`, so they need no update.
+its rules protect the user's other work. After a ZenTerm update, reinstall the
+skill or refresh the text you copied from `zen guide skill`. The guides it
+names come from `zen`, so they need no update.
 
 ### 2. Load the context when a session starts
 
@@ -65,6 +66,9 @@ Start a new session of the agent in a pane, and confirm each of these:
 - `zen list --pretty` answers from its shell tool.
 - Asked which pane it is in, it gives the pane `zen context` prints.
 - Asked to run the tests, it reads `zen guide run`, then uses `zen pane run`.
+- Asked to start a helper in another worktree, it reads `zen guide helpers`
+  and uses `zen pane run` with `--cwd`, without `--tab`, `--split` or
+  `--outlive-parent`. `zen list --pretty` shows the helper as a float.
 - `zen pane get <its pane>` shows `agent.status` as `working` during a turn and
   `done` or `idle` after it.
 - `zen pane run --name check --task "Reply with ok." <agent command>` sends the

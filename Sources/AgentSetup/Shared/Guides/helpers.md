@@ -3,6 +3,11 @@
 Hand work to helper agents in panes, not built-in subagents, so the user can
 watch and steer them. Keep built-in subagents for quick lookups.
 
+Helpers open in hidden floats by default. Omit `--tab` and `--split` unless
+the user asks for that placement. For a separate worktree, use `--cwd <path>`,
+not a tab. `--outlive-parent` opens a tab. Use it only if the user asks for
+it or the helper must keep running after you exit.
+
 ```sh
 zen pane run --name review --task "Review src/auth for token leaks. Report findings only, change nothing." claude   # or pi, or -- zen agy
 zen wait review --pretty --timeout 600          # answers when it stops, exits or sends you something

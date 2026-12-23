@@ -36,6 +36,10 @@ and how your own shell tool should run a wait. In Antigravity, run
 - Servers, watchers, builds, test suites and helper agents go in panes with
   `zen pane run --name <what it runs>`, so the user can watch them. Never use
   `&`, `nohup` or a background shell for them.
+- Helpers open in hidden floats by default. Omit `--tab` and `--split` unless
+  the user asks for that placement. For a separate worktree, use `--cwd <path>`,
+  not a tab. Use `--outlive-parent` only if the user asks for it or the helper
+  must keep running after you exit.
 - Web pages, local dev servers and HTML files open with `zen pane open`,
   instead of fetching them or starting a browser.
 - Wait with `zen wait`, never by sleeping or polling. Pass `--timeout 600`, and
