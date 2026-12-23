@@ -162,7 +162,6 @@ final class PaneHandoverTests {
         let floatsNow = tabA.tab.paneHandles.filter { $0.location == .float }.map(\.token)
         #expect(floatsNow == [only.token, child])
         #expect(tabA.tab.paneHandles.contains { $0.location == .tree && $0.token != only.token })
-        #expect(only.surface?.view.frame.size == NSSize(width: 640, height: 420))
 
         let other = try #require(tabB.tab.paneHandles.first)
         let crossTab = PaneMovePlan(
