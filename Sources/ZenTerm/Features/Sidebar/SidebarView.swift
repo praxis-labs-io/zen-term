@@ -82,7 +82,7 @@ final class SidebarView: NSView, ThemeReapplying {
     private var agentViews: [NSView] = []
     var onHoverCoverChanged: ((Bool) -> Void)?
     var onLeave: (() -> Void)?
-    var onDragWorkspace: ((WorkspaceID, DragHandle.Phase, NSPoint) -> Void)?
+    var onDragWorkspace: ((SidebarRowID, DragHandle.Phase, NSPoint) -> Void)?
     private let agentNote = EmptyStateLabel("")
     private let agentNoteRow = NSView()
     var onFocusChanged: (() -> Void)?
@@ -467,11 +467,11 @@ final class SidebarView: NSView, ThemeReapplying {
         let row = NavRow(title: item.name, variant: item.variant, focusesOnClick: false) {
             [weak self] in if self?.labels.contains(id) == false { self?.onActivate(id) }
         }
-        if case .workspace(let workspace) = id {
-            row.dragHandle.onDrag = { [weak self, weak row] phase, point in
-                if phase == .began { row?.abandonPress() }
-                self?.onDragWorkspace?(workspace, phase, point)
-            }
+        row.dragHandle.onDrag = { [weak self, weak row] phase, point in
+            if phase == .began { row?.abandonPress() }
+            self?.onDragWorkspace?(id, phase, point)
+        }
+        if case .workspace = id {
             row.tooltip = TooltipHost(label: "Switch workspace") { [weak self] in
                 Self.selectShortcut(self?.numbers[id])
             }

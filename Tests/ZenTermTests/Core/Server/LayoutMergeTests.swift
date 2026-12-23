@@ -174,6 +174,17 @@ struct LayoutMergeTests {
         #expect(merged.map(\.folder) == ["/other", "/last", "/app", "/app-one", "/app-two"])
     }
 
+    @Test func aClosedWorkspacesWorktreesMovedHereStayTogether_withOneOpenedElsewhere() {
+        let trees = ["one", "two"].map { Self.configured("/app-\($0)", worktreeOf: "/app") }
+        let added = Self.configured("/app-new", worktreeOf: "/app")
+        let (other, last) = (Self.configured("/other"), Self.configured("/last"))
+
+        let merged = Self.merged(
+            base: trees + [other, last], mine: [other, last] + trees, stored: trees + [added, other, last])
+
+        #expect(merged.map(\.folder) == ["/other", "/last", "/app-one", "/app-two", "/app-new"])
+    }
+
     @Test func aWorkspaceBothChangedTakesEachNameFromTheSideThatChangedIt() {
         let mine = Self.renamed(a, name: "Mine", pinnedName: nil)
         let stored = Self.renamed(a, name: nil, pinnedName: "Theirs")

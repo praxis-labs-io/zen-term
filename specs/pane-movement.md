@@ -319,7 +319,8 @@ duration comes from a chrome token.
 - **A drawer's pane dropped on its own tab's chip** moves to the layout.
 - **The sidebar and the tab bar cover the panes.** A pane released there never lands in a slot beneath, as under an
   undocked sidebar.
-- **A closed workspace's row** is part of its block and takes no drop. In a folded section nothing reorders.
+- **A closed workspace's row** drags its block of worktrees, as an open workspace's row does. It takes no drop. In a
+  folded section nothing reorders.
 - **An offline machine's** tab or workspace refuses the drag with the move's toast.
 
 ## Workspace order
@@ -329,7 +330,8 @@ duration comes from a chrome token.
   document's list, so a reorder survives a restart and reaches another Mac.
 - **A workspace and its worktrees sit together in the list.** One that opens joins after its block's last member. A
   merge moves a worktree opened on another Mac along with a block this Mac moved.
-- **The block moves as a unit.** A workspace drags with its worktrees.
+- **The block moves as a unit.** A workspace drags with its worktrees. A closed workspace's block moves only by a drag
+  of its row. Move Workspace Up and Down and `workspace.move` take open workspaces.
 - **A worktree reorders inside its block.** It moves among the block's worktrees by drag, by Move Workspace Up and
   Down, and by `workspace.move`. It never leaves the block, and it never moves above its workspace.
 - **A reorder stays inside one machine's section.**

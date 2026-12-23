@@ -8,7 +8,7 @@ final class NavDrags {
     private enum Dragged {
         case pane(Int)
         case tab(TabID)
-        case workspace(WorkspaceID)
+        case workspace(SidebarRowID)
     }
 
     private unowned let owner: WindowController
@@ -108,7 +108,7 @@ final class NavDrags {
         switch item {
         case .pane(let token): return holder(of: token).flatMap(owner.workspace(of:))
         case .tab(let id): return owner.workspace(of: id)
-        case .workspace(let id): return owner.workspace(id: id)
+        case .workspace(let row): return WorkspaceOrder.member(at: row, in: owner.workspaces)
         }
     }
 
@@ -137,7 +137,7 @@ final class NavDrags {
         case (.pane(let token), .into(.workspace(let id))): moves.movePaneByHand(token, to: .newTab(in: id))
         case (.tab(let id), .into(.workspace(let target))): moves.moveTab(id, to: target, following: true)
         case (.tab(let id), .step(let step)): moves.stepTab(id, by: step)
-        case (.workspace(let id), .step(let step)): moves.moveWorkspace(id, by: step)
+        case (.workspace(let row), .step(let step)): moves.moveWorkspace(row, by: step)
         case (.tab, .into(.tab)), (.workspace, .into), (.pane, .step): break
         }
     }
@@ -146,10 +146,13 @@ final class NavDrags {
     private func plan(of dragged: Dragged, in view: NSView) -> NavDropPlan? {
         guard let home = home(of: dragged) else { return nil }
         let item: NavDropPlan.Item
+        var row = SidebarRowID.workspace(home.id)
         switch dragged {
         case .pane: item = .pane(in: home.id, opensTabHere: opensTabHere)
         case .tab(let id): item = .tab(id, in: home.id)
-        case .workspace(let id): item = .workspace(id, isWorktree: home.origin != nil)
+        case .workspace(let pressed):
+            row = pressed
+            item = .workspace(home.id, isWorktree: WorkspaceOrder.staysInBlock(pressed, in: owner.workspaces))
         }
         let shown = owner.activeWorkspace
         return NavDropPlan(
@@ -160,7 +163,7 @@ final class NavDrags {
                 chips: owner.tabBar.chipFrames(in: view).map { NavDropPlan.Chip(id: $0.id, frame: $0.frame) }),
             sidebar: owner.sidebar.isShown ? PaneGeometry.flipped(owner.sidebar.view, in: view) : .zero,
             nav: owner.sidebar.isShown ? owner.sidebar.view.rowArea(in: view) : .zero, rows: rows(in: view),
-            peers: WorkspaceOrder.peers(of: home.id, in: owner.workspaces).map { $0.map(\.id) },
+            peers: WorkspaceOrder.peers(of: row, in: owner.workspaces).map { $0.map(\.id) },
             arrival: { [weak self] in self?.arrival(of: dragged, in: $0) ?? .isHere })
     }
 
