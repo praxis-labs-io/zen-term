@@ -43,22 +43,15 @@ struct PageViewTests {
     }
 
     @Test func aPageInNoWindowDrawsWhatItShows() async throws {
-        let t0 = ContinuousClock.now
-        defer { print("PROBE view-end \(ContinuousClock.now - t0)") }
         let file = try Self.file("<body style='margin:0;background:rgb(255,0,0)'></body>")
         defer { try? FileManager.default.removeItem(at: file) }
         let page = PageSurface()
         defer { page.end() }
-        print("PROBE view-made \(ContinuousClock.now - t0)")
         page.view.setFrameSize(NSSize(width: 120, height: 80))
-        print("PROBE view-sized \(ContinuousClock.now - t0)")
         page.load(file)
-        print("PROBE view-load \(ContinuousClock.now - t0)")
         _ = await page.settled(within: 10)
-        print("PROBE view-settled \(ContinuousClock.now - t0)")
 
         let drawn = try #require(await page.drawnImage(), "a page in no window drew nothing")
-        print("PROBE view-drawn \(ContinuousClock.now - t0)")
 
         #expect(page.view.window == nil)
         #expect(CGFloat(drawn.image.width) / drawn.scale == 120)
